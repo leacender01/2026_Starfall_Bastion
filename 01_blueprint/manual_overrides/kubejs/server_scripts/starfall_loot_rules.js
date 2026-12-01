@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.2.0: Unified Dual-Track Loot Rules (Tactical Credits + Tech Cores)
-// Clears vanilla junk drops and replaces with Lightman's Currency coins + mutant tech cores.
+// 2026_Starfall_Bastion v0.15.0: 10x Horde Balanced Coin Drops + Mutant Tech Cores
+// Clears vanilla junk drops and delegates coin drops to deterministic probability rates.
 
 if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
   LootJS.modifiers(_sl_event => {
@@ -27,30 +27,25 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
         for (let _j = 0; _j < _sl_junk.length; _j++) {
           _sl_mod.removeLoot(_sl_junk[_j]);
         }
-        _sl_mod.addLoot("lightmanscurrency:coin_copper");
       }
 
-      // Tri-Domain Air & Sea Raiders dual-track drops
+      // Tri-Domain Air & Sea Raiders junk removal
       let _sl_triTrack = [
         {
           id: "minecraft:phantom",
-          remove: _sl_junk,
-          coin: "lightmanscurrency:coin_copper"
+          remove: _sl_junk
         },
         {
           id: "minecraft:blaze",
-          remove: _sl_junk,
-          coin: "lightmanscurrency:coin_iron"
+          remove: _sl_junk
         },
         {
           id: "minecraft:ghast",
-          remove: _sl_junk,
-          coin: "lightmanscurrency:coin_iron"
+          remove: _sl_junk
         },
         {
           id: "minecraft:guardian",
-          remove: ["minecraft:cod", "minecraft:salmon", "minecraft:tropical_fish", "minecraft:pufferfish"],
-          coin: "lightmanscurrency:coin_iron"
+          remove: ["minecraft:cod", "minecraft:salmon", "minecraft:tropical_fish", "minecraft:pufferfish"]
         }
       ];
       for (let _k = 0; _k < _sl_triTrack.length; _k++) {
@@ -59,56 +54,22 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
         for (let _r = 0; _r < _sl_entry.remove.length; _r++) {
           _sl_triMod.removeLoot(_sl_entry.remove[_r]);
         }
-        _sl_triMod.addLoot(_sl_entry.coin);
       }
 
-      // Mutant Tech Core & Coin guaranteed progression drops
+      // Mutant Tech Core progression drops (coins handled in EntityEvents.drops)
       _sl_event.addEntityModifier("mutantmonsters:mutant_creeper")
-        .addLoot("mutantmonsters:creeper_shard")
-        .addLoot("lightmanscurrency:coin_iron");
-
-      _sl_event.addEntityModifier("mutantmonsters:mutant_enderman")
-        .addLoot("mutantmonsters:endersoul_hand")
-        .addLoot("lightmanscurrency:coin_gold");
-
-      _sl_event.addEntityModifier("mutantmonsters:mutant_skeleton")
-        .addLoot("mutantmonsters:mutant_skeleton_skull")
-        .addLoot("lightmanscurrency:coin_gold");
-
-      _sl_event.addEntityModifier("mutantmonsters:mutant_zombie")
-        .addLoot("lightmanscurrency:coin_gold")
         .addLoot("mutantmonsters:creeper_shard");
 
-      // Special Infected (undead_revamp2) tactical coin drops for Base Quartermaster
-      let _sl_siCopper = [
-        "undead_revamp2:thehunter",
-        "undead_revamp2:thespitter",
-        "undead_revamp2:bomber",
-        "undead_revamp2:sucker",
-        "undead_revamp2:thelurker",
-        "undead_revamp2:thesomnolence",
-        "undead_revamp2:thespectre",
-        "undead_revamp2:thebidy",
-        "undead_revamp2:clogger"
-      ];
-      for (let _c = 0; _c < _sl_siCopper.length; _c++) {
-        _sl_event.addEntityModifier(_sl_siCopper[_c])
-          .addLoot("lightmanscurrency:coin_copper");
-      }
-      let _sl_siIron = [
-        "undead_revamp2:theheavy",
-        "undead_revamp2:bigsucker",
-        "undead_revamp2:thebeartamer",
-        "undead_revamp2:thehorrors",
-        "undead_revamp2:theimmortal",
-        "undead_revamp2:lechery"
-      ];
-      for (let _n = 0; _n < _sl_siIron.length; _n++) {
-        _sl_event.addEntityModifier(_sl_siIron[_n])
-          .addLoot("lightmanscurrency:coin_iron");
-      }
+      _sl_event.addEntityModifier("mutantmonsters:mutant_enderman")
+        .addLoot("mutantmonsters:endersoul_hand");
 
-      console.info("[StarfallBastion] LootJS v0.2.0 dual-track + tri-domain + mutant & special infected coin drops registered.");
+      _sl_event.addEntityModifier("mutantmonsters:mutant_skeleton")
+        .addLoot("mutantmonsters:mutant_skeleton_skull");
+
+      _sl_event.addEntityModifier("mutantmonsters:mutant_zombie")
+        .addLoot("mutantmonsters:creeper_shard");
+
+      console.info("[StarfallBastion] LootJS v0.15.0 junk clearing & mutant tech core drops registered.");
     } catch (_sl_err) {
       console.warn("[StarfallBastion] LootJS modifier fallback: " + _sl_err);
     }
@@ -191,29 +152,30 @@ EntityEvents.drops(_sl_ev => {
     let _sl_eid = String(_sl_ent.type);
     let _sl_isMutant = _sl_eid.indexOf("mutantmonsters:") === 0;
     let _sl_drops = _sl_ev.getDrops();
-    let _sl_hasCoin = false;
-
     if (_sl_drops) {
       for (let _i = _sl_drops.size() - 1; _i >= 0; _i--) {
         let _sl_itemEnt = _sl_drops.get(_i);
         let _sl_st = _sl_itemEnt ? _sl_itemEnt.item : null;
         let _sl_id = _sl_st ? String(_sl_st.id) : "";
-        let _sl_isRealCoin = (_sl_id.indexOf("lightmanscurrency:coin_") === 0) && (_sl_id.indexOf("lightmanscurrency:coin_chocolate_") !== 0);
-        let _sl_keep = _sl_isRealCoin || (_sl_isMutant && _sl_mutantKeepItems[_sl_id]);
-        if (_sl_isRealCoin) {
-          _sl_hasCoin = true;
-        }
+        let _sl_keep = (_sl_isMutant && _sl_mutantKeepItems[_sl_id]);
         if (!_sl_keep) {
           _sl_drops.remove(_i);
         }
       }
     }
 
-    if (!_sl_hasCoin) {
-      let _sl_coinId = _sl_goldTierMobs[_sl_eid]
-        ? "lightmanscurrency:coin_gold"
-        : (_sl_ironTierMobs[_sl_eid] ? "lightmanscurrency:coin_iron" : "lightmanscurrency:coin_copper");
-      _sl_ev.addDrop(Item.of(_sl_coinId));
+    if (_sl_goldTierMobs[_sl_eid]) {
+      _sl_ev.addDrop(Item.of("lightmanscurrency:coin_iron", 3));
+    } else if (_sl_eid === "mutantmonsters:mutant_creeper") {
+      _sl_ev.addDrop(Item.of("lightmanscurrency:coin_iron", 1));
+    } else if (_sl_ironTierMobs[_sl_eid]) {
+      if (Math.random() < 0.50) {
+        _sl_ev.addDrop(Item.of("lightmanscurrency:coin_copper", 3));
+      }
+    } else {
+      if (Math.random() < 0.15) {
+        _sl_ev.addDrop(Item.of("lightmanscurrency:coin_copper", 1));
+      }
     }
   } catch (_sl_dropErr) {
     console.warn("[StarfallBastion] Coin-only drop filter error: " + _sl_dropErr);
