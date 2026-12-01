@@ -499,6 +499,11 @@ public final class StarfallWallPresets {
             int doorIdx = (b.dx + b.dz);
             BlockState st = resolveBlockState(b.blockId, b.fallbackId, rot, isUpperDoor, doorIdx);
             level.setBlock(mpos, st, 2 | 16);
+            if (!st.isAir()) {
+                StarfallPlayerBlocksSavedData.markPlaced(level.getServer(), mpos.getX(), mpos.getY(), mpos.getZ());
+            } else {
+                StarfallPlayerBlocksSavedData.unmarkPlaced(level.getServer(), mpos.getX(), mpos.getY(), mpos.getZ());
+            }
         }
 
         level.playSound(null, origin, SoundEvents.ANVIL_PLACE, SoundSource.BLOCKS, 0.65F, 1.15F);
