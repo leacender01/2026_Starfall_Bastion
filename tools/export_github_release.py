@@ -400,7 +400,7 @@ def export_github_release(
     dry_run: bool,
 ) -> dict[str, Any]:
     charter = load_charter_and_verify_lock(PACK_ROOT)
-    version = str(charter.get("version") or "0.8.0")
+    version = str(charter.get("version") or "0.9.0")
     effective_repo = (
         repo.strip()
         or os.environ.get("GITHUB_REPOSITORY", "").strip()
@@ -548,7 +548,7 @@ def export_github_release(
 def main(argv: Sequence[str] | None = None) -> int:
     configure_utf8_stdio()
     parser = argparse.ArgumentParser(description="Build GitHub Release & packwiz artifacts.")
-    parser.add_argument("--tag", default="", help="Git tag name (e.g. v0.8.0).")
+    parser.add_argument("--tag", default="", help="Git tag name (e.g. v0.9.0).")
     parser.add_argument("--repo", default="", help="GitHub repository <owner>/<name>.")
     parser.add_argument("--out", default="dist_release", help="Output folder for release assets.")
     parser.add_argument("--packwiz-out", default="packwiz_site", help="Output folder for GitHub Pages packwiz site.")

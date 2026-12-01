@@ -76,7 +76,8 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
         .addLoot("lightmanscurrency:coin_gold");
 
       _sl_event.addEntityModifier("mutantmonsters:mutant_zombie")
-        .addLoot("lightmanscurrency:coin_gold");
+        .addLoot("lightmanscurrency:coin_gold")
+        .addLoot("mutantmonsters:creeper_shard");
 
       // Special Infected (undead_revamp2) tactical coin drops for Base Quartermaster
       let _sl_siCopper = [

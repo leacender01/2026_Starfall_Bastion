@@ -3,6 +3,7 @@
 多人在線軍武科技塔防 × Factorio 式地表採礦 × `Superb Warfare` + `FCP` 載具 × `Structurize` 23 套軍武藍圖基地模組包。
 
 - **倉庫原則**：全文字化、零第三方 `.jar` 二進位、零密鑰（所有 106 個模組直連官方 Modrinth／CurseForge CDN 下載，僅收錄自製 8 KB 原生橋接 `starfall_structurize_bridge`）。
+- **三軌防跳關經濟（v0.9.0）**：信用幣（日常彈藥耗材） ＋ 5 大戰略礦（`R0/R1 鐵・銅・紅石` → `R2 鎳` → `R3 鉑`） ＋ 3 大突變體卡關核心（`苦力怕碎片`／`終界魂手`／`突變骷髏頭骨`，NPC 絕不直賣）。
 - **全自動雙軌更新**：推上 `v*` 版本 Tag 後，GitHub Actions 會自動驗證語法、建立 GitHub Release 差分包，並部署 GitHub Pages `packwiz` 靜態站。
 
 ---
@@ -31,7 +32,7 @@
 ## 二、維護者／手機 Antigravity Remote 發版指南
 
 1. 修改 `01_blueprint/` 內腳本、商店、礦點或任務（詳見 [AGENTS.md](AGENTS.md)）。
-2. 更新 [00_pack_charter.json](00_pack_charter.json) 的 `"version"`（例如 `"0.8.1"`）。
+2. 更新 [00_pack_charter.json](00_pack_charter.json) 的 `"version"`（例如 `"0.9.1"`）。
 3. 執行本地驗證：
    ```bash
    python3 tools/ci_check.py
@@ -39,7 +40,7 @@
 4. 提交並打上版本 Tag 推送至 GitHub，即自動完成全平台發布：
    ```bash
    git add -A
-   git commit -m "feat: release v0.8.1 ..."
-   git tag v0.8.1
+   git commit -m "feat: release v0.9.1 ..."
+   git tag v0.9.1
    git push origin main --follow-tags
    ```
