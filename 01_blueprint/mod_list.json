@@ -4,7 +4,7 @@
     "terrain_lock_rule": "Only ONE mod with category 'worldgen_terrain' is allowed (thin-crust surface worldgen handled by Datapack).",
     "mc_version": "1.21.1",
     "loader": "neoforge",
-    "total_mods": 107
+    "total_mods": 108
   },
   "mods": [
     {
@@ -1509,6 +1509,20 @@
       "side": "both",
       "category": "qol",
       "author": "Jaredlll08"
+    },
+    {
+      "slug": "gd656killicon",
+      "name": "GD656Killicon",
+      "source": "modrinth",
+      "project_id": "dWe4hPBb",
+      "version_id": "a2uttm7Y",
+      "filename": "gd656killicon-1.1.0.020-1.21.1-neoforge.jar",
+      "download_url": "https://cdn.modrinth.com/data/dWe4hPBb/versions/a2uttm7Y/gd656killicon-1.1.0.020-1.21.1-neoforge.jar",
+      "sha512": "9be5b7d05a6bc087f740513425e05b8295fe5040ffb15a8eb53ed84f554f48a1c08689dea8d64ac7419a5cd74b4c990eef867065529255b7796c28b4ab018f6a",
+      "sha1": "d654fefdf4cdf699093b013f8428d54ee886470b",
+      "side": "both",
+      "category": "ui",
+      "author": "GD656"
     }
   ]
 }

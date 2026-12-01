@@ -1,4 +1,4 @@
-// 2026_Starfall_Bastion v0.11.0: Day-50 Enemy Citadel Stronghold (10 Turrets, Bio-Vat, Shield Pylons,
+// 2026_Starfall_Bastion v0.11.1: GD656Killicon FPS Kill Feedback + Day-50 Enemy Citadel Stronghold,
 // 35+ Special Infected & Mutant Garrison), Tactical Communicator Radial, 1->2->4 Sieges & 5-Tier Power.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
@@ -4059,7 +4059,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.11.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.11.1 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
