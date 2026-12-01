@@ -23,9 +23,6 @@ concurrency:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -55,18 +52,6 @@ jobs:
             --out dist_release \
             --packwiz-out packwiz_site
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Packwiz Site Artifact for Pages
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: packwiz_site
-
-      - name: Deploy Packwiz Site to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-
       - name: Publish GitHub Release Assets
         uses: softprops/action-gh-release@v2
         with:
@@ -80,3 +65,22 @@ jobs:
             dist_release/starfall_structurize_bridge-1.0.0.jar
             dist_release/Starfall_Bastion_Prism_Bootstrap.zip
             dist_release/Starfall_Bastion_Updater.zip
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Packwiz Site Artifact for Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: packwiz_site
+
+  deploy-pages:
+    needs: build-and-release
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Packwiz Site to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
