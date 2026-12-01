@@ -292,7 +292,7 @@ def _build_prism_bootstrap_zip(
             "InstanceType=OneSix",
             "name=2026_Starfall_Bastion",
             "OverrideCommands=true",
-            f'PreLaunchCommand="$INST_JAVA" -jar packwiz-installer-bootstrap.jar {pages_url}',
+            f'PreLaunchCommand="\\"$INST_JAVA\\" -jar packwiz-installer-bootstrap.jar {pages_url}"',
             "OverrideJavaArgs=true",
             "JvmArgs=-Xms4G -Xmx8G -XX:+UseG1GC",
             "",

@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.12.1: Player-Count Dynamic Mob Scaling + Crisp Radial GUI, Rolling Plains + Warfront LoL-Lane,
-// Modern Military Base, Night Wave Hotfix & Bed Night-Skip Ban.
+// 2026_Starfall_Bastion v0.12.2: Dry Inland Plains Spawn, Direct Communicator->Wall Pack GUI,
+// Player-Count Dynamic Mob Scaling & Clean Starter Kit.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
 function _sb_getDiffConfig(_sb_diff) {
@@ -2095,6 +2095,57 @@ function _sb_getFeatureOffset(_sb_p, _sb_f) {
   return { x: _sb_f.x, z: _sb_f.z };
 }
 
+function _sb_checkDryFootprint(_sb_lvl, _sb_tx, _sb_tz) {
+  let _pts = [
+    [0, 0], [12, 0], [-12, 0], [0, 12], [0, -12],
+    [24, 0], [-24, 0], [0, 24], [0, -24]
+  ];
+  let _vals = [];
+  let _waterHits = 0;
+  for (let _i = 0; _i < _pts.length; _i++) {
+    let _px = _sb_tx + _pts[_i][0];
+    let _pz = _sb_tz + _pts[_i][1];
+    let _hit = false;
+    for (let _y = 180; _y >= 50; _y--) {
+      let _bid = String(_sb_lvl.getBlock(_px, _y, _pz).id);
+      if (_sb_isSurfaceIgnored(_bid)) continue;
+      if (
+        _bid === "minecraft:water" ||
+        _bid === "minecraft:flowing_water" ||
+        _bid === "minecraft:lava" ||
+        _bid === "minecraft:seagrass" ||
+        _bid === "minecraft:tall_seagrass" ||
+        _bid === "minecraft:kelp" ||
+        _bid === "minecraft:kelp_plant" ||
+        _bid === "minecraft:ice" ||
+        _bid === "minecraft:packed_ice" ||
+        _bid === "minecraft:blue_ice" ||
+        (_y + 1) < 63
+      ) {
+        _waterHits++;
+        _hit = true;
+        break;
+      }
+      _vals.push(_y + 1);
+      _hit = true;
+      break;
+    }
+    if (!_hit) _waterHits++;
+  }
+  if (_vals.length === 0) {
+    return { dry: false, y: 64, spread: 999, waterHits: _waterHits };
+  }
+  _vals.sort((a, b) => a - b);
+  let _med = _vals[Math.floor(_vals.length / 2)];
+  let _spread = _vals[_vals.length - 1] - _vals[0];
+  return {
+    dry: (_waterHits === 0 && _vals.length === _pts.length),
+    y: Math.max(54, Math.min(135, _med)),
+    spread: _spread,
+    waterHits: _waterHits
+  };
+}
+
 function _sb_findPlainsSpawn(_sb_lvl) {
   let _candX = 0;
   let _candZ = 0;
@@ -2106,6 +2157,16 @@ function _sb_findPlainsSpawn(_sb_lvl) {
       _holder.is(_Biomes.PLAINS) ||
       _holder.is(_Biomes.SUNFLOWER_PLAINS) ||
       _holder.is(_Biomes.MEADOW)
+    );
+  };
+  let _isWaterBiome = function (_holder) {
+    if (!_holder || !_Biomes) return false;
+    return Boolean(
+      _holder.is(_Biomes.OCEAN) ||
+      _holder.is(_Biomes.DEEP_OCEAN) ||
+      _holder.is(_Biomes.RIVER) ||
+      _holder.is(_Biomes.LUKEWARM_OCEAN) ||
+      _holder.is(_Biomes.COLD_OCEAN)
     );
   };
   try {
@@ -2130,35 +2191,51 @@ function _sb_findPlainsSpawn(_sb_lvl) {
   let _bestX = _candX;
   let _bestZ = _candZ;
   let _bestY = _sb_findSurfaceY(_sb_lvl, _candX, _candZ);
-  let _bestScore = 999999;
-  for (let _ox = -48; _ox <= 48; _ox += 8) {
-    for (let _oz = -48; _oz <= 48; _oz += 8) {
-      let _tx = _candX + _ox;
-      let _tz = _candZ + _oz;
-      let _res = _sb_findSafeBuildY(_sb_lvl, _tx, _tz);
-      if (_res.hasWater) continue;
-      let _h0 = _sb_findSurfaceY(_sb_lvl, _tx + 10, _tz);
-      let _h1 = _sb_findSurfaceY(_sb_lvl, _tx - 10, _tz);
-      let _h2 = _sb_findSurfaceY(_sb_lvl, _tx, _tz + 10);
-      let _h3 = _sb_findSurfaceY(_sb_lvl, _tx, _tz - 10);
-      let _spread = Math.max(_h0, _h1, _h2, _h3, _res.y) - Math.min(_h0, _h1, _h2, _h3, _res.y);
-      let _bioPenalty = 0;
-      if (_BP && _Biomes) {
-        try {
-          if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx, _res.y, _tz)))) _bioPenalty += 500;
-          if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx + 12, _res.y, _tz)))) _bioPenalty += 25;
-          if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx - 12, _res.y, _tz)))) _bioPenalty += 25;
-          if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx, _res.y, _tz + 12)))) _bioPenalty += 25;
-          if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx, _res.y, _tz - 12)))) _bioPenalty += 25;
-        } catch (_eBchk) {}
+  let _bestScore = 9999999;
+  let _evalCand = function (_tx, _tz) {
+    let _fp = _sb_checkDryFootprint(_sb_lvl, _tx, _tz);
+    let _dryOk = (_fp.dry && _fp.y >= 64);
+    let _waterPen = _fp.waterHits * 5000 + (_dryOk ? 0 : 20000);
+    let _bioPen = 0;
+    if (_BP && _Biomes) {
+      try {
+        let _ch = _sb_lvl.getBiome(new _BP(_tx, _fp.y, _tz));
+        if (_isWaterBiome(_ch)) _bioPen += 50000;
+        else if (!_isPlainsLike(_ch)) _bioPen += 500;
+        if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx + 12, _fp.y, _tz)))) _bioPen += 25;
+        if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx - 12, _fp.y, _tz)))) _bioPen += 25;
+        if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx, _fp.y, _tz + 12)))) _bioPen += 25;
+        if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx, _fp.y, _tz - 12)))) _bioPen += 25;
+      } catch (_eBchk) {}
+    }
+    let _score = _fp.spread + _waterPen + _bioPen;
+    if (_score < _bestScore) {
+      _bestScore = _score;
+      _bestX = _tx;
+      _bestZ = _tz;
+      _bestY = _fp.y;
+    }
+    return _dryOk && _bioPen === 0 && _fp.spread <= 6;
+  };
+
+  for (let _ox = -64; _ox <= 64; _ox += 8) {
+    for (let _oz = -64; _oz <= 64; _oz += 8) {
+      _evalCand(_candX + _ox, _candZ + _oz);
+    }
+  }
+  if (_bestScore >= 20000) {
+    let _radii = [128, 256, 384, 512, 768, 1024, 1536];
+    for (let _ri = 0; _ri < _radii.length; _ri++) {
+      let _r = _radii[_ri];
+      let _foundDry = false;
+      for (let _ai = 0; _ai < 12; _ai++) {
+        let _ang = (_ai / 12) * Math.PI * 2;
+        let _rx = Math.round(_candX + Math.cos(_ang) * _r);
+        let _rz = Math.round(_candZ + Math.sin(_ang) * _r);
+        _evalCand(_rx, _rz);
+        if (_bestScore < 20000) _foundDry = true;
       }
-      let _score = _spread + _bioPenalty;
-      if (_score < _bestScore) {
-        _bestScore = _score;
-        _bestX = _tx;
-        _bestZ = _tz;
-        _bestY = _res.y;
-      }
+      if (_foundDry) break;
     }
   }
   return { x: _bestX, y: _bestY, z: _bestZ };
@@ -4505,7 +4582,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.12.1 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.12.2 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -4820,9 +4897,6 @@ function _sb_tickCoinMagnet(_sb_srv, _sb_overworld) {
 
 function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
   let _sb_pname = String(_sb_pl.scoreboardName);
-  if (_sb_pl.inventory.find("ftbquests:book") === -1) {
-    _sb_pl.give("1x ftbquests:book");
-  }
   if (_sb_pl.inventory.find("celestech:holotablet") === -1) {
     _sb_pl.give("1x celestech:holotablet");
   }
@@ -4842,9 +4916,6 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
     } catch (_eCm) {
       _sb_srv.runCommandSilent('give ' + _sb_pname + ' minecraft:echo_shard[minecraft:enchantment_glint_override=1b,minecraft:custom_name=\'{"text":"[戰術通信機] 按住 R / 右鍵開指令輪盤","color":"aqua","bold":true}\',minecraft:custom_data={sb_communicator:1b}] 1');
     }
-  }
-  if (_sb_pl.inventory.find("structurize:sceptergold") === -1) {
-    _sb_pl.give("1x structurize:sceptergold");
   }
   if (_sb_isUpgradeKit) {
     _sb_srv.runCommandSilent("clear " + _sb_pname + " buildinggadgets2:gadget_copy_paste 1");
@@ -4874,11 +4945,11 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
 }
 
 function _sb_sendWallTutorial(_sb_target) {
-  _sb_replyTarget(_sb_target, "§b§l========== 《Structurize 3D 藍圖建造》圖文步驟教學 ==========");
-  _sb_replyTarget(_sb_target, "§f1. §a開啟藍圖庫：§f手持「藍圖建築工具 (structurize:sceptergold)」對地面右鍵，開啟 23 套軍武／城牆庫（推薦 §eSpacewars、Fortress、Caledonia、LostCity§f）。");
+  _sb_replyTarget(_sb_target, "§b§l========== 《戰術通信機・3D 藍圖建牆》步驟教學 ==========");
+  _sb_replyTarget(_sb_target, "§f1. §a一鍵叫出牆庫：§f手持「§b[戰術通信機]§f」按住 §eR§f 或右鍵 → 選「§e藍圖建牆§f」→ 先挑風格包（推薦 §eSpacewars、Fortress、Caledonia、LostCity§f），立即直進 §b牆 (walls)§f 分類！（工程師 NPC 處仍可選購結構法杖）");
   _sb_replyTarget(_sb_target, "§f2. §b3D 全息對齊：§f選定城牆／大門／碉堡後，場上出現半透明 3D 預覽；用介面的方向、旋轉、鏡像與上下箭頭貼齊地面（§c不可重疊基地核心烽火台或基岩§f）。");
   _sb_replyTarget(_sb_target, "§f3. §e試算＆扣幣直建：§f點右下角綠色打勾 → 可先按「§e查詢造價（僅試算不扣款）§f」（每 10 個實體方塊約 1 銅幣，最低 4 銅、上限 2000 銅），確認後按「§a扣款直接建造§f」直接從錢包扣款施工，§a完全免準備建材！§f");
-  _sb_replyTarget(_sb_target, "§f4. §7補充：§f需局部微調可用「複製貼上工具」（按住 §bG§f）；遺失工具可打 §a/bastion kit§f 補領。");
+  _sb_replyTarget(_sb_target, "§f4. §7補充：§f需局部微調可用「複製貼上工具」（按住 §bG§f）；任務書同樣從戰術通信機輪盤開啟，遺失工具可打 §a/bastion kit§f 補領。");
   _sb_replyTarget(_sb_target, "§b===============================================================");
 }
 
@@ -4888,7 +4959,7 @@ function _sb_sendGuide(_sb_target, _sb_p) {
   _sb_replyTarget(_sb_target, "§b§l========== 《星殞堡壘》三軌經濟＆攻略指南 ==========");
   _sb_replyTarget(_sb_target, "§e【1. 三軌經濟：信用幣 + 5 大戰略礦 + 3 突變卡關核心】 §f半徑 12 格硬幣自動磁吸，按 §b[§f 開鐵錢包。§a信用幣§f購彈藥消耗品；§b擴建／合金／載具§f採「§e幣＋戰略礦§f」雙槽；科技商人§c不直賣關鍵礦與核心§f！");
   _sb_replyTarget(_sb_target, "§e【2. 5 大戰略礦與 3 突變核心來源】 §f近基地 (§b±26,±26§f) 與 §bR1(60-82m)§f 僅產 §f鐵・銅・紅石§f；§eR2(204-252m)§f 出產§e鎳礦§f；§dR3(462-566m)§f 出產§d鉑礦§f。Lv3/Lv4/Lv5 科技核心須擊殺突變體或掃蕩 §eT2(苦力怕碎片)／T3(終界魂手)／T4(突變骷髏頭骨)§f POI！");
-  _sb_replyTarget(_sb_target, "§e【3. 3D 藍圖直建與複製牆】 §f手持 §a藍圖建築工具 (sceptergold)§f 右鍵預覽 23 套軍武建築直接扣幣施工（打 §b/bastion wall§f 看教學）；庭院司令官 (" + (_sb_cx - 3) + "," + (_sb_cz + 3) + ") 與軍需官 (" + (_sb_cx + 4) + "," + (_sb_cz - 4) + ") 提供各階補給！");
+  _sb_replyTarget(_sb_target, "§e【3. 戰術通信機直接建牆 & 補給】 §f手持 §b[戰術通信機]§f 按 §eR§f 開輪盤 → 「§e藍圖建牆§f」選包後直進城牆分類、亦可直接開任務書（打 §b/bastion wall§f 看教學）；庭院司令官 (" + (_sb_cx - 3) + "," + (_sb_cz + 3) + ") 與軍需官 (" + (_sb_cx + 4) + "," + (_sb_cz - 4) + ") 提供各階補給！");
   _sb_replyTarget(_sb_target, "§e【4. 夜間動態氣象＆自救更新】 §f白天風平浪靜；第 2 晚起隨機出現§7濃霧(護目鏡/夜視鏡免疫)§f、§b旋風(Shift 穩住免吹飛)§f、§e雷暴(向工程師買§a銅避雷針§e保護基地)§f與§2酸雨§f（§a絕不摧毀方塊§f）。打 §b/bastion update§f 可查新版並一鍵確認重啟！ §b/bastion help§f 看所有指令。");
   _sb_replyTarget(_sb_target, "§b====================================================");
 }

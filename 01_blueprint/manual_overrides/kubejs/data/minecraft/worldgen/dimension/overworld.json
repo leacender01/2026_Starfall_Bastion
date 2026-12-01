@@ -7,11 +7,23 @@
       "type": "minecraft:multi_noise",
       "biomes": [
         {
+          "biome": "minecraft:ocean",
+          "parameters": {
+            "temperature": [-1.0, 1.0],
+            "humidity": [-1.0, 1.0],
+            "continentalness": [-1.2, -0.11],
+            "erosion": [-1.0, 1.0],
+            "weirdness": [-1.0, 1.0],
+            "depth": 0.0,
+            "offset": 0.0
+          }
+        },
+        {
           "biome": "minecraft:plains",
           "parameters": {
             "temperature": [-0.35, 0.35],
             "humidity": [-0.35, 0.25],
-            "continentalness": [-1.0, 1.0],
+            "continentalness": [-0.11, 1.0],
             "erosion": [-0.4, 0.8],
             "weirdness": [-1.0, 1.0],
             "depth": 0.0,
@@ -23,7 +35,7 @@
           "parameters": {
             "temperature": [0.1, 0.45],
             "humidity": [-0.25, 0.15],
-            "continentalness": [-1.0, 1.0],
+            "continentalness": [-0.11, 1.0],
             "erosion": [0.0, 0.8],
             "weirdness": [0.15, 0.75],
             "depth": 0.0,
@@ -35,7 +47,7 @@
           "parameters": {
             "temperature": [-0.6, -0.05],
             "humidity": [-0.15, 0.35],
-            "continentalness": [-0.5, 1.0],
+            "continentalness": [-0.11, 1.0],
             "erosion": [-0.8, -0.05],
             "weirdness": [-0.6, 0.6],
             "depth": 0.0,
@@ -47,7 +59,7 @@
           "parameters": {
             "temperature": [-0.3, 0.25],
             "humidity": [0.2, 0.85],
-            "continentalness": [-0.8, 1.0],
+            "continentalness": [-0.11, 1.0],
             "erosion": [-0.5, 0.6],
             "weirdness": [-1.0, 0.15],
             "depth": 0.0,
@@ -59,7 +71,7 @@
           "parameters": {
             "temperature": [-0.45, 0.1],
             "humidity": [0.25, 0.9],
-            "continentalness": [-0.8, 1.0],
+            "continentalness": [-0.11, 1.0],
             "erosion": [-0.2, 0.7],
             "weirdness": [0.15, 1.0],
             "depth": 0.0,
@@ -71,7 +83,7 @@
           "parameters": {
             "temperature": [0.4, 1.0],
             "humidity": [-1.0, 0.1],
-            "continentalness": [-0.8, 1.0],
+            "continentalness": [-0.11, 1.0],
             "erosion": [-0.3, 0.8],
             "weirdness": [-1.0, 1.0],
             "depth": 0.0,

@@ -1,10 +1,28 @@
 package com.starfall.bridge.client;
 
+import com.ldtteam.blockui.views.BOWindow;
+import com.ldtteam.structurize.blueprints.v1.Blueprint;
+import com.ldtteam.structurize.client.gui.WindowExtendedBuildTool;
+import com.ldtteam.structurize.client.gui.WindowSwitchPack;
+import com.ldtteam.structurize.storage.StructurePackMeta;
+import com.ldtteam.structurize.storage.StructurePacks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import org.lwjgl.glfw.GLFW;
+
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
 public final class StarfallRadialScreen extends Screen {
     public enum TriggerMode {
@@ -12,29 +30,36 @@ public final class StarfallRadialScreen extends Screen {
         HOLD_USE
     }
 
+    public enum SliceAction {
+        COMMAND,
+        OPEN_QUESTS,
+        OPEN_WALL_BUILDER
+    }
+
     private static final class Slice {
         final String title;
         final String subtitle;
         final int accentRgb;
         final String command;
-        final boolean opensQuests;
+        final SliceAction action;
 
-        Slice(String title, String subtitle, int accentRgb, String command, boolean opensQuests) {
+        Slice(String title, String subtitle, int accentRgb, String command, SliceAction action) {
             this.title = title;
             this.subtitle = subtitle;
             this.accentRgb = accentRgb;
             this.command = command;
-            this.opensQuests = opensQuests;
+            this.action = action;
         }
     }
 
     private static final Slice[] SLICES = new Slice[] {
-            new Slice("任務書", "開啟 FTB Quests", 0x38BDF8, "ftbquests open_book", true),
-            new Slice("精準空襲", "2 鐵幣 / 信標", 0xF87171, "bastion radial airstrike", false),
-            new Slice("緊急空投", "1 鐵幣 / 信標", 0x2DD4BF, "bastion radial supply", false),
-            new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", false),
-            new Slice("基地戰報", "電網・方位・核心", 0xA78BFA, "bastion status", false),
-            new Slice("搶修 / 更新", "修電廠 / 查新版", 0x4ADE80, "bastion radial ops", false)
+            new Slice("任務書", "開啟 FTB Quests", 0x38BDF8, "ftbquests open_book", SliceAction.OPEN_QUESTS),
+            new Slice("藍圖建牆", "選風格包→城牆", 0xF59E0B, "", SliceAction.OPEN_WALL_BUILDER),
+            new Slice("精準空襲", "2 鐵幣 / 信標", 0xF87171, "bastion radial airstrike", SliceAction.COMMAND),
+            new Slice("緊急空投", "1 鐵幣 / 信標", 0x2DD4BF, "bastion radial supply", SliceAction.COMMAND),
+            new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", SliceAction.COMMAND),
+            new Slice("基地戰報", "電網・方位・核心", 0xA78BFA, "bastion status", SliceAction.COMMAND),
+            new Slice("搶修 / 更新", "修電廠 / 查新版", 0x4ADE80, "bastion radial ops", SliceAction.COMMAND)
     };
 
     private final TriggerMode mode;
@@ -78,13 +103,13 @@ public final class StarfallRadialScreen extends Screen {
         // Soft backdrop scrim & concentric HUD ring guides
         gg.fill(0, 0, this.width, this.height, 0x38040810);
         drawRingBox(gg, cx, cy, 36, 0x9938BDF8);
-        drawRingBox(gg, cx, cy, 150, 0x5564748B);
+        drawRingBox(gg, cx, cy, 166, 0x5564748B);
 
-        // Render 6 radial wedge cards clockwise from top
+        // Render 7 radial wedge cards clockwise from top without overlap
         double stepRad = (Math.PI * 2.0) / SLICES.length;
-        int cardHalfW = 58;
-        int cardHalfH = 24;
-        double orbitR = 104.0;
+        int cardHalfW = 52;
+        int cardHalfH = 21;
+        double orbitR = 124.0;
 
         for (int i = 0; i < SLICES.length; i++) {
             double ang = -Math.PI / 2.0 + i * stepRad;
@@ -101,7 +126,6 @@ public final class StarfallRadialScreen extends Screen {
             int y1 = by + cardHalfH;
 
             gg.fill(x0, y0, x1, y1, bg);
-            // Crisp border + top accent strip
             gg.fill(x0, y0, x1, y0 + (hov ? 4 : 3), border);
             gg.fill(x0, y1 - 1, x1, y1, border);
             gg.fill(x0, y0, x0 + 1, y1, border);
@@ -109,7 +133,7 @@ public final class StarfallRadialScreen extends Screen {
 
             int titleColor = 0xFFFFFFFF;
             int subColor = 0xFF000000 | s.accentRgb;
-            gg.drawCenteredString(this.font, s.title, bx, by - 12, titleColor);
+            gg.drawCenteredString(this.font, s.title, bx, by - 11, titleColor);
             gg.drawCenteredString(this.font, s.subtitle, bx, by + 3, subColor);
         }
 
@@ -127,7 +151,7 @@ public final class StarfallRadialScreen extends Screen {
             gg.drawCenteredString(this.font, "放開取消", cx, cy + 3, 0xFFCBD5E1);
         }
 
-        gg.drawCenteredString(this.font, "[移動準星選擇扇區・放開 R / 右鍵確認・左鍵直選]", cx, cy + 148, 0xFFE2E8F0);
+        gg.drawCenteredString(this.font, "[移動準星選擇扇區・放開 R / 右鍵確認・左鍵直選]", cx, cy + 162, 0xFFE2E8F0);
     }
 
     private static void drawRingBox(GuiGraphics gg, int cx, int cy, int r, int argb) {
@@ -174,16 +198,91 @@ public final class StarfallRadialScreen extends Screen {
         if (idx < 0 || idx >= SLICES.length || mc == null || mc.player == null) return;
 
         Slice s = SLICES[idx];
-        if (s.opensQuests) {
+        if (s.action == SliceAction.OPEN_QUESTS) {
             try {
                 Class<?> cls = Class.forName("dev.ftb.mods.ftbquests.client.FTBQuestsClient");
                 cls.getMethod("openGui").invoke(null);
                 return;
             } catch (Throwable ignored) {
             }
+        } else if (s.action == SliceAction.OPEN_WALL_BUILDER) {
+            openWallPackSelector(mc);
+            return;
         }
-        if (mc.player.connection != null) {
+        if (mc.player.connection != null && s.command != null && !s.command.isEmpty()) {
             mc.player.connection.sendCommand(s.command);
         }
+    }
+
+    private static void openWallPackSelector(Minecraft mc) {
+        if (mc == null || mc.player == null || mc.level == null) return;
+        BlockPos targetPos;
+        if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) {
+            BlockHitResult bhr = (BlockHitResult) mc.hitResult;
+            targetPos = bhr.getBlockPos().relative(bhr.getDirection());
+        } else {
+            targetPos = mc.player.blockPosition().relative(mc.player.getDirection(), 4);
+        }
+        HolderLookup.Provider provider = mc.level.registryAccess();
+        new WindowSwitchPack(() -> createWallBuildToolWindow(targetPos, provider)).open();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static BOWindow createWallBuildToolWindow(BlockPos targetPos, HolderLookup.Provider provider) {
+        StructurePacks.ensureSelectedPack();
+        StructurePackMeta pack = StructurePacks.getSelectedPack();
+        WindowExtendedBuildTool.clearStaticData();
+
+        if (pack != null) {
+            String packName = pack.getName();
+            try {
+                List<StructurePacks.Category> wallCats = StructurePacks.getCategories(packName, "walls");
+                boolean hasBlueprintsDirect = false;
+                if (wallCats == null || wallCats.isEmpty()) {
+                    Path wallsDir = pack.getPath().resolve("walls");
+                    if (Files.isDirectory(wallsDir)) {
+                        try (Stream<Path> st = Files.list(wallsDir)) {
+                            hasBlueprintsDirect = st.anyMatch(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".blueprint"));
+                        }
+                    }
+                }
+
+                if (wallCats != null && !wallCats.isEmpty()) {
+                    setBuildToolStaticString("currentStructurePack", packName);
+                    setBuildToolStaticString("depth", "walls");
+                    setBuildToolStaticString("nextDepth", "walls");
+                    Map<String, Object> nextDepthMeta = getBuildToolStaticMap("nextDepthMeta");
+                    if (nextDepthMeta != null) {
+                        nextDepthMeta.put("walls", CompletableFuture.completedFuture(wallCats));
+                    }
+                } else if (hasBlueprintsDirect) {
+                    setBuildToolStaticString("currentStructurePack", packName);
+                    setBuildToolStaticString("depth", "walls");
+                    setBuildToolStaticString("nextDepth", "walls");
+                    Map<String, Object> blueprintsAtDepth = getBuildToolStaticMap("blueprintsAtDepth");
+                    if (blueprintsAtDepth != null) {
+                        CompletableFuture<List<Blueprint>> bpFuture = StructurePacks.getBlueprintsFuture(packName, "walls", provider);
+                        blueprintsAtDepth.put("walls", bpFuture);
+                    }
+                }
+            } catch (Throwable ignored) {
+                WindowExtendedBuildTool.clearStaticData();
+            }
+        }
+
+        return new WindowExtendedBuildTool(targetPos, 1, null, WindowExtendedBuildTool.BLOCK_BLUEPRINT_REQUIREMENT, provider);
+    }
+
+    private static void setBuildToolStaticString(String fieldName, String value) throws Exception {
+        Field f = WindowExtendedBuildTool.class.getDeclaredField(fieldName);
+        f.setAccessible(true);
+        f.set(null, value);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> getBuildToolStaticMap(String fieldName) throws Exception {
+        Field f = WindowExtendedBuildTool.class.getDeclaredField(fieldName);
+        f.setAccessible(true);
+        return (Map<String, Object>) f.get(null);
     }
 }
