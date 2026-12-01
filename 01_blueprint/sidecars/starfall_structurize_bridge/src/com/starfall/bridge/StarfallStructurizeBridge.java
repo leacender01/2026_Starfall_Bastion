@@ -29,14 +29,18 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Mod("starfall_structurize_bridge")
 public class StarfallStructurizeBridge {
     private static final Logger LOGGER = LoggerFactory.getLogger(StarfallStructurizeBridge.class);
+    private static final AtomicBoolean EXIT_WATCHDOG_ARMED = new AtomicBoolean(false);
     private static volatile String cachedCostLabel = "計算中...";
 
     public StarfallStructurizeBridge(IEventBus modEventBus) {
@@ -45,7 +49,37 @@ public class StarfallStructurizeBridge {
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();
+        } else if (FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
+            NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onServerStopped);
         }
+    }
+
+    private static void onServerStopped(ServerStoppedEvent event) {
+        if (!EXIT_WATCHDOG_ARMED.compareAndSet(false, true)) {
+            return;
+        }
+        LOGGER.info("[StarfallBastion] Dedicated server stopped; arming clean-exit watchdog (3s) to prevent non-daemon thread hang (e.g. ftbbackups2 Quartz).");
+        Thread watchdog = new Thread(() -> {
+            try {
+                Thread.sleep(3000L);
+            } catch (InterruptedException ignored) {
+                return;
+            }
+            LOGGER.info("[StarfallBastion] Clean-exit watchdog invoking System.exit(0) after server stop.");
+            Thread failsafe = new Thread(() -> {
+                try {
+                    Thread.sleep(3000L);
+                } catch (InterruptedException ignored) {
+                    return;
+                }
+                Runtime.getRuntime().halt(0);
+            }, "Starfall-CleanExitFailsafe");
+            failsafe.setDaemon(true);
+            failsafe.start();
+            System.exit(0);
+        }, "Starfall-CleanExitWatchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
     }
 
     public static long queryHandlerCopper(IMoneyHandler holder) {

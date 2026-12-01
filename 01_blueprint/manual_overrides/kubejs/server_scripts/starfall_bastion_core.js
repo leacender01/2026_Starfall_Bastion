@@ -1,4 +1,4 @@
-// 2026_Starfall_Bastion v0.13.0: Starfall Tactical Holo-Builder (25 Lv1-5 Wall Presets + Crosshair 3D Preview),
+// 2026_Starfall_Bastion v0.13.1: Dedicated-Server Clean-Exit Watchdog, Starfall Tactical Holo-Builder,
 // Base-Visible Dense Warfront Chain, Dry Inland Plains Spawn & Player-Count Mob Scaling.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
@@ -4658,7 +4658,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.13.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.13.1 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
