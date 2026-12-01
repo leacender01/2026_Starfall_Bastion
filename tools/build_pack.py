@@ -308,6 +308,25 @@ def _lint_compiled_outputs(side_dir: Path, bp_dir: Path) -> dict[str, Any]:
     return {"ok": len(errors) == 0, "checked": checked, "errors": errors}
 
 
+def _compute_client_mods_fingerprint(pack_dir: Path) -> str:
+    """Compute stable SHA-256 fingerprint over client/both mod filenames and hashes."""
+    mod_list_p = pack_dir / "01_blueprint" / "mod_list.json"
+    if not os.path.isfile(win_long_path(mod_list_p)):
+        return ""
+    mods_raw = read_json_utf8(mod_list_p).get("mods", [])
+    items = []
+    for m in mods_raw:
+        if not isinstance(m, dict):
+            continue
+        side = str(m.get("side") or "both").lower()
+        if side in ("both", "client"):
+            fn = str(m.get("filename") or "")
+            h = str(m.get("sha1") or m.get("sha512") or "").lower()
+            items.append(f"{fn}:{h}")
+    payload = "\n".join(sorted(items)).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest().lower()
+
+
 def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
     """Compile a modpack blueprint to 03_instance/{server,client} and run preflight lint."""
     pack_dir = resolve_pack_dir(pack_name)
@@ -488,7 +507,18 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
         )
         write_utf8(client_dir / "config" / "fancymenu" / "factory_watermark.txt", wm_text)
 
-    # 7. Final step: verbatim manual_overrides overlay
+    # 7. Emit server build metadata for in-game cloud update checking, then manual_overrides overlay
+    repo_slug = str(charter.get("github_repo") or "leacender01/2026_Starfall_Bastion")
+    write_json_utf8(
+        server_dir / "config" / "starfall_build_meta.json",
+        {
+            "version": str(charter["version"]),
+            "github_repo": repo_slug,
+            "manifest_url": f"https://github.com/{repo_slug}/releases/latest/download/manifest.json",
+            "client_mods_fingerprint": _compute_client_mods_fingerprint(pack_dir),
+            "client_fingerprint": "",
+        },
+    )
     override_count = _overlay_manual_overrides(bp, (server_dir, client_dir))
 
     # 8. Guardrail #6: Pre-flight static lint on compiled server + client outputs

@@ -2,7 +2,8 @@ param(
     [string]$ServerDir = (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)),
     [string]$ManifestUrl = 'https://github.com/leacender01/2026_Starfall_Bastion/releases/latest/download/manifest.json',
     [switch]$Force,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$WipeWorld
 )
 
 $ErrorActionPreference = 'Continue'
@@ -175,5 +176,12 @@ if (-not $DryRun) {
         if (Test-Path -LiteralPath $ovTmp) { Remove-Item -LiteralPath $ovTmp -Force }
     }
     Write-Host "[StarfallServerUpdater] Updated $cnt server override files (world/, server.properties, whitelist.json preserved)."
+    if ($WipeWorld) {
+        $worldDir = Join-Path $ServerDir 'world'
+        if (Test-Path -LiteralPath $worldDir) {
+            Remove-Item -LiteralPath $worldDir -Recurse -Force
+            Write-Host '[StarfallServerUpdater] Wiped world/ for clean regeneration.'
+        }
+    }
 }
 Write-Host '[StarfallServerUpdater] OK'

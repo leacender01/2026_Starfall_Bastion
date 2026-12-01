@@ -18,7 +18,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
-from build_pack import build_pack  # noqa: E402
+from build_pack import _compute_client_mods_fingerprint, build_pack  # noqa: E402
 from utils import (  # noqa: E402
     PACK_ROOT,
     configure_utf8_stdio,
@@ -415,12 +415,29 @@ def export_github_release(
     server_dir = PACK_ROOT / "03_instance" / "server"
     ensure_dir(out_dir)
 
-    # 2. Gather and pack differential overrides zips
+    # 2. Gather and pack client overrides zip first so client_fingerprint can be embedded in server meta
     client_entries = _gather_override_files(client_dir, "client")
-    server_entries = _gather_override_files(server_dir, "server")
     ov_client_path = out_dir / "overrides_client.zip"
-    ov_server_path = out_dir / "overrides_server.zip"
     ov_c_size, ov_c_sha = _build_overrides_zip(client_entries, ov_client_path)
+
+    client_mods_fp = _compute_client_mods_fingerprint(PACK_ROOT)
+    client_fp = hashlib.sha256(f"{client_mods_fp}|{ov_c_sha}".encode("utf-8")).hexdigest().lower()
+    write_json_utf8(
+        server_dir / "config" / "starfall_build_meta.json",
+        {
+            "version": version,
+            "github_repo": effective_repo,
+            "manifest_url": f"https://github.com/{effective_repo}/releases/latest/download/manifest.json",
+            "client_mods_fingerprint": client_mods_fp,
+            "client_fingerprint": client_fp,
+        },
+    )
+
+    server_entries = _gather_override_files(server_dir, "server")
+    updater_ps1 = PACK_ROOT / "tools" / "update_server.ps1"
+    if os.path.isfile(win_long_path(updater_ps1)):
+        server_entries.append(("tools/update_server.ps1", updater_ps1))
+    ov_server_path = out_dir / "overrides_server.zip"
     ov_s_size, ov_s_sha = _build_overrides_zip(server_entries, ov_server_path)
 
     # 3. Copy first-party bridge jar (~8 KB)
@@ -472,8 +489,8 @@ def export_github_release(
 
     # 6. Build manifest.json
     changelog_lines = [
-        f"v{version}：Zero-Collision 基地 Lv1-Lv5 重構、Superb Warfare + FCP 軍武載具與 Structurize 23 套藍圖建築",
-        "新增 9 款相容體驗優化模組 (Lootr / Corpse / Polymorph / AppleSkin 等) 與 29 處 Xaero 多來源路徑點",
+        f"v{version}：白天維持風平浪靜，第 2 晚起隨機夜間災害氣象（濃霧／旋風氣旋捲飛／高壓雷暴+避雷針攔截／酸雨，零方塊破壞）",
+        "新增伺服器雲端新版偵測、客戶端必更提示與全體投票確認後自動存檔更新重啟機制（/bastion update）",
     ]
     manifest_obj = {
         "pack_id": str(charter["pack_name"]),
@@ -485,6 +502,8 @@ def export_github_release(
         "minecraft_version": "1.21.1",
         "neoforge_version": "21.1.268",
         "neoforge_version_id": "neoforge-21.1.268",
+        "client_mods_fingerprint": client_mods_fp,
+        "client_fingerprint": client_fp,
         "neoforge_installer": {
             "filename": NEOFORGE_INSTALLER_FILENAME,
             "url": NEOFORGE_INSTALLER_URL,
