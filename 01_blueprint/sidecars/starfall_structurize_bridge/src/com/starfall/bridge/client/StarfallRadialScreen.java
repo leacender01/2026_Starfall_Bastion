@@ -52,6 +52,11 @@ public final class StarfallRadialScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
+        // Disable MC 1.21.1 menu blur shader so radial wheel cards stay crystal clear
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (executed || this.minecraft == null) return;
@@ -71,15 +76,15 @@ public final class StarfallRadialScreen extends Screen {
         hoveredIndex = computeHoveredSector(mouseX - cx, mouseY - cy);
 
         // Soft backdrop scrim & concentric HUD ring guides
-        gg.fill(0, 0, this.width, this.height, 0x48050A14);
-        drawRingBox(gg, cx, cy, 30, 0x8038BDF8);
-        drawRingBox(gg, cx, cy, 134, 0x4064748B);
+        gg.fill(0, 0, this.width, this.height, 0x38040810);
+        drawRingBox(gg, cx, cy, 36, 0x9938BDF8);
+        drawRingBox(gg, cx, cy, 150, 0x5564748B);
 
         // Render 6 radial wedge cards clockwise from top
         double stepRad = (Math.PI * 2.0) / SLICES.length;
-        int cardHalfW = 46;
-        int cardHalfH = 20;
-        double orbitR = 92.0;
+        int cardHalfW = 58;
+        int cardHalfH = 24;
+        double orbitR = 104.0;
 
         for (int i = 0; i < SLICES.length; i++) {
             double ang = -Math.PI / 2.0 + i * stepRad;
@@ -88,42 +93,41 @@ public final class StarfallRadialScreen extends Screen {
             Slice s = SLICES[i];
             boolean hov = (i == hoveredIndex);
 
-            int bg = hov ? 0xE6142038 : 0xCC0B1220;
-            int border = (hov ? 0xFF000000 : 0xAA000000) | s.accentRgb;
+            int bg = hov ? 0xFA162642 : 0xF20B1220;
+            int border = (hov ? 0xFF000000 : 0xCC000000) | s.accentRgb;
             int x0 = bx - cardHalfW;
             int y0 = by - cardHalfH;
             int x1 = bx + cardHalfW;
             int y1 = by + cardHalfH;
 
             gg.fill(x0, y0, x1, y1, bg);
-            // Crisp 1px/2px border + top accent strip
-            gg.fill(x0, y0, x1, y0 + (hov ? 3 : 2), border);
+            // Crisp border + top accent strip
+            gg.fill(x0, y0, x1, y0 + (hov ? 4 : 3), border);
             gg.fill(x0, y1 - 1, x1, y1, border);
             gg.fill(x0, y0, x0 + 1, y1, border);
             gg.fill(x1 - 1, y0, x1, y1, border);
 
-            int titleColor = hov ? 0xFFFFFF : 0xE2E8F0;
+            int titleColor = 0xFFFFFFFF;
             int subColor = 0xFF000000 | s.accentRgb;
-            gg.drawCenteredString(this.font, s.title, bx, by - 11, titleColor);
-            gg.drawCenteredString(this.font, s.subtitle, bx, by + 2, subColor);
+            gg.drawCenteredString(this.font, s.title, bx, by - 12, titleColor);
+            gg.drawCenteredString(this.font, s.subtitle, bx, by + 3, subColor);
         }
 
         // Center deadzone hub badge
-        int hubR = 27;
-        gg.fill(cx - hubR, cy - 18, cx + hubR, cy + 18, 0xDF090D16);
-        int hubAccent = (hoveredIndex >= 0) ? (0xFF000000 | SLICES[hoveredIndex].accentRgb) : 0xFF64748B;
-        gg.fill(cx - hubR, cy - 18, cx + hubR, cy - 16, hubAccent);
-        gg.fill(cx - hubR, cy + 16, cx + hubR, cy + 18, hubAccent);
+        int hubR = 34;
+        gg.fill(cx - hubR, cy - 20, cx + hubR, cy + 20, 0xF5090D16);
+        int hubAccent = (hoveredIndex >= 0) ? (0xFF000000 | SLICES[hoveredIndex].accentRgb) : 0xFF38BDF8;
+        gg.fill(cx - hubR, cy - 20, cx + hubR, cy - 17, hubAccent);
+        gg.fill(cx - hubR, cy + 17, cx + hubR, cy + 20, hubAccent);
         if (hoveredIndex >= 0) {
-            gg.drawCenteredString(this.font, SLICES[hoveredIndex].title, cx, cy - 9, 0xFFFFFF);
-            gg.drawCenteredString(this.font, "放開執行", cx, cy + 2, 0x94A3B8);
+            gg.drawCenteredString(this.font, SLICES[hoveredIndex].title, cx, cy - 10, 0xFFFFFFFF);
+            gg.drawCenteredString(this.font, "放開執行", cx, cy + 3, 0xFFE2E8F0);
         } else {
-            gg.drawCenteredString(this.font, "戰術輪盤", cx, cy - 9, 0x38BDF8);
-            gg.drawCenteredString(this.font, "放開取消", cx, cy + 2, 0x94A3B8);
+            gg.drawCenteredString(this.font, "戰術輪盤", cx, cy - 10, 0xFF38BDF8);
+            gg.drawCenteredString(this.font, "放開取消", cx, cy + 3, 0xFFCBD5E1);
         }
 
-        gg.drawCenteredString(this.font, "§7[移動準星選擇扇區・放開 R / 右鍵確認・左鍵直選]", cx, cy + 144, 0xCBD5E1);
-        super.render(gg, mouseX, mouseY, partialTick);
+        gg.drawCenteredString(this.font, "[移動準星選擇扇區・放開 R / 右鍵確認・左鍵直選]", cx, cy + 148, 0xFFE2E8F0);
     }
 
     private static void drawRingBox(GuiGraphics gg, int cx, int cy, int r, int argb) {

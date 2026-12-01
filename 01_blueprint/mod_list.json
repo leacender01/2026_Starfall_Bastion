@@ -4,7 +4,7 @@
     "terrain_lock_rule": "Only ONE mod with category 'worldgen_terrain' is allowed (thin-crust surface worldgen handled by Datapack).",
     "mc_version": "1.21.1",
     "loader": "neoforge",
-    "total_mods": 108
+    "total_mods": 111
   },
   "mods": [
     {
@@ -1146,7 +1146,7 @@
       "name": "Starfall Structurize Coin Builder",
       "source": "local",
       "filename": "starfall_structurize_bridge-1.0.0.jar",
-      "sha1": "603d7dd9286f75bfc89c00f4160052ac1662392d",
+      "sha1": "012e4201763e0bdd54eeb24158c03afc341ce945",
       "side": "both",
       "category": "building",
       "author": "StarfallBastion"
@@ -1523,6 +1523,48 @@
       "side": "both",
       "category": "ui",
       "author": "GD656"
+    },
+    {
+      "slug": "rexs-city-craft",
+      "name": "City Craft",
+      "source": "modrinth",
+      "project_id": "94iqI5Ec",
+      "version_id": "mQH1e5Po",
+      "filename": "CityCraft-1.21.1-(v.2.11.2-NEO).jar",
+      "download_url": "https://cdn.modrinth.com/data/94iqI5Ec/versions/mQH1e5Po/CityCraft-1.21.1-%28v.2.11.2-NEO%29.jar",
+      "sha512": "fe2dbb505a03b5f15ce63fcb6b8dcaa40ea4fdd2db7403807f1bd7afbe8bc99fa6e7dd99d70654a8dbc7cd9563b78d9c6202652e6172d7f2efcaa4f417e0ae3f",
+      "sha1": "c36f95d057e7d94242be9b3e9e3802fd3edc87b2",
+      "side": "both",
+      "category": "decoration",
+      "author": "Rex"
+    },
+    {
+      "slug": "abandoned-city-buildings",
+      "name": "Apocalypse structures: Abandoned city buildings",
+      "source": "modrinth",
+      "project_id": "wZTOBOQt",
+      "version_id": "nDTJQWvp",
+      "filename": "abandoned_city_buildings-1.0.0-fix-neoforge-1.21.1.jar",
+      "download_url": "https://cdn.modrinth.com/data/wZTOBOQt/versions/nDTJQWvp/abandoned_city_buildings-1.0.0-fix-neoforge-1.21.1.jar",
+      "sha512": "d2356ac7dfc7e0cf71a0d802b1ce0649958d73e7f4fca5104f1fcf9c32ca8283ac96080351dd39f4be7a61ab526246b02893f985d882a4a861c550724b48ef07",
+      "sha1": "add9e355069f1d402c27dce4a93205cd2f780259",
+      "side": "both",
+      "category": "structures",
+      "author": "Apocalypse"
+    },
+    {
+      "slug": "macaws-fences-and-walls",
+      "name": "Macaw's Fences and Walls",
+      "source": "modrinth",
+      "project_id": "GmwLse2I",
+      "version_id": "jVdb0r4W",
+      "filename": "mcw-mcwfences-1.2.1-mc1.21.1neoforge.jar",
+      "download_url": "https://cdn.modrinth.com/data/GmwLse2I/versions/jVdb0r4W/mcw-mcwfences-1.2.1-mc1.21.1neoforge.jar",
+      "sha512": "9bf496a8db8c6074ab32374042ae15e87fe87d897e21de29d459556fa8d7d0e73f2718f28a0236181cfb3c1bc66c776b4d079f0a7084696ad490275ab1b9eb6e",
+      "sha1": "b5580c3fc521ed8bf4db3e407bd590efc317f74d",
+      "side": "both",
+      "category": "decoration",
+      "author": "Sketch Macaw"
     }
   ]
 }
