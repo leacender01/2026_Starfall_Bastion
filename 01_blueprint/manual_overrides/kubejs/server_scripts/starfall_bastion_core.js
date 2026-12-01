@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.19.0: Fix Outpost AbstractArrow Crash, Chat-Free Marquee Status,
-// Tactical Command Center Menu Screen & Smartphone Communicator Item Model.
+// 2026_Starfall_Bastion v0.20.0: Fix Nightfall Recruits x ImprovedMobs Crash, System Chat Ticker Suppression,
+// Auto-Equip Starter Tactical Armor & Zero-Slot Virtual Tactical Ammo Bank (TaCZ DummyAmmo).
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
 function _sb_getDiffConfig(_sb_diff) {
@@ -6215,7 +6215,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.19.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.20.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -6611,6 +6611,30 @@ function _sb_upgradePlayerCommunicators(_sb_pl) {
   } catch (_eUpC) {}
 }
 
+function _sb_parseSnbtItem(_sb_srv, _sb_snbt) {
+  if (!_sb_srv || !_sb_snbt) return null;
+  try {
+    let _TP = Java.loadClass("net.minecraft.nbt.TagParser");
+    let _IS = Java.loadClass("net.minecraft.world.item.ItemStack");
+    let _tag = _TP.parseTag(_sb_snbt);
+    let _st = _IS.parseOptional(_sb_srv.registryAccess(), _tag);
+    if (_st && !_st.isEmpty()) return _st;
+  } catch (_ePs) {}
+  return null;
+}
+
+function _sb_equipOrGiveArmor(_sb_pl, _sb_slot, _sb_stack) {
+  if (!_sb_pl || !_sb_stack || _sb_stack.isEmpty()) return;
+  try {
+    let _cur = _sb_pl.getItemBySlot(_sb_slot);
+    if (!_cur || _cur.isEmpty()) {
+      _sb_pl.setItemSlot(_sb_slot, _sb_stack);
+      return;
+    }
+  } catch (_eEqA) {}
+  _sb_pl.give(_sb_stack);
+}
+
 function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
   let _sb_pname = String(_sb_pl.scoreboardName);
   if (_sb_pl.inventory.find("celestech:holotablet") === -1) {
@@ -6631,21 +6655,44 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
   }
   _sb_pl.give("16x minecraft:torch");
 
-  // Starter tactical loadout: Loaded TaCZ Glock 17, PASGT + IOTV armor, plates, tactical knife, tools & rations
-  _sb_srv.runCommandSilent('give ' + _sb_pname + ' tacz:modern_kinetic_gun[minecraft:custom_data={GunId:"tacz:glock_17",GunCurrentAmmoCount:17,GunFireMode:"SEMI",HasBulletInBarrel:1b}] 1');
-  _sb_srv.runCommandSilent('give ' + _sb_pname + ' tacz:ammo[minecraft:custom_data={AmmoId:"tacz:9mm"}] 99');
-  _sb_pl.give("1x superbwarfare:us_helmet_pasgt");
-  _sb_pl.give("1x superbwarfare:us_chest_iotv");
+  // Starter tactical loadout: Loaded TaCZ Glock 17, auto-equipped PASGT/IOTV + camo pants/boots, knife, tools & rations
+  let _glock = _sb_parseSnbtItem(_sb_srv, '{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_data":{GunId:"tacz:glock_17",GunCurrentAmmoCount:17,GunFireMode:"SEMI",HasBulletInBarrel:1b}}}');
+  if (_glock) {
+    _sb_pl.give(_glock);
+  } else {
+    _sb_srv.runCommandSilent('give ' + _sb_pname + ' tacz:modern_kinetic_gun[minecraft:custom_data={GunId:"tacz:glock_17",GunCurrentAmmoCount:17,GunFireMode:"SEMI",HasBulletInBarrel:1b}] 1');
+  }
+
+  let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+  _sb_equipOrGiveArmor(_sb_pl, _EqSlot.HEAD, Item.of("superbwarfare:us_helmet_pasgt"));
+  _sb_equipOrGiveArmor(_sb_pl, _EqSlot.CHEST, Item.of("superbwarfare:us_chest_iotv"));
+  let _legs = _sb_parseSnbtItem(_sb_srv, '{id:"minecraft:leather_leggings",count:1,components:{"minecraft:dyed_color":{rgb:3885618},"minecraft:custom_name":"{\\"text\\":\\"[特戰迷彩戰術褲]\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:attribute_modifiers":[{id:"starfall:tac_legs_armor",type:"minecraft:generic.armor",amount:5.0d,operation:"add_value",slot:"legs"}],"minecraft:enchantments":{levels:{"minecraft:unbreaking":2}}}}');
+  if (_legs) {
+    _sb_equipOrGiveArmor(_sb_pl, _EqSlot.LEGS, _legs);
+  } else {
+    _sb_srv.runCommandSilent('item replace entity ' + _sb_pname + ' armor.legs with minecraft:leather_leggings[minecraft:dyed_color={rgb:3885618},minecraft:custom_name=\'{"text":"[特戰迷彩戰術褲]","color":"green","bold":true}\',minecraft:attribute_modifiers=[{id:"starfall:tac_legs_armor",type:"minecraft:generic.armor",amount:5.0,operation:"add_value",slot:"legs"}],minecraft:enchantments={levels:{"minecraft:unbreaking":2}}] 1');
+  }
+  let _boots = _sb_parseSnbtItem(_sb_srv, '{id:"minecraft:leather_boots",count:1,components:{"minecraft:dyed_color":{rgb:2501422},"minecraft:custom_name":"{\\"text\\":\\"[軍規重裝作戰靴]\\",\\"color\\":\\"dark_aqua\\",\\"bold\\":true}","minecraft:attribute_modifiers":[{id:"starfall:tac_boots_armor",type:"minecraft:generic.armor",amount:2.0d,operation:"add_value",slot:"feet"}],"minecraft:enchantments":{levels:{"minecraft:unbreaking":2}}}}');
+  if (_boots) {
+    _sb_equipOrGiveArmor(_sb_pl, _EqSlot.FEET, _boots);
+  } else {
+    _sb_srv.runCommandSilent('item replace entity ' + _sb_pname + ' armor.feet with minecraft:leather_boots[minecraft:dyed_color={rgb:2501422},minecraft:custom_name=\'{"text":"[軍規重裝作戰靴]","color":"dark_aqua","bold":true}\',minecraft:attribute_modifiers=[{id:"starfall:tac_boots_armor",type:"minecraft:generic.armor",amount:2.0,operation:"add_value",slot:"feet"}],minecraft:enchantments={levels:{"minecraft:unbreaking":2}}] 1');
+  }
+
   _sb_pl.give("2x superbwarfare:armor_plate");
-  _sb_srv.runCommandSilent('give ' + _sb_pname + ' minecraft:leather_leggings[minecraft:dyed_color={rgb:3885618},minecraft:custom_name=\'{"text":"[特戰迷彩戰術褲]","color":"green","bold":true}\',minecraft:attribute_modifiers=[{id:"starfall:tac_legs_armor",type:"minecraft:generic.armor",amount:5.0,operation:"add_value",slot:"legs"}],minecraft:enchantments={levels:{"minecraft:unbreaking":2}}] 1');
-  _sb_srv.runCommandSilent('give ' + _sb_pname + ' minecraft:leather_boots[minecraft:dyed_color={rgb:2501422},minecraft:custom_name=\'{"text":"[軍規重裝作戰靴]","color":"dark_aqua","bold":true}\',minecraft:attribute_modifiers=[{id:"starfall:tac_boots_armor",type:"minecraft:generic.armor",amount:2.0,operation:"add_value",slot:"feet"}],minecraft:enchantments={levels:{"minecraft:unbreaking":2}}] 1');
   _sb_pl.give("1x superbwarfare:knife");
   _sb_pl.give("1x minecraft:iron_pickaxe");
   _sb_pl.give("1x minecraft:iron_axe");
   _sb_pl.give("16x minecraft:cooked_beef");
 
+  // Credit starter 120x 9mm straight into player's zero-slot virtual tactical ammo bank
+  try {
+    let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+    _VA.addAmmo(_sb_pl, "tacz:9mm", 120);
+    _VA.syncPlayer(_sb_pl);
+  } catch (_eVaStart) {}
+
   if (!_sb_isUpgradeKit) {
-    _sb_pl.give("1x tacz:ammo_box");
     _sb_pl.give("1x lightmanscurrency:wallet_iron");
     _sb_pl.give("2x lightmanscurrency:coin_copper");
   }
@@ -7092,7 +7139,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
 
   if (_sb_key === "qm_ammo") {
     return {
-      title: "§6§l[軍需官] 槍械彈藥＆手榴彈",
+      title: "§6§l[軍需官] 彈藥入庫(免佔格)＆手榴彈",
       recipes: [
         '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"tacz:ammo",count:64,components:{"minecraft:custom_data":{AmmoId:"tacz:9mm"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"tacz:ammo",count:64,components:{"minecraft:custom_data":{AmmoId:"tacz:45acp"}}},maxUses:9999,xp:0,rewardExp:0b}',
@@ -11765,6 +11812,15 @@ ServerEvents.commandRegistry(_sb_ev => {
           _sb_Cmd.literal("guard")
             .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdGuard(_s, _w, _p, _pl)))
             .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdGuard(_s, _w, _p, _pl))))
+        )
+        .then(
+          _sb_Cmd.literal("ammo")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (!_pl) { _s.tell("§e[虛擬彈藥庫] 此指令需由玩家於遊戲內查詢。"); return; }
+              let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+              _VA.syncPlayer(_pl);
+              _pl.tell(_VA.formatSummary(_pl));
+            }))
         )
         .then(
           _sb_Cmd.literal("power")

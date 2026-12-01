@@ -29,30 +29,35 @@ public final class StarfallTickerClient {
     private static final String[] MARQUEE_PREFIXES = {
             "[星殞戰報]",
             "[星殞核心]",
-            "[據點反擊警報",
-            "[前哨淪陷警報]",
-            "[據點失守！]",
-            "[戰地據點攻佔！]",
+            "[星殞堡壘]",
+            "[測試快進]",
+            "[戰地據點",
+            "[據點",
+            "[前哨",
             "[全域多戰線開啟]",
+            "[基地軍需官",
+            "[防衛通知]",
+            "[核心升級",
+            "[核心防線重整]",
+            "[自動挖礦機",
+            "[挖礦機獨立升級",
             "[第 ",
             "[今夜屍潮",
-            "[屍潮階段進化]",
+            "[屍潮",
             "[黎明破曉",
             "[夜間預警]",
             "[血月警報]",
             "[防衛警報]",
             "[基地發電廠",
-            "[電網突襲警訊]",
-            "[電廠受襲]",
-            "[電網自動復電]",
-            "[緊急空投抵達]",
-            "[荒野空投信號]",
+            "[電網",
+            "[電廠",
+            "[緊急空投",
+            "[荒野空投",
             "[戰術空襲]",
             "[空降增援]",
-            "[兵營軍備升級",
+            "[兵營軍備",
             "[基地升級",
             "[基地擴建",
-            "[核心防線重整]",
             "[高壓落雷",
             "[避雷針攔截]"
     };
@@ -72,12 +77,14 @@ public final class StarfallTickerClient {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        NeoForge.EVENT_BUS.addListener(StarfallTickerClient::onChatReceived);
+        NeoForge.EVENT_BUS.addListener(ClientChatReceivedEvent.System.class, StarfallTickerClient::onChatReceived);
+        NeoForge.EVENT_BUS.addListener(ClientChatReceivedEvent.class, StarfallTickerClient::onChatReceived);
         NeoForge.EVENT_BUS.addListener(StarfallTickerClient::onRenderGui);
     }
 
     private static void onChatReceived(ClientChatReceivedEvent event) {
         if (event == null || event.getMessage() == null) return;
+        if (event instanceof ClientChatReceivedEvent.System sys && sys.isOverlay()) return;
         Component comp = event.getMessage();
         String raw = comp.getString();
         if (raw == null || raw.isEmpty()) return;

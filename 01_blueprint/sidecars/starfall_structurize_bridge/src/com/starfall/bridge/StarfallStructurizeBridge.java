@@ -21,6 +21,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.Item;
@@ -43,6 +47,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -53,6 +58,8 @@ public class StarfallStructurizeBridge {
     private static volatile String cachedCostLabel = "計算中...";
     private static final Field ARROW_PICKUP_FIELD;
     private static final Field ARROW_WEAPON_FIELD;
+    private static final Field MOB_GOAL_SELECTOR_FIELD;
+    private static final Field MOB_TARGET_SELECTOR_FIELD;
 
     static {
         Field pickupF = null;
@@ -73,14 +80,35 @@ public class StarfallStructurizeBridge {
         }
         ARROW_PICKUP_FIELD = pickupF;
         ARROW_WEAPON_FIELD = weaponF;
+
+        Field goalF = null;
+        Field targetF = null;
+        try {
+            Field[] gsFields = java.util.Arrays.stream(Mob.class.getDeclaredFields())
+                    .filter(f -> f.getType() == GoalSelector.class)
+                    .toArray(Field[]::new);
+            for (Field f : gsFields) {
+                f.setAccessible(true);
+                String n = f.getName();
+                if ("goalSelector".equals(n)) goalF = f;
+                else if ("targetSelector".equals(n)) targetF = f;
+            }
+            if (goalF == null && gsFields.length >= 1) goalF = gsFields[0];
+            if (targetF == null && gsFields.length >= 2) targetF = gsFields[1];
+        } catch (Throwable ignored) {
+        }
+        MOB_GOAL_SELECTOR_FIELD = goalF;
+        MOB_TARGET_SELECTOR_FIELD = targetF;
     }
 
     public StarfallStructurizeBridge(IEventBus modEventBus) {
         modEventBus.addListener(this::onCommonSetup);
         modEventBus.addListener(StarfallHoloNetwork::register);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onArrowJoinLevel);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarfallStructurizeBridge::onRecruitSanitizeGoals);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onProjectileImpact);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onLivingDeath);
+        StarfallVirtualAmmo.init();
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();
@@ -131,6 +159,42 @@ public class StarfallStructurizeBridge {
         Entity src = event.getSource().getEntity();
         if (src instanceof AbstractArrow arrow2) {
             sanitizeArrow(arrow2);
+        }
+    }
+
+    private static void stripImprovedMobsFromSelector(GoalSelector selector) {
+        if (selector == null) return;
+        List<Goal> bad = new ArrayList<>();
+        for (WrappedGoal wg : selector.getAvailableGoals()) {
+            if (wg != null && wg.getGoal() != null
+                    && wg.getGoal().getClass().getName().toLowerCase().contains("improvedmobs")) {
+                bad.add(wg.getGoal());
+            }
+        }
+        for (Goal g : bad) {
+            selector.removeGoal(g);
+        }
+    }
+
+    public static void sanitizeRecruitGoals(Mob mob) {
+        if (mob == null) return;
+        String clsName = mob.getClass().getName();
+        if (!clsName.startsWith("com.talhanation.recruits.")) return;
+        try {
+            if (MOB_GOAL_SELECTOR_FIELD != null) {
+                stripImprovedMobsFromSelector((GoalSelector) MOB_GOAL_SELECTOR_FIELD.get(mob));
+            }
+            if (MOB_TARGET_SELECTOR_FIELD != null) {
+                stripImprovedMobsFromSelector((GoalSelector) MOB_TARGET_SELECTOR_FIELD.get(mob));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void onRecruitSanitizeGoals(EntityJoinLevelEvent event) {
+        if (event.getLevel() == null || event.getLevel().isClientSide()) return;
+        if (event.getEntity() instanceof Mob mob) {
+            sanitizeRecruitGoals(mob);
         }
     }
 
