@@ -20,20 +20,29 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -42,16 +51,86 @@ public class StarfallStructurizeBridge {
     private static final Logger LOGGER = LoggerFactory.getLogger(StarfallStructurizeBridge.class);
     private static final AtomicBoolean EXIT_WATCHDOG_ARMED = new AtomicBoolean(false);
     private static volatile String cachedCostLabel = "計算中...";
+    private static final Field ARROW_PICKUP_FIELD;
+    private static final Field ARROW_WEAPON_FIELD;
+
+    static {
+        Field pickupF = null;
+        Field weaponF = null;
+        try {
+            Field[] itemFields = java.util.Arrays.stream(AbstractArrow.class.getDeclaredFields())
+                    .filter(f -> f.getType() == ItemStack.class)
+                    .toArray(Field[]::new);
+            for (Field f : itemFields) {
+                f.setAccessible(true);
+                String n = f.getName();
+                if ("pickupItemStack".equals(n)) pickupF = f;
+                else if ("firedFromWeapon".equals(n)) weaponF = f;
+            }
+            if (pickupF == null && itemFields.length >= 1) pickupF = itemFields[0];
+            if (weaponF == null && itemFields.length >= 2) weaponF = itemFields[1];
+        } catch (Throwable ignored) {
+        }
+        ARROW_PICKUP_FIELD = pickupF;
+        ARROW_WEAPON_FIELD = weaponF;
+    }
 
     public StarfallStructurizeBridge(IEventBus modEventBus) {
         modEventBus.addListener(this::onCommonSetup);
         modEventBus.addListener(StarfallHoloNetwork::register);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onArrowJoinLevel);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onProjectileImpact);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onLivingDeath);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();
             com.starfall.bridge.client.StarfallTickerClient.init();
         } else if (FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
             NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onServerStopped);
+        }
+    }
+
+    public static void sanitizeArrow(AbstractArrow arrow) {
+        if (arrow == null) return;
+        try {
+            if (ARROW_PICKUP_FIELD != null) {
+                ItemStack cur = (ItemStack) ARROW_PICKUP_FIELD.get(arrow);
+                if (cur == null || cur.isEmpty()) {
+                    ARROW_PICKUP_FIELD.set(arrow, new ItemStack(Items.ARROW));
+                }
+            }
+            if (ARROW_WEAPON_FIELD != null) {
+                ItemStack w = (ItemStack) ARROW_WEAPON_FIELD.get(arrow);
+                if (w != null && w.isEmpty()) {
+                    ARROW_WEAPON_FIELD.set(arrow, null);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void onArrowJoinLevel(EntityJoinLevelEvent event) {
+        if (event.getLevel() == null || event.getLevel().isClientSide()) return;
+        if (event.getEntity() instanceof AbstractArrow arrow) {
+            sanitizeArrow(arrow);
+        }
+    }
+
+    private static void onProjectileImpact(ProjectileImpactEvent event) {
+        if (event.getProjectile() instanceof AbstractArrow arrow && !arrow.level().isClientSide()) {
+            sanitizeArrow(arrow);
+        }
+    }
+
+    private static void onLivingDeath(LivingDeathEvent event) {
+        if (event.getEntity() == null || event.getEntity().level().isClientSide() || event.getSource() == null) return;
+        Entity direct = event.getSource().getDirectEntity();
+        if (direct instanceof AbstractArrow arrow1) {
+            sanitizeArrow(arrow1);
+        }
+        Entity src = event.getSource().getEntity();
+        if (src instanceof AbstractArrow arrow2) {
+            sanitizeArrow(arrow2);
         }
     }
 

@@ -28,6 +28,7 @@ public final class StarfallTickerClient {
 
     private static final String[] MARQUEE_PREFIXES = {
             "[星殞戰報]",
+            "[星殞核心]",
             "[據點反擊警報",
             "[前哨淪陷警報]",
             "[據點失守！]",
@@ -96,6 +97,7 @@ public final class StarfallTickerClient {
 
         if (shouldCapture(plain)) {
             enqueue(raw.trim(), plain, isAlertText(plain));
+            event.setCanceled(true);
         }
     }
 

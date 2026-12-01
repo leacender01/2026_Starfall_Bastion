@@ -16,7 +16,8 @@ public final class StarfallRadialScreen extends Screen {
         COMMAND,
         OPEN_QUESTS,
         OPEN_WALL_BUILDER,
-        OPEN_AIRDROP_PICKER
+        OPEN_AIRDROP_PICKER,
+        OPEN_COMMAND_MENU
     }
 
     private static final class Slice {
@@ -42,7 +43,7 @@ public final class StarfallRadialScreen extends Screen {
             new Slice("緊急空投", "挑選 4 種補給箱", 0x2DD4BF, "", SliceAction.OPEN_AIRDROP_PICKER),
             new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", SliceAction.COMMAND),
             new Slice("礦點挖機", "呼叫建設 / 升級", 0xFB923C, "bastion radial miner", SliceAction.COMMAND),
-            new Slice("基地戰報", "電網・方位・核心", 0xA78BFA, "bastion status", SliceAction.COMMAND),
+            new Slice("戰情指揮", "戰報・開戰・暫停", 0xA78BFA, "", SliceAction.OPEN_COMMAND_MENU),
             new Slice("搶修 / 更新", "修電廠 / 查新版", 0x4ADE80, "bastion radial ops", SliceAction.COMMAND)
     };
 
@@ -188,6 +189,9 @@ public final class StarfallRadialScreen extends Screen {
             return;
         } else if (s.action == SliceAction.OPEN_AIRDROP_PICKER) {
             mc.setScreen(new StarfallAirdropPickerScreen());
+            return;
+        } else if (s.action == SliceAction.OPEN_COMMAND_MENU) {
+            mc.setScreen(new StarfallBastionControlScreen());
             return;
         }
         if (mc.player.connection != null && s.command != null && !s.command.isEmpty()) {

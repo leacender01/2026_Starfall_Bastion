@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.18.0: Personal Hired Guards (Cap 5/Type + Rookie Start + Armor/Weapon Upgrades),
-// Communicator-Called Automated Mining Rigs (Per-Node Independent Lv1-Lv5) & 8-Slice Tactical Wheel.
+// 2026_Starfall_Bastion v0.19.0: Fix Outpost AbstractArrow Crash, Chat-Free Marquee Status,
+// Tactical Command Center Menu Screen & Smartphone Communicator Item Model.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
 function _sb_getDiffConfig(_sb_diff) {
@@ -1478,6 +1478,7 @@ function _sb_spawnFeatureGuards(_sb_lvl, _sb_p, _sb_fx, _sb_fy, _sb_fz, _sb_guar
       _m.addTag(_sb_extraTags[_t]);
     }
     _m.spawn();
+    _sb_equipDefaultMobWeapon(_m);
   }
 }
 
@@ -3336,6 +3337,23 @@ function _sb_equipPersonalGuard(_sb_srv, _sb_ent, _sb_armorLv, _sb_weaponLv, _sb
   } catch (_eNm) {}
 }
 
+function _sb_equipDefaultMobWeapon(_sb_ent) {
+  if (!_sb_ent) return;
+  try {
+    let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+    let _mh = _sb_ent.getItemBySlot(_EqSlot.MAINHAND);
+    if (_mh && !_mh.isEmpty()) return;
+    let _tid = String(_sb_ent.type || "");
+    if (_tid === "minecraft:skeleton") {
+      _sb_ent.setItemSlot(_EqSlot.MAINHAND, Item.of("minecraft:bow"));
+    } else if (_tid === "minecraft:pillager") {
+      _sb_ent.setItemSlot(_EqSlot.MAINHAND, Item.of("minecraft:crossbow"));
+    } else if (_tid === "minecraft:vindicator") {
+      _sb_ent.setItemSlot(_EqSlot.MAINHAND, Item.of("minecraft:iron_axe"));
+    }
+  } catch (_eWepDef) {}
+}
+
 function _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, _sb_isFriendly, _sb_name, _sb_lane, _sb_p, _sb_strFactor) {
   try {
     let _e = _sb_lvl.createEntity(_sb_typeId);
@@ -3362,6 +3380,7 @@ function _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, _s
       } catch (_eOwL) {}
       _sb_equipFriendlySoldier(_e, _tlv, _owUuid);
     } else {
+      _sb_equipDefaultMobWeapon(_e);
       try {
         let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
         let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
@@ -3514,6 +3533,7 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
         }
       } catch (_eHp) {}
       _m.spawn();
+      _sb_equipDefaultMobWeapon(_m);
       try { _m.addEffect(new _MobEff(_MobEffs.FIRE_RESISTANCE, -1, 0, true, false)); } catch (_eFr) {}
       if (!_spec.elite && (_spec.id === "minecraft:zombie" || _spec.id === "minecraft:skeleton")) {
         try {
@@ -6195,7 +6215,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.18.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.19.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -6551,26 +6571,59 @@ function _sb_tickCoinMagnet(_sb_srv, _sb_overworld) {
   } catch (_eMag) {}
 }
 
+function _sb_applyCommunicatorComponents(_sb_stack) {
+  if (!_sb_stack || _sb_stack.isEmpty()) return;
+  try {
+    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
+    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _CMD = Java.loadClass("net.minecraft.world.item.component.CustomModelData");
+    let _CT = Java.loadClass("net.minecraft.nbt.CompoundTag");
+    let _ct = new _CT();
+    _ct.putBoolean("sb_communicator", true);
+    _sb_stack.set(_DC.CUSTOM_DATA, _CD.of(_ct));
+    _sb_stack.set(_DC.CUSTOM_MODEL_DATA, new _CMD(1801));
+    try { _sb_stack.remove(_DC.ENCHANTMENT_GLINT_OVERRIDE); } catch (_eRmG) {}
+    _sb_stack.set(_DC.CUSTOM_NAME, Component.literal("§b§l[戰術通信機] 按住 R / 右鍵開指令輪盤"));
+  } catch (_eApC) {}
+}
+
+function _sb_upgradePlayerCommunicators(_sb_pl) {
+  if (!_sb_pl || !_sb_pl.inventory) return;
+  try {
+    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
+    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _inv = _sb_pl.inventory;
+    let _changed = false;
+    let _sz = Number(_inv.getContainerSize());
+    for (let _s = 0; _s < _sz; _s++) {
+      let _st = _inv.getItem(_s);
+      if (!_st || _st.isEmpty() || String(_st.id) !== "minecraft:echo_shard") continue;
+      let _cd = _st.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
+      if (_cd && _cd.copyTag().getBoolean("sb_communicator")) {
+        _sb_applyCommunicatorComponents(_st);
+        _changed = true;
+      }
+    }
+    if (_changed) {
+      _inv.setChanged();
+      if (_sb_pl.containerMenu) _sb_pl.containerMenu.broadcastChanges();
+    }
+  } catch (_eUpC) {}
+}
+
 function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
   let _sb_pname = String(_sb_pl.scoreboardName);
   if (_sb_pl.inventory.find("celestech:holotablet") === -1) {
     _sb_pl.give("1x celestech:holotablet");
   }
+  _sb_upgradePlayerCommunicators(_sb_pl);
   if (_sb_pl.inventory.find("minecraft:echo_shard") === -1) {
     try {
-      let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-      let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
-      let _CT = Java.loadClass("net.minecraft.nbt.CompoundTag");
-      let _Bool = Java.loadClass("java.lang.Boolean");
       let _comm = Item.of("minecraft:echo_shard", 1);
-      let _ct = new _CT();
-      _ct.putBoolean("sb_communicator", true);
-      _comm.set(_DC.CUSTOM_DATA, _CD.of(_ct));
-      _comm.set(_DC.ENCHANTMENT_GLINT_OVERRIDE, _Bool.TRUE);
-      _comm.set(_DC.CUSTOM_NAME, Component.literal("§b§l[戰術通信機] 按住 R / 右鍵開指令輪盤"));
+      _sb_applyCommunicatorComponents(_comm);
       _sb_pl.give(_comm);
     } catch (_eCm) {
-      _sb_srv.runCommandSilent('give ' + _sb_pname + ' minecraft:echo_shard[minecraft:enchantment_glint_override=1b,minecraft:custom_name=\'{"text":"[戰術通信機] 按住 R / 右鍵開指令輪盤","color":"aqua","bold":true}\',minecraft:custom_data={sb_communicator:1b}] 1');
+      _sb_srv.runCommandSilent('give ' + _sb_pname + ' minecraft:echo_shard[minecraft:custom_model_data=1801,minecraft:custom_name=\'{"text":"[戰術通信機] 按住 R / 右鍵開指令輪盤","color":"aqua","bold":true}\',minecraft:custom_data={sb_communicator:1b}] 1');
     }
   }
   if (_sb_isUpgradeKit) {
@@ -8064,6 +8117,11 @@ function _sb_formatMarqueeLine(_sb_overworld, _sb_p) {
 }
 
 function _sb_cmdStatus(_sb_overworld, _sb_p, _sb_target) {
+  let _sb_marquee = _sb_formatMarqueeLine(_sb_overworld, _sb_p);
+  if (_sb_target && typeof _sb_target.tell === "function") {
+    _sb_replyTarget(_sb_target, _sb_marquee);
+    return;
+  }
   let _sb_day = _sb_overworld ? (Math.floor(Number(_sb_overworld.dayTime()) / 24000) + 1) : 1;
   let _sb_srvObj = _sb_overworld ? _sb_overworld.server : null;
   let _sb_st = _sb_getScaledStageConfig(_sb_day, _sb_srvObj, _sb_p);
@@ -8082,7 +8140,7 @@ function _sb_cmdStatus(_sb_overworld, _sb_p, _sb_target) {
     " | 敵堡存活=" + _sb_p.getBoolean("sb_citadel_alive") +
     " | 通關=" + _sb_p.getBoolean("sb_victory")
   );
-  _sb_replyTarget(_sb_target, _sb_formatMarqueeLine(_sb_overworld, _sb_p));
+  _sb_replyTarget(_sb_target, _sb_marquee);
 }
 
 function _sb_cmdCitadel(_sb_srv, _sb_lvl, _sb_p, _sb_target, _sb_sub) {
@@ -8419,6 +8477,8 @@ PlayerEvents.loggedIn(_sb_ev => {
     if (_sb_isFirstLogin) {
       _sb_pd.putBoolean("sb_starter_given", true);
       _sb_giveStarterKit(_sb_srv, _sb_pl, false);
+    } else {
+      _sb_upgradePlayerCommunicators(_sb_pl);
     }
     _sb_srv.runCommandSilent("clear " + String(_sb_pl.scoreboardName) + " ftbquests:book");
 
