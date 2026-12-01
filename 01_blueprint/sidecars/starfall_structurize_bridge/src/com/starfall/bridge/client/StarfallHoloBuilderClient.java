@@ -1,11 +1,13 @@
 package com.starfall.bridge.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.starfall.bridge.StarfallHoloNetwork.PlaceHoloWallPayload;
 import com.starfall.bridge.StarfallWallPresets;
 import com.starfall.bridge.StarfallWallPresets.BlockPlacement;
 import com.starfall.bridge.StarfallWallPresets.WallPreset;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -19,10 +21,13 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
@@ -31,6 +36,7 @@ import java.util.List;
 
 public final class StarfallHoloBuilderClient {
     private static boolean initialized = false;
+    private static boolean tabScoreboardCleaned = false;
     private static WallPreset activePreset = null;
     private static int rotSteps = 0;
     private static int yOffset = 0;
@@ -44,7 +50,8 @@ public final class StarfallHoloBuilderClient {
         initialized = true;
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderLevel);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderGui);
-        NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onKeyInput);
+        NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderGuiLayer);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallHoloBuilderClient::onKeyInput);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onMouseScroll);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onInteraction);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onClientTick);
@@ -102,10 +109,37 @@ public final class StarfallHoloBuilderClient {
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
-        if (activePreset == null) return;
         Minecraft mc = Minecraft.getInstance();
+        if (!tabScoreboardCleaned && mc.options != null && mc.options.keyMappings != null) {
+            tabScoreboardCleaned = true;
+            boolean changed = false;
+            for (KeyMapping km : mc.options.keyMappings) {
+                if (km != null && "key.gd656killicon.open_scoreboard".equals(km.getName())
+                        && km.matches(GLFW.GLFW_KEY_TAB, 0)) {
+                    km.setKey(InputConstants.UNKNOWN);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                KeyMapping.resetMapping();
+                try {
+                    mc.options.save();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (activePreset == null) return;
+        if (mc.options != null && mc.options.keyPlayerList != null) {
+            mc.options.keyPlayerList.setDown(false);
+        }
         if (mc.player == null || mc.level == null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) {
             activePreset = null;
+        }
+    }
+
+    private static void onRenderGuiLayer(RenderGuiLayerEvent.Pre event) {
+        if (activePreset != null && VanillaGuiLayers.TAB_LIST.equals(event.getName())) {
+            event.setCanceled(true);
         }
     }
 
@@ -213,7 +247,14 @@ public final class StarfallHoloBuilderClient {
             rotSteps = (rotSteps + 1) & 3;
             playClick(mc);
         } else if (key == GLFW.GLFW_KEY_TAB) {
-            mc.setScreen(new StarfallWallPickerScreen());
+            if (mc.options != null && mc.options.keyPlayerList != null) {
+                mc.options.keyPlayerList.setDown(false);
+            }
+            mc.execute(() -> {
+                if (activePreset != null) {
+                    mc.setScreen(new StarfallWallPickerScreen());
+                }
+            });
         } else if (key == GLFW.GLFW_KEY_ESCAPE) {
             deactivate();
         } else if (key == GLFW.GLFW_KEY_RIGHT_BRACKET) {

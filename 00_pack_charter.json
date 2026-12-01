@@ -1,6 +1,6 @@
 {
   "pack_name": "2026_Starfall_Bastion",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "github_repo": "leacender01/2026_Starfall_Bastion",
   "charter_locked": true,
   "mc_version": "1.21.1",
@@ -121,7 +121,7 @@
       "player_combat_and_logistics": [
         "TaCZ guns + high-yield ammo + Ammo Box",
         "Sophisticated Backpacks (Curios slot + magnet + auto-refill)",
-        "Tempad + Waystones fast return",
+        "Tempad sci-fi teleport network (Chronomark + Timedoor Projector + Tempad)",
         "FTB Chunks outpost chunkloading + attack coordinate alerts"
       ],
       "enemy_citadel_ending": "Distant Enemy Hivemind Citadel (800-1200 blocks out); Tier 5 CelesTech Penrose Black Hole Engine unlocks strategic nuke (zero block-drop shockwave) to obliterate the Citadel for campaign victory",

@@ -1086,20 +1086,6 @@
       "author": "terrariumearth, CodexAdrian"
     },
     {
-      "slug": "waystones",
-      "name": "Waystones",
-      "source": "curseforge",
-      "project_id": "245755",
-      "version_id": "9626089",
-      "file_id": "9626089",
-      "filename": "waystones-neoforge-1.21.1-21.1.47.jar",
-      "download_url": "https://edge.forgecdn.net/files/9626/89/waystones-neoforge-1.21.1-21.1.47.jar",
-      "sha1": "51c3390c2555416979905f9d1b05ebc1a4de29c8",
-      "side": "both",
-      "category": "teleport",
-      "author": "BlayTheNinth"
-    },
-    {
       "slug": "day-counter",
       "name": "Day Counter 🌞✅",
       "source": "modrinth",
@@ -1146,7 +1132,7 @@
       "name": "Starfall Structurize Coin Builder",
       "source": "local",
       "filename": "starfall_structurize_bridge-1.0.0.jar",
-      "sha1": "9355db9742658919ba26de375b148880efe4fa98",
+      "sha1": "bd421a49527cfe2f21f1feccad1415284afa75bb",
       "side": "both",
       "category": "building",
       "author": "StarfallBastion"

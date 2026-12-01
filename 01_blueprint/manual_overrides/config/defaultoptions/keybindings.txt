@@ -56,3 +56,4 @@ key_key.celestech.implante_bolsillo:key.keyboard.unknown
 key_key.celestech.implante_impulso:key.keyboard.unknown
 key_key.celestech.implante_modo:key.keyboard.unknown
 key_key.corpse.death_history:key.keyboard.unknown
+key_key.gd656killicon.open_scoreboard:key.keyboard.unknown

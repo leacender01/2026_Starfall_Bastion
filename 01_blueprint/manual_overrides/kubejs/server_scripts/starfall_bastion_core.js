@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.13.1: Dedicated-Server Clean-Exit Watchdog, Starfall Tactical Holo-Builder,
-// Base-Visible Dense Warfront Chain, Dry Inland Plains Spawn & Player-Count Mob Scaling.
+// 2026_Starfall_Bastion v0.13.2: Tempad Sci-Fi Teleportation (Replaces Waystones), Tab Key Conflict Auto-Fix,
+// Dedicated-Server Clean-Exit Watchdog & Starfall Tactical Holo-Builder.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
 function _sb_getDiffConfig(_sb_diff) {
@@ -4658,7 +4658,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.13.1 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.13.2 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -5752,13 +5752,27 @@ function _sb_getCategoryShop(_sb_p, _sb_cat) {
       '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:redstone",count:4},sell:{id:"ae2:fluix_glass_cable",count:16},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"ae2:crystal_resonance_generator",count:1},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"ae2:item_storage_cell_64k",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:redstone",count:2},sell:{id:"minecraft:ender_pearl",count:4},maxUses:9999,xp:0,rewardExp:0b}'
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:redstone",count:2},sell:{id:"minecraft:ender_pearl",count:4},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:redstone",count:4},sell:{id:"tempad:timedoor_projector",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:1},buyB:{id:"minecraft:iron_ingot",count:2},sell:{id:"tempad:location_card",count:2},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:1},buyB:{id:"minecraft:copper_ingot",count:4},sell:{id:"tempad:chronon_cell",count:1},maxUses:9999,xp:0,rewardExp:0b}'
     ];
+    if (_sb_wallLv >= 2) {
+      _r.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"tempad:chronomark",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"oritech:nickel_ingot",count:2},sell:{id:"tempad:time_steel",count:4},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"tempad:tempad",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:copper_ingot",count:4},sell:{id:"tempad:card_wallet",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"minecraft:redstone",count:4},sell:{id:"tempad:location_broadcaster",count:1},maxUses:9999,xp:0,rewardExp:0b}'
+      );
+    }
     if (_sb_wallLv >= 3) {
       _r.push(
         '{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"ae2:controller",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"ae2:drive",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"minecraft:redstone",count:4},sell:{id:"ae2:crafting_terminal",count:1},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"minecraft:redstone",count:4},sell:{id:"ae2:crafting_terminal",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:5},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"tempad:workstation",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"tempad:metronome",count:1},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
     if (_sb_wallLv >= 4) {
@@ -5768,7 +5782,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat) {
         '{buy:{id:"lightmanscurrency:coin_iron",count:5},buyB:{id:"oritech:platinum_ingot",count:2},sell:{id:"tempad:chronon_battery",count:1},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
-    return { title: "§d§l[科技物資] 幣＋礦代工：AE2 ＆ Flux電力", recipes: _r };
+    return { title: "§d§l[科技物資] 幣＋礦代工：AE2・Flux・科幻傳送", recipes: _r };
   }
 
   if (_sb_key === "med_potions") {
