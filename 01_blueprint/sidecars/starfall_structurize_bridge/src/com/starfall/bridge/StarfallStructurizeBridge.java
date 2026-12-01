@@ -41,23 +41,78 @@ public class StarfallStructurizeBridge {
 
     public StarfallStructurizeBridge(IEventBus modEventBus) {
         modEventBus.addListener(this::onCommonSetup);
+        modEventBus.addListener(StarfallHoloNetwork::register);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
+            com.starfall.bridge.client.StarfallHoloBuilderClient.init();
         }
+    }
+
+    public static long queryHandlerCopper(IMoneyHandler holder) {
+        if (holder == null) return 0L;
+        long total = 0L;
+        try {
+            for (MoneyValue mv : holder.getStoredMoney().allValues()) {
+                if (mv != null) {
+                    total += mv.getCoreValue();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return total;
+    }
+
+    public static long queryPlayerCopper(Player player) {
+        if (player == null) return 0L;
+        long total = 0L;
+        try {
+            total += queryHandlerCopper(MoneyAPI.getApi().GetPlayersMoneyHandler(player));
+        } catch (Throwable ignored) {
+        }
+        try {
+            total += queryHandlerCopper(MoneyAPI.getApi().GetContainersMoneyHandler(player.getInventory(), player));
+        } catch (Throwable ignored) {
+        }
+        return total;
+    }
+
+    private static boolean tryExtractFrom(IMoneyHandler handler, Item copperItem, long amount, boolean simulate) {
+        if (handler == null || amount <= 0L) return false;
+        MoneyValue val = CoinValue.fromNumber("main", amount);
+        if (val == null || val.isEmpty()) {
+            val = CoinValue.fromItemOrValue(copperItem, (int) Math.min(Integer.MAX_VALUE, amount), amount);
+        }
+        if (!handler.getStoredMoney().containsValue(val)) return false;
+        MoneyValue unpaid = handler.extractMoney(val, simulate);
+        return unpaid == null || unpaid.isEmpty();
     }
 
     public static boolean chargePlayerCopper(Player player, long copperCost) {
         if (player == null || copperCost <= 0L) return false;
         try {
-            IMoneyHandler holder = MoneyAPI.getApi().GetPlayersMoneyHandler(player);
-            if (holder == null) return false;
             Item copperItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("lightmanscurrency:coin_copper"));
-            MoneyValue costVal = CoinValue.fromItemOrValue(copperItem, copperCost);
-            if (!holder.getStoredMoney().containsValue(costVal)) {
-                return false;
+            IMoneyHandler playerHandler = MoneyAPI.getApi().GetPlayersMoneyHandler(player);
+            if (tryExtractFrom(playerHandler, copperItem, copperCost, true)
+                    && tryExtractFrom(playerHandler, copperItem, copperCost, false)) {
+                return true;
             }
-            MoneyValue unpaid = holder.extractMoney(costVal, false);
-            return unpaid == null || unpaid.isEmpty();
+            IMoneyHandler invHandler = MoneyAPI.getApi().GetContainersMoneyHandler(player.getInventory(), player);
+            if (tryExtractFrom(invHandler, copperItem, copperCost, true)
+                    && tryExtractFrom(invHandler, copperItem, copperCost, false)) {
+                return true;
+            }
+            long walletBal = queryHandlerCopper(playerHandler);
+            long invBal = queryHandlerCopper(invHandler);
+            if (walletBal > 0L && walletBal < copperCost && (walletBal + invBal) >= copperCost) {
+                long rem = copperCost - walletBal;
+                if (tryExtractFrom(playerHandler, copperItem, walletBal, true)
+                        && tryExtractFrom(invHandler, copperItem, rem, true)) {
+                    boolean pOk = tryExtractFrom(playerHandler, copperItem, walletBal, false);
+                    boolean iOk = pOk && tryExtractFrom(invHandler, copperItem, rem, false);
+                    if (iOk) return true;
+                }
+            }
+            return false;
         } catch (Throwable t) {
             LOGGER.warn("[StarfallBastion] Failed charging player copper: " + t);
             return false;
@@ -134,17 +189,6 @@ public class StarfallStructurizeBridge {
         return new CostQuote(solid, cost, formatCoins(cost));
     }
 
-    private static long queryBalanceCopper(IMoneyHandler holder) {
-        if (holder == null) return 0L;
-        long total = 0L;
-        for (MoneyValue mv : holder.getStoredMoney().allValues()) {
-            if (mv != null) {
-                total += mv.getCoreValue();
-            }
-        }
-        return total;
-    }
-
     private static boolean overlapsProtectedCoreOrBedrock(Level level, BlockPos pos, Blueprint bp, RotationMirror rotMir) {
         try {
             Blueprint probe = bp;
@@ -211,22 +255,14 @@ public class StarfallStructurizeBridge {
                 return;
             }
             CostQuote quote = calcCost(bp);
-            IMoneyHandler holder = MoneyAPI.getApi().GetPlayersMoneyHandler(player);
-            if (holder == null) {
-                player.displayClientMessage(Component.literal("§c[星殞工程隊] §f無法讀取玩家錢包或金幣狀態！"), false);
-                return;
-            }
-            Item copperItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("lightmanscurrency:coin_copper"));
-            MoneyValue costVal = CoinValue.fromItemOrValue(copperItem, quote.copperCost);
-            long heldCopper = queryBalanceCopper(holder);
-            if (!holder.getStoredMoney().containsValue(costVal)) {
+            long heldCopper = queryPlayerCopper(player);
+            if (heldCopper < quote.copperCost) {
                 player.displayClientMessage(Component.literal(
                         "§c[星殞工程隊] §f資金不足！建造此結構（" + quote.solidBlocks + " 方塊）需 §e" + quote.label
                                 + "§f，目前持有 §7" + formatCoins(heldCopper)), false);
                 return;
             }
-            MoneyValue unpaid = holder.extractMoney(costVal, false);
-            if (unpaid != null && !unpaid.isEmpty()) {
+            if (!chargePlayerCopper(player, quote.copperCost)) {
                 player.displayClientMessage(Component.literal("§c[星殞工程隊] §f扣款失敗，請確認背包或錢包內的硬幣足夠。"), false);
                 return;
             }
@@ -263,8 +299,7 @@ public class StarfallStructurizeBridge {
                            Level level, Player player, BlockPos pos, RotationMirror rotMir) {
             if (bp == null || level == null || player == null || level.isClientSide()) return;
             CostQuote quote = calcCost(bp);
-            IMoneyHandler holder = MoneyAPI.getApi().GetPlayersMoneyHandler(player);
-            long held = queryBalanceCopper(holder);
+            long held = queryPlayerCopper(player);
             player.displayClientMessage(Component.literal(
                     "§e[星殞工程估價] §f藍圖：§b" + blueprintPath
                             + " §7| §f實體方塊：§f" + quote.solidBlocks

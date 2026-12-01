@@ -35,6 +35,7 @@ public final class StarfallRadialClient {
     }
 
     private static void onKeyInput(InputEvent.Key event) {
+        if (StarfallHoloBuilderClient.isActive()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null) return;
         if (event.getKey() == GLFW.GLFW_KEY_R && event.getAction() == GLFW.GLFW_PRESS && isHoldingCommunicator(mc.player)) {
@@ -43,6 +44,7 @@ public final class StarfallRadialClient {
     }
 
     private static void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
+        if (StarfallHoloBuilderClient.isActive()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null || !event.isUseItem()) return;
         if (isHoldingCommunicator(mc.player)) {

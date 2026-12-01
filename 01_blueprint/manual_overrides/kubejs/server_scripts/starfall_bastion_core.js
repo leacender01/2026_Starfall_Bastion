@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.12.3: Base-Visible Dense Warfront Chain & Fast Continuous Skirmishes,
-// Dry Inland Plains Spawn, Direct Communicator->Wall Pack GUI & Player-Count Mob Scaling.
+// 2026_Starfall_Bastion v0.13.0: Starfall Tactical Holo-Builder (25 Lv1-5 Wall Presets + Crosshair 3D Preview),
+// Base-Visible Dense Warfront Chain, Dry Inland Plains Spawn & Player-Count Mob Scaling.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
 function _sb_getDiffConfig(_sb_diff) {
@@ -4658,7 +4658,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.12.3 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.13.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -5021,11 +5021,10 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
 }
 
 function _sb_sendWallTutorial(_sb_target) {
-  _sb_replyTarget(_sb_target, "§b§l========== 《戰術通信機・3D 藍圖建牆》步驟教學 ==========");
-  _sb_replyTarget(_sb_target, "§f1. §a一鍵叫出牆庫：§f手持「§b[戰術通信機]§f」按住 §eR§f 或右鍵 → 選「§e藍圖建牆§f」→ 先挑風格包（推薦 §eSpacewars、Fortress、Caledonia、LostCity§f），立即直進 §b牆 (walls)§f 分類！（工程師 NPC 處仍可選購結構法杖）");
-  _sb_replyTarget(_sb_target, "§f2. §b3D 全息對齊：§f選定城牆／大門／碉堡後，場上出現半透明 3D 預覽；用介面的方向、旋轉、鏡像與上下箭頭貼齊地面（§c不可重疊基地核心烽火台或基岩§f）。");
-  _sb_replyTarget(_sb_target, "§f3. §e試算＆扣幣直建：§f點右下角綠色打勾 → 可先按「§e查詢造價（僅試算不扣款）§f」（每 10 個實體方塊約 1 銅幣，最低 4 銅、上限 2000 銅），確認後按「§a扣款直接建造§f」直接從錢包扣款施工，§a完全免準備建材！§f");
-  _sb_replyTarget(_sb_target, "§f4. §7補充：§f需局部微調可用「複製貼上工具」（按住 §bG§f）；任務書同樣從戰術通信機輪盤開啟，遺失工具可打 §a/bastion kit§f 補領。");
+  _sb_replyTarget(_sb_target, "§b§l========== 《戰術通信機・全息即時建牆》步驟教學 ==========");
+  _sb_replyTarget(_sb_target, "§f1. §a一鍵叫出 25 款軍事防線：§f手持「§b[戰術通信機]§f」按住 §eR§f 或右鍵 → 選「§e全息建牆§f」→ 切換 §bLv1～Lv5§f（沙包 / Hesco / 深板岩 / 強化裝甲 / 星核堡）並點擊想蓋的牆型或碉堡塔。");
+  _sb_replyTarget(_sb_target, "§f2. §b準星跟隨 3D 全息微調：§f關閉介面即進入準星 3D 預覽，防線自動面對玩家：按 §eR§f 轉 90°、§bShift+滾輪§f（或 [ / ]）調高低、§dTab§f 隨時換別款牆型。");
+  _sb_replyTarget(_sb_target, "§f3. §a右鍵扣幣連續秒建：§f對準地面按 §a右鍵§f 直接從錢包扣銅幣建造（免準備建材、會自動擋住基地核心避免誤覆蓋），可一路順手連續鋪設；按 §c左鍵§f 即退出建牆模式。");
   _sb_replyTarget(_sb_target, "§b===============================================================");
 }
 
@@ -5035,7 +5034,7 @@ function _sb_sendGuide(_sb_target, _sb_p) {
   _sb_replyTarget(_sb_target, "§b§l========== 《星殞堡壘》三軌經濟＆攻略指南 ==========");
   _sb_replyTarget(_sb_target, "§e【1. 三軌經濟：信用幣 + 5 大戰略礦 + 3 突變卡關核心】 §f半徑 12 格硬幣自動磁吸，按 §b[§f 開鐵錢包。§a信用幣§f購彈藥消耗品；§b擴建／合金／載具§f採「§e幣＋戰略礦§f」雙槽；科技商人§c不直賣關鍵礦與核心§f！");
   _sb_replyTarget(_sb_target, "§e【2. 5 大戰略礦與 3 突變核心來源】 §f近基地 (§b±26,±26§f) 與 §bR1(60-82m)§f 僅產 §f鐵・銅・紅石§f；§eR2(204-252m)§f 出產§e鎳礦§f；§dR3(462-566m)§f 出產§d鉑礦§f。Lv3/Lv4/Lv5 科技核心須擊殺突變體或掃蕩 §eT2(苦力怕碎片)／T3(終界魂手)／T4(突變骷髏頭骨)§f POI！");
-  _sb_replyTarget(_sb_target, "§e【3. 戰術通信機直接建牆 & 補給】 §f手持 §b[戰術通信機]§f 按 §eR§f 開輪盤 → 「§e藍圖建牆§f」選包後直進城牆分類、亦可直接開任務書（打 §b/bastion wall§f 看教學）；庭院司令官 (" + (_sb_cx - 3) + "," + (_sb_cz + 3) + ") 與軍需官 (" + (_sb_cx + 4) + "," + (_sb_cz - 4) + ") 提供各階補給！");
+  _sb_replyTarget(_sb_target, "§e【3. 戰術通信機全息建牆 & 補給】 §f手持 §b[戰術通信機]§f 按 §eR§f 開輪盤 → 「§e全息建牆§f」選 Lv1～Lv5 牆型準星預覽、§eR§f 旋轉、§a右鍵§f扣幣秒建（打 §b/bastion wall§f 看教學）；庭院司令官 (" + (_sb_cx - 3) + "," + (_sb_cz + 3) + ") 與軍需官 (" + (_sb_cx + 4) + "," + (_sb_cz - 4) + ") 提供各階補給！");
   _sb_replyTarget(_sb_target, "§e【4. 夜間動態氣象＆自救更新】 §f白天風平浪靜；第 2 晚起隨機出現§7濃霧(護目鏡/夜視鏡免疫)§f、§b旋風(Shift 穩住免吹飛)§f、§e雷暴(向工程師買§a銅避雷針§e保護基地)§f與§2酸雨§f（§a絕不摧毀方塊§f）。打 §b/bastion update§f 可查新版並一鍵確認重啟！ §b/bastion help§f 看所有指令。");
   _sb_replyTarget(_sb_target, "§b====================================================");
 }
@@ -6693,6 +6692,7 @@ PlayerEvents.loggedIn(_sb_ev => {
       _sb_pd.putBoolean("sb_starter_given", true);
       _sb_giveStarterKit(_sb_srv, _sb_pl, false);
     }
+    _sb_srv.runCommandSilent("clear " + String(_sb_pl.scoreboardName) + " ftbquests:book");
 
     let _sb_pausedNow = _sb_p.getBoolean("sb_paused");
     _sb_syncPlayerPrepMode(_sb_srv, _sb_pl, _sb_pausedNow);
@@ -6710,12 +6710,12 @@ PlayerEvents.loggedIn(_sb_ev => {
         if (_sb_isFirstLogin) {
           _sb_pl.tell("§a[開局前 60 秒・登陸必做]");
           _sb_pl.tell("§f  1. §e備戰安全鎖：§f目前為「冒險模式」，時間凍結且鎖定基地 112 格，先安心看任務與組隊（按 §bE§f 左上角或點下方按鈕邀請隊友）。");
-          _sb_pl.tell("§f  2. §e任務與圖鑑：§f按 §b` (重音鍵)§f 或右鍵「任務書」追主線；右鍵「CelesTech 全息平板」查星際科技。");
+          _sb_pl.tell("§f  2. §e任務與建牆：§f手持「§b[戰術通信機]§f」按 §eR§f 或右鍵開輪盤即可開啟任務書、全息建牆與呼叫空投支援；右鍵「CelesTech 全息平板」查星際科技。");
           _sb_pl.tell("§f  3. §e選難度＆開戰：§f輸入 §b/bastion diff <Tab>§f 選難度，人齊後輸入 §a/bastion start§f 切換生存並啟動 Day 1！");
           _sb_pl.tell("§f  4. §e床鋪＆夜魅自救：§f西南庭院 4 張遮雨床§c不能跳過夜晚§f，但能設重生點與防野生夜魅；遭夜魅抓起時§a按 Shift（或撐 3 秒）立刻掙脫並獲 8 秒緩降！§f");
           let _sb_pname = String(_sb_pl.scoreboardName);
           _sb_srv.runCommandSilent('title ' + _sb_pname + ' title {"text":"歡迎來到《星殞堡壘》","color":"aqua","bold":true}');
-          _sb_srv.runCommandSilent('title ' + _sb_pname + ' subtitle {"text":"右鍵打開任務書 | /bastion guide 看教學 | /bastion start 開戰","color":"white"}');
+          _sb_srv.runCommandSilent('title ' + _sb_pname + ' subtitle {"text":"持戰術通信機按 R 開輪盤 | /bastion guide 看教學 | /bastion start 開戰","color":"white"}');
         } else {
           _sb_pl.tell("§7輸入 §b/bastion guide §7看錢包、磁吸、礦環與攻略 | §b/bastion help §7看全部指令（可按 §eTab §7補字）");
         }
