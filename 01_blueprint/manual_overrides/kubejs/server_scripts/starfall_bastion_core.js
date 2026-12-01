@@ -1,4 +1,4 @@
-// 2026_Starfall_Bastion v0.12.0: Crisp Radial GUI, Rolling Plains + Warfront LoL-Lane Outposts,
+// 2026_Starfall_Bastion v0.12.1: Player-Count Dynamic Mob Scaling + Crisp Radial GUI, Rolling Plains + Warfront LoL-Lane,
 // Modern Military Base, Night Wave Hotfix & Bed Night-Skip Ban.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
@@ -61,6 +61,7 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_night_budget_day")) _sb_p.putInt("sb_night_budget_day", 0);
   if (!_sb_p.contains("sb_night_spawned")) _sb_p.putInt("sb_night_spawned", 0);
   if (!_sb_p.contains("sb_night_quota")) _sb_p.putInt("sb_night_quota", 0);
+  if (!_sb_p.contains("sb_night_peak_players")) _sb_p.putInt("sb_night_peak_players", 1);
   if (!_sb_p.contains("sb_night_wave_idx")) _sb_p.putInt("sb_night_wave_idx", 0);
   if (!_sb_p.contains("sb_night_last_wave_tick")) _sb_p.putInt("sb_night_last_wave_tick", 0);
   if (!_sb_p.contains("sb_night_cleared_announced")) _sb_p.putBoolean("sb_night_cleared_announced", false);
@@ -349,8 +350,9 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
       _sb_p.putBoolean("sb_power_raid_active", true);
       let _dirs = _sb_getNightAttackDirs(_sb_p, _sb_dayNum, _sb_srv, false);
       let _raidType = (_sb_dayNum >= 4) ? "undead_revamp2:thehunter" : "minecraft:zombie";
+      let _raidCount = Math.min(6, Math.round(2 * _sb_getPlayerMobScale(_sb_srv, _sb_p).capMult));
       let _spawnedR = 0;
-      for (let _ri = 0; _ri < 2; _ri++) {
+      for (let _ri = 0; _ri < _raidCount; _ri++) {
         let _rp = _sb_pickDirectionalCoord(_cx, _cz, Math.max(_wallR + 10, 26), Math.max(_wallR + 20, 38), _dirs);
         let _ry = _sb_findSurfaceY(_sb_lvl, _rp.x, _rp.z);
         if (_ry >= (_cy - 4) && _sb_spawnTriMob(_sb_lvl, _raidType, _rp.x, _ry, _rp.z, ["sb_power_saboteur", "sb_tri_mob"], _cx, _cy, _cz, null)) {
@@ -2348,6 +2350,9 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     }
   }
 
+  let _wfScale = _sb_getPlayerMobScale(_sb_srv, _sb_p);
+  let _enemyLaneCap = Math.min(28, Math.round(12 * _wfScale.capMult));
+  let _enemyPerWave = Math.min(4, 2 + Math.floor(_wfScale.players / 2));
   let _lastWave = _sb_p.contains("sb_wf_last_wave_tick") ? _sb_p.getInt("sb_wf_last_wave_tick") : 0;
   let _isDay = (_sb_tod < 12000);
   if (_lastWave === 0 || (_sb_tick - _lastWave) >= 1200) {
@@ -2362,11 +2367,16 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
           if (_u2) _laneF.push(_u2);
         }
       } else {
-        if (_laneE.length < 12) {
-          let _e1 = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, "minecraft:zombie", _ao.op.x - 4, _ao.oy, _ao.op.z - 4, false, "§c[敵營先鋒]");
-          let _e2 = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, "minecraft:skeleton", _ao.op.x - 5, _ao.oy, _ao.op.z - 3, false, "§c[敵營弓手]");
-          if (_e1) _laneE.push(_e1);
-          if (_e2) _laneE.push(_e2);
+        let _ePool = [
+          { t: "minecraft:zombie", dx: -4, dz: -4, name: "§c[敵營先鋒]" },
+          { t: "minecraft:skeleton", dx: -5, dz: -3, name: "§c[敵營弓手]" },
+          { t: "minecraft:zombie", dx: -3, dz: -5, name: "§c[敵營強襲兵]" },
+          { t: "minecraft:skeleton", dx: -4, dz: -6, name: "§c[敵營長弓手]" }
+        ];
+        for (let _wi = 0; _wi < _enemyPerWave && _laneE.length < _enemyLaneCap; _wi++) {
+          let _ep = _ePool[_wi % _ePool.length];
+          let _em = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _ep.t, _ao.op.x + _ep.dx, _ao.oy, _ao.op.z + _ep.dz, false, _ep.name);
+          if (_em) _laneE.push(_em);
         }
       }
     }
@@ -2650,6 +2660,7 @@ function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
   let _ry = _sb_p.getInt("sb_citadel_y");
   let _rz = _sb_p.getInt("sb_citadel_z");
   let _mult = _sb_getCitadelDiffMult(_sb_p);
+  let _sc = _sb_getPlayerMobScale(_sb_srv, _sb_p);
   let _cnt = 0;
 
   let _roster = [
@@ -2699,7 +2710,29 @@ function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
     }
   }
 
-  let _boss = _sb_spawnCitadelMob(_sb_srv, _sb_lvl, "mutantmonsters:mutant_zombie", _rx, _ry + 1, _rz + 4, 1024, 20, 22, "§4§l[主堡統領] 異變要塞指揮官", ["sb_citadel_boss", "sb_apex_boss"], _mult);
+  if (_sc.players > 1) {
+    let _extraSpecs = [
+      { t: "undead_revamp2:theheavy", hp: 160, arm: 10, atk: 12, name: "§c[主堡增援] 裝甲狂屍" },
+      { t: "undead_revamp2:thehunter", hp: 110, arm: 4, atk: 11, name: "§e[主堡增援] 嗜血獵手" },
+      { t: "undead_revamp2:thespitter", hp: 90, arm: 4, atk: 8, name: "§2[主堡增援] 腐蝕噴吐者" },
+      { t: "undead_revamp2:bomber", hp: 80, arm: 2, atk: 10, name: "§6[主堡增援] 自爆屍鬼" },
+      { t: "undead_revamp2:thehorrors", hp: 180, arm: 8, atk: 14, name: "§d[主堡增援] 極懼異體" },
+      { t: "undead_revamp2:thebeartamer", hp: 200, arm: 10, atk: 14, name: "§5[主堡增援] 馴獸重屍" }
+    ];
+    let _extraCount = Math.min(24, (_sc.players - 1) * 6);
+    for (let _ei = 0; _ei < _extraCount; _ei++) {
+      let _sp = _extraSpecs[_ei % _extraSpecs.length];
+      let _ang = (_ei / _extraCount) * Math.PI * 2;
+      let _rad = 24 + (_ei % 3) * 3;
+      let _ex = Math.round(Math.cos(_ang) * _rad);
+      let _ez = Math.round(Math.sin(_ang) * _rad);
+      if (_sb_spawnCitadelMob(_sb_srv, _sb_lvl, _sp.t, _rx + _ex, _ry, _rz + _ez, _sp.hp, _sp.arm, _sp.atk, _sp.name, null, _mult)) {
+        _cnt++;
+      }
+    }
+  }
+
+  let _boss = _sb_spawnCitadelMob(_sb_srv, _sb_lvl, "mutantmonsters:mutant_zombie", _rx, _ry + 1, _rz + 4, 1024, 20, 22, "§4§l[主堡統領] 異變要塞指揮官", ["sb_citadel_boss", "sb_apex_boss"], _mult * _sc.bossHpMult);
   if (_boss) {
     _cnt++;
     try {
@@ -2708,11 +2741,16 @@ function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
       let _resAmp = (_mult >= 1.5) ? 2 : 1;
       _boss.addEffect(new _MobEff(_MobEffs.DAMAGE_RESISTANCE, -1, _resAmp, true, false));
       _boss.addEffect(new _MobEff(_MobEffs.GLOWING, -1, 0, true, false));
+      if (_sc.players > 1) {
+        let _absAmp = Math.min(40, Math.round((_sc.bossHpMult - 1.0) * 60));
+        if (_absAmp > 0) _boss.addEffect(new _MobEff(_MobEffs.ABSORPTION, -1, _absAmp, true, false));
+      }
     } catch (_eBossEff) {}
   }
 
   if (_sb_srv) {
-    _sb_srv.tell("§4§l[敵方異變主堡警戒] §c突擊小隊已進入主堡要塞射程！10 座武裝砲塔上線、§e" + _cnt + " 隻§c特感守軍與【主堡統領】全面迎戰！（請先摧毀內城 4 座護盾雷射塔解除核心護盾）");
+    let _scaleTxt = (_sc.players > 1) ? ("（" + _sc.players + "人規模）") : "";
+    _sb_srv.tell("§4§l[敵方異變主堡警戒" + _scaleTxt + "] §c突擊小隊已進入主堡要塞射程！10 座武裝砲塔上線、§e" + _cnt + " 隻§c特感守軍與【主堡統領】全面迎戰！（請先摧毀內城 4 座護盾雷射塔解除核心護盾）");
   }
   return _cnt;
 }
@@ -3520,8 +3558,62 @@ function _sb_getDayStageConfig(_sb_dayNum) {
   return { id: 6, name: "全面末日 (全數解放)", mobCap: 42, waveSize: 12, nightQuota: 60, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
 }
 
-function _sb_getEffectiveNightQuota(_sb_dayNum) {
-  let _st = _sb_getDayStageConfig(_sb_dayNum);
+function _sb_getActivePlayerCount(_sb_srv, _sb_p) {
+  if (_sb_p && _sb_p.contains("sb_test_player_count")) {
+    let _tp = _sb_p.getInt("sb_test_player_count");
+    if (_tp > 0) return _tp;
+  }
+  let _cnt = 0;
+  try {
+    let _pls = _sb_srv ? _sb_srv.players : null;
+    if (_pls) {
+      for (let _i = 0; _i < _pls.size(); _i++) {
+        let _pl = _pls.get(_i);
+        if (_pl && !_pl.isSpectator()) _cnt++;
+      }
+    }
+  } catch (_eApc) {}
+  return Math.max(1, _cnt);
+}
+
+function _sb_getPlayerMobScale(_sb_srv, _sb_p, _sb_overrideCount) {
+  let _n = Math.max(1, Number(_sb_overrideCount || _sb_getActivePlayerCount(_sb_srv, _sb_p) || 1));
+  let _qMult = (_n <= 1) ? 1.0 : ((_n <= 6) ? (1.0 + (_n - 1) * 0.55) : Math.min(4.5, 3.75 + (_n - 6) * 0.25));
+  let _cMult = Math.min(2.6, 1.0 + (_n - 1) * 0.45);
+  let _bMult = 1.0 + Math.min(1.5, (_n - 1) * 0.35);
+  return {
+    players: _n,
+    quotaMult: Math.round(_qMult * 100) / 100,
+    capMult: Math.round(_cMult * 100) / 100,
+    bossHpMult: Math.round(_bMult * 100) / 100
+  };
+}
+
+function _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p, _sb_overrideCount) {
+  let _base = _sb_getDayStageConfig(_sb_dayNum);
+  let _sc = _sb_getPlayerMobScale(_sb_srv, _sb_p, _sb_overrideCount);
+  return {
+    id: _base.id,
+    name: _base.name,
+    baseMobCap: _base.mobCap,
+    mobCap: Math.min(96, Math.max(_base.mobCap, Math.round(_base.mobCap * _sc.capMult))),
+    waveSize: Math.min(36, Math.max(_base.waveSize, Math.round(_base.waveSize * _sc.quotaMult))),
+    nightQuota: Math.max(_base.nightQuota, Math.round(_base.nightQuota * _sc.quotaMult)),
+    allowAir: _base.allowAir,
+    allowSea: _base.allowSea,
+    allowGuns: _base.allowGuns,
+    allowMutant: _base.allowMutant,
+    allowLightUndead: _base.allowLightUndead,
+    allowMidUndead: _base.allowMidUndead,
+    allowHeavyUndead: _base.allowHeavyUndead,
+    playerCount: _sc.players,
+    quotaMult: _sc.quotaMult,
+    capMult: _sc.capMult
+  };
+}
+
+function _sb_getEffectiveNightQuota(_sb_dayNum, _sb_srv, _sb_p, _sb_overrideCount) {
+  let _st = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p, _sb_overrideCount);
   return Math.round(_st.nightQuota * ((Number(_sb_dayNum || 1) % 5 === 0) ? 1.4 : 1.0));
 }
 
@@ -3634,12 +3726,12 @@ function _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick) {
 
 function _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p) {
   if (!_sb_overworld || !_sb_p) {
-    return { count: 0, cap: 14, stage: _sb_getDayStageConfig(1), dayNum: 1, isNight: false };
+    return { count: 0, cap: 14, stage: _sb_getScaledStageConfig(1, _sb_srv, _sb_p), dayNum: 1, isNight: false };
   }
   let _sb_dayTime = Number(_sb_overworld.dayTime());
   let _sb_dayNum = Math.floor(_sb_dayTime / 24000) + 1;
   let _sb_isNight = (_sb_dayTime % 24000) >= 12000;
-  let _sb_stage = _sb_getDayStageConfig(_sb_dayNum);
+  let _sb_stage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
   let _sb_cx = _sb_p.getInt("sb_core_x");
   let _sb_cy = _sb_p.getInt("sb_core_y");
   let _sb_cz = _sb_p.getInt("sb_core_z");
@@ -3759,7 +3851,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   let _sb_cy = _sb_p.getInt("sb_core_y");
   let _sb_cz = _sb_p.getInt("sb_core_z");
   let _sb_diff = String(_sb_p.getString("sb_difficulty") || "standard").toLowerCase();
-  let _sb_stage = _sb_getDayStageConfig(_sb_dayNum);
+  let _sb_stage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
   let _sb_tick = Number(_sb_srv.tickCount);
   let _sb_wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
   let _sb_ringMin = Math.max(_sb_wallR + 10, 26);
@@ -3768,7 +3860,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   let _sb_nearCount = _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick);
   if (!_sb_force && _sb_nearCount >= _sb_stage.mobCap) return 0;
 
-  let _sb_quota = _sb_p.getInt("sb_night_quota") || _sb_getEffectiveNightQuota(_sb_dayNum);
+  let _sb_quota = _sb_p.getInt("sb_night_quota") || _sb_getEffectiveNightQuota(_sb_dayNum, _sb_srv, _sb_p);
   let _sb_used = _sb_p.getInt("sb_night_spawned");
   let _sb_remQuota = Math.max(0, _sb_quota - _sb_used);
   if (!_sb_force && _sb_remQuota <= 0) return 0;
@@ -3783,7 +3875,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
       _sb_triCount++;
     }
   }
-  let _sb_triCap = Math.min(18, Math.max(4, Math.floor(_sb_stage.mobCap * 0.65)));
+  let _sb_triCap = Math.min(72, Math.max(4, Math.floor(_sb_stage.mobCap * 0.75)));
   if (!_sb_force && _sb_triCount >= _sb_triCap) return 0;
 
   let _sb_budget = _sb_force
@@ -3795,7 +3887,8 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
 
   // 1. Air Domain (Day 11+ only unless forced)
   if (_sb_stage.allowAir || _sb_force) {
-    let _sb_phantomCount = (_sb_dayNum >= 15 || _sb_isStorm || _sb_isBloodMoon) ? 2 : 1;
+    let _sb_basePhantom = (_sb_dayNum >= 15 || _sb_isStorm || _sb_isBloodMoon) ? 2 : 1;
+    let _sb_phantomCount = Math.min(4, Math.max(1, Math.round(_sb_basePhantom * (_sb_stage.capMult || 1.0))));
     for (let _sb_a = 0; _sb_a < _sb_phantomCount && _sb_spawned < _sb_budget; _sb_a++) {
       let _sb_pt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax, _sb_dirs);
       let _sb_ay = _sb_findSurfaceY(_sb_lvl, _sb_pt.x, _sb_pt.z) + 12;
@@ -3841,7 +3934,8 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   }
 
   let _sb_landIdx = 0;
-  while (_sb_spawned < _sb_budget && _sb_landIdx < 16) {
+  let _sb_maxLandAttempts = Math.max(16, _sb_budget * 2);
+  while (_sb_spawned < _sb_budget && _sb_landIdx < _sb_maxLandAttempts) {
     let _sb_lp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax, _sb_dirs);
     let _sb_ly = _sb_findSurfaceY(_sb_lvl, _sb_lp.x, _sb_lp.z);
     _sb_landIdx++;
@@ -3916,7 +4010,7 @@ EntityEvents.spawned(_sb_ev => {
         if (!_sb_isWaveMob || _sb_isClearDay || !_sb_isMobAllowedForDay(_sb_eid, _sb_dayNum)) {
           _sb_shouldCancel = true;
         } else {
-          let _sb_stage = _sb_getDayStageConfig(_sb_dayNum);
+          let _sb_stage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
           let _sb_tick = Number(_sb_srv.tickCount);
           let _sb_cnt = _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick);
           if (_sb_cnt >= _sb_stage.mobCap) {
@@ -4166,7 +4260,7 @@ function _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_capInfo) {
   let _sb_cap = Math.max(1, _sb_info.cap);
   let _sb_isBloodMoon = (!_sb_paused && _sb_info.isNight && (_sb_day % 5 === 0));
 
-  let _sb_quota = _sb_p.getInt("sb_night_quota") || _sb_getEffectiveNightQuota(_sb_day);
+  let _sb_quota = _sb_p.getInt("sb_night_quota") || _sb_getEffectiveNightQuota(_sb_day, _sb_srv, _sb_p);
   let _sb_spawnedN = _sb_p.getInt("sb_night_spawned");
   let _sb_remSpawn = Math.max(0, _sb_quota - _sb_spawnedN);
   let _sb_remTotal = _sb_cnt + _sb_remSpawn;
@@ -4184,11 +4278,12 @@ function _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_capInfo) {
     _sb_color = _sb_Color.PURPLE;
   }
 
+  let _sb_scaleNote = (_sb_st.playerCount && _sb_st.playerCount > 1) ? (" §7(" + _sb_st.playerCount + "人 " + _sb_st.quotaMult + "×)") : "";
   let _sb_barMax = _sb_info.isNight ? Math.max(1, _sb_quota) : _sb_cap;
   let _sb_barVal = _sb_info.isNight ? Math.max(0, Math.min(_sb_barMax, _sb_remTotal)) : Math.max(0, Math.min(_sb_cap, _sb_cnt));
   let _sb_title = _sb_info.isNight
-    ? ("§fDay " + _sb_day + " [" + _sb_phaseStr + "§f] §bS" + _sb_st.id + " §7| §e場上: §f" + _sb_cnt + " §7| §c今夜剩餘: §f" + _sb_remTotal + "/" + _sb_quota)
-    : ("§fDay " + _sb_day + " [" + _sb_phaseStr + "§f] §bS" + _sb_st.id + " " + _sb_st.name + " §7| §e周邊: §f" + _sb_cnt);
+    ? ("§fDay " + _sb_day + " [" + _sb_phaseStr + "§f] §bS" + _sb_st.id + _sb_scaleNote + " §7| §e場上: §f" + _sb_cnt + " §7| §c今夜剩餘: §f" + _sb_remTotal + "/" + _sb_quota)
+    : ("§fDay " + _sb_day + " [" + _sb_phaseStr + "§f] §bS" + _sb_st.id + " " + _sb_st.name + _sb_scaleNote + " §7| §e周邊: §f" + _sb_cnt);
   let _sb_titleComp = _sb_Comp.literal(_sb_title);
   let _sb_bar = _sb_cbe.get(_sb_rl);
   if (!_sb_bar) {
@@ -4410,7 +4505,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.12.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.12.1 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -4653,6 +4748,9 @@ function _sb_updateEmptyServerPause(_sb_srv, _sb_overworld, _sb_p) {
   if (!_sb_srv || !_sb_overworld || !_sb_p) return;
   if (!_sb_p.getBoolean("sb_started") || _sb_p.getBoolean("sb_paused")) return;
   let _sb_pCount = _sb_srv.players ? _sb_srv.players.size() : 0;
+  if (_sb_pCount === 0 && _sb_p.contains("sb_test_player_count") && _sb_p.getInt("sb_test_player_count") > 0) {
+    _sb_pCount = _sb_p.getInt("sb_test_player_count");
+  }
   if (_sb_pCount === 0) {
     if (!_sb_p.getBoolean("sb_empty_paused")) {
       let _sb_ft = Math.floor(Number(_sb_overworld.dayTime()));
@@ -6094,12 +6192,13 @@ function _sb_cmdDiff(_sb_srv, _sb_p, _sb_target, _sb_diffInput) {
 
 function _sb_cmdStatus(_sb_overworld, _sb_p, _sb_target) {
   let _sb_day = _sb_overworld ? (Math.floor(Number(_sb_overworld.dayTime()) / 24000) + 1) : 1;
-  let _sb_st = _sb_getDayStageConfig(_sb_day);
+  let _sb_srvObj = _sb_overworld ? _sb_overworld.server : null;
+  let _sb_st = _sb_getScaledStageConfig(_sb_day, _sb_srvObj, _sb_p);
   let _sb_pSpec = _sb_getPowerSpec(_sb_p.getInt("sb_power_lv"));
   let _sb_dirArr = _sb_getNightAttackDirs(_sb_p, _sb_day, null, false);
   let _sb_dirTxt = _sb_dirArr.map(function(d) { return _sb_dirZh(d); }).join("、");
   _sb_replyTarget(_sb_target,
-    "§b[星殞核心] §fDay=" + _sb_day + " (" + _sb_st.name + ", 怪上限=" + _sb_st.mobCap + ")" +
+    "§b[星殞核心] §fDay=" + _sb_day + " (" + _sb_st.name + ", 怪上限=" + _sb_st.mobCap + " [" + _sb_st.playerCount + "人 " + _sb_st.quotaMult + "×])" +
     " | 暫停=" + _sb_p.getBoolean("sb_paused") +
     " | 難度=" + _sb_p.getString("sb_difficulty") +
     " | 核心HP=" + _sb_p.getInt("sb_core_hp") + "/" + _sb_p.getInt("sb_core_max_hp") +
@@ -9163,7 +9262,7 @@ ServerEvents.tick(_sb_ev => {
       _sb_retreatDaytimeSurfaceMobs(_sb_srv, _sb_overworld, _sb_p);
     }
     _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum);
-    let _sb_curStage = _sb_getDayStageConfig(_sb_dayNum);
+    let _sb_curStage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
     if (_sb_curStage.id > _sb_p.getInt("sb_last_stage_announced")) {
       _sb_p.putInt("sb_last_stage_announced", _sb_curStage.id);
       _sb_srv.tell("§6§l[屍潮階段進化] §fDay " + _sb_dayNum + " 已進入「§e" + _sb_curStage.name + "§f」（基地周邊同場敵軍上限：" + _sb_curStage.mobCap + "）！");
@@ -9212,14 +9311,32 @@ ServerEvents.tick(_sb_ev => {
 
     // Finite nightly quota initialization & staggered sub-waves (every 800 ticks)
     if (_sb_isNight && _sb_p.getInt("sb_night_budget_day") !== _sb_dayNum) {
-      let _q = _sb_getEffectiveNightQuota(_sb_dayNum);
+      let _curP = _sb_getActivePlayerCount(_sb_srv, _sb_p);
+      let _sc = _sb_getPlayerMobScale(_sb_srv, _sb_p, _curP);
+      let _q = _sb_getEffectiveNightQuota(_sb_dayNum, _sb_srv, _sb_p, _curP);
       _sb_p.putInt("sb_night_budget_day", _sb_dayNum);
+      _sb_p.putInt("sb_night_peak_players", _curP);
       _sb_p.putInt("sb_night_quota", _q);
       _sb_p.putInt("sb_night_spawned", 0);
       _sb_p.putInt("sb_night_wave_idx", 0);
       _sb_p.putInt("sb_night_last_wave_tick", _sb_tick - 700);
       _sb_p.putBoolean("sb_night_cleared_announced", false);
-      _sb_srv.tell("§d§l[第 " + _sb_dayNum + " 夜防衛開始] §f今夜總計 §e" + _q + " 隻§f敵軍將分波逼近，全部消滅即可安心度過剩餘夜晚！");
+      let _pTag = (_curP > 1) ? ("（在線 " + _curP + " 人・" + _sc.quotaMult + "×）") : "";
+      _sb_srv.tell("§d§l[第 " + _sb_dayNum + " 夜防衛開始" + _pTag + "] §f今夜總計 §e" + _q + " 隻§f敵軍將分波逼近，全部消滅即可安心度過剩餘夜晚！");
+    }
+    if (_sb_isNight && !_sb_p.getBoolean("sb_night_cleared_announced")) {
+      let _curPN = _sb_getActivePlayerCount(_sb_srv, _sb_p);
+      let _peakPN = Math.max(1, _sb_p.getInt("sb_night_peak_players"));
+      if (_curPN > _peakPN) {
+        let _newQ = _sb_getEffectiveNightQuota(_sb_dayNum, _sb_srv, _sb_p, _curPN);
+        let _oldQ = _sb_p.getInt("sb_night_quota");
+        _sb_p.putInt("sb_night_peak_players", _curPN);
+        if (_newQ > _oldQ) {
+          let _scN = _sb_getPlayerMobScale(_sb_srv, _sb_p, _curPN);
+          _sb_p.putInt("sb_night_quota", _newQ);
+          _sb_srv.tell("§e§l[在線人數增援調整] §f偵測到在線人數增至 §b" + _curPN + " 人§f，今夜敵軍總額動態上調至 §c" + _newQ + " 隻§f（" + _scN.quotaMult + "×）！");
+        }
+      }
     }
     if ((_sb_isNight || _sb_isStorm) && !_sb_p.getBoolean("sb_victory")) {
       let _lastWaveT = _sb_p.getInt("sb_night_last_wave_tick");
