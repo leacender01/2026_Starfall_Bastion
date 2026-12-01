@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.12.2: Dry Inland Plains Spawn, Direct Communicator->Wall Pack GUI,
-// Player-Count Dynamic Mob Scaling & Clean Starter Kit.
+// 2026_Starfall_Bastion v0.12.3: Base-Visible Dense Warfront Chain & Fast Continuous Skirmishes,
+// Dry Inland Plains Spawn, Direct Communicator->Wall Pack GUI & Player-Count Mob Scaling.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
 function _sb_getDiffConfig(_sb_diff) {
@@ -2079,10 +2079,10 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
 function _sb_getWarfrontConfig(_sb_diff) {
   let _d = String(_sb_diff || "standard").toLowerCase();
   let _tbl = {
-    relaxed: { citadelDist: 1050, friendlyCount: 3, enemyCount: 2 },
-    standard: { citadelDist: 1450, friendlyCount: 2, enemyCount: 3 },
-    nightmare: { citadelDist: 1800, friendlyCount: 2, enemyCount: 4 },
-    apocalypse: { citadelDist: 2150, friendlyCount: 1, enemyCount: 5 }
+    relaxed: { citadelDist: 1050, friendlyCount: 3, enemyCount: 7 },
+    standard: { citadelDist: 1450, friendlyCount: 2, enemyCount: 10 },
+    nightmare: { citadelDist: 1800, friendlyCount: 2, enemyCount: 12 },
+    apocalypse: { citadelDist: 2150, friendlyCount: 1, enemyCount: 15 }
   };
   return _tbl[_d] || _tbl.standard;
 }
@@ -2245,24 +2245,47 @@ function _sb_buildWarfrontOutpostList(_sb_p) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cz = _sb_p.getInt("sb_core_z");
   let _cfg = _sb_getWarfrontConfig(_sb_p.getString("sb_difficulty"));
-  let _total = _cfg.friendlyCount + _cfg.enemyCount;
   let _list = [];
-  for (let _i = 0; _i < _total; _i++) {
-    let _frac = (_i + 1) / (_total + 1);
-    let _dist = Math.round(_cfg.citadelDist * _frac);
-    let _defOwner = (_i < _cfg.friendlyCount) ? "friendly" : "enemy";
-    let _ownKey = "sb_wf_owner_" + _i;
-    let _owner = _sb_p.contains(_ownKey) ? String(_sb_p.getString(_ownKey)) : _defOwner;
-    let _name = (_defOwner === "friendly")
-      ? ("友方前線哨站 #" + (_i + 1))
-      : ((_owner === "friendly") ? ("✓ 奪還前哨 #" + (_i - _cfg.friendlyCount + 1)) : ("敵方前線兵營 #" + (_i - _cfg.friendlyCount + 1)));
+  let _fSlots = [
+    { dx: 56, dz: 56, label: "友方前線主哨 #1" },
+    { dx: 86, dz: 28, label: "友方東翼哨站 #2" },
+    { dx: 28, dz: 86, label: "友方南翼哨站 #3" }
+  ];
+  for (let _fi = 0; _fi < _cfg.friendlyCount && _fi < _fSlots.length; _fi++) {
+    let _slot = _fSlots[_fi];
+    let _idx = _list.length;
+    let _ownKey = "sb_wf_owner_" + _idx;
+    let _owner = _sb_p.contains(_ownKey) ? String(_sb_p.getString(_ownKey)) : "friendly";
+    let _dist = Math.round(Math.hypot(_slot.dx, _slot.dz));
     _list.push({
-      idx: _i,
-      id: "wf_outpost_" + _i,
-      x: _cx + _dist,
-      z: _cz + _dist,
+      idx: _idx,
+      id: "wf_outpost_" + _idx,
+      x: _cx + _slot.dx,
+      z: _cz + _slot.dz,
       dist: _dist,
-      defOwner: _defOwner,
+      defOwner: "friendly",
+      owner: _owner,
+      name: _slot.label
+    });
+  }
+  let _eStart = 116;
+  let _eEnd = Math.max(_eStart + 160, _cfg.citadelDist - 130);
+  let _eCnt = Math.max(1, _cfg.enemyCount);
+  for (let _ei = 0; _ei < _eCnt; _ei++) {
+    let _frac = (_eCnt === 1) ? 0.0 : (_ei / (_eCnt - 1));
+    let _step = Math.round(_eStart + (_eEnd - _eStart) * _frac);
+    let _idx = _list.length;
+    let _ownKey = "sb_wf_owner_" + _idx;
+    let _owner = _sb_p.contains(_ownKey) ? String(_sb_p.getString(_ownKey)) : "enemy";
+    let _eNum = _ei + 1;
+    let _name = (_owner === "friendly") ? ("✓ 奪還前哨 #" + _eNum) : ("敵方前線兵營 #" + _eNum);
+    _list.push({
+      idx: _idx,
+      id: "wf_outpost_" + _idx,
+      x: _cx + _step,
+      z: _cz + _step,
+      dist: _step,
+      defOwner: "enemy",
       owner: _owner,
       name: _name
     });
@@ -2296,8 +2319,11 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
   }
   for (let _px = -4; _px <= -3; _px++) {
     for (let _pz = -4; _pz <= -3; _pz++) {
-      for (let _py = 0; _py <= 4; _py++) {
-        _sb_safeSetBlock(_sb_lvl, _ox + _px, _oy + _py, _oz + _pz, (_py === 4) ? "minecraft:sea_lantern" : "superbwarfare:steel_block", "minecraft:iron_block");
+      for (let _py = 0; _py <= 8; _py++) {
+        let _tb = "superbwarfare:steel_block";
+        if (_py === 7) _tb = _isF ? "minecraft:emerald_block" : "minecraft:redstone_block";
+        else if (_py === 8) _tb = _isF ? "minecraft:sea_lantern" : "minecraft:shroomlight";
+        _sb_safeSetBlock(_sb_lvl, _ox + _px, _oy + _py, _oz + _pz, _tb, "minecraft:iron_block");
       }
     }
   }
@@ -2371,12 +2397,12 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
         let _pl = _pls.get(_pi);
         if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
         let _d2 = Math.pow(Number(_pl.x) - _op.x, 2) + Math.pow(Number(_pl.z) - _op.z, 2);
-        if (_d2 <= (220 * 220)) { _near = true; break; }
+        if (_d2 <= (260 * 260)) { _near = true; break; }
       }
     }
     if (!_near && _sb_testPl) {
       let _td2 = Math.pow(Number(_sb_testPl.x) - _op.x, 2) + Math.pow(Number(_sb_testPl.z) - _op.z, 2);
-      if (_td2 <= (220 * 220)) _near = true;
+      if (_td2 <= (260 * 260)) _near = true;
     }
     if (!_near) continue;
 
@@ -2428,16 +2454,16 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
   }
 
   let _wfScale = _sb_getPlayerMobScale(_sb_srv, _sb_p);
-  let _enemyLaneCap = Math.min(28, Math.round(12 * _wfScale.capMult));
+  let _enemyLaneCap = Math.min(30, Math.round(14 * _wfScale.capMult));
   let _enemyPerWave = Math.min(4, 2 + Math.floor(_wfScale.players / 2));
   let _lastWave = _sb_p.contains("sb_wf_last_wave_tick") ? _sb_p.getInt("sb_wf_last_wave_tick") : 0;
   let _isDay = (_sb_tod < 12000);
-  if (_lastWave === 0 || (_sb_tick - _lastWave) >= 1200) {
+  if (_lastWave === 0 || (_sb_tick - _lastWave) >= 500) {
     _sb_p.putInt("sb_wf_last_wave_tick", _sb_tick);
     for (let _ai = 0; _ai < _activeOps.length; _ai++) {
       let _ao = _activeOps[_ai];
       if (_ao.op.owner === "friendly") {
-        if (_isDay && _laneF.length < 10) {
+        if (_isDay && _laneF.length < 12) {
           let _u1 = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, "recruits:recruit", _ao.op.x + 4, _ao.oy, _ao.op.z + 4, true, "§a[戰線步兵]");
           let _u2 = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, "recruits:bowman", _ao.op.x + 5, _ao.oy, _ao.op.z + 3, true, "§a[戰線射手]");
           if (_u1) _laneF.push(_u1);
@@ -2464,15 +2490,43 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     if (_ops[_oi].owner === "enemy") { _targetForF = _ops[_oi]; break; }
   }
   let _targetForE = { x: _cx, z: _cz };
-  for (let _oi = _ops.length - 1; _oi >= 0; _oi--) {
-    if (_ops[_oi].owner === "friendly") { _targetForE = _ops[_oi]; break; }
+  let _bestFDist2 = 1e18;
+  for (let _oi = 0; _oi < _ops.length; _oi++) {
+    if (_ops[_oi].owner !== "friendly") continue;
+    let _fd2 = Math.pow(_ops[_oi].x - _targetForF.x, 2) + Math.pow(_ops[_oi].z - _targetForF.z, 2);
+    if (_fd2 < _bestFDist2) {
+      _bestFDist2 = _fd2;
+      _targetForE = _ops[_oi];
+    }
   }
   for (let _fi = 0; _fi < _laneF.length; _fi++) {
     let _fe = _laneF[_fi];
     try {
       let _tgt = (typeof _fe.getTarget === "function") ? _fe.getTarget() : null;
       if (!_tgt || !_tgt.isAlive()) {
-        _fe.getNavigation().moveTo(_targetForF.x + 0.5, Number(_fe.y), _targetForF.z + 0.5, 1.1);
+        let _bestE = null;
+        let _bestD2 = 40 * 40;
+        for (let _ej = 0; _ej < _laneE.length; _ej++) {
+          let _candE = _laneE[_ej];
+          if (!_candE || !_candE.isAlive()) continue;
+          let _ed2 = Math.pow(Number(_candE.x) - Number(_fe.x), 2) + Math.pow(Number(_candE.z) - Number(_fe.z), 2);
+          if (_ed2 < _bestD2) {
+            _bestD2 = _ed2;
+            _bestE = _candE;
+          }
+        }
+        if (_bestE) {
+          if (typeof _fe.setTarget === "function") _fe.setTarget(_bestE);
+          _fe.getNavigation().moveTo(_bestE, 1.15);
+        } else {
+          let _dx = (_targetForF.x + 0.5) - Number(_fe.x);
+          let _dz = (_targetForF.z + 0.5) - Number(_fe.z);
+          let _dist = Math.hypot(_dx, _dz);
+          let _step = Math.min(24.0, _dist);
+          if (_dist > 2.0) {
+            _fe.getNavigation().moveTo(Number(_fe.x) + (_dx / _dist) * _step, Number(_fe.y), Number(_fe.z) + (_dz / _dist) * _step, 1.15);
+          }
+        }
       }
     } catch (_eMf) {}
   }
@@ -2481,7 +2535,29 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     try {
       let _tgt = (typeof _ee.getTarget === "function") ? _ee.getTarget() : null;
       if (!_tgt || !_tgt.isAlive()) {
-        _ee.getNavigation().moveTo(_targetForE.x + 0.5, Number(_ee.y), _targetForE.z + 0.5, 1.05);
+        let _bestF = null;
+        let _bestD2 = 40 * 40;
+        for (let _fj = 0; _fj < _laneF.length; _fj++) {
+          let _candF = _laneF[_fj];
+          if (!_candF || !_candF.isAlive()) continue;
+          let _fd2 = Math.pow(Number(_candF.x) - Number(_ee.x), 2) + Math.pow(Number(_candF.z) - Number(_ee.z), 2);
+          if (_fd2 < _bestD2) {
+            _bestD2 = _fd2;
+            _bestF = _candF;
+          }
+        }
+        if (_bestF) {
+          if (typeof _ee.setTarget === "function") _ee.setTarget(_bestF);
+          _ee.getNavigation().moveTo(_bestF, 1.10);
+        } else {
+          let _dx = (_targetForE.x + 0.5) - Number(_ee.x);
+          let _dz = (_targetForE.z + 0.5) - Number(_ee.z);
+          let _dist = Math.hypot(_dx, _dz);
+          let _step = Math.min(24.0, _dist);
+          if (_dist > 2.0) {
+            _ee.getNavigation().moveTo(Number(_ee.x) + (_dx / _dist) * _step, Number(_ee.y), Number(_ee.z) + (_dz / _dist) * _step, 1.10);
+          }
+        }
       }
     } catch (_eMe) {}
   }
@@ -4582,7 +4658,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.12.2 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.12.3 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -6246,7 +6322,8 @@ function _sb_cmdDiff(_sb_srv, _sb_p, _sb_target, _sb_diffInput) {
       let _cz = _sb_p.getInt("sb_core_z");
       _sb_p.putInt("sb_citadel_x", _cx + _wfCfg.citadelDist);
       _sb_p.putInt("sb_citadel_z", _cz + _wfCfg.citadelDist);
-      for (let _wi = 0; _wi < 8; _wi++) {
+      _sb_p.putBoolean("sb_wf_initial_built", false);
+      for (let _wi = 0; _wi < 24; _wi++) {
         _sb_p.putBoolean("sb_wf_built_" + _wi, false);
         _sb_p.remove("sb_wf_owner_" + _wi);
       }
@@ -9168,6 +9245,27 @@ ServerEvents.tick(_sb_ev => {
       _sb_p.putBoolean("sb_quartermaster_stall_built", true);
       _sb_p.putBoolean("sb_core_terminal_built", true);
       _sb_srv.tell("§6[基地軍需官＆核心終端] §f核心西側「升級終端」、北側「戰術補給官」與村民衛隊已就位（西南角宿舍設有 4 張床可設重生點避夜魅）！");
+    }
+
+    if (_sb_p.getBoolean("sb_quartermaster_stall_built") && !_sb_p.getBoolean("sb_wf_initial_built") && _sb_tick >= 16) {
+      let _wfCx0 = _sb_p.getInt("sb_core_x");
+      let _wfCz0 = _sb_p.getInt("sb_core_z");
+      let _wfOps0 = _sb_buildWarfrontOutpostList(_sb_p);
+      let _builtInit = 0;
+      for (let _wi0 = 0; _wi0 < _wfOps0.length; _wi0++) {
+        let _wop0 = _wfOps0[_wi0];
+        if (Math.hypot(_wop0.x - _wfCx0, _wop0.z - _wfCz0) <= 240.0) {
+          if (!_sb_p.getBoolean("sb_wf_built_" + _wop0.idx)) {
+            _sb_materializeWarfrontOutpost(_sb_srv, _sb_overworld, _sb_p, _wop0);
+            _builtInit++;
+          }
+        }
+      }
+      _sb_p.putBoolean("sb_wf_initial_built", true);
+      _sb_srv.runCommandSilent("forceload add " + (_wfCx0 + 20) + " " + (_wfCz0 + 20) + " " + (_wfCx0 + 124) + " " + (_wfCz0 + 124));
+      if (_builtInit > 0) {
+        _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
+      }
     }
 
     _sb_checkGrabSelfRescue(_sb_srv, _sb_overworld, _sb_tick);
