@@ -1,0 +1,63 @@
+{
+  "chapter_id": "ch00_onboarding",
+  "title": "第 0 章：登陸整備與核心協議",
+  "quests": [
+    {
+      "id": "q00_holotablet",
+      "title": "1. 啟動 CelesTech 全息百科平板與備戰安全鎖",
+      "description": [
+        "歡迎來到《星殞堡壘 Starfall Bastion》！",
+        "",
+        "【開局必做 1：組隊、備戰安全鎖與床鋪規則】",
+        "1. 備戰暫停期間，所有人強制為「冒險模式」且鎖定基地半徑 112 格，無法誤破壞或放置方塊（僅能使用任務書與全息平板）。",
+        "2. 按「E」打開背包 → 點畫面左上角「FTB Teams」圖示創建隊伍並邀請隊友，即可共享任務進度、團隊戰利品與領地！",
+        "3. 右鍵「CelesTech 全息平板」或輸入「/bastion guide」可隨時查看完整攻略；按「`」（重音鍵）隨時打開本任務書。",
+        "4. 床鋪與夜魅自救：西南庭院 4 張遮雨床「不能跳過夜晚」，但可設定重生點並防止野生夜魅襲擊；若遭夜魅抓起，按住「Shift」（或撐滿 3 秒）即可掙脫並獲得 8 秒緩降！"
+      ],
+      "dependencies": [],
+      "tasks": [
+        { "item": "celestech:holotablet", "count": 1 }
+      ]
+    },
+    {
+      "id": "q00_starter_kit",
+      "title": "2. 掌握 3D 藍圖工具、錢包磁吸與戰術武裝",
+      "description": [
+        "【開局武裝、3D 藍圖直建與錢包磁吸】",
+        "1. 系統已在基地中心 (0, 0) 建好「初期石磚要塞」（含司令官／軍需官／科技商攤位、槍匠工作台、熔爐與箱子），並發放 Glock 17＋99 發 9mm 子彈＋全套鐵裝＋藍圖建築工具＋500,000 FE 複製槍！",
+        "   （舊存檔請輸入「/bastion kit」一鍵補領全套開局裝備）",
+        "2. 主力蓋牆工具 —「藍圖建築工具 (structurize:sceptergold)」：",
+        "   - 手持藍圖建築工具對地面右鍵，開啟 23 套軍武城防藍圖庫，旋轉對齊後可「試算造價」或直接「扣信用幣施工」，免準備建材！",
+        "   - 舊版「複製貼上工具」（按住「G」切換 Copy/Paste）仍保留作為自由局部複製微調使用。",
+        "3. 戰術鐵錢包與死亡保護：按「[」開啟鐵錢包並建議裝備到 Curios 錢包欄，半徑 12 格內擊殺掉落硬幣會自動磁吸進袋！不幸陣亡時會留下「Corpse 無敵遺體」完整保護槍械與錢包，回來右鍵即可一鍵領回。"
+      ],
+      "dependencies": ["q00_holotablet"],
+      "tasks": [
+        { "item": "structurize:sceptergold", "count": 1 },
+        { "item": "buildinggadgets2:gadget_copy_paste", "count": 1 },
+        { "item": "tacz:ammo_box", "count": 1 },
+        { "item": "lightmanscurrency:wallet_iron", "count": 1 }
+      ]
+    },
+    {
+      "id": "q00_ready_day1",
+      "title": "3. 人齊選擇難度，輸入 /bastion start 開啟 Day 1",
+      "description": [
+        "【選難度 & 正式開戰（全部指令支援 Tab 自動補字）】",
+        "1. 在聊天室輸入「/bastion diff 」後按 Tab 選擇難度：",
+        "   - relaxed（輕鬆）/ standard（標準，預設）/ nightmare（惡夢）/ apocalypse（天啟酸雨）",
+        "2. 全體隊友都就緒後，輸入「/bastion start」：",
+        "   系統會立刻將所有人從冒險模式切換回「生存模式」，並正式啟動 Day 1 日夜與屍潮推進！",
+        "3. 常用指令（皆可 Tab 補全）：",
+        "   - /bastion guide：查看錢包、磁吸、同心圓礦環與夜魅自救攻略",
+        "   - /bastion wall：查看 Structurize 3D 藍圖建造步驟",
+        "   - /bastion citadel：查看敵方主堡座標並同步 Xaero 小地圖標記",
+        "   - /bastion status / pause：查狀態與白天非交戰期暫停等人"
+      ],
+      "dependencies": ["q00_starter_kit"],
+      "tasks": [
+        { "item": "lightmanscurrency:coin_copper", "count": 1 }
+      ]
+    }
+  ]
+}

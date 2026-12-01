@@ -1,0 +1,94 @@
+{
+  "primary_worldgen_mod": "factory_worldgen",
+  "disabled_ore_mods": [
+    "oritech"
+  ],
+  "surface_crust_rules": {
+    "thin_crust_blocks": 8,
+    "disable_underground_caves": true,
+    "surface_ore_nodes": true
+  },
+  "ores": [
+    {
+      "id": "minecraft:iron_ore",
+      "item": "minecraft:raw_iron",
+      "min_y": 0,
+      "max_y": 128,
+      "min_per_chunk": 1,
+      "max_per_chunk": 500,
+      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
+    },
+    {
+      "id": "minecraft:coal_ore",
+      "item": "minecraft:coal",
+      "min_y": 0,
+      "max_y": 128,
+      "min_per_chunk": 1,
+      "max_per_chunk": 500,
+      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
+    },
+    {
+      "id": "minecraft:copper_ore",
+      "item": "minecraft:raw_copper",
+      "min_y": 0,
+      "max_y": 128,
+      "min_per_chunk": 1,
+      "max_per_chunk": 500,
+      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
+    },
+    {
+      "id": "minecraft:gold_ore",
+      "item": "minecraft:raw_gold",
+      "min_y": -32,
+      "max_y": 80,
+      "min_per_chunk": 0,
+      "max_per_chunk": 250,
+      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
+    },
+    {
+      "id": "minecraft:redstone_ore",
+      "item": "minecraft:redstone",
+      "min_y": -64,
+      "max_y": 48,
+      "min_per_chunk": 0,
+      "max_per_chunk": 250,
+      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
+    },
+    {
+      "id": "minecraft:diamond_ore",
+      "item": "minecraft:diamond",
+      "min_y": -64,
+      "max_y": 32,
+      "min_per_chunk": 0,
+      "max_per_chunk": 120,
+      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
+    },
+    {
+      "id": "oritech:nickel_ore",
+      "item": "oritech:nickel_ingot",
+      "min_y": -32,
+      "max_y": 96,
+      "min_per_chunk": 0,
+      "max_per_chunk": 200,
+      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
+    },
+    {
+      "id": "oritech:deepslate_platinum_ore",
+      "item": "oritech:platinum_ingot",
+      "min_y": -64,
+      "max_y": 32,
+      "min_per_chunk": 0,
+      "max_per_chunk": 120,
+      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
+    },
+    {
+      "id": "oritech:deepslate_uranium_ore",
+      "item": "oritech:raw_uranium",
+      "min_y": -64,
+      "max_y": 32,
+      "min_per_chunk": 0,
+      "max_per_chunk": 120,
+      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
+    }
+  ]
+}

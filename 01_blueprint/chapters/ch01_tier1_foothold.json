@@ -1,0 +1,71 @@
+{
+  "chapter_id": "ch01_tier1_foothold",
+  "title": "第 1 階：同心圓礦環、模組化城牆與立足",
+  "quests": [
+    {
+      "id": "q01_drill",
+      "title": "架設首座 Oritech 露天深層鑽礦機與終界雷射供能",
+      "description": [
+        "【薄地殼無洞穴世界・同心圓露天礦環指南】",
+        "1. 本世界地表岩石僅 6–8 格深即接基岩，完全「沒有地底洞穴與地下礦脈」！所有資源皆來自地表礦點與深層鑽井機。",
+        "2. 基地內側 4 處對角「海晶燈標記露天礦點」(±26, ±26) 與基地外圍「Ring 1 (60–82m，8 座安全初期礦點)」已於開局生成：",
+        "   - 初期礦點涵蓋煤、鐵、銅、紅石、金、鎳、鑽石與鉑金（含南／東南區鑽石＋鉑金），並於墊台中央埋有 Oritech 深層礦脈節點。",
+        "   - 外圍更設有「Ring 2 (204–252m)」工業科技礦點與「Ring 3 (462–566m)」稀有隕石坑，已自動標記於 Xaero 世界地圖（按 M 查看）。",
+        "3. 架設全自動採礦：在深層礦脈節點上方放置 Oritech「深層鑽礦機」，並以「終界雷射臂＋目標指定器 (Target Designator)」從「熱電發電機」傳電驅動（鑽礦機無法直接接電線）！"
+      ],
+      "dependencies": ["q00_ready_day1"],
+      "tasks": [
+        { "item": "oritech:deep_drill_block", "count": 1 },
+        { "item": "oritech:laser_arm_block", "count": 1 },
+        { "item": "celestech:thermoelectric_generator", "count": 1 }
+      ]
+    },
+    {
+      "id": "q01_backpack_gun",
+      "title": "裝備精妙背包與 TaCZ 槍械工作台",
+      "description": [
+        "【現代化武裝與擴充槍庫】",
+        "1. 基地東北側槍匠涼亭已配置免費 TaCZ 槍械工作台，也可自行合成部署，製作各類突擊步槍、霰彈槍與 Daffa's Arsenal / LRTactical 戰術武器與子彈。",
+        "2. 製作「精妙背包」（按 B 開啟）搭配「戰術鐵錢包」（按 [ 開啟，建議裝入 Curios 欄位），大幅提升外出採礦、掠奪高價值 POI 與防線巡邏的攜帶量。"
+      ],
+      "dependencies": ["q00_ready_day1"],
+      "tasks": [
+        { "item": "sophisticatedbackpacks:backpack", "count": 1 },
+        { "item": "tacz:gun_smith_table", "count": 1 }
+      ]
+    },
+    {
+      "id": "q01_defense_t1",
+      "title": "佈署尖刺、基礎哨戒砲塔與 Tier 1 兵營",
+      "description": [
+        "【基地防線與軍官擴建 4 要領】",
+        "1. 右鍵「堡壘司令官」可逐步解鎖「基地擴建 Lv2–5」、強化自動城門、B1 地堡與 6 位駐地軍官；擴建時系統會自動鋪平道路與移除過時內牆尖刺。",
+        "2. 防空與酸雨屋頂：天啟難度有酸雨腐蝕、夜晚有空中夜魅／烈焰使者，建議用藍圖或方塊替要塞加上屋頂（在核心信標正上方保留透明玻璃天窗）。",
+        "3. 制高點火力：在四角瞭望塔上方架設 TaCZ 哨戒砲塔並補滿彈藥（解鎖基地工程師後可於 (+3, +9) 使用砲塔工作台進階製作）。",
+        "4. 外圍障礙與護衛：城牆外圈鋪設「鐵尖刺」消耗敵軍血量，並透過 Tier 1 兵營或向司令官招募盾衛／弓箭手守衛城門。"
+      ],
+      "dependencies": ["q01_drill"],
+      "tasks": [
+        { "item": "spikyspikes:iron_spike", "count": 4 },
+        { "item": "tacz_turrets:scrap_turret", "count": 1 },
+        { "item": "recruits:recruit_block", "count": 1 }
+      ]
+    },
+    {
+      "id": "q01_vehicles_t1",
+      "title": "城防藍圖與軍武工具：藍圖建築工具、自動造車台與軍用撬棍",
+      "description": [
+        "【3D 藍圖扣幣直建 ＆ 軍武載具整備】",
+        "1. 藍圖直建公式：手持「藍圖建築工具 (structurize:sceptergold)」右鍵選取藍圖後，點右下角打勾即可試算造價（每 10 個實體方塊約 1 銅幣，最低 4 銅、上限 2000 銅），確認後可直接從錢包扣款施工，完全免湊建材！",
+        "2. 軍武載具展開規則：購得或取得載具「集裝箱 (superbwarfare:container)」後，務必放在「寬敞平坦且無障礙物」的空地，手持「軍用撬棍」右鍵展開；按住 Shift＋撬棍右鍵載具即可重新打包帶走。",
+        "3. 遠征探索：輸入「/bastion citadel」同步敵堡與礦環座標；距離基地 220m 與 420m 外的高價值 POI 據點內含「Lootr 多人獨立戰利品箱」，每位隊友都能各自領取一份裝備與信用幣！"
+      ],
+      "dependencies": ["q01_drill"],
+      "tasks": [
+        { "item": "structurize:sceptergold", "count": 1 },
+        { "item": "automobility:auto_mechanic_table", "count": 1 },
+        { "item": "superbwarfare:crowbar", "count": 1 }
+      ]
+    }
+  ]
+}

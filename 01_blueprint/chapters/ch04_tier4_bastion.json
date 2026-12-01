@@ -1,0 +1,34 @@
+{
+  "chapter_id": "ch04_tier4_bastion",
+  "title": "第 4 階：恆星要塞、Flux 電網與重裝載具",
+  "quests": [
+    {
+      "id": "q04_fabricator",
+      "title": "全息裝配高階機械臂製造台與神經護目鏡",
+      "description": [
+        "【高階製造體系・地獄合金與外骨骼】",
+        "1. 建造 CelesTech「恆星製造台」與「進階神經護目鏡」，解鎖 Tier 4–5 太陽合金與簡併態裝甲板材合成。",
+        "2. 基地擴建至 Lv3–Lv4 後，可向「戰術防具商」購入「地獄合金」重裝套裝與 Oritech 動力外骨骼＋噴射鞘翅，大幅提升機動與抗爆能力。"
+      ],
+      "dependencies": ["q03_logistics_t3"],
+      "tasks": [
+        { "item": "celestech:stellar_fabricator", "count": 1 },
+        { "item": "celestech:advanced_neural_visor", "count": 1 }
+      ]
+    },
+    {
+      "id": "q04_bastion_t4",
+      "title": "架設工業砲塔、Flux 無線電網與 Lv4 停機坪重裝載具",
+      "description": [
+        "【無線電力網・Lv4 重裝停機坪與前線雷達哨站】",
+        "1. 使用「Flux 控制器」搭配 Flux 插頭／接收點，無線供電給外圍深層鑽井機、MFFS 護盾與防空砲塔，告別長距離拉線煩惱。",
+        "2. 將基地擴建至「Lv4（69×69 重裝要塞）」並解鎖東南側 13×13 停機坪與「軍武載具官」：購買坦克（M1A2、ZTZ-99A）、武裝直升機或戰機時，將「集裝箱」放在停機坪空地以「軍用撬棍」右鍵展開，並透過「充電站」與「裝甲彈藥補給站」整補，出征 (748, 748)「主堡前線雷達哨站」備戰百日總攻！"
+      ],
+      "dependencies": ["q04_fabricator"],
+      "tasks": [
+        { "item": "tacz_turrets:industrial_turret", "count": 1 },
+        { "item": "fluxnetworks:flux_controller", "count": 1 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "icon": "darkoak.png",
+  "name": "Dark Oak Treehouse",
+  "authors": [
+    "Annie",
+    "Cugo"
+  ],
+  "desc": "Starfall Bastion architectural wall & defense blueprint pack (coin-built in Survival via Structurize).",
+  "mods": [
+    "structurize",
+    "domum_ornamentum"
+  ],
+  "version": 1,
+  "pack-format": 1
+}

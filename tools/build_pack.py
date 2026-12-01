@@ -1,0 +1,532 @@
+"""Stage 4: Blueprint compiler with zero-hallucination ID lock, Registry Diff & linting."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+from typing import Any, Sequence
+
+ENGINE_DIR = Path(__file__).resolve().parent
+COMPILERS_DIR = Path(__file__).resolve().parent
+for _p in (str(ENGINE_DIR), str(COMPILERS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from preflight_lint import lint_directory, lint_single_file  # noqa: E402
+from truth_dump import compute_registry_diff, parse_symbol_map  # noqa: E402
+from utils import (
+    resolve_pack_dir,  # noqa: E402
+    PACKS_DIR,
+    configure_utf8_stdio,
+    copy_file_long,
+    ensure_dir,
+    load_charter_and_verify_lock,
+    read_json_utf8,
+    read_utf8,
+    win_long_path,
+    write_json_utf8,
+    write_utf8,
+)
+
+
+def _check_id(ref: str, kind: str, symbol_map: dict[str, set[str]], errors: list[str]) -> None:
+    """Verify a single item/tag/biome/structure ID against SYMBOL_MAP.md."""
+    cleaned = str(ref).strip()
+    if not cleaned:
+        return
+    if cleaned.startswith("#"):
+        tag_id = cleaned[1:]
+        if tag_id not in symbol_map["tags"]:
+            errors.append(f"Unknown tag '#{tag_id}'")
+        return
+    if cleaned not in symbol_map[kind]:
+        errors.append(f"Unknown {kind[:-1]} '{cleaned}'")
+
+
+def validate_blueprint_ids(pack_dir: Path, symbol_map: dict[str, set[str]]) -> None:
+    """Enforce Guardrail #5: zero-hallucination ID check across all blueprint files."""
+    bp = pack_dir / "01_blueprint"
+    errors: list[str] = []
+
+    ores_path = bp / "ores.json"
+    if os.path.isfile(win_long_path(ores_path)):
+        ores = read_json_utf8(ores_path)
+        for ore in ores.get("ores", []):
+            if isinstance(ore, dict):
+                for k in ("id", "item", "drop"):
+                    if ore.get(k):
+                        _check_id(str(ore[k]), "items", symbol_map, errors)
+                for b in ore.get("biomes", []):
+                    _check_id(str(b), "biomes", symbol_map, errors)
+
+    structs_path = bp / "structures.json"
+    if os.path.isfile(win_long_path(structs_path)):
+        structs = read_json_utf8(structs_path)
+        for st in structs.get("structures", []):
+            if isinstance(st, dict):
+                if st.get("id"):
+                    _check_id(str(st["id"]), "structures", symbol_map, errors)
+                for b in st.get("biomes", []):
+                    _check_id(str(b), "biomes", symbol_map, errors)
+
+    recipes_path = bp / "recipes_override.json"
+    if os.path.isfile(win_long_path(recipes_path)):
+        rec_data = read_json_utf8(recipes_path)
+        for item_id in rec_data.get("disabled_items", []):
+            _check_id(str(item_id), "items", symbol_map, errors)
+        for item_id in rec_data.get("base_materials", []):
+            _check_id(str(item_id), "items", symbol_map, errors)
+        for rec in rec_data.get("recipes", []):
+            if not isinstance(rec, dict):
+                continue
+            for bucket in ("inputs", "outputs", "byproducts"):
+                val = rec.get(bucket)
+                if isinstance(val, dict):
+                    for k in val:
+                        _check_id(str(k), "items", symbol_map, errors)
+                elif isinstance(val, list):
+                    for elem in val:
+                        if isinstance(elem, str):
+                            _check_id(elem, "items", symbol_map, errors)
+                        elif isinstance(elem, dict) and elem.get("item"):
+                            _check_id(str(elem["item"]), "items", symbol_map, errors)
+
+    chapters_dir = bp / "chapters"
+    if os.path.isdir(win_long_path(chapters_dir)):
+        for ch_file in sorted(chapters_dir.glob("*.json")):
+            ch = read_json_utf8(ch_file)
+            for quest in ch.get("quests", []):
+                for task in quest.get("tasks", []):
+                    if isinstance(task, dict) and task.get("item"):
+                        _check_id(str(task["item"]), "items", symbol_map, errors)
+                for rew in quest.get("rewards", []):
+                    if isinstance(rew, dict) and rew.get("item"):
+                        _check_id(str(rew["item"]), "items", symbol_map, errors)
+
+    if errors:
+        preview = "; ".join(errors[:20])
+        raise ValueError(f"Guardrail #5 ID check failed ({len(errors)} error(s)): {preview}")
+
+
+def _resolve_layered_keybinds(keybinds: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Guardrail #12: allow shared keys across contexts, clear same-context conflicts."""
+    seen: dict[tuple[str, str], str] = {}
+    resolved: list[dict[str, Any]] = []
+    conflicts: list[str] = []
+
+    for entry in keybinds:
+        if not isinstance(entry, dict):
+            continue
+        action = str(entry.get("action") or "")
+        key = str(entry.get("key") or "key.keyboard.unknown")
+        context = str(entry.get("context") or "universal").lower()
+        pair = (context, key)
+        if key != "key.keyboard.unknown" and pair in seen:
+            conflicts.append(
+                f"Context '{context}' key '{key}' conflicted between '{seen[pair]}' and '{action}' -> unbound '{action}'"
+            )
+            resolved.append({"action": action, "context": context, "key": "key.keyboard.unknown"})
+        else:
+            seen[pair] = action
+            resolved.append({"action": action, "context": context, "key": key})
+    return resolved, conflicts
+
+
+def _ftb_hex_id(seed: str) -> str:
+    """Return deterministic positive 64-bit 16-char uppercase hex ID for FTB Quests 1.21.1."""
+    val = int(hashlib.sha256(seed.encode("utf-8")).hexdigest()[:16], 16) & 0x7FFFFFFFFFFFFFFF
+    if val == 0:
+        val = 1
+    return f"{val:016X}"
+
+
+def _compile_chapter_snbt(
+    ch_data: dict[str, Any],
+    *,
+    order_index: int = 0,
+    filename: str = "",
+    quest_id_map: dict[str, str] | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Render a blueprint chapter JSON dict into FTB Quests 2101 SNBT and lang entries."""
+    raw_ch_id = str(ch_data.get("chapter_id") or f"chapter_{order_index + 1:02d}")
+    ch_hex = _ftb_hex_id(f"chapter:{raw_ch_id}")
+    ch_title = str(ch_data.get("title") or "Untitled Chapter")
+    ch_filename = str(filename or raw_ch_id)
+    lang_entries: dict[str, Any] = {f"chapter.{ch_hex}.title": ch_title}
+    qmap = quest_id_map if quest_id_map is not None else {}
+
+    quests_lines: list[str] = []
+    for idx, q in enumerate(ch_data.get("quests", [])):
+        raw_qid = str(q.get("id") or f"{raw_ch_id}_q_{idx + 1:03d}")
+        q_hex = qmap.get(raw_qid) or _ftb_hex_id(f"quest:{raw_qid}")
+        q_title = str(q.get("title") or f"Quest {idx + 1}")
+        lang_entries[f"quest.{q_hex}.title"] = q_title
+        q_desc = q.get("description")
+        if isinstance(q_desc, list) and q_desc:
+            lang_entries[f"quest.{q_hex}.quest_desc"] = [str(line) for line in q_desc]
+
+        dep_hexes: list[str] = []
+        for d in q.get("dependencies", []):
+            d_str = str(d)
+            if d_str in qmap:
+                dep_hexes.append(qmap[d_str])
+            elif len(d_str) == 16 and all(c in "0123456789ABCDEFabcdef" for c in d_str):
+                dep_hexes.append(d_str.upper())
+
+        task_blocks: list[str] = []
+        for tidx, t in enumerate(q.get("tasks", [])):
+            t_hex = _ftb_hex_id(f"task:{raw_qid}:{tidx}")
+            item = json.dumps(str(t.get("item") or "minecraft:stone"), ensure_ascii=False)
+            cnt = int(t.get("count", 1))
+            task_blocks.append(
+                "\n".join(
+                    [
+                        "\t\t\t\t{",
+                        f'\t\t\t\t\tid: "{t_hex}"',
+                        f"\t\t\t\t\titem: {{ count: {cnt}, id: {item} }}",
+                        '\t\t\t\t\ttype: "item"',
+                        "\t\t\t\t}",
+                    ]
+                )
+            )
+        tasks_str = "\n".join(task_blocks)
+        q_fields = [
+            "\t\t{",
+        ]
+        if dep_hexes:
+            deps_str = ", ".join(json.dumps(dh, ensure_ascii=False) for dh in dep_hexes)
+            q_fields.append(f"\t\t\tdependencies: [{deps_str}]")
+        q_fields.extend(
+            [
+                f'\t\t\tid: "{q_hex}"',
+                "\t\t\ttasks: [",
+                tasks_str,
+                "\t\t\t]",
+                f"\t\t\tx: {idx * 3.0}d",
+                "\t\t\ty: 0.0d",
+                "\t\t}",
+            ]
+        )
+        quests_lines.append("\n".join(q_fields))
+
+    quests_body = "\n".join(quests_lines)
+    snbt_text = "\n".join(
+        [
+            "{",
+            "\tdefault_hide_dependency_lines: false",
+            '\tdefault_quest_shape: ""',
+            f"\tfilename: {json.dumps(ch_filename, ensure_ascii=False)}",
+            '\tgroup: ""',
+            f'\tid: "{ch_hex}"',
+            "\timages: [ ]",
+            f"\torder_index: {int(order_index)}",
+            "\tquest_links: [ ]",
+            "\tquests: [",
+            quests_body,
+            "\t]",
+            "}",
+            "",
+        ]
+    )
+    return snbt_text, lang_entries
+
+
+def _is_client_only_override(rel: Path) -> bool:
+    """Return True for manual_overrides paths that belong strictly on the client."""
+    rel_posix = rel.as_posix().lower()
+    return (
+        rel_posix.startswith(("resourcepacks", "shaderpacks"))
+        or rel_posix.startswith("kubejs/client_scripts/")
+        or rel_posix.startswith("config/defaultoptions/")
+        or rel_posix.startswith("config/fancymenu/")
+    )
+
+
+def _overlay_manual_overrides(bp_dir: Path, targets: Sequence[Path]) -> int:
+    """Copy 01_blueprint/manual_overrides/ verbatim over compiled instance outputs."""
+    overrides_dir = bp_dir / "manual_overrides"
+    if not os.path.isdir(win_long_path(overrides_dir)):
+        return 0
+    copied = 0
+    for src_file in sorted(overrides_dir.rglob("*")):
+        if not os.path.isfile(win_long_path(src_file)):
+            continue
+        rel = src_file.relative_to(overrides_dir)
+        is_client_only = _is_client_only_override(rel)
+        for target_root in targets:
+            if is_client_only and target_root.name == "server":
+                continue
+            copy_file_long(src_file, target_root / rel)
+        copied += 1
+    return copied
+
+
+def _lint_compiled_outputs(side_dir: Path, bp_dir: Path) -> dict[str, Any]:
+    """Run pre-flight lint only on factory-compiled outputs and manual_overrides."""
+    sub_targets = [
+        side_dir / "kubejs",
+        side_dir / "defaultconfigs",
+        side_dir / "datapacks",
+        side_dir / "config" / "ftbquests",
+        side_dir / "config" / "defaultoptions",
+        side_dir / "config" / "fancymenu",
+    ]
+    checked = {"js": 0, "json": 0, "snbt": 0}
+    errors: list[str] = []
+    seen_dirs: set[Path] = set()
+    for target in sub_targets:
+        abs_t = Path(os.path.abspath(os.fspath(target)))
+        if abs_t in seen_dirs or not os.path.isdir(win_long_path(abs_t)):
+            continue
+        seen_dirs.add(abs_t)
+        res = lint_directory(abs_t)
+        for k in ("js", "json", "snbt"):
+            checked[k] += res["checked"][k]
+        errors.extend(res["errors"])
+
+    overrides_dir = bp_dir / "manual_overrides"
+    if os.path.isdir(win_long_path(overrides_dir)):
+        for src_file in sorted(overrides_dir.rglob("*")):
+            if not os.path.isfile(win_long_path(src_file)):
+                continue
+            rel = src_file.relative_to(overrides_dir)
+            if side_dir.name == "server" and _is_client_only_override(rel):
+                continue
+            dest_file = Path(os.path.abspath(os.fspath(side_dir / rel)))
+            if any(d in dest_file.parents for d in seen_dirs):
+                continue
+            kind, err = lint_single_file(dest_file, base_dir=side_dir)
+            if kind is not None:
+                checked[kind] += 1
+            if err is not None:
+                errors.append(err)
+
+    return {"ok": len(errors) == 0, "checked": checked, "errors": errors}
+
+
+def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
+    """Compile a modpack blueprint to 03_instance/{server,client} and run preflight lint."""
+    pack_dir = resolve_pack_dir(pack_name)
+    charter = load_charter_and_verify_lock(pack_dir)
+    truth_dir = pack_dir / "02_truth_dump"
+    symbol_map_path = truth_dir / "SYMBOL_MAP.md"
+    symbol_map = parse_symbol_map(symbol_map_path)
+
+    # Guardrail #9: Registry Diff lock for already-released packs
+    if charter.get("is_released") is True:
+        prev_map = truth_dir / "SYMBOL_MAP_PREV.md"
+        if os.path.isfile(win_long_path(prev_map)):
+            removed = compute_registry_diff(prev_map, symbol_map_path)
+            if removed.get("items"):
+                raise RuntimeError(
+                    f"Guardrail #9 Registry Diff blocked build! Removed released items: {removed['items'][:10]}"
+                )
+
+    # Guardrail #5: Zero-hallucination ID check
+    validate_blueprint_ids(pack_dir, symbol_map)
+
+    bp = pack_dir / "01_blueprint"
+    server_dir = ensure_dir(pack_dir / "03_instance" / "server")
+    client_dir = ensure_dir(pack_dir / "03_instance" / "client")
+
+    ores_data = (
+        read_json_utf8(bp / "ores.json")
+        if os.path.isfile(win_long_path(bp / "ores.json"))
+        else {"primary_worldgen_mod": "", "disabled_ore_mods": [], "ores": []}
+    )
+    structs_data = (
+        read_json_utf8(bp / "structures.json")
+        if os.path.isfile(win_long_path(bp / "structures.json"))
+        else {"structures": []}
+    )
+    recipes_data = (
+        read_json_utf8(bp / "recipes_override.json")
+        if os.path.isfile(win_long_path(bp / "recipes_override.json"))
+        else {"disabled_items": [], "tooltips": {}, "unified_tags": {}, "recipes": []}
+    )
+    keybinds_raw = (
+        read_json_utf8(bp / "keybinds.json")
+        if os.path.isfile(win_long_path(bp / "keybinds.json"))
+        else []
+    )
+
+    # 1. Server KubeJS recipes script (shared to both sides)
+    disabled_items = [str(x) for x in recipes_data.get("disabled_items", [])]
+    recipes_js_lines = [
+        "// Auto-generated by MC Modpack Factory (Stage 4)",
+        "ServerEvents.recipes(event => {",
+    ]
+    for item_id in disabled_items:
+        recipes_js_lines.append(f"  event.remove({{ output: {json.dumps(item_id)} }});")
+    for rec in recipes_data.get("recipes", []):
+        if not isinstance(rec, dict):
+            continue
+        outputs = rec.get("outputs") or {}
+        inputs = rec.get("inputs") or {}
+        if isinstance(outputs, dict) and outputs and isinstance(inputs, dict) and inputs:
+            out_item, out_cnt = next(iter(outputs.items()))
+            in_list = []
+            for in_id, in_cnt in inputs.items():
+                for _ in range(int(in_cnt)):
+                    in_list.append(str(in_id))
+            recipes_js_lines.append(
+                f"  event.shapeless({json.dumps(f'{int(out_cnt)}x {out_item}')}, {json.dumps(in_list)});"
+            )
+    recipes_js_lines.append("});")
+    recipes_js = "\n".join(recipes_js_lines) + "\n"
+    write_utf8(server_dir / "kubejs" / "server_scripts" / "factory_recipes.js", recipes_js)
+    write_utf8(client_dir / "kubejs" / "server_scripts" / "factory_recipes.js", recipes_js)
+
+    # 2. Client KubeJS Tooltip + EMI/JEI Hide List (Guardrail #13)
+    tooltips: dict[str, str] = dict(recipes_data.get("tooltips", {}))
+    client_js_lines = [
+        "// Auto-generated by MC Modpack Factory (Guardrail #13)",
+        "ItemEvents.modifyTooltips(event => {",
+    ]
+    for item_id in disabled_items:
+        tip = tooltips.get(item_id, "此物品已由模組包停用或統一整合。")
+        client_js_lines.append(f"  event.add({json.dumps(item_id)}, [{json.dumps(tip, ensure_ascii=False)}]);")
+    for item_id, tip in tooltips.items():
+        if item_id not in disabled_items:
+            client_js_lines.append(f"  event.add({json.dumps(item_id)}, [{json.dumps(tip, ensure_ascii=False)}]);")
+    client_js_lines.append("});")
+    client_js_lines.append('RecipeViewerEvents.removeEntries("item", event => {')
+    for item_id in disabled_items:
+        client_js_lines.append(f"  event.remove({json.dumps(item_id)});")
+    client_js_lines.append("});")
+    write_utf8(
+        client_dir / "kubejs" / "client_scripts" / "factory_tooltips_and_hide.js",
+        "\n".join(client_js_lines) + "\n",
+    )
+
+    # 3. Guardrail #7 & #10: Server configs exclusively under defaultconfigs/
+    default_ores_cfg = {
+        "primary_worldgen_mod": ores_data.get("primary_worldgen_mod", ""),
+        "disable_duplicate_native_ores_for": ores_data.get("disabled_ore_mods", []),
+        "ores": ores_data.get("ores", []),
+    }
+    write_json_utf8(server_dir / "defaultconfigs" / "factory_worldgen_ores.json", default_ores_cfg)
+    write_json_utf8(client_dir / "defaultconfigs" / "factory_worldgen_ores.json", default_ores_cfg)
+
+    # 4. Datapack skeleton
+    for root_side in (server_dir, client_dir):
+        dp_root = root_side / "datapacks" / "factory_worldgen"
+        write_json_utf8(
+            dp_root / "pack.mcmeta",
+            {"pack": {"pack_format": 15, "description": f"{pack_name} Factory Datapack"}},
+        )
+        write_json_utf8(dp_root / "ores_override.json", ores_data)
+        write_json_utf8(dp_root / "structures_override.json", structs_data)
+
+    # 5. FTB Quests chapters -> native 2101 SNBT + lang files (two-pass for cross-chapter hex IDs)
+    chapters_dir = bp / "chapters"
+    if os.path.isdir(win_long_path(chapters_dir)):
+        chapter_files = sorted(chapters_dir.glob("*.json"))
+        chapter_records: list[tuple[Path, dict[str, Any]]] = [
+            (ch_file, read_json_utf8(ch_file)) for ch_file in chapter_files
+        ]
+        quest_id_map: dict[str, str] = {}
+        for _, ch_data in chapter_records:
+            raw_ch_id = str(ch_data.get("chapter_id") or "")
+            for idx, q in enumerate(ch_data.get("quests", [])):
+                raw_qid = str(q.get("id") or f"{raw_ch_id}_q_{idx + 1:03d}")
+                quest_id_map[raw_qid] = _ftb_hex_id(f"quest:{raw_qid}")
+
+        for root_side in (server_dir, client_dir):
+            out_chapters_dir = ensure_dir(root_side / "config" / "ftbquests" / "quests" / "chapters")
+            for stale in out_chapters_dir.glob("*.snbt"):
+                if os.path.isfile(win_long_path(stale)):
+                    os.unlink(win_long_path(stale))
+
+        all_lang_entries: dict[str, Any] = {}
+        for order_idx, (ch_file, ch_data) in enumerate(chapter_records):
+            snbt_text, ch_lang = _compile_chapter_snbt(
+                ch_data,
+                order_index=order_idx,
+                filename=ch_file.stem,
+                quest_id_map=quest_id_map,
+            )
+            all_lang_entries.update(ch_lang)
+            for root_side in (server_dir, client_dir):
+                write_utf8(
+                    root_side / "config" / "ftbquests" / "quests" / "chapters" / f"{ch_file.stem}.snbt",
+                    snbt_text,
+                )
+
+        lang_lines = ["{"]
+        for k, v in all_lang_entries.items():
+            if isinstance(v, list):
+                inner = "\n".join(f"\t\t{json.dumps(s, ensure_ascii=False)}" for s in v)
+                lang_lines.append(f"\t{k}: [\n{inner}\n\t]")
+            else:
+                lang_lines.append(f"\t{k}: {json.dumps(v, ensure_ascii=False)}")
+        lang_lines.extend(["}", ""])
+        lang_snbt = "\n".join(lang_lines)
+        for root_side in (server_dir, client_dir):
+            for lang_code in ("en_us", "zh_tw"):
+                write_utf8(
+                    root_side / "config" / "ftbquests" / "quests" / "lang" / f"{lang_code}.snbt",
+                    lang_snbt,
+                )
+
+    # 6. Context-layered keybinds (Guardrail #12) + FancyMenu watermark
+    resolved_keys, key_conflicts = _resolve_layered_keybinds(
+        keybinds_raw if isinstance(keybinds_raw, list) else []
+    )
+    keybind_lines = [f"{k['context']}|{k['action']}={k['key']}" for k in resolved_keys]
+    write_utf8(client_dir / "config" / "defaultoptions" / "keybinds.txt", "\n".join(keybind_lines) + "\n")
+
+    wm_tpl = ENGINE_DIR / "templates" / "fancymenu_watermark.txt"
+    if os.path.isfile(win_long_path(wm_tpl)):
+        wm_text = read_utf8(wm_tpl)
+        wm_text = wm_text.replace("{{PACK_NAME}}", str(charter["pack_name"])).replace(
+            "{{VERSION}}", str(charter["version"])
+        )
+        write_utf8(client_dir / "config" / "fancymenu" / "factory_watermark.txt", wm_text)
+
+    # 7. Final step: verbatim manual_overrides overlay
+    override_count = _overlay_manual_overrides(bp, (server_dir, client_dir))
+
+    # 8. Guardrail #6: Pre-flight static lint on compiled server + client outputs
+    server_lint = _lint_compiled_outputs(server_dir, bp)
+    client_lint = _lint_compiled_outputs(client_dir, bp)
+    if not server_lint["ok"] or not client_lint["ok"]:
+        all_errs = server_lint["errors"] + client_lint["errors"]
+        raise RuntimeError(f"Guardrail #6 pre-flight lint failed: {all_errs[:10]}")
+
+    return {
+        "ok": True,
+        "pack_name": pack_name,
+        "manual_overrides_copied": override_count,
+        "keybind_conflicts_resolved": len(key_conflicts),
+        "server_lint": server_lint["checked"],
+        "client_lint": client_lint["checked"],
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for Stage 4 pack compilation."""
+    configure_utf8_stdio()
+    parser = argparse.ArgumentParser(description="Stage 4: Compile blueprint to server & client.")
+    parser.add_argument("pack_name", nargs="?", default="2026_Starfall_Bastion", help="Target modpack name under packs/.")
+    args = parser.parse_args(argv)
+
+    try:
+        res = build_pack(args.pack_name)
+    except Exception as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 1
+
+    print(
+        f"[OK] build_pack '{args.pack_name}': overrides={res['manual_overrides_copied']}, "
+        f"server_lint={res['server_lint']}, client_lint={res['client_lint']}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

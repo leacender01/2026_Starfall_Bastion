@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "pack-format": 1,
+  "desc": "Starfall Bastion architectural wall & defense blueprint pack (coin-built in Survival via Structurize).",
+  "authors": [
+    "LadyShatana"
+  ],
+  "mods": [
+    "structurize",
+    "domum_ornamentum"
+  ],
+  "name": "Cavern (地下洞穴要塞)",
+  "icon": "cavern.png"
+}

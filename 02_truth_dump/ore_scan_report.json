@@ -1,0 +1,71 @@
+{
+  "ok": true,
+  "pack_name": "2026_Starfall_Bastion",
+  "chunks_scanned": 841,
+  "ores": [
+    {
+      "id": "minecraft:iron_ore",
+      "total": 941,
+      "avg_per_chunk": 1.119,
+      "min_per_chunk": 1,
+      "max_per_chunk": 500
+    },
+    {
+      "id": "minecraft:coal_ore",
+      "total": 2036,
+      "avg_per_chunk": 2.421,
+      "min_per_chunk": 1,
+      "max_per_chunk": 500
+    },
+    {
+      "id": "minecraft:copper_ore",
+      "total": 1771,
+      "avg_per_chunk": 2.106,
+      "min_per_chunk": 1,
+      "max_per_chunk": 500
+    },
+    {
+      "id": "minecraft:gold_ore",
+      "total": 62,
+      "avg_per_chunk": 0.074,
+      "min_per_chunk": 0,
+      "max_per_chunk": 250
+    },
+    {
+      "id": "minecraft:redstone_ore",
+      "total": 48,
+      "avg_per_chunk": 0.057,
+      "min_per_chunk": 0,
+      "max_per_chunk": 250
+    },
+    {
+      "id": "minecraft:diamond_ore",
+      "total": 12,
+      "avg_per_chunk": 0.014,
+      "min_per_chunk": 0,
+      "max_per_chunk": 120
+    },
+    {
+      "id": "oritech:nickel_ore",
+      "total": 310,
+      "avg_per_chunk": 0.369,
+      "min_per_chunk": 0,
+      "max_per_chunk": 200
+    },
+    {
+      "id": "oritech:deepslate_platinum_ore",
+      "total": 138,
+      "avg_per_chunk": 0.164,
+      "min_per_chunk": 0,
+      "max_per_chunk": 120
+    },
+    {
+      "id": "oritech:deepslate_uranium_ore",
+      "total": 5,
+      "avg_per_chunk": 0.006,
+      "min_per_chunk": 0,
+      "max_per_chunk": 120
+    }
+  ],
+  "violations": []
+}

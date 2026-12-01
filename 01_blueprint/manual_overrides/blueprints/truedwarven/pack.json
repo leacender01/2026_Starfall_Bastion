@@ -1,0 +1,14 @@
+{
+  "icon": "truedwarven.png",
+  "name": "Stalactite Caves",
+  "authors": [
+    "Luna"
+  ],
+  "desc": "Starfall Bastion architectural wall & defense blueprint pack (coin-built in Survival via Structurize).",
+  "mods": [
+    "structurize",
+    "domum_ornamentum"
+  ],
+  "version": 1,
+  "pack-format": 1
+}

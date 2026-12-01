@@ -1,0 +1,66 @@
+{
+  "chapter_id": "ch02_tier2_starlight",
+  "title": "第 2 階：恆星初燃、無人機與賽博義體",
+  "quests": [
+    {
+      "id": "q02_star_harvest",
+      "title": "建造星體雷達與恆星炮擊爆褐矮星",
+      "description": [
+        "【CelesTech 恆星資源開採 ＆ Ring 2 工業遠征】",
+        "1. 在無遮蔽的空地架設「星體雷達」並供電，夜晚掃描鎖定夜空恆星與褐矮星座標後，透過「恆星炮」發射採集恆星物質與稀有科技材料。",
+        "2. 同步可整備槍械出征「Ring 2 (204–252m)」工業礦區（金、鎳、鉑、鈾、鉛銀與航太鈦鋰礦）及 220m 外「墜毀空運機／前沿軍械地堡」POI，取得高級信用幣與科技零件。"
+      ],
+      "dependencies": ["q01_defense_t1"],
+      "tasks": [
+        { "item": "celestech:star_radar", "count": 1 },
+        { "item": "celestech:stellar_cannon", "count": 1 }
+      ]
+    },
+    {
+      "id": "q02_drone_surgery",
+      "title": "啟用無人機機庫與手術椅義體改裝",
+      "description": [
+        "【基地 Lv2・B1 地堡／自供電 AE2 ＆ 賽博義體】",
+        "1. 基地擴建至 Lv2 後，核心東南側 (+3, +2..+6) 會開啟下樓階梯通往「B1 地下地堡」；再花 6 鐵幣即可解鎖「B1 自供電 AE2 終端機房」（內建雙水晶共振發電＋256K 儲存元件）！",
+        "2. 建造 CelesTech「無人機機庫」協助自動化作業，並使用「手術椅」安裝強化義體（預設按 J 觸發義體超頻），全面提升近戰、裝甲與機動能力。"
+      ],
+      "dependencies": ["q02_star_harvest"],
+      "tasks": [
+        { "item": "celestech:drone_hangar", "count": 1 },
+        { "item": "celestech:surgery_chair", "count": 1 }
+      ]
+    },
+    {
+      "id": "q02_wall_turret_t2",
+      "title": "原地升階：合金城牆、鋼鐵砲塔與弩兵營",
+      "description": [
+        "【城防全面鋼鐵化】",
+        "1. 使用「原地替換工具 (gadget_exchanging)」將舊石磚牆直接升級為 SecurityCraft「強化石磚」，大幅抵禦爆破者與變異體拆牆。",
+        "2. 透過基地工程師旁的 2×1「砲塔工作台」升級製作「現代哨戒砲塔」，並部屬重弩兵營強化城牆交叉火力。"
+      ],
+      "dependencies": ["q02_drone_surgery"],
+      "tasks": [
+        { "item": "buildinggadgets2:gadget_exchanging", "count": 1 },
+        { "item": "securitycraft:reinforced_stone_bricks", "count": 16 },
+        { "item": "tacz_turrets:modern_turret", "count": 1 },
+        { "item": "recruits:crossbowman_block", "count": 1 }
+      ]
+    },
+    {
+      "id": "q02_tactical_explosives",
+      "title": "戰術手雷與陣地佈雷：破片／燃燒手雷、地雷與火箭筒",
+      "description": [
+        "【反群體屍潮與 POI 攻堅火器】",
+        "1. 合成或向軍需官／重裝軍火官採購 Ballistix 破片／燃燒手雷、陣地地雷與火箭筒，在血月夜襲或進攻 220m–420m+ 高威脅據點時快速清場。",
+        "2. 注意地雷可能波及周邊脆弱方塊，建議佈設於外城尖刺帶前方防線。"
+      ],
+      "dependencies": ["q02_star_harvest"],
+      "tasks": [
+        { "item": "ballistix:grenadeshrapnel", "count": 1 },
+        { "item": "ballistix:grenadeincendiary", "count": 1 },
+        { "item": "ballistix:landmine", "count": 1 },
+        { "item": "ballistix:rocketlauncher", "count": 1 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+param(
+    [string]$ServerDir = (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)),
+    [string]$ManifestUrl = 'https://github.com/REPLACE_WITH_GITHUB_USER/2026_Starfall_Bastion/releases/latest/download/manifest.json',
+    [switch]$Force,
+    [switch]$DryRun
+)
+
+$ErrorActionPreference = 'Continue'
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+function Get-FileHashLower {
+    param(
+        [string]$FilePath,
+        [ValidateSet('SHA1', 'SHA256')]
+        [string]$Algorithm = 'SHA1'
+    )
+    $alg = [System.Security.Cryptography.HashAlgorithm]::Create($Algorithm)
+    try {
+        $fs = [System.IO.File]::OpenRead($FilePath)
+        try {
+            $bytes = $alg.ComputeHash($fs)
+            return ([System.BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()
+        } finally {
+            $fs.Dispose()
+        }
+    } finally {
+        $alg.Dispose()
+    }
+}
+
+function Invoke-DownloadFile {
+    param([string]$Url, [string]$OutFile, [bool]$RequireZip = $true)
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $parent = Split-Path -Parent $OutFile
+    if (-not (Test-Path -LiteralPath $parent)) {
+        [System.IO.Directory]::CreateDirectory($parent) | Out-Null
+    }
+    if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force }
+    $req = [System.Net.HttpWebRequest]::Create($Url)
+    $req.Method = 'GET'
+    $req.AllowAutoRedirect = $true
+    $req.Timeout = 30000
+    $req.UserAgent = 'StarfallBastionServerUpdater/2.0'
+    $resp = $req.GetResponse()
+    try {
+        $inStream = $resp.GetResponseStream()
+        $outStream = [System.IO.File]::Create($OutFile)
+        try {
+            $buf = New-Object byte[] 131072
+            $first = $true
+            while (($n = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
+                if ($first) {
+                    $first = $false
+                    if ($RequireZip -and ($n -lt 2 -or $buf[0] -ne 0x50 -or $buf[1] -ne 0x4B)) {
+                        throw "Invalid archive response from $Url"
+                    }
+                }
+                $outStream.Write($buf, 0, $n)
+            }
+        } finally {
+            $outStream.Dispose()
+            $inStream.Dispose()
+        }
+    } finally {
+        $resp.Dispose()
+    }
+}
+
+Write-Host '[StarfallServerUpdater] Checking cloud manifest...'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$req = [System.Net.HttpWebRequest]::Create($ManifestUrl)
+$req.Method = 'GET'
+$req.AllowAutoRedirect = $true
+$req.UserAgent = 'StarfallBastionServerUpdater/2.0'
+$resp = $req.GetResponse()
+try {
+    $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+    $raw = $sr.ReadToEnd()
+    $sr.Dispose()
+} finally {
+    $resp.Dispose()
+}
+$manifest = $raw | ConvertFrom-Json
+Write-Host "[StarfallServerUpdater] Target version: v$($manifest.version) (MC $($manifest.minecraft_version))"
+
+$modsDir = Join-Path $ServerDir 'mods'
+[System.IO.Directory]::CreateDirectory($modsDir) | Out-Null
+
+$expected = @{}
+foreach ($m in $manifest.mods) {
+    if ($m.side -eq 'both' -or $m.side -eq 'server') {
+        $expected[[string]$m.filename] = $m
+    }
+}
+
+$removed = 0
+foreach ($f in (Get-ChildItem -LiteralPath $modsDir -Filter '*.jar' -File -ErrorAction SilentlyContinue)) {
+    if (-not $expected.ContainsKey($f.Name)) {
+        Write-Host "  - Removing obsolete/client-only jar: $($f.Name)"
+        if (-not $DryRun) { Remove-Item -LiteralPath $f.FullName -Force }
+        $removed++
+    }
+}
+
+$toDownload = @()
+foreach ($kv in $expected.GetEnumerator()) {
+    $dst = Join-Path $modsDir $kv.Key
+    $m = $kv.Value
+    $need = $true
+    if ((-not $Force) -and (Test-Path -LiteralPath $dst) -and (-not [string]::IsNullOrWhiteSpace([string]$m.sha1))) {
+        if ((Get-FileHashLower -FilePath $dst -Algorithm 'SHA1') -eq ([string]$m.sha1).ToLowerInvariant()) {
+            $need = $false
+        }
+    }
+    if ($need) { $toDownload += $m }
+}
+
+Write-Host "[StarfallServerUpdater] Server mods: total=$($expected.Count), skip=$($expected.Count - $toDownload.Count), download=$($toDownload.Count), remove=$removed"
+if (-not $DryRun) {
+    foreach ($m in $toDownload) {
+        $dst = Join-Path $modsDir ([string]$m.filename)
+        $tmp = "$dst.part"
+        Write-Host "  -> Downloading $($m.filename)..."
+        Invoke-DownloadFile -Url ([string]$m.url) -OutFile $tmp -RequireZip $true
+        if (-not [string]::IsNullOrWhiteSpace([string]$m.sha1)) {
+            $actual = Get-FileHashLower -FilePath $tmp -Algorithm 'SHA1'
+            if ($actual -ne ([string]$m.sha1).ToLowerInvariant()) {
+                Remove-Item -LiteralPath $tmp -Force
+                throw "SHA-1 mismatch for $($m.filename): $actual != $($m.sha1)"
+            }
+        }
+        if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Force }
+        Move-Item -LiteralPath $tmp -Destination $dst -Force
+    }
+
+    $ovTmp = Join-Path $ServerDir '_overrides_server.zip.tmp'
+    $ovUrl = [string]$manifest.overrides_server.url
+    $ovSha = ([string]$manifest.overrides_server.sha256).ToLowerInvariant()
+    Write-Host "[StarfallServerUpdater] Downloading overrides_server.zip..."
+    Invoke-DownloadFile -Url $ovUrl -OutFile $ovTmp -RequireZip $true
+    $actualOv = Get-FileHashLower -FilePath $ovTmp -Algorithm 'SHA256'
+    if ($actualOv -ne $ovSha) {
+        Remove-Item -LiteralPath $ovTmp -Force
+        throw "overrides_server.zip SHA-256 mismatch: $actualOv != $ovSha"
+    }
+
+    $managed = @('kubejs', 'defaultconfigs', 'datapacks', 'blueprints', 'tacz', 'config\ftbquests')
+    foreach ($sub in $managed) {
+        $p = Join-Path $ServerDir $sub
+        if (Test-Path -LiteralPath $p) {
+            Remove-Item -LiteralPath $p -Recurse -Force
+        }
+    }
+
+    $fullRoot = [System.IO.Path]::GetFullPath($ServerDir)
+    if (-not $fullRoot.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
+        $fullRoot += [System.IO.Path]::DirectorySeparatorChar
+    }
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($ovTmp)
+    $cnt = 0
+    try {
+        foreach ($entry in $zip.Entries) {
+            if ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or [string]::IsNullOrEmpty($entry.Name)) { continue }
+            $rel = $entry.FullName.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+            $dst = [System.IO.Path]::GetFullPath((Join-Path $ServerDir $rel))
+            if (-not $dst.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+            $par = Split-Path -Parent $dst
+            if (-not (Test-Path -LiteralPath $par)) { [System.IO.Directory]::CreateDirectory($par) | Out-Null }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dst, $true)
+            $cnt++
+        }
+    } finally {
+        $zip.Dispose()
+        if (Test-Path -LiteralPath $ovTmp) { Remove-Item -LiteralPath $ovTmp -Force }
+    }
+    Write-Host "[StarfallServerUpdater] Updated $cnt server override files (world/, server.properties, whitelist.json preserved)."
+}
+Write-Host '[StarfallServerUpdater] OK'

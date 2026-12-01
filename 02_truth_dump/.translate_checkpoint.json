@@ -1,0 +1,170 @@
+{
+  "almostunified": {
+    "mode": "zh_cn_opencc",
+    "keys": 6
+  },
+  "atlaslib": {
+    "mode": "en_us_pending",
+    "keys": 0
+  },
+  "ballistix": {
+    "mode": "zh_cn_opencc",
+    "keys": 113
+  },
+  "balm": {
+    "mode": "en_us_ollama",
+    "done_keys": 36
+  },
+  "betteradvancedtooltips": {
+    "mode": "en_us_ollama",
+    "done_keys": 5
+  },
+  "buildinggadgets2": {
+    "mode": "zh_cn_opencc",
+    "keys": 112
+  },
+  "creativecore": {
+    "mode": "zh_cn_opencc",
+    "keys": 41
+  },
+  "defaultoptions": {
+    "mode": "en_us_ollama",
+    "done_keys": 6
+  },
+  "easy_npc": {
+    "mode": "en_us_ollama",
+    "done_keys": 210
+  },
+  "easy_npc_example": {
+    "mode": "en_us_ollama",
+    "done_keys": 6
+  },
+  "enhancedai": {
+    "mode": "en_us_ollama",
+    "done_keys": 7
+  },
+  "enhancedcelestials": {
+    "mode": "zh_cn_opencc",
+    "keys": 5
+  },
+  "fancymenu": {
+    "mode": "zh_cn_opencc",
+    "keys": 4347
+  },
+  "ftbbackups": {
+    "mode": "en_us_ollama",
+    "done_keys": 3
+  },
+  "ftbchunks": {
+    "mode": "zh_cn_opencc",
+    "keys": 43
+  },
+  "ftbessentials": {
+    "mode": "zh_cn_opencc",
+    "keys": 94
+  },
+  "ftblibrary": {
+    "mode": "zh_cn_opencc",
+    "keys": 113
+  },
+  "ftbteams": {
+    "mode": "en_us_ollama",
+    "done_keys": 112
+  },
+  "guideme": {
+    "mode": "en_us_ollama",
+    "done_keys": 36
+  },
+  "hordes": {
+    "mode": "zh_cn_opencc",
+    "keys": 21
+  },
+  "improvedmobs": {
+    "mode": "en_us_ollama",
+    "done_keys": 2
+  },
+  "insanelib": {
+    "mode": "en_us_ollama",
+    "done_keys": 3
+  },
+  "laserio": {
+    "mode": "zh_cn_opencc",
+    "keys": 71
+  },
+  "mffs": {
+    "mode": "zh_cn_opencc",
+    "keys": 183
+  },
+  "mutantmonsters": {
+    "mode": "zh_cn_opencc",
+    "keys": 112
+  },
+  "pipez": {
+    "mode": "zh_cn_opencc",
+    "keys": 83
+  },
+  "polylib": {
+    "mode": "en_us_ollama",
+    "done_keys": 13
+  },
+  "recruits": {
+    "mode": "en_us_ollama",
+    "done_keys": 640
+  },
+  "resourcefulconfig": {
+    "mode": "en_us_ollama",
+    "done_keys": 28
+  },
+  "securitycraft": {
+    "mode": "zh_cn_opencc",
+    "keys": 1501
+  },
+  "sophisticatedcore": {
+    "mode": "zh_cn_opencc",
+    "keys": 318
+  },
+  "spikyspikes": {
+    "mode": "zh_cn_opencc",
+    "keys": 18
+  },
+  "tempad": {
+    "mode": "en_us_ollama",
+    "done_keys": 164
+  },
+  "tempad_static": {
+    "mode": "en_us_ollama",
+    "done_keys": 84
+  },
+  "tenshilib": {
+    "mode": "en_us_ollama",
+    "done_keys": 31
+  },
+  "voltaic": {
+    "mode": "zh_cn_opencc",
+    "keys": 179
+  },
+  "xaerobetterpvp": {
+    "mode": "zh_cn_opencc",
+    "keys": 77
+  },
+  "xaerominimap": {
+    "mode": "zh_cn_opencc",
+    "keys": 518
+  },
+  "xaeroworldmap": {
+    "mode": "en_us_ollama",
+    "done_keys": 326
+  },
+  "automobility": {
+    "mode": "zh_cn_opencc",
+    "keys": 157
+  },
+  "smallships": {
+    "mode": "en_us_ollama",
+    "done_keys": 248
+  },
+  "sodium": {
+    "mode": "en_us_ollama",
+    "done_keys": 63
+  }
+}

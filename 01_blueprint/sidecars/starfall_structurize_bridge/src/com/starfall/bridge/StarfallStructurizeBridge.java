@@ -1,0 +1,252 @@
+package com.starfall.bridge;
+
+import com.ldtteam.structurize.api.RotationMirror;
+import com.ldtteam.structurize.api.Utils;
+import com.ldtteam.structurize.blueprints.v1.Blueprint;
+import com.ldtteam.structurize.management.Manager;
+import com.ldtteam.structurize.operations.PlaceStructureOperation;
+import com.ldtteam.structurize.placement.StructurePlacer;
+import com.ldtteam.structurize.placement.structure.CreativeStructureHandler;
+import com.ldtteam.structurize.placement.structure.IStructureHandler;
+import com.ldtteam.structurize.storage.ISurvivalBlueprintHandler;
+import com.ldtteam.structurize.storage.SurvivalBlueprintHandlers;
+import com.ldtteam.structurize.util.BlockInfo;
+import io.github.lightman314.lightmanscurrency.api.capability.money.IMoneyHandler;
+import io.github.lightman314.lightmanscurrency.api.money.MoneyAPI;
+import io.github.lightman314.lightmanscurrency.api.money.value.MoneyValue;
+import io.github.lightman314.lightmanscurrency.api.money.value.builtin.CoinValue;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.List;
+
+@Mod("starfall_structurize_bridge")
+public class StarfallStructurizeBridge {
+    private static final Logger LOGGER = LoggerFactory.getLogger(StarfallStructurizeBridge.class);
+    private static volatile String cachedCostLabel = "計算中...";
+
+    public StarfallStructurizeBridge(IEventBus modEventBus) {
+        modEventBus.addListener(this::onCommonSetup);
+    }
+
+    private void onCommonSetup(final FMLCommonSetupEvent event) {
+        event.enqueueWork(() -> {
+            SurvivalBlueprintHandlers.registerHandler(new CoinBuildHandler());
+            SurvivalBlueprintHandlers.registerHandler(new CoinQuoteHandler());
+            LOGGER.info("[StarfallBastion] Structurize coin-paid survival blueprint handlers registered.");
+        });
+    }
+
+    private static final class CostQuote {
+        final int solidBlocks;
+        final long copperCost;
+        final String label;
+
+        CostQuote(int solidBlocks, long copperCost, String label) {
+            this.solidBlocks = solidBlocks;
+            this.copperCost = copperCost;
+            this.label = label;
+        }
+    }
+
+    private static String formatCoins(long copper) {
+        long rem = Math.max(0L, copper);
+        if (rem == 0L) return "0 銅";
+        long diamond = rem / 10000L; rem %= 10000L;
+        long emerald = rem / 1000L; rem %= 1000L;
+        long gold = rem / 100L; rem %= 100L;
+        long iron = rem / 10L; rem %= 10L;
+        StringBuilder sb = new StringBuilder();
+        if (diamond > 0) sb.append(diamond).append(" 鑽");
+        if (emerald > 0) appendPart(sb, emerald + " 綠");
+        if (gold > 0) appendPart(sb, gold + " 金");
+        if (iron > 0) appendPart(sb, iron + " 鐵");
+        if (rem > 0) appendPart(sb, rem + " 銅");
+        return sb.toString();
+    }
+
+    private static void appendPart(StringBuilder sb, String part) {
+        if (sb.length() > 0) sb.append(' ');
+        sb.append(part);
+    }
+
+    private static CostQuote calcCost(Blueprint bp) {
+        int solid = 0;
+        if (bp != null) {
+            try {
+                List<BlockInfo> list = bp.getBlockInfoAsList();
+                for (int i = 0; i < list.size(); i++) {
+                    BlockInfo bi = list.get(i);
+                    if (bi == null) continue;
+                    BlockState st = bi.getState();
+                    if (st == null || st.isAir()) continue;
+                    ResourceLocation key = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+                    String bid = key.toString();
+                    if (bid.startsWith("structurize:blocksubstitution")
+                            || bid.startsWith("structurize:blocksolidsubstitution")
+                            || bid.startsWith("structurize:blockfluidsubstitution")
+                            || bid.startsWith("structurize:blocktagsubstitution")
+                            || "minecraft:structure_void".equals(bid)) {
+                        continue;
+                    }
+                    solid++;
+                }
+            } catch (Throwable t) {
+                solid = 40;
+            }
+        }
+        long cost = Math.max(4L, Math.min(2000L, (solid + 9L) / 10L));
+        return new CostQuote(solid, cost, formatCoins(cost));
+    }
+
+    private static long queryBalanceCopper(IMoneyHandler holder) {
+        if (holder == null) return 0L;
+        long total = 0L;
+        for (MoneyValue mv : holder.getStoredMoney().allValues()) {
+            if (mv != null) {
+                total += mv.getCoreValue();
+            }
+        }
+        return total;
+    }
+
+    private static boolean overlapsProtectedCoreOrBedrock(Level level, BlockPos pos, Blueprint bp, RotationMirror rotMir) {
+        try {
+            Blueprint probe = bp;
+            probe.setRotationMirror(rotMir, level);
+            BlockPos off = probe.getPrimaryBlockOffset();
+            int sx = probe.getSizeX();
+            int sy = probe.getSizeY();
+            int sz = probe.getSizeZ();
+            int minX = pos.getX() - off.getX();
+            int minY = pos.getY() - off.getY();
+            int minZ = pos.getZ() - off.getZ();
+            int maxX = Math.min(minX + sx, minX + 96);
+            int maxY = Math.min(minY + sy, minY + 64);
+            int maxZ = Math.min(minZ + sz, minZ + 96);
+            BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+            for (int x = minX; x < maxX; x++) {
+                for (int z = minZ; z < maxZ; z++) {
+                    for (int y = minY; y < maxY; y++) {
+                        mpos.set(x, y, z);
+                        BlockState existing = level.getBlockState(mpos);
+                        ResourceLocation bid = BuiltInRegistries.BLOCK.getKey(existing.getBlock());
+                        String s = bid.toString();
+                        if ("minecraft:bedrock".equals(s)
+                                || "minecraft:beacon".equals(s)
+                                || "oritech:machine_core_7".equals(s)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static final class CoinBuildHandler implements ISurvivalBlueprintHandler {
+        @Override
+        public String getId() {
+            return "starfall_bastion_coin_build";
+        }
+
+        @Override
+        public Component getDisplayName() {
+            return Component.literal("§a扣款直接建造 (" + cachedCostLabel + ")");
+        }
+
+        @Override
+        public boolean canHandle(Blueprint bp, ClientLevel level, Player player, BlockPos pos, RotationMirror rotMir) {
+            if (bp == null) return false;
+            cachedCostLabel = calcCost(bp).label;
+            return true;
+        }
+
+        @Override
+        public void handle(Blueprint bp, String structurePackId, String blueprintPath, boolean clientPack,
+                           Level level, Player player, BlockPos pos, RotationMirror rotMir) {
+            if (bp == null || level == null || player == null || level.isClientSide()) return;
+            if (clientPack) {
+                player.displayClientMessage(Component.literal("§c[星殞工程隊] §f僅允許建造伺服器內建軍武／城防藍圖庫的建築！"), false);
+                return;
+            }
+            if (overlapsProtectedCoreOrBedrock(level, pos, bp, rotMir)) {
+                player.displayClientMessage(Component.literal("§c[星殞工程隊] §f此藍圖範圍重疊星殞堡壘核心或基岩，已取消建造！"), false);
+                return;
+            }
+            CostQuote quote = calcCost(bp);
+            IMoneyHandler holder = MoneyAPI.getApi().GetPlayersMoneyHandler(player);
+            if (holder == null) {
+                player.displayClientMessage(Component.literal("§c[星殞工程隊] §f無法讀取玩家錢包或金幣狀態！"), false);
+                return;
+            }
+            Item copperItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("lightmanscurrency:coin_copper"));
+            MoneyValue costVal = CoinValue.fromItemOrValue(copperItem, quote.copperCost);
+            long heldCopper = queryBalanceCopper(holder);
+            if (!holder.getStoredMoney().containsValue(costVal)) {
+                player.displayClientMessage(Component.literal(
+                        "§c[星殞工程隊] §f資金不足！建造此結構（" + quote.solidBlocks + " 方塊）需 §e" + quote.label
+                                + "§f，目前持有 §7" + formatCoins(heldCopper)), false);
+                return;
+            }
+            MoneyValue unpaid = holder.extractMoney(costVal, false);
+            if (unpaid != null && !unpaid.isEmpty()) {
+                player.displayClientMessage(Component.literal("§c[星殞工程隊] §f扣款失敗，請確認背包或錢包內的硬幣足夠。"), false);
+                return;
+            }
+
+            bp.setRotationMirror(rotMir, level);
+            IStructureHandler structure = new CreativeStructureHandler(level, pos, bp, rotMir, true);
+            StructurePlacer placer = new StructurePlacer(structure);
+            Manager.addToQueue(new PlaceStructureOperation(placer, player));
+            Utils.playSuccessSound(player);
+            player.displayClientMessage(Component.literal(
+                    "§a[星殞工程隊] §f已扣除 §e" + quote.label + "§f，正在構築藍圖（"
+                            + blueprintPath + "，共 " + quote.solidBlocks + " 實體方塊）！"), false);
+        }
+    }
+
+    private static final class CoinQuoteHandler implements ISurvivalBlueprintHandler {
+        @Override
+        public String getId() {
+            return "starfall_bastion_coin_quote";
+        }
+
+        @Override
+        public Component getDisplayName() {
+            return Component.literal("§e查詢造價（僅試算不扣款）");
+        }
+
+        @Override
+        public boolean canHandle(Blueprint bp, ClientLevel level, Player player, BlockPos pos, RotationMirror rotMir) {
+            return bp != null;
+        }
+
+        @Override
+        public void handle(Blueprint bp, String structurePackId, String blueprintPath, boolean clientPack,
+                           Level level, Player player, BlockPos pos, RotationMirror rotMir) {
+            if (bp == null || level == null || player == null || level.isClientSide()) return;
+            CostQuote quote = calcCost(bp);
+            IMoneyHandler holder = MoneyAPI.getApi().GetPlayersMoneyHandler(player);
+            long held = queryBalanceCopper(holder);
+            player.displayClientMessage(Component.literal(
+                    "§e[星殞工程估價] §f藍圖：§b" + blueprintPath
+                            + " §7| §f實體方塊：§f" + quote.solidBlocks
+                            + " §7| §f建造費用：§e" + quote.label
+                            + " §7| §f目前資金：§a" + formatCoins(held)), false);
+        }
+    }
+}

@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "pack_name": "2026_Starfall_Bastion",
+  "log_missing_asset_errors": [],
+  "screenshots_checked": 3,
+  "results": [
+    {
+      "file": "11_v030_shaders_tacz_arsenal.png",
+      "ok": true,
+      "hard_defect": {
+        "has_missing_texture": false,
+        "magenta_ratio": 0.0,
+        "adjacent_checker_ratio": 0.0
+      },
+      "vlm_audit": {
+        "pass": true,
+        "issues": []
+      }
+    },
+    {
+      "file": "12_v030_special_infected_bossbar_neat.png",
+      "ok": true,
+      "hard_defect": {
+        "has_missing_texture": false,
+        "magenta_ratio": 0.0,
+        "adjacent_checker_ratio": 0.0
+      },
+      "vlm_audit": {
+        "pass": true,
+        "issues": []
+      }
+    },
+    {
+      "file": "13_v030_night_gunlights_combat.png",
+      "ok": true,
+      "hard_defect": {
+        "has_missing_texture": false,
+        "magenta_ratio": 0.0,
+        "adjacent_checker_ratio": 0.0
+      },
+      "vlm_audit": {
+        "pass": true,
+        "issues": []
+      }
+    }
+  ]
+}

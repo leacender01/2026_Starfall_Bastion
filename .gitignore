@@ -1,0 +1,50 @@
+# Secrets & environment files (never commit)
+.env
+.env.*
+_engine/.env
+*.key
+*.pem
+
+# Compiled instances, caches, local release zips & staging
+03_instance/
+04_releases/
+dist_release/
+packwiz_site/
+02_truth_dump/lang_extracted/
+02_truth_dump/raw_registry_dump.json
+02_truth_dump/.mod_sync_checkpoint.json
+
+# Binaries, worlds, saves, screenshots & temp files
+*.jar
+*.zip
+!01_blueprint/sidecars/starfall_structurize_bridge/dist/starfall_structurize_bridge-1.0.0.jar
+saves/
+world/
+world_nether/
+world_the_end/
+*.mca
+*.mcr
+screenshots/
+*_tmp_screenshot*.png
+*.tmp
+*.bak
+_verify_*.js
+
+# Python & tooling caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+tools/__pycache__/
+tools/.cache/
+
+# Logs & crash reports
+logs/
+*.log
+crash-reports/
+
+# OS metadata
+.DS_Store
+Thumbs.db

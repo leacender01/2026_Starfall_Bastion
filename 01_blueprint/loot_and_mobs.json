@@ -1,0 +1,19 @@
+{
+  "loot_tables": [
+    {
+      "table": "starter_drop_pod",
+      "tier": "early",
+      "items": [
+        { "id": "lightmanscurrency:coin_copper", "tier": "early" },
+        { "id": "celestech:holotablet", "tier": "early" },
+        { "id": "buildinggadgets2:gadget_copy_paste", "tier": "early" }
+      ]
+    }
+  ],
+  "mobs": [
+    { "id": "minecraft:zombie", "zone": "spawn", "hp": 14, "damage": 3, "weight": 40 },
+    { "id": "minecraft:skeleton", "zone": "spawn", "hp": 14, "damage": 3, "weight": 25 },
+    { "id": "minecraft:creeper", "zone": "spawn", "hp": 16, "damage": 4, "weight": 15 },
+    { "id": "mutantmonsters:mutant_zombie", "zone": "outer_ruins", "hp": 150, "damage": 16, "weight": 5 }
+  ]
+}

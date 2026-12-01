@@ -1,0 +1,289 @@
+// Sync Starfall Bastion multi-origin waypoints (Citadel, POIs, Ore Rings 1-3) onto Xaero's Minimap & World Map
+let _sb_cwState = {};
+let _sb_cwHasWorldSync = false;
+let _sb_cwDirty = false;
+let _sb_cwTick = 0;
+
+let _SB_CW_ALLOWED_ORIGINS = {
+  "citadel": true,
+  "pois": true,
+  "ore_r1": true,
+  "ore_r2": true,
+  "ore_r3": true
+};
+
+function _sb_cwReadInt(_tag, _key, _defVal) {
+  try {
+    if (_tag && typeof _tag.getInt === "function" && typeof _tag.contains === "function" && _tag.contains(_key)) {
+      return Number(_tag.getInt(_key));
+    }
+    if (_tag && _tag[_key] !== undefined && _tag[_key] !== null) {
+      return Number(_tag[_key]);
+    }
+  } catch (_e) {}
+  return _defVal;
+}
+
+function _sb_cwReadBool(_tag, _key, _defVal) {
+  try {
+    if (_tag && typeof _tag.getBoolean === "function" && typeof _tag.contains === "function" && _tag.contains(_key)) {
+      return Boolean(_tag.getBoolean(_key));
+    }
+    if (_tag && _tag[_key] !== undefined && _tag[_key] !== null) {
+      return Boolean(_tag[_key]);
+    }
+  } catch (_e) {}
+  return _defVal;
+}
+
+function _sb_cwReadStr(_tag, _key, _defVal) {
+  try {
+    if (_tag && typeof _tag.getString === "function" && typeof _tag.contains === "function" && _tag.contains(_key)) {
+      let _s = String(_tag.getString(_key));
+      return _s.length > 0 ? _s : _defVal;
+    }
+    if (_tag && _tag[_key] !== undefined && _tag[_key] !== null) {
+      let _s2 = String(_tag[_key]);
+      return _s2.length > 0 ? _s2 : _defVal;
+    }
+  } catch (_e) {}
+  return _defVal;
+}
+
+function _sb_cwResolveColor(_WaypointColor, _colorName) {
+  try {
+    if (_colorName) {
+      return _WaypointColor.valueOf(String(_colorName).toUpperCase());
+    }
+  } catch (_e) {}
+  return _WaypointColor.WHITE;
+}
+
+function _sb_cwResolveVisibility(_WaypointVisibilityType, _visName) {
+  try {
+    if (_visName) {
+      return _WaypointVisibilityType.valueOf(String(_visName).toUpperCase());
+    }
+  } catch (_e) {}
+  return _WaypointVisibilityType.LOCAL;
+}
+
+function _sb_findOverworldContainer(_wm) {
+  try {
+    let _curWorld = _wm.getCurrentWorld();
+    let _dimId = _curWorld ? _curWorld.getDimId() : null;
+    if (_dimId && String(_dimId.location()) === "minecraft:overworld") {
+      return _curWorld.getContainer();
+    }
+  } catch (_eCur) {}
+  try {
+    let _root = _wm.getAutoRootContainer();
+    if (_root != null) {
+      let _it = _root.getSubContainers().iterator();
+      while (_it.hasNext()) {
+        let _sc = _it.next();
+        if (_sc == null) continue;
+        let _eqDim = "";
+        let _lastNode = "";
+        try { _eqDim = String(_sc.getEquivalentDimId()); } catch (_eD) {}
+        try { _lastNode = String(_sc.getLastNode()); } catch (_eN) {}
+        if (_eqDim === "minecraft:overworld" || _lastNode === "dim%0") {
+          return _sc;
+        }
+      }
+    }
+  } catch (_eRoot) {}
+  return null;
+}
+
+function _sb_cwUpsertEntry(_raw) {
+  if (!_raw) return;
+  let _origin = _sb_cwReadStr(_raw, "origin", "");
+  let _id = _sb_cwReadStr(_raw, "id", "");
+  if (!_SB_CW_ALLOWED_ORIGINS[_origin] || !_id) return;
+
+  if (!_sb_cwState[_origin]) {
+    _sb_cwState[_origin] = {};
+  }
+  _sb_cwState[_origin][_id] = {
+    origin: _origin,
+    id: _id,
+    x: Math.round(_sb_cwReadInt(_raw, "x", 0)),
+    y: Math.round(_sb_cwReadInt(_raw, "y", 64)),
+    z: Math.round(_sb_cwReadInt(_raw, "z", 0)),
+    name: _sb_cwReadStr(_raw, "name", _id),
+    symbol: _sb_cwReadStr(_raw, "symbol", "*").substring(0, 2),
+    color: _sb_cwReadStr(_raw, "color", "WHITE"),
+    vis: _sb_cwReadStr(_raw, "vis", "LOCAL"),
+    active: _sb_cwReadBool(_raw, "active", true)
+  };
+}
+
+function _sb_applyWorldWaypoints() {
+  let _originKeys = Object.keys(_sb_cwState);
+  if (_originKeys.length === 0) return false;
+  try {
+    let _Minecraft = Java.loadClass("net.minecraft.client.Minecraft");
+    let _mc = _Minecraft.getInstance();
+    if (!_mc || !_mc.level || !_mc.player) return false;
+
+    let _BuiltInHudModules = Java.loadClass("xaero.hud.minimap.BuiltInHudModules");
+    let _session = _BuiltInHudModules.MINIMAP.getCurrentSession();
+    if (!_session) return false;
+
+    let _wm = _session.getWorldManager();
+    if (!_wm) return false;
+
+    let _owContainer = _sb_findOverworldContainer(_wm);
+    if (!_owContainer) return false;
+
+    let _tpManager = _owContainer.getThirdPartyWaypointManager();
+    if (!_tpManager) return false;
+
+    let _ResourceLocation = Java.loadClass("net.minecraft.resources.ResourceLocation");
+    let _Waypoint = Java.loadClass("xaero.common.minimap.waypoints.Waypoint");
+    let _WaypointColor = Java.loadClass("xaero.hud.minimap.waypoint.WaypointColor");
+    let _WaypointPurpose = Java.loadClass("xaero.hud.minimap.waypoint.WaypointPurpose");
+    let _WaypointVisibilityType = Java.loadClass("xaero.common.minimap.waypoints.WaypointVisibilityType");
+
+    let _changed = false;
+
+    for (let _oi = 0; _oi < _originKeys.length; _oi++) {
+      let _origin = _originKeys[_oi];
+      let _entries = _sb_cwState[_origin];
+      if (!_entries) continue;
+
+      let _originLoc = _ResourceLocation.fromNamespaceAndPath("starfall_bastion", _origin);
+      let _tpWps = _tpManager.get(_originLoc);
+      if (!_tpWps) continue;
+
+      let _ids = Object.keys(_entries);
+      for (let _ii = 0; _ii < _ids.length; _ii++) {
+        let _id = _ids[_ii];
+        let _entry = _entries[_id];
+        if (!_entry) continue;
+
+        let _cur = _tpWps.get(_id);
+        if (_entry.active) {
+          let _targetColor = _sb_cwResolveColor(_WaypointColor, _entry.color);
+          let _targetVis = _sb_cwResolveVisibility(_WaypointVisibilityType, _entry.vis);
+
+          if (
+            _cur != null &&
+            Number(_cur.getX()) === _entry.x &&
+            Number(_cur.getY()) === _entry.y &&
+            Number(_cur.getZ()) === _entry.z &&
+            String(_cur.getName()) === _entry.name &&
+            String(_cur.getSymbol()) === _entry.symbol &&
+            _cur.getWaypointColor() === _targetColor &&
+            _cur.getVisibility() === _targetVis &&
+            !_cur.isDisabled()
+          ) {
+            continue;
+          }
+
+          let _wp = new _Waypoint(
+            _entry.x,
+            _entry.y,
+            _entry.z,
+            _entry.name,
+            _entry.symbol,
+            _targetColor,
+            _WaypointPurpose.NORMAL,
+            false,
+            true
+          );
+          _wp.setVisibility(_targetVis);
+          _tpWps.add(_id, _wp);
+          _changed = true;
+        } else {
+          if (_cur != null) {
+            _tpWps.remove(_id);
+            _changed = true;
+          }
+        }
+      }
+    }
+
+    if (_changed) {
+      try {
+        let _SupportMods = Java.loadClass("xaero.map.mods.SupportMods");
+        if (_SupportMods && _SupportMods.xaeroMinimap != null) {
+          _SupportMods.xaeroMinimap.requestWaypointsRefresh();
+        }
+      } catch (_wmErr) {}
+    }
+
+    return true;
+  } catch (_err) {
+    return false;
+  }
+}
+
+NetworkEvents.dataReceived("sb_world_waypoints", _ev => {
+  try {
+    let _data = _ev.data;
+    if (!_data) return;
+
+    let _list = null;
+    if (typeof _data.getList === "function" && typeof _data.contains === "function" && _data.contains("waypoints")) {
+      _list = _data.getList("waypoints", 10);
+    } else if (_data.waypoints !== undefined && _data.waypoints !== null) {
+      _list = _data.waypoints;
+    }
+    if (!_list) return;
+
+    if (typeof _list.size === "function" && typeof _list.getCompound === "function") {
+      let _n = Number(_list.size());
+      for (let _i = 0; _i < _n; _i++) {
+        _sb_cwUpsertEntry(_list.getCompound(_i));
+      }
+    } else if (typeof _list.length === "number") {
+      for (let _j = 0; _j < _list.length; _j++) {
+        _sb_cwUpsertEntry(_list[_j]);
+      }
+    }
+
+    _sb_cwHasWorldSync = true;
+    _sb_cwDirty = true;
+  } catch (_eNet) {}
+});
+
+NetworkEvents.dataReceived("sb_citadel_waypoint", _ev => {
+  try {
+    let _data = _ev.data;
+    if (!_data || _sb_cwHasWorldSync) return;
+    _sb_cwUpsertEntry({
+      origin: "citadel",
+      id: "enemy_citadel",
+      x: _sb_cwReadInt(_data, "x", 960),
+      y: _sb_cwReadInt(_data, "y", 64),
+      z: _sb_cwReadInt(_data, "z", 960),
+      name: "敵方異變主堡 (AA警戒240m)",
+      symbol: "敵",
+      color: "RED",
+      vis: "GLOBAL",
+      active: _sb_cwReadBool(_data, "alive", true)
+    });
+    _sb_cwDirty = true;
+  } catch (_eLegacy) {}
+});
+
+ClientEvents.tick(_ev => {
+  try {
+    let _Minecraft = Java.loadClass("net.minecraft.client.Minecraft");
+    let _mc = _Minecraft.getInstance();
+    if (!_mc || !_mc.level) {
+      _sb_cwState = {};
+      _sb_cwHasWorldSync = false;
+      _sb_cwDirty = false;
+      return;
+    }
+    _sb_cwTick++;
+    if (Object.keys(_sb_cwState).length > 0 && (_sb_cwDirty || (_sb_cwTick % 20 === 0))) {
+      if (_sb_applyWorldWaypoints()) {
+        _sb_cwDirty = false;
+      }
+    }
+  } catch (_eTick) {}
+});

@@ -1,0 +1,4 @@
+[gameplay]
+	ignoreSchematicsFromJar = false
+	allowPlayerSchematics = false
+	maxOperationsPerTick = 1000

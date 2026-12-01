@@ -1,0 +1,82 @@
+name: Release Pack & Deploy Packwiz Pages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.8.0)'
+        required: true
+        default: 'v0.8.0'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-and-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Preflight Compile & Economy Checks
+        run: |
+          python3 tools/build_pack.py
+          python3 tools/economy_sim.py
+
+      - name: Build Differential Release & Packwiz Site
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          python3 tools/export_github_release.py \
+            --tag "${RELEASE_TAG}" \
+            --repo "${{ github.repository }}" \
+            --out dist_release \
+            --packwiz-out packwiz_site
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Packwiz Site Artifact for Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: packwiz_site
+
+      - name: Deploy Packwiz Site to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Publish GitHub Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: "星殞堡壘 Starfall Bastion ${{ github.event.inputs.tag || github.ref_name }}"
+          generate_release_notes: true
+          files: |
+            dist_release/manifest.json
+            dist_release/overrides_client.zip
+            dist_release/overrides_server.zip
+            dist_release/starfall_structurize_bridge-1.0.0.jar
+            dist_release/Starfall_Bastion_Prism_Bootstrap.zip
+            dist_release/Starfall_Bastion_Updater.zip

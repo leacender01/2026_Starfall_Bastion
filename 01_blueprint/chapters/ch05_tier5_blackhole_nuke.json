@@ -1,0 +1,56 @@
+{
+  "chapter_id": "ch05_tier5_blackhole_nuke",
+  "title": "第 5 階：彭羅斯黑洞引擎與主堡決戰（核打擊／強襲核心）",
+  "quests": [
+    {
+      "id": "q05_blackhole_engine",
+      "title": "完成超新星室、重力坍縮器與彭羅斯黑洞引擎",
+      "description": [
+        "【終局宇宙能源・基地 Lv5 終極要塞】",
+        "1. 依序建造「超新星室」→「重力坍縮器」→「彭羅斯黑洞引擎」，為戰略核彈與終極防衛網提供近乎無限的能量。",
+        "2. 建議將基地擴建至「Lv5 終極要塞 (89×89)」：完整包覆 4 座對角礦點、外圍自動預留 4 座「5×5 飛彈發射井台座 (±38, ±14)」、配置 10 名地獄合金禁衛軍與鐵傀儡，並解鎖終極防禦塔與重裝機群。"
+      ],
+      "dependencies": ["q04_bastion_t4"],
+      "tasks": [
+        { "item": "celestech:supernova_chamber", "count": 1 },
+        { "item": "celestech:gravitational_collapser", "count": 1 },
+        { "item": "celestech:penrose_engine", "count": 1 }
+      ]
+    },
+    {
+      "id": "q05_ultimate_turret",
+      "title": "部署終極防衛砲塔抵禦 Day 100／120 決戰",
+      "description": [
+        "【砲塔集火標定 vs 核彈雷射標定（重要區分！）】",
+        "1. 部署 TaCZ 戰術／終極砲塔與 Ballistix 電磁軌砲塔、雷射塔，迎戰 Day 100 百日總攻與 Day 120 終極首領決戰。",
+        "2. 注意：「tacz_turrets:laser_designator（砲塔集火標定器）」僅用於引導基地 TaCZ 砲塔優先集火目標；若要呼叫戰略核彈打擊，請使用下一個任務的「ballistix:laserdesignator（核彈雷射標定器）」！"
+      ],
+      "dependencies": ["q05_blackhole_engine"],
+      "tasks": [
+        { "item": "tacz_turrets:tactical_turret", "count": 1 },
+        { "item": "tacz_turrets:laser_designator", "count": 1 }
+      ]
+    },
+    {
+      "id": "q05_endgame_nuke",
+      "title": "終局雙路線勝利：核平敵方主堡，或強襲擊破 Citadel 核心通關",
+      "description": [
+        "【雙路線通關條件（兩者擇一即可獲勝）】",
+        "● 勝利路線一（戰略核平）：",
+        "  1. 於發射井台座組裝完整 Ballistix Tier 3 發射井：「發射平台 (launcherplatformtier3)」＋「控制面板 (launchercontrolpaneltier3)」＋「支撐架 (launchersupportframetier3)」，裝填「Tier 3 飛彈」與「戰略核彈頭 (ballistix:nuclear)」。",
+        "  2. 推進至敵方主堡 (960, 960) 外圍，手持「Ballistix 核彈雷射標定器 (ballistix:laserdesignator)」鎖定目標並死守撐過 60 秒引爆倒數，核平主堡通關！",
+        "● 勝利路線二（裝甲／步兵強襲）：",
+        "  集結 Superb Warfare 裝甲戰車與小隊，注意敵方主堡半徑 240 格內高於地表 +18 格會觸發防空攔截網（請貼地推進或先清理空防），正面摧毀 (960, 960) 敵方主堡烽火台核心即刻獲勝！"
+      ],
+      "dependencies": ["q05_ultimate_turret"],
+      "tasks": [
+        { "item": "ballistix:launcherplatformtier3", "count": 1 },
+        { "item": "ballistix:launchercontrolpaneltier3", "count": 1 },
+        { "item": "ballistix:launchersupportframetier3", "count": 1 },
+        { "item": "ballistix:missiletier3", "count": 1 },
+        { "item": "ballistix:nuclear", "count": 1 },
+        { "item": "ballistix:laserdesignator", "count": 1 }
+      ]
+    }
+  ]
+}

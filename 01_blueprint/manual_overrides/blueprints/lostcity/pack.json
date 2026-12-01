@@ -1,0 +1,16 @@
+{
+  "icon": "lostcity.png",
+  "name": "Lost Mesa City",
+  "authors": [
+    "Raycoms",
+    "John Reiher",
+    "SomeAddons"
+  ],
+  "desc": "Starfall Bastion architectural wall & defense blueprint pack (coin-built in Survival via Structurize).",
+  "mods": [
+    "structurize",
+    "domum_ornamentum"
+  ],
+  "version": 1,
+  "pack-format": 1
+}
