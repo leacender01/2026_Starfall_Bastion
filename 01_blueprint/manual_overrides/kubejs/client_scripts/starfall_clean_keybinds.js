@@ -9,7 +9,7 @@ ClientEvents.tick(_sf_ev => {
     if (!_sf_mc || !_sf_mc.player || !_sf_mc.options) return;
     _sf_kbChecked = true;
 
-    let _sf_markerPath = "config/starfall_keybinds_v3.json";
+    let _sf_markerPath = "config/starfall_keybinds_v4.json";
     let _sf_existing = null;
     try { _sf_existing = JsonIO.read(_sf_markerPath); } catch (_eRd) {}
     if (_sf_existing && _sf_existing.cleaned !== undefined) return;
@@ -34,7 +34,8 @@ ClientEvents.tick(_sf_ev => {
       "key.tacz.zoom.desc": "key.keyboard.left.alt",
       "key.tacz.refit.desc": "key.keyboard.z",
       "key.tacz.inspect.desc": "key.keyboard.h",
-      "key.tacz.interact.desc": "key.keyboard.o",
+      "key.tacz.interact.desc": "key.keyboard.f",
+      "key.swapOffhand": "key.keyboard.o",
       "key.sophisticatedbackpacks.open_backpack": "key.keyboard.b",
       "key.sophisticatedbackpacks.inventory_interaction": "key.keyboard.unknown",
       "key.lightmanscurrency.open_wallet": "key.keyboard.left.bracket",
@@ -74,7 +75,8 @@ ClientEvents.tick(_sf_ev => {
       "key.celestech.implante_bolsillo": "key.keyboard.unknown",
       "key.celestech.implante_impulso": "key.keyboard.unknown",
       "key.celestech.implante_modo": "key.keyboard.unknown",
-      "key.corpse.death_history": "key.keyboard.unknown"
+      "key.corpse.death_history": "key.keyboard.unknown",
+      "key.gd656killicon.open_scoreboard": "key.keyboard.unknown"
     };
 
     let _sf_mappings = _sf_mc.options.keyMappings;
@@ -92,10 +94,10 @@ ClientEvents.tick(_sf_ev => {
     _sf_KeyMap.resetMapping();
     _sf_mc.options.save();
 
-    JsonIO.write(_sf_markerPath, { cleaned: _sf_changed, version: 3 });
+    JsonIO.write(_sf_markerPath, { cleaned: _sf_changed, version: 4 });
 
     let _sf_Comp = Java.loadClass("net.minecraft.network.chat.Component");
-    _sf_mc.player.displayClientMessage(_sf_Comp.literal("§a[星殞按鍵最佳化] §f已自動解除光影 R/O、KubeJS、Oritech 與 G 鍵等 " + _sf_changed + " 項衝突按鍵並存檔！"), false);
+    _sf_mc.player.displayClientMessage(_sf_Comp.literal("§a[星殞按鍵最佳化] §f已調整拿槍互動為 §eF 鍵§f、換副手為 §bO 鍵§f，並解除光影 R/O、KubeJS、Oritech 與 Tab 衝突（共 " + _sf_changed + " 項）！"), false);
   } catch (_sf_e) {
     console.warn("[StarfallBastion] Keybind cleanup warning: " + _sf_e);
   }

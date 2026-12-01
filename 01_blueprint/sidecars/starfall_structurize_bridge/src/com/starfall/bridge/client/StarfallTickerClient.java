@@ -1,0 +1,231 @@
+package com.starfall.bridge.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.BossHealthOverlay;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+import java.lang.reflect.Field;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Map;
+
+public final class StarfallTickerClient {
+    private static final class TickerItem {
+        final String displayText;
+        final String plainText;
+        final boolean alert;
+
+        TickerItem(String displayText, String plainText, boolean alert) {
+            this.displayText = displayText;
+            this.plainText = plainText;
+            this.alert = alert;
+        }
+    }
+
+    private static final String[] MARQUEE_PREFIXES = {
+            "[星殞戰報]",
+            "[據點反擊警報",
+            "[前哨淪陷警報]",
+            "[據點失守！]",
+            "[戰地據點攻佔！]",
+            "[全域多戰線開啟]",
+            "[第 ",
+            "[今夜屍潮",
+            "[屍潮階段進化]",
+            "[黎明破曉",
+            "[夜間預警]",
+            "[血月警報]",
+            "[防衛警報]",
+            "[基地發電廠",
+            "[電網突襲警訊]",
+            "[電廠受襲]",
+            "[電網自動復電]",
+            "[緊急空投抵達]",
+            "[荒野空投信號]",
+            "[戰術空襲]",
+            "[空降增援]",
+            "[兵營軍備升級",
+            "[基地升級",
+            "[基地擴建",
+            "[核心防線重整]",
+            "[高壓落雷",
+            "[避雷針攔截]"
+    };
+
+    private static final Deque<TickerItem> QUEUE = new ArrayDeque<>();
+    private static boolean initialized = false;
+    private static Field bossMapField = null;
+    private static boolean bossFieldResolved = false;
+
+    private static TickerItem currentItem = null;
+    private static long itemStartNanos = 0L;
+    private static int currentTextWidthPx = 0;
+
+    private StarfallTickerClient() {
+    }
+
+    public static void init() {
+        if (initialized) return;
+        initialized = true;
+        NeoForge.EVENT_BUS.addListener(StarfallTickerClient::onChatReceived);
+        NeoForge.EVENT_BUS.addListener(StarfallTickerClient::onRenderGui);
+    }
+
+    private static void onChatReceived(ClientChatReceivedEvent event) {
+        if (event == null || event.getMessage() == null) return;
+        Component comp = event.getMessage();
+        String raw = comp.getString();
+        if (raw == null || raw.isEmpty()) return;
+        String plain = stripColors(raw).trim();
+        if (plain.isEmpty()) return;
+
+        // Dedicated marquee-only feed pushed by Starfall core/periodic status ticker
+        if (plain.startsWith("[戰報跑馬燈]")) {
+            String strippedDisplay = removeTickerTag(raw).trim();
+            String strippedPlain = plain.substring("[戰報跑馬燈]".length()).trim();
+            if (!strippedPlain.isEmpty()) {
+                enqueue(strippedDisplay.isEmpty() ? strippedPlain : strippedDisplay, strippedPlain, isAlertText(strippedPlain));
+            }
+            event.setCanceled(true);
+            return;
+        }
+
+        if (shouldCapture(plain)) {
+            enqueue(raw.trim(), plain, isAlertText(plain));
+        }
+    }
+
+    private static boolean shouldCapture(String plain) {
+        if (plain.contains("防線遭突破") || plain.contains("遭攻破")) {
+            return true;
+        }
+        for (String pfx : MARQUEE_PREFIXES) {
+            if (plain.startsWith(pfx)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAlertText(String plain) {
+        return plain.contains("警報")
+                || plain.contains("失守")
+                || plain.contains("突破")
+                || plain.contains("攻破")
+                || plain.contains("突襲")
+                || plain.contains("跳電")
+                || plain.contains("血月")
+                || plain.contains("落雷")
+                || plain.contains("空襲");
+    }
+
+    private static String stripColors(String s) {
+        return s.replaceAll("§.", "");
+    }
+
+    private static String removeTickerTag(String raw) {
+        return raw.replaceFirst("(?:§.)*\\[戰報跑馬燈\\]\\s*", "");
+    }
+
+    private static synchronized void enqueue(String display, String plain, boolean alert) {
+        if (currentItem != null && currentItem.plainText.equals(plain)) {
+            return;
+        }
+        for (TickerItem existing : QUEUE) {
+            if (existing.plainText.equals(plain)) {
+                return;
+            }
+        }
+        while (QUEUE.size() >= 8) {
+            QUEUE.pollFirst();
+        }
+        QUEUE.addLast(new TickerItem(display, plain, alert));
+    }
+
+    private static void onRenderGui(RenderGuiEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.options == null || mc.options.hideGui) return;
+        if (mc.screen != null) return;
+
+        TickerItem active;
+        synchronized (StarfallTickerClient.class) {
+            if (currentItem == null && !QUEUE.isEmpty()) {
+                currentItem = QUEUE.pollFirst();
+                itemStartNanos = System.nanoTime();
+                currentTextWidthPx = mc.font.width(currentItem.displayText);
+            }
+            active = currentItem;
+        }
+        if (active == null) return;
+
+        int screenW = mc.getWindow().getGuiScaledWidth();
+        int barW = Math.min(340, Math.max(180, screenW - 44));
+        int barH = 14;
+        int x0 = (screenW - barW) / 2;
+        int bossCount = getActiveBossBarCount(mc);
+        int y0 = (bossCount <= 0) ? 10 : (12 + Math.min(5, bossCount) * 19 + 4);
+
+        float scale = 0.78f;
+        int scaledBarInnerW = Math.round((barW - 12) / scale);
+        double elapsedSec = (System.nanoTime() - itemStartNanos) / 1_000_000_000.0;
+        double speedPxPerSec = 68.0;
+        double scrolledUnscaled = elapsedSec * speedPxPerSec;
+
+        if (scrolledUnscaled > (scaledBarInnerW + currentTextWidthPx + 24)) {
+            synchronized (StarfallTickerClient.class) {
+                currentItem = QUEUE.pollFirst();
+                if (currentItem != null) {
+                    itemStartNanos = System.nanoTime();
+                    currentTextWidthPx = mc.font.width(currentItem.displayText);
+                }
+            }
+            return;
+        }
+
+        GuiGraphics gg = event.getGuiGraphics();
+        int accent = active.alert ? 0xFFF87171 : 0xFF38BDF8;
+        int border = active.alert ? 0x88F87171 : 0x8838BDF8;
+        gg.fill(x0, y0, x0 + barW, y0 + barH, 0xB809101D);
+        gg.fill(x0, y0, x0 + 3, y0 + barH, accent);
+        gg.fill(x0, y0, x0 + barW, y0 + 1, border);
+        gg.fill(x0, y0 + barH - 1, x0 + barW, y0 + barH, border);
+
+        gg.enableScissor(x0 + 6, y0 + 1, x0 + barW - 6, y0 + barH - 1);
+        gg.pose().pushPose();
+        gg.pose().scale(scale, scale, 1.0f);
+        float drawX = (x0 + barW - 6) / scale - (float) scrolledUnscaled;
+        float drawY = (y0 + 3.5f) / scale;
+        gg.drawString(mc.font, active.displayText, Math.round(drawX), Math.round(drawY), 0xFFF8FAFC, true);
+        gg.pose().popPose();
+        gg.disableScissor();
+    }
+
+    private static int getActiveBossBarCount(Minecraft mc) {
+        try {
+            BossHealthOverlay overlay = mc.gui.getBossOverlay();
+            if (overlay == null) return 0;
+            if (!bossFieldResolved) {
+                bossFieldResolved = true;
+                for (Field f : BossHealthOverlay.class.getDeclaredFields()) {
+                    if (Map.class.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        bossMapField = f;
+                        break;
+                    }
+                }
+            }
+            if (bossMapField != null) {
+                Object val = bossMapField.get(overlay);
+                if (val instanceof Map<?, ?> map) {
+                    return map.size();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return 1;
+    }
+}

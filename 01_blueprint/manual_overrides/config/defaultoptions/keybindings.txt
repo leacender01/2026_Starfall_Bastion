@@ -15,7 +15,8 @@ key_key.tacz.melee.desc:key.keyboard.v
 key_key.tacz.zoom.desc:key.keyboard.left.alt
 key_key.tacz.refit.desc:key.keyboard.z
 key_key.tacz.inspect.desc:key.keyboard.h
-key_key.tacz.interact.desc:key.keyboard.o
+key_key.tacz.interact.desc:key.keyboard.f
+key_key.swapOffhand:key.keyboard.o
 key_key.sophisticatedbackpacks.open_backpack:key.keyboard.b
 key_key.sophisticatedbackpacks.inventory_interaction:key.keyboard.unknown
 key_key.lightmanscurrency.open_wallet:key.keyboard.left.bracket

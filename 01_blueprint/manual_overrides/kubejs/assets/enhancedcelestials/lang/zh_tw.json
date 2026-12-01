@@ -1,0 +1,7 @@
+{
+  "enhancedcelestials.notification.blood_moon.rise": "注意: \"血月\" 正在升起...",
+  "enhancedcelestials.notification.blood_moon.set": "注意: \"血月\" 正在落下...",
+  "enhancedcelestials.notification.harvest_moon.rise": "注意: \"豐收之月\" 正在升起...",
+  "enhancedcelestials.notification.harvest_moon.set": "注意: \"豐收之月\" 正在落下...",
+  "enhancedcelestials.sleep.fail": "你現在不能休息, 當前月相為 \"血月\""
+}

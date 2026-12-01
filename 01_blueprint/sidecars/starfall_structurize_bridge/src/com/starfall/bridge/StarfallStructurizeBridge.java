@@ -49,6 +49,7 @@ public class StarfallStructurizeBridge {
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();
+            com.starfall.bridge.client.StarfallTickerClient.init();
         } else if (FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
             NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onServerStopped);
         }
