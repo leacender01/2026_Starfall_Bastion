@@ -41,6 +41,7 @@ public final class StarfallRadialScreen extends Screen {
             new Slice("精準空襲", "2 鐵幣 / 信標", 0xF87171, "bastion radial airstrike", SliceAction.COMMAND),
             new Slice("緊急空投", "挑選 4 種補給箱", 0x2DD4BF, "", SliceAction.OPEN_AIRDROP_PICKER),
             new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", SliceAction.COMMAND),
+            new Slice("礦點挖機", "呼叫建設 / 升級", 0xFB923C, "bastion radial miner", SliceAction.COMMAND),
             new Slice("基地戰報", "電網・方位・核心", 0xA78BFA, "bastion status", SliceAction.COMMAND),
             new Slice("搶修 / 更新", "修電廠 / 查新版", 0x4ADE80, "bastion radial ops", SliceAction.COMMAND)
     };
@@ -85,12 +86,12 @@ public final class StarfallRadialScreen extends Screen {
 
         gg.fill(0, 0, this.width, this.height, 0x38040810);
         drawRingBox(gg, cx, cy, 36, 0x9938BDF8);
-        drawRingBox(gg, cx, cy, 166, 0x5564748B);
+        drawRingBox(gg, cx, cy, 170, 0x5564748B);
 
         double stepRad = (Math.PI * 2.0) / SLICES.length;
-        int cardHalfW = 54;
+        int cardHalfW = 50;
         int cardHalfH = 21;
-        double orbitR = 124.0;
+        double orbitR = 128.0;
 
         for (int i = 0; i < SLICES.length; i++) {
             double ang = -Math.PI / 2.0 + i * stepRad;
@@ -129,7 +130,7 @@ public final class StarfallRadialScreen extends Screen {
             gg.drawCenteredString(this.font, "放開取消", cx, cy + 3, 0xFFCBD5E1);
         }
 
-        gg.drawCenteredString(this.font, "[移動準星選擇扇區・放開 R / 右鍵確認・左鍵直選]", cx, cy + 162, 0xFFE2E8F0);
+        gg.drawCenteredString(this.font, "[移動準星選擇扇區・放開 R / 右鍵確認・左鍵直選]", cx, cy + 166, 0xFFE2E8F0);
     }
 
     private static void drawRingBox(GuiGraphics gg, int cx, int cy, int r, int argb) {

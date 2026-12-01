@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.17.0: F-Key Gun Interact + O-Key Offhand Swap, Full KubeJS zh_tw Localization,
-// Top BossBar Under-Strip Marquee Ticker, Lv0 Power Grid Start, Slope Mob Relocator & Cohesive Horde Clusters.
+// 2026_Starfall_Bastion v0.18.0: Personal Hired Guards (Cap 5/Type + Rookie Start + Armor/Weapon Upgrades),
+// Communicator-Called Automated Mining Rigs (Per-Node Independent Lv1-Lv5) & 8-Slice Tactical Wheel.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
 function _sb_getDiffConfig(_sb_diff) {
@@ -389,6 +389,10 @@ function _sb_cmdRadial(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_action) {
     return;
   }
   let _act = String(_sb_action || "").trim().toLowerCase();
+  if (_act === "miner") {
+    _sb_callOrUpgradeMinerRig(_sb_srv, _sb_lvl, _sb_p, _sb_pl, null, false);
+    return;
+  }
   if (_act === "ops") {
     let _blk = _sb_p.getInt("sb_power_blackout_until");
     let _hp = _sb_p.getInt("sb_power_hp");
@@ -1497,6 +1501,426 @@ function _sb_buildBaseMarkersAndStarterOres(_sb_lvl, _sb_cx, _sb_cz, _sb_p) {
       _sb_p.putInt("sb_wfy_" + _f.id, _vy);
     }
   }
+}
+
+function _sb_mapResourceNodeToItem(_sb_nodeId) {
+  let _id = String(_sb_nodeId || "");
+  if (_id === "oritech:resource_node_iron") return "minecraft:raw_iron";
+  if (_id === "oritech:resource_node_copper") return "minecraft:raw_copper";
+  if (_id === "oritech:resource_node_coal") return "minecraft:coal";
+  if (_id === "oritech:resource_node_redstone") return "minecraft:redstone";
+  if (_id === "oritech:resource_node_gold") return "minecraft:raw_gold";
+  if (_id === "oritech:resource_node_diamond") return "minecraft:diamond";
+  if (_id === "oritech:resource_node_nickel") return "oritech:raw_nickel";
+  if (_id === "oritech:resource_node_platinum") return "oritech:raw_platinum";
+  if (_id === "oritech:resource_node_uranium") return "oritech:raw_uranium";
+  return "minecraft:raw_iron";
+}
+
+function _sb_getAllOreNodes(_sb_p) {
+  let _cx = _sb_p ? _sb_p.getInt("sb_core_x") : 0;
+  let _cy = _sb_p ? _sb_p.getInt("sb_core_y") : 64;
+  let _cz = _sb_p ? _sb_p.getInt("sb_core_z") : 0;
+  let _nodes = [
+    { id: "INNER_NW", x: _cx - 32, z: _cz - 32, name: "基地西北 鐵煤礦點", tier: "inner", outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _cy, feature: null },
+    { id: "INNER_NE", x: _cx + 32, z: _cz - 32, name: "基地東北 銅煤礦點", tier: "inner", outputs: ["minecraft:raw_copper", "minecraft:coal"], defaultY: _cy, feature: null },
+    { id: "INNER_SW", x: _cx - 32, z: _cz + 32, name: "基地西南 紅石金礦點", tier: "inner", outputs: ["minecraft:redstone", "minecraft:raw_gold"], defaultY: _cy, feature: null },
+    { id: "INNER_SE", x: _cx + 32, z: _cz + 32, name: "基地東南 鐵紅石礦點", tier: "inner", outputs: ["minecraft:raw_iron", "minecraft:redstone"], defaultY: _cy, feature: null }
+  ];
+  for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
+    let _f = _SB_WORLD_FEATURES[_i];
+    if (_f.kind !== "ore_r1" && _f.kind !== "ore_r2" && _f.kind !== "ore_r3") continue;
+    let _outA = _sb_mapResourceNodeToItem(_f.nodeA);
+    let _outs = [_outA];
+    if (_f.nodeB) {
+      let _outB = _sb_mapResourceNodeToItem(_f.nodeB);
+      if (_outB !== _outA) _outs.push(_outB);
+    }
+    _nodes.push({
+      id: _f.id,
+      x: _cx + _f.x,
+      z: _cz + _f.z,
+      name: _f.name,
+      tier: _f.kind,
+      outputs: _outs,
+      defaultY: null,
+      feature: _f
+    });
+  }
+  return _nodes;
+}
+
+function _sb_getMinerTierSpec(_sb_lv) {
+  let _lv = Math.max(1, Math.min(5, Number(_sb_lv || 1)));
+  return ({
+    1: { lv: 1, name: "簡易鑽探機", intervalTicks: 600, amount: 1, coreBlock: "minecraft:iron_block", topBlock: "minecraft:lantern", costCopper: 20, matId: null, matCnt: 0, matLabel: "無" },
+    2: { lv: 2, name: "工業採礦機", intervalTicks: 440, amount: 2, coreBlock: "minecraft:copper_block", topBlock: "minecraft:glowstone", costCopper: 30, matId: "minecraft:iron_ingot", matCnt: 8, matLabel: "鐵錠×8" },
+    3: { lv: 3, name: "重型深層鑽機", intervalTicks: 320, amount: 4, coreBlock: "minecraft:gold_block", topBlock: "minecraft:sea_lantern", costCopper: 60, matId: "minecraft:iron_ingot", matCnt: 12, matLabel: "鐵錠×12" },
+    4: { lv: 4, name: "雷射裂解礦機", intervalTicks: 240, amount: 7, coreBlock: "minecraft:diamond_block", topBlock: "minecraft:shroomlight", costCopper: 100, matId: "oritech:nickel_ingot", matCnt: 6, matLabel: "鎳錠×6" },
+    5: { lv: 5, name: "星核量子採礦陣列", intervalTicks: 160, amount: 12, coreBlock: "minecraft:netherite_block", topBlock: "minecraft:beacon", costCopper: 200, matId: "oritech:platinum_ingot", matCnt: 6, matLabel: "鉑錠×6" }
+  })[_lv];
+}
+
+function _sb_countPlayerItem(_sb_pl, _sb_itemId) {
+  if (!_sb_pl || !_sb_pl.inventory || !_sb_itemId) return 0;
+  let _tot = 0;
+  try {
+    let _inv = _sb_pl.inventory;
+    for (let _s = 0; _s < 36; _s++) {
+      let _st = _inv.getItem(_s);
+      if (_st && !_st.isEmpty() && String(_st.id) === _sb_itemId) {
+        _tot += Number(_st.count);
+      }
+    }
+  } catch (_eCnt) {}
+  return _tot;
+}
+
+function _sb_consumePlayerItem(_sb_pl, _sb_itemId, _sb_count) {
+  let _rem = Math.floor(Number(_sb_count || 0));
+  if (_rem <= 0) return true;
+  if (!_sb_pl || !_sb_pl.inventory || _sb_countPlayerItem(_sb_pl, _sb_itemId) < _rem) return false;
+  try {
+    let _inv = _sb_pl.inventory;
+    for (let _s = 0; _s < 36 && _rem > 0; _s++) {
+      let _st = _inv.getItem(_s);
+      if (_st && !_st.isEmpty() && String(_st.id) === _sb_itemId) {
+        let _take = Math.min(_rem, Number(_st.count));
+        _st.shrink(_take);
+        _rem -= _take;
+      }
+    }
+    _inv.setChanged();
+    if (_sb_pl.containerMenu) _sb_pl.containerMenu.broadcastChanges();
+    return (_rem <= 0);
+  } catch (_eCon) {
+    return false;
+  }
+}
+
+function _sb_insertIntoBarrel(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_itemId, _sb_count) {
+  let _rem = Math.floor(Number(_sb_count || 0));
+  if (_rem <= 0 || !_sb_lvl) return 0;
+  try {
+    let _BlockPos = Java.loadClass("net.minecraft.core.BlockPos");
+    let _ItemStack = Java.loadClass("net.minecraft.world.item.ItemStack");
+    let _pos = new _BlockPos(_sb_bx, _sb_by, _sb_bz);
+    let _be = _sb_lvl.getBlockEntity(_pos);
+    if (!_be || typeof _be.getContainerSize !== "function") return 0;
+    let _size = Number(_be.getContainerSize());
+    let _probe = Item.of(_sb_itemId, 1);
+    if (!_probe || _probe.isEmpty()) return 0;
+    let _maxSt = Math.max(1, Number(typeof _probe.getMaxStackSize === "function" ? _probe.getMaxStackSize() : 64));
+    let _inserted = 0;
+    for (let _s = 0; _s < _size && _rem > 0; _s++) {
+      let _cur = _be.getItem(_s);
+      if (!_cur || _cur.isEmpty()) continue;
+      if (_ItemStack.isSameItemSameComponents(_cur, _probe)) {
+        let _space = _maxSt - Number(_cur.count);
+        if (_space > 0) {
+          let _add = Math.min(_rem, _space);
+          _cur.grow(_add);
+          _be.setItem(_s, _cur);
+          _rem -= _add;
+          _inserted += _add;
+        }
+      }
+    }
+    for (let _s2 = 0; _s2 < _size && _rem > 0; _s2++) {
+      let _cur2 = _be.getItem(_s2);
+      if (!_cur2 || _cur2.isEmpty()) {
+        let _put = Math.min(_rem, _maxSt);
+        _be.setItem(_s2, Item.of(_sb_itemId, _put));
+        _rem -= _put;
+        _inserted += _put;
+      }
+    }
+    if (_inserted > 0 && typeof _be.setChanged === "function") _be.setChanged();
+    return _inserted;
+  } catch (_eBar) {
+    return 0;
+  }
+}
+
+function _sb_buildMiningRigStructure(_sb_srv, _sb_lvl, _sb_node, _sb_rx, _sb_ry, _sb_rz, _sb_lv, _sb_preserveBarrel) {
+  let _spec = _sb_getMinerTierSpec(_sb_lv);
+  if (!_sb_lvl || !_spec) return;
+  if (!_sb_preserveBarrel) {
+    for (let _dx = -1; _dx <= 1; _dx++) {
+      for (let _dz = -1; _dz <= 1; _dz++) {
+        for (let _dy = 0; _dy <= 4; _dy++) {
+          _sb_lvl.getBlock(_sb_rx + _dx, _sb_ry + _dy, _sb_rz + _dz).set("minecraft:air");
+        }
+      }
+    }
+  }
+  // Center drill column directly on the ore vein
+  _sb_lvl.getBlock(_sb_rx, _sb_ry, _sb_rz).set("minecraft:hopper");
+  _sb_lvl.getBlock(_sb_rx, _sb_ry + 1, _sb_rz).set(_spec.coreBlock);
+  _sb_lvl.getBlock(_sb_rx, _sb_ry + 2, _sb_rz).set("minecraft:lightning_rod");
+  _sb_lvl.getBlock(_sb_rx, _sb_ry + 3, _sb_rz).set(_spec.topBlock);
+
+  let _strutBlk = (_spec.lv >= 3) ? "minecraft:polished_deepslate_wall" : "minecraft:iron_bars";
+  let _corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+  for (let _ci = 0; _ci < _corners.length; _ci++) {
+    _sb_lvl.getBlock(_sb_rx + _corners[_ci][0], _sb_ry, _sb_rz + _corners[_ci][1]).set(_strutBlk);
+  }
+
+  let _barrelBlkId = String(_sb_lvl.getBlock(_sb_rx + 1, _sb_ry, _sb_rz).id);
+  if (!_sb_preserveBarrel || _barrelBlkId !== "minecraft:barrel") {
+    _sb_lvl.getBlock(_sb_rx + 1, _sb_ry, _sb_rz).set("minecraft:barrel", { facing: "up" });
+  }
+
+  if (_sb_srv) {
+    _sb_srv.runCommandSilent("setblock " + (_sb_rx - 1) + " " + _sb_ry + " " + _sb_rz + " minecraft:blast_furnace[facing=south,lit=true] replace");
+  } else {
+    _sb_lvl.getBlock(_sb_rx - 1, _sb_ry, _sb_rz).set("minecraft:blast_furnace");
+  }
+
+  let _shortName = String(_sb_node ? _sb_node.name : "礦點").slice(0, 12);
+  let _secPerCycle = Math.round((_spec.intervalTicks / 20) * 10) / 10;
+  _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_rx - 1, _sb_ry + 1, _sb_rz, "west", [
+    "§6[挖礦機 Lv" + _spec.lv + "]",
+    "§f" + _shortName,
+    "§b" + _spec.amount + "礦 / " + _secPerCycle + "秒",
+    (_spec.lv >= 5 ? "§a已達最高階" : "§e蹲右鍵/通信機升級")
+  ]);
+}
+
+function _sb_callOrUpgradeMinerRig(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_forcedNode, _sb_freeAdmin) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p || !_sb_pl) return false;
+  let _nodes = _sb_getAllOreNodes(_sb_p);
+  let _node = _sb_forcedNode || null;
+  let _bestDist = 999999;
+  let _closestOutRange = null;
+  if (!_node) {
+    let _px = Number(_sb_pl.x);
+    let _pz = Number(_sb_pl.z);
+    for (let _i = 0; _i < _nodes.length; _i++) {
+      let _n = _nodes[_i];
+      let _d = Math.hypot(_px - (_n.x + 0.5), _pz - (_n.z + 0.5));
+      if (_d < _bestDist) {
+        _bestDist = _d;
+        _closestOutRange = _n;
+      }
+    }
+    if (_bestDist <= 28.0) {
+      _node = _closestOutRange;
+    }
+  }
+  if (!_node) {
+    if (_closestOutRange) {
+      _sb_pl.tell("§e[挖礦機呼叫] §f附近 28m 內沒有資源礦點！最近礦點為「§b" + _closestOutRange.name + "§f」(" + _closestOutRange.x + ", " + _closestOutRange.z + ")，距離 §c" + Math.round(_bestDist) + "m§f。請靠近礦點後再呼叫！");
+    } else {
+      _sb_pl.tell("§c[挖礦機呼叫] §f找不到可用的資源礦點。");
+    }
+    return false;
+  }
+
+  let _curLv = Math.max(0, _sb_p.getInt("sb_rig_lv_" + _node.id));
+  if (_curLv >= 5) {
+    let _maxSpec = _sb_getMinerTierSpec(5);
+    let _tot5 = _sb_p.getInt("sb_rig_total_" + _node.id);
+    _sb_pl.tell("§a[挖礦機狀態 Lv5] §f「§e" + _node.name + "§f」已達最高階「§b" + _maxSpec.name + "§f」（" + _maxSpec.amount + " 礦 / " + (_maxSpec.intervalTicks / 20) + " 秒，累計採集 §e" + _tot5 + "§f 礦）。");
+    return false;
+  }
+
+  let _BridgeCls = null;
+  try { _BridgeCls = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBr) {}
+  let _pname = String(_sb_pl.scoreboardName);
+
+  if (_curLv === 0) {
+    let _spec1 = _sb_getMinerTierSpec(1);
+    if (!_sb_freeAdmin) {
+      let _okCoin1 = false;
+      try { if (_BridgeCls) _okCoin1 = Boolean(_BridgeCls.chargePlayerCopper(_sb_pl, _spec1.costCopper)); } catch (_eC1) {}
+      if (!_okCoin1) {
+        _sb_pl.tell("§c[挖礦機呼叫] §f資金不足！在「§e" + _node.name + "§f」建設 Lv1 簡易鑽探機需 §b" + Math.floor(_spec1.costCopper / 10) + " 鐵幣§f！");
+        return false;
+      }
+    }
+    let _cx = _sb_p.getInt("sb_core_x");
+    let _cz = _sb_p.getInt("sb_core_z");
+    if (_node.feature && !_sb_p.getBoolean("sb_wg_" + _node.id)) {
+      let _fyNew = 0;
+      if (_node.feature.kind === "ore_r2") {
+        _fyNew = _sb_materializeRing2Node(_sb_srv, _sb_lvl, _sb_p, _node.feature, _cx, _cz);
+      } else if (_node.feature.kind === "ore_r3") {
+        _fyNew = _sb_materializeRing3Crater(_sb_srv, _sb_lvl, _sb_p, _node.feature, _cx, _cz);
+      }
+      if (_fyNew > 0) {
+        _sb_p.putBoolean("sb_wg_" + _node.id, true);
+        _sb_p.putInt("sb_wfy_" + _node.id, _fyNew);
+      }
+    }
+    let _ry = _node.defaultY;
+    if (_ry === null || _ry === undefined) {
+      let _savedWfy = _sb_p.getInt("sb_wfy_" + _node.id);
+      if (_savedWfy > 0) {
+        _ry = (_node.tier === "ore_r3") ? (_savedWfy - 1) : _savedWfy;
+      } else {
+        _ry = _sb_findSurfaceY(_sb_lvl, _node.x, _node.z);
+      }
+    }
+    _sb_buildMiningRigStructure(_sb_srv, _sb_lvl, _node, _node.x, _ry, _node.z, 1, false);
+    _sb_p.putInt("sb_rig_lv_" + _node.id, 1);
+    _sb_p.putInt("sb_rig_x_" + _node.id, _node.x);
+    _sb_p.putInt("sb_rig_y_" + _node.id, _ry);
+    _sb_p.putInt("sb_rig_z_" + _node.id, _node.z);
+    _sb_p.putInt("sb_rig_last_" + _node.id, Number(_sb_srv.tickCount));
+    _sb_p.putInt("sb_rig_total_" + _node.id, 0);
+    _sb_srv.runCommandSilent("playsound minecraft:block.anvil.place master @a " + _node.x + " " + _ry + " " + _node.z + " 1.0 1.0");
+    _sb_srv.tell("§6§l[自動挖礦機落成 Lv1] §f" + _pname + " 於「§e" + _node.name + "§f」(" + _node.x + ", " + _ry + ", " + _node.z + ") 呼叫部署「§b" + _spec1.name + " Lv1§f」！（初期慢速：" + _spec1.amount + " 礦 / " + (_spec1.intervalTicks / 20) + " 秒，自動存入右側木桶；靠近按通信機[礦點挖機]或潛行右鍵終端可獨立升級）");
+    return true;
+  }
+
+  let _nextLv = _curLv + 1;
+  let _specNext = _sb_getMinerTierSpec(_nextLv);
+  if (!_sb_freeAdmin) {
+    if (_specNext.matId && _specNext.matCnt > 0 && _sb_countPlayerItem(_sb_pl, _specNext.matId) < _specNext.matCnt) {
+      _sb_pl.tell("§c[挖礦機獨立升級] §f將「§e" + _node.name + "§f」從 Lv" + _curLv + " 升至 §bLv" + _nextLv + "（" + _specNext.amount + " 礦 / " + (_specNext.intervalTicks / 20) + " 秒）§f需 §e" + Math.floor(_specNext.costCopper / 10) + " 鐵幣 + " + _specNext.matLabel + "§f！");
+      return false;
+    }
+    let _okCoinN = false;
+    try { if (_BridgeCls) _okCoinN = Boolean(_BridgeCls.chargePlayerCopper(_sb_pl, _specNext.costCopper)); } catch (_eCN) {}
+    if (!_okCoinN) {
+      _sb_pl.tell("§c[挖礦機獨立升級] §f資金不足！升至 §bLv" + _nextLv + "§f 需 §e" + Math.floor(_specNext.costCopper / 10) + " 鐵幣" + (_specNext.matCnt > 0 ? (" + " + _specNext.matLabel) : "") + "§f！");
+      return false;
+    }
+    if (_specNext.matId && _specNext.matCnt > 0) {
+      _sb_consumePlayerItem(_sb_pl, _specNext.matId, _specNext.matCnt);
+    }
+  }
+
+  let _rxU = _sb_p.getInt("sb_rig_x_" + _node.id);
+  let _ryU = _sb_p.getInt("sb_rig_y_" + _node.id);
+  let _rzU = _sb_p.getInt("sb_rig_z_" + _node.id);
+  _sb_p.putInt("sb_rig_lv_" + _node.id, _nextLv);
+  _sb_buildMiningRigStructure(_sb_srv, _sb_lvl, _node, _rxU, _ryU, _rzU, _nextLv, true);
+  _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _rxU + " " + _ryU + " " + _rzU + " 1.0 1.25");
+  _sb_srv.tell("§a§l[挖礦機獨立升級 Lv" + _nextLv + "] §f" + _pname + " 將「§e" + _node.name + "§f」升級為「§b" + _specNext.name + "§f」！產速提升至 §e" + _specNext.amount + " 礦 / " + (_specNext.intervalTicks / 20) + " 秒§f！");
+  return true;
+}
+
+function _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
+  if (!_sb_srv || !_sb_overworld || !_sb_p) return;
+  let _BlockPos = Java.loadClass("net.minecraft.core.BlockPos");
+  let _powerOnline = (_sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
+  let _nodes = _sb_getAllOreNodes(_sb_p);
+  for (let _i = 0; _i < _nodes.length; _i++) {
+    let _n = _nodes[_i];
+    let _lv = _sb_p.getInt("sb_rig_lv_" + _n.id);
+    if (_lv <= 0) continue;
+    let _rx = _sb_p.getInt("sb_rig_x_" + _n.id);
+    let _ry = _sb_p.getInt("sb_rig_y_" + _n.id);
+    let _rz = _sb_p.getInt("sb_rig_z_" + _n.id);
+    try {
+      if (!_sb_overworld.isLoaded(new _BlockPos(_rx, _ry, _rz))) continue;
+    } catch (_eLd) {}
+    let _spec = _sb_getMinerTierSpec(_lv);
+    let _effInt = Math.max(80, Math.round(_spec.intervalTicks * (_powerOnline ? 0.8 : 1.0)));
+    let _last = _sb_p.getInt("sb_rig_last_" + _n.id);
+    if (_last > _sb_tick) {
+      _last = _sb_tick;
+      _sb_p.putInt("sb_rig_last_" + _n.id, _last);
+    }
+    if ((_sb_tick - _last) < _effInt) continue;
+    _sb_p.putInt("sb_rig_last_" + _n.id, _sb_tick);
+
+    let _bx = _rx + 1;
+    let _by = _ry;
+    let _bz = _rz;
+    if (String(_sb_overworld.getBlock(_bx, _by, _bz).id) !== "minecraft:barrel") {
+      _sb_overworld.getBlock(_bx, _by, _bz).set("minecraft:barrel", { facing: "up" });
+    }
+    let _outs = _n.outputs || ["minecraft:raw_iron"];
+    let _totBefore = _sb_p.getInt("sb_rig_total_" + _n.id);
+    let _gained = 0;
+    if (_outs.length <= 1) {
+      _gained += _sb_insertIntoBarrel(_sb_overworld, _bx, _by, _bz, _outs[0], _spec.amount);
+    } else if (_outs[1] === "minecraft:diamond" || _outs[0] === "minecraft:diamond") {
+      let _diaIdx = (_outs[0] === "minecraft:diamond") ? 0 : 1;
+      let _otherIdx = 1 - _diaIdx;
+      let _diaCnt = (_spec.amount === 1) ? ((_totBefore % 3 === 2) ? 1 : 0) : Math.max(1, Math.floor(_spec.amount * 0.25));
+      let _otherCnt = _spec.amount - _diaCnt;
+      if (_otherCnt > 0) _gained += _sb_insertIntoBarrel(_sb_overworld, _bx, _by, _bz, _outs[_otherIdx], _otherCnt);
+      if (_diaCnt > 0) _gained += _sb_insertIntoBarrel(_sb_overworld, _bx, _by, _bz, _outs[_diaIdx], _diaCnt);
+    } else if (_spec.amount === 1) {
+      let _pick = _outs[_totBefore % _outs.length];
+      _gained += _sb_insertIntoBarrel(_sb_overworld, _bx, _by, _bz, _pick, 1);
+    } else {
+      let _cntA = Math.ceil(_spec.amount / 2);
+      let _cntB = _spec.amount - _cntA;
+      _gained += _sb_insertIntoBarrel(_sb_overworld, _bx, _by, _bz, _outs[0], _cntA);
+      if (_cntB > 0) _gained += _sb_insertIntoBarrel(_sb_overworld, _bx, _by, _bz, _outs[1], _cntB);
+    }
+    if (_gained > 0) {
+      _sb_p.putInt("sb_rig_total_" + _n.id, _totBefore + _gained);
+    }
+  }
+}
+
+function _sb_cmdMiner(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub) {
+  let _sub = String(_sb_sub || "").trim().toLowerCase();
+  if (_sub === "list") {
+    let _nodes = _sb_getAllOreNodes(_sb_p);
+    let _deployed = [];
+    for (let _i = 0; _i < _nodes.length; _i++) {
+      let _n = _nodes[_i];
+      let _lv = _sb_p.getInt("sb_rig_lv_" + _n.id);
+      if (_lv > 0) {
+        let _sp = _sb_getMinerTierSpec(_lv);
+        let _tot = _sb_p.getInt("sb_rig_total_" + _n.id);
+        _deployed.push("§e" + _n.name + " §bLv" + _lv + "§f (" + _sp.amount + "礦/" + (_sp.intervalTicks / 20) + "秒, 累計" + _tot + ")");
+      }
+    }
+    if (_deployed.length === 0) {
+      _sb_replyTarget(_sb_pl || _sb_srv, "§e[自動挖礦機列表] §f目前尚未架設任何挖礦機。請靠近任一礦點使用戰術通信機「礦點挖機」或輸入 §a/bastion miner§f！");
+    } else {
+      _sb_replyTarget(_sb_pl || _sb_srv, "§6§l[自動挖礦機列表 (" + _deployed.length + "座)] §f" + _deployed.join(" §7| "));
+    }
+    return;
+  }
+  if (!_sb_pl) {
+    _sb_srv.tell("§c[挖礦機] 此操作需由玩家於礦點旁執行（或使用 /bastion miner list）。");
+    return;
+  }
+  if (_sub === "status") {
+    let _nodesS = _sb_getAllOreNodes(_sb_p);
+    let _px = Number(_sb_pl.x);
+    let _pz = Number(_sb_pl.z);
+    let _bestN = null;
+    let _bestD = 999999;
+    for (let _j = 0; _j < _nodesS.length; _j++) {
+      let _d = Math.hypot(_px - (_nodesS[_j].x + 0.5), _pz - (_nodesS[_j].z + 0.5));
+      if (_d < _bestD) { _bestD = _d; _bestN = _nodesS[_j]; }
+    }
+    if (!_bestN || _bestD > 28.0) {
+      _sb_pl.tell("§e[挖礦機狀態] §f28m 內無礦點" + (_bestN ? ("（最近：「" + _bestN.name + "」" + Math.round(_bestD) + "m）") : "") + "。");
+      return;
+    }
+    let _lvS = _sb_p.getInt("sb_rig_lv_" + _bestN.id);
+    if (_lvS <= 0) {
+      _sb_pl.tell("§e[礦點狀態] §f「§b" + _bestN.name + "§f」尚未建設挖礦機（使用通信機「礦點挖機」花 2 鐵幣即可建設 Lv1）。");
+    } else {
+      let _spS = _sb_getMinerTierSpec(_lvS);
+      let _totS = _sb_p.getInt("sb_rig_total_" + _bestN.id);
+      let _nxHint = (_lvS >= 5) ? "已達最高階" : ("下一階 Lv" + (_lvS + 1) + "：" + Math.floor(_sb_getMinerTierSpec(_lvS + 1).costCopper / 10) + " 鐵幣" + (_sb_getMinerTierSpec(_lvS + 1).matCnt > 0 ? (" + " + _sb_getMinerTierSpec(_lvS + 1).matLabel) : ""));
+      _sb_pl.tell("§6[挖礦機狀態] §f「§e" + _bestN.name + "§f」§bLv" + _lvS + " " + _spS.name + "§f（" + _spS.amount + " 礦/" + (_spS.intervalTicks / 20) + " 秒，累計 " + _totS + " 礦）｜" + _nxHint);
+    }
+    return;
+  }
+  _sb_callOrUpgradeMinerRig(_sb_srv, _sb_lvl, _sb_p, _sb_pl, null, false);
+}
+
+function _sb_cmdGuard(_sb_srv, _sb_overworld, _sb_p, _sb_pl) {
+  if (!_sb_pl) {
+    _sb_srv.tell("§c[個人衛隊] 此指令需由玩家於遊戲內查詢。");
+    return;
+  }
+  let _g = _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _sb_pl);
+  let _t = _sb_getPersonalGuardTiers(_sb_pl);
+  _sb_pl.tell("§b§l[個人衛隊狀態] §f盾衛兵 §e" + _g.counts.shieldman + "/5§f｜連弩兵 §a" + _g.counts.crossbowman + "/5§f｜弓箭手 §6" + _g.counts.bowman + "/5§f（共 " + _g.total + "/15 名）｜防裝 §bLv" + _t.armorLv + "§f・武器 §cLv" + _t.weaponLv + "§f（可至司令官升級）");
 }
 
 function _sb_materializeRing2Node(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
@@ -2615,6 +3039,301 @@ function _sb_equipFriendlySoldier(_sb_ent, _sb_tlv, _sb_ownerUuid) {
   } else {
     _setSlotSafe(_sb_EqSlot.MAINHAND, _swordId);
   }
+}
+
+function _sb_getPersonalGuardTiers(_sb_pl) {
+  if (!_sb_pl || !_sb_pl.persistentData) return { armorLv: 1, weaponLv: 1 };
+  let _a = Number(_sb_pl.persistentData.getInt("sb_pg_armor_lv") || 1);
+  let _w = Number(_sb_pl.persistentData.getInt("sb_pg_weapon_lv") || 1);
+  if (_a < 1) _a = 1;
+  if (_a > 5) _a = 5;
+  if (_w < 1) _w = 1;
+  if (_w > 5) _w = 5;
+  return { armorLv: _a, weaponLv: _w };
+}
+
+function _sb_getPersonalGuardUpgradeSpec(_sb_track, _sb_curLv) {
+  let _lv = Math.max(1, Number(_sb_curLv || 1));
+  if (_lv >= 5) return null;
+  if (_sb_track === "armor") {
+    return ({
+      1: { nextLv: 2, coin: "lightmanscurrency:coin_iron", cnt: 3, rTag: "sb_refund_iron", mat: "minecraft:iron_ingot", matCnt: 8, matLabel: "鐵錠×8", item: "minecraft:iron_chestplate", desc: "輕裝鎖鏈甲 (36HP)" },
+      2: { nextLv: 3, coin: "lightmanscurrency:coin_iron", cnt: 5, rTag: "sb_refund_iron", mat: "minecraft:iron_ingot", matCnt: 16, matLabel: "鐵錠×16", item: "minecraft:iron_chestplate", desc: "PASGT+IOTV防彈甲 (56HP)" },
+      3: { nextLv: 4, coin: "lightmanscurrency:coin_iron", cnt: 8, rTag: "sb_refund_iron", mat: "oritech:nickel_ingot", matCnt: 8, matLabel: "鎳錠×8", item: "minecraft:diamond_chestplate", desc: "Oritech動力外骨骼 (82HP)" },
+      4: { nextLv: 5, coin: "lightmanscurrency:coin_gold", cnt: 1, rTag: "sb_refund_gold", mat: "oritech:platinum_ingot", matCnt: 8, matLabel: "鉑錠×8", item: "minecraft:netherite_chestplate", desc: "地獄合金重裝甲 (115HP)" }
+    })[_lv] || null;
+  }
+  return ({
+    1: { nextLv: 2, coin: "lightmanscurrency:coin_iron", cnt: 3, rTag: "sb_refund_iron", mat: "minecraft:iron_ingot", matCnt: 8, matLabel: "鐵錠×8", item: "minecraft:stone_sword", desc: "制式石劍 / 強化弓弩" },
+    2: { nextLv: 3, coin: "lightmanscurrency:coin_iron", cnt: 5, rTag: "sb_refund_iron", mat: "minecraft:iron_ingot", matCnt: 16, matLabel: "鐵錠×16", item: "minecraft:iron_sword", desc: "精銳鐵劍 / 速射連弩" },
+    3: { nextLv: 4, coin: "lightmanscurrency:coin_iron", cnt: 8, rTag: "sb_refund_iron", mat: "minecraft:diamond", matCnt: 6, matLabel: "鑽石×6", item: "minecraft:diamond_sword", desc: "鑽石軍武 / 高能穿甲弩" },
+    4: { nextLv: 5, coin: "lightmanscurrency:coin_gold", cnt: 1, rTag: "sb_refund_gold", mat: "oritech:platinum_ingot", matCnt: 8, matLabel: "鉑錠×8", item: "minecraft:netherite_sword", desc: "地獄合金神兵 / 終極連弩" }
+  })[_lv] || null;
+}
+
+function _sb_resolveHiredRoleFromEntity(_sb_ent) {
+  try {
+    if (_sb_ent && _sb_ent.tags) {
+      if (_sb_ent.tags.contains("sb_hired_type_shieldman")) return "shieldman";
+      if (_sb_ent.tags.contains("sb_hired_type_crossbowman")) return "crossbowman";
+      if (_sb_ent.tags.contains("sb_hired_type_bowman")) return "bowman";
+    }
+  } catch (_eT) {}
+  let _t = String(_sb_ent ? (_sb_ent.type || "") : "");
+  if (_t === "recruits:recruit_shieldman") return "shieldman";
+  if (_t === "recruits:crossbowman") return "crossbowman";
+  if (_t === "recruits:bowman") return "bowman";
+  return "shieldman";
+}
+
+function _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _sb_pl) {
+  let _counts = { shieldman: 0, crossbowman: 0, bowman: 0 };
+  let _alive = [];
+  if (!_sb_pl || !_sb_overworld) return { list: _alive, counts: _counts, total: 0 };
+  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _ownerKey = String(_sb_pl.uuid).replace(/-/g, "");
+  let _roles = ["shieldman", "crossbowman", "bowman"];
+  let _roleUuids = { shieldman: [], crossbowman: [], bowman: [] };
+  let _seen = {};
+  let _srvData = _sb_srv ? _sb_srv.persistentData : null;
+  let _loadedByUuid = {};
+  let _foundOwned = [];
+
+  try {
+    if (typeof _sb_overworld.getAllEntities === "function") {
+      let _allIt = _sb_overworld.getAllEntities().iterator();
+      while (_allIt.hasNext()) {
+        let _ae = _allIt.next();
+        if (!_ae) continue;
+        let _au = String(_ae.uuid || "");
+        if (_au) _loadedByUuid[_au] = _ae;
+        if (_ae.isAlive() && _ae.tags && _ae.tags.contains("sb_hired_guard") && _ae.tags.contains("sb_hired_owner_" + _ownerKey)) {
+          _foundOwned.push(_ae);
+        }
+      }
+    }
+  } catch (_eAll) {}
+
+  try {
+    let _cx = _srvData ? _srvData.getInt("sb_core_x") : Math.floor(Number(_sb_pl.x));
+    let _cy = _srvData ? _srvData.getInt("sb_core_y") : Math.floor(Number(_sb_pl.y));
+    let _cz = _srvData ? _srvData.getInt("sb_core_z") : Math.floor(Number(_sb_pl.z));
+    let _boxes = [
+      new _AABB(_cx - 96, _cy - 24, _cz - 96, _cx + 96, _cy + 40, _cz + 96),
+      new _AABB(Number(_sb_pl.x) - 64, Number(_sb_pl.y) - 24, Number(_sb_pl.z) - 64, Number(_sb_pl.x) + 64, Number(_sb_pl.y) + 32, Number(_sb_pl.z) + 64)
+    ];
+    for (let _bi = 0; _bi < _boxes.length; _bi++) {
+      let _ents = _sb_overworld.getEntitiesWithin(_boxes[_bi]);
+      for (let _ei = 0; _ei < _ents.size(); _ei++) {
+        let _e = _ents.get(_ei);
+        if (!_e) continue;
+        let _eu = String(_e.uuid || "");
+        if (_eu && !_loadedByUuid[_eu]) _loadedByUuid[_eu] = _e;
+        if (_e.isAlive() && _e.tags && _e.tags.contains("sb_hired_guard") && _e.tags.contains("sb_hired_owner_" + _ownerKey)) {
+          _foundOwned.push(_e);
+        }
+      }
+    }
+  } catch (_eScan) {}
+
+  for (let _ri = 0; _ri < _roles.length; _ri++) {
+    let _role = _roles[_ri];
+    let _csv = String(_sb_pl.persistentData.getString("sb_hired_uuids_" + _role) || "");
+    if (!_csv) continue;
+    let _parts = _csv.split(",");
+    for (let _pi = 0; _pi < _parts.length; _pi++) {
+      let _uStr = String(_parts[_pi] || "").trim();
+      if (!_uStr || _seen[_uStr]) continue;
+      let _uNoDash = _uStr.replace(/-/g, "");
+      if (_srvData && _srvData.getBoolean("sb_hired_dead_" + _uNoDash)) continue;
+      let _ent = _loadedByUuid[_uStr] || null;
+      if (_ent) {
+        if (!_ent.isAlive()) continue;
+        _seen[_uStr] = true;
+        _roleUuids[_role].push(_uStr);
+        _counts[_role]++;
+        _alive.push(_ent);
+      } else {
+        // Guard is currently in an unloaded chunk; keep reservation toward cap
+        _seen[_uStr] = true;
+        _roleUuids[_role].push(_uStr);
+        _counts[_role]++;
+      }
+    }
+  }
+
+  for (let _fi = 0; _fi < _foundOwned.length; _fi++) {
+    let _fe = _foundOwned[_fi];
+    let _fu = String(_fe.uuid || "");
+    if (!_fu || _seen[_fu]) continue;
+    let _frole = _sb_resolveHiredRoleFromEntity(_fe);
+    _seen[_fu] = true;
+    _roleUuids[_frole].push(_fu);
+    _counts[_frole]++;
+    _alive.push(_fe);
+  }
+
+  for (let _ri2 = 0; _ri2 < _roles.length; _ri2++) {
+    let _r2 = _roles[_ri2];
+    _sb_pl.persistentData.putString("sb_hired_uuids_" + _r2, _roleUuids[_r2].join(","));
+  }
+  return {
+    list: _alive,
+    counts: _counts,
+    total: _counts.shieldman + _counts.crossbowman + _counts.bowman
+  };
+}
+
+function _sb_makeEnchantedItem(_sb_srv, _sb_id, _sb_enchMap) {
+  let _base = Item.of(_sb_id);
+  if (!_sb_enchMap || !_sb_srv) return _base;
+  let _keys = Object.keys(_sb_enchMap);
+  if (_keys.length === 0) return _base;
+  try {
+    let _TagParser = Java.loadClass("net.minecraft.nbt.TagParser");
+    let _ItemStack = Java.loadClass("net.minecraft.world.item.ItemStack");
+    let _lvParts = [];
+    for (let _i = 0; _i < _keys.length; _i++) {
+      let _k = _keys[_i];
+      _lvParts.push('"' + _k + '":' + Number(_sb_enchMap[_k]));
+    }
+    let _snbt = '{id:"' + _sb_id + '",count:1,components:{"minecraft:enchantments":{levels:{' + _lvParts.join(",") + '}}}}';
+    let _tag = _TagParser.parseTag(_snbt);
+    let _parsed = _ItemStack.parseOptional(_sb_srv.registryAccess(), _tag);
+    if (_parsed && !_parsed.isEmpty()) return _parsed;
+  } catch (_eEnch) {}
+  return _base;
+}
+
+function _sb_equipPersonalGuard(_sb_srv, _sb_ent, _sb_armorLv, _sb_weaponLv, _sb_ownerUuid, _sb_ownerName, _sb_role) {
+  let _aLv = Math.max(1, Math.min(5, Number(_sb_armorLv || 1)));
+  let _wLv = Math.max(1, Math.min(5, Number(_sb_weaponLv || 1)));
+  let _attrCls = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+  let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+  let _Optional = Java.loadClass("java.util.Optional");
+  let _UUID = Java.loadClass("java.util.UUID");
+  let _role = _sb_role || _sb_resolveHiredRoleFromEntity(_sb_ent);
+
+  let _hpTbl = [22.0, 36.0, 56.0, 82.0, 115.0];
+  let _hp = _hpTbl[_aLv - 1];
+  try {
+    let _hpA = _sb_ent.getAttribute(_attrCls.MAX_HEALTH);
+    if (_hpA) _hpA.setBaseValue(_hp);
+    _sb_ent.setHealth(_hp);
+  } catch (_eHp) {}
+  try {
+    let _atkTbl = [3.0, 5.0, 7.5, 10.5, 14.0];
+    let _atkA = _sb_ent.getAttribute(_attrCls.ATTACK_DAMAGE);
+    if (_atkA) _atkA.setBaseValue(_atkTbl[_wLv - 1]);
+  } catch (_eAtk) {}
+
+  try {
+    let _uuidObj = (typeof _sb_ownerUuid === "string") ? _UUID.fromString(_sb_ownerUuid) : _sb_ownerUuid;
+    if (typeof _sb_ent.setIsOwned === "function") _sb_ent.setIsOwned(true);
+    if (typeof _sb_ent.setOwnerUUID === "function" && _uuidObj) _sb_ent.setOwnerUUID(_Optional.of(_uuidObj));
+    if (typeof _sb_ent.setAggroState === "function") _sb_ent.setAggroState(1);
+    if (typeof _sb_ent.setHunger === "function") _sb_ent.setHunger(100.0);
+    if (typeof _sb_ent.setListen === "function") _sb_ent.setListen(true);
+  } catch (_eRec) {}
+
+  let _setSlot = function (_slot, _id, _fallback, _ench) {
+    if (_id === "minecraft:air") {
+      try { _sb_ent.setItemSlot(_slot, Item.of("minecraft:air")); } catch (_eAir) {}
+      return;
+    }
+    try {
+      let _st = _ench ? _sb_makeEnchantedItem(_sb_srv, _id, _ench) : Item.of(_id);
+      _sb_ent.setItemSlot(_slot, _st);
+    } catch (_eS1) {
+      if (_fallback) {
+        try { _sb_ent.setItemSlot(_slot, Item.of(_fallback)); } catch (_eS2) {}
+      }
+    }
+  };
+
+  if (_aLv === 1) {
+    _setSlot(_EqSlot.HEAD, "minecraft:leather_helmet");
+    _setSlot(_EqSlot.CHEST, "minecraft:leather_chestplate");
+    _setSlot(_EqSlot.LEGS, "minecraft:air");
+    _setSlot(_EqSlot.FEET, "minecraft:air");
+  } else if (_aLv === 2) {
+    _setSlot(_EqSlot.HEAD, "minecraft:iron_helmet");
+    _setSlot(_EqSlot.CHEST, "minecraft:chainmail_chestplate", "minecraft:iron_chestplate");
+    _setSlot(_EqSlot.LEGS, "minecraft:chainmail_leggings", "minecraft:iron_leggings");
+    _setSlot(_EqSlot.FEET, "minecraft:leather_boots");
+  } else if (_aLv === 3) {
+    _setSlot(_EqSlot.HEAD, "superbwarfare:us_helmet_pasgt", "minecraft:iron_helmet");
+    _setSlot(_EqSlot.CHEST, "superbwarfare:us_chest_iotv", "minecraft:iron_chestplate");
+    _setSlot(_EqSlot.LEGS, "minecraft:iron_leggings");
+    _setSlot(_EqSlot.FEET, "minecraft:iron_boots");
+  } else if (_aLv === 4) {
+    _setSlot(_EqSlot.HEAD, "oritech:exo_helmet", "minecraft:diamond_helmet");
+    _setSlot(_EqSlot.CHEST, "oritech:exo_chestplate", "minecraft:diamond_chestplate");
+    _setSlot(_EqSlot.LEGS, "oritech:exo_leggings", "minecraft:diamond_leggings");
+    _setSlot(_EqSlot.FEET, "oritech:exo_boots", "minecraft:diamond_boots");
+  } else {
+    _setSlot(_EqSlot.HEAD, "minecraft:netherite_helmet", null, { "minecraft:protection": 2 });
+    _setSlot(_EqSlot.CHEST, "minecraft:netherite_chestplate", null, { "minecraft:protection": 2 });
+    _setSlot(_EqSlot.LEGS, "minecraft:netherite_leggings", null, { "minecraft:protection": 2 });
+    _setSlot(_EqSlot.FEET, "minecraft:netherite_boots", null, { "minecraft:protection": 2 });
+  }
+
+  if (_role === "shieldman") {
+    let _swordTbl = [
+      { id: "minecraft:wooden_sword", ench: null },
+      { id: "minecraft:stone_sword", ench: null },
+      { id: "minecraft:iron_sword", ench: { "minecraft:sharpness": 1 } },
+      { id: "minecraft:diamond_sword", ench: { "minecraft:sharpness": 2 } },
+      { id: "minecraft:netherite_sword", ench: { "minecraft:sharpness": 4 } }
+    ];
+    let _sw = _swordTbl[_wLv - 1];
+    _setSlot(_EqSlot.MAINHAND, _sw.id, null, _sw.ench);
+    _setSlot(_EqSlot.OFFHAND, "minecraft:shield");
+  } else if (_role === "crossbowman") {
+    let _cbEnchTbl = [
+      null,
+      { "minecraft:quick_charge": 1 },
+      { "minecraft:quick_charge": 2, "minecraft:piercing": 1 },
+      { "minecraft:quick_charge": 2, "minecraft:piercing": 2, "minecraft:multishot": 1 },
+      { "minecraft:quick_charge": 3, "minecraft:piercing": 4 }
+    ];
+    _setSlot(_EqSlot.MAINHAND, "minecraft:crossbow", null, _cbEnchTbl[_wLv - 1]);
+    _setSlot(_EqSlot.OFFHAND, "minecraft:air");
+    try {
+      let _invC = _sb_ent.getInventory();
+      if (_invC && _invC.countItem(Item.of("minecraft:arrow").item) < 32) {
+        _invC.addItem(Item.of("minecraft:arrow", 64));
+      }
+    } catch (_eArC) {}
+  } else {
+    let _bwEnchTbl = [
+      null,
+      { "minecraft:power": 1 },
+      { "minecraft:power": 2 },
+      { "minecraft:power": 3, "minecraft:punch": 1 },
+      { "minecraft:power": 5, "minecraft:flame": 1 }
+    ];
+    _setSlot(_EqSlot.MAINHAND, "minecraft:bow", null, _bwEnchTbl[_wLv - 1]);
+    _setSlot(_EqSlot.OFFHAND, "minecraft:air");
+    try {
+      let _invB = _sb_ent.getInventory();
+      if (_invB && _invB.countItem(Item.of("minecraft:arrow").item) < 32) {
+        _invB.addItem(Item.of("minecraft:arrow", 64));
+      }
+    } catch (_eArB) {}
+  }
+
+  let _isRookie = (_aLv === 1 && _wLv === 1);
+  let _color = (_role === "shieldman") ? "§b" : ((_role === "crossbowman") ? "§a" : "§e");
+  let _rLabel = (_role === "shieldman")
+    ? (_isRookie ? "菜兵盾衛" : "盾衛兵")
+    : ((_role === "crossbowman") ? (_isRookie ? "菜兵連弩" : "連弩手") : (_isRookie ? "菜兵弓手" : "弓箭手"));
+  let _ownerTxt = _sb_ownerName || "指揮官";
+  let _fullName = _color + "[" + _ownerTxt + " 護衛] " + _rLabel + " §7(防" + _aLv + "/武" + _wLv + ")";
+  try {
+    _sb_ent.setCustomName(Component.literal(_fullName));
+    _sb_ent.setCustomNameVisible(true);
+  } catch (_eNm) {}
 }
 
 function _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, _sb_isFriendly, _sb_name, _sb_lane, _sb_p, _sb_strFactor) {
@@ -5476,7 +6195,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.17.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.18.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -5664,6 +6383,49 @@ EntityEvents.beforeHurt(_sb_ev => {
   if (_sb_shouldCancel) {
     _sb_ev.cancel();
   }
+});
+
+EntityEvents.death(_sb_ev => {
+  try {
+    let _ent = _sb_ev.entity;
+    let _srv = _sb_ev.server;
+    if (!_ent || !_srv || !_ent.tags || !_ent.tags.contains("sb_hired_guard")) return;
+    let _uStr = String(_ent.uuid || "").trim();
+    let _uNoDash = _uStr.replace(/-/g, "");
+    if (_uNoDash) {
+      _srv.persistentData.putBoolean("sb_hired_dead_" + _uNoDash, true);
+    }
+    let _role = _sb_resolveHiredRoleFromEntity(_ent);
+    let _ownerKey = "";
+    let _tIter = _ent.tags.iterator();
+    while (_tIter.hasNext()) {
+      let _tg = String(_tIter.next());
+      if (_tg.indexOf("sb_hired_owner_") === 0) {
+        _ownerKey = _tg.substring("sb_hired_owner_".length);
+        break;
+      }
+    }
+    if (_ownerKey && _srv.players) {
+      for (let _pi = 0; _pi < _srv.players.size(); _pi++) {
+        let _pl = _srv.players.get(_pi);
+        if (!_pl) continue;
+        if (String(_pl.uuid).replace(/-/g, "") === _ownerKey) {
+          let _csv = String(_pl.persistentData.getString("sb_hired_uuids_" + _role) || "");
+          if (_csv) {
+            let _kept = [];
+            let _arr = _csv.split(",");
+            for (let _i = 0; _i < _arr.length; _i++) {
+              let _s = String(_arr[_i] || "").trim();
+              if (_s && _s !== _uStr) _kept.push(_s);
+            }
+            _pl.persistentData.putString("sb_hired_uuids_" + _role, _kept.join(","));
+          }
+          _pl.tell("§c[衛隊陣亡] §f你的 1 名個人護衛已陣亡，可回司令官處補編！");
+          break;
+        }
+      }
+    }
+  } catch (_eDeathG) {}
 });
 
 function _sb_purgePrepMobs(_sb_overworld, _sb_cx, _sb_cz) {
@@ -6142,7 +6904,7 @@ function _sb_cmdTeamInviteAll(_sb_srv, _sb_pl) {
   _sb_pl.tell("§a[小隊系統] §f已向線上 " + _sb_cnt + " 位隊友發送入隊邀請（對方點擊聊天室按鈕即可加入）！");
 }
 
-function _sb_getCategoryShop(_sb_p, _sb_cat) {
+function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
   let _sb_key = String(_sb_cat || "").toLowerCase();
   let _sb_coreLv = Math.max(1, _sb_p.getInt("sb_core_lv"));
   let _sb_wallLv = Math.max(1, _sb_p.getInt("sb_wall_lv"));
@@ -6241,18 +7003,37 @@ function _sb_getCategoryShop(_sb_p, _sb_cat) {
   }
 
   if (_sb_key === "core_ops") {
+    let _pgTiers = _sb_getPersonalGuardTiers(_sb_pl);
+    let _pgCounts = { shieldman: 0, crossbowman: 0, bowman: 0 };
+    try {
+      if (_sb_pl && _sb_pl.server) {
+        _pgCounts = _sb_getPlayerHiredGuards(_sb_pl.server, _sb_pl.server.overworld(), _sb_pl).counts;
+      }
+    } catch (_eCntOp) {}
+    let _pgTag = "防Lv" + _pgTiers.armorLv + "/武Lv" + _pgTiers.weaponLv;
+    let _rOps = [
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:shield",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 盾衛兵 (上限5・目前 ' + _pgCounts.shieldman + '/5・' + _pgTag + ')\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_shieldman",sb_refund_iron:2}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:crossbow",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 連弩兵 (上限5・目前 ' + _pgCounts.crossbowman + '/5・' + _pgTag + ')\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_crossbowman",sb_refund_iron:2}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:bow",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 弓箭手 (上限5・目前 ' + _pgCounts.bowman + '/5・' + _pgTag + ')\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_bowman",sb_refund_iron:2}}},maxUses:9999,xp:0,rewardExp:0b}'
+    ];
+    let _aSpecPg = _sb_getPersonalGuardUpgradeSpec("armor", _pgTiers.armorLv);
+    if (_aSpecPg) {
+      _rOps.push('{buy:{id:"' + _aSpecPg.coin + '",count:' + _aSpecPg.cnt + '},buyB:{id:"' + _aSpecPg.mat + '",count:' + _aSpecPg.matCnt + '},sell:{id:"' + _aSpecPg.item + '",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[個人衛隊防裝 Lv' + _pgTiers.armorLv + '→Lv' + _aSpecPg.nextLv + '] ' + _aSpecPg.desc + ' (' + _aSpecPg.matLabel + ')\\",\\"color\\":\\"blue\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_armor_up",' + _aSpecPg.rTag + ':' + _aSpecPg.cnt + ',sb_refund_mat:"' + _aSpecPg.mat + '",sb_refund_mat_cnt:' + _aSpecPg.matCnt + ',sb_refund_mat_label:"' + _aSpecPg.matLabel + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    let _wSpecPg = _sb_getPersonalGuardUpgradeSpec("weapon", _pgTiers.weaponLv);
+    if (_wSpecPg) {
+      _rOps.push('{buy:{id:"' + _wSpecPg.coin + '",count:' + _wSpecPg.cnt + '},buyB:{id:"' + _wSpecPg.mat + '",count:' + _wSpecPg.matCnt + '},sell:{id:"' + _wSpecPg.item + '",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[個人衛隊武器 Lv' + _pgTiers.weaponLv + '→Lv' + _wSpecPg.nextLv + '] ' + _wSpecPg.desc + ' (' + _wSpecPg.matLabel + ')\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_weapon_up",' + _wSpecPg.rTag + ':' + _wSpecPg.cnt + ',sb_refund_mat:"' + _wSpecPg.mat + '",sb_refund_mat_cnt:' + _wSpecPg.matCnt + ',sb_refund_mat_label:"' + _wSpecPg.matLabel + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    _rOps.push(
+      '{buy:{id:"lightmanscurrency:coin_copper",count:1},sell:{id:"minecraft:clock",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[測試快進] 推進至夜晚 (1銅幣・可連按跳天)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"skip_to_night"}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_copper",count:10},sell:{id:"lightmanscurrency:coin_iron",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"lightmanscurrency:coin_copper",count:10},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:10},sell:{id:"lightmanscurrency:coin_gold",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_gold",count:1},sell:{id:"lightmanscurrency:coin_iron",count:10},maxUses:9999,xp:0,rewardExp:0b}'
+    );
     return {
-      title: "§d§l[司令官] 招募衛隊・快進・換幣",
-      recipes: [
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:shield",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 村民盾衛兵 (持盾抗線・歸你指揮)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_shieldman"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:crossbow",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 村民連弩兵 (遠程火網・歸你指揮)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_crossbowman"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:bow",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 村民弓箭手 (高台狙擊・歸你指揮)\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_bowman"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:1},sell:{id:"minecraft:clock",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[測試快進] 推進至夜晚 (1銅幣・可連按跳天)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"skip_to_night"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:10},sell:{id:"lightmanscurrency:coin_iron",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"lightmanscurrency:coin_copper",count:10},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:10},sell:{id:"lightmanscurrency:coin_gold",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_gold",count:1},sell:{id:"lightmanscurrency:coin_iron",count:10},maxUses:9999,xp:0,rewardExp:0b}'
-      ]
+      title: "§d§l[司令官] 招募個人衛隊・防裝武器升級・換幣",
+      recipes: _rOps
     };
   }
 
@@ -6725,7 +7506,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat) {
 
 function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat) {
   if (!_sb_srv || !_sb_overworld || !_sb_pl) return false;
-  let _sb_shop = _sb_getCategoryShop(_sb_p, _sb_cat);
+  let _sb_shop = _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl);
   if (!_sb_shop) {
     _sb_pl.tell("§c[商店] 找不到商店分類：" + _sb_cat);
     return false;
@@ -7760,6 +8541,30 @@ BlockEvents.rightClicked(_sb_ev => {
       if (_bxP === _px && (_byP === _py || _byP === _py + 1) && _bzP === _pz) {
         _sb_repairPowerPlant(_sb_srv, _sb_ev.level, _sb_p, _sb_ev.player);
         _sb_cancelRc = true;
+      }
+      if (!_sb_cancelRc && _sb_ev.player) {
+        let _rigNodesRc = _sb_getAllOreNodes(_sb_p);
+        for (let _rni = 0; _rni < _rigNodesRc.length; _rni++) {
+          let _rn = _rigNodesRc[_rni];
+          let _rlv = _sb_p.getInt("sb_rig_lv_" + _rn.id);
+          if (_rlv <= 0) continue;
+          let _rx = _sb_p.getInt("sb_rig_x_" + _rn.id);
+          let _ry = _sb_p.getInt("sb_rig_y_" + _rn.id);
+          let _rz = _sb_p.getInt("sb_rig_z_" + _rn.id);
+          if (_bxP === (_rx - 1) && (_byP === _ry || _byP === _ry + 1) && _bzP === _rz) {
+            _sb_cancelRc = true;
+            if (_sb_ev.player.isShiftKeyDown()) {
+              _sb_callOrUpgradeMinerRig(_sb_srv, _sb_ev.level, _sb_p, _sb_ev.player, _rn, false);
+            } else {
+              let _spRc = _sb_getMinerTierSpec(_rlv);
+              let _totRc = _sb_p.getInt("sb_rig_total_" + _rn.id);
+              let _pwrOn = (_sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= Number(_sb_srv.tickCount));
+              let _nxInfo = (_rlv >= 5) ? "已達最高階" : ("升至 Lv" + (_rlv + 1) + " 需 " + Math.floor(_sb_getMinerTierSpec(_rlv + 1).costCopper / 10) + " 鐵幣" + (_sb_getMinerTierSpec(_rlv + 1).matCnt > 0 ? (" + " + _sb_getMinerTierSpec(_rlv + 1).matLabel) : ""));
+              _sb_ev.player.tell("§6[挖礦機終端] §f「§e" + _rn.name + "§f」§bLv" + _rlv + " " + _spRc.name + "§f（" + _spRc.amount + " 礦/" + (_spRc.intervalTicks / 20) + " 秒" + (_pwrOn ? " §a+電網20%加速" : "") + "§f，累計 §e" + _totRc + "§f 礦）｜" + _nxInfo + "｜§e潛行+右鍵或通信機[礦點挖機]升級");
+            }
+            break;
+          }
+        }
       }
     }
     if (!_sb_cancelRc && !_sb_p.getBoolean("sb_paused")) {
@@ -9661,24 +10466,78 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
   }
 
   if (_sb_kind === "hire_shieldman" || _sb_kind === "hire_crossbowman" || _sb_kind === "hire_bowman") {
-    let _sb_recId = (_sb_kind === "hire_shieldman") ? "recruits:recruit_shieldman" : ((_sb_kind === "hire_crossbowman") ? "recruits:crossbowman" : "recruits:bowman");
-    let _sb_guard = _sb_overworld.createEntity(_sb_recId);
+    let _roleMap = {
+      hire_shieldman: { role: "shieldman", entId: "recruits:recruit_shieldman", zh: "盾衛兵" },
+      hire_crossbowman: { role: "crossbowman", entId: "recruits:crossbowman", zh: "連弩兵" },
+      hire_bowman: { role: "bowman", entId: "recruits:bowman", zh: "弓箭手" }
+    };
+    let _rMeta = _roleMap[_sb_kind];
+    let _curGuards = _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _sb_pl);
+    if (_curGuards.counts[_rMeta.role] >= 5) {
+      _sb_pl.tell("§c[衛隊編制已滿] §f你的「" + _rMeta.zh + "」已達上限 §e5/5 名§f！（每種兵種上限 5 名，共最多 15 名）");
+      return false;
+    }
+    let _sb_guard = _sb_overworld.createEntity(_rMeta.entId);
     if (!_sb_guard) {
       _sb_pl.tell("§c[招募失敗] 無法生成村民衛隊實體。");
       return false;
     }
-    let _sb_wlvH = Math.max(2, _sb_getTroopLevel(_sb_p));
-    let _sb_titleH = (_sb_kind === "hire_shieldman")
-      ? ("§b[" + _sb_pname + " 護衛] 盾衛兵")
-      : ((_sb_kind === "hire_crossbowman") ? ("§a[" + _sb_pname + " 護衛] 連弩手") : ("§e[" + _sb_pname + " 護衛] 弓箭手"));
-    _guardSetup: {
-      _sb_configureRecruitGuard(_sb_guard, Number(_sb_pl.x), Number(_sb_pl.y), Number(_sb_pl.z), _sb_wlvH, _sb_pl.uuid, 1, _sb_titleH);
-      break _guardSetup;
-    }
+    let _ownerKey = String(_sb_pl.uuid).replace(/-/g, "");
+    let _pgTiers = _sb_getPersonalGuardTiers(_sb_pl);
+    _sb_guard.setPosition(Number(_sb_pl.x) + 0.5, Number(_sb_pl.y), Number(_sb_pl.z) + 0.5);
+    if (typeof _sb_guard.setPersistenceRequired === "function") _sb_guard.setPersistenceRequired();
+    _sb_guard.addTag("sb_hired_guard");
+    _sb_guard.addTag("sb_hired_owner_" + _ownerKey);
+    _sb_guard.addTag("sb_hired_type_" + _rMeta.role);
+    _sb_equipPersonalGuard(_sb_srv, _sb_guard, _pgTiers.armorLv, _pgTiers.weaponLv, _sb_pl.uuid, _sb_pname, _rMeta.role);
+    try { if (typeof _sb_guard.setFollowState === "function") _sb_guard.setFollowState(1); } catch (_eFollG) {}
     _sb_guard.spawn();
     _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_sb_guard));
+    let _prevCsv = String(_sb_pl.persistentData.getString("sb_hired_uuids_" + _rMeta.role) || "");
+    let _newUuidStr = String(_sb_guard.uuid);
+    _sb_pl.persistentData.putString("sb_hired_uuids_" + _rMeta.role, _prevCsv ? (_prevCsv + "," + _newUuidStr) : _newUuidStr);
+    let _newCnt = _curGuards.counts[_rMeta.role] + 1;
+    let _isLv1Rookie = (_pgTiers.armorLv === 1 && _pgTiers.weaponLv === 1);
     _sb_srv.runCommandSilent("playsound minecraft:entity.villager.yes master @a " + Number(_sb_pl.x).toFixed(1) + " " + Number(_sb_pl.y).toFixed(1) + " " + Number(_sb_pl.z).toFixed(1) + " 1.0 1.0");
-    _sb_pl.tell("§a§l[衛隊報到] §f已招募 1 名「" + _sb_titleH + "§f」（跟隨保護狀態，可右鍵調整隊形或駐守指令）！");
+    _sb_pl.tell("§a§l[衛隊報到] §f已招募 1 名「" + _rMeta.zh + "」（目前 §e" + _newCnt + "/5 名§f｜防Lv" + _pgTiers.armorLv + "/武Lv" + _pgTiers.weaponLv + "）！" + (_isLv1Rookie ? " §7(初始為菜兵裝備，可於司令官升級個人衛隊防裝＆武器)" : ""));
+    return true;
+  }
+
+  if (_sb_kind === "hire_armor_up") {
+    let _pgTiersA = _sb_getPersonalGuardTiers(_sb_pl);
+    if (_pgTiersA.armorLv >= 5) {
+      _sb_pl.tell("§e[個人衛隊防裝] §f你的個人衛隊防裝已達最高階 Lv5！");
+      return false;
+    }
+    let _nextALv = _pgTiersA.armorLv + 1;
+    let _specA = _sb_getPersonalGuardUpgradeSpec("armor", _pgTiersA.armorLv);
+    _sb_pl.persistentData.putInt("sb_pg_armor_lv", _nextALv);
+    let _guardsA = _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _sb_pl).list;
+    for (let _gi = 0; _gi < _guardsA.length; _gi++) {
+      let _g = _guardsA[_gi];
+      _sb_equipPersonalGuard(_sb_srv, _g, _nextALv, _pgTiersA.weaponLv, _sb_pl.uuid, _sb_pname, _sb_resolveHiredRoleFromEntity(_g));
+    }
+    _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + Number(_sb_pl.x).toFixed(1) + " " + Number(_sb_pl.y).toFixed(1) + " " + Number(_sb_pl.z).toFixed(1) + " 1.0 1.15");
+    _sb_pl.tell("§b§l[個人衛隊防裝升級 Lv" + _nextALv + "] §f" + (_specA ? _specA.desc : ("Lv" + _nextALv)) + "！已即時替你現役 §e" + _guardsA.length + " 名§f 個人護衛換裝！");
+    return true;
+  }
+
+  if (_sb_kind === "hire_weapon_up") {
+    let _pgTiersW = _sb_getPersonalGuardTiers(_sb_pl);
+    if (_pgTiersW.weaponLv >= 5) {
+      _sb_pl.tell("§e[個人衛隊武器] §f你的個人衛隊武器已達最高階 Lv5！");
+      return false;
+    }
+    let _nextWLv = _pgTiersW.weaponLv + 1;
+    let _specW = _sb_getPersonalGuardUpgradeSpec("weapon", _pgTiersW.weaponLv);
+    _sb_pl.persistentData.putInt("sb_pg_weapon_lv", _nextWLv);
+    let _guardsW = _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _sb_pl).list;
+    for (let _gi = 0; _gi < _guardsW.length; _gi++) {
+      let _g = _guardsW[_gi];
+      _sb_equipPersonalGuard(_sb_srv, _g, _pgTiersW.armorLv, _nextWLv, _sb_pl.uuid, _sb_pname, _sb_resolveHiredRoleFromEntity(_g));
+    }
+    _sb_srv.runCommandSilent("playsound minecraft:item.armor.equip_diamond master @a " + Number(_sb_pl.x).toFixed(1) + " " + Number(_sb_pl.y).toFixed(1) + " " + Number(_sb_pl.z).toFixed(1) + " 1.0 1.15");
+    _sb_pl.tell("§c§l[個人衛隊武器升級 Lv" + _nextWLv + "] §f" + (_specW ? _specW.desc : ("Lv" + _nextWLv)) + "！已即時替你現役 §e" + _guardsW.length + " 名§f 個人護衛換發武器！");
     return true;
   }
 
@@ -10116,6 +10975,10 @@ ItemEvents.rightClicked("minecraft:lodestone", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:shield", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:crossbow", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:bow", _sb_handleUpgradeItem);
+ItemEvents.rightClicked("minecraft:stone_sword", _sb_handleUpgradeItem);
+ItemEvents.rightClicked("minecraft:iron_sword", _sb_handleUpgradeItem);
+ItemEvents.rightClicked("minecraft:diamond_sword", _sb_handleUpgradeItem);
+ItemEvents.rightClicked("minecraft:netherite_sword", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:redstone_block", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:echo_shard", _sb_ev => {
   try {
@@ -10124,7 +10987,7 @@ ItemEvents.rightClicked("minecraft:echo_shard", _sb_ev => {
     let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
     let _cd = _sb_ev.item.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
     if (_cd && _cd.copyTag().getBoolean("sb_communicator")) {
-      _sb_ev.player.tell("§b[戰術通信機] §f請於客戶端手持通信機「§e按住 R 鍵或長按右鍵§f」打開 6 向戰術輪盤！（或輸入 §a/bastion radial <airstrike|supply|reinforce|ops>§f）");
+      _sb_ev.player.tell("§b[戰術通信機] §f請於客戶端手持通信機「§e按住 R 鍵或長按右鍵§f」打開 8 向戰術輪盤！（或輸入 §a/bastion radial <airstrike|supply|reinforce|miner|ops>§f）");
     }
   } catch (_eEco) {}
 });
@@ -10328,6 +11191,9 @@ ServerEvents.tick(_sb_ev => {
       try { _sb_updateEliteBossbars(_sb_srv, _sb_overworld); } catch (_sb_ebErr) {}
       try { _sb_updateCitadelBossbar(_sb_srv, _sb_overworld, _sb_p); } catch (_sb_cbbErr) {}
       try { _sb_tickWildernessDrops(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_sb_wdErr) {}
+      if (_sb_p.getBoolean("sb_core_built")) {
+        try { _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_sb_rigErr) { console.warn("[StarfallBastion] Mining rig tick error: " + _sb_rigErr); }
+      }
       let _sb_paused20 = _sb_p.getBoolean("sb_paused");
       let _sb_emptyPaused20 = _sb_p.getBoolean("sb_empty_paused");
       if (!_sb_paused20 && !_sb_emptyPaused20 && (Number(_sb_overworld.dayTime()) % 24000) >= 12000) {
@@ -10826,7 +11692,19 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("supply_materials").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdRadial(_s, _w, _p, _pl, "supply_materials"))))
             .then(_sb_Cmd.literal("supply_ordnance").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdRadial(_s, _w, _p, _pl, "supply_ordnance"))))
             .then(_sb_Cmd.literal("reinforce").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdRadial(_s, _w, _p, _pl, "reinforce"))))
+            .then(_sb_Cmd.literal("miner").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdRadial(_s, _w, _p, _pl, "miner"))))
             .then(_sb_Cmd.literal("ops").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdRadial(_s, _w, _p, _pl, "ops"))))
+        )
+        .then(
+          _sb_Cmd.literal("miner")
+            .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdMiner(_s, _w, _p, _pl, "call")))
+            .then(_sb_Cmd.literal("list").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdMiner(_s, _w, _p, _pl, "list"))))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdMiner(_s, _w, _p, _pl, "status"))))
+        )
+        .then(
+          _sb_Cmd.literal("guard")
+            .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdGuard(_s, _w, _p, _pl)))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdGuard(_s, _w, _p, _pl))))
         )
         .then(
           _sb_Cmd.literal("power")
