@@ -1,0 +1,164 @@
+package com.starfall.bridge.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import org.lwjgl.glfw.GLFW;
+
+public final class StarfallAirdropPickerScreen extends Screen {
+    private static final class AirdropOption {
+        final String keyLabel;
+        final String title;
+        final String summary;
+        final String extra;
+        final int accentRgb;
+        final String command;
+
+        AirdropOption(String keyLabel, String title, String summary, String extra, int accentRgb, String command) {
+            this.keyLabel = keyLabel;
+            this.title = title;
+            this.summary = summary;
+            this.extra = extra;
+            this.accentRgb = accentRgb;
+            this.command = command;
+        }
+    }
+
+    private static final AirdropOption[] OPTIONS = new AirdropOption[] {
+            new AirdropOption("[1]", "彈藥火力空投", "9mm / 5.56 / 7.62 / 12g", "含 .308 與破片手榴彈", 0xF59E0B, "bastion radial supply_ammo"),
+            new AirdropOption("[2]", "醫療防彈空投", "醫療包×4・防彈插板×6", "金蘋果・強化治療／抗性藥水", 0x4ADE80, "bastion radial supply_medical"),
+            new AirdropOption("[3]", "建材礦物空投", "鐵/銅/紅石/煤・深板岩磚", "沙包・Lv2+ 附鉑/鎳戰略礦", 0x38BDF8, "bastion radial supply_materials"),
+            new AirdropOption("[4]", "重裝爆破空投", "HE砲彈・RPG火箭彈・迫擊砲彈", "地雷・載具大電池・重裝彈藥", 0xF87171, "bastion radial supply_ordnance")
+    };
+
+    private int hoveredCard = -1;
+    private boolean hoveredClose = false;
+
+    public StarfallAirdropPickerScreen() {
+        super(Component.literal("選擇戰術空投種類"));
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
+        // Zero blur shader overlay so battlefield remains sharp behind picker
+    }
+
+    @Override
+    public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
+        int panelW = 368;
+        int panelH = 224;
+        int left = (this.width - panelW) / 2;
+        int top = (this.height - panelH) / 2;
+
+        gg.fill(0, 0, this.width, this.height, 0x55040810);
+        gg.fill(left, top, left + panelW, top + panelH, 0xF50B1220);
+        drawOutline(gg, left, top, panelW, panelH, 0xFF2DD4BF);
+        gg.fill(left, top, left + panelW, top + 28, 0xFF111C30);
+        gg.fill(left, top + 27, left + panelW, top + 28, 0xFF2DD4BF);
+
+        gg.drawString(this.font, "§b§l[緊急戰術空投] §f選擇補給箱種類（消耗 1 鐵幣 / 信標・零雷擊防掉物）", left + 10, top + 10, 0xFFFFFFFF);
+
+        hoveredCard = -1;
+        int gapX = 10;
+        int gapY = 10;
+        int cardW = (panelW - 20 - gapX) / 2;
+        int cardH = 66;
+        int startX = left + 10;
+        int startY = top + 38;
+
+        for (int i = 0; i < OPTIONS.length; i++) {
+            int colIdx = i % 2;
+            int rowIdx = i / 2;
+            int cx0 = startX + colIdx * (cardW + gapX);
+            int cy0 = startY + rowIdx * (cardH + gapY);
+            boolean hov = (mouseX >= cx0 && mouseX < cx0 + cardW && mouseY >= cy0 && mouseY < cy0 + cardH);
+            if (hov) hoveredCard = i;
+
+            AirdropOption opt = OPTIONS[i];
+            int accent = 0xFF000000 | opt.accentRgb;
+            int bg = hov ? 0xFF172642 : 0xFF0E1729;
+            int brd = hov ? accent : (0x99000000 | opt.accentRgb);
+
+            gg.fill(cx0, cy0, cx0 + cardW, cy0 + cardH, bg);
+            drawOutline(gg, cx0, cy0, cardW, cardH, brd);
+            gg.fill(cx0, cy0, cx0 + cardW, cy0 + 3, accent);
+
+            gg.drawString(this.font, opt.keyLabel + " " + opt.title, cx0 + 8, cy0 + 9, 0xFFFFFFFF);
+            gg.drawString(this.font, opt.summary, cx0 + 8, cy0 + 25, accent);
+            gg.drawString(this.font, opt.extra, cx0 + 8, cy0 + 40, 0xFFCBD5E1);
+            gg.drawString(this.font, hov ? "▶ 點擊呼叫空投" : "1 鐵幣 / 信標", cx0 + 8, cy0 + 53, hov ? 0xFFFEF08A : 0xFF94A3B8);
+        }
+
+        int footY = top + panelH - 30;
+        int closeW = 84;
+        int closeX = left + panelW - closeW - 10;
+        hoveredClose = (mouseX >= closeX && mouseX < closeX + closeW && mouseY >= footY && mouseY < footY + 20);
+        gg.fill(closeX, footY, closeX + closeW, footY + 20, hoveredClose ? 0xFF334155 : 0xFF1E293B);
+        drawOutline(gg, closeX, footY, closeW, 20, 0xFF64748B);
+        gg.drawCenteredString(this.font, "取消 / 關閉", closeX + closeW / 2, footY + 6, 0xFFFFFFFF);
+        gg.drawString(this.font, "提示：按 1~4 快速選取・遠征 300m/600m 自動加碼高階物資", left + 10, footY + 6, 0xFF94A3B8);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        Minecraft mc = this.minecraft;
+        if (button == 1) {
+            playClick(mc);
+            this.onClose();
+            return true;
+        }
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+        if (hoveredCard >= 0 && hoveredCard < OPTIONS.length) {
+            dispatchOption(OPTIONS[hoveredCard]);
+            return true;
+        }
+        if (hoveredClose) {
+            playClick(mc);
+            this.onClose();
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_4) {
+            int idx = keyCode - GLFW.GLFW_KEY_1;
+            if (idx >= 0 && idx < OPTIONS.length) {
+                dispatchOption(OPTIONS[idx]);
+                return true;
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private void dispatchOption(AirdropOption opt) {
+        Minecraft mc = this.minecraft;
+        playClick(mc);
+        this.onClose();
+        if (mc != null && mc.player != null && mc.player.connection != null) {
+            mc.player.connection.sendCommand(opt.command);
+        }
+    }
+
+    private static void playClick(Minecraft mc) {
+        if (mc != null && mc.getSoundManager() != null) {
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        }
+    }
+
+    private static void drawOutline(GuiGraphics gg, int x, int y, int w, int h, int argb) {
+        gg.fill(x, y, x + w, y + 1, argb);
+        gg.fill(x, y + h - 1, x + w, y + h, argb);
+        gg.fill(x, y, x + 1, y + h, argb);
+        gg.fill(x + w - 1, y, x + w, y + h, argb);
+    }
+}

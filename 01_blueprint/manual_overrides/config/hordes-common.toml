@@ -78,19 +78,19 @@
 
 [Infection]
 	#Set to false to completely disable mob infection and anything related to it.
-	enableMobInfection = true
+	enableMobInfection = false
 	#Can players be infected.
-	infectPlayers = true
+	infectPlayers = false
 	#Whether later levels of infected should slightly slow movement speed? 
-	infectSlowness = true
+	infectSlowness = false
 	#Whether later levels of infected should deplete hunger quicker? 
-	infectHunger = true
+	infectHunger = false
 	#Base infection resistance of players, corresponds to the percentage to not get infected.
-	playerInfectionResistance = 0.25
+	playerInfectionResistance = 1.0
 	#How long do each of the 4 effect phases last for before the next phase is activated?
 	ticksForEffectStage = 6000
 	#Do players who die to infection spawn a zombie?
-	infectionSpawnsZombiePlayers = true
+	infectionSpawnsZombiePlayers = false
 	#Do entities on the infectionEntities list automatically target entities on the infectionConversionList
 	infectionEntitiesAggroConversions = true
 	#What factor should the infection potion effect timer be multiplied by for each cured infection? (Resets on death, set to 1 to disable scaling)

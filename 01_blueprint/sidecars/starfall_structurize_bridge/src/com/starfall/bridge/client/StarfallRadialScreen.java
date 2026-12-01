@@ -15,7 +15,8 @@ public final class StarfallRadialScreen extends Screen {
     public enum SliceAction {
         COMMAND,
         OPEN_QUESTS,
-        OPEN_WALL_BUILDER
+        OPEN_WALL_BUILDER,
+        OPEN_AIRDROP_PICKER
     }
 
     private static final class Slice {
@@ -38,7 +39,7 @@ public final class StarfallRadialScreen extends Screen {
             new Slice("任務書", "開啟 FTB Quests", 0x38BDF8, "ftbquests open_book", SliceAction.OPEN_QUESTS),
             new Slice("全息建牆", "Lv1-5 準星即時鋪設", 0xF59E0B, "", SliceAction.OPEN_WALL_BUILDER),
             new Slice("精準空襲", "2 鐵幣 / 信標", 0xF87171, "bastion radial airstrike", SliceAction.COMMAND),
-            new Slice("緊急空投", "1 鐵幣 / 信標", 0x2DD4BF, "bastion radial supply", SliceAction.COMMAND),
+            new Slice("緊急空投", "挑選 4 種補給箱", 0x2DD4BF, "", SliceAction.OPEN_AIRDROP_PICKER),
             new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", SliceAction.COMMAND),
             new Slice("基地戰報", "電網・方位・核心", 0xA78BFA, "bastion status", SliceAction.COMMAND),
             new Slice("搶修 / 更新", "修電廠 / 查新版", 0x4ADE80, "bastion radial ops", SliceAction.COMMAND)
@@ -183,6 +184,9 @@ public final class StarfallRadialScreen extends Screen {
             }
         } else if (s.action == SliceAction.OPEN_WALL_BUILDER) {
             mc.setScreen(new StarfallWallPickerScreen());
+            return;
+        } else if (s.action == SliceAction.OPEN_AIRDROP_PICKER) {
+            mc.setScreen(new StarfallAirdropPickerScreen());
             return;
         }
         if (mc.player.connection != null && s.command != null && !s.command.isEmpty()) {
