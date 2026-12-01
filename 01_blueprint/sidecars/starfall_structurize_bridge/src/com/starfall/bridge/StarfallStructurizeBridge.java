@@ -24,9 +24,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,6 +41,27 @@ public class StarfallStructurizeBridge {
 
     public StarfallStructurizeBridge(IEventBus modEventBus) {
         modEventBus.addListener(this::onCommonSetup);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
+        }
+    }
+
+    public static boolean chargePlayerCopper(Player player, long copperCost) {
+        if (player == null || copperCost <= 0L) return false;
+        try {
+            IMoneyHandler holder = MoneyAPI.getApi().GetPlayersMoneyHandler(player);
+            if (holder == null) return false;
+            Item copperItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("lightmanscurrency:coin_copper"));
+            MoneyValue costVal = CoinValue.fromItemOrValue(copperItem, copperCost);
+            if (!holder.getStoredMoney().containsValue(costVal)) {
+                return false;
+            }
+            MoneyValue unpaid = holder.extractMoney(costVal, false);
+            return unpaid == null || unpaid.isEmpty();
+        } catch (Throwable t) {
+            LOGGER.warn("[StarfallBastion] Failed charging player copper: " + t);
+            return false;
+        }
     }
 
     private void onCommonSetup(final FMLCommonSetupEvent event) {

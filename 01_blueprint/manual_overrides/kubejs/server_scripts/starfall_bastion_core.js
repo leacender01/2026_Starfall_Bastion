@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.9.3: Multiplayer Zero-Friendly-Fire Allies Fix, Physical Core-Touch Damage,
-// Scaled Player-Fort Breaking & Invincible Base, Dynamic Night Weather & Cloud Auto-Updater.
+// 2026_Starfall_Bastion v0.10.0: Tactical Communicator Radial Wheel, Progressive Attack Directions,
+// Multi-Stage Base Power Grid + Sabotage Blackout, Physical Core-Touch Damage & Zero-Friendly-Fire.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
 function _sb_getDiffConfig(_sb_diff) {
@@ -89,6 +89,363 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_empty_frozen_daytime")) _sb_p.putInt("sb_empty_frozen_daytime", 1000);
   if (!_sb_p.contains("sb_player_blocks_json")) _sb_p.putString("sb_player_blocks_json", "{}");
   if (!_sb_p.contains("sb_last_player_fort_break_alert")) _sb_p.putInt("sb_last_player_fort_break_alert", 0);
+  if (!_sb_p.contains("sb_attack_dirs_day")) _sb_p.putInt("sb_attack_dirs_day", 0);
+  if (!_sb_p.contains("sb_attack_dirs")) _sb_p.putString("sb_attack_dirs", "");
+  if (!_sb_p.contains("sb_power_lv")) _sb_p.putInt("sb_power_lv", 1);
+  if (!_sb_p.contains("sb_power_built_lv")) _sb_p.putInt("sb_power_built_lv", 0);
+  if (!_sb_p.contains("sb_power_hp")) _sb_p.putInt("sb_power_hp", 100);
+  if (!_sb_p.contains("sb_power_blackout_until")) _sb_p.putInt("sb_power_blackout_until", 0);
+  if (!_sb_p.contains("sb_power_raid_day")) _sb_p.putInt("sb_power_raid_day", 0);
+  if (!_sb_p.contains("sb_power_raid_active")) _sb_p.putBoolean("sb_power_raid_active", false);
+  if (!_sb_p.contains("sb_power_x")) _sb_p.putInt("sb_power_x", 5);
+  if (!_sb_p.contains("sb_power_y")) _sb_p.putInt("sb_power_y", 64);
+  if (!_sb_p.contains("sb_power_z")) _sb_p.putInt("sb_power_z", -8);
+  if (!_sb_p.contains("sb_last_power_hit_alert")) _sb_p.putInt("sb_last_power_hit_alert", 0);
+}
+
+function _sb_dirZh(_sb_dir) {
+  return ({ north: "北側", south: "南側", east: "東側", west: "西側" })[String(_sb_dir || "")] || String(_sb_dir || "");
+}
+
+function _sb_getNightAttackDirs(_sb_p, _sb_dayNum, _sb_srv, _sb_announce) {
+  let _day = Math.max(1, Number(_sb_dayNum || 1));
+  let _cachedDay = _sb_p.getInt("sb_attack_dirs_day");
+  let _cachedStr = String(_sb_p.getString("sb_attack_dirs") || "");
+  if (_cachedDay === _day && _cachedStr.length > 0) {
+    return _cachedStr.split(",");
+  }
+  let _cnt = (_day <= 5) ? 1 : ((_day <= 10) ? 2 : 4);
+  let _pool = ["north", "south", "east", "west"];
+  for (let _i = _pool.length - 1; _i > 0; _i--) {
+    let _j = Math.floor(Math.random() * (_i + 1));
+    let _tmp = _pool[_i];
+    _pool[_i] = _pool[_j];
+    _pool[_j] = _tmp;
+  }
+  let _chosen = _pool.slice(0, _cnt);
+  _sb_p.putInt("sb_attack_dirs_day", _day);
+  _sb_p.putString("sb_attack_dirs", _chosen.join(","));
+  if (_sb_announce && _sb_srv) {
+    let _names = [];
+    for (let _k = 0; _k < _chosen.length; _k++) _names.push(_sb_dirZh(_chosen[_k]));
+    _sb_srv.tell("§d§l[進攻方位鎖定] §f第 " + _day + " 夜敵潮將從【§e" + _names.join("、") + "§f】方向逼近基地（共 " + _chosen.length + " 面）！");
+  }
+  return _chosen;
+}
+
+function _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_minR, _sb_maxR, _sb_dirsArr) {
+  let _dirs = (_sb_dirsArr && _sb_dirsArr.length > 0) ? _sb_dirsArr : ["north"];
+  let _d = _dirs[Math.floor(Math.random() * _dirs.length)];
+  let _baseAng = ({ east: 0.0, south: Math.PI * 0.5, west: Math.PI, north: -Math.PI * 0.5 })[_d];
+  if (_baseAng === undefined) _baseAng = 0.0;
+  let _ang = _baseAng + (Math.random() - 0.5) * 0.9;
+  let _rad = _sb_minR + Math.random() * (_sb_maxR - _sb_minR);
+  return {
+    x: Math.floor(_sb_cx + Math.cos(_ang) * _rad),
+    z: Math.floor(_sb_cz + Math.sin(_ang) * _rad)
+  };
+}
+
+function _sb_getPowerSpec(_sb_plv) {
+  let _specs = {
+    1: { lv: 1, kw: 100, label: "應急柴油發電站", dmgScale: 1.0, coreBlock: "minecraft:copper_block" },
+    2: { lv: 2, kw: 300, label: "工業渦輪電廠", dmgScale: 0.9, coreBlock: "minecraft:gold_block" },
+    3: { lv: 3, kw: 800, label: "裂變反應爐陣列", dmgScale: 0.8, coreBlock: "minecraft:emerald_block" },
+    4: { lv: 4, kw: 2000, label: "軌道聚變電網", dmgScale: 0.55, coreBlock: "minecraft:diamond_block" },
+    5: { lv: 5, kw: 5000, label: "星核彭羅斯電網", dmgScale: 0.4, coreBlock: "minecraft:netherite_block" }
+  };
+  let _k = Math.max(1, Math.min(5, Number(_sb_plv || 1)));
+  return _specs[_k] || _specs[1];
+}
+
+function _sb_getPowerPlantCenter(_sb_p, _sb_plv) {
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _lv = Math.max(1, Math.min(5, Number(_sb_plv || _sb_p.getInt("sb_power_lv") || 1)));
+  if (_lv >= 4) return { x: _cx - 26, y: _cy, z: _cz - 24 };
+  if (_lv >= 3) return { x: _cx - 15, y: _cy, z: _cz + 15 };
+  return { x: _cx + 5, y: _cy, z: _cz - 8 };
+}
+
+function _sb_setPowerLamps(_sb_lvl, _sb_p, _lit) {
+  if (!_sb_lvl || !_sb_p) return;
+  let _px = _sb_p.getInt("sb_power_x");
+  let _py = _sb_p.getInt("sb_power_y");
+  let _pz = _sb_p.getInt("sb_power_z");
+  let _corners = [[-2, -2], [-2, 2], [2, -2], [2, 2]];
+  for (let _ci = 0; _ci < _corners.length; _ci++) {
+    try {
+      _sb_lvl.getBlock(_px + _corners[_ci][0], _py + 2, _pz + _corners[_ci][1]).set("minecraft:redstone_lamp", { lit: _lit ? "true" : "false" });
+    } catch (_eLmp) {}
+  }
+}
+
+function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
+  if (!_sb_lvl || !_sb_p) return false;
+  let _lv = Math.max(1, Math.min(5, Number(_sb_plv || 1)));
+  let _spec = _sb_getPowerSpec(_lv);
+  let _pos = _sb_getPowerPlantCenter(_sb_p, _lv);
+  let _px = _pos.x;
+  let _py = _pos.y;
+  let _pz = _pos.z;
+
+  _sb_clearVolumeAir(_sb_lvl, _px - 2, _px + 2, _pz - 2, _pz + 2, _py, _py + 6);
+  for (let _dx = -2; _dx <= 2; _dx++) {
+    for (let _dz = -2; _dz <= 2; _dz++) {
+      let _wx = _px + _dx;
+      let _wz = _pz + _dz;
+      let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
+      _sb_fillFoundationSkirt(_sb_lvl, _wx, _py, _wz, _isCorner);
+      _sb_lvl.getBlock(_wx, _py - 1, _wz).set(_isCorner ? "minecraft:polished_blackstone_bricks" : "minecraft:polished_deepslate");
+      if (_isCorner) {
+        _sb_lvl.getBlock(_wx, _py, _wz).set("minecraft:iron_bars");
+        _sb_lvl.getBlock(_wx, _py + 1, _wz).set("minecraft:iron_bars");
+      }
+    }
+  }
+  // Open courtyard generator core & console (easy sightlines, reachable by saboteurs during blackout raid)
+  _sb_lvl.getBlock(_px, _py, _pz).set("minecraft:blast_furnace", { facing: "west" });
+  _sb_lvl.getBlock(_px, _py + 1, _pz).set(_spec.coreBlock);
+  _sb_lvl.getBlock(_px + 1, _py, _pz).set(_spec.coreBlock);
+  _sb_lvl.getBlock(_px - 1, _py, _pz - 1).set("minecraft:redstone_block");
+  _sb_lvl.getBlock(_px + 1, _py + 1, _pz - 1).set("minecraft:lightning_rod");
+  if (_lv >= 2) {
+    _sb_lvl.getBlock(_px + 1, _py + 1, _pz).set("minecraft:sea_lantern");
+  }
+  _sb_placeWallSign(_sb_srv, _sb_lvl, _px - 1, _py, _pz, "west", ["§b[基地發電廠 Lv" + _lv + "]", "§e" + _spec.label, "§a出力: " + _spec.kw + " kW", "§7右鍵搶修/查看"]);
+
+  _sb_p.putInt("sb_power_x", _px);
+  _sb_p.putInt("sb_power_y", _py);
+  _sb_p.putInt("sb_power_z", _pz);
+  _sb_p.putInt("sb_power_lv", _lv);
+  _sb_p.putInt("sb_power_built_lv", _lv);
+  _sb_p.putInt("sb_power_hp", 100);
+  _sb_p.putInt("sb_power_blackout_until", 0);
+  _sb_setPowerLamps(_sb_lvl, _sb_p, true);
+  _sb_clearPlayerBlockMarksInBox(_sb_p, _px - 3, _py - 3, _pz - 3, _px + 3, _py + 6, _pz + 3);
+  return true;
+}
+
+function _sb_repairPowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
+  let _wasDown = _sb_p.getInt("sb_power_blackout_until") > 0 || _sb_p.getInt("sb_power_hp") < 100;
+  _sb_p.putInt("sb_power_hp", 100);
+  _sb_p.putInt("sb_power_blackout_until", 0);
+  _sb_p.putBoolean("sb_power_raid_active", false);
+  _sb_setPowerLamps(_sb_lvl, _sb_p, true);
+  let _px = _sb_p.getInt("sb_power_x");
+  let _py = _sb_p.getInt("sb_power_y");
+  let _pz = _sb_p.getInt("sb_power_z");
+  _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _px + " " + _py + " " + _pz + " 0.9 1.2");
+  _sb_srv.runCommandSilent("particle minecraft:electric_spark " + (_px + 0.5) + " " + (_py + 1.2) + " " + (_pz + 0.5) + " 0.8 0.8 0.8 0.15 20 force");
+  let _who = _sb_pl ? String(_sb_pl.scoreboardName) : "系統";
+  let _spec = _sb_getPowerSpec(_sb_p.getInt("sb_power_lv"));
+  if (_wasDown) {
+    _sb_srv.tell("§a§l[發電廠搶修完成] §f" + _who + " 重新併網了「§e" + _spec.label + " Lv" + _spec.lv + "§f」（" + _spec.kw + " kW，HP 100%）！");
+  } else if (_sb_pl) {
+    _sb_pl.tell("§b[發電廠 Lv" + _spec.lv + "] §f" + _spec.label + "（" + _spec.kw + " kW）| 狀態：§a正常供電中 §7| §fHP：§a100/100");
+  }
+  return true;
+}
+
+function _sb_damagePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_attackerName) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  let _blkUntil = _sb_p.getInt("sb_power_blackout_until");
+  if (_blkUntil > _sb_tick) return;
+  let _spec = _sb_getPowerSpec(_sb_p.getInt("sb_power_lv"));
+  let _dmg = Math.max(8, Math.round(20 * _spec.dmgScale));
+  let _curHp = _sb_p.getInt("sb_power_hp");
+  let _nhp = Math.max(0, _curHp - _dmg);
+  _sb_p.putInt("sb_power_hp", _nhp);
+  let _px = _sb_p.getInt("sb_power_x");
+  let _py = _sb_p.getInt("sb_power_y");
+  let _pz = _sb_p.getInt("sb_power_z");
+  if (_nhp <= 0) {
+    _sb_p.putInt("sb_power_blackout_until", _sb_tick + 800);
+    _sb_p.putBoolean("sb_power_raid_active", false);
+    _sb_setPowerLamps(_sb_lvl, _sb_p, false);
+    _sb_srv.runCommandSilent("playsound minecraft:block.beacon.deactivate hostile @a " + _px + " " + _py + " " + _pz + " 1.0 0.7");
+    _sb_srv.runCommandSilent("particle minecraft:large_smoke " + (_px + 0.5) + " " + (_py + 1.2) + " " + (_pz + 0.5) + " 0.9 0.9 0.9 0.05 24 force");
+    _sb_srv.tell("§c§l[基地發電廠跳電！] §f" + _sb_attackerName + " 破壞了發電機組，全基地供電暫停 40 秒！（右鍵電廠主機或輪盤「搶修」可立即復電）");
+  } else {
+    let _lastA = _sb_p.getInt("sb_last_power_hit_alert");
+    if (_lastA === 0 || (_sb_tick - _lastA) >= 120) {
+      _sb_p.putInt("sb_last_power_hit_alert", _sb_tick);
+      _sb_srv.tell("§e[電廠受襲] §f敵軍正在破壞「" + _spec.label + "」(" + _px + ", " + _pz + ")！電廠剩餘 HP：§c" + _nhp + "/100§f！");
+    }
+  }
+}
+
+function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _sb_isNight) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  if (_sb_p.getBoolean("sb_starter_fortress_built") && _sb_p.getInt("sb_power_built_lv") < 1) {
+    _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, 1);
+  }
+  let _blkUntil = _sb_p.getInt("sb_power_blackout_until");
+  if (_blkUntil > 0 && _sb_tick >= _blkUntil) {
+    _sb_p.putInt("sb_power_blackout_until", 0);
+    _sb_p.putInt("sb_power_hp", 100);
+    _sb_p.putBoolean("sb_power_raid_active", false);
+    _sb_setPowerLamps(_sb_lvl, _sb_p, true);
+    _sb_srv.tell("§a§l[電網自動復電] §f基地發電廠已重新併網恢復供電（HP 100%）！");
+    _blkUntil = 0;
+  }
+
+  let _plv = Math.max(1, _sb_p.getInt("sb_power_lv"));
+  let _isOnline = (_blkUntil === 0 || _sb_tick >= _blkUntil);
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
+
+  if (_isOnline && _plv >= 2 && _sb_srv.players) {
+    let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
+    let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
+    let _range = _wallR + 14;
+    for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
+      let _pl = _sb_srv.players.get(_pi);
+      if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+      if (Math.abs(Number(_pl.x) - _cx) <= _range && Math.abs(Number(_pl.z) - _cz) <= _range) {
+        try { _pl.addEffect(new _MobEff(_MobEffs.DIG_SPEED, 100, (_plv >= 5 ? 1 : 0), true, false)); } catch (_eH) {}
+        if (_plv >= 3) {
+          try { _pl.addEffect(new _MobEff(_MobEffs.DAMAGE_RESISTANCE, 100, 0, true, false)); } catch (_eRes) {}
+        }
+        if (_plv >= 4) {
+          try { _pl.addEffect(new _MobEff(_MobEffs.MOVEMENT_SPEED, 100, 0, true, false)); } catch (_eSpd) {}
+        }
+        if (_plv >= 5) {
+          try { _pl.addEffect(new _MobEff(_MobEffs.DAMAGE_BOOST, 100, 0, true, false)); } catch (_eStr) {}
+        }
+      }
+    }
+    if (_plv >= 5) {
+      let _px = _sb_p.getInt("sb_power_x");
+      let _py = _sb_p.getInt("sb_power_y");
+      let _pz = _sb_p.getInt("sb_power_z");
+      let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _zBox = new _AABB(_px - 4.5, _py - 1, _pz - 4.5, _px + 4.5, _py + 4, _pz + 4.5);
+      let _zList = _sb_lvl.getEntitiesWithin(_zBox);
+      for (let _zi = 0; _zi < _zList.size(); _zi++) {
+        let _ze = _zList.get(_zi);
+        if (_ze && _ze.isAlive() && _sb_isHostileEnemy(_ze) && !_sb_isFriendlyDefender(_ze)) {
+          try { _ze.attack(_sb_lvl.damageSources().magic(), 4.0); } catch (_eZp) {}
+        }
+      }
+    }
+  }
+
+  // Low-frequency (20% chance per night from Day 2+) sabotage raid against the open Power Plant
+  if (_isNight && _dayNum >= 2 && _sb_p.getInt("sb_power_raid_day") !== _dayNum && !_sb_p.getBoolean("sb_paused")) {
+    _sb_p.putInt("sb_power_raid_day", _dayNum);
+    if (Math.random() < 0.20) {
+      _sb_p.putBoolean("sb_power_raid_active", true);
+      let _dirs = _sb_getNightAttackDirs(_sb_p, _dayNum, _sb_srv, false);
+      let _raidType = (_dayNum >= 4) ? "undead_revamp2:thehunter" : "minecraft:zombie";
+      let _spawnedR = 0;
+      for (let _ri = 0; _ri < 2; _ri++) {
+        let _rp = _sb_pickDirectionalCoord(_cx, _cz, Math.max(_wallR + 10, 26), Math.max(_wallR + 20, 38), _dirs);
+        let _ry = _sb_findSurfaceY(_sb_lvl, _rp.x, _rp.z);
+        if (_ry >= (_cy - 4) && _sb_spawnTriMob(_sb_lvl, _raidType, _rp.x, _ry, _rp.z, ["sb_power_saboteur", "sb_tri_mob"], _cx, _cy, _cz, null)) {
+          _spawnedR++;
+        }
+      }
+      if (_spawnedR > 0) {
+        _sb_srv.tell("§e§l[電網突襲警訊] §f偵測到 §c" + _spawnedR + " 名敵方破壞兵§f企圖摸進基地發電廠（" + _sb_p.getInt("sb_power_x") + ", " + _sb_p.getInt("sb_power_z") + "），請留意防線避免跳電！");
+      }
+    }
+  }
+}
+
+function _sb_cmdRadial(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_action) {
+  if (!_sb_pl) {
+    _sb_srv.tell("§c[戰術輪盤] 此指令需由玩家於遊戲內觸發。");
+    return;
+  }
+  let _act = String(_sb_action || "").trim().toLowerCase();
+  if (_act === "ops") {
+    let _blk = _sb_p.getInt("sb_power_blackout_until");
+    let _hp = _sb_p.getInt("sb_power_hp");
+    let _dx = Number(_sb_pl.x) - _sb_p.getInt("sb_power_x");
+    let _dz = Number(_sb_pl.z) - _sb_p.getInt("sb_power_z");
+    if ((_blk > _sb_srv.tickCount || _hp < 100) && (_dx * _dx + _dz * _dz) <= (16 * 16)) {
+      _sb_repairPowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_pl);
+    } else {
+      _sb_cmdUpdate(_sb_srv, _sb_pl, "check");
+    }
+    return;
+  }
+
+  let _costs = { airstrike: 20, supply: 10, reinforce: 20 };
+  let _cost = _costs[_act];
+  if (!_cost) {
+    _sb_pl.tell("§c[戰術輪盤] 未知動作：" + _act);
+    return;
+  }
+
+  // First check inventory for matching free beacon item, else charge wallet coins via StarfallStructurizeBridge
+  let _usedBeacon = false;
+  try {
+    let _inv = _sb_pl.inventory;
+    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
+    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    for (let _s = 0; _s < _inv.getContainerSize(); _s++) {
+      let _st = _inv.getItem(_s);
+      if (!_st || _st.isEmpty()) continue;
+      let _cd = _st.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
+      if (_cd && String(_cd.copyTag().getString("sb_support")) === _act) {
+        _st.shrink(1);
+        _usedBeacon = true;
+        break;
+      }
+    }
+  } catch (_eInv) {}
+
+  if (!_usedBeacon) {
+    let _charged = false;
+    try {
+      let _BridgeCls = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+      _charged = Boolean(_BridgeCls.chargePlayerCopper(_sb_pl, _cost));
+    } catch (_eChg) {}
+    if (!_charged) {
+      let _ironCost = Math.floor(_cost / 10);
+      _sb_pl.tell("§c[戰術輪盤] §f資金不足！遠端呼叫需 §e" + _ironCost + " 鐵幣§f（或背包持有對應支援信標）。");
+      return;
+    }
+  }
+  _sb_executeSupport(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _act, true);
+}
+
+function _sb_cmdPower(_sb_srv, _sb_lvl, _sb_p, _sb_target, _sb_sub) {
+  let _sub = String(_sb_sub || "status").trim().toLowerCase();
+  if (_sub === "repair") {
+    _sb_repairPowerPlant(_sb_srv, _sb_lvl, _sb_p, (_sb_target && typeof _sb_target.scoreboardName === "string") ? _sb_target : null);
+    return;
+  }
+  if (_sub === "upgrade") {
+    _sb_executeUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_target, "power_grid");
+    return;
+  }
+  if (_sub === "raid") {
+    let _cx = _sb_p.getInt("sb_core_x");
+    let _cy = _sb_p.getInt("sb_core_y");
+    let _cz = _sb_p.getInt("sb_core_z");
+    let _wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
+    let _dayNum = Math.max(1, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1);
+    let _dirs = _sb_getNightAttackDirs(_sb_p, _dayNum, _sb_srv, false);
+    let _rp = _sb_pickDirectionalCoord(_cx, _cz, Math.max(_wallR + 8, 24), Math.max(_wallR + 16, 32), _dirs);
+    let _ry = _sb_findSurfaceY(_sb_lvl, _rp.x, _rp.z);
+    _sb_spawnTriMob(_sb_lvl, "minecraft:zombie", _rp.x, _ry, _rp.z, ["sb_power_saboteur", "sb_tri_mob"], _cx, _cy, _cz, null);
+    _sb_p.putBoolean("sb_power_raid_active", true);
+    _sb_replyTarget(_sb_target, "§e[電力突襲測試] 已放出電網破壞兵測試襲擊！");
+    return;
+  }
+  let _spec = _sb_getPowerSpec(_sb_p.getInt("sb_power_lv"));
+  let _hp = _sb_p.getInt("sb_power_hp");
+  let _blk = _sb_p.getInt("sb_power_blackout_until");
+  let _remSec = (_blk > _sb_srv.tickCount) ? Math.ceil((_blk - _sb_srv.tickCount) / 20) : 0;
+  let _stateStr = (_remSec > 0) ? ("§c斷電搶修中 (" + _remSec + "s)") : "§a正常供電中";
+  _sb_replyTarget(_sb_target, "§b[基地電網 Lv" + _spec.lv + "] §f" + _spec.label + "（" + _spec.kw + " kW）| " + _stateStr + " §f| HP=" + _hp + "/100 | 座標=(" + _sb_p.getInt("sb_power_x") + ", " + _sb_p.getInt("sb_power_z") + ")");
 }
 
 let _sb_playerBlockMap = null;
@@ -2345,27 +2702,28 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     ? 8
     : Math.min(_sb_stage.waveSize || 4, _sb_remQuota, Math.max(0, _sb_stage.mobCap - _sb_nearCount));
   if (_sb_budget <= 0) return 0;
+  let _sb_dirs = _sb_getNightAttackDirs(_sb_p, _sb_dayNum, _sb_srv, true);
   let _sb_spawned = 0;
 
   // 1. Air Domain (Day 11+ only unless forced)
   if (_sb_stage.allowAir || _sb_force) {
     let _sb_phantomCount = (_sb_dayNum >= 15 || _sb_isStorm || _sb_isBloodMoon) ? 2 : 1;
     for (let _sb_a = 0; _sb_a < _sb_phantomCount && _sb_spawned < _sb_budget; _sb_a++) {
-      let _sb_pt = _sb_pickRingCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax);
+      let _sb_pt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax, _sb_dirs);
       let _sb_ay = _sb_findSurfaceY(_sb_lvl, _sb_pt.x, _sb_pt.z) + 12;
       if (_sb_spawnTriMob(_sb_lvl, "minecraft:phantom", _sb_pt.x, _sb_ay, _sb_pt.z, ["sb_air_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
         _sb_spawned++;
       }
     }
     if (_sb_spawned < _sb_budget && _sb_dayNum >= 15 && (_sb_isBloodMoon || _sb_diff === "nightmare" || _sb_diff === "apocalypse")) {
-      let _sb_bp = _sb_pickRingCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax);
+      let _sb_bp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax, _sb_dirs);
       let _sb_by = _sb_findSurfaceY(_sb_lvl, _sb_bp.x, _sb_bp.z) + 8;
       if (_sb_spawnTriMob(_sb_lvl, "minecraft:blaze", _sb_bp.x, _sb_by, _sb_bp.z, ["sb_air_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
         _sb_spawned++;
       }
     }
     if (_sb_spawned < _sb_budget && (_sb_dayNum >= 25 && (_sb_isBloodMoon || _sb_dayNum >= 50 || _sb_diff === "apocalypse"))) {
-      let _sb_gp = _sb_pickRingCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 6);
+      let _sb_gp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 6, _sb_dirs);
       let _sb_gy = _sb_findSurfaceY(_sb_lvl, _sb_gp.x, _sb_gp.z) + 14;
       if (_sb_spawnTriMob(_sb_lvl, "minecraft:ghast", _sb_gp.x, _sb_gy, _sb_gp.z, ["sb_air_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
         _sb_spawned++;
@@ -2396,7 +2754,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
 
   let _sb_landIdx = 0;
   while (_sb_spawned < _sb_budget && _sb_landIdx < 16) {
-    let _sb_lp = _sb_pickRingCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax);
+    let _sb_lp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax, _sb_dirs);
     let _sb_ly = _sb_findSurfaceY(_sb_lvl, _sb_lp.x, _sb_lp.z);
     _sb_landIdx++;
     if (_sb_ly < (_sb_cy - 4)) continue;
@@ -2406,7 +2764,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     }
   }
   if (_sb_spawned < _sb_budget && _sb_stage.allowMutant && ((_sb_isBloodMoon && _sb_dayNum >= 15) || _sb_dayNum >= 25 || (_sb_dayNum >= 15 && _sb_diff === "apocalypse"))) {
-    let _sb_mp = _sb_pickRingCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 4);
+    let _sb_mp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 4, _sb_dirs);
     let _sb_my = _sb_findSurfaceY(_sb_lvl, _sb_mp.x, _sb_mp.z);
     let _sb_eliteId = (_sb_dayNum % 2 === 0) ? "mutantmonsters:mutant_zombie" : "undead_revamp2:theheavy";
     if (_sb_spawnTriMob(_sb_lvl, _sb_eliteId, _sb_mp.x, _sb_my, _sb_mp.z, ["sb_land_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
@@ -2826,8 +3184,13 @@ function _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p) {
     }
   }
   let _sb_timeSuffix = _sb_isNight ? " (夜)" : " (日)";
+  let _sb_pSpec = _sb_getPowerSpec(_sb_p.getInt("sb_power_lv"));
+  let _sb_pBlk = (_sb_p.getInt("sb_power_blackout_until") > _sb_srv.tickCount);
+  let _sb_pStr = _sb_pBlk ? "斷電!" : ("Lv" + _sb_pSpec.lv + " " + _sb_pSpec.kw + "kW");
+  let _sb_dirArr = _sb_getNightAttackDirs(_sb_p, _sb_dayNum, null, false);
+  let _sb_dirStr = _sb_dirArr.map(function(d) { return _sb_dirZh(d).replace("側", ""); }).join("");
 
-  let _sb_key = _sb_wText + "|" + _sb_dayNum + "|" + _sb_isNight + "|" + _sb_diff + "|" + _sb_phaseText + "|" + _sb_cdStr;
+  let _sb_key = _sb_wText + "|" + _sb_dayNum + "|" + _sb_isNight + "|" + _sb_diff + "|" + _sb_phaseText + "|" + _sb_cdStr + "|" + _sb_pStr + "|" + _sb_dirStr;
   if (_sb_hudInited && _sb_key === _sb_lastHudKey) return;
 
   if (!_sb_hudInited) {
@@ -2840,13 +3203,17 @@ function _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p) {
 
   _sb_srv.runCommandSilent("scoreboard players reset * sb_hud");
   if (_sb_cdStr) {
-    _sb_srv.runCommandSilent("scoreboard players set sb_cd sb_hud 5");
+    _sb_srv.runCommandSilent("scoreboard players set sb_cd sb_hud 7");
     _sb_srv.runCommandSilent('scoreboard players display name sb_cd sb_hud {"text":"黎明倒數: ' + _sb_cdStr + '","color":"gold","bold":true}');
   }
-  _sb_srv.runCommandSilent("scoreboard players set sb_w sb_hud 4");
+  _sb_srv.runCommandSilent("scoreboard players set sb_w sb_hud 6");
   _sb_srv.runCommandSilent('scoreboard players display name sb_w sb_hud {"text":"天候: ' + _sb_wText + '","color":"' + _sb_wColor + '"}');
-  _sb_srv.runCommandSilent("scoreboard players set sb_d sb_hud 3");
+  _sb_srv.runCommandSilent("scoreboard players set sb_d sb_hud 5");
   _sb_srv.runCommandSilent('scoreboard players display name sb_d sb_hud {"text":"天數: Day ' + _sb_dayNum + _sb_timeSuffix + '","color":"' + (_sb_isNight ? "blue" : "yellow") + '"}');
+  _sb_srv.runCommandSilent("scoreboard players set sb_pow sb_hud 4");
+  _sb_srv.runCommandSilent('scoreboard players display name sb_pow sb_hud {"text":"電網: ' + _sb_pStr + '","color":"' + (_sb_pBlk ? "red" : "green") + '"}');
+  _sb_srv.runCommandSilent("scoreboard players set sb_dir sb_hud 3");
+  _sb_srv.runCommandSilent('scoreboard players display name sb_dir sb_hud {"text":"敵襲方位: ' + _sb_dirStr + '","color":"light_purple"}');
   _sb_srv.runCommandSilent("scoreboard players set sb_diff sb_hud 2");
   _sb_srv.runCommandSilent('scoreboard players display name sb_diff sb_hud {"text":"難度: ' + _sb_diffZh + '","color":"' + _sb_diffColor + '"}');
   _sb_srv.runCommandSilent("scoreboard players set sb_st sb_hud 1");
@@ -2935,7 +3302,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.9.3 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.10.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -3251,6 +3618,23 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
   }
   if (_sb_pl.inventory.find("celestech:holotablet") === -1) {
     _sb_pl.give("1x celestech:holotablet");
+  }
+  if (_sb_pl.inventory.find("minecraft:echo_shard") === -1) {
+    try {
+      let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
+      let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+      let _CT = Java.loadClass("net.minecraft.nbt.CompoundTag");
+      let _Bool = Java.loadClass("java.lang.Boolean");
+      let _comm = Item.of("minecraft:echo_shard", 1);
+      let _ct = new _CT();
+      _ct.putBoolean("sb_communicator", true);
+      _comm.set(_DC.CUSTOM_DATA, _CD.of(_ct));
+      _comm.set(_DC.ENCHANTMENT_GLINT_OVERRIDE, _Bool.TRUE);
+      _comm.set(_DC.CUSTOM_NAME, Component.literal("§b§l[戰術通信機] 按住 R / 右鍵開指令輪盤"));
+      _sb_pl.give(_comm);
+    } catch (_eCm) {
+      _sb_srv.runCommandSilent('give ' + _sb_pname + ' minecraft:echo_shard[minecraft:enchantment_glint_override=1b,minecraft:custom_name=\'{"text":"[戰術通信機] 按住 R / 右鍵開指令輪盤","color":"aqua","bold":true}\',minecraft:custom_data={sb_communicator:1b}] 1');
+    }
   }
   if (_sb_pl.inventory.find("structurize:sceptergold") === -1) {
     _sb_pl.give("1x structurize:sceptergold");
@@ -3619,7 +4003,17 @@ function _sb_getCategoryShop(_sb_p, _sb_cat) {
     if (_sb_wallLv >= 2 && !_sb_p.getBoolean("sb_ae2_unlocked")) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"minecraft:redstone",count:16},sell:{id:"minecraft:lodestone",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[B1設施 Lv2+] 解鎖預裝自供電 AE2 終端機房 (紅石×16)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"b1_ae2",sb_refund_iron:6,sb_refund_mat:"minecraft:redstone",sb_refund_mat_cnt:16,sb_refund_mat_label:"紅石×16"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    return { title: "§b§l[司令官] 核心擴建＆B1地堡", recipes: _r };
+    let _sb_pLv = Math.max(1, _sb_p.getInt("sb_power_lv"));
+    if (_sb_pLv < 5 && _sb_wallLv >= (_sb_pLv + 1)) {
+      let _pSpecShop = {
+        1: { coin: "lightmanscurrency:coin_iron", cnt: 4, mat: "minecraft:copper_ingot", matCnt: 16, matLbl: "銅錠×16", rTag: "sb_refund_iron", title: "[電力升級 Lv2] 工業渦輪電廠 300kW (基地全體加速)" },
+        2: { coin: "lightmanscurrency:coin_iron", cnt: 8, mat: "oritech:nickel_ingot", matCnt: 12, matLbl: "鎳錠×12", rTag: "sb_refund_iron", title: "[電力升級 Lv3] 裂變反應爐 800kW (全軍抗性I)" },
+        3: { coin: "lightmanscurrency:coin_gold", cnt: 1, mat: "oritech:platinum_ingot", matCnt: 10, matLbl: "鉑錠×10", rTag: "sb_refund_gold", title: "[電力升級 Lv4] 軌道聚變電網 2000kW (迅捷I+強化外殼)" },
+        4: { coin: "lightmanscurrency:coin_gold", cnt: 3, mat: "oritech:platinum_ingot", matCnt: 16, matLbl: "鉑錠×16", rTag: "sb_refund_gold", title: "[電力升級 Lv5] 星核彭羅斯電網 5000kW (近身電擊+力量I)" }
+      }[_sb_pLv] || { coin: "lightmanscurrency:coin_iron", cnt: 4, mat: "minecraft:copper_ingot", matCnt: 16, matLbl: "銅錠×16", rTag: "sb_refund_iron", title: "[電力升級]" };
+      _r.push('{buy:{id:"' + _pSpecShop.coin + '",count:' + _pSpecShop.cnt + '},buyB:{id:"' + _pSpecShop.mat + '",count:' + _pSpecShop.matCnt + '},sell:{id:"minecraft:redstone_block",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _pSpecShop.title + '\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"power_grid",' + _pSpecShop.rTag + ':' + _pSpecShop.cnt + ',sb_refund_mat:"' + _pSpecShop.mat + '",sb_refund_mat_cnt:' + _pSpecShop.matCnt + ',sb_refund_mat_label:"' + _pSpecShop.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    return { title: "§b§l[司令官] 核心擴建・電力・AE2", recipes: _r };
   }
 
   if (_sb_key === "core_gates") {
@@ -4577,15 +4971,17 @@ function _sb_cmdDiff(_sb_srv, _sb_p, _sb_target, _sb_diffInput) {
 function _sb_cmdStatus(_sb_overworld, _sb_p, _sb_target) {
   let _sb_day = _sb_overworld ? (Math.floor(Number(_sb_overworld.dayTime()) / 24000) + 1) : 1;
   let _sb_st = _sb_getDayStageConfig(_sb_day);
+  let _sb_pSpec = _sb_getPowerSpec(_sb_p.getInt("sb_power_lv"));
+  let _sb_dirArr = _sb_getNightAttackDirs(_sb_p, _sb_day, null, false);
+  let _sb_dirTxt = _sb_dirArr.map(function(d) { return _sb_dirZh(d); }).join("、");
   _sb_replyTarget(_sb_target,
     "§b[星殞核心] §fDay=" + _sb_day + " (" + _sb_st.name + ", 怪上限=" + _sb_st.mobCap + ")" +
     " | 暫停=" + _sb_p.getBoolean("sb_paused") +
     " | 難度=" + _sb_p.getString("sb_difficulty") +
     " | 核心HP=" + _sb_p.getInt("sb_core_hp") + "/" + _sb_p.getInt("sb_core_max_hp") +
+    " | 電網=Lv" + _sb_pSpec.lv + "(" + _sb_pSpec.kw + "kW, HP=" + _sb_p.getInt("sb_power_hp") + "%)" +
+    " | 今夜襲向=" + _sb_dirTxt +
     " | 天候=" + _sb_p.getString("sb_weather_state") +
-    " (觸發=" + _sb_p.getInt("sb_weather_events_triggered") + ")" +
-    " | 禁建攔截=" + _sb_p.getInt("sb_skybridge_blocked_count") +
-    " | 防空攔截=" + _sb_p.getInt("sb_aa_interceptions") +
     " | 敵堡存活=" + _sb_p.getBoolean("sb_citadel_alive") +
     " | 通關=" + _sb_p.getBoolean("sb_victory")
   );
@@ -4645,7 +5041,7 @@ let _sb_cachedBuildMeta = null;
 function _sb_getBuildMeta() {
   if (_sb_cachedBuildMeta) return _sb_cachedBuildMeta;
   let _meta = {
-    version: "0.9.3",
+    version: "0.10.0",
     github_repo: "leacender01/2026_Starfall_Bastion",
     manifest_url: "https://github.com/leacender01/2026_Starfall_Bastion/releases/latest/download/manifest.json",
     client_mods_fingerprint: "",
@@ -5011,31 +5407,47 @@ function _sb_markPoiChestInteraction(_sb_srv, _sb_lvl, _sb_p, _sb_bx, _sb_bz, _s
 }
 
 BlockEvents.rightClicked(_sb_ev => {
+  let _sb_cancelRc = false;
   try {
     let _sb_srv = _sb_ev.server;
     if (!_sb_srv) return;
     if (_sb_handleOritechDoorClick(_sb_ev)) return;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    if (!_sb_p.getBoolean("sb_paused")) {
+    if (_sb_ev.block && !_sb_ev.level.isClientSide()) {
+      let _bxP = Math.floor(Number(_sb_ev.block.x));
+      let _byP = Math.floor(Number(_sb_ev.block.y));
+      let _bzP = Math.floor(Number(_sb_ev.block.z));
+      let _px = _sb_p.getInt("sb_power_x");
+      let _py = _sb_p.getInt("sb_power_y");
+      let _pz = _sb_p.getInt("sb_power_z");
+      if (_bxP === _px && (_byP === _py || _byP === _py + 1) && _bzP === _pz) {
+        _sb_repairPowerPlant(_sb_srv, _sb_ev.level, _sb_p, _sb_ev.player);
+        _sb_cancelRc = true;
+      }
+    }
+    if (!_sb_cancelRc && !_sb_p.getBoolean("sb_paused")) {
       if (_sb_ev.block) {
         _sb_markPoiChestInteraction(_sb_srv, _sb_ev.level, _sb_p, Math.floor(Number(_sb_ev.block.x)), Math.floor(Number(_sb_ev.block.z)), String(_sb_ev.block.id));
       }
       if (_sb_handleSupportItem(_sb_ev) || _sb_handleUpgradeItem(_sb_ev)) return;
       return;
     }
-    let _sb_pl = _sb_ev.player;
-    if (!_sb_pl || _sb_pl.isCreative() || _sb_pl.isSpectator()) return;
-    let _sb_itemId = String(_sb_ev.item ? _sb_ev.item.id : "");
-    if (_sb_itemId === "ftbquests:book" || _sb_itemId === "celestech:holotablet") return;
-    _sb_ev.cancel();
-    let _sb_nowTick = Number(_sb_srv.tickCount);
-    let _sb_lastWarn = _sb_pl.persistentData.getInt("sb_last_lock_warn");
-    if ((_sb_nowTick - _sb_lastWarn) >= 60 || _sb_lastWarn === 0) {
-      _sb_pl.persistentData.putInt("sb_last_lock_warn", _sb_nowTick);
-      _sb_pl.tell("§e[備戰冒險模式] §f尚未開戰前無法互動或破壞方塊！請先右鍵打開任務書、用 §b/bastion diff §f選難度，人齊後輸入 §a/bastion start §f開戰！");
+    if (!_sb_cancelRc) {
+      let _sb_pl = _sb_ev.player;
+      if (!_sb_pl || _sb_pl.isCreative() || _sb_pl.isSpectator()) return;
+      let _sb_itemId = String(_sb_ev.item ? _sb_ev.item.id : "");
+      if (_sb_itemId === "ftbquests:book" || _sb_itemId === "celestech:holotablet" || _sb_itemId === "minecraft:echo_shard") return;
+      _sb_cancelRc = true;
+      let _sb_nowTick = Number(_sb_srv.tickCount);
+      let _sb_lastWarn = _sb_pl.persistentData.getInt("sb_last_lock_warn");
+      if ((_sb_nowTick - _sb_lastWarn) >= 60 || _sb_lastWarn === 0) {
+        _sb_pl.persistentData.putInt("sb_last_lock_warn", _sb_nowTick);
+        _sb_pl.tell("§e[備戰冒險模式] §f尚未開戰前無法互動或破壞方塊！請先右鍵打開任務書、用 §b/bastion diff §f選難度，人齊後輸入 §a/bastion start §f開戰！");
+      }
     }
   } catch (_sb_rcErr) {}
+  if (_sb_cancelRc) _sb_ev.cancel();
 });
 
 function _sb_onPoiChestBroken(_sb_ev) {
@@ -6884,6 +7296,26 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     return true;
   }
 
+  if (_sb_kind === "power_grid") {
+    let _sb_plv = Math.max(1, _sb_p.getInt("sb_power_lv"));
+    let _sb_wlvP = Math.max(1, _sb_p.getInt("sb_wall_lv"));
+    if (_sb_plv >= 5) {
+      _sb_pl.tell("§e[電力系統] §f基地電網已達最高階 Lv5（星核彭羅斯電網 5000 kW）！");
+      return false;
+    }
+    let _sb_nextP = _sb_plv + 1;
+    if (_sb_wlvP < _sb_nextP) {
+      _sb_pl.tell("§c[基地規模限制] §f電力系統升級至 Lv" + _sb_nextP + " 需先將基地擴建至 §eLv" + _sb_nextP + "§f！");
+      return false;
+    }
+    _sb_buildBasePowerPlant(_sb_srv, _sb_overworld, _sb_p, _sb_nextP);
+    let _pSpecNew = _sb_getPowerSpec(_sb_nextP);
+    _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _sb_p.getInt("sb_power_x") + " " + _sb_p.getInt("sb_power_y") + " " + _sb_p.getInt("sb_power_z") + " 1.0 1.2");
+    _sb_srv.tell("§e§l[電力系統升級 Lv" + _sb_nextP + "] §f" + _sb_pname + " 建成「§b" + _pSpecNew.label + " (" + _pSpecNew.kw + " kW)§f」，基地增益與抗襲能力全面提升！");
+    _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    return true;
+  }
+
   if (_sb_kind === "armorer") {
     let _sb_curA = Math.max(0, _sb_p.getInt("sb_armorer_lv"));
     let _sb_wlvA = Math.max(1, _sb_p.getInt("sb_wall_lv"));
@@ -7298,6 +7730,18 @@ ItemEvents.rightClicked("minecraft:lodestone", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:shield", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:crossbow", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:bow", _sb_handleUpgradeItem);
+ItemEvents.rightClicked("minecraft:redstone_block", _sb_handleUpgradeItem);
+ItemEvents.rightClicked("minecraft:echo_shard", _sb_ev => {
+  try {
+    if (!_sb_ev.item || !_sb_ev.player) return;
+    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
+    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _cd = _sb_ev.item.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
+    if (_cd && _cd.copyTag().getBoolean("sb_communicator")) {
+      _sb_ev.player.tell("§b[戰術通信機] §f請於客戶端手持通信機「§e按住 R 鍵或長按右鍵§f」打開 6 向戰術輪盤！（或輸入 §a/bastion radial <airstrike|supply|reinforce|ops>§f）");
+    }
+  } catch (_eEco) {}
+});
 
 ServerEvents.tick(_sb_ev => {
   try {
@@ -7358,6 +7802,11 @@ ServerEvents.tick(_sb_ev => {
       _sb_buildFortressLadders(_sb_overworld, _sb_p.getInt("sb_core_x"), _sb_p.getInt("sb_core_y"), _sb_p.getInt("sb_core_z"));
       _sb_p.putBoolean("sb_fortress_ladders_built", true);
       _sb_srv.tell("§b[星殞堡壘] §f已於 4 座角落瞭望塔補設攀爬梯子！");
+    }
+
+    if (_sb_p.getBoolean("sb_starter_fortress_built") && _sb_p.getInt("sb_power_built_lv") < 1 && _sb_tick >= 12) {
+      _sb_buildBasePowerPlant(_sb_srv, _sb_overworld, _sb_p, 1);
+      _sb_srv.tell("§e[基地發電廠 Lv1] §f露天應急柴油發電站已於東北側庭院 §e(" + _sb_p.getInt("sb_power_x") + ", " + _sb_p.getInt("sb_power_z") + ") §f落成（100 kW，可依基地規模升至 Lv5）！");
     }
 
     if (_sb_p.getBoolean("sb_starter_fortress_built") && !_sb_p.getBoolean("sb_quartermaster_stall_built") && _sb_tick >= 14) {
@@ -7518,6 +7967,7 @@ ServerEvents.tick(_sb_ev => {
     // Clear daytime prep retreat & Continuous underground sweep + Base Threat Glowing Radar
     if (_sb_tick % 40 === 0) {
       _sb_sweepUndergroundBaseMobs(_sb_overworld, _sb_p, _sb_cx, _sb_cy, _sb_cz);
+      _sb_tickBasePowerGrid(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_dayNum, _sb_isNight);
     }
     if (_sb_tick % 100 === 0) {
       _sb_savePlayerBlockMap(_sb_p);
@@ -7561,6 +8011,7 @@ ServerEvents.tick(_sb_ev => {
     // 2-minute pre-dusk wave alert & Day 120 Boss spawn
     if (_sb_tod >= 10800 && _sb_tod < 11000 && _sb_p.getInt("sb_last_alert_day") !== _sb_dayNum) {
       _sb_p.putInt("sb_last_alert_day", _sb_dayNum);
+      _sb_getNightAttackDirs(_sb_p, _sb_dayNum, _sb_srv, true);
       if (_sb_dayNum >= 120 && _sb_p.getBoolean("sb_citadel_alive") && !_sb_p.getBoolean("sb_day120_boss_spawned")) {
         _sb_spawnApexBoss(_sb_srv, _sb_overworld, _sb_p);
       } else if (_sb_dayNum >= 100) {
@@ -7674,7 +8125,27 @@ ServerEvents.tick(_sb_ev => {
           }
         }
 
-        if (!_sb_chaseClosePlayer) {
+        let _sb_isSaboteur = Boolean(_sb_ent.tags && _sb_ent.tags.contains("sb_power_saboteur"));
+        if (_sb_isSaboteur) {
+          let _pxS = _sb_p.getInt("sb_power_x");
+          let _pyS = _sb_p.getInt("sb_power_y");
+          let _pzS = _sb_p.getInt("sb_power_z");
+          if (Math.hypot(Number(_sb_ent.x) - (_pxS + 0.5), Number(_sb_ent.z) - (_pzS + 0.5)) <= 2.6 && Math.abs(_sb_ey - _pyS) <= 1.5) {
+            if (_sb_tick % 20 === 0) {
+              _sb_damagePowerPlant(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_eid.split(":").pop());
+            }
+          } else {
+            try { _sb_ent.getNavigation().moveTo(_pxS + 0.5, _pyS, _pzS + 0.5, 1.3); } catch (_eNavP) {}
+          }
+        } else {
+          let _pxD = _sb_p.getInt("sb_power_x");
+          let _pyD = _sb_p.getInt("sb_power_y");
+          let _pzD = _sb_p.getInt("sb_power_z");
+          if (_sb_tick % 20 === 0 && !_sb_isFlyingMobId(_sb_eid) && Math.hypot(Number(_sb_ent.x) - (_pxD + 0.5), Number(_sb_ent.z) - (_pzD + 0.5)) <= 2.4 && Math.abs(_sb_ey - _pyD) <= 1.5) {
+            _sb_damagePowerPlant(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_eid.split(":").pop());
+          }
+        }
+        if (!_sb_chaseClosePlayer && !_sb_isSaboteur) {
           if (Math.abs(_sb_mdx) <= 12.5 && Math.abs(_sb_mdz) <= 12.5) {
             _sb_ent.getNavigation().moveTo(_sb_cx + 0.5, _sb_cy, _sb_cz + 0.5, 1.25);
           } else {
@@ -7821,6 +8292,21 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("airstrike").executes(_sb_exec((_s, _w, _p, _pl) => _sb_executeSupport(_s, _w, _p, _pl, "airstrike", true))))
             .then(_sb_Cmd.literal("supply").executes(_sb_exec((_s, _w, _p, _pl) => _sb_executeSupport(_s, _w, _p, _pl, "supply", true))))
             .then(_sb_Cmd.literal("reinforce").executes(_sb_exec((_s, _w, _p, _pl) => _sb_executeSupport(_s, _w, _p, _pl, "reinforce", true))))
+        )
+        .then(
+          _sb_Cmd.literal("radial")
+            .then(_sb_Cmd.literal("airstrike").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdRadial(_s, _w, _p, _pl, "airstrike"))))
+            .then(_sb_Cmd.literal("supply").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdRadial(_s, _w, _p, _pl, "supply"))))
+            .then(_sb_Cmd.literal("reinforce").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdRadial(_s, _w, _p, _pl, "reinforce"))))
+            .then(_sb_Cmd.literal("ops").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdRadial(_s, _w, _p, _pl, "ops"))))
+        )
+        .then(
+          _sb_Cmd.literal("power")
+            .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "status")))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "status"))))
+            .then(_sb_Cmd.literal("repair").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "repair"))))
+            .then(_sb_Cmd.literal("upgrade").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "upgrade"))))
+            .then(_sb_Cmd.literal("raid").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "raid"))))
         )
         .then(
           _sb_Cmd.literal("diff")

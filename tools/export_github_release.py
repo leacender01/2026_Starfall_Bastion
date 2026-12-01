@@ -489,8 +489,8 @@ def export_github_release(
 
     # 6. Build manifest.json
     changelog_lines = [
-        f"v{version}：修復多人連線新玩家一進服遭基地村民衛隊誤判敵對射殺問題（全域強制納入 sb_allies 同盟並修正事件取消機制）",
-        "納入 v0.9.2 核心僅限怪物實體接觸扣血、玩家自建圍牆／封鎖方塊可依難度／強度遭破拆、系統基地無敵防爆與零地底刷怪清掃",
+        f"v{version}：新增戰術通信機（手持按住 R / 右鍵開啟 6 向指令輪盤：FTB 任務書 / 精準空襲 / 緊急空投 / 機甲增援 / 戰報 / 搶修與更新）",
+        "納入漸進多向屍潮（Day 1-5 單方向 → Day 6-10 雙方向 → Day 11+ 四面合圍）與 5 階基地電力系統（依基地規模解鎖、低頻率發電廠突襲斷電與搶修）",
     ]
     manifest_obj = {
         "pack_id": str(charter["pack_name"]),
