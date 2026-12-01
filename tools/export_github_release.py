@@ -489,8 +489,8 @@ def export_github_release(
 
     # 6. Build manifest.json
     changelog_lines = [
-        f"v{version}：白天維持風平浪靜，第 2 晚起隨機夜間災害氣象（濃霧／旋風氣旋捲飛／高壓雷暴+避雷針攔截／酸雨，零方塊破壞）",
-        "新增伺服器雲端新版偵測、客戶端必更提示與全體投票確認後自動存檔更新重啟機制（/bastion update）",
+        f"v{version}：核心僅限怪物實體接觸扣血（地底／天空／落雷不扣核心血）、系統基地建築無敵防爆、玩家自建圍牆／封鎖方塊可依難度與怪物強度遭破拆",
+        "v0.9.1+：隨機夜間災害氣象（濃霧／旋風氣旋／高壓雷暴／酸雨）＆ /bastion update 雲端確認自動存檔重開",
     ]
     manifest_obj = {
         "pack_id": str(charter["pack_name"]),

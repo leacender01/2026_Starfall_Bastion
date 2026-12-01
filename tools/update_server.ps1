@@ -42,6 +42,8 @@ function Invoke-DownloadFile {
     $req.Method = 'GET'
     $req.AllowAutoRedirect = $true
     $req.Timeout = 30000
+    $req.CachePolicy = New-Object System.Net.Cache.HttpRequestCachePolicy([System.Net.Cache.HttpRequestCacheLevel]::NoCacheNoStore)
+    $req.Headers.Add('Cache-Control', 'no-cache')
     $req.UserAgent = 'StarfallBastionServerUpdater/2.0'
     $resp = $req.GetResponse()
     try {
@@ -70,9 +72,13 @@ function Invoke-DownloadFile {
 
 Write-Host '[StarfallServerUpdater] Checking cloud manifest...'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$req = [System.Net.HttpWebRequest]::Create($ManifestUrl)
+$ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+$fetchManifestUrl = if ($ManifestUrl.Contains('?')) { "${ManifestUrl}&t=${ts}" } else { "${ManifestUrl}?t=${ts}" }
+$req = [System.Net.HttpWebRequest]::Create($fetchManifestUrl)
 $req.Method = 'GET'
 $req.AllowAutoRedirect = $true
+$req.CachePolicy = New-Object System.Net.Cache.HttpRequestCachePolicy([System.Net.Cache.HttpRequestCacheLevel]::NoCacheNoStore)
+$req.Headers.Add('Cache-Control', 'no-cache')
 $req.UserAgent = 'StarfallBastionServerUpdater/2.0'
 $resp = $req.GetResponse()
 try {
