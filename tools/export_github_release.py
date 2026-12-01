@@ -404,7 +404,7 @@ def export_github_release(
     effective_repo = (
         repo.strip()
         or os.environ.get("GITHUB_REPOSITORY", "").strip()
-        or str(charter.get("github_repo") or "REPLACE_WITH_GITHUB_USER/2026_Starfall_Bastion")
+        or str(charter.get("github_repo") or "leacender01/2026_Starfall_Bastion")
     )
     tag_clean = tag.strip() or f"v{version}"
 

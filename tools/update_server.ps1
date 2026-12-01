@@ -1,6 +1,6 @@
 param(
     [string]$ServerDir = (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)),
-    [string]$ManifestUrl = 'https://github.com/REPLACE_WITH_GITHUB_USER/2026_Starfall_Bastion/releases/latest/download/manifest.json',
+    [string]$ManifestUrl = 'https://github.com/leacender01/2026_Starfall_Bastion/releases/latest/download/manifest.json',
     [switch]$Force,
     [switch]$DryRun
 )
