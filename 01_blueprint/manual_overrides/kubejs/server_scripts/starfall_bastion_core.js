@@ -1,5 +1,5 @@
-// 2026_Starfall_Bastion v0.9.2: Physical Core-Touch Damage, Scaled Player-Fort Breaking & Invincible Base,
-// Dynamic Random Night Weather, In-Game Cloud Update Detector & Three-Track Economy.
+// 2026_Starfall_Bastion v0.9.3: Multiplayer Zero-Friendly-Fire Allies Fix, Physical Core-Touch Damage,
+// Scaled Player-Fort Breaking & Invincible Base, Dynamic Night Weather & Cloud Auto-Updater.
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
 function _sb_getDiffConfig(_sb_diff) {
@@ -1909,9 +1909,9 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
           let _ent = _sList.get(_si);
           let _eid = String(_ent.type || "");
           if (_eid === "minecraft:player" && _overworldCanSeeSky(_sb_overworld, _ent)) {
-            _ent.hurt(_sb_overworld.damageSources().magic(), 4.0);
+            _ent.attack(_sb_overworld.damageSources().magic(), 4.0);
           } else if (_sb_isHostileMob(_ent)) {
-            _ent.hurt(_sb_overworld.damageSources().magic(), 8.0);
+            _ent.attack(_sb_overworld.damageSources().magic(), 8.0);
           }
         }
       } catch (_eDmg) {}
@@ -2434,6 +2434,11 @@ EntityEvents.spawned(_sb_ev => {
     let _sb_lvl = _sb_ev.level;
     if (!_sb_ent || !_sb_lvl || _sb_lvl.isClientSide()) return;
     if (String(_sb_lvl.dimension) !== "minecraft:overworld") return;
+    let _sb_spEid = String(_sb_ent.type || "");
+    if (_sb_spEid.indexOf("recruits:") === 0 || _sb_isFriendlyDefender(_sb_ent)) {
+      _sb_ensureAlliesTeam(_sb_ev.server, _sb_entityScoreKey(_sb_ent));
+      return;
+    }
     if (!_sb_isHostileEnemy(_sb_ent)) return;
     if (_sb_ent.tags && (_sb_ent.tags.contains("sb_apex_boss") || _sb_ent.tags.contains("sb_citadel_aa"))) return;
 
@@ -2930,7 +2935,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.9.2 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.9.3 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -2999,10 +3004,21 @@ function _sb_isFriendlyDefender(_sb_ent) {
   return false;
 }
 
+function _sb_entityScoreKey(_sb_ent) {
+  if (!_sb_ent) return "";
+  try { if (typeof _sb_ent.getScoreboardName === "function") return String(_sb_ent.getScoreboardName()); } catch (_eSk1) {}
+  try { if (_sb_ent.scoreboardName) return String(_sb_ent.scoreboardName); } catch (_eSk2) {}
+  try { if (typeof _sb_ent.getStringUUID === "function") return String(_sb_ent.getStringUUID()); } catch (_eSk3) {}
+  try { if (_sb_ent.uuid) return String(_sb_ent.uuid); } catch (_eSk4) {}
+  return "";
+}
+
 function _sb_ensureAlliesTeam(_sb_srv, _sb_memberName) {
   if (!_sb_srv) return;
   try {
     let _sb = _sb_srv.getScoreboard();
+    if (!_sb && _sb_srv.overworld()) _sb = _sb_srv.overworld().getScoreboard();
+    if (!_sb) return;
     let _team = _sb.getPlayerTeam("sb_allies");
     if (!_team) {
       _team = _sb.addPlayerTeam("sb_allies");
@@ -3011,20 +3027,75 @@ function _sb_ensureAlliesTeam(_sb_srv, _sb_memberName) {
         let _Coll = Java.loadClass("net.minecraft.world.scores.Team$CollisionRule");
         _team.setCollisionRule(_Coll.PUSH_OTHER_TEAMS);
       } catch (_eCol) {}
+    } else if (_team.isAllowFriendlyFire()) {
+      _team.setAllowFriendlyFire(false);
     }
     if (_sb_memberName) {
-      _sb.addPlayerToTeam(String(_sb_memberName), _team);
+      let _mStr = String(_sb_memberName);
+      _sb.addPlayerToTeam(_mStr, _team);
+      if (!_sb.getPlayersTeam(_mStr)) {
+        _sb_srv.runCommandSilent("team join sb_allies " + _mStr);
+      }
     }
-  } catch (_eTeam) {}
+  } catch (_eTeam) {
+    console.warn("[StarfallBastion] AlliesTeam err: " + _eTeam);
+  }
+}
+
+function _sb_ensureAllPlayersAllied(_sb_srv) {
+  if (!_sb_srv || !_sb_srv.players) return;
+  try {
+    for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
+      let _pl = _sb_srv.players.get(_pi);
+      if (_pl) _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_pl));
+    }
+  } catch (_eAllPl) {}
+}
+
+function _sb_clearGuardAggroOnPlayers(_sb_srv, _sb_lvl, _sb_pl) {
+  if (!_sb_srv || !_sb_lvl || !_sb_pl) return;
+  try {
+    _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_sb_pl));
+    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _px = Number(_sb_pl.x);
+    let _py = Number(_sb_pl.y);
+    let _pz = Number(_sb_pl.z);
+    let _list = _sb_lvl.getEntitiesWithin(new _AABB(_px - 64, _py - 24, _pz - 64, _px + 64, _py + 32, _pz + 64));
+    for (let _i = 0; _i < _list.size(); _i++) {
+      let _ent = _list.get(_i);
+      if (!_ent || !_ent.isAlive()) continue;
+      if (String(_ent.type || "").indexOf("recruits:") === 0 || _sb_isFriendlyDefender(_ent)) {
+        _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_ent));
+        let _curT = null;
+        try { _curT = _ent.getTarget(); } catch (_eGt) {}
+        if (_curT != null && (String(_curT.type || "") === "minecraft:player" || _sb_isFriendlyDefender(_curT))) {
+          try { _ent.setTarget(null); } catch (_eCt) {}
+        }
+        try { if (typeof _ent.setLastHurtByMob === "function") _ent.setLastHurtByMob(null); } catch (_eCm) {}
+        try { if (typeof _ent.setLastHurtByPlayer === "function") _ent.setLastHurtByPlayer(null); } catch (_eCp) {}
+      }
+    }
+  } catch (_eCga) {}
 }
 
 EntityEvents.beforeHurt(_sb_ev => {
+  let _sb_shouldCancel = false;
   try {
     let _vic = _sb_ev.entity;
     let _src = _sb_ev.source;
     if (!_vic || !_src) return;
     let _att = null;
-    try { _att = _src.actual || _src.immediate; } catch (_eS) {}
+    try { _att = _src.actual || _src.player; } catch (_eSa) {}
+    if (!_att) {
+      let _imm = null;
+      try { _imm = _src.immediate; } catch (_eSi) {}
+      if (_imm) {
+        try {
+          if (typeof _imm.getOwner === "function") _att = _imm.getOwner();
+        } catch (_eSo) {}
+        if (!_att) _att = _imm;
+      }
+    }
     if (!_att) return;
 
     let _vicIsPl = (String(_vic.type || "") === "minecraft:player");
@@ -3033,16 +3104,25 @@ EntityEvents.beforeHurt(_sb_ev => {
     let _attFr = _sb_isFriendlyDefender(_att);
 
     if (_vicFr && (_attIsPl || _attFr)) {
-      _sb_ev.cancel();
-      return;
-    }
-    if (_vicIsPl && _attFr) {
-      _sb_ev.cancel();
-      try { if (typeof _att.setTarget === "function") _att.setTarget(null); } catch (_eT1) {}
-      try { if (typeof _att.setLastHurtByMob === "function") _att.setLastHurtByMob(null); } catch (_eT2) {}
-      try { if (typeof _att.setAggroState === "function") _att.setAggroState(1); } catch (_eT3) {}
+      _sb_ev.setDamage(0.0);
+      _sb_shouldCancel = true;
+      try { if (typeof _vic.setTarget === "function") _vic.setTarget(null); } catch (_eV1) {}
+      try { if (typeof _vic.setLastHurtByMob === "function") _vic.setLastHurtByMob(null); } catch (_eV2) {}
+      try { if (typeof _vic.setLastHurtByPlayer === "function") _vic.setLastHurtByPlayer(null); } catch (_eV3) {}
+    } else if ((_vicIsPl && _attIsPl && _vic !== _att) || (_vicIsPl && _attFr)) {
+      _sb_ev.setDamage(0.0);
+      _sb_shouldCancel = true;
+      if (_attFr) {
+        try { if (typeof _att.setTarget === "function") _att.setTarget(null); } catch (_eT1) {}
+        try { if (typeof _att.setLastHurtByMob === "function") _att.setLastHurtByMob(null); } catch (_eT2) {}
+        try { if (typeof _att.setLastHurtByPlayer === "function") _att.setLastHurtByPlayer(null); } catch (_eT2p) {}
+        try { if (typeof _att.setAggroState === "function") _att.setAggroState(1); } catch (_eT3) {}
+      }
     }
   } catch (_eBH) {}
+  if (_sb_shouldCancel) {
+    _sb_ev.cancel();
+  }
 });
 
 function _sb_purgePrepMobs(_sb_overworld, _sb_cx, _sb_cz) {
@@ -3277,7 +3357,7 @@ function _sb_checkGrabSelfRescue(_sb_srv, _sb_overworld, _sb_tick) {
         try { _sb_pl.stopRiding(); } catch (_e3) {}
         _sb_srv.runCommandSilent("effect give " + _sb_pname + " minecraft:slow_falling 8 0 true");
         try {
-          _sb_veh.hurt(_sb_overworld.damageSources().playerAttack(_sb_pl), 6.0);
+          _sb_veh.attack(_sb_overworld.damageSources().playerAttack(_sb_pl), 6.0);
           _sb_veh.setDeltaMovement(0, 1.0, 0);
         } catch (_e4) {}
         _sb_pd.putInt("sb_grab_ticks", 0);
@@ -4565,7 +4645,7 @@ let _sb_cachedBuildMeta = null;
 function _sb_getBuildMeta() {
   if (_sb_cachedBuildMeta) return _sb_cachedBuildMeta;
   let _meta = {
-    version: "0.9.2",
+    version: "0.9.3",
     github_repo: "leacender01/2026_Starfall_Bastion",
     manifest_url: "https://github.com/leacender01/2026_Starfall_Bastion/releases/latest/download/manifest.json",
     client_mods_fingerprint: "",
@@ -4831,7 +4911,7 @@ PlayerEvents.loggedIn(_sb_ev => {
 
     let _sb_pausedNow = _sb_p.getBoolean("sb_paused");
     _sb_syncPlayerPrepMode(_sb_srv, _sb_pl, _sb_pausedNow);
-    _sb_ensureAlliesTeam(_sb_srv, String(_sb_pl.scoreboardName));
+    _sb_clearGuardAggroOnPlayers(_sb_srv, _sb_pl.level, _sb_pl);
 
     // Delay welcome card 40 ticks so it prints AFTER TaCZ client login notices
     _sb_srv.scheduleInTicks(40, () => {
@@ -4886,15 +4966,28 @@ PlayerEvents.loggedOut(_sb_ev => {
   } catch (_eLo2) {}
 });
 
+PlayerEvents.respawned(_sb_ev => {
+  try {
+    let _sb_srv = _sb_ev.server;
+    let _sb_pl = _sb_ev.player;
+    if (!_sb_srv || !_sb_pl) return;
+    _sb_clearGuardAggroOnPlayers(_sb_srv, _sb_pl.level, _sb_pl);
+  } catch (_eRsp) {}
+});
+
 EntityEvents.spawned(_sb_ev => {
+  let _sb_cancelPausedMob = false;
   try {
     let _sb_srv = _sb_ev.server;
     if (!_sb_srv) return;
     let _sb_p = _sb_srv.persistentData;
     if (_sb_p.getBoolean("sb_paused") && _sb_isHostileMob(_sb_ev.entity)) {
-      _sb_ev.cancel();
+      _sb_cancelPausedMob = true;
     }
   } catch (_sb_spawnErr) {}
+  if (_sb_cancelPausedMob) {
+    _sb_ev.cancel();
+  }
 });
 
 function _sb_markPoiChestInteraction(_sb_srv, _sb_lvl, _sb_p, _sb_bx, _sb_bz, _sb_bid) {
@@ -6456,33 +6549,47 @@ function _sb_tickFriendlyGuards(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
+  let _isPaused = _sb_p.getBoolean("sb_paused");
   try {
     let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _scan = new _AABB(_cx - 64, _cy - 12, _cz - 64, _cx + 64, _cy + 28, _cz + 64);
-    let _list = _sb_overworld.getEntitiesWithin(_scan);
+    let _boxes = [new _AABB(_cx - 96, _cy - 16, _cz - 96, _cx + 96, _cy + 32, _cz + 96)];
+    if (_sb_srv.players) {
+      for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
+        let _pl = _sb_srv.players.get(_pi);
+        if (!_pl || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+        _boxes.push(new _AABB(Number(_pl.x) - 32, Number(_pl.y) - 16, Number(_pl.z) - 32, Number(_pl.x) + 32, Number(_pl.y) + 24, Number(_pl.z) + 32));
+      }
+    }
+    let _seen = {};
     let _guards = [];
     let _mobs = [];
-    for (let _i = 0; _i < _list.size(); _i++) {
-      let _ent = _list.get(_i);
-      if (!_ent || !_ent.isAlive()) continue;
-      let _eid = String(_ent.type || "");
-      if (_eid.indexOf("recruits:") === 0 || (_ent.tags && _ent.tags.contains("sb_base_guard"))) {
-        _guards.push(_ent);
-      } else if (_sb_isHostileEnemy(_ent) && !_sb_isFriendlyDefender(_ent)) {
-        _mobs.push(_ent);
+    for (let _bi = 0; _bi < _boxes.length; _bi++) {
+      let _list = _sb_overworld.getEntitiesWithin(_boxes[_bi]);
+      for (let _i = 0; _i < _list.size(); _i++) {
+        let _ent = _list.get(_i);
+        if (!_ent || !_ent.isAlive()) continue;
+        let _uid = _sb_entityScoreKey(_ent);
+        if (_uid && _seen[_uid]) continue;
+        if (_uid) _seen[_uid] = true;
+        let _eid = String(_ent.type || "");
+        if (_eid.indexOf("recruits:") === 0 || (_ent.tags && _ent.tags.contains("sb_base_guard"))) {
+          _guards.push(_ent);
+        } else if (!_isPaused && _sb_isHostileEnemy(_ent) && !_sb_isFriendlyDefender(_ent)) {
+          _mobs.push(_ent);
+        }
       }
     }
 
     for (let _gi = 0; _gi < _guards.length; _gi++) {
       let _g = _guards[_gi];
       let _gt = String(_g.type || "");
+      try { _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_g)); } catch (_eTm) {}
       if (_gt.indexOf("recruits:") === 0) {
         try {
           if (typeof _g.getState === "function" && Number(_g.getState()) !== 1) {
             _g.setAggroState(1);
           }
         } catch (_eAg) {}
-        try { _sb_ensureAlliesTeam(_sb_srv, _g.stringUUID); } catch (_eTm) {}
         if (_sb_tick % 400 === 0 && (_gt === "recruits:bowman" || _gt === "recruits:crossbowman")) {
           try {
             let _inv = _g.getInventory();
@@ -6497,14 +6604,15 @@ function _sb_tickFriendlyGuards(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
       try { _curTgt = _g.getTarget(); } catch (_eCT) {}
       if (_curTgt != null) {
         let _tId = String(_curTgt.type || "");
-        if (_tId === "minecraft:player" || _sb_isFriendlyDefender(_curTgt) || !_curTgt.isAlive()) {
+        if (_isPaused || _tId === "minecraft:player" || _sb_isFriendlyDefender(_curTgt) || !_curTgt.isAlive()) {
           try { _g.setTarget(null); } catch (_eClr1) {}
           try { if (typeof _g.setLastHurtByMob === "function") _g.setLastHurtByMob(null); } catch (_eClr2) {}
+          try { if (typeof _g.setLastHurtByPlayer === "function") _g.setLastHurtByPlayer(null); } catch (_eClr3) {}
           _curTgt = null;
         }
       }
 
-      if (_curTgt == null && _mobs.length > 0) {
+      if (!_isPaused && _curTgt == null && _mobs.length > 0) {
         let _bestM = null;
         let _bestD2 = 28 * 28;
         let _gx = Number(_g.x);
@@ -6622,6 +6730,7 @@ function _sb_ensureBaseGuards(_sb_srv, _sb_overworld, _sb_p) {
         _sb_configureRecruitGuard(_guard, _gx, _gy, _gz, _sb_wlv, _sb_ownerUuid, 2, _zhRole);
       }
       _guard.spawn();
+      _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_guard));
       _sb_spawned++;
     }
   }
@@ -6769,6 +6878,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
       break _guardSetup;
     }
     _sb_guard.spawn();
+    _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_sb_guard));
     _sb_srv.runCommandSilent("playsound minecraft:entity.villager.yes master @a " + Number(_sb_pl.x).toFixed(1) + " " + Number(_sb_pl.y).toFixed(1) + " " + Number(_sb_pl.z).toFixed(1) + " 1.0 1.0");
     _sb_pl.tell("§a§l[衛隊報到] §f已招募 1 名「" + _sb_titleH + "§f」（跟隨保護狀態，可右鍵調整隊形或駐守指令）！");
     return true;
@@ -7380,6 +7490,11 @@ ServerEvents.tick(_sb_ev => {
     let _sb_cy = _sb_p.getInt("sb_core_y");
     let _sb_cz = _sb_p.getInt("sb_core_z");
 
+    if (_sb_tick % 20 === 0) {
+      _sb_ensureAllPlayersAllied(_sb_srv);
+      _sb_tickFriendlyGuards(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
+    }
+
     if (_sb_paused) {
       let _sb_players = _sb_srv.players;
       for (let _i = 0; _i < _sb_players.size(); _i++) {
@@ -7456,9 +7571,6 @@ ServerEvents.tick(_sb_ev => {
         _sb_srv.tell("§e[夜間預警] Day " + _sb_dayNum + " 即將入夜，請檢查城牆砲塔與電力。");
       }
     }
-
-    // Friendly guard active targeting, no friendly fire aggro & arrow replenishment every 20 ticks
-    _sb_tickFriendlyGuards(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
 
     // Finite nightly quota initialization & staggered sub-waves (every 800 ticks)
     if (_sb_isNight && _sb_p.getInt("sb_night_budget_day") !== _sb_dayNum) {
