@@ -74,7 +74,19 @@ public final class StarfallVirtualAmmo {
         long next = Math.max(0L, Math.min(Integer.MAX_VALUE, (long) bank.getInt(ammoId) + (long) amount));
         bank.putInt(ammoId, (int) next);
         syncGunsOnly(player);
+        StarfallVirtualEconomy.sendHudSync(player);
         return (int) next;
+    }
+
+    public static Map<String, Integer> getAmmoMap(ServerPlayer player) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        if (player == null) return out;
+        CompoundTag bank = getBank(player);
+        for (String key : bank.getAllKeys()) {
+            int val = Math.max(0, bank.getInt(key));
+            out.put(key, val);
+        }
+        return out;
     }
 
     public static String formatSummary(ServerPlayer player) {
@@ -145,7 +157,23 @@ public final class StarfallVirtualAmmo {
             Map<String, Integer> absorbed = null;
             boolean invDirty = false;
 
-            // Pass 1: Absorb physical TaCZ ammo & non-creative ammo box reserves into player bank
+            // Pass 1: Absorb carried TaCZ ammo inside MerchantMenu & inventory TaCZ ammo into bank
+            if (player.containerMenu instanceof net.minecraft.world.inventory.MerchantMenu) {
+                ItemStack carried = player.containerMenu.getCarried();
+                if (!carried.isEmpty() && carried.getItem() instanceof IAmmo carriedAmmo) {
+                    ResourceLocation cid = carriedAmmo.getAmmoId(carried);
+                    int cCnt = carried.getCount();
+                    if (cid != null && cCnt > 0) {
+                        String key = cid.toString();
+                        long next = Math.max(0L, Math.min(Integer.MAX_VALUE, (long) bank.getInt(key) + (long) cCnt));
+                        bank.putInt(key, (int) next);
+                        player.containerMenu.setCarried(ItemStack.EMPTY);
+                        invDirty = true;
+                        if (absorbed == null) absorbed = new LinkedHashMap<>();
+                        absorbed.merge(key, cCnt, Integer::sum);
+                    }
+                }
+            }
             for (int slot : INVENTORY_SLOTS) {
                 ItemStack stack = inv.getItem(slot);
                 if (stack.isEmpty()) continue;
@@ -178,6 +206,7 @@ public final class StarfallVirtualAmmo {
             }
 
             // Pass 2: Account for reload delta spent on any TaCZ gun in inventory
+            boolean bankSpent = false;
             for (int slot : INVENTORY_SLOTS) {
                 ItemStack stack = inv.getItem(slot);
                 if (stack.isEmpty() || !(stack.getItem() instanceof IGun iGun)) continue;
@@ -191,9 +220,11 @@ public final class StarfallVirtualAmmo {
                     int next = Math.max(0, bank.getInt(key) - spent);
                     bank.putInt(key, next);
                     writeSyncedTag(stack, curDummy);
+                    bankSpent = true;
                 } else if (synced < 0 && curDummy > 0) {
                     long next = Math.max(0L, Math.min(Integer.MAX_VALUE, (long) bank.getInt(key) + (long) curDummy));
                     bank.putInt(key, (int) next);
+                    bankSpent = true;
                 }
             }
 
@@ -206,6 +237,9 @@ public final class StarfallVirtualAmmo {
                 if (player.containerMenu != null) {
                     player.containerMenu.broadcastChanges();
                 }
+            }
+            if ((absorbed != null && !absorbed.isEmpty()) || bankSpent) {
+                StarfallVirtualEconomy.sendHudSync(player);
             }
             if (absorbed != null && !absorbed.isEmpty()) {
                 StringBuilder msg = new StringBuilder("§6[彈藥自動入庫] §f");
@@ -248,7 +282,7 @@ public final class StarfallVirtualAmmo {
 
     private static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer srv = event.getServer();
-        if (srv == null || (srv.getTickCount() % 5) != 0) return;
+        if (srv == null || (srv.getTickCount() % 2) != 0) return;
         for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
             syncPlayer(sp);
         }

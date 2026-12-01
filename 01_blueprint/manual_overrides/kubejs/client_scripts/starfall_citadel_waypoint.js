@@ -5,6 +5,9 @@ let _sb_cwDirty = false;
 let _sb_cwTick = 0;
 
 let _SB_CW_ALLOWED_ORIGINS = {
+  "base": true,
+  "warfront": true,
+  "ore_inner": true,
   "citadel": true,
   "pois": true,
   "ore_r1": true,

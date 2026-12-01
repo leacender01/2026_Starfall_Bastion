@@ -109,10 +109,13 @@ public class StarfallStructurizeBridge {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onProjectileImpact);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onLivingDeath);
         StarfallVirtualAmmo.init();
+        StarfallVirtualEconomy.init();
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();
             com.starfall.bridge.client.StarfallTickerClient.init();
+            com.starfall.bridge.client.StarfallHudClient.init();
+            com.starfall.bridge.client.StarfallAmmoShopHudClient.init();
         } else if (FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
             NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onServerStopped);
         }
@@ -242,7 +245,7 @@ public class StarfallStructurizeBridge {
 
     public static long queryPlayerCopper(Player player) {
         if (player == null) return 0L;
-        long total = 0L;
+        long total = StarfallVirtualEconomy.getBalance(player);
         try {
             total += queryHandlerCopper(MoneyAPI.getApi().GetPlayersMoneyHandler(player));
         } catch (Throwable ignored) {
@@ -268,21 +271,36 @@ public class StarfallStructurizeBridge {
     public static boolean chargePlayerCopper(Player player, long copperCost) {
         if (player == null || copperCost <= 0L) return false;
         try {
+            long digitalBal = StarfallVirtualEconomy.getBalance(player);
+            if (digitalBal >= copperCost && StarfallVirtualEconomy.deductBalance(player, copperCost)) {
+                return true;
+            }
             Item copperItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("lightmanscurrency:coin_copper"));
             IMoneyHandler playerHandler = MoneyAPI.getApi().GetPlayersMoneyHandler(player);
-            if (tryExtractFrom(playerHandler, copperItem, copperCost, true)
-                    && tryExtractFrom(playerHandler, copperItem, copperCost, false)) {
-                return true;
-            }
             IMoneyHandler invHandler = MoneyAPI.getApi().GetContainersMoneyHandler(player.getInventory(), player);
-            if (tryExtractFrom(invHandler, copperItem, copperCost, true)
-                    && tryExtractFrom(invHandler, copperItem, copperCost, false)) {
-                return true;
-            }
             long walletBal = queryHandlerCopper(playerHandler);
             long invBal = queryHandlerCopper(invHandler);
-            if (walletBal > 0L && walletBal < copperCost && (walletBal + invBal) >= copperCost) {
-                long rem = copperCost - walletBal;
+            if (digitalBal + walletBal + invBal < copperCost) {
+                return false;
+            }
+            long remCost = copperCost;
+            if (digitalBal > 0L) {
+                long takeDig = Math.min(digitalBal, remCost);
+                if (StarfallVirtualEconomy.deductBalance(player, takeDig)) {
+                    remCost -= takeDig;
+                }
+            }
+            if (remCost <= 0L) return true;
+            if (tryExtractFrom(playerHandler, copperItem, remCost, true)
+                    && tryExtractFrom(playerHandler, copperItem, remCost, false)) {
+                return true;
+            }
+            if (tryExtractFrom(invHandler, copperItem, remCost, true)
+                    && tryExtractFrom(invHandler, copperItem, remCost, false)) {
+                return true;
+            }
+            if (walletBal > 0L && walletBal < remCost && (walletBal + invBal) >= remCost) {
+                long rem = remCost - walletBal;
                 if (tryExtractFrom(playerHandler, copperItem, walletBal, true)
                         && tryExtractFrom(invHandler, copperItem, rem, true)) {
                     boolean pOk = tryExtractFrom(playerHandler, copperItem, walletBal, false);

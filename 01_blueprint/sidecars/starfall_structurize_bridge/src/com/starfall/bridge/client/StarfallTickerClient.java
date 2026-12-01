@@ -59,7 +59,14 @@ public final class StarfallTickerClient {
             "[基地升級",
             "[基地擴建",
             "[高壓落雷",
-            "[避雷針攔截]"
+            "[避雷針攔截]",
+            "[北門",
+            "[南門",
+            "[東門",
+            "[西門",
+            "[城門",
+            "[基地金庫]",
+            "[基地建設"
     };
 
     private static final Deque<TickerItem> QUEUE = new ArrayDeque<>();
