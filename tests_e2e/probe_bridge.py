@@ -338,6 +338,8 @@ ServerEvents.commandRegistry(_ev => {
           oreId: String((_res && _res.oreId) || ""),
           rewardCopper: Number((_res && _res.rewardCopper) || 0),
           totalExports: Number((_res && _res.totalExports) || _p.getInt("sb_ct_orbital_exports")),
+          bonusChipAe2Inserted: Boolean(_res && _res.bonusChipAe2Inserted),
+          bonusPartAe2Inserted: Boolean(_res && _res.bonusPartAe2Inserted),
           shipyardBuilt: Boolean(_p.getBoolean("sb_ct_shipyard_built")),
           message: String((_res && _res.message) || (_res && _res.error) || "")
         });
@@ -553,10 +555,14 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v032_playtest_fixes") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        // 1. Check Day-1 rifles in qm_defense
+        // 1. Check qm_defense now holds armor plates & ladders, and NO firearms (moved to Gunsmith NPC)
         let _qmDef = (typeof _sb_getCategoryShop === "function") ? _sb_getCategoryShop(_p, "qm_defense", _pl) : null;
         let _qmJoined = (_qmDef && Array.isArray(_qmDef.recipes)) ? _qmDef.recipes.join("\n") : "";
-        let _hasRifles = (_qmJoined.indexOf("tacz:m4a1") !== -1 && _qmJoined.indexOf("tacz:ak47") !== -1 && _qmJoined.indexOf("tacz:m700") !== -1);
+        let _hasPlates = (_qmJoined.indexOf("superbwarfare:armor_plate") !== -1 && _qmJoined.indexOf("minecraft:ladder") !== -1);
+        let _noGunsInQm = (_qmJoined.indexOf("tacz:modern_kinetic_gun") === -1);
+        let _gsDef = (typeof _sb_getCategoryShop === "function") ? _sb_getCategoryShop(_p, "gs_guns", _pl) : null;
+        let _gsJoined = (_gsDef && Array.isArray(_gsDef.recipes)) ? _gsDef.recipes.join("\n") : "";
+        let _hasRifles = (_hasPlates && _noGunsInQm && _gsJoined.indexOf("tacz:m4a1") !== -1 && _gsJoined.indexOf("tacz:ak47") !== -1 && _gsJoined.indexOf("tacz:m700") !== -1);
 
         // 2. Ensure outpost 0 (F1) materialized, punch 5 floor blocks, test gradual repair + ladder/ramp check
         let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
@@ -588,8 +594,8 @@ ServerEvents.commandRegistry(_ev => {
           _repairedTot = Number(_rA.repaired || 0) + Number(_rB.repaired || 0);
           _remAfter = Number(_rB.remaining || 0);
         }
-        // 3. Check Day-1 scopes in qm_sights
-        let _qmSights = (typeof _sb_getCategoryShop === "function") ? _sb_getCategoryShop(_p, "qm_sights", _pl) : null;
+        // 3. Check Day-1 scopes in gs_sights (and qm_sights alias)
+        let _qmSights = (typeof _sb_getCategoryShop === "function") ? _sb_getCategoryShop(_p, "gs_sights", _pl) : null;
         let _sightsJoined = (_qmSights && Array.isArray(_qmSights.recipes)) ? _qmSights.recipes.join("\n") : "";
         let _hasSights = (_sightsJoined.indexOf("tacz:sight_coyote") !== -1
           && _sightsJoined.indexOf("tacz:scope_acog_ta31") !== -1
@@ -603,22 +609,29 @@ ServerEvents.commandRegistry(_ev => {
           }
         } catch (_eWj) {}
 
-        // 5. Check unique gun limit (at most 1 of each GunId per player)
+        // 5. Check unique gun limit (at most 1 of each GunId per player) + gs_sell resale via Gunsmith
         let _gun1Ok = false;
         let _gunDupRejected = false;
         let _gunDupNoCharge = false;
         let _gunDiffOk = false;
+        let _gunSellOk = false;
         if (_pl && typeof _sb_buyShopOffer === "function") {
           let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
           _VE.addBalance(_pl, 200);
-          let _rG1 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "qm_defense", 2, 1);
+          let _rG1 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "gs_guns", 2, 1);
           _gun1Ok = Boolean(_rG1 && _rG1.ok);
           let _balMid = Number(_VE.getBalance(_pl));
-          let _rG2 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "qm_defense", 2, 1);
+          let _rG2 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "gs_guns", 2, 1);
           _gunDupRejected = Boolean(_rG2 && !_rG2.ok);
           _gunDupNoCharge = (Number(_VE.getBalance(_pl)) === _balMid);
-          let _rG3 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "qm_defense", 1, 1);
+          let _rG3 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "gs_guns", 1, 1);
           _gunDiffOk = Boolean(_rG3 && _rG3.ok);
+          let _sellCat = (typeof _sb_parseShopOffers === "function") ? _sb_parseShopOffers(_srv, _p, _pl, "gs_sell") : null;
+          if (_sellCat && _sellCat.offers && _sellCat.offers.length > 0) {
+            let _balPreSell = Number(_VE.getBalance(_pl));
+            let _rSell = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "gs_sell", 0, 1);
+            _gunSellOk = Boolean(_rSell && _rSell.ok) && (Number(_VE.getBalance(_pl)) > _balPreSell);
+          }
           // Cleanup probe guns from FakePlayer inventory
           try {
             let _inv = _pl.inventory;
@@ -695,19 +708,88 @@ ServerEvents.commandRegistry(_ev => {
           ok: Boolean(
             _hasRifles && _repairedTot >= 5 && _remAfter === 0
             && _hasSights && _walljumpLoaded
-            && _gun1Ok && _gunDupRejected && _gunDupNoCharge && _gunDiffOk
+            && _gun1Ok && _gunDupRejected && _gunDupNoCharge && _gunDiffOk && _gunSellOk
             && _repulseSpawned >= 3
           ),
           hasRifles: _hasRifles,
           hasSights: _hasSights,
           walljumpLoaded: _walljumpLoaded,
-          gunLimit: [_gun1Ok, _gunDupRejected, _gunDupNoCharge, _gunDiffOk],
+          gunLimit: [_gun1Ok, _gunDupRejected, _gunDupNoCharge, _gunDiffOk, _gunSellOk],
           repulseSpawned: _repulseSpawned,
           guardsSeen: _guardsSeen,
           repulseNear: _repulseNearSeen,
           repairedTot: _repairedTot,
           remAfter: _remAfter,
           ladderCnt: _ladderCnt
+        });
+        return 1;
+      }
+
+      if (_action === "v033_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        // 1. Upgrade Gunsmith Lv1 -> Lv2 -> Lv3 and verify Lv3 guns/scopes appear
+        let _prevGsLv = Number(_p.getInt("sb_gunsmith_lv") || 0);
+        let _gsLv3Ok = false;
+        let _gsHasLv3Guns = false;
+        let _gsHasLv3Sights = false;
+        if (_pl && typeof _sb_executeUpgrade === "function") {
+          let _VE33 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+          _VE33.addBalance(_pl, 800);
+          while (Number(_p.getInt("sb_gunsmith_lv") || 0) < 3) {
+            let _ug = _sb_executeUpgrade(_srv, _lvl, _p, _pl, "gunsmith");
+            if (!_ug) break;
+          }
+          _gsLv3Ok = (Number(_p.getInt("sb_gunsmith_lv") || 0) >= 3);
+          let _g3Shop = _sb_getCategoryShop(_p, "gs_guns", _pl);
+          let _g3Str = (_g3Shop && Array.isArray(_g3Shop.recipes)) ? _g3Shop.recipes.join("\n") : "";
+          _gsHasLv3Guns = (_g3Str.indexOf("tacz:ai_awp") !== -1 && _g3Str.indexOf("tacz:rpk") !== -1);
+          let _s3Shop = _sb_getCategoryShop(_p, "gs_sights", _pl);
+          let _s3Str = (_s3Shop && Array.isArray(_s3Shop.recipes)) ? _s3Shop.recipes.join("\n") : "";
+          _gsHasLv3Sights = (_s3Str.indexOf("tacz:scope_reap_ir") !== -1);
+          if (_prevGsLv >= 1) _p.putInt("sb_gunsmith_lv", _prevGsLv);
+        }
+
+        // 2. Verify AE2 Lv2+ Frontline Resupply works cleanly
+        let _resupplyOk = false;
+        if (_pl && typeof _sb_ae2FrontlineResupply === "function") {
+          let _VA33 = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+          let _beforeAmmo = Number(_VA33.getAmmo(_pl, "tacz:9mm"));
+          let _rRes = _sb_ae2FrontlineResupply(_srv, _lvl, _p, _pl, true);
+          let _afterAmmo = Number(_VA33.getAmmo(_pl, "tacz:9mm"));
+          _resupplyOk = Boolean(_rRes && _rRes.ok) && (Number(_rRes.platesAdded || 0) === 2) && (_afterAmmo >= _beforeAmmo + 64);
+        }
+
+        // 3. Verify off-chunk abstract warfront push increments sb_wf_ecap_fp_<idx> on distant friendly outpost (>265m)
+        let _absPushOk = false;
+        if (_pl && typeof _sb_tickAbstractWarfrontPush === "function" && typeof _sb_buildWarfrontOutpostList === "function") {
+          let _ops33 = _sb_buildWarfrontOutpostList(_p);
+          let _farOp = null;
+          for (let _oi33 = 0; _oi33 < _ops33.length; _oi33++) {
+            let _cand = _ops33[_oi33];
+            let _d2p = Math.pow(Number(_pl.x) - _cand.x, 2) + Math.pow(Number(_pl.z) - _cand.z, 2);
+            if (_d2p > (270 * 270)) { _farOp = _cand; break; }
+          }
+          if (_farOp) {
+            let _origOwner = _farOp.owner;
+            let _origFp = Number(_p.getInt("sb_wf_ecap_fp_" + _farOp.idx) || 0);
+            _p.putString("sb_wf_owner_" + _farOp.idx, "friendly");
+            _p.putInt("sb_wf_ecap_fp_" + _farOp.idx, 0);
+            _sb_tickAbstractWarfrontPush(_srv, _lvl, _p, 200);
+            let _afterFp = Number(_p.getInt("sb_wf_ecap_fp_" + _farOp.idx) || 0);
+            _absPushOk = (_afterFp > 0);
+            _p.putString("sb_wf_owner_" + _farOp.idx, _origOwner);
+            _p.putInt("sb_wf_ecap_fp_" + _farOp.idx, _origFp);
+            _p.putBoolean("sb_wf_ewarn_" + _farOp.idx, false);
+          }
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_gsLv3Ok && _gsHasLv3Guns && _gsHasLv3Sights && _resupplyOk && _absPushOk),
+          gsLv3Ok: _gsLv3Ok,
+          gsHasLv3Guns: _gsHasLv3Guns,
+          gsHasLv3Sights: _gsHasLv3Sights,
+          resupplyOk: _resupplyOk,
+          absPushOk: _absPushOk
         });
         return 1;
       }

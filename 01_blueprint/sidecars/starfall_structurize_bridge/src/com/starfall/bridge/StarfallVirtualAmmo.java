@@ -12,7 +12,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -20,6 +22,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
@@ -61,6 +64,7 @@ public final class StarfallVirtualAmmo {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarfallVirtualAmmo::onGunFinishReload);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onItemToss);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onItemPickupPre);
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallVirtualAmmo::onMobJoinLevel);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallVirtualAmmo::onPlayerClone);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallVirtualAmmo::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onContainerClose);
@@ -478,10 +482,35 @@ public final class StarfallVirtualAmmo {
         }
     }
 
+    private static void onMobJoinLevel(EntityJoinLevelEvent event) {
+        if (event.getLevel() == null || event.getLevel().isClientSide()) return;
+        if (event.getEntity() instanceof Mob mob && mob instanceof Enemy) {
+            try {
+                mob.setCanPickUpLoot(false);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     private static void onItemToss(ItemTossEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer sp) || sp.level().isClientSide()) return;
         ItemStack stack = event.getEntity().getItem();
         if (stack.isEmpty() || !(stack.getItem() instanceof IGun iGun)) return;
+        if (!extractGunId(stack).isEmpty()) {
+            try {
+                event.setCanceled(true);
+                ItemStack returned = stack.copy();
+                if (!sp.getInventory().add(returned)) {
+                    sp.drop(returned, false, true);
+                } else {
+                    sp.getInventory().setChanged();
+                    if (sp.containerMenu != null) sp.containerMenu.broadcastChanges();
+                }
+                warnDupGun(sp, "§e[防誤丟保護] 槍械無法丟棄！請至東北「槍匠官」使用【回收賣槍】頁籤售出");
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
         try {
             ResourceLocation ammoId = resolveGunAmmoId(iGun, stack);
             if (ammoId != null) {

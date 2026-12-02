@@ -516,16 +516,42 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
     _sb_srv.runCommandSilent("forceload add " + (_tx - 16) + " " + (_tz - 16) + " " + (_tx + 16) + " " + (_tz + 16));
   }
 
+  // Optional Overcharged Stellar Cannon strike: consume 1 celestech:rocket_part from AE2 or player bag
+  let _overcharged = false;
+  try {
+    let _rpSt = Item.of("celestech:rocket_part", 1);
+    if (_rpSt && !_rpSt.isEmpty()) {
+      if (_sb_ae2ConsumeItem(_sb_lvl, _sb_p, _rpSt, 1) > 0) {
+        _overcharged = true;
+      } else if (_sb_pl && _sb_pl.inventory) {
+        let _invRp = _sb_pl.inventory;
+        for (let _ri = 0; _ri < _invRp.getContainerSize(); _ri++) {
+          let _rSt = _invRp.getItem(_ri);
+          if (_rSt && !_rSt.isEmpty() && String(_rSt.id || "") === "celestech:rocket_part") {
+            _rSt.shrink(1);
+            try { _sb_pl.inventoryMenu.broadcastChanges(); } catch (_eRpBc) {}
+            _overcharged = true;
+            break;
+          }
+        }
+      }
+    }
+  } catch (_eOcRp) {}
+
+  let _blastPow = _overcharged ? 6.0 : 3.0;
+  let _aoeDmg = _overcharged ? 55.0 : 35.0;
+  let _cdTicks = _overcharged ? 1440 : 2400;
+
   // Impact visual & area blast on Citadel target
-  try { _sb_lvl.explode(null, _tx + 0.5, _ty + 0.5, _tz + 0.5, 3.0, false, "none"); } catch (_eStExp) {}
+  try { _sb_lvl.explode(null, _tx + 0.5, _ty + 0.5, _tz + 0.5, _blastPow, false, "none"); } catch (_eStExp) {}
   try {
     let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _hitBox = new _AABB(_tx - 10, _ty - 6, _tz - 10, _tx + 10, _ty + 10, _tz + 10);
+    let _hitBox = new _AABB(_tx - (_overcharged ? 14 : 10), _ty - 6, _tz - (_overcharged ? 14 : 10), _tx + (_overcharged ? 14 : 10), _ty + 10, _tz + (_overcharged ? 14 : 10));
     let _hitEnts = _sb_lvl.getEntitiesWithin(_hitBox);
     for (let _hi = 0; _hi < _hitEnts.size(); _hi++) {
       let _he = _hitEnts.get(_hi);
       if (_he && _he.isAlive() && _sb_isHostileEnemy(_he) && !_sb_isFriendlyDefender(_he)) {
-        _he.attack(_sb_lvl.damageSources().magic(), 35.0);
+        _he.attack(_sb_lvl.damageSources().magic(), _aoeDmg);
       }
     }
   } catch (_eHitDmg) {}
@@ -533,11 +559,13 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
 
   let _strikes = _sb_p.getInt("sb_ct_cannon_strikes") + 1;
   _sb_p.putInt("sb_ct_cannon_strikes", _strikes);
-  _sb_p.putInt("sb_ct_cannon_cd_tick", _nowTick + 2400);
+  _sb_p.putInt("sb_ct_cannon_cd_tick", _nowTick + _cdTicks);
   let _remPylons = (typeof _sb_countIntactShieldPylons === "function") ? _sb_countIntactShieldPylons(_sb_p, _sb_lvl) : 0;
-  let _msgOk = "§6§l[CelesTech 恆星軌道砲命中！] §f高能光束精準摧毀「§c" + _hitLabel + "§f」（剩餘主堡護盾塔：§e" + _remPylons + "/4§f｜累計轟炸 " + _strikes + " 次）！";
+  let _msgOk = _overcharged
+    ? ("§d§l[CelesTech 超載恆星砲命中！] §f消耗 §d火箭零件×1§f 發射極能光束摧毀「§c" + _hitLabel + "§f」（範圍 §e55§f 傷害｜冷卻減免 40%｜剩餘護盾塔 §e" + _remPylons + "/4§f）！")
+    : ("§6§l[CelesTech 恆星軌道砲命中！] §f高能光束精準摧毀「§c" + _hitLabel + "§f」（剩餘主堡護盾塔：§e" + _remPylons + "/4§f｜累計轟炸 " + _strikes + " 次）！");
   _sb_srv.tell(_msgOk);
-  return { ok: true, hit: _hitLabel, remainingPylons: _remPylons, strikes: _strikes, message: _msgOk };
+  return { ok: true, overcharged: _overcharged, hit: _hitLabel, remainingPylons: _remPylons, strikes: _strikes, message: _msgOk };
 }
 
 function _sb_getPlayerVisorTier(_sb_pl) {
@@ -683,6 +711,141 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       }
     }
   }
+
+  // 5. Proposal B: Auto Orbital Ore Export every 3600t (3 min) when Shipyard + AE2 Lv2+ holds >=32 ingots
+  let _ae2LvTick = _sb_getAe2Level(_sb_p);
+  if (_sb_p.getBoolean("sb_ct_shipyard_built") && _ae2LvTick >= 2 && !_sb_p.getBoolean("sb_blackout_active") && (_sb_tick % 3600 === 0)) {
+    try {
+      let _autoCands = ["minecraft:raw_iron", "minecraft:iron_ingot", "minecraft:raw_copper", "minecraft:raw_gold"];
+      for (let _aci = 0; _aci < _autoCands.length; _aci++) {
+        let _ast = Item.of(_autoCands[_aci], 1);
+        if (_ast && !_ast.isEmpty() && _sb_ae2CountItem(_sb_lvl, _sb_p, _ast) >= 32) {
+          _sb_launchOrbitalOreExport(_sb_srv, _sb_lvl, _sb_p, null);
+          break;
+        }
+      }
+    } catch (_eAutoOrb) {}
+  }
+
+  // 6. Proposal B: AE2 Lv2+ Quantum Perimeter Virtual Ammo Auto-Topup (within 64m of base every 120t)
+  if (_ae2LvTick >= 2 && !_sb_p.getBoolean("sb_blackout_active") && (_sb_tick % 120 === 0) && _sb_srv.players) {
+    try {
+      let _VA_Q = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+      let _qPls = _sb_srv.players;
+      for (let _qi = 0; _qi < _qPls.size(); _qi++) {
+        let _qpl = _qPls.get(_qi);
+        if (!_qpl || !_qpl.isAlive() || _qpl.isSpectator() || String(_qpl.level.dimension) !== "minecraft:overworld") continue;
+        let _qd2 = Math.pow(Number(_qpl.x) - _cx, 2) + Math.pow(Number(_qpl.z) - _cz, 2);
+        if (_qd2 > (64 * 64)) continue;
+        let _cals = _sb_resolvePlayerGunCalibers(_qpl);
+        let _cal = _cals[0] || "tacz:9mm";
+        let _curV = Number(_VA_Q.getAmmo(_qpl, _cal));
+        if (_curV >= 192) continue;
+        let _paid = (_ae2LvTick >= 3);
+        if (!_paid) {
+          let _ironSt = Item.of("minecraft:iron_ingot", 1);
+          if (_ironSt && !_ironSt.isEmpty() && _sb_ae2ConsumeItem(_sb_lvl, _sb_p, _ironSt, 1) > 0) {
+            _paid = true;
+          }
+        }
+        if (_paid) {
+          let _grant = Math.min(16, 192 - _curV);
+          _VA_Q.addAmmo(_qpl, _cal, _grant);
+          _VA_Q.syncPlayer(_qpl);
+        }
+      }
+    } catch (_eQAmmo) {}
+  }
+}
+
+function _sb_resolvePlayerGunCalibers(_sb_pl) {
+  let _found = {};
+  if (!_sb_pl || !_sb_pl.inventory) return ["tacz:9mm"];
+  try {
+    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
+    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _inv = _sb_pl.inventory;
+    let _scan = function (_st) {
+      if (!_st || _st.isEmpty() || String(_st.id || "") !== "tacz:modern_kinetic_gun") return;
+      try {
+        let _cd = _st.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
+        let _gid = _cd ? String(_cd.copyTag().getString("GunId") || "").toLowerCase() : "";
+        if (!_gid) return;
+        if (_gid.indexOf("glock") >= 0 || _gid.indexOf("mp5") >= 0 || _gid.indexOf("uzi") >= 0 || _gid.indexOf("p320") >= 0) _found["tacz:9mm"] = true;
+        else if (_gid.indexOf("ump45") >= 0 || _gid.indexOf("m1911") >= 0 || _gid.indexOf("vector45") >= 0) _found["tacz:45acp"] = true;
+        else if (_gid.indexOf("m4a1") >= 0 || _gid.indexOf("hk416") >= 0 || _gid.indexOf("scar_l") >= 0 || _gid.indexOf("m16") >= 0 || _gid.indexOf("aug") >= 0 || _gid.indexOf("m249") >= 0) _found["tacz:556x45"] = true;
+        else if (_gid.indexOf("ak47") >= 0 || _gid.indexOf("sks") >= 0 || _gid.indexOf("type_81") >= 0 || _gid.indexOf("rpk") >= 0) _found["tacz:762x39"] = true;
+        else if (_gid.indexOf("spas") >= 0 || _gid.indexOf("db_") >= 0 || _gid.indexOf("aa12") >= 0 || _gid.indexOf("m870") >= 0) _found["tacz:12g"] = true;
+        else if (_gid.indexOf("m700") >= 0 || _gid.indexOf("ai_awp") >= 0 || _gid.indexOf("m107") >= 0 || _gid.indexOf("scar_h") >= 0) _found["tacz:308"] = true;
+        else if (_gid.indexOf("p90") >= 0) _found["tacz:57x28"] = true;
+      } catch (_eGidQ) {}
+    };
+    _scan(_inv.getItem(Number(_inv.selected || 0)));
+    for (let _s = 0; _s < 36; _s++) _scan(_inv.getItem(_s));
+    _scan(_inv.getItem(40));
+  } catch (_eRc) {}
+  let _keys = Object.keys(_found);
+  return (_keys.length > 0) ? _keys : ["tacz:9mm"];
+}
+
+function _sb_ae2FrontlineResupply(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _bypassCd) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p || !_sb_pl) return { ok: false, error: "missing_context", message: "§c[AE2 量子補給] §f缺少目標玩家" };
+  let _ae2Lv = _sb_getAe2Level(_sb_p);
+  if (_ae2Lv < 2) {
+    let _msgLv = "§c[AE2 量子補給] §f需先解鎖 §bB1 AE2 倉儲核心 Lv2+§f 方可啟用前線量子傳送補給！";
+    _sb_pl.tell(_msgLv);
+    return { ok: false, error: "ae2_lv2_required", message: _msgLv };
+  }
+  if (_sb_p.getBoolean("sb_blackout_active")) {
+    let _msgBo = "§c[AE2 量子補給] §f基地目前停電中，無法啟動 AE2 物質重組陣列！";
+    _sb_pl.tell(_msgBo);
+    return { ok: false, error: "blackout", message: _msgBo };
+  }
+  let _nowT = Number(_sb_lvl.gameTime || _sb_srv.overworld().gameTime || 0);
+  let _cdKey = "sb_ae2_resupply_cd_" + String(_sb_pl.uuid);
+  if (!_bypassCd && _sb_p.contains(_cdKey)) {
+    let _until = Number(_sb_p.getInt(_cdKey));
+    if (_nowT < _until) {
+      let _remS = Math.max(1, Math.ceil((_until - _nowT) / 20));
+      let _msgCd = "§e[AE2 量子補給] §f冷卻充能中（剩餘 §c" + _remS + "§f 秒）。";
+      _sb_pl.tell(_msgCd);
+      return { ok: false, error: "cooldown", remainingSec: _remS, message: _msgCd };
+    }
+  }
+  _sb_p.putInt(_cdKey, _nowT + 1200);
+
+  let _VA_R = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+  let _cals = _sb_resolvePlayerGunCalibers(_sb_pl);
+  let _cal = _cals[0] || "tacz:9mm";
+  _VA_R.addAmmo(_sb_pl, _cal, 64);
+  _VA_R.syncPlayer(_sb_pl);
+
+  let _platesAdded = 0;
+  try {
+    let _plSt = Item.of("superbwarfare:armor_plate", 2);
+    if (_plSt && !_plSt.isEmpty()) {
+      _sb_pl.give(_plSt);
+      _platesAdded = 2;
+    }
+  } catch (_ePlR) {}
+  let _foodAdded = 0;
+  try {
+    let _fdSt = Item.of("minecraft:cooked_beef", 4);
+    if (_fdSt && !_fdSt.isEmpty()) {
+      _sb_pl.give(_fdSt);
+      _foodAdded = 4;
+    }
+  } catch (_eFdR) {}
+
+  try {
+    let _px = Number(_sb_pl.x), _py = Number(_sb_pl.y) + 1.0, _pz = Number(_sb_pl.z);
+    _sb_srv.runCommandSilent("particle minecraft:reverse_portal " + _px + " " + _py + " " + _pz + " 0.6 0.8 0.6 0.05 24 force");
+    _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _px + " " + _py + " " + _pz + " 0.75 1.3");
+  } catch (_eFxR) {}
+
+  let _msgOk = "§b§l[AE2 量子補給傳送完成！] §f已傳送 §a" + _cal.replace("tacz:", "").toUpperCase() + " +64 虛擬彈藥§f、§e插板×" + _platesAdded + "§f、§6熟牛排×" + _foodAdded + "§f（冷卻 60s）！";
+  _sb_pl.tell(_msgOk);
+  return { ok: true, ae2Level: _ae2Lv, ammoCaliber: _cal, ammoAdded: 64, platesAdded: _platesAdded, foodAdded: _foodAdded, message: _msgOk };
 }
 
 function _sb_buildCelesTechRocketShipyard(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
@@ -799,23 +962,36 @@ function _sb_launchOrbitalOreExport(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) 
 
   let _ae2Lv = _sb_getAe2Level(_sb_p);
   let _reward = (_ae2Lv >= 3) ? 180 : 120;
+  let _chipAe2 = false;
+  let _partAe2 = false;
   try {
     let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
     if (_targetPl) {
       _VE.addBalance(_targetPl, _reward);
       _VE.sendHudSync(_targetPl);
     }
-    if ((_exports % 2 === 0) && _targetPl) {
-      let _bonusPart = Item.of("celestech:rocket_part", 1);
-      if (!_bonusPart || _bonusPart.isEmpty()) _bonusPart = Item.of("celestech:telemetry_chip_1", 1);
-      if (_bonusPart && !_bonusPart.isEmpty()) _targetPl.give(_bonusPart);
+    // Every launch generates +1 celestech:telemetry_chip_1 -> AE2 first, fallback player inventory
+    if (_sb_ae2InsertItem(_sb_lvl, _sb_p, "celestech:telemetry_chip_1", 1) > 0) {
+      _chipAe2 = true;
+    } else if (_targetPl) {
+      let _chipFb = Item.of("celestech:telemetry_chip_1", 1);
+      if (_chipFb && !_chipFb.isEmpty()) _targetPl.give(_chipFb);
+    }
+    // Every 2nd launch also generates +1 celestech:rocket_part -> AE2 first, fallback player inventory
+    if (_exports % 2 === 0) {
+      if (_sb_ae2InsertItem(_sb_lvl, _sb_p, "celestech:rocket_part", 1) > 0) {
+        _partAe2 = true;
+      } else if (_targetPl) {
+        let _bonusPart = Item.of("celestech:rocket_part", 1);
+        if (_bonusPart && !_bonusPart.isEmpty()) _targetPl.give(_bonusPart);
+      }
     }
   } catch (_eObRew) {}
 
-  let _msgOk = "§b§l[CelesTech 軌道礦運升空！] §f第 §e#" + _exports + "§f 次發射滿載 §a" + _pickedId + "×32§f，入帳軍費 §6+" + _reward + " 銅§f" + ((_exports % 2 === 0) ? " ＋ §d火箭模組×1§f！" : "！");
+  let _msgOk = "§b§l[CelesTech 軌道礦運升空！] §f第 §e#" + _exports + "§f 次發射滿載 §a" + _pickedId + "×32§f，入帳軍費 §6+" + _reward + " 銅§f ＋ §b遙測晶片×1" + (_chipAe2 ? "(入AE2)" : "") + "§f" + ((_exports % 2 === 0) ? (" ＋ §d火箭模組×1" + (_partAe2 ? "(入AE2)" : "") + "§f！") : "！");
   _sb_srv.tell(_msgOk);
   if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
-  return { ok: true, exported: 32, oreId: _pickedId, rewardCopper: _reward, totalExports: _exports, message: _msgOk };
+  return { ok: true, exported: 32, oreId: _pickedId, rewardCopper: _reward, totalExports: _exports, bonusChipAe2Inserted: _chipAe2, bonusPartAe2Inserted: _partAe2, message: _msgOk };
 }
 
 function _sb_spawnStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _sb_force) {

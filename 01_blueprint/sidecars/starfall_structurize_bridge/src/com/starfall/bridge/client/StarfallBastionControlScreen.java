@@ -78,6 +78,9 @@ public final class StarfallBastionControlScreen extends Screen {
     private int hoveredTurret = -1;
     private int hoveredContract = -1;
     private int hoveredDiff = -1;
+    private int hoveredPrefCat = -1;
+    private int hoveredPrefRange = -1;
+    private boolean hoveredPurgeDeath = false;
     private boolean hoveredClose = false;
 
     public StarfallBastionControlScreen() {
@@ -109,16 +112,16 @@ public final class StarfallBastionControlScreen extends Screen {
         gg.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
         StarfallCelesTheme.drawChassis(gg, left, top, panelW, panelH, headerColor);
 
-        // Top CelesTech OS status header bar + [戰術控制] / [MVP 戰報] tabs
+        // Top CelesTech OS status header bar + [戰術控制] / [MVP 戰報] / [標記設定] tabs
         StarfallCelesTheme.drawHeaderBar(gg, left, top, panelW, 24, headerColor, bmAlert);
-        gg.drawString(this.font, trimToFit("§6§l[戰術手機 2.0] §f遙測・砲塔・合約・MVP", panelW - 210), left + 10, top + 8, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawString(this.font, trimToFit("§6§l[戰術手機 3.0] §f遙測・補給・標記篩選", panelW - 266), left + 10, top + 8, StarfallCelesTheme.TEXT_BRIGHT);
         hoveredTab = -1;
-        String[] tabNames = new String[] { "戰術控制", "MVP 戰報" };
+        String[] tabNames = new String[] { "戰術控制", "MVP 戰報", "標記設定" };
         int statusReserve = bmAlert ? 78 : 54;
-        int tabW = 58;
+        int tabW = 54;
         int tabGap = 4;
-        int tabBaseX = left + panelW - statusReserve - tabW * 2 - tabGap - 6;
-        for (int ti0 = 0; ti0 < 2; ti0++) {
+        int tabBaseX = left + panelW - statusReserve - tabW * 3 - tabGap * 2 - 6;
+        for (int ti0 = 0; ti0 < 3; ti0++) {
             int tx0 = tabBaseX + ti0 * (tabW + tabGap);
             boolean hovTb = (mouseX >= tx0 && mouseX < tx0 + tabW && mouseY >= top + 4 && mouseY < top + 20);
             if (hovTb) hoveredTab = ti0;
@@ -133,14 +136,22 @@ public final class StarfallBastionControlScreen extends Screen {
             gg.drawString(this.font, "§a● SYNC", left + panelW - 52, top + 8, StarfallCelesTheme.GREEN);
         }
 
-        if (activeTab == 1) {
+        if (activeTab == 1 || activeTab == 2) {
             hoveredCard = -1;
             hoveredSquad = -1;
             hoveredRepair = -1;
             hoveredTurret = -1;
             hoveredContract = -1;
             hoveredDiff = -1;
-            renderMvpPage(gg, left, top, panelW, panelH, mouseX, mouseY, tel, headerColor);
+            if (activeTab == 1) {
+                hoveredPrefCat = -1;
+                hoveredPrefRange = -1;
+                hoveredPurgeDeath = false;
+                renderMvpPage(gg, left, top, panelW, panelH, mouseX, mouseY, tel, headerColor);
+            } else {
+                hoveredMvpAction = -1;
+                renderWaypointPrefsPage(gg, left, top, panelW, panelH, mouseX, mouseY, headerColor);
+            }
             int footY = top + panelH - 27;
             int closeW = 84;
             int closeX = left + panelW - closeW - 10;
@@ -149,10 +160,16 @@ public final class StarfallBastionControlScreen extends Screen {
             drawOutline(gg, closeX, footY, closeW, 20, StarfallCelesTheme.STEEL_BRIGHT);
             gg.drawCenteredString(this.font, "關閉終端", closeX + closeW / 2, footY + 6, StarfallCelesTheme.TEXT_BRIGHT);
             int maxHintW = Math.max(40, closeX - (left + 10) - 8);
-            gg.drawString(this.font, trimToFit("提示：切換上方 [戰術控制] / [MVP 戰報] 檢視全隊戰功、軌道礦運與空投信標", maxHintW), left + 10, footY + 6, StarfallCelesTheme.GRAY);
+            String fHint = (activeTab == 1)
+                    ? "提示：支援 AE2 量子直補前線彈藥＋防彈板・發射軌道礦運可累積遙測晶片"
+                    : "提示：可開關各類 Xaero 地圖標記與顯示距離（預設關閉死亡標記）";
+            gg.drawString(this.font, trimToFit(fHint, maxHintW), left + 10, footY + 6, StarfallCelesTheme.GRAY);
             return;
         }
         hoveredMvpAction = -1;
+        hoveredPrefCat = -1;
+        hoveredPrefRange = -1;
+        hoveredPurgeDeath = false;
 
         // Live Telemetry Banner (4 lines + CelesTech Segmented Core HP Gauge)
         int teleY = top + 28;
@@ -418,22 +435,120 @@ public final class StarfallBastionControlScreen extends Screen {
         gg.drawString(this.font, trimToFit(adLine, cardW - 18), left + 18, dropY + 26, StarfallCelesTheme.TEXT);
         gg.drawString(this.font, trimToFit("§7若已開啟 B1 AE2 網路，空投精煉鐵錠將自動直入倉儲", cardW - 18), left + 18, dropY + 44, StarfallCelesTheme.GRAY);
 
-        // Action row (3 buttons)
+        // Action row (4 buttons)
         hoveredMvpAction = -1;
         int actY = dropY + dropH + 10;
-        String[] actLabels = new String[] { "發射軌道礦運", "查詢空投座標", "推送全隊 MVP 戰報" };
-        int[] actColors = new int[] { StarfallCelesTheme.CYAN_INFO, StarfallCelesTheme.ACCENT, StarfallCelesTheme.GREEN };
-        int actGap = 8;
-        int actW = (cardW - actGap * 2) / 3;
-        for (int ai = 0; ai < 3; ai++) {
+        String[] actLabels = new String[] { "發射軌道礦運", "AE2 量子補給", "查詢空投座標", "全隊 MVP 戰報" };
+        int[] actColors = new int[] { StarfallCelesTheme.CYAN_INFO, StarfallCelesTheme.AMBER, StarfallCelesTheme.ACCENT, StarfallCelesTheme.GREEN };
+        int actGap = 6;
+        int actW = (cardW - actGap * 3) / 4;
+        for (int ai = 0; ai < 4; ai++) {
             int ax0 = left + 10 + ai * (actW + actGap);
             boolean hovA = (mouseX >= ax0 && mouseX < ax0 + actW && mouseY >= actY && mouseY < actY + 22);
             if (hovA) hoveredMvpAction = ai;
             int ac = actColors[ai];
             gg.fill(ax0, actY, ax0 + actW, actY + 22, hovA ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.SURFACE);
             drawOutline(gg, ax0, actY, actW, 22, hovA ? ac : StarfallCelesTheme.STEEL_BORDER);
-            gg.drawCenteredString(this.font, trimToFit(actLabels[ai], actW - 8), ax0 + actW / 2, actY + 7, hovA ? StarfallCelesTheme.TEXT_BRIGHT : ac);
+            gg.drawCenteredString(this.font, trimToFit(actLabels[ai], actW - 6), ax0 + actW / 2, actY + 7, hovA ? StarfallCelesTheme.TEXT_BRIGHT : ac);
         }
+    }
+
+    private void renderWaypointPrefsPage(
+            GuiGraphics gg,
+            int left,
+            int top,
+            int panelW,
+            int panelH,
+            int mouseX,
+            int mouseY,
+            int headerColor
+    ) {
+        int bodyY = top + 30;
+        int cardW = panelW - 20;
+
+        gg.fill(left + 10, bodyY, left + 10 + cardW, bodyY + 34, StarfallCelesTheme.SURFACE);
+        drawOutline(gg, left + 10, bodyY, cardW, 34, StarfallCelesTheme.STEEL_BORDER);
+        StarfallCelesTheme.drawCornerBrackets(gg, left + 10, bodyY, cardW, 34, 6, headerColor);
+        gg.drawString(this.font, "§b§l[呼叫機・地圖標記顯示與距離濾鏡設定]", left + 18, bodyY + 6, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawString(this.font, "§7點擊切換顯示類別；超出設定範圍的路徑點將自動隱藏（基地座標常駐）", left + 18, bodyY + 20, StarfallCelesTheme.GRAY);
+
+        boolean[] states = new boolean[] {
+                StarfallWaypointPrefs.isShowBaseCitadel(),
+                StarfallWaypointPrefs.isShowFriendlyOutposts(),
+                StarfallWaypointPrefs.isShowEnemyOutposts(),
+                StarfallWaypointPrefs.isShowOreNodes(),
+                StarfallWaypointPrefs.isShowPois(),
+                StarfallWaypointPrefs.isShowDeathPoints()
+        };
+        String[] titles = new String[] {
+                "核心與敵方主堡",
+                "我方戰線前哨",
+                "敵方戰線據點",
+                "露天礦機礦點",
+                "野外廢墟遺跡",
+                "死亡地點標記"
+        };
+        String[] descs = new String[] {
+                "基地核心＋敵方異變主堡座標",
+                "已奪取的友軍前哨與增援線",
+                "尚未攻克之敵軍前哨座標",
+                "內圍／一～三環露天採礦節點",
+                "空投場與探索寶箱據點標記",
+                "關閉後自動隱藏／清理死亡點"
+        };
+
+        hoveredPrefCat = -1;
+        int gridY = bodyY + 42;
+        int gapX = 8;
+        int gapY = 8;
+        int cW = (cardW - gapX) / 2;
+        int cH = 44;
+        for (int i = 0; i < 6; i++) {
+            int col = i % 2;
+            int row = i / 2;
+            int cx0 = left + 10 + col * (cW + gapX);
+            int cy0 = gridY + row * (cH + gapY);
+            boolean hov = (mouseX >= cx0 && mouseX < cx0 + cW && mouseY >= cy0 && mouseY < cy0 + cH);
+            if (hov) hoveredPrefCat = i;
+            boolean on = states[i];
+            int ac = on ? StarfallCelesTheme.GREEN : StarfallCelesTheme.RED;
+            gg.fill(cx0, cy0, cx0 + cW, cy0 + cH, hov ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
+            drawOutline(gg, cx0, cy0, cW, cH, hov ? ac : StarfallCelesTheme.STEEL_BORDER);
+            gg.fill(cx0, cy0, cx0 + 3, cy0 + cH, ac);
+            gg.drawString(this.font, trimToFit(titles[i], cW - 58), cx0 + 10, cy0 + 8, StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawString(this.font, on ? "§a[開啟]" : "§c[關閉]", cx0 + cW - 44, cy0 + 8, ac);
+            gg.drawString(this.font, trimToFit(descs[i], cW - 18), cx0 + 10, cy0 + 25, StarfallCelesTheme.GRAY);
+        }
+
+        // Display Range selector pills
+        int rangeY = gridY + 3 * (cH + gapY) + 8;
+        gg.drawString(this.font, "§f標記顯示距離上限：", left + 12, rangeY + 6, StarfallCelesTheme.TEXT_BRIGHT);
+        int curRange = StarfallWaypointPrefs.getMaxRangeBlocks();
+        hoveredPrefRange = -1;
+        int pillStartX = left + 122;
+        int pillGap = 6;
+        int pillW = (left + 10 + cardW - pillStartX - pillGap * 5) / 6;
+        for (int ri = 0; ri < StarfallWaypointPrefs.RANGE_PRESETS.length; ri++) {
+            int val = StarfallWaypointPrefs.RANGE_PRESETS[ri];
+            int px0 = pillStartX + ri * (pillW + pillGap);
+            boolean hovR = (mouseX >= px0 && mouseX < px0 + pillW && mouseY >= rangeY && mouseY < rangeY + 22);
+            if (hovR) hoveredPrefRange = ri;
+            boolean actR = (curRange == val);
+            int ac = actR ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.STEEL_BORDER;
+            gg.fill(px0, rangeY, px0 + pillW, rangeY + 22, actR ? StarfallCelesTheme.CARD_HOVER : (hovR ? StarfallCelesTheme.CARD_BG : StarfallCelesTheme.SURFACE));
+            drawOutline(gg, px0, rangeY, pillW, 22, (actR || hovR) ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.STEEL_BORDER);
+            String lbl = (val <= 0) ? "無限" : (val + "m");
+            gg.drawCenteredString(this.font, lbl, px0 + pillW / 2, rangeY + 7, (actR || hovR) ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.TEXT);
+        }
+
+        // Immediate purge death waypoints button
+        int purgeY = rangeY + 32;
+        int purgeW = 190;
+        hoveredPurgeDeath = (mouseX >= left + 10 && mouseX < left + 10 + purgeW && mouseY >= purgeY && mouseY < purgeY + 22);
+        gg.fill(left + 10, purgeY, left + 10 + purgeW, purgeY + 22, hoveredPurgeDeath ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.SURFACE);
+        drawOutline(gg, left + 10, purgeY, purgeW, 22, hoveredPurgeDeath ? StarfallCelesTheme.RED : StarfallCelesTheme.STEEL_BORDER);
+        gg.drawCenteredString(this.font, "§c[立即關閉並清除所有死亡標記]", left + 10 + purgeW / 2, purgeY + 7, hoveredPurgeDeath ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.RED);
+        gg.drawString(this.font, "§7目前距離設定：" + (curRange <= 0 ? "§b全地圖顯示" : ("§a半徑 " + curRange + " 格內")), left + purgeW + 22, purgeY + 7, StarfallCelesTheme.TEXT);
     }
 
     private String trimToFit(String s, int maxW) {
@@ -457,15 +572,32 @@ public final class StarfallBastionControlScreen extends Screen {
             return true;
         }
         if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
-        if (hoveredTab >= 0 && hoveredTab <= 1) {
+        if (hoveredTab >= 0 && hoveredTab <= 2) {
             playClick(mc);
             activeTab = hoveredTab;
             return true;
         }
-        if (activeTab == 1 && hoveredMvpAction >= 0 && hoveredMvpAction <= 2) {
-            String[] cmds = new String[] { "bastion orbital_export", "bastion drop_crate status", "bastion mvp" };
+        if (activeTab == 1 && hoveredMvpAction >= 0 && hoveredMvpAction <= 3) {
+            String[] cmds = new String[] { "bastion orbital_export", "bastion ae2 resupply", "bastion drop_crate status", "bastion mvp" };
             dispatchCommand(cmds[hoveredMvpAction]);
             return true;
+        }
+        if (activeTab == 2) {
+            if (hoveredPrefCat >= 0 && hoveredPrefCat < 6) {
+                playClick(mc);
+                StarfallWaypointPrefs.toggleCategory(hoveredPrefCat);
+                return true;
+            }
+            if (hoveredPrefRange >= 0 && hoveredPrefRange < StarfallWaypointPrefs.RANGE_PRESETS.length) {
+                playClick(mc);
+                StarfallWaypointPrefs.setMaxRangeBlocks(StarfallWaypointPrefs.RANGE_PRESETS[hoveredPrefRange]);
+                return true;
+            }
+            if (hoveredPurgeDeath) {
+                playSuccess(mc);
+                StarfallWaypointPrefs.bumpPurgeDeath();
+                return true;
+            }
         }
         if (hoveredCard >= 0 && hoveredCard < CARDS.length) {
             dispatchCommand(CARDS[hoveredCard].command);

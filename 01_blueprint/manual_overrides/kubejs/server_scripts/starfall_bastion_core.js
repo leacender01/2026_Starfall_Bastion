@@ -106,6 +106,7 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_army_lv")) _sb_p.putInt("sb_army_lv", 1);
   if (!_sb_p.contains("sb_qm_lv")) _sb_p.putInt("sb_qm_lv", 1);
   if (!_sb_p.contains("sb_gunsmith_unlocked")) _sb_p.putBoolean("sb_gunsmith_unlocked", false);
+  if (!_sb_p.contains("sb_gunsmith_lv")) _sb_p.putInt("sb_gunsmith_lv", _sb_p.getBoolean("sb_gunsmith_unlocked") ? 1 : 0);
   if (!_sb_p.contains("sb_engineer_unlocked")) _sb_p.putBoolean("sb_engineer_unlocked", false);
   if (!_sb_p.contains("sb_core_terminal_built")) _sb_p.putBoolean("sb_core_terminal_built", false);
   if (!_sb_p.contains("sb_vehicle_unlocked")) _sb_p.putBoolean("sb_vehicle_unlocked", false);
@@ -2601,7 +2602,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.32.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.33.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -3426,8 +3427,7 @@ function _sb_ensureQuartermaster(_sb_srv, _sb_overworld, _sb_p, _sb_forceRefresh
   let _sb_qz = _sb_p.getInt("sb_core_z") - 4;
   let _sb_buttons = [
     { label: "槍械彈藥＆手榴彈 (9項)", cat: "qm_ammo" },
-    { label: "初期槍械・基礎砲塔・建材 (10項)", cat: "qm_defense" },
-    { label: "初期紅點＆基礎倍鏡 (7項)", cat: "qm_sights" },
+    { label: "防彈板・基礎砲塔・梯子建材", cat: "qm_defense" },
     { label: "戰術空投・口糧・換幣 (9項)", cat: "qm_tactical" }
   ];
   let _sb_gear = {
@@ -3437,9 +3437,35 @@ function _sb_ensureQuartermaster(_sb_srv, _sb_overworld, _sb_p, _sb_forceRefresh
   };
   _sb_spawnOfficerNPC(
     _sb_srv, _sb_overworld, _sb_qx, _sb_qy, _sb_qz,
-    "sb_quartermaster", "§6§l[基地軍需官] 戰術彈藥＆補給", "SECURITY_01",
-    "長官您好！請選擇需要的後勤分類開啟精簡商店：",
+    "sb_quartermaster", "§6§l[基地軍需官] 彈藥・防彈板・補給", "SECURITY_01",
+    "長官您好！槍械與瞄具請至東北「戰術槍匠官」選購或回收：",
     _sb_buttons, _sb_gear, Boolean(_sb_forceRefresh), "west"
+  );
+}
+
+function _sb_ensureGunsmithNpc(_sb_srv, _sb_overworld, _sb_p, _sb_forceRefresh) {
+  if (!_sb_overworld) return;
+  let _gsLv = Math.max(0, _sb_p.getInt("sb_gunsmith_lv"));
+  if (_gsLv === 0 && _sb_p.getBoolean("sb_gunsmith_unlocked")) _gsLv = 1;
+  if (_gsLv <= 0) return;
+  let _sb_gx = _sb_p.getInt("sb_core_x") + 5;
+  let _sb_gy = _sb_p.getInt("sb_core_y");
+  let _sb_gz = _sb_p.getInt("sb_core_z") - 8;
+  let _sb_buttons = [
+    { label: "Lv" + _gsLv + " 制式＆進階槍械庫", cat: "gs_guns" },
+    { label: "紅點・倍鏡・戰術配件", cat: "gs_sights" },
+    { label: "高價回收多餘槍械換幣", cat: "gs_sell" }
+  ];
+  let _sb_gear = {
+    head: _gsLv >= 3 ? "minecraft:diamond_helmet" : "minecraft:iron_helmet",
+    chest: _gsLv >= 2 ? "minecraft:diamond_chestplate" : "minecraft:iron_chestplate",
+    main: "minecraft:anvil"
+  };
+  _sb_spawnOfficerNPC(
+    _sb_srv, _sb_overworld, _sb_gx, _sb_gy, _sb_gz,
+    "sb_gunsmith", "§e§l[戰術槍匠官 Lv" + _gsLv + "] 槍械・瞄具・回收", "PROFESSOR_01",
+    "專售各階級槍械與戰術瞄具，並高價回收多餘槍械（右鍵直接開啟）：",
+    _sb_buttons, _sb_gear, Boolean(_sb_forceRefresh), "south"
   );
 }
 
@@ -5153,11 +5179,13 @@ function _sb_tickFriendlyGuards(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
         }
         if (_bestM != null) {
           try { _g.setTarget(_bestM); } catch (_eSetT) {}
-        } else if ((_sb_tick % 40 === 0) && _g.tags && _g.tags.contains("sb_hired_guard")) {
+        } else if (_g.tags && _g.tags.contains("sb_hired_guard")) {
           let _ord = String(_sb_p.getString("sb_squad_order") || "hold");
           let _navTx = null, _navTy = null, _navTz = null;
+          let _inWaterG = false;
+          try { _inWaterG = (typeof _g.isInWater === "function") && _g.isInWater(); } catch (_eIwG) {}
           if (_ord === "follow" && _sb_srv.players && _sb_srv.players.size() > 0) {
-            let _bestP = null, _bestPD2 = 96 * 96;
+            let _bestP = null, _bestPD2 = 160 * 160;
             for (let _pj = 0; _pj < _sb_srv.players.size(); _pj++) {
               let _plF = _sb_srv.players.get(_pj);
               if (!_plF || !_plF.isAlive() || _plF.isSpectator() || String(_plF.level.dimension) !== "minecraft:overworld") continue;
@@ -5165,29 +5193,103 @@ function _sb_tickFriendlyGuards(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
               let _pd2 = _pdx * _pdx + _pdz * _pdz;
               if (_pd2 < _bestPD2) { _bestPD2 = _pd2; _bestP = _plF; }
             }
-            if (_bestP && _bestPD2 > 36) {
-              _navTx = Number(_bestP.x); _navTy = Number(_bestP.y); _navTz = Number(_bestP.z);
-            }
-          } else if (_ord === "outpost") {
-            let _wfRaw = String(_sb_p.getString("sb_wf_coords_json") || "");
-            try {
-              if (_wfRaw && _wfRaw.indexOf("{") === 0) {
-                let _wfMap = JSON.parse(_wfRaw);
-                let _ks = Object.keys(_wfMap);
-                if (_ks.length > 0) {
-                  let _pt = _wfMap[_ks[0]];
-                  if (_pt && typeof _pt.x === "number") {
-                    let _odx = _pt.x - _gx, _odz = _pt.z - _gz;
-                    if (_odx * _odx + _odz * _odz > 64) {
-                      _navTx = _pt.x; _navTy = _pt.y; _navTz = _pt.z;
-                    }
+            if (_bestP) {
+              let _tpDistSq = (_inWaterG && _bestPD2 > 64) ? 64 : (28 * 28);
+              if (_bestPD2 > _tpDistSq || Math.abs(Number(_bestP.y) - _gy) > 12) {
+                let _bx = Math.floor(Number(_bestP.x)) - 2;
+                let _bz = Math.floor(Number(_bestP.z)) - 2;
+                let _by = Math.floor(Number(_bestP.y));
+                try {
+                  if (typeof _sb_findSurfaceY === "function") {
+                    let _syF = _sb_findSurfaceY(_sb_overworld, _bx, _bz);
+                    if (Math.abs(_syF - Number(_bestP.y)) <= 5) _by = _syF;
                   }
+                } catch (_eSyF) {}
+                try { _g.getNavigation().stop(); } catch (_eStG) {}
+                try { _g.setPosition(_bx + 0.5, _by + 0.2, _bz + 0.5); } catch (_eTpG) {}
+                try { if (typeof _g.resetFallDistance === "function") _g.resetFallDistance(); } catch (_eRfG) {}
+              } else if (_bestPD2 > 25) {
+                _navTx = Number(_bestP.x); _navTy = Number(_bestP.y); _navTz = Number(_bestP.z);
+              }
+            }
+          } else if (_ord === "outpost" && typeof _sb_buildWarfrontOutpostList === "function") {
+            try {
+              let _opsF = _sb_buildWarfrontOutpostList(_sb_p);
+              let _pickOp = null;
+              for (let _oi = 0; _oi < _opsF.length; _oi++) {
+                let _candOp = _opsF[_oi];
+                if (_candOp.owner === "friendly") {
+                  if (!_pickOp || _candOp.tier >= _pickOp.tier) _pickOp = _candOp;
+                }
+              }
+              if (!_pickOp && _opsF.length > 0) _pickOp = _opsF[0];
+              if (_pickOp) {
+                let _oyG = _sb_p.contains("sb_wf_y_" + _pickOp.idx) ? _sb_p.getInt("sb_wf_y_" + _pickOp.idx) : (typeof _sb_findSurfaceY === "function" ? _sb_findSurfaceY(_sb_overworld, _pickOp.x, _pickOp.z) : _cy);
+                let _odx = _pickOp.x - _gx, _odz = _pickOp.z - _gz;
+                let _od2 = _odx * _odx + _odz * _odz;
+                if (_inWaterG && _od2 > 144) {
+                  let _stepL = Math.min(8.0, Math.sqrt(_od2));
+                  let _nxG = Math.round(_gx + (_odx / Math.max(1.0, Math.sqrt(_od2))) * _stepL);
+                  let _nzG = Math.round(_gz + (_odz / Math.max(1.0, Math.sqrt(_od2))) * _stepL);
+                  let _nyG = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_sb_overworld, _nxG, _nzG) : _oyG;
+                  try { _g.setPosition(_nxG + 0.5, _nyG + 0.25, _nzG + 0.5); } catch (_eTpW) {}
+                } else if (_od2 > 36) {
+                  _navTx = _pickOp.x + 0.5; _navTy = _oyG; _navTz = _pickOp.z + 0.5;
                 }
               }
             } catch (_eWfNav) {}
           }
           if (_navTx != null) {
-            try { _g.getNavigation().moveTo(_navTx, _navTy, _navTz, 1.05); } catch (_eNavOrd) {}
+            try { _g.getNavigation().moveTo(_navTx, _navTy, _navTz, 1.15); } catch (_eNavOrd) {}
+          }
+        }
+      }
+    }
+
+    // Also advance/rescue any hired escort guards outside the core AABB boxes
+    if (typeof _sb_getPlayerHiredGuards === "function" && _sb_srv.players) {
+      let _ordAll = String(_sb_p.getString("sb_squad_order") || "hold");
+      if (_ordAll === "follow" || _ordAll === "outpost") {
+        for (let _hpi = 0; _hpi < _sb_srv.players.size(); _hpi++) {
+          let _hpl = _sb_srv.players.get(_hpi);
+          if (!_hpl || !_hpl.isAlive() || _hpl.isSpectator() || String(_hpl.level.dimension) !== "minecraft:overworld") continue;
+          let _hguards = _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _hpl);
+          for (let _hgi = 0; _hgi < _hguards.length; _hgi++) {
+            let _hg = _hguards[_hgi];
+            if (!_hg || !_hg.isAlive()) continue;
+            let _huid = _sb_entityScoreKey(_hg);
+            if (_huid && _seen[_huid]) continue;
+            if (_huid) _seen[_huid] = true;
+            if (_ordAll === "follow") {
+              let _hd2 = Math.pow(Number(_hpl.x) - Number(_hg.x), 2) + Math.pow(Number(_hpl.z) - Number(_hg.z), 2);
+              if (_hd2 > (28 * 28) || Math.abs(Number(_hpl.y) - Number(_hg.y)) > 12) {
+                let _hx = Math.floor(Number(_hpl.x)) - 2;
+                let _hz = Math.floor(Number(_hpl.z)) - 2;
+                let _hy = Math.floor(Number(_hpl.y));
+                try {
+                  if (typeof _sb_findSurfaceY === "function") {
+                    let _hsy = _sb_findSurfaceY(_sb_overworld, _hx, _hz);
+                    if (Math.abs(_hsy - Number(_hpl.y)) <= 5) _hy = _hsy;
+                  }
+                } catch (_eHsy) {}
+                try { _hg.getNavigation().stop(); } catch (_eHns) {}
+                try { _hg.setPosition(_hx + 0.5, _hy + 0.2, _hz + 0.5); } catch (_eHtp) {}
+                try { if (typeof _hg.resetFallDistance === "function") _hg.resetFallDistance(); } catch (_eHrf) {}
+              }
+            } else if (_ordAll === "outpost" && typeof _sb_buildWarfrontOutpostList === "function") {
+              let _hops = _sb_buildWarfrontOutpostList(_sb_p);
+              let _hop = null;
+              for (let _hoi = 0; _hoi < _hops.length; _hoi++) {
+                if (_hops[_hoi].owner === "friendly" && (!_hop || _hops[_hoi].tier >= _hop.tier)) _hop = _hops[_hoi];
+              }
+              if (_hop) {
+                let _hoy = _sb_p.contains("sb_wf_y_" + _hop.idx) ? _sb_p.getInt("sb_wf_y_" + _hop.idx) : _cy;
+                let _hd2o = Math.pow(_hop.x - Number(_hg.x), 2) + Math.pow(_hop.z - Number(_hg.z), 2);
+                if (_hd2o > 64) {
+                  try { _hg.getNavigation().moveTo(_hop.x + 0.5, _hoy, _hop.z + 0.5, 1.15); } catch (_eHmo) {}
+                }
+              }
+            }
           }
         }
       }
@@ -5648,36 +5750,25 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
   }
 
   if (_sb_kind === "gunsmith") {
-    if (_sb_p.getBoolean("sb_gunsmith_unlocked")) {
-      _sb_pl.tell("§e[設施解鎖] §fTaCZ 槍匠工作台已經解鎖並放置於東北槍匠亭 (+5..+6, -8)！");
+    let _gsCur = Math.max(0, _sb_p.getInt("sb_gunsmith_lv"));
+    if (_gsCur === 0 && _sb_p.getBoolean("sb_gunsmith_unlocked")) _gsCur = 1;
+    if (_gsCur >= 3) {
+      _sb_pl.tell("§e[戰術槍匠官] §f槍匠官已達滿階 §bLv3§f（位於東北槍匠亭 +5, -8）！");
       return false;
     }
-    _sb_clearVolumeAir(_sb_overworld, _sb_cx + 4, _sb_cx + 7, _sb_cz - 9, _sb_cz - 7, _sb_cy, _sb_cy + 4);
-    for (let _gx = 4; _gx <= 7; _gx++) {
-      for (let _gz = -9; _gz <= -7; _gz++) {
-        _sb_overworld.getBlock(_sb_cx + _gx, _sb_cy - 1, _sb_cz + _gz).set((_gx === 4 || _gx === 7 || _gz === -9 || _gz === -7) ? "minecraft:polished_deepslate" : "minecraft:gray_concrete");
-        _sb_safeSetBlock(_sb_overworld, _sb_cx + _gx, _sb_cy + 3, _sb_cz + _gz, ((_gx === 5 || _gx === 6) && _gz === -8) ? "minecraft:sea_lantern" : "oritech:iron_plating_slab", "minecraft:polished_deepslate_slab");
-      }
+    let _reqW = (_gsCur === 0) ? 0 : (_gsCur === 1 ? 2 : 4);
+    let _sb_wlvGs = _sb_p.getInt("sb_wall_lv");
+    if (_sb_wlvGs < _reqW) {
+      _sb_pl.tell("§c[階級不足] §f升級「戰術槍匠官 Lv" + (_gsCur + 1) + "」需先將基地擴建至 §eLv" + _reqW + "§f！");
+      return false;
     }
-    _sb_overworld.getBlock(_sb_cx + 4, _sb_cy, _sb_cz - 9).set("minecraft:polished_basalt");
-    _sb_overworld.getBlock(_sb_cx + 4, _sb_cy + 1, _sb_cz - 9).set("minecraft:iron_bars");
-    _sb_overworld.getBlock(_sb_cx + 4, _sb_cy + 2, _sb_cz - 9).set("minecraft:iron_bars");
-    _sb_overworld.getBlock(_sb_cx + 7, _sb_cy, _sb_cz - 9).set("minecraft:polished_basalt");
-    _sb_overworld.getBlock(_sb_cx + 7, _sb_cy + 1, _sb_cz - 9).set("minecraft:iron_bars");
-    _sb_overworld.getBlock(_sb_cx + 7, _sb_cy + 2, _sb_cz - 9).set("minecraft:iron_bars");
-    _sb_overworld.getBlock(_sb_cx + 4, _sb_cy, _sb_cz - 7).set("minecraft:polished_basalt");
-    _sb_overworld.getBlock(_sb_cx + 4, _sb_cy + 1, _sb_cz - 7).set("minecraft:iron_bars");
-    _sb_overworld.getBlock(_sb_cx + 4, _sb_cy + 2, _sb_cz - 7).set("minecraft:iron_bars");
-    _sb_overworld.getBlock(_sb_cx + 7, _sb_cy, _sb_cz - 7).set("minecraft:polished_basalt");
-    _sb_overworld.getBlock(_sb_cx + 7, _sb_cy + 1, _sb_cz - 7).set("minecraft:iron_bars");
-    _sb_overworld.getBlock(_sb_cx + 7, _sb_cy + 2, _sb_cz - 7).set("minecraft:iron_bars");
-    _sb_srv.runCommandSilent("setblock " + (_sb_cx + 5) + " " + _sb_cy + " " + (_sb_cz - 8) + ' tacz:gun_smith_table[facing=south,part=foot]{BlockId:"tacz:gun_smith_table"} replace');
-    _sb_srv.runCommandSilent("setblock " + (_sb_cx + 6) + " " + _sb_cy + " " + (_sb_cz - 8) + ' tacz:gun_smith_table[facing=south,part=head]{BlockId:"tacz:gun_smith_table"} replace');
-    _sb_safeSetBlock(_sb_overworld, _sb_cx + 5, _sb_cy + 2, _sb_cz - 7, "superbwarfare:steel_block", "minecraft:polished_deepslate");
-    _sb_placeWallSign(_sb_srv, _sb_overworld, _sb_cx + 5, _sb_cy + 2, _sb_cz - 6, "south", ["§e[TaCZ 槍匠亭]", "§f改裝 / 製作槍械", "", ""]);
+    let _gsNext = _gsCur + 1;
+    _sb_p.putInt("sb_gunsmith_lv", _gsNext);
     _sb_p.putBoolean("sb_gunsmith_unlocked", true);
+    _sb_buildBooth(_sb_srv, _sb_overworld, _sb_cx + 5, _sb_cy, _sb_cz - 8, "south", "minecraft:polished_deepslate_slab", ["§e[戰術槍匠官 Lv" + _gsNext + "]", "§f制式/進階槍械", "§b紅點倍鏡・回收賣槍", "§7右鍵直接開啟槍械庫"]);
+    _sb_ensureGunsmithNpc(_sb_srv, _sb_overworld, _sb_p, true);
     _sb_srv.runCommandSilent("playsound minecraft:block.anvil.place master @a " + (_sb_cx + 5) + " " + _sb_cy + " " + (_sb_cz - 8) + " 1.0 1.1");
-    _sb_srv.tell("§e§l[設施解鎖] §f" + _sb_pname + " 已解鎖並於東北槍匠亭架設「TaCZ 槍匠工作台」(" + (_sb_cx + 5) + ", " + (_sb_cz - 8) + ")！");
+    _sb_srv.tell("§e§l[戰術槍匠官" + (_gsCur === 0 ? "進駐" : "升級 Lv" + _gsNext) + "] §f" + _sb_pname + " " + (_gsCur === 0 ? "招募了「[戰術槍匠官 Lv1]」（販售 Glock/UMP/M4A1/AK-47/M700・基礎瞄具・回收賣槍）" : ("將槍匠官強化至 §bLv" + _gsNext + "§f（解鎖更多進階步槍/連狙/機槍與高階配件）")) + " 於 §e(" + (_sb_cx + 5) + ", " + (_sb_cz - 8) + ")§f！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
     return true;
   }
@@ -5816,33 +5907,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
 }
 
 function _sb_ensureGunsmithTable(_sb_srv, _sb_lvl, _sb_p) {
-  if (!_sb_srv || !_sb_lvl || !_sb_p || !_sb_p.getBoolean("sb_gunsmith_unlocked")) return;
-  let _sb_cx = _sb_p.getInt("sb_core_x");
-  let _sb_cy = _sb_p.getInt("sb_core_y");
-  let _sb_cz = _sb_p.getInt("sb_core_z");
-  let _sb_fx = _sb_cx + 5;
-  let _sb_hx = _sb_cx + 6;
-  let _sb_tz = _sb_cz - 8;
-  try {
-    let _sb_fBlk = String(_sb_lvl.getBlock(_sb_fx, _sb_cy, _sb_tz).id);
-    let _sb_hBlk = String(_sb_lvl.getBlock(_sb_hx, _sb_cy, _sb_tz).id);
-    let _sb_needsFix = (_sb_fBlk !== "tacz:gun_smith_table" || _sb_hBlk !== "tacz:gun_smith_table");
-    if (!_sb_needsFix) {
-      let _sb_Pos = Java.loadClass("net.minecraft.core.BlockPos");
-      let _sb_be = _sb_lvl.getBlockEntity(new _sb_Pos(_sb_fx, _sb_cy, _sb_tz));
-      if (!_sb_be || typeof _sb_be.getId !== "function" || _sb_be.getId() == null) {
-        _sb_needsFix = true;
-      }
-    }
-    if (_sb_needsFix) {
-      _sb_lvl.getBlock(_sb_fx, _sb_cy, _sb_tz).set("minecraft:air");
-      _sb_lvl.getBlock(_sb_hx, _sb_cy, _sb_tz).set("minecraft:air");
-      _sb_lvl.getBlock(_sb_fx, _sb_cy + 1, _sb_tz).set("minecraft:air");
-      _sb_lvl.getBlock(_sb_hx, _sb_cy + 1, _sb_tz).set("minecraft:air");
-      _sb_srv.runCommandSilent("setblock " + _sb_fx + " " + _sb_cy + " " + _sb_tz + ' tacz:gun_smith_table[facing=south,part=foot]{BlockId:"tacz:gun_smith_table"} replace');
-      _sb_srv.runCommandSilent("setblock " + _sb_hx + " " + _sb_cy + " " + _sb_tz + ' tacz:gun_smith_table[facing=south,part=head]{BlockId:"tacz:gun_smith_table"} replace');
-    }
-  } catch (_eGst) {}
+  _sb_ensureGunsmithNpc(_sb_srv, _sb_lvl, _sb_p, false);
 }
 
 function _sb_ensureTurretWorkbench(_sb_srv, _sb_lvl, _sb_p) {
@@ -7969,6 +8034,11 @@ ServerEvents.commandRegistry(_sb_ev => {
                 _pl.tell("§a[AE2] §f已補發 [無線合成終端]。");
               } else if (_pl) {
                 _pl.tell("§a[AE2] §f你已持有 [無線合成終端]，右鍵即可隨時隨地開倉合成！");
+              }
+            })))
+            .then(_sb_Cmd.literal("resupply").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_ae2FrontlineResupply === "function") {
+                _sb_ae2FrontlineResupply(_s, _w, _p, _pl, false);
               }
             })))
         )

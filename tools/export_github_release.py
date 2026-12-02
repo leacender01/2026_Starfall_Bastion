@@ -491,8 +491,8 @@ def export_github_release(
 
     # 6. Build manifest.json
     changelog_lines = [
-        f"v{version}：新增點子 T/U/W/X（MFFS 城門力場護盾＋零誤傷雷區、Tempad 傳送網 /bastion tp、SE 停機坪載具自動維修、CelesTech 全域軌道研發＋全 6 章現代化任務）",
-        "實戰修復與平衡強化：新增爬牆模組 Wall-Jump! TXF、初期紅點／基礎倍鏡商店分頁 (qm_sights)、同型號槍械限持 1 把（商店＋背包/拾取雙層防重）、敵營偵測我方衛兵逼近刷出反推菁英部隊，以及連點買彈不踢出 (C2S 通道)、Sound Physics 低迴響微調、苦力怕碎片禁炸建築與孤立礦點四面補梯",
+        f"v{version}（Proposal B 深度耦合＋10項實戰修正）：AE2 量子彈藥補給網（基地 64m 虛擬彈藥自動補齊、砲塔量子連動 +25% 傷害與齊射、/bastion ae2 resupply 前線空降與 MVP 按鈕）＋ CelesTech 火箭船塢自動軌道礦運（每次入庫遙測晶片×1、奇數/偶數發射累積火箭零件並支援恆星軌道砲超載轟炸）",
+        "戰術槍匠官（Gunsmith Lv1–3 專賣槍械／配件／60% 回收賣槍）、軍需官改售防彈板與梯子沙包、戰術手機「標記設定」距濾與關閉死亡標記、禁丟槍枝＆禁怪物偷槍拾槍、修正護衛隊跟隨/前哨卡住、水中單位脫困與 265m 外無人前哨跨區敵營反推",
     ]
     manifest_obj = {
         "pack_id": str(charter["pack_name"]),

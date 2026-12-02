@@ -248,14 +248,18 @@ def run_tier1_suite(
             v32_spg = run_probe(srv, "v032_spawn_repulse_guards")
             wait_server_ticks(srv, 4)
             v32_pf = run_probe(srv, f"v032_playtest_fixes {TEST_PLAYER_P1}")
+            v33_pf = run_probe(srv, f"v033_verify {TEST_PLAYER_P1}")
             tacz_txt = read_text_utf8(srv.tmp_dir / "config" / "tacz-server.toml")
             za_txt = read_text_utf8(srv.tmp_dir / "config" / "zombieawareness" / "Features.toml")
+            im_txt = read_text_utf8(srv.tmp_dir / "config" / "improvedmobs" / "common.toml")
             cfg_ok = (
                 "ServerShootNetworkCheck = false" in tacz_txt
                 and "ServerShootCooldownCheck = false" in tacz_txt
                 and "soundAlerts = false" in za_txt
                 and "soundInvestigates = false" in za_txt
                 and "noisyZombies = false" in za_txt
+                and '"STEAL"' in im_txt
+                and '"tacz"' in im_txt
             )
             ct_st = run_probe(srv, "ct_info")
             st = run_probe(srv, "state")
@@ -277,6 +281,7 @@ def run_tier1_suite(
                 and bool(ct_ship["ok"])
                 and bool(ct_exp["ok"])
                 and int(ct_exp.get("totalExports", 0)) >= 1
+                and bool(ct_exp.get("bonusChipAe2Inserted"))
                 and bool(ad_sp["ok"])
                 and bool(ad_cl["ok"])
                 and int(ad_cl.get("claimCount", 0)) >= 1
@@ -296,9 +301,10 @@ def run_tier1_suite(
                 and bool(v32_pf.get("hasSights"))
                 and bool(v32_pf.get("walljumpLoaded"))
                 and int(v32_pf.get("repulseSpawned", 0)) >= 3
+                and bool(v33_pf["ok"])
                 and cfg_ok
             )
-            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}, v32_mf={v32_mf}, v32_tp={v32_tp}, v32_hr={v32_hr}, v32_prep={v32_prep}, v32_spg={v32_spg}, v32_pf={v32_pf}, cfg_ok={cfg_ok}"
+            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}, v32_mf={v32_mf}, v32_tp={v32_tp}, v32_hr={v32_hr}, v32_prep={v32_prep}, v32_spg={v32_spg}, v32_pf={v32_pf}, v33_pf={v33_pf}, cfg_ok={cfg_ok}"
 
         def t1_b6() -> tuple[bool, str]:
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
@@ -797,7 +803,7 @@ def run_tier1_suite(
 
         def t1_i3() -> tuple[bool, str]:
             wait_until_update_idle(srv)
-            with MockUpdateServer(version="0.32.1") as mock_srv:
+            with MockUpdateServer(version="0.33.1") as mock_srv:
                 cursor = srv.log_cursor()
                 r = run_probe(srv, f"update_url_test {mock_srv.manifest_url}")
                 if not r["started"]:
@@ -811,13 +817,13 @@ def run_tier1_suite(
         def t1_i4() -> tuple[bool, str]:
             assert mock_update_srv is not None
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.32.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version="0.33.1", status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
             wait_until_update_idle(srv)
             ust = run_probe(srv, "update_state")
-            ok = bool(ust["hasUpdate"]) and ust["announcedVersion"] == "0.32.1"
+            ok = bool(ust["hasUpdate"]) and ust["announcedVersion"] == "0.33.1"
             return ok, f"hasUpdate={ust['hasUpdate']}, announcedVersion={ust['announcedVersion']}, remote={ust['remoteVersion']}"
 
         def t1_i5() -> tuple[bool, str]:
@@ -826,7 +832,7 @@ def run_tier1_suite(
             if d_pending:
                 return False, "D:\\server unexpectedly contains .sb_pending_update"
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.32.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version="0.33.1", status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
@@ -838,7 +844,7 @@ def run_tier1_suite(
             rc = srv.wait_for_clean_exit(timeout_sec=35.0)
             markers = srv.read_pending_update_marker()
             d_after = is_file(PROTECTED_LIVE_SERVER_DIR / ".sb_pending_update")
-            ok = (rc == 0) and (markers["update"] == "v0.32.1") and (not d_after)
+            ok = (rc == 0) and (markers["update"] == "v0.33.1") and (not d_after)
             return ok, f"rc={rc}, markers={markers}, d_server_clean={not d_after}"
 
         for tid, desc, fn in [

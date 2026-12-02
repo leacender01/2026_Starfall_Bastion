@@ -3,6 +3,7 @@ let _sb_cwState = {};
 let _sb_cwHasWorldSync = false;
 let _sb_cwDirty = false;
 let _sb_cwTick = 0;
+let _sb_cwLastPrefVer = -1;
 
 let _SB_CW_ALLOWED_ORIGINS = {
   "base": true,
@@ -149,7 +150,46 @@ function _sb_applyWorldWaypoints() {
     let _WaypointPurpose = Java.loadClass("xaero.hud.minimap.waypoint.WaypointPurpose");
     let _WaypointVisibilityType = Java.loadClass("xaero.common.minimap.waypoints.WaypointVisibilityType");
 
+    let _showBase = true, _showFriendly = true, _showEnemy = true, _showOres = true, _showPois = true, _showDeath = false, _maxRange = 600;
+    try {
+      let _Prefs = Java.loadClass("com.starfall.bridge.client.StarfallWaypointPrefs");
+      if (_Prefs) {
+        _showBase = Boolean(_Prefs.isShowBaseCitadel());
+        _showFriendly = Boolean(_Prefs.isShowFriendlyOutposts());
+        _showEnemy = Boolean(_Prefs.isShowEnemyOutposts());
+        _showOres = Boolean(_Prefs.isShowOreNodes());
+        _showPois = Boolean(_Prefs.isShowPois());
+        _showDeath = Boolean(_Prefs.isShowDeathPoints());
+        _maxRange = Number(_Prefs.getMaxRangeBlocks());
+      }
+    } catch (_ePrf) {}
+
+    let _px = Number(_mc.player.x);
+    let _pz = Number(_mc.player.z);
     let _changed = false;
+
+    // Suppress/purge Xaero death waypoints whenever showDeath is false
+    if (!_showDeath) {
+      try {
+        let _curW = _wm.getCurrentWorld();
+        if (_curW) {
+          let _wpSet = _curW.getCurrentWaypointSet();
+          if (_wpSet && typeof _wpSet.getList === "function") {
+            let _wList = _wpSet.getList();
+            for (let _wi = _wList.size() - 1; _wi >= 0; _wi--) {
+              let _itemW = _wList.get(_wi);
+              if (_itemW && typeof _itemW.getPurpose === "function") {
+                let _purp = _itemW.getPurpose();
+                if (_purp && typeof _purp.isDeath === "function" && _purp.isDeath()) {
+                  _wList.remove(_wi);
+                  _changed = true;
+                }
+              }
+            }
+          }
+        }
+      } catch (_eDeathW) {}
+    }
 
     for (let _oi = 0; _oi < _originKeys.length; _oi++) {
       let _origin = _originKeys[_oi];
@@ -166,8 +206,17 @@ function _sb_applyWorldWaypoints() {
         let _entry = _entries[_id];
         if (!_entry) continue;
 
+        let _catOk = true;
+        if (_origin === "base" || _origin === "citadel") _catOk = _showBase;
+        else if (_origin === "warfront") _catOk = (String(_entry.color || "").toUpperCase() === "GREEN") ? _showFriendly : _showEnemy;
+        else if (_origin.indexOf("ore_") === 0) _catOk = _showOres;
+        else if (_origin === "pois") _catOk = _showPois;
+
+        let _rangeOk = (_maxRange <= 0 || _origin === "base") ? true : (Math.hypot(_entry.x - _px, _entry.z - _pz) <= _maxRange);
+        let _wantShow = Boolean(_entry.active && _catOk && _rangeOk);
+
         let _cur = _tpWps.get(_id);
-        if (_entry.active) {
+        if (_wantShow) {
           let _targetColor = _sb_cwResolveColor(_WaypointColor, _entry.color);
           let _targetVis = _sb_cwResolveVisibility(_WaypointVisibilityType, _entry.vis);
 
@@ -283,9 +332,15 @@ ClientEvents.tick(_ev => {
       return;
     }
     _sb_cwTick++;
-    if (Object.keys(_sb_cwState).length > 0 && (_sb_cwDirty || (_sb_cwTick % 20 === 0))) {
+    let _prefVer = 0;
+    try {
+      let _PrefsT = Java.loadClass("com.starfall.bridge.client.StarfallWaypointPrefs");
+      if (_PrefsT) _prefVer = Number(_PrefsT.getVersion());
+    } catch (_ePV) {}
+    if (Object.keys(_sb_cwState).length > 0 && (_sb_cwDirty || (_prefVer !== _sb_cwLastPrefVer) || (_sb_cwTick % 40 === 0))) {
       if (_sb_applyWorldWaypoints()) {
         _sb_cwDirty = false;
+        _sb_cwLastPrefVer = _prefVer;
       }
     }
   } catch (_eTick) {}

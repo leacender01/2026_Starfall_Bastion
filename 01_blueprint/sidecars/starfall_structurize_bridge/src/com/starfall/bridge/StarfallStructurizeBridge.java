@@ -214,7 +214,8 @@ public class StarfallStructurizeBridge {
         if (target == null) return null;
         var tags = target.getTags();
         if (tags == null || tags.isEmpty()) return null;
-        if (tags.contains("sb_quartermaster")) return "qm_defense";
+        if (tags.contains("sb_quartermaster")) return "qm_ammo";
+        if (tags.contains("sb_gunsmith")) return "gs_guns";
         if (tags.contains("sb_heavy_arms")) return "ha_weapons";
         if (tags.contains("sb_core_terminal")) return "core_expand";
         if (tags.contains("sb_engineer")) return "eng_mining";

@@ -1935,7 +1935,7 @@ function _sb_moveLaneUnitToward(_sb_lvl, _sb_ent, _sb_lane, _sb_destPos, _sb_spe
 
   let _fallenLow = (_ey < (_refDeckY - 4.0) && ((_st.offDeckTicks || 0) >= 80 || _st.stuckTicks >= 80));
 
-  if (_st.stuckTicks >= 200 || _fallenLow || (_inWater && _st.stuckTicks >= 80)) {
+  if (_st.stuckTicks >= 200 || _fallenLow || (_inWater && _st.stuckTicks >= 40)) {
     let _recWp = _chosenWp;
     if (!_recWp && _wps.length > 0) {
       let _nearD2 = 1e18;
@@ -1949,6 +1949,20 @@ function _sb_moveLaneUnitToward(_sb_lvl, _sb_ent, _sb_lane, _sb_destPos, _sb_spe
     let _rxT = _recWp ? (_recWp.x + 0.5) : _tx;
     let _ryT = _recWp ? (_recWp.y + 0.25) : (_ty + 0.25);
     let _rzT = _recWp ? (_recWp.z + 0.5) : _tz;
+    // Guarantee dry landing spot if rescue point itself happens to be submerged
+    try {
+      let _bRec = String(_sb_lvl.getBlock(Math.floor(_rxT), Math.floor(_ryT), Math.floor(_rzT)).id || "");
+      let _bBelow = String(_sb_lvl.getBlock(Math.floor(_rxT), Math.floor(_ryT) - 1, Math.floor(_rzT)).id || "");
+      if (_sb_isWaterLikeId(_bRec) || _sb_isWaterLikeId(_bBelow)) {
+        let _padX = Math.floor(_rxT), _padZ = Math.floor(_rzT), _padY = Math.floor(_ey);
+        for (let _dxP = -2; _dxP <= 2; _dxP++) {
+          for (let _dzP = -2; _dzP <= 2; _dzP++) {
+            let _surfP = _sb_sampleTerrainProfile(_sb_lvl, _padX + _dxP, _padZ + _dzP);
+            if (_surfP && !_surfP.isWater) { _rxT = _padX + _dxP + 0.5; _ryT = _surfP.y + 0.25; _rzT = _padZ + _dzP + 0.5; break; }
+          }
+        }
+      }
+    } catch (_eDryChk) {}
     try { if (_nav && typeof _nav.stop === "function") _nav.stop(); } catch (_eNs) {}
     try { _sb_ent.setPosition(_rxT, _ryT, _rzT); } catch (_eTp) {}
     try { if (typeof _sb_ent.resetFallDistance === "function") _sb_ent.resetFallDistance(); } catch (_eRf) {}
@@ -1966,6 +1980,134 @@ function _sb_moveLaneUnitToward(_sb_lvl, _sb_ent, _sb_lane, _sb_destPos, _sb_spe
     } catch (_eJc) {}
     if (_nav) _nav.moveTo(_tx, _ty, _tz, _sb_speed);
   }
+}
+
+function _sb_rescueWaterStuckUnits(_sb_lvl, _ents, _laneTargets, _sb_tick, _isFriendly) {
+  if (!_sb_lvl || !_ents || _ents.length === 0) return;
+  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+  let _lanes = ["north", "center", "south"];
+  for (let _ui = 0; _ui < _ents.length; _ui++) {
+    let _u = _ents[_ui];
+    if (!_u || !_u.isAlive()) continue;
+    let _inW = false;
+    try { _inW = (typeof _u.isInWater === "function") && _u.isInWater(); } catch (_eIwU) {}
+    if (!_inW) continue;
+    let _ux = Number(_u.x), _uy = Number(_u.y), _uz = Number(_u.z);
+    let _uLane = "center";
+    for (let _li = 0; _li < _lanes.length; _li++) {
+      if (_u.tags && _u.tags.contains("sb_lane_id_" + _lanes[_li])) { _uLane = _lanes[_li]; break; }
+    }
+    let _tPos = _laneTargets[_uLane] || _laneTargets["center"];
+    let _wps = (_sb_wfSegmentCache && _sb_wfSegmentCache.byLane && _sb_wfSegmentCache.byLane[_uLane]) || [];
+    let _bestWp = null, _bestD2 = 24 * 24;
+    for (let _wi = 0; _wi < _wps.length; _wi++) {
+      let _wp = _wps[_wi];
+      if (!_sb_lvl.isLoaded(new _Pos(_wp.x, 64, _wp.z))) continue;
+      let _d2 = Math.pow(_wp.x - _ux, 2) + Math.pow(_wp.z - _uz, 2);
+      if (_d2 < _bestD2) { _bestD2 = _d2; _bestWp = _wp; }
+    }
+    if (_bestWp) {
+      try { if (typeof _u.getNavigation === "function" && _u.getNavigation()) _u.getNavigation().stop(); } catch (_eNsW) {}
+      try { _u.setPosition(_bestWp.x + 0.5, _bestWp.y + 0.25, _bestWp.z + 0.5); } catch (_eTpW2) {}
+      try { if (typeof _u.resetFallDistance === "function") _u.resetFallDistance(); } catch (_eRfW2) {}
+    } else if (_tPos) {
+      // Hop toward target onto nearest dry bank within 8 blocks or place 3x3 stone step pad on surface
+      let _dx = _tPos.x - _ux, _dz = _tPos.z - _uz;
+      let _len = Math.max(1.0, Math.hypot(_dx, _dz));
+      let _nx = Math.round(_ux + (_dx / _len) * 5.0);
+      let _nz = Math.round(_uz + (_dz / _len) * 5.0);
+      if (_sb_lvl.isLoaded(new _Pos(_nx, 64, _nz))) {
+        let _prof = _sb_sampleTerrainProfile(_sb_lvl, _nx, _nz);
+        let _landY = _prof ? _prof.y : Math.round(_uy + 1);
+        if (_prof && _prof.isWater) {
+          let _padY = Math.max(62, Math.floor(_uy));
+          for (let _px = -1; _px <= 1; _px++) {
+            for (let _pz = -1; _pz <= 1; _pz++) {
+              try { _sb_lvl.getBlock(_nx + _px, _padY, _nz + _pz).set("minecraft:polished_deepslate_slab"); } catch (_eSlab) {}
+            }
+          }
+          _landY = _padY + 1;
+        }
+        try { _u.setPosition(_nx + 0.5, _landY + 0.25, _nz + 0.5); } catch (_eTpB) {}
+        try { if (typeof _u.resetFallDistance === "function") _u.resetFallDistance(); } catch (_eRfB) {}
+      }
+    }
+  }
+}
+
+function _sb_tickAbstractWarfrontPush(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return 0;
+  if (_sb_tick % 200 !== 0) return 0;
+  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return 0;
+  let _ops = _sb_buildWarfrontOutpostList(_sb_p);
+  if (!_ops || _ops.length === 0) return 0;
+  let _pls = _sb_srv.players;
+  let _rawDayTime = (typeof _sb_lvl.dayTime === "function") ? Number(_sb_lvl.dayTime()) : Number(_sb_lvl.dayTime || 0);
+  if (!isFinite(_rawDayTime)) _rawDayTime = 0;
+  let _day = Math.max(0, Math.floor(_rawDayTime / 24000));
+  let _lanes = ["north", "center", "south"];
+  let _pushed = 0;
+
+  for (let _li = 0; _li < _lanes.length; _li++) {
+    let _ln = _lanes[_li];
+    let _frontF = null;
+    let _hasEnemyThreat = !_sb_p.getBoolean("sb_victory");
+    let _hasEnemyOp = false;
+    for (let _oi = 0; _oi < _ops.length; _oi++) {
+      let _op = _ops[_oi];
+      if (_op.lane !== _ln) continue;
+      if (_op.owner === "friendly") {
+        if (!_frontF || _op.tier >= _frontF.tier) _frontF = _op;
+      } else {
+        _hasEnemyOp = true;
+      }
+    }
+    if (!_frontF || (!_hasEnemyOp && !_hasEnemyThreat)) continue;
+
+    // Only abstract-push when no player is within active 265m simulation range
+    let _nearPl = false;
+    if (_pls) {
+      for (let _pi = 0; _pi < _pls.size(); _pi++) {
+        let _pl = _pls.get(_pi);
+        if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+        let _d2 = Math.pow(Number(_pl.x) - _frontF.x, 2) + Math.pow(Number(_pl.z) - _frontF.z, 2);
+        if (_d2 <= (265 * 265)) { _nearPl = true; break; }
+      }
+    }
+    if (_nearPl) continue;
+
+    let _fpKey = "sb_wf_ecap_fp_" + _frontF.idx;
+    let _warnKey = "sb_wf_ewarn_" + _frontF.idx;
+    let _stepFp = 55 + Math.min(35, _day * 4);
+    let _nextFp = Math.min(1000, Number(_sb_p.getInt(_fpKey) || 0) + _stepFp);
+    _sb_p.putInt(_fpKey, _nextFp);
+    _pushed++;
+
+    if (_nextFp >= 500 && _nextFp < 1000 && !_sb_p.getBoolean(_warnKey)) {
+      _sb_p.putBoolean(_warnKey, true);
+      let _pct = Math.floor(_nextFp / 10);
+      try {
+        _sb_srv.tell("§e[遠程戰報] §c無人值守哨站「§f" + _frontF.code + " " + _frontF.name + "§c」正遭敵營跨區反推 (進度 §e" + _pct + "%§c)！");
+      } catch (_eTellW) {}
+    } else if (_nextFp >= 1000) {
+      _sb_p.putInt(_fpKey, 0);
+      _sb_p.putBoolean(_warnKey, false);
+      _sb_p.putString("sb_wf_owner_" + _frontF.idx, "enemy");
+      _sb_p.putBoolean("sb_wf_pending_eflip_" + _frontF.idx, true);
+      try {
+        let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+        if (_sb_lvl.isLoaded(new _Pos(_frontF.x, 64, _frontF.z))) {
+          let _oyF = _sb_p.contains("sb_wf_y_" + _frontF.idx) ? _sb_p.getInt("sb_wf_y_" + _frontF.idx) : _sb_findSurfaceY(_sb_lvl, _frontF.x, _frontF.z);
+          _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _frontF, _oyF);
+          _sb_p.putBoolean("sb_wf_pending_eflip_" + _frontF.idx, false);
+        } else {
+          _sb_srv.tell("§4[遠程失守] §c哨站「§f" + _frontF.code + " " + _frontF.name + "§c」因長期無人協防已遭敵營奪回！");
+        }
+      } catch (_eFlipOp) {}
+      try { _sb_syncWorldWaypoints(_sb_srv, _sb_p, null); } catch (_eWpSyncA) {}
+    }
+  }
+  return _pushed;
 }
 
 function _sb_spawnOutpostGuardRepulse(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_tick) {
@@ -2098,6 +2240,8 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
   if (!_sb_srv || !_sb_lvl || !_sb_p) return;
   if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return;
 
+  try { _sb_tickAbstractWarfrontPush(_sb_srv, _sb_lvl, _sb_p, _sb_tick); } catch (_eAbsWf) {}
+
   let _ops = _sb_buildWarfrontOutpostList(_sb_p);
   let _pls = _sb_srv.players;
   let _cx = _sb_p.getInt("sb_core_x");
@@ -2129,6 +2273,10 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
       _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
     }
     let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : _sb_findSurfaceY(_sb_lvl, _op.x, _op.z);
+    if (_sb_p.getBoolean("sb_wf_pending_eflip_" + _op.idx)) {
+      _sb_p.putBoolean("sb_wf_pending_eflip_" + _op.idx, false);
+      try { _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _op, _oy); } catch (_ePendE) {}
+    }
 
     // Self-heal indestructible outpost cores (cannot capture by mining or explosions)
     let _wantBase = (_op.owner === "friendly") ? "minecraft:iron_block" : "minecraft:crying_obsidian";
@@ -2310,6 +2458,11 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
       }
     } catch (_eMe) {}
   }
+
+  try {
+    _sb_rescueWaterStuckUnits(_sb_lvl, _laneF, _laneTargetF, _sb_tick, true);
+    _sb_rescueWaterStuckUnits(_sb_lvl, _laneE, _laneTargetE, _sb_tick, false);
+  } catch (_eRwU) {}
 
   if (_sb_tick % 1200 === 0 && _sb_wfSegmentCache.stuckByUuid) {
     let _sKeys = Object.keys(_sb_wfSegmentCache.stuckByUuid);
