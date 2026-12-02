@@ -319,15 +319,54 @@ public final class StarfallVirtualAmmo {
         return changed;
     }
 
+    private static void syncHeldOnly(ServerPlayer player) {
+        if (player == null || player.isRemoved() || player.level().isClientSide()) return;
+        try {
+            Inventory inv = player.getInventory();
+            CompoundTag bank = getBank(player);
+            boolean guardMainhand = isReloadGuarded(player);
+            int selectedSlot = inv.selected;
+            boolean changed = false;
+            int[] heldSlots = new int[]{selectedSlot, 40};
+            for (int slot : heldSlots) {
+                if (guardMainhand && slot == selectedSlot) continue;
+                ItemStack stack = inv.getItem(slot);
+                if (stack.isEmpty() || !(stack.getItem() instanceof IGun iGun)) continue;
+                ResourceLocation ammoId = resolveGunAmmoId(iGun, stack);
+                if (ammoId == null) continue;
+                int bal = Math.max(0, bank.getInt(ammoId.toString()));
+                int curDummy = iGun.useDummyAmmo(stack) ? iGun.getDummyAmmoAmount(stack) : -1;
+                int synced = readSyncedTag(stack);
+                if (curDummy != bal || synced != bal) {
+                    iGun.setDummyAmmoAmount(stack, bal);
+                    writeSyncedTag(stack, bal);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                inv.setChanged();
+                if (player.containerMenu != null) {
+                    player.containerMenu.broadcastChanges();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer srv = event.getServer();
         if (srv == null || (srv.getTickCount() % 5) != 0) return;
+        boolean fullSync = (srv.getTickCount() % 10) == 0;
         boolean checkDupGuns = (srv.getTickCount() % 20) == 0;
         for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
             if (checkDupGuns) {
                 enforceUniqueGuns(sp);
             }
-            syncPlayer(sp);
+            if (fullSync) {
+                syncPlayer(sp);
+            } else {
+                syncHeldOnly(sp);
+            }
         }
     }
 

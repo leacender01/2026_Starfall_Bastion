@@ -3,6 +3,15 @@
 // Auto-Equip Starter Tactical Armor & Zero-Slot Virtual Tactical Ammo Bank (TaCZ DummyAmmo).
 // Uses _sb_* prefix to prevent KubeJS 2101 Rhino global variable collisions.
 
+var _SB_CLS_CACHE = {};
+
+function _sb_cls(_name) {
+  if (!_SB_CLS_CACHE[_name]) {
+    _SB_CLS_CACHE[_name] = Java.loadClass(_name);
+  }
+  return _SB_CLS_CACHE[_name];
+}
+
 let _sb_cachedPauseRadius = null;
 
 function _sb_getPauseRadiusBlocks() {
@@ -2527,6 +2536,21 @@ function _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_capInfo) {
 
 let _sb_hudInited = false;
 let _sb_lastHudKey = "";
+let _sb_lastHudStaticKey = "";
+let _sb_lastHudCdStr = "";
+
+function _sb_sendActionBarAll(_sb_srv, _sb_text, _sb_compCls) {
+  if (!_sb_srv || !_sb_srv.players) return;
+  try {
+    let _Comp = _sb_compCls || _sb_cls("net.minecraft.network.chat.Component");
+    let _msg = _Comp.literal(_sb_text);
+    let _pls = _sb_srv.players;
+    for (let _i = 0; _i < _pls.size(); _i++) {
+      let _pl = _pls.get(_i);
+      if (_pl) _pl.displayClientMessage(_msg, true);
+    }
+  } catch (_eAb) {}
+}
 
 function _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_dayTime = Number(_sb_overworld.dayTime());
@@ -2574,7 +2598,7 @@ function _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p) {
     let _sb_ss = _sb_remSec % 60;
     _sb_cdStr = (_sb_mm < 10 ? "0" : "") + _sb_mm + ":" + (_sb_ss < 10 ? "0" : "") + _sb_ss;
     if (_sb_remSec > 0 && _sb_remSec <= 60) {
-      _sb_srv.runCommandSilent('title @a actionbar {"text":"【黎明倒數】距離天亮還有 ' + _sb_cdStr + ' — 守住防線！","color":"yellow"}');
+      _sb_sendActionBarAll(_sb_srv, "§e【黎明倒數】距離天亮還有 " + _sb_cdStr + " — 守住防線！");
     }
   }
   let _sb_timeSuffix = _sb_isNight ? " (夜)" : " (日)";
@@ -2584,8 +2608,9 @@ function _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_dirArr = _sb_getNightAttackDirs(_sb_p, _sb_dayNum, null, false);
   let _sb_dirStr = _sb_dirArr.map(function(d) { return _sb_dirZh(d).replace("側", ""); }).join("");
 
-  let _sb_key = _sb_wText + "|" + _sb_dayNum + "|" + _sb_isNight + "|" + _sb_diff + "|" + _sb_phaseText + "|" + _sb_cdStr + "|" + _sb_pStr + "|" + _sb_dirStr;
-  if (_sb_hudInited && _sb_key === _sb_lastHudKey) return;
+  let _sb_staticKey = _sb_wText + "|" + _sb_dayNum + "|" + _sb_isNight + "|" + _sb_diff + "|" + _sb_phaseText + "|" + _sb_pStr + "|" + _sb_dirStr;
+  let _sb_key = _sb_staticKey + "|" + _sb_cdStr;
+  if (_sb_hudInited && _sb_lastHudKey !== "" && _sb_key === _sb_lastHudKey) return;
 
   if (!_sb_hudInited) {
     _sb_srv.runCommandSilent("scoreboard objectives remove sb_hud");
@@ -2593,26 +2618,38 @@ function _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p) {
     _sb_srv.runCommandSilent("scoreboard objectives modify sb_hud numberformat blank");
     _sb_srv.runCommandSilent("scoreboard objectives setdisplay sidebar sb_hud");
     _sb_hudInited = true;
+    _sb_lastHudKey = "";
   }
 
-  _sb_srv.runCommandSilent("scoreboard players reset * sb_hud");
-  if (_sb_cdStr) {
-    _sb_srv.runCommandSilent("scoreboard players set sb_cd sb_hud 7");
-    _sb_srv.runCommandSilent('scoreboard players display name sb_cd sb_hud {"text":"黎明倒數: ' + _sb_cdStr + '","color":"gold","bold":true}');
+  if (_sb_lastHudKey === "" || _sb_staticKey !== _sb_lastHudStaticKey) {
+    _sb_srv.runCommandSilent("scoreboard players reset * sb_hud");
+    if (_sb_cdStr) {
+      _sb_srv.runCommandSilent("scoreboard players set sb_cd sb_hud 7");
+      _sb_srv.runCommandSilent('scoreboard players display name sb_cd sb_hud {"text":"黎明倒數: ' + _sb_cdStr + '","color":"gold","bold":true}');
+    }
+    _sb_srv.runCommandSilent("scoreboard players set sb_w sb_hud 6");
+    _sb_srv.runCommandSilent('scoreboard players display name sb_w sb_hud {"text":"天候: ' + _sb_wText + '","color":"' + _sb_wColor + '"}');
+    _sb_srv.runCommandSilent("scoreboard players set sb_d sb_hud 5");
+    _sb_srv.runCommandSilent('scoreboard players display name sb_d sb_hud {"text":"天數: Day ' + _sb_dayNum + _sb_timeSuffix + '","color":"' + (_sb_isNight ? "blue" : "yellow") + '"}');
+    _sb_srv.runCommandSilent("scoreboard players set sb_pow sb_hud 4");
+    _sb_srv.runCommandSilent('scoreboard players display name sb_pow sb_hud {"text":"電網: ' + _sb_pStr + '","color":"' + (_sb_pBlk ? "red" : "green") + '"}');
+    _sb_srv.runCommandSilent("scoreboard players set sb_dir sb_hud 3");
+    _sb_srv.runCommandSilent('scoreboard players display name sb_dir sb_hud {"text":"敵襲方位: ' + _sb_dirStr + '","color":"light_purple"}');
+    _sb_srv.runCommandSilent("scoreboard players set sb_diff sb_hud 2");
+    _sb_srv.runCommandSilent('scoreboard players display name sb_diff sb_hud {"text":"難度: ' + _sb_diffZh + '","color":"' + _sb_diffColor + '"}');
+    _sb_srv.runCommandSilent("scoreboard players set sb_st sb_hud 1");
+    _sb_srv.runCommandSilent('scoreboard players display name sb_st sb_hud {"text":"階段: ' + _sb_phaseText + '","color":"' + _sb_phaseColor + '"}');
+    _sb_lastHudStaticKey = _sb_staticKey;
+    _sb_lastHudCdStr = _sb_cdStr;
+  } else if (_sb_cdStr !== _sb_lastHudCdStr) {
+    if (_sb_cdStr) {
+      if (!_sb_lastHudCdStr) _sb_srv.runCommandSilent("scoreboard players set sb_cd sb_hud 7");
+      _sb_srv.runCommandSilent('scoreboard players display name sb_cd sb_hud {"text":"黎明倒數: ' + _sb_cdStr + '","color":"gold","bold":true}');
+    } else {
+      _sb_srv.runCommandSilent("scoreboard players reset sb_cd sb_hud");
+    }
+    _sb_lastHudCdStr = _sb_cdStr;
   }
-  _sb_srv.runCommandSilent("scoreboard players set sb_w sb_hud 6");
-  _sb_srv.runCommandSilent('scoreboard players display name sb_w sb_hud {"text":"天候: ' + _sb_wText + '","color":"' + _sb_wColor + '"}');
-  _sb_srv.runCommandSilent("scoreboard players set sb_d sb_hud 5");
-  _sb_srv.runCommandSilent('scoreboard players display name sb_d sb_hud {"text":"天數: Day ' + _sb_dayNum + _sb_timeSuffix + '","color":"' + (_sb_isNight ? "blue" : "yellow") + '"}');
-  _sb_srv.runCommandSilent("scoreboard players set sb_pow sb_hud 4");
-  _sb_srv.runCommandSilent('scoreboard players display name sb_pow sb_hud {"text":"電網: ' + _sb_pStr + '","color":"' + (_sb_pBlk ? "red" : "green") + '"}');
-  _sb_srv.runCommandSilent("scoreboard players set sb_dir sb_hud 3");
-  _sb_srv.runCommandSilent('scoreboard players display name sb_dir sb_hud {"text":"敵襲方位: ' + _sb_dirStr + '","color":"light_purple"}');
-  _sb_srv.runCommandSilent("scoreboard players set sb_diff sb_hud 2");
-  _sb_srv.runCommandSilent('scoreboard players display name sb_diff sb_hud {"text":"難度: ' + _sb_diffZh + '","color":"' + _sb_diffColor + '"}');
-  _sb_srv.runCommandSilent("scoreboard players set sb_st sb_hud 1");
-  _sb_srv.runCommandSilent('scoreboard players display name sb_st sb_hud {"text":"階段: ' + _sb_phaseText + '","color":"' + _sb_phaseColor + '"}');
-
   _sb_lastHudKey = _sb_key;
 }
 
@@ -2621,7 +2658,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.36.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.37.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -2980,8 +3017,8 @@ function _sb_tickCoinMagnet(_sb_srv, _sb_overworld) {
   let _sb_players = _sb_srv.players;
   if (!_sb_players || _sb_players.size() === 0) return;
   try {
-    let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _sb_ItemEntCls = Java.loadClass("net.minecraft.world.entity.item.ItemEntity");
+    let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
+    let _sb_ItemEntCls = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
     for (let _pi = 0; _pi < _sb_players.size(); _pi++) {
       let _pl = _sb_players.get(_pi);
       if (!_pl || !_pl.isAlive() || _pl.isSpectator()) continue;
@@ -3210,18 +3247,18 @@ function _sb_checkGrabSelfRescue(_sb_srv, _sb_overworld, _sb_tick) {
       let _sb_pname = String(_sb_pl.scoreboardName);
       let _sb_pd = _sb_pl.persistentData;
       let _sb_immuneUntil = _sb_pd.getInt("sb_grab_immune_until");
-      let _sb_grabTicks = _sb_pd.getInt("sb_grab_ticks") + 1;
+      let _sb_grabTicks = _sb_pd.getInt("sb_grab_ticks") + 4;
       _sb_pd.putInt("sb_grab_ticks", _sb_grabTicks);
 
-      if (_sb_grabTicks % 10 === 1 && _sb_tick >= _sb_immuneUntil) {
-        _sb_srv.runCommandSilent('title ' + _sb_pname + ' actionbar {"text":"【遭夜魅抓起！】按 Shift 鍵立刻掙脫自救（3秒後自動脫困）！","color":"red","bold":true}');
+      if ((_sb_grabTicks <= 4 || (_sb_grabTicks % 12) < 4) && _sb_tick >= _sb_immuneUntil) {
+        _sb_pl.displayClientMessage(_sb_cls("net.minecraft.network.chat.Component").literal("§c§l【遭夜魅抓起！】按 Shift 鍵立刻掙脫自救（3秒後自動脫困）！"), true);
       }
 
       let _sb_sneaking = false;
       try { _sb_sneaking = Boolean(_sb_pl.isShiftKeyDown() || _sb_pl.isCrouching()); } catch (_e2) {}
       if (_sb_tick < _sb_immuneUntil || _sb_sneaking || _sb_grabTicks >= 60) {
         try {
-          let _sb_GP = Java.loadClass("insane96mcp.enhancedai.module.phantom.GrabbingPhantoms");
+          let _sb_GP = _sb_cls("insane96mcp.enhancedai.module.phantom.GrabbingPhantoms");
           _sb_GP.release(_sb_veh);
         } catch (_eGp) {}
         try { _sb_veh.ejectPassengers(); } catch (_eEj) {}
@@ -6871,19 +6908,29 @@ ServerEvents.tick(_sb_ev => {
       _sb_srv.tell("§6§l[全域多戰線開啟] §f中路＋東翼＋南翼＋北／西側共 §e" + _wfOps0.length + " §f座擴建據點已連線！進入敵方據點 §b18m 內 §f駐守即可觸發佔領條與等級反擊！");
     }
 
-    _sb_checkGrabSelfRescue(_sb_srv, _sb_overworld, _sb_tick);
-    _sb_tickDownedAndPartyWipe(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
+    if ((_sb_tick % 4) === 1) {
+      _sb_checkGrabSelfRescue(_sb_srv, _sb_overworld, _sb_tick);
+    }
+    if ((_sb_tick % 5) === 4) {
+      _sb_tickDownedAndPartyWipe(_sb_srv, _sb_overworld, _sb_p, _sb_tick - 4);
+    }
 
-    if (_sb_tick % 10 === 0) {
+    if (_sb_tick % 20 === 7) {
       _sb_tickMerchantInventoryGuard(_sb_srv);
     }
 
-    if (_sb_tick % 5 === 0) {
-      _sb_tickSupplyCrates(_sb_srv, _sb_overworld, _sb_tick);
+    let _sb_p5 = _sb_tick % 5;
+    if (_sb_p5 === 1) {
       _sb_tickAutoApplyUpgrades(_sb_srv, _sb_overworld, _sb_p);
+    } else if (_sb_p5 === 2) {
       _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p);
+    } else if (_sb_p5 === 3) {
       _sb_tickCoinMagnet(_sb_srv, _sb_overworld);
-      try { _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eCitDef) {}
+    }
+    if ((_sb_tick % 10) === 4) {
+      _sb_tickSupplyCrates(_sb_srv, _sb_overworld, _sb_tick);
+    } else if ((_sb_tick % 10) === 9) {
+      try { _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick - 9); } catch (_eCitDef) {}
     }
 
     if (_sb_p.getBoolean("sb_wf_v3_built") && !_sb_p.getBoolean("sb_v032_ladders_applied") && _sb_tick >= 40) {
@@ -6951,7 +6998,7 @@ ServerEvents.tick(_sb_ev => {
       }
       _sb_ensureGunsmithTable(_sb_srv, _sb_overworld, _sb_p);
       _sb_ensureTurretWorkbench(_sb_srv, _sb_overworld, _sb_p);
-      var _sb_rfBoxCls = Java.loadClass("net.minecraft.world.phys.AABB");
+      var _sb_rfBoxCls = _sb_cls("net.minecraft.world.phys.AABB");
       var _sb_rfCx = _sb_p.getInt("sb_core_x");
       var _sb_rfCy = _sb_p.getInt("sb_core_y");
       var _sb_rfCz = _sb_p.getInt("sb_core_z");
@@ -6966,40 +7013,29 @@ ServerEvents.tick(_sb_ev => {
       }
     }
 
-    if (_sb_tick % 600 === 0 && _sb_p.getBoolean("sb_citadel_built")) {
+    if (_sb_tick % 600 === 18 && _sb_p.getBoolean("sb_citadel_built")) {
       _sb_syncCitadelWaypoint(_sb_srv, _sb_p, null);
     }
 
-    // 1-second timer for nuke countdown, night countdown HUD, Core & Threat & Special Infected BossBars, and prep lock
-    if (_sb_tick % 20 === 0) {
+    // Staggered 1-second timers (ticks 2, 6, 10, 14) so heavy BossBar, rig, player & HUD checks never spike on tick % 20 === 0
+    let _sb_p20 = _sb_tick % 20;
+    if (_sb_p20 === 2) {
       _sb_updateEmptyServerPause(_sb_srv, _sb_overworld, _sb_p);
       _sb_updateCoreBossbar(_sb_srv, _sb_p);
-      try { _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p)); } catch (_sb_tbErr) {}
-      try { _sb_updateEliteBossbars(_sb_srv, _sb_overworld); } catch (_sb_ebErr) {}
-      try { _sb_updateCitadelBossbar(_sb_srv, _sb_overworld, _sb_p); } catch (_sb_cbbErr) {}
-      try { _sb_tickWildernessDrops(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_sb_wdErr) {}
-      if (_sb_p.getBoolean("sb_core_built")) {
-        try { _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_sb_rigErr) { console.warn("[StarfallBastion] Mining rig tick error: " + _sb_rigErr); }
-        try { _sb_updateBaseVaultDisplay(_sb_srv, _sb_overworld, _sb_p, false); } catch (_sb_vErr) {}
-      }
       let _sb_paused20 = _sb_p.getBoolean("sb_paused");
-      let _sb_emptyPaused20 = _sb_p.getBoolean("sb_empty_paused");
-      if (!_sb_paused20 && !_sb_emptyPaused20 && (Number(_sb_overworld.dayTime()) % 24000) >= 12000) {
-        _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p);
-      }
       let _sb_players20 = _sb_srv.players;
       for (let _sb_j = 0; _sb_j < _sb_players20.size(); _sb_j++) {
-        let _sb_p20 = _sb_players20.get(_sb_j);
-        _sb_syncPlayerPrepMode(_sb_srv, _sb_p20, _sb_paused20);
+        let _sb_p20Ent = _sb_players20.get(_sb_j);
+        _sb_syncPlayerPrepMode(_sb_srv, _sb_p20Ent, _sb_paused20);
         try {
-          let _effs20 = _sb_p20.getActiveEffects();
+          let _effs20 = _sb_p20Ent.getActiveEffects();
           if (_effs20) {
             let _it20 = _effs20.iterator();
             while (_it20.hasNext()) {
               let _ef20 = _it20.next();
               let _efName = _ef20 ? String(typeof _ef20.getDescriptionId === "function" ? _ef20.getDescriptionId() : _ef20).toLowerCase() : "";
               if (_efName.indexOf("infected") !== -1) {
-                _sb_srv.runCommandSilent("effect clear " + String(_sb_p20.scoreboardName) + " hordes:infected");
+                _sb_srv.runCommandSilent("effect clear " + String(_sb_p20Ent.scoreboardName) + " hordes:infected");
                 break;
               }
             }
@@ -7013,31 +7049,48 @@ ServerEvents.tick(_sb_ev => {
         }
         _sb_purgePrepMobs(_sb_overworld, _sb_p.getInt("sb_core_x"), _sb_p.getInt("sb_core_z"));
       }
+    } else if (_sb_p20 === 6) {
+      try { _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p)); } catch (_sb_tbErr) {}
+      try { _sb_updateEliteBossbars(_sb_srv, _sb_overworld); } catch (_sb_ebErr) {}
+      try { _sb_updateCitadelBossbar(_sb_srv, _sb_overworld, _sb_p); } catch (_sb_cbbErr) {}
+    } else if (_sb_p20 === 10) {
+      try { _sb_tickWildernessDrops(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_sb_wdErr) {}
+      if (_sb_p.getBoolean("sb_core_built")) {
+        try { _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_sb_rigErr) { console.warn("[StarfallBastion] Mining rig tick error: " + _sb_rigErr); }
+        try { _sb_updateBaseVaultDisplay(_sb_srv, _sb_overworld, _sb_p, false); } catch (_sb_vErr) {}
+      }
+    } else if (_sb_p20 === 14) {
+      let _sb_paused14 = _sb_p.getBoolean("sb_paused");
+      let _sb_emptyPaused14 = _sb_p.getBoolean("sb_empty_paused");
+      if (!_sb_paused14 && !_sb_emptyPaused14) {
+        _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p);
+      }
+      if (_sb_p.getBoolean("sb_nuke_active") && !_sb_paused14 && !_sb_emptyPaused14) {
+        let _sb_sec = _sb_p.getInt("sb_nuke_countdown_sec");
+        if (_sb_sec > 0) {
+          _sb_sec = _sb_sec - 1;
+          _sb_p.putInt("sb_nuke_countdown_sec", _sb_sec);
+          if (_sb_sec === 60 || _sb_sec === 30 || _sb_sec === 10 || (_sb_sec <= 5 && _sb_sec > 0)) {
+            _sb_srv.tell("§c[核打擊倒數] §f" + _sb_sec + " 秒後引爆敵方異變主堡...");
+          }
+        }
+        if (_sb_sec <= 0) {
+          _sb_detonateCitadel(_sb_srv, _sb_overworld, _sb_p);
+        }
+      }
     }
-    if (_sb_tick % 2400 === 0 && _sb_tick > 0 && !_sb_p.getBoolean("sb_paused") && !_sb_p.getBoolean("sb_empty_paused")) {
+    if (_sb_tick % 2400 === 15 && _sb_tick > 15 && !_sb_p.getBoolean("sb_paused") && !_sb_p.getBoolean("sb_empty_paused")) {
       _sb_srv.tell(_sb_formatMarqueeLine(_sb_overworld, _sb_p));
     }
-    if (_sb_tick % 100 === 0 && (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused"))) {
+    if (_sb_tick % 100 === 17 && (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused"))) {
       _sb_srv.runCommandSilent("function #pause_day_cycle:pause");
       _sb_srv.runCommandSilent("gamerule doDaylightCycle false");
       _sb_srv.runCommandSilent("gamerule doMobSpawning false");
     }
-    if (_sb_tick % 20 === 0 && _sb_p.getBoolean("sb_nuke_active") && !_sb_p.getBoolean("sb_paused") && !_sb_p.getBoolean("sb_empty_paused")) {
-      let _sb_sec = _sb_p.getInt("sb_nuke_countdown_sec");
-      if (_sb_sec > 0) {
-        _sb_sec = _sb_sec - 1;
-        _sb_p.putInt("sb_nuke_countdown_sec", _sb_sec);
-        if (_sb_sec === 60 || _sb_sec === 30 || _sb_sec === 10 || (_sb_sec <= 5 && _sb_sec > 0)) {
-          _sb_srv.tell("§c[核打擊倒數] §f" + _sb_sec + " 秒後引爆敵方異變主堡...");
-        }
-      }
-      if (_sb_sec <= 0) {
-        _sb_detonateCitadel(_sb_srv, _sb_overworld, _sb_p);
-      }
-    }
 
     let _sb_p40 = _sb_tick % 40;
-    if (_sb_p40 !== 0 && _sb_p40 !== 8 && _sb_p40 !== 16 && _sb_p40 !== 24 && _sb_p40 !== 32 && _sb_p40 !== 36) return;
+    if ((_sb_p40 & 3) !== 0) return;
+    let _sb_base40 = _sb_tick - _sb_p40;
 
     let _sb_paused = _sb_p.getBoolean("sb_paused");
     let _sb_emptyPaused = _sb_p.getBoolean("sb_empty_paused");
@@ -7071,7 +7124,7 @@ ServerEvents.tick(_sb_ev => {
             }
           }
         }
-        _sb_srv.runCommandSilent('title @a actionbar {"text":"【備戰・冒險模式】按住 R／右鍵戰術手機：看任務・全息建牆・點「開戰」啟動 Day 1","color":"aqua"}');
+        _sb_sendActionBarAll(_sb_srv, "§b【備戰・冒險模式】按住 R／右鍵戰術手機：看任務・全息建牆・點「開戰」啟動 Day 1");
       }
       return;
     }
@@ -7091,14 +7144,9 @@ ServerEvents.tick(_sb_ev => {
       return;
     }
 
-    if ((_sb_p40 % 8) === 4 && typeof _sb_syncAllPlacedTurretsPowerAndStats === "function") {
-      try { _sb_syncAllPlacedTurretsPowerAndStats(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eTurRof) {}
-    }
-
     if (_sb_p40 === 16) {
       _sb_ensureAllPlayersAllied(_sb_srv);
       _sb_tickFriendlyGuards(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
-      try { _sb_tickOutpostCapture(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eCapTick16) { console.warn("[StarfallBastion] Outpost capture error: " + _eCapTick16); }
       return;
     }
 
@@ -7108,29 +7156,78 @@ ServerEvents.tick(_sb_ev => {
     }
 
     if (_sb_p40 === 32) {
-      try { _sb_tickBaseTurretNetwork(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eTurTick) {}
-      try { _sb_tickEnemyMortarBatteries(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_dayNum, _sb_isNight); } catch (_eBatTick) {}
-      try { _sb_tickBloodMoonSappers(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_dayNum, _sb_isNight); } catch (_eBmSap) {}
-      try { _sb_tickApexBossPhases(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eApexP) {}
+      try { _sb_tickBaseTurretNetwork(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eTurTick) {}
+      try { _sb_tickEnemyMortarBatteries(_sb_srv, _sb_overworld, _sb_p, _sb_base40, _sb_dayNum, _sb_isNight); } catch (_eBatTick) {}
+      try { _sb_tickBloodMoonSappers(_sb_srv, _sb_overworld, _sb_p, _sb_base40, _sb_dayNum, _sb_isNight); } catch (_eBmSap) {}
+      try { _sb_tickApexBossPhases(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eApexP) {}
       _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum);
       if (typeof _sb_tickCelesTechSystems === "function") {
-        _sb_tickCelesTechSystems(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
+        _sb_tickCelesTechSystems(_sb_srv, _sb_overworld, _sb_p, _sb_base40);
       }
       if (typeof _sb_tickMffsAndMinefield === "function") {
-        try { _sb_tickMffsAndMinefield(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eMffsTick) {}
+        try { _sb_tickMffsAndMinefield(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eMffsTick) {}
       }
       if (typeof _sb_tickHelipadService === "function") {
-        try { _sb_tickHelipadService(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eHPadTick) {}
+        try { _sb_tickHelipadService(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eHPadTick) {}
       }
       return;
     }
 
     if (_sb_p40 === 36) {
+      if (typeof _sb_syncAllPlacedTurretsPowerAndStats === "function") {
+        try { _sb_syncAllPlacedTurretsPowerAndStats(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eTurRof) {}
+      }
       try { _sb_tickOutpostCapture(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eCapTick36) {}
       return;
     }
 
-    // Phase 0 (_sb_p40 === 0): Citadel beacon integrity, UI/power/contracts sync, weather, and night siege loop
+    if (_sb_p40 === 4) {
+      try { _sb_pushTelemetryAll(_sb_srv, _sb_overworld, _sb_p); } catch (_eTelP) {}
+      if (typeof _sb_tickWeatherPowerStrategy === "function") {
+        try { _sb_tickWeatherPowerStrategy(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eWps) {}
+      }
+      if (typeof _sb_tickSpecializedOutposts === "function") {
+        try { _sb_tickSpecializedOutposts(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eSo) {}
+      }
+      return;
+    }
+
+    if (_sb_p40 === 12) {
+      if (typeof _sb_tickAntiArmorTroopers === "function") {
+        try { _sb_tickAntiArmorTroopers(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eAat) {}
+      }
+      _sb_citadelAATick(_sb_srv, _sb_overworld, _sb_p);
+      return;
+    }
+
+    if (_sb_p40 === 20) {
+      if (typeof _sb_tickIncomingMissiles === "function") {
+        try { _sb_tickIncomingMissiles(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eMsl) {}
+      }
+      if (_sb_isStorm) {
+        _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_base40);
+      }
+      return;
+    }
+
+    if (_sb_p40 === 28) {
+      if (_sb_tick % 200 === 28) {
+        _sb_srv.runCommandSilent("gamerule playersSleepingPercentage 101");
+        _sb_weatherTick(_sb_srv, _sb_overworld, _sb_p, _sb_base40);
+        if (typeof _sb_tickDropPodCleanup === "function") {
+          try { _sb_tickDropPodCleanup(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eDpc) {}
+        }
+      }
+      if ((Math.floor(_sb_tick / 40) % 7 === 0) && typeof _sb_tickAe2AutoFabricator === "function") {
+        try { _sb_tickAe2AutoFabricator(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eAeF) {}
+      }
+      if ((Math.floor(_sb_tick / 40) % 3 === 0) && typeof _sb_tickNightMobClarity === "function") {
+        try { _sb_tickNightMobClarity(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eNmc) {}
+      }
+      return;
+    }
+
+    // Phase 0 (_sb_p40 === 0): Citadel beacon integrity, power/contracts sync, stage evolution & night siege loop
     if (_sb_p.getBoolean("sb_citadel_alive") && _sb_p.getBoolean("sb_citadel_built") && !_sb_p.getBoolean("sb_victory")) {
       let _sb_crx = _sb_p.getInt("sb_citadel_x");
       let _sb_cry = _sb_p.getInt("sb_citadel_y");
@@ -7142,51 +7239,13 @@ ServerEvents.tick(_sb_ev => {
     }
 
     _sb_processUpdateState(_sb_srv, _sb_tick);
-    _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p);
-
-    if (_sb_tick % 200 === 0) {
-      _sb_srv.runCommandSilent("gamerule playersSleepingPercentage 101");
-    }
     try { _sb_tickBasePowerGrid(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_dayNum, _sb_isNight); } catch (_ePwrTick) { console.warn("[StarfallBastion] Power tick error: " + _ePwrTick); }
     try { _sb_tickDayContracts(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_tod, _sb_dayNum); } catch (_eDayCon) {}
-    try { _sb_pushTelemetryAll(_sb_srv, _sb_overworld, _sb_p); } catch (_eTelP) {}
     let _sb_curStage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
     if (_sb_curStage.id > _sb_p.getInt("sb_last_stage_announced")) {
       _sb_p.putInt("sb_last_stage_announced", _sb_curStage.id);
       _sb_srv.tell("§6§l[屍潮階段進化] §fDay " + _sb_dayNum + " 已進入「§e" + _sb_curStage.name + "§f」（基地周邊同場敵軍上限：" + _sb_curStage.mobCap + "）！");
     }
-
-    // Dynamic random night weather roll & active zero-grief storm effects
-    if (_sb_tick % 200 === 0) {
-      _sb_weatherTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
-    }
-    if (_sb_tick % 10 === 0 && _sb_isStorm) {
-      _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
-    }
-    if (_sb_tick % 40 === 0 && typeof _sb_tickWeatherPowerStrategy === "function") {
-      try { _sb_tickWeatherPowerStrategy(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eWps) {}
-    }
-    if (_sb_tick % 40 === 0 && typeof _sb_tickSpecializedOutposts === "function") {
-      try { _sb_tickSpecializedOutposts(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eSo) {}
-    }
-    if (_sb_tick % 300 === 0 && typeof _sb_tickAe2AutoFabricator === "function") {
-      try { _sb_tickAe2AutoFabricator(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eAeF) {}
-    }
-    if (_sb_tick % 20 === 0 && typeof _sb_tickIncomingMissiles === "function") {
-      try { _sb_tickIncomingMissiles(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eMsl) {}
-    }
-    if (_sb_tick % 100 === 0 && typeof _sb_tickNightMobClarity === "function") {
-      try { _sb_tickNightMobClarity(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eNmc) {}
-    }
-    if (_sb_tick % 40 === 0 && typeof _sb_tickAntiArmorTroopers === "function") {
-      try { _sb_tickAntiArmorTroopers(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eAat) {}
-    }
-    if (_sb_tick % 200 === 0 && typeof _sb_tickDropPodCleanup === "function") {
-      try { _sb_tickDropPodCleanup(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eDpc) {}
-    }
-
-    // Enemy Citadel AA Interception Net every 40 ticks
-    _sb_citadelAATick(_sb_srv, _sb_overworld, _sb_p);
 
     // Dawn healing (+100 HP), guard garrison replenishment & daytime prep announcement
     if (_sb_tod < 400 && _sb_p.getInt("sb_last_heal_day") !== _sb_dayNum) {

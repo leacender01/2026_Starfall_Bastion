@@ -1,5 +1,12 @@
 // Priority: 1
-// Starfall Bastion v0.35.0 Systems:
+// Starfall Bastion v0.35.0–v0.37.0 Systems:
+
+var _SB_V35_CLS = {};
+function _sb_v35Cls(_n) {
+  if (typeof _sb_cls === "function") return _sb_cls(_n);
+  if (!_SB_V35_CLS[_n]) _SB_V35_CLS[_n] = Java.loadClass(_n);
+  return _SB_V35_CLS[_n];
+}
 // - Proposal D: CelesTech Orbital Drop Pod & AE2 Automated Tactical Fabricator
 // - Proposal E: Outpost Tactical Specializations (bunker / medbay / ae2_hub)
 // - Proposal F: Superb Warfare Vehicle Rearm, Tier 3+ Anti-Armor & Ballistix Incoming Missile Interception
@@ -501,10 +508,10 @@ function _sb_tickSpecializedOutposts(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_sb_p) : [];
   if (!_ops || _ops.length === 0) return 0;
 
-  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-  let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-  let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
+  let _Pos = _sb_v35Cls("net.minecraft.core.BlockPos");
+  let _AABB = _sb_v35Cls("net.minecraft.world.phys.AABB");
+  let _MobEff = _sb_v35Cls("net.minecraft.world.effect.MobEffectInstance");
+  let _MobEffs = _sb_v35Cls("net.minecraft.world.effect.MobEffects");
   let _powered = (_sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
   let _ticks = 0;
 
@@ -672,7 +679,7 @@ function _sb_tickAntiArmorTroopers(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_force)
     return { troopers: 0, locks: 0, shots: 0 };
   }
 
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = _sb_v35Cls("net.minecraft.world.phys.AABB");
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
@@ -986,9 +993,9 @@ function _sb_tickNightMobClarity(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-  let _MobEffInst = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-  let _MobEffects = Java.loadClass("net.minecraft.world.effect.MobEffects");
+  let _AABB = _sb_v35Cls("net.minecraft.world.phys.AABB");
+  let _MobEffInst = _sb_v35Cls("net.minecraft.world.effect.MobEffectInstance");
+  let _MobEffects = _sb_v35Cls("net.minecraft.world.effect.MobEffects");
   let _box = new _AABB(_cx - 96, _cy - 32, _cz - 96, _cx + 96, _cy + 48, _cz + 96);
   let _list = _sb_lvl.getEntitiesWithin(_box);
   let _pls = _sb_srv.players;

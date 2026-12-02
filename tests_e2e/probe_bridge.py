@@ -1103,6 +1103,61 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v037_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _clsOk = (typeof _sb_cls === "function" && _sb_cls("net.minecraft.world.phys.AABB") === _sb_cls("net.minecraft.world.phys.AABB"));
+        let _cacheOk = false;
+        let _elapsedMs = 9999;
+        try {
+          if (typeof _sb_parseShopOffers === "function") {
+            let _warm = _sb_parseShopOffers(_srv, _p, _pl, "gs_guns");
+            let _t0 = Date.now();
+            for (let _ci = 0; _ci < 10; _ci++) {
+              _sb_parseShopOffers(_srv, _p, _pl, "gs_guns");
+            }
+            _elapsedMs = Date.now() - _t0;
+            let _cacheSize = (typeof _SB_SNBT_OFFER_CACHE === "object") ? Object.keys(_SB_SNBT_OFFER_CACHE).length : 0;
+            _cacheOk = Boolean(_warm && _warm.offers && _warm.offers.length > 0 && _cacheSize >= _warm.offers.length && _elapsedMs < 500);
+          }
+        } catch (_eC37) {}
+
+        let _buyDynOk = false;
+        try {
+          if (typeof _sb_buyShopOffer === "function" && _pl) {
+            let _v37 = _lvl.createEntity("superbwarfare:lav_150");
+            if (_v37) {
+              _v37.setPosition(Number(_pl.x) + 3.0, Number(_pl.y), Number(_pl.z) + 3.0);
+              _v37.spawn();
+              _v37.setHealth(Math.max(1.0, Number(_v37.getMaxHealth()) * 0.5));
+              let _VE37 = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+              _VE37.addBalance(_pl, 25);
+              let _bRes = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "veh_heavy", 0, 1);
+              _buyDynOk = Boolean(_bRes && _bRes.ok && Number(_v37.getHealth()) >= Number(_v37.getMaxHealth()) * 0.99);
+              try { _v37.discard(); } catch (_eD37) {}
+            }
+          }
+        } catch (_eBuy37) {}
+
+        let _hudDiffOk = false;
+        try {
+          if (typeof _sb_updateRightHud === "function") {
+            _sb_updateRightHud(_srv, _lvl, _p);
+            _sb_updateRightHud(_srv, _lvl, _p);
+            _hudDiffOk = Boolean(_sb_hudInited && String(_sb_lastHudStaticKey || "").length > 0);
+          }
+        } catch (_eHud37) {}
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_clsOk && _cacheOk && _buyDynOk && _hudDiffOk),
+          clsOk: _clsOk,
+          cacheOk: _cacheOk,
+          elapsedMs: _elapsedMs,
+          buyDynOk: _buyDynOk,
+          hudDiffOk: _hudDiffOk
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {

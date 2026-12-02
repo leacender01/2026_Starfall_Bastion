@@ -1,6 +1,16 @@
 // Starfall Bastion Module: Category Shops & Merchant Inventory Guard
 // Loaded alphabetically after starfall_bastion_core.js.
 
+var _SB_SHOP_CLS_CACHE = {};
+var _SB_SNBT_OFFER_CACHE = {};
+
+function _sb_shopCls(_name) {
+  if (!_SB_SHOP_CLS_CACHE[_name]) {
+    _SB_SHOP_CLS_CACHE[_name] = Java.loadClass(_name);
+  }
+  return _SB_SHOP_CLS_CACHE[_name];
+}
+
 function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
   let _sb_key = String(_sb_cat || "").toLowerCase();
   let _sb_coreLv = Math.max(1, _sb_p.getInt("sb_core_lv"));
@@ -1020,7 +1030,7 @@ function _sb_consumeMatchingItem(_sb_pl, _sb_targetStack, _sb_needCount) {
 
 function _sb_countCanFitItem(_sb_pl, _sb_templateStack) {
   if (!_sb_pl || !_sb_pl.inventory || !_sb_templateStack || _sb_templateStack.isEmpty()) return 0;
-  let _IS = Java.loadClass("net.minecraft.world.item.ItemStack");
+  let _IS = _sb_shopCls("net.minecraft.world.item.ItemStack");
   let _inv = _sb_pl.inventory;
   let _max = Math.max(1, Number(_sb_templateStack.maxStackSize || 64));
   let _cap = 0;
@@ -1036,7 +1046,7 @@ function _sb_countCanFitItem(_sb_pl, _sb_templateStack) {
 }
 
 function _sb_parseSingleItemStack(_sb_srv, _sb_itemTag) {
-  let _IS = Java.loadClass("net.minecraft.world.item.ItemStack");
+  let _IS = _sb_shopCls("net.minecraft.world.item.ItemStack");
   if (!_sb_itemTag) return _IS.EMPTY;
   try {
     let _st = _IS.parseOptional(_sb_srv.registryAccess(), _sb_itemTag);
@@ -1050,118 +1060,215 @@ function _sb_parseSingleItemStack(_sb_srv, _sb_itemTag) {
   return _IS.EMPTY;
 }
 
+function _sb_parseCachedRecipeTemplate(_sb_srv, _rawSnbt) {
+  let _key = String(_rawSnbt || "");
+  if (_SB_SNBT_OFFER_CACHE[_key]) return _SB_SNBT_OFFER_CACHE[_key];
+  let _TagParser = _sb_shopCls("net.minecraft.nbt.TagParser");
+  let _IS = _sb_shopCls("net.minecraft.world.item.ItemStack");
+  let _DC = _sb_shopCls("net.minecraft.core.component.DataComponents");
+  let _CD = _sb_shopCls("net.minecraft.world.item.component.CustomData");
+
+  let _rTag = _TagParser.parseTag(_key);
+  let _buyA = _rTag.contains("buy", 10) ? _rTag.getCompound("buy") : null;
+  let _buyB = _rTag.contains("buyB", 10) ? _rTag.getCompound("buyB") : null;
+  let _sellT = _rTag.contains("sell", 10) ? _rTag.getCompound("sell") : null;
+  if (!_buyA || !_sellT) return null;
+
+  let _sellStack = _sb_parseSingleItemStack(_sb_srv, _sellT);
+  if (!_sellStack || _sellStack.isEmpty()) return null;
+
+  let _copperCost = 0;
+  let _buyMat1 = _IS.EMPTY;
+  let _buyMat2 = _IS.EMPTY;
+  let _consumeCostSide = function (_cTag) {
+    if (!_cTag) return;
+    let _id = String(_cTag.getString("id") || "");
+    let _cnt = Math.max(0, Number(_cTag.getInt("count")));
+    if (_cnt <= 0) return;
+    if (_SB_COIN_COPPER_VAL[_id]) {
+      _copperCost += _SB_COIN_COPPER_VAL[_id] * _cnt;
+    } else {
+      let _mSt = _sb_parseSingleItemStack(_sb_srv, _cTag);
+      if (_mSt && !_mSt.isEmpty()) {
+        if (_buyMat1.isEmpty()) _buyMat1 = _mSt;
+        else if (_buyMat2.isEmpty()) _buyMat2 = _mSt;
+      }
+    }
+  };
+  _consumeCostSide(_buyA);
+  _consumeCostSide(_buyB);
+
+  let _sellId = String(_sellT.getString("id") || "");
+  let _ammoId = "";
+  let _upgradeKind = "";
+  let _sellGunId = "";
+  let _sellRefundCopper = 0;
+  let _sellGunName = "";
+  try {
+    let _cd = _sellStack.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
+    if (_cd) {
+      let _cp = _cd.copyTag();
+      if (_cp && _cp.contains("AmmoId")) _ammoId = String(_cp.getString("AmmoId"));
+      if (_cp && _cp.contains("sb_upgrade")) _upgradeKind = String(_cp.getString("sb_upgrade"));
+      if (_cp && _cp.contains("sb_sell_gun")) {
+        _sellGunId = String(_cp.getString("sb_sell_gun"));
+        _sellRefundCopper = Math.max(1, Number(_cp.getInt("sb_sell_refund") || 10));
+        _sellGunName = String(_cp.getString("sb_sell_name") || _sellGunId);
+      }
+    }
+  } catch (_eCd) {}
+
+  let _isVirtualAmmo = (_sellId === "tacz:ammo" && _ammoId.length > 0);
+  let _isSellGun = (_sellGunId.length > 0);
+  let _isInstantUpgrade = (_upgradeKind.length > 0) || _isSellGun;
+
+  let _dName = String(_sellStack.hoverName.string);
+  if ((_isVirtualAmmo && _dName === "Ammo") || _dName.indexOf("tacz") !== -1) {
+    _dName = _ammoId.replace("tacz:", "").toUpperCase() + " 虛擬彈藥";
+  }
+  if (_sellId === "superbwarfare:container") {
+    try {
+      let _be = _sellStack.getOrDefault(_DC.BLOCK_ENTITY_DATA, _CD.EMPTY);
+      if (_be) {
+        let _bt = _be.copyTag();
+        if (_bt && _bt.contains("EntityType")) {
+          let _et = String(_bt.getString("EntityType")).replace("superbwarfare:", "").replace("fcp:", "").toUpperCase();
+          _dName = "[載具貨櫃] " + _et;
+        }
+      }
+    } catch (_eBe) {}
+  }
+
+  let _tpl = {
+    displayName: _dName,
+    sellStack: _sellStack,
+    sellCount: Number(_sellStack.count),
+    sellMaxStack: Math.max(1, Number(_sellStack.maxStackSize || 64)),
+    sellId: _sellId,
+    ammoId: _ammoId,
+    upgradeKind: _upgradeKind,
+    copperCost: _copperCost,
+    buyMat1: _buyMat1,
+    buyMat2: _buyMat2,
+    isVirtualAmmo: _isVirtualAmmo,
+    isInstantUpgrade: _isInstantUpgrade,
+    isSellGun: _isSellGun,
+    sellGunId: _sellGunId,
+    sellRefundCopper: _sellRefundCopper,
+    sellGunName: _sellGunName
+  };
+  _SB_SNBT_OFFER_CACHE[_key] = _tpl;
+  return _tpl;
+}
+
+function _sb_buildShopInvSnap(_sb_srv, _sb_pl) {
+  let _IS = _sb_shopCls("net.minecraft.world.item.ItemStack");
+  let _inv = _sb_pl ? _sb_pl.inventory : null;
+  let _slots = [];
+  let _freeSlots = 0;
+  let _byId = {};
+  if (_inv) {
+    for (let _s = 0; _s < 36; _s++) {
+      let _st = _inv.getItem(_s);
+      if (!_st || _st.isEmpty()) {
+        _freeSlots++;
+      } else {
+        let _id = String(_st.id);
+        _slots.push({ id: _id, st: _st, cnt: Number(_st.count) });
+        _byId[_id] = (_byId[_id] || 0) + Number(_st.count);
+      }
+    }
+    let _off = _inv.getItem(40);
+    if (_off && !_off.isEmpty()) {
+      let _oid = String(_off.id);
+      _slots.push({ id: _oid, st: _off, cnt: Number(_off.count), offhand: true });
+      _byId[_oid] = (_byId[_oid] || 0) + Number(_off.count);
+    }
+  }
+  let _ae2MatCache = {};
+  return {
+    freeSlots: _freeSlots,
+    countMatching: function (_target) {
+      if (!_target || _target.isEmpty()) return 0;
+      let _tid = String(_target.id);
+      let _sum = 0;
+      if (_byId[_tid]) {
+        for (let _i = 0; _i < _slots.length; _i++) {
+          if (_slots[_i].id === _tid && _IS.isSameItemSameComponents(_slots[_i].st, _target)) {
+            _sum += _slots[_i].cnt;
+          }
+        }
+      }
+      if (!_ae2MatCache.hasOwnProperty(_tid)) {
+        let _ae = 0;
+        try {
+          if (_sb_srv && typeof _sb_ae2CountItem === "function") {
+            _ae = _sb_ae2CountItem(_sb_srv.overworld(), _sb_srv.persistentData, _target);
+          }
+        } catch (_eAeS) {}
+        _ae2MatCache[_tid] = _ae;
+      }
+      return _sum + _ae2MatCache[_tid];
+    },
+    canFit: function (_target, _maxSt, _needCnt) {
+      if (_freeSlots > 0) return true;
+      let _tid = String(_target.id);
+      if (!_byId[_tid]) return false;
+      let _cap = 0;
+      for (let _i = 0; _i < _slots.length; _i++) {
+        let _e = _slots[_i];
+        if (!_e.offhand && _e.id === _tid && _IS.isSameItemSameComponents(_e.st, _target)) {
+          _cap += Math.max(0, _maxSt - _e.cnt);
+          if (_cap >= _needCnt) return true;
+        }
+      }
+      return _cap >= _needCnt;
+    }
+  };
+}
+
 function _sb_parseShopOffers(_sb_srv, _sb_p, _sb_pl, _sb_cat) {
   let _shop = _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl);
   if (!_shop || !_shop.recipes) return null;
-  let _TagParser = Java.loadClass("net.minecraft.nbt.TagParser");
-  let _IS = Java.loadClass("net.minecraft.world.item.ItemStack");
-  let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-  let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+  let _snap = _sb_buildShopInvSnap(_sb_srv, _sb_pl);
   let _parsed = [];
 
   for (let _i = 0; _i < _shop.recipes.length; _i++) {
     try {
-      let _rTag = _TagParser.parseTag(String(_shop.recipes[_i]));
-      let _buyA = _rTag.contains("buy", 10) ? _rTag.getCompound("buy") : null;
-      let _buyB = _rTag.contains("buyB", 10) ? _rTag.getCompound("buyB") : null;
-      let _sellT = _rTag.contains("sell", 10) ? _rTag.getCompound("sell") : null;
-      if (!_buyA || !_sellT) continue;
-
-      let _sellStack = _sb_parseSingleItemStack(_sb_srv, _sellT);
-      if (!_sellStack || _sellStack.isEmpty()) continue;
-
-      let _copperCost = 0;
-      let _buyMat1 = _IS.EMPTY;
-      let _buyMat2 = _IS.EMPTY;
-
-      let _consumeCostSide = function (_cTag) {
-        if (!_cTag) return;
-        let _id = String(_cTag.getString("id") || "");
-        let _cnt = Math.max(0, Number(_cTag.getInt("count")));
-        if (_cnt <= 0) return;
-        if (_SB_COIN_COPPER_VAL[_id]) {
-          _copperCost += _SB_COIN_COPPER_VAL[_id] * _cnt;
-        } else {
-          let _mSt = _sb_parseSingleItemStack(_sb_srv, _cTag);
-          if (_mSt && !_mSt.isEmpty()) {
-            if (_buyMat1.isEmpty()) _buyMat1 = _mSt;
-            else if (_buyMat2.isEmpty()) _buyMat2 = _mSt;
-          }
-        }
-      };
-      _consumeCostSide(_buyA);
-      _consumeCostSide(_buyB);
-
-      let _sellId = String(_sellT.getString("id") || "");
-      let _ammoId = "";
-      let _upgradeKind = "";
-      let _sellGunId = "";
-      let _sellRefundCopper = 0;
-      let _sellGunName = "";
-      try {
-        let _cd = _sellStack.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
-        if (_cd) {
-          let _cp = _cd.copyTag();
-          if (_cp && _cp.contains("AmmoId")) _ammoId = String(_cp.getString("AmmoId"));
-          if (_cp && _cp.contains("sb_upgrade")) _upgradeKind = String(_cp.getString("sb_upgrade"));
-          if (_cp && _cp.contains("sb_sell_gun")) {
-            _sellGunId = String(_cp.getString("sb_sell_gun"));
-            _sellRefundCopper = Math.max(1, Number(_cp.getInt("sb_sell_refund") || 10));
-            _sellGunName = String(_cp.getString("sb_sell_name") || _sellGunId);
-          }
-        }
-      } catch (_eCd) {}
-      let _isVirtualAmmo = (_sellId === "tacz:ammo" && _ammoId.length > 0);
-      let _isSellGun = (_sellGunId.length > 0);
-      let _isInstantUpgrade = (_upgradeKind.length > 0) || _isSellGun;
-      let _canFit = (_isVirtualAmmo || _isInstantUpgrade) ? true : (_sb_countCanFitItem(_sb_pl, _sellStack) >= Number(_sellStack.count));
-
-      let _dName = String(_sellStack.hoverName.string);
-      if (_isVirtualAmmo && _dName === "Ammo" || _dName.indexOf("tacz") !== -1) {
-        _dName = _ammoId.replace("tacz:", "").toUpperCase() + " 虛擬彈藥";
-      }
-      if (_sellId === "superbwarfare:container") {
-        try {
-          let _be = _sellStack.getOrDefault(_DC.BLOCK_ENTITY_DATA, _CD.EMPTY);
-          if (_be) {
-            let _bt = _be.copyTag();
-            if (_bt && _bt.contains("EntityType")) {
-              let _et = String(_bt.getString("EntityType")).replace("superbwarfare:", "").replace("fcp:", "").toUpperCase();
-              _dName = "[載具貨櫃] " + _et;
-            }
-          }
-        } catch (_eBe) {}
-      }
-
+      let _tpl = _sb_parseCachedRecipeTemplate(_sb_srv, _shop.recipes[_i]);
+      if (!_tpl) continue;
+      let _canFit = (_tpl.isVirtualAmmo || _tpl.isInstantUpgrade) ? true : _snap.canFit(_tpl.sellStack, _tpl.sellMaxStack, _tpl.sellCount);
       _parsed.push({
         index: _i,
-        displayName: _dName,
-        sellStack: _sellStack,
-        sellId: _sellId,
-        ammoId: _ammoId,
-        upgradeKind: _upgradeKind,
-        copperCost: _copperCost,
-        buyMat1: _buyMat1,
-        buyMat2: _buyMat2,
-        ownedMat1: _buyMat1.isEmpty() ? 0 : _sb_countMatchingItem(_sb_pl, _buyMat1),
-        ownedMat2: _buyMat2.isEmpty() ? 0 : _sb_countMatchingItem(_sb_pl, _buyMat2),
-        isVirtualAmmo: _isVirtualAmmo,
-        isInstantUpgrade: _isInstantUpgrade,
-        isSellGun: _isSellGun,
-        sellGunId: _sellGunId,
-        sellRefundCopper: _sellRefundCopper,
-        sellGunName: _sellGunName,
+        displayName: _tpl.displayName,
+        sellStack: _tpl.sellStack.copy(),
+        sellId: _tpl.sellId,
+        ammoId: _tpl.ammoId,
+        upgradeKind: _tpl.upgradeKind,
+        copperCost: _tpl.copperCost,
+        buyMat1: _tpl.buyMat1.isEmpty() ? _tpl.buyMat1 : _tpl.buyMat1.copy(),
+        buyMat2: _tpl.buyMat2.isEmpty() ? _tpl.buyMat2 : _tpl.buyMat2.copy(),
+        ownedMat1: _tpl.buyMat1.isEmpty() ? 0 : _snap.countMatching(_tpl.buyMat1),
+        ownedMat2: _tpl.buyMat2.isEmpty() ? 0 : _snap.countMatching(_tpl.buyMat2),
+        isVirtualAmmo: _tpl.isVirtualAmmo,
+        isInstantUpgrade: _tpl.isInstantUpgrade,
+        isSellGun: _tpl.isSellGun,
+        sellGunId: _tpl.sellGunId,
+        sellRefundCopper: _tpl.sellRefundCopper,
+        sellGunName: _tpl.sellGunName,
         canFitBag: _canFit
       });
     } catch (_eRow) {}
   }
 
-  return { title: String(_shop.title), offers: _parsed };
+  return { title: String(_shop.title), freeSlots: _snap.freeSlots, offers: _parsed };
 }
 
-function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_fbMsg, _sb_fbErr) {
+function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_fbMsg, _sb_fbErr, _sb_skipAbsorb) {
   if (!_sb_srv || !_sb_overworld || !_sb_pl) return false;
   let _catKey = String(_sb_cat || "").toLowerCase();
+  let _VE = _sb_shopCls("com.starfall.bridge.StarfallVirtualEconomy");
+  if (!_sb_skipAbsorb) _VE.absorbPlayerCoins(_sb_pl, false, false);
   let _catalog = _sb_parseShopOffers(_sb_srv, _sb_p, _sb_pl, _catKey);
   if (!_catalog) {
     _sb_pl.tell("§c[商店] 找不到商店分類：" + _catKey);
@@ -1172,10 +1279,8 @@ function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _s
     return false;
   }
   try {
-    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
-    _VE.absorbPlayerCoins(_sb_pl, false, false);
-    let _Net = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork");
-    let _AL = Java.loadClass("java.util.ArrayList");
+    let _Net = _sb_shopCls("com.starfall.bridge.StarfallHoloNetwork");
+    let _AL = _sb_shopCls("java.util.ArrayList");
 
     let _tabsList = new _AL();
     let _tabs = _sb_getShopTabsForCat(_catKey);
@@ -1195,7 +1300,7 @@ function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _s
 
     let _pBal = Number(_VE.getBalance(_sb_pl));
     let _tBal = Number(_VE.getTeamTotalCopper(_sb_srv));
-    let _free = _sb_countFreeMainSlots(_sb_pl);
+    let _free = Number(_catalog.freeSlots);
     if (_sb_pl.persistentData) {
       _sb_pl.persistentData.putString("sb_last_shop_cat", _catKey);
       _sb_pl.persistentData.putInt("sb_last_shop_offers", _catalog.offers.length);
@@ -1288,20 +1393,32 @@ function _sb_playerHasGunId(_sb_pl, _sb_gunId) {
 function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_offerIdx, _sb_qty) {
   if (!_sb_srv || !_sb_overworld || !_sb_pl) return { ok: false, message: "伺服器或玩家無效" };
   let _catKey = String(_sb_cat || "").toLowerCase();
-  let _catalog = _sb_parseShopOffers(_sb_srv, _sb_p, _sb_pl, _catKey);
-  if (!_catalog) return { ok: false, message: "找不到商店分類：" + _catKey };
+  let _shop = _sb_getCategoryShop(_sb_p, _catKey, _sb_pl);
+  if (!_shop || !_shop.recipes) return { ok: false, message: "找不到商店分類：" + _catKey };
 
-  let _offer = null;
-  for (let _i = 0; _i < _catalog.offers.length; _i++) {
-    if (_catalog.offers[_i].index === Number(_sb_offerIdx)) {
-      _offer = _catalog.offers[_i];
-      break;
-    }
-  }
-  if (!_offer) {
-    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, "§c品項已更動或解鎖，已刷新清單", true);
+  let _wantIdx = Number(_sb_offerIdx);
+  let _tpl = (_wantIdx >= 0 && _wantIdx < _shop.recipes.length) ? _sb_parseCachedRecipeTemplate(_sb_srv, _shop.recipes[_wantIdx]) : null;
+  if (!_tpl) {
+    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, "§c品項已更動或解鎖，已刷新清單", true, false);
     return { ok: false, message: "品項已更動" };
   }
+  let _offer = {
+    index: _wantIdx,
+    displayName: _tpl.displayName,
+    sellStack: _tpl.sellStack.copy(),
+    sellId: _tpl.sellId,
+    ammoId: _tpl.ammoId,
+    upgradeKind: _tpl.upgradeKind,
+    copperCost: _tpl.copperCost,
+    buyMat1: _tpl.buyMat1.isEmpty() ? _tpl.buyMat1 : _tpl.buyMat1.copy(),
+    buyMat2: _tpl.buyMat2.isEmpty() ? _tpl.buyMat2 : _tpl.buyMat2.copy(),
+    isVirtualAmmo: _tpl.isVirtualAmmo,
+    isInstantUpgrade: _tpl.isInstantUpgrade,
+    isSellGun: _tpl.isSellGun,
+    sellGunId: _tpl.sellGunId,
+    sellRefundCopper: _tpl.sellRefundCopper,
+    sellGunName: _tpl.sellGunName
+  };
 
   let _isGunOffer = (!_offer.isSellGun && !_offer.isInstantUpgrade && String(_offer.sellStack.id) === "tacz:modern_kinetic_gun");
   let _qty = (_offer.isInstantUpgrade || _isGunOffer) ? 1 : Math.max(1, Math.min(16, Math.floor(Number(_sb_qty || 1))));
@@ -1309,18 +1426,18 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
     let _buyGunId = _sb_extractGunId(_offer.sellStack);
     if (_buyGunId && _sb_playerHasGunId(_sb_pl, _buyGunId)) {
       let _dupMsg = "§c⚠ 每種型號槍械身上限持 1 把！你已持有「" + _offer.displayName + "」（未扣款）";
-      _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _dupMsg, true);
+      _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _dupMsg, true, false);
       return { ok: false, message: _dupMsg };
     }
   }
-  let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+  let _VE = _sb_shopCls("com.starfall.bridge.StarfallVirtualEconomy");
   _VE.absorbPlayerCoins(_sb_pl, false, false);
 
   let _totalCoins = _offer.copperCost * _qty;
   let _curCoins = Number(_VE.getBalance(_sb_pl));
   if (_curCoins < _totalCoins) {
     let _msg = "§c資金不足！需 " + String(_VE.formatCoins(_totalCoins)) + "（持有 " + String(_VE.formatCoins(_curCoins)) + "），未扣款";
-    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _msg, true);
+    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _msg, true, true);
     return { ok: false, message: _msg };
   }
 
@@ -1328,12 +1445,12 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
   let _need2 = (!_offer.buyMat2.isEmpty()) ? Number(_offer.buyMat2.count) * _qty : 0;
   if (_need1 > 0 && _sb_countMatchingItem(_sb_pl, _offer.buyMat1) < _need1) {
     let _mMsg = "§e材料不足！需 " + String(_offer.buyMat1.hoverName.string) + " ×" + _need1 + "（未扣款）";
-    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _mMsg, true);
+    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _mMsg, true, true);
     return { ok: false, message: _mMsg };
   }
   if (_need2 > 0 && _sb_countMatchingItem(_sb_pl, _offer.buyMat2) < _need2) {
     let _mMsg2 = "§e材料不足！需 " + String(_offer.buyMat2.hoverName.string) + " ×" + _need2 + "（未扣款）";
-    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _mMsg2, true);
+    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _mMsg2, true, true);
     return { ok: false, message: _mMsg2 };
   }
 
@@ -1342,7 +1459,7 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
     let _canFit = _sb_countCanFitItem(_sb_pl, _offer.sellStack);
     if (_canFit < _needUnits) {
       let _fullMsg = "§c⚠ 背包空間不足（目前 " + _sb_countFreeMainSlots(_sb_pl) + " 空位），未扣款！彈藥/升級則不佔背包";
-      _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _fullMsg, true);
+      _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _fullMsg, true, true);
       return { ok: false, message: _fullMsg };
     }
   }
@@ -1350,7 +1467,7 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
   // Deduct cost + materials only after all capacity checks pass
   if (_totalCoins > 0 && !_VE.deductBalance(_sb_pl, _totalCoins)) {
     let _fMsg = "§c扣款失敗（餘額不足）";
-    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _fMsg, true);
+    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _fMsg, true, true);
     return { ok: false, message: _fMsg };
   }
   if (_need1 > 0) _sb_consumeMatchingItem(_sb_pl, _offer.buyMat1, _need1);
@@ -1376,7 +1493,7 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
     }
     if (!_removedGun) {
       let _noGunMsg = "§e[回收賣槍] §f背包內已無「" + _offer.sellGunName + "」";
-      _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _noGunMsg, true);
+      _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _noGunMsg, true, true);
       return { ok: false, message: _noGunMsg };
     }
     let _refC = Math.max(1, Number(_offer.sellRefundCopper || 10));
@@ -1384,22 +1501,22 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
     try {
       _invS.setChanged();
       if (_sb_pl.inventoryMenu) _sb_pl.inventoryMenu.broadcastChanges();
-      Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo").syncPlayer(_sb_pl);
+      _sb_shopCls("com.starfall.bridge.StarfallVirtualAmmo").syncPlayer(_sb_pl);
     } catch (_eSellSync) {}
     _okMsg = "§a✔ 已回收「" + _offer.sellGunName + "」，入帳 §6+" + String(_VE.formatCoins(_refC)) + "§a！";
     _VE.sendHudSync(_sb_pl);
-    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _okMsg, false);
+    _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _okMsg, false, true);
     return { ok: true, message: _okMsg, refundedCopper: _refC };
   }
   if (_offer.isVirtualAmmo) {
-    let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+    let _VA = _sb_shopCls("com.starfall.bridge.StarfallVirtualAmmo");
     let _addRounds = Number(_offer.sellStack.count) * _qty;
     let _newTot = Number(_VA.addAmmo(_sb_pl, _offer.ammoId, _addRounds));
     _okMsg = "§a✔ 已直入虛擬彈藥庫：" + _offer.displayName + " +" + _addRounds + "（總計 " + _newTot + "・免佔格）";
   } else if (_offer.isInstantUpgrade) {
     let _dynRes = null;
     let _uOk = false;
-    if (_offer.upgradeKind.indexOf("imp:") === 0 || _offer.upgradeKind.indexOf("tur:") === 0) {
+    if (_offer.upgradeKind.indexOf("imp:") === 0 || _offer.upgradeKind.indexOf("tur:") === 0 || _offer.upgradeKind.indexOf("outpost_spec:") === 0 || _offer.upgradeKind === "vehicle_rearm") {
       _dynRes = _sb_executeDynamicUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _offer.upgradeKind);
       _uOk = Boolean(_dynRes && _dynRes.ok);
     } else {
@@ -1410,7 +1527,7 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
       if (_need1 > 0) { let _rf1 = _offer.buyMat1.copy(); _rf1.setCount(_need1); _sb_pl.give(_rf1); }
       if (_need2 > 0) { let _rf2 = _offer.buyMat2.copy(); _rf2.setCount(_need2); _sb_pl.give(_rf2); }
       let _uErr = (_dynRes && _dynRes.message) ? _dynRes.message : "§c升級條件未達成或已達上限，已全額退還資金與材料";
-      _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _uErr, true);
+      _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _uErr, true, true);
       return { ok: false, message: _uErr };
     }
     _okMsg = (_dynRes && _dynRes.message) ? _dynRes.message : ("§a✔ 戰術升級完成：" + _offer.displayName);
@@ -1433,14 +1550,14 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
       _sb_pl.inventory.setChanged();
       if (_sb_pl.inventoryMenu) _sb_pl.inventoryMenu.broadcastChanges();
       if (String(_offer.sellStack.id) === "tacz:modern_kinetic_gun") {
-        Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo").syncPlayer(_sb_pl);
+        _sb_shopCls("com.starfall.bridge.StarfallVirtualAmmo").syncPlayer(_sb_pl);
       }
     } catch (_eBg) {}
     _okMsg = "§a✔ 已購入 " + _offer.displayName + " ×" + (Number(_offer.sellStack.count) * _qty);
   }
 
   _VE.sendHudSync(_sb_pl);
-  _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _okMsg, false);
+  _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _okMsg, false, true);
   return { ok: true, message: _okMsg };
 }
 

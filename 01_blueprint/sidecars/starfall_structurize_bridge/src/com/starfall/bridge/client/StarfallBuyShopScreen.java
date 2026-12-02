@@ -42,6 +42,7 @@ public final class StarfallBuyShopScreen extends Screen {
     private boolean hoveredAutoBuy = false;
     private boolean hoveredClose = false;
     private ItemStack hoveredIconStack = ItemStack.EMPTY;
+    private long lastClickSentMs = 0L;
 
     public StarfallBuyShopScreen(SyncShopCatalogPayload initial) {
         super(Component.literal("軍需戰術採購"));
@@ -410,6 +411,12 @@ public final class StarfallBuyShopScreen extends Screen {
             return true;
         }
         if (hoveredOfferIdx >= 0 && hoveredOfferIdx < offerList().size() && catalog != null) {
+            long nowMs = System.currentTimeMillis();
+            if ((nowMs - lastClickSentMs) < 60L) {
+                return true;
+            }
+            lastClickSentMs = nowMs;
+            playClick(mc);
             ShopOfferEntry o = offerList().get(hoveredOfferIdx);
             int qty = (!o.isInstantUpgrade() && Screen.hasShiftDown()) ? 5 : 1;
             sendCmd(mc, "bastion shop_buy " + catalog.activeCat() + " " + o.index() + " " + qty);

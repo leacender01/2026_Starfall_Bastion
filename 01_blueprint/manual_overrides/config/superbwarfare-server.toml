@@ -18,10 +18,10 @@
 	projectile_chunk_loading = true
 	#Maximum chunks force-loaded by projectiles at once. Set to 0 for unlimited.
 	#投射物同时强制加载的最大区块数，设为0表示无限制
-	max_projectile_chunks_force_loaded = 256
+	max_projectile_chunks_force_loaded = 64
 	#Maximum new chunks loaded per tick for projectiles.
 	#每tick最多为投射物加载的新区块数
-	max_projectile_chunks_loaded_each_tick = 32
+	max_projectile_chunks_loaded_each_tick = 8
 	#Ticks before a force-loaded projectile chunk expires without entity activity.
 	#投射物强制加载的区块在无实体活动后的存活tick数
 	projectile_chunk_age = 20
@@ -457,7 +457,7 @@
 	#服务端同步客户端实体的间隔（单位为刻）
 	# Default: 1
 	# Range: > 1
-	sync_entity_interval = 1
+	sync_entity_interval = 4
 	#The expire time for synchronized client entities (ms)
 	#同步到客户端的实体的数据失效时间（单位为毫秒）
 	# Default: 1000

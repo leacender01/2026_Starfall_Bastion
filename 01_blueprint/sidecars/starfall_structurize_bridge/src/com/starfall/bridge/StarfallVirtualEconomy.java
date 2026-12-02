@@ -350,7 +350,7 @@ public final class StarfallVirtualEconomy {
 
     private static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer srv = event.getServer();
-        if (srv == null || (srv.getTickCount() % 2) != 0) return;
+        if (srv == null || (srv.getTickCount() % 6) != 0) return;
         boolean anyGained = false;
         for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
             if (sp == null || sp.isRemoved()) continue;
