@@ -1679,7 +1679,7 @@ function _sb_warnMerchantLowSlots(_sb_pl, _sb_force) {
 function _sb_tickMerchantInventoryGuard(_sb_srv) {
   if (!_sb_srv || !_sb_srv.players) return;
   try {
-    let _MerchantMenu = Java.loadClass("net.minecraft.world.inventory.MerchantMenu");
+    let _MerchantMenu = _sb_shopCls("net.minecraft.world.inventory.MerchantMenu");
     for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
       let _pl = _sb_srv.players.get(_pi);
       if (!_pl) continue;

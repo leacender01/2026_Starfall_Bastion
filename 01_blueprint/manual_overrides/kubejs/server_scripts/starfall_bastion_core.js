@@ -2297,11 +2297,11 @@ function _sb_isSpecialInfected(_sb_ent) {
 
 function _sb_updateEliteBossbars(_sb_srv, _sb_lvl) {
   let _sb_cbe = _sb_srv.getCustomBossEvents();
-  let _sb_RL = Java.loadClass("net.minecraft.resources.ResourceLocation");
-  let _sb_Comp = Java.loadClass("net.minecraft.network.chat.Component");
-  let _sb_Color = Java.loadClass("net.minecraft.world.BossEvent$BossBarColor");
-  let _sb_Overlay = Java.loadClass("net.minecraft.world.BossEvent$BossBarOverlay");
-  let _sb_ArrayList = Java.loadClass("java.util.ArrayList");
+  let _sb_RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+  let _sb_Comp = _sb_cls("net.minecraft.network.chat.Component");
+  let _sb_Color = _sb_cls("net.minecraft.world.BossEvent$BossBarColor");
+  let _sb_Overlay = _sb_cls("net.minecraft.world.BossEvent$BossBarOverlay");
+  let _sb_ArrayList = _sb_cls("java.util.ArrayList");
 
   let _sb_players = _sb_srv.players;
   if (!_sb_players || _sb_players.size() === 0) {
@@ -2318,7 +2318,7 @@ function _sb_updateEliteBossbars(_sb_srv, _sb_lvl) {
     return;
   }
 
-  let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _sb_seenIds = {};
   let _sb_candidates = [];
 
@@ -2400,13 +2400,16 @@ function _sb_updateEliteBossbars(_sb_srv, _sb_lvl) {
   }
 }
 
+let _sb_lastCoreBarKey = "";
+let _sb_lastThreatBarKey = "";
+
 function _sb_updateCoreBossbar(_sb_srv, _sb_p) {
   let _sb_cbe = _sb_srv.getCustomBossEvents();
-  let _sb_RL = Java.loadClass("net.minecraft.resources.ResourceLocation");
-  let _sb_Comp = Java.loadClass("net.minecraft.network.chat.Component");
-  let _sb_Color = Java.loadClass("net.minecraft.world.BossEvent$BossBarColor");
-  let _sb_Overlay = Java.loadClass("net.minecraft.world.BossEvent$BossBarOverlay");
-  let _sb_ArrayList = Java.loadClass("java.util.ArrayList");
+  let _sb_RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+  let _sb_Comp = _sb_cls("net.minecraft.network.chat.Component");
+  let _sb_Color = _sb_cls("net.minecraft.world.BossEvent$BossBarColor");
+  let _sb_Overlay = _sb_cls("net.minecraft.world.BossEvent$BossBarOverlay");
+  let _sb_ArrayList = _sb_cls("java.util.ArrayList");
 
   let _sb_coreRl = _sb_RL.parse("starfall:bastion_core");
   let _sb_hp = _sb_p.getInt("sb_core_hp");
@@ -2416,37 +2419,30 @@ function _sb_updateCoreBossbar(_sb_srv, _sb_p) {
 
   let _sb_titleText = "";
   let _sb_color = _sb_Color.GREEN;
+  let _sb_colorKey = "G";
   if (_sb_paused) {
     _sb_titleText = "§b星殞堡壘核心 §7[備戰暫停中] §fHP: " + _sb_hp + " / " + _sb_maxHp;
     _sb_color = _sb_Color.BLUE;
+    _sb_colorKey = "B";
   } else if (_sb_ratio <= 0.3) {
     _sb_titleText = "§c§l星殞堡壘核心 [危急!] §fHP: " + _sb_hp + " / " + _sb_maxHp;
     _sb_color = _sb_Color.RED;
+    _sb_colorKey = "R";
   } else if (_sb_ratio <= 0.6) {
     _sb_titleText = "§e星殞堡壘核心 §fHP: " + _sb_hp + " / " + _sb_maxHp;
     _sb_color = _sb_Color.YELLOW;
+    _sb_colorKey = "Y";
   } else {
     _sb_titleText = "§a星殞堡壘核心 §fHP: " + _sb_hp + " / " + _sb_maxHp;
     _sb_color = _sb_Color.GREEN;
+    _sb_colorKey = "G";
   }
-
-  let _sb_titleComp = _sb_Comp.literal(_sb_titleText);
-  let _sb_bar = _sb_cbe.get(_sb_coreRl);
-  if (!_sb_bar) {
-    _sb_bar = _sb_cbe.create(_sb_coreRl, _sb_titleComp);
-  } else {
-    _sb_bar.setName(_sb_titleComp);
-  }
-  _sb_bar.setColor(_sb_color);
-  _sb_bar.setOverlay(_sb_Overlay.NOTCHED_10);
-  _sb_bar.setMax(_sb_maxHp);
-  _sb_bar.setValue(Math.max(0, Math.min(_sb_maxHp, _sb_hp)));
-  _sb_bar.setVisible(true);
 
   let _sb_cx = _sb_p.getInt("sb_core_x");
   let _sb_cz = _sb_p.getInt("sb_core_z");
   let _sb_pr = _sb_getPauseRadiusBlocks();
   let _sb_nearList = new _sb_ArrayList();
+  let _sb_pKeys = [];
   let _sb_players = _sb_srv.players;
   for (let _pi = 0; _pi < _sb_players.size(); _pi++) {
     let _pl = _sb_players.get(_pi);
@@ -2456,8 +2452,27 @@ function _sb_updateCoreBossbar(_sb_srv, _sb_p) {
     let _dz = Number(_pl.z) - _sb_cz;
     if ((_dx * _dx + _dz * _dz) <= (_sb_pr * _sb_pr)) {
       _sb_nearList.add(_pl);
+      _sb_pKeys.push(String(_pl.scoreboardName || _pl.uuid));
     }
   }
+  _sb_pKeys.sort();
+  let _sb_val = Math.max(0, Math.min(_sb_maxHp, _sb_hp));
+  let _sb_barKey = _sb_titleText + "|" + _sb_val + "|" + _sb_maxHp + "|" + _sb_colorKey + "|" + _sb_pKeys.join(",");
+
+  let _sb_bar = _sb_cbe.get(_sb_coreRl);
+  if (!_sb_bar) {
+    _sb_bar = _sb_cbe.create(_sb_coreRl, _sb_Comp.literal(_sb_titleText));
+    _sb_lastCoreBarKey = "";
+  }
+  if (_sb_barKey === _sb_lastCoreBarKey) return;
+  _sb_lastCoreBarKey = _sb_barKey;
+
+  _sb_bar.setName(_sb_Comp.literal(_sb_titleText));
+  _sb_bar.setColor(_sb_color);
+  _sb_bar.setOverlay(_sb_Overlay.NOTCHED_10);
+  _sb_bar.setMax(_sb_maxHp);
+  _sb_bar.setValue(_sb_val);
+  _sb_bar.setVisible(true);
   _sb_bar.setPlayers(_sb_nearList);
 }
 
@@ -2465,11 +2480,11 @@ function _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_capInfo) {
   if (!_sb_srv || !_sb_overworld || !_sb_p) return;
   let _sb_info = _sb_capInfo || _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p);
   let _sb_cbe = _sb_srv.getCustomBossEvents();
-  let _sb_RL = Java.loadClass("net.minecraft.resources.ResourceLocation");
-  let _sb_Comp = Java.loadClass("net.minecraft.network.chat.Component");
-  let _sb_Color = Java.loadClass("net.minecraft.world.BossEvent$BossBarColor");
-  let _sb_Overlay = Java.loadClass("net.minecraft.world.BossEvent$BossBarOverlay");
-  let _sb_ArrayList = Java.loadClass("java.util.ArrayList");
+  let _sb_RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+  let _sb_Comp = _sb_cls("net.minecraft.network.chat.Component");
+  let _sb_Color = _sb_cls("net.minecraft.world.BossEvent$BossBarColor");
+  let _sb_Overlay = _sb_cls("net.minecraft.world.BossEvent$BossBarOverlay");
+  let _sb_ArrayList = _sb_cls("java.util.ArrayList");
 
   let _sb_rl = _sb_RL.parse("starfall:bastion_threat");
   let _sb_paused = _sb_p.getBoolean("sb_paused");
@@ -2487,14 +2502,19 @@ function _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_capInfo) {
 
   let _sb_phaseStr = _sb_paused ? "§b備戰暫停" : (_sb_nightCleared ? "§a今夜已清空!" : (_sb_isBloodMoon ? "§c§l血月屍潮!" : (_sb_info.isNight ? "§d夜間防衛" : "§a白天整備")));
   let _sb_color = _sb_Color.WHITE;
+  let _sb_colorKey = "W";
   if (_sb_paused) {
     _sb_color = _sb_Color.BLUE;
+    _sb_colorKey = "B";
   } else if (_sb_nightCleared) {
     _sb_color = _sb_Color.GREEN;
+    _sb_colorKey = "G";
   } else if (_sb_isBloodMoon || (_sb_info.isNight && _sb_cnt >= _sb_cap)) {
     _sb_color = _sb_Color.RED;
+    _sb_colorKey = "R";
   } else if (_sb_info.isNight) {
     _sb_color = _sb_Color.PURPLE;
+    _sb_colorKey = "P";
   }
 
   let _sb_scaleNote = (_sb_st.playerCount && _sb_st.playerCount > 1) ? (" §7(" + _sb_st.playerCount + "人 " + _sb_st.quotaMult + "×)") : "";
@@ -2503,23 +2523,12 @@ function _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_capInfo) {
   let _sb_title = _sb_info.isNight
     ? ("§fDay " + _sb_day + " [" + _sb_phaseStr + "§f] §bS" + _sb_st.id + _sb_scaleNote + " §7| §e場上: §f" + _sb_cnt + " §7| §c今夜剩餘: §f" + _sb_remTotal + "/" + _sb_quota)
     : ("§fDay " + _sb_day + " [" + _sb_phaseStr + "§f] §bS" + _sb_st.id + " " + _sb_st.name + _sb_scaleNote + " §7| §e周邊: §f" + _sb_cnt);
-  let _sb_titleComp = _sb_Comp.literal(_sb_title);
-  let _sb_bar = _sb_cbe.get(_sb_rl);
-  if (!_sb_bar) {
-    _sb_bar = _sb_cbe.create(_sb_rl, _sb_titleComp);
-  } else {
-    _sb_bar.setName(_sb_titleComp);
-  }
-  _sb_bar.setColor(_sb_color);
-  _sb_bar.setOverlay(_sb_Overlay.NOTCHED_10);
-  _sb_bar.setMax(_sb_barMax);
-  _sb_bar.setValue(_sb_barVal);
-  _sb_bar.setVisible(true);
 
   let _sb_cx = _sb_p.getInt("sb_core_x");
   let _sb_cz = _sb_p.getInt("sb_core_z");
   let _sb_pr = _sb_getPauseRadiusBlocks();
   let _sb_nearList = new _sb_ArrayList();
+  let _sb_pKeys = [];
   let _sb_players = _sb_srv.players;
   for (let _pi = 0; _pi < _sb_players.size(); _pi++) {
     let _pl = _sb_players.get(_pi);
@@ -2529,8 +2538,26 @@ function _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_capInfo) {
     let _dz = Number(_pl.z) - _sb_cz;
     if ((_dx * _dx + _dz * _dz) <= (_sb_pr * _sb_pr)) {
       _sb_nearList.add(_pl);
+      _sb_pKeys.push(String(_pl.scoreboardName || _pl.uuid));
     }
   }
+  _sb_pKeys.sort();
+  let _sb_barKey = _sb_title + "|" + _sb_barVal + "|" + _sb_barMax + "|" + _sb_colorKey + "|" + _sb_pKeys.join(",");
+
+  let _sb_bar = _sb_cbe.get(_sb_rl);
+  if (!_sb_bar) {
+    _sb_bar = _sb_cbe.create(_sb_rl, _sb_Comp.literal(_sb_title));
+    _sb_lastThreatBarKey = "";
+  }
+  if (_sb_barKey === _sb_lastThreatBarKey) return;
+  _sb_lastThreatBarKey = _sb_barKey;
+
+  _sb_bar.setName(_sb_Comp.literal(_sb_title));
+  _sb_bar.setColor(_sb_color);
+  _sb_bar.setOverlay(_sb_Overlay.NOTCHED_10);
+  _sb_bar.setMax(_sb_barMax);
+  _sb_bar.setValue(_sb_barVal);
+  _sb_bar.setVisible(true);
   _sb_bar.setPlayers(_sb_nearList);
 }
 
@@ -2658,7 +2685,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.38.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.39.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }

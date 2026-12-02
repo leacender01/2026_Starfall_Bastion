@@ -1298,6 +1298,152 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v039_spawn") {
+        let _cx39s = _p.getInt("sb_core_x");
+        let _cy39s = _p.getInt("sb_core_y");
+        let _cz39s = _p.getInt("sb_core_z");
+        let _spawnCnt39 = 0;
+        let _err39s = "";
+        try {
+          let _Swarm39s = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
+          _Swarm39s.resetStats();
+          for (let _sq = 0; _sq < 3; _sq++) {
+            let _bx = _cx39s + 22 + (_sq * 3);
+            for (let _mi = 0; _mi < 10; _mi++) {
+              let _bz = _cz39s - 4 + _mi;
+              let _by = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _bx, _bz) : _cy39s;
+              let _zm = _lvl.createEntity("minecraft:zombie");
+              if (_zm) {
+                _zm.setPosition(_bx + 0.5, _by, _bz + 0.5);
+                _zm.addTag("sb_land_raider");
+                _zm.addTag("sb_tri_mob");
+                _zm.addTag("sb_squad_v39_" + _sq);
+                _zm.addTag("sb_contract_target");
+                _zm.addTag("sb_e2e_v39_mob");
+                _zm.spawn();
+                _spawnCnt39++;
+              }
+            }
+          }
+          for (let _lf = 0; _lf < 5; _lf++) {
+            let _fx = _cx39s - 26;
+            let _fz = _cz39s - 26 + _lf;
+            let _fy = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _fx, _fz) : _cy39s;
+            let _fe = _lvl.createEntity("recruits:recruit");
+            if (_fe) {
+              _fe.setPosition(_fx + 0.5, _fy, _fz + 0.5);
+              _fe.addTag("sb_e2e_v39_lane_f");
+              _fe.addTag("sb_e2e_v39_mob");
+              _fe.spawn();
+              _spawnCnt39++;
+            }
+          }
+          for (let _le = 0; _le < 5; _le++) {
+            let _ex = _cx39s - 26;
+            let _ez = _cz39s + 22 + _le;
+            let _ey = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _ex, _ez) : _cy39s;
+            let _ee = _lvl.createEntity("minecraft:zombie");
+            if (_ee) {
+              _ee.setPosition(_ex + 0.5, _ey, _ez + 0.5);
+              _ee.addTag("sb_contract_target");
+              _ee.addTag("sb_e2e_v39_lane_e");
+              _ee.addTag("sb_e2e_v39_mob");
+              _ee.spawn();
+              _spawnCnt39++;
+            }
+          }
+        } catch (_eSp39) {
+          _err39s = String(_eSp39);
+        }
+        _e2e_reply(_ctx, { ok: _spawnCnt39 === 40, spawned: _spawnCnt39, err: _err39s });
+        return 1;
+      }
+
+      if (_action === "v039_verify") {
+        let _cx39 = _p.getInt("sb_core_x");
+        let _cy39 = _p.getInt("sb_core_y");
+        let _cz39 = _p.getInt("sb_core_z");
+        let _tick39 = Number(_srv.tickCount);
+
+        let _kryptonLoaded = false;
+        try {
+          _kryptonLoaded = Boolean(typeof Platform !== "undefined" && typeof Platform.isLoaded === "function" && Platform.isLoaded("krypton_fnp"));
+        } catch (_eKr) {}
+
+        let _activeSq39 = 0;
+        let _followers39 = 0;
+        let _laneFollowers39 = 0;
+        let _swarmStressMs = 9999;
+        let _stressOk = false;
+        let _stressErr = "";
+        let _found39 = 0;
+        try {
+          let _Swarm39 = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
+          let _AABB39 = _sb_cls("net.minecraft.world.phys.AABB");
+          let _scanBox = new _AABB39(_cx39 - 128, -64, _cz39 - 128, _cx39 + 128, _cy39 + 96, _cz39 + 128);
+          let _nearAll = _lvl.getEntitiesWithin(_scanBox);
+          let _laneF = [];
+          let _laneE = [];
+          let _toDiscard = [];
+          for (let _fi = 0; _fi < _nearAll.size(); _fi++) {
+            let _fe = _nearAll.get(_fi);
+            if (_fe && _fe.tags && _fe.tags.contains("sb_e2e_v39_mob")) {
+              _toDiscard.push(_fe);
+              if (_fe.tags.contains("sb_e2e_v39_lane_f")) _laneF.push(_fe);
+              if (_fe.tags.contains("sb_e2e_v39_lane_e")) _laneE.push(_fe);
+            }
+          }
+          _found39 = _toDiscard.length;
+          let _t0s = Date.now();
+          _Swarm39.tickSwarm(_lvl, _cx39, _cy39, _cz39, _tick39 + 12);
+          _Swarm39.steerLaneSquad(_lvl, _laneF, _laneE, "e2e_v39_f", _cx39 + 80, _cy39, _cz39, 1.15, _tick39 + 12);
+          _swarmStressMs = Date.now() - _t0s;
+          _activeSq39 = Number(_Swarm39.getLastActiveSquads());
+          _followers39 = Number(_Swarm39.getLastFollowersSteered());
+          _laneFollowers39 = Number(_Swarm39.getLastLaneFollowersSteered());
+          _stressOk = (_found39 === 40 && _activeSq39 >= 3 && _followers39 >= 20 && _laneFollowers39 >= 4 && _swarmStressMs < 40);
+          for (let _di = 0; _di < _toDiscard.length; _di++) {
+            try { _toDiscard[_di].discard(); } catch (_eDis39) {}
+          }
+        } catch (_eStr39) {
+          _stressOk = false;
+          _stressErr = String(_eStr39);
+        }
+
+        let _hot39Ok = false;
+        let _hot39Ms = 9999;
+        let _turSynced39 = -1;
+        let _gateNear39 = false;
+        try {
+          let _HP39 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _t0h39 = Date.now();
+          _gateNear39 = Boolean(_HP39.hasFriendlyNearGate(_lvl, _cx39 + 0.5, _cy39, _cz39 + 0.5, 4.0, 256.0, 16.0));
+          _HP39.cleanOrphanGateBlocks(_lvl, _cx39, _cy39, _cz39, true);
+          _turSynced39 = Number(_HP39.syncAllPlacedTurretsPowerAndStats(_lvl, _cx39, _cy39, _cz39, 1, true, false, true));
+          _hot39Ms = Date.now() - _t0h39;
+          _hot39Ok = (_turSynced39 >= 0 && _hot39Ms < 20);
+        } catch (_eHot39) {
+          _hot39Ok = false;
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_kryptonLoaded && _stressOk && _hot39Ok),
+          kryptonLoaded: _kryptonLoaded,
+          stressOk: _stressOk,
+          stressErr: _stressErr,
+          found39: _found39,
+          activeSquads: _activeSq39,
+          followersSteered: _followers39,
+          laneFollowersSteered: _laneFollowers39,
+          swarmStressMs: _swarmStressMs,
+          hot39Ok: _hot39Ok,
+          hot39Ms: _hot39Ms,
+          turSynced: _turSynced39,
+          gateNear: _gateNear39
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {

@@ -540,9 +540,18 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_cy = _sb_p.getInt("sb_core_y");
   let _sb_cz = _sb_p.getInt("sb_core_z");
   let _r = _sb_getWallRadius(_sb_wlv);
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.phys.AABB") : Java.loadClass("net.minecraft.world.phys.AABB");
+  let _HP = null;
+  try {
+    _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+  } catch (_eHpGate) {}
 
   let _hasFriendlyNearGate = function (_gxCenter, _gzCenter, _yTol, _threshSq, _boxPad) {
+    if (_HP) {
+      try {
+        return Boolean(_HP.hasFriendlyNearGate(_sb_overworld, _gxCenter, _sb_cy, _gzCenter, _yTol, _threshSq, _boxPad));
+      } catch (_eHpNear) {}
+    }
     if (_sb_players) {
       for (let _pi = 0; _pi < _sb_players.size(); _pi++) {
         let _pl = _sb_players.get(_pi);
@@ -585,19 +594,25 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
     let _gz = _sb_cz + _d.dz * _r;
     let _key = _r + "_" + _d.face;
 
-    for (let _offC = -1; _offC <= 1; _offC++) {
-      let _bxC = _gx + (_d.axis === "x" ? _offC : 0);
-      let _bzC = _gz + (_d.axis === "z" ? _offC : 0);
-      let _botId = String(_sb_overworld.getBlock(_bxC, _sb_cy, _bzC).id);
-      let _topId = String(_sb_overworld.getBlock(_bxC, _sb_cy + 1, _bzC).id);
-      if (_botId === "oritech:tech_door" && _topId === "minecraft:air") {
-        _sb_overworld.getBlock(_bxC, _sb_cy, _bzC).set("minecraft:air");
-      } else if (_topId === "oritech:tech_door_hinge" && _botId === "minecraft:air") {
-        _sb_overworld.getBlock(_bxC, _sb_cy + 1, _bzC).set("minecraft:air");
-      } else if (_botId === "minecraft:iron_door" && _topId === "minecraft:air") {
-        _sb_overworld.getBlock(_bxC, _sb_cy, _bzC).set("minecraft:air");
-      } else if (_topId === "minecraft:iron_door" && _botId === "minecraft:air") {
-        _sb_overworld.getBlock(_bxC, _sb_cy + 1, _bzC).set("minecraft:air");
+    if (_HP) {
+      try {
+        _HP.cleanOrphanGateBlocks(_sb_overworld, _gx, _sb_cy, _gz, _d.axis === "x");
+      } catch (_eCln) {}
+    } else {
+      for (let _offC = -1; _offC <= 1; _offC++) {
+        let _bxC = _gx + (_d.axis === "x" ? _offC : 0);
+        let _bzC = _gz + (_d.axis === "z" ? _offC : 0);
+        let _botId = String(_sb_overworld.getBlock(_bxC, _sb_cy, _bzC).id);
+        let _topId = String(_sb_overworld.getBlock(_bxC, _sb_cy + 1, _bzC).id);
+        if (_botId === "oritech:tech_door" && _topId === "minecraft:air") {
+          _sb_overworld.getBlock(_bxC, _sb_cy, _bzC).set("minecraft:air");
+        } else if (_topId === "oritech:tech_door_hinge" && _botId === "minecraft:air") {
+          _sb_overworld.getBlock(_bxC, _sb_cy + 1, _bzC).set("minecraft:air");
+        } else if (_botId === "minecraft:iron_door" && _topId === "minecraft:air") {
+          _sb_overworld.getBlock(_bxC, _sb_cy, _bzC).set("minecraft:air");
+        } else if (_topId === "minecraft:iron_door" && _botId === "minecraft:air") {
+          _sb_overworld.getBlock(_bxC, _sb_cy + 1, _bzC).set("minecraft:air");
+        }
       }
     }
 

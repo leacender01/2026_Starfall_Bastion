@@ -98,8 +98,13 @@ function _sb_syncAllPlacedTurretsPowerAndStats(_sb_srv, _sb_lvl, _sb_p, _sb_tick
   let _powerHealthy = (_pLv > 0 && !_sb_p.getBoolean("sb_blackout_active") && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
   let _brownout = Boolean(_sb_p.getBoolean("sb_ion_brownout") && _sb_p.getInt("sb_battery_backup_until") <= _sb_tick && !(_sb_p.getBoolean("sb_ct_weather_shield") && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick));
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _BridgeT = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    _HP.syncAllPlacedTurretsPowerAndStats(_sb_lvl, _cx, _cy, _cz, _pLv, _powerHealthy, _brownout, Boolean(_chargePower));
+    return;
+  } catch (_eJavaTur) {}
+  try {
+    let _AABB = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.phys.AABB") : Java.loadClass("net.minecraft.world.phys.AABB");
+    let _BridgeT = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallStructurizeBridge") : Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
     let _list = _sb_lvl.getEntitiesWithin(new _AABB(_cx - 140, _cy - 24, _cz - 140, _cx + 140, _cy + 48, _cz + 140));
     for (let _i = 0; _i < _list.size(); _i++) {
       let _e = _list.get(_i);

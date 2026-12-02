@@ -82,6 +82,8 @@ public final class StarfallHordeSwarm {
     private static volatile int lastFollowersSteered = 0;
     private static volatile int lastReleasedCombat = 0;
     private static volatile long totalAStarSaved = 0L;
+    private static volatile int lastLaneFollowersSteered = 0;
+    private static volatile long totalLaneAStarSaved = 0L;
 
     private StarfallHordeSwarm() {
     }
@@ -98,6 +100,16 @@ public final class StarfallHordeSwarm {
         lastFollowersSteered = 0;
         lastReleasedCombat = 0;
         totalAStarSaved = 0L;
+        lastLaneFollowersSteered = 0;
+        totalLaneAStarSaved = 0L;
+    }
+
+    public static int getLastLaneFollowersSteered() {
+        return lastLaneFollowersSteered;
+    }
+
+    public static long getTotalLaneAStarSaved() {
+        return totalLaneAStarSaved;
     }
 
     public static int getLastActiveSquads() {
@@ -362,5 +374,170 @@ public final class StarfallHordeSwarm {
         lastFollowersSteered = followersSteered;
         lastReleasedCombat = releasedCombat;
         return followersSteered;
+    }
+
+    /**
+     * Shared lane-squad pathfinding for warfront friendly/enemy marching columns.
+     * Scans opponents within 44 blocks first; non-engaged units share a single
+     * Leader A* waypoint chain per lane squad while Followers column-march via MoveControl.
+     */
+    public static int steerLaneSquad(
+            ServerLevel level,
+            List<?> rawUnits,
+            List<?> rawOpponents,
+            String squadKey,
+            double targetX,
+            double targetY,
+            double targetZ,
+            double speed,
+            long tick
+    ) {
+        if (level == null || rawUnits == null || rawUnits.isEmpty()) return 0;
+
+        List<Mob> units = new ArrayList<>(rawUnits.size());
+        for (int i = 0; i < rawUnits.size(); i++) {
+            Object o = rawUnits.get(i);
+            if (o instanceof Mob m && m.isAlive()) {
+                units.add(m);
+            }
+        }
+        if (units.isEmpty()) return 0;
+
+        List<Mob> opponents = new ArrayList<>();
+        if (rawOpponents != null) {
+            for (int i = 0; i < rawOpponents.size(); i++) {
+                Object o = rawOpponents.get(i);
+                if (o instanceof Mob m && m.isAlive()) {
+                    opponents.add(m);
+                }
+            }
+        }
+
+        List<Mob> marching = new ArrayList<>(units.size());
+        for (int i = 0; i < units.size(); i++) {
+            Mob u = units.get(i);
+            LivingEntity curTgt = u.getTarget();
+            if (curTgt != null && curTgt.isAlive()) {
+                continue;
+            }
+            Mob bestOpp = null;
+            double bestD2 = 44.0 * 44.0;
+            for (int j = 0; j < opponents.size(); j++) {
+                Mob cand = opponents.get(j);
+                double dx = cand.getX() - u.getX();
+                double dz = cand.getZ() - u.getZ();
+                double d2 = dx * dx + dz * dz;
+                if (d2 < bestD2) {
+                    bestD2 = d2;
+                    bestOpp = cand;
+                }
+            }
+            if (bestOpp != null) {
+                u.setTarget(bestOpp);
+                u.getNavigation().moveTo(bestOpp, speed);
+            } else {
+                marching.add(u);
+            }
+        }
+
+        if (marching.isEmpty()) return 0;
+        if (marching.size() == 1) {
+            marching.get(0).getNavigation().moveTo(targetX, targetY, targetZ, speed);
+            return 0;
+        }
+
+        String key = "lane_" + (squadKey != null ? squadKey : "default");
+        SquadState state = SQUADS.computeIfAbsent(key, k -> new SquadState());
+        state.lastSeenTick = tick;
+
+        Mob leader = null;
+        if (state.leaderUuid != null) {
+            for (int i = 0; i < marching.size(); i++) {
+                if (state.leaderUuid.equals(marching.get(i).getUUID())) {
+                    leader = marching.get(i);
+                    break;
+                }
+            }
+        }
+        if (leader == null) {
+            double bestSq = Double.MAX_VALUE;
+            for (int i = 0; i < marching.size(); i++) {
+                Mob m = marching.get(i);
+                double dx = m.getX() - targetX;
+                double dz = m.getZ() - targetZ;
+                double d = dx * dx + dz * dz;
+                if (d < bestSq) {
+                    bestSq = d;
+                    leader = m;
+                }
+            }
+            if (leader != null) {
+                state.leaderUuid = leader.getUUID();
+            }
+        }
+        if (leader == null) return 0;
+
+        BlockPos targetPos = BlockPos.containing(targetX, targetY, targetZ);
+        if (state.waypoints.isEmpty() || Math.abs(tick - state.lastPathTick) >= 40L) {
+            state.lastPathTick = tick;
+            state.waypoints.clear();
+            try {
+                Path path = leader.getNavigation().createPath(targetPos, 1);
+                if (path != null && path.getNodeCount() > 0) {
+                    int cnt = path.getNodeCount();
+                    for (int ni = 0; ni < cnt; ni++) {
+                        state.waypoints.add(path.getNode(ni).asBlockPos());
+                    }
+                    leader.getNavigation().moveTo(path, speed);
+                } else {
+                    state.waypoints.add(leader.blockPosition());
+                    state.waypoints.add(targetPos);
+                    leader.getNavigation().moveTo(targetX, targetY, targetZ, speed);
+                }
+            } catch (Throwable ignored) {
+                state.waypoints.add(leader.blockPosition());
+                state.waypoints.add(targetPos);
+            }
+        } else {
+            if (!leader.getNavigation().isInProgress()) {
+                leader.getNavigation().moveTo(targetX, targetY, targetZ, speed);
+            }
+        }
+
+        UUID leaderId = leader.getUUID();
+        int steered = 0;
+        for (int i = 0; i < marching.size(); i++) {
+            Mob follower = marching.get(i);
+            if (leaderId.equals(follower.getUUID())) continue;
+
+            if (follower.isInWater() || checkStuckCooldown(follower, tick)) {
+                follower.getNavigation().moveTo(targetX, targetY, targetZ, speed);
+                continue;
+            }
+
+            BlockPos wp = pickForwardWaypoint(follower, state.waypoints);
+            if (wp == null) continue;
+
+            try {
+                follower.getNavigation().stop();
+            } catch (Throwable ignored) {
+            }
+            totalLaneAStarSaved++;
+
+            int idHash = Math.abs(follower.getId());
+            double angle = (idHash % 5) * 1.25;
+            double radius = 0.7 + ((idHash % 3) * 0.35);
+            double tx = wp.getX() + 0.5 + Math.cos(angle) * radius;
+            double ty = wp.getY();
+            double tz = wp.getZ() + 0.5 + Math.sin(angle) * radius;
+
+            follower.getMoveControl().setWantedPosition(tx, ty, tz, speed);
+            if (follower.horizontalCollision && follower.onGround()) {
+                follower.getJumpControl().jump();
+            }
+            steered++;
+        }
+        lastLaneFollowersSteered = steered;
+        return steered;
     }
 }

@@ -1,5 +1,6 @@
 package com.starfall.bridge;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -15,6 +16,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
@@ -372,5 +374,104 @@ public final class StarfallServerHotpaths {
             }
         }
         return removed;
+    }
+
+    public static boolean hasFriendlyNearGate(
+            ServerLevel level,
+            double gxCenter,
+            int cy,
+            double gzCenter,
+            double yTol,
+            double threshSq,
+            double boxPad
+    ) {
+        if (level == null) return false;
+        List<ServerPlayer> players = level.players();
+        for (int pi = 0; pi < players.size(); pi++) {
+            ServerPlayer pl = players.get(pi);
+            if (pl == null || pl.isSpectator()) continue;
+            if (Math.abs(pl.getY() - cy) > yTol) continue;
+            double dx = pl.getX() - gxCenter;
+            double dz = pl.getZ() - gzCenter;
+            if ((dx * dx + dz * dz) <= threshSq) {
+                return true;
+            }
+        }
+        AABB box = new AABB(
+                gxCenter - boxPad, cy - yTol, gzCenter - boxPad,
+                gxCenter + boxPad, cy + yTol, gzCenter + boxPad
+        );
+        List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive);
+        for (int i = 0; i < ents.size(); i++) {
+            LivingEntity e = ents.get(i);
+            if (e.isRemoved() || isHostileEnemy(e)) continue;
+            Set<String> tags = e.getTags();
+            if (tags == null || (!tags.contains("sb_base_guard") && !tags.contains("sb_hired_guard") && !tags.contains("sb_support_mech"))) {
+                continue;
+            }
+            if (Math.abs(e.getY() - cy) > yTol) continue;
+            double dx = e.getX() - gxCenter;
+            double dz = e.getZ() - gzCenter;
+            if ((dx * dx + dz * dz) <= threshSq) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static int cleanOrphanGateBlocks(ServerLevel level, int gx, int cy, int gz, boolean axisX) {
+        if (level == null) return 0;
+        int cleaned = 0;
+        BlockPos.MutableBlockPos botPos = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos topPos = new BlockPos.MutableBlockPos();
+        for (int off = -1; off <= 1; off++) {
+            int bx = gx + (axisX ? off : 0);
+            int bz = gz + (!axisX ? off : 0);
+            botPos.set(bx, cy, bz);
+            topPos.set(bx, cy + 1, bz);
+            String botId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(botPos).getBlock()).toString();
+            String topId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(topPos).getBlock()).toString();
+            if (("oritech:tech_door".equals(botId) || "minecraft:iron_door".equals(botId))
+                    && "minecraft:air".equals(topId)) {
+                level.setBlock(botPos, Blocks.AIR.defaultBlockState(), 3);
+                cleaned++;
+            } else if (("oritech:tech_door_hinge".equals(topId) || "minecraft:iron_door".equals(topId))
+                    && "minecraft:air".equals(botId)) {
+                level.setBlock(topPos, Blocks.AIR.defaultBlockState(), 3);
+                cleaned++;
+            }
+        }
+        return cleaned;
+    }
+
+    public static int syncAllPlacedTurretsPowerAndStats(
+            ServerLevel level,
+            int cx,
+            int cy,
+            int cz,
+            int pLv,
+            boolean powerHealthy,
+            boolean brownout,
+            boolean chargePower
+    ) {
+        if (level == null) return 0;
+        AABB box = new AABB(cx - 140.0, cy - 24.0, cz - 140.0, cx + 140.0, cy + 48.0, cz + 140.0);
+        List<Entity> ents = level.getEntitiesOfClass(Entity.class, box, Entity::isAlive);
+        int synced = 0;
+        int clampedLv = Math.max(0, pLv);
+        int fullFe = 800 * clampedLv;
+        for (int i = 0; i < ents.size(); i++) {
+            Entity e = ents.get(i);
+            if (!StarfallStructurizeBridge.isPlayerTurret(e)) continue;
+            int aimLv = Math.max(0, StarfallStructurizeBridge.getEntityInt(e, "sb_tur_aim_lv"));
+            int rofLv = Math.max(0, StarfallStructurizeBridge.getEntityInt(e, "sb_tur_rof_lv"));
+            boolean standby = StarfallStructurizeBridge.getEntityBool(e, "sb_tur_standby");
+            int addFe = (chargePower && powerHealthy && !standby) ? (brownout ? (fullFe / 4) : fullFe) : 0;
+            boolean drain = (chargePower && (!powerHealthy || standby));
+            if (StarfallStructurizeBridge.applyTurretUpgrades(e, aimLv, rofLv, addFe, drain, standby)) {
+                synced++;
+            }
+        }
+        return synced;
     }
 }

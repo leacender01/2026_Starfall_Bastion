@@ -1653,7 +1653,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
     _sb_wfSegmentCache = { worldKey: _wKey, segs: {}, waypointsByLane: {}, stuckByUuid: {} };
   }
   let _routes = _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_rx, _sb_rz);
-  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
   let _n = _sb_nat();
   let _mp = new _n.MBP();
   let _pls = _sb_srv.players;
@@ -1914,7 +1914,7 @@ function _sb_moveLaneUnitToward(_sb_lvl, _sb_ent, _sb_lane, _sb_destPos, _sb_spe
 
   let _ux = _dx / _dist;
   let _uz = _dz / _dist;
-  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
   let _wps = (_sb_wfSegmentCache.waypointsByLane && _sb_wfSegmentCache.waypointsByLane[_sb_lane]) || [];
   let _chosenWp = null;
   let _bestWpScore = 1e18;
@@ -2058,7 +2058,7 @@ function _sb_moveLaneUnitToward(_sb_lvl, _sb_ent, _sb_lane, _sb_destPos, _sb_spe
 
 function _sb_rescueWaterStuckUnits(_sb_lvl, _ents, _laneTargets, _sb_tick, _isFriendly) {
   if (!_sb_lvl || !_ents || _ents.length === 0) return;
-  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
   let _lanes = ["north", "center", "south"];
   for (let _ui = 0; _ui < _ents.length; _ui++) {
     let _u = _ents[_ui];
@@ -2170,7 +2170,7 @@ function _sb_tickAbstractWarfrontPush(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       _sb_p.putString("sb_wf_owner_" + _frontF.idx, "enemy");
       _sb_p.putBoolean("sb_wf_pending_eflip_" + _frontF.idx, true);
       try {
-        let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+        let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
         if (_sb_lvl.isLoaded(new _Pos(_frontF.x, 64, _frontF.z))) {
           let _oyF = _sb_p.contains("sb_wf_y_" + _frontF.idx) ? _sb_p.getInt("sb_wf_y_" + _frontF.idx) : _sb_findSurfaceY(_sb_lvl, _frontF.x, _frontF.z);
           _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _frontF, _oyF);
@@ -2492,53 +2492,128 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     return "center";
   };
 
-  for (let _fi = 0; _fi < _laneF.length; _fi++) {
-    let _fe = _laneF[_fi];
-    try {
-      let _tgt = (typeof _fe.getTarget === "function") ? _fe.getTarget() : null;
-      if (!_tgt || !_tgt.isAlive()) {
-        let _bestE = null;
-        let _bestD2 = 44 * 44;
-        for (let _ej = 0; _ej < _laneE.length; _ej++) {
-          let _candE = _laneE[_ej];
-          if (!_candE || !_candE.isAlive()) continue;
-          let _ed2 = Math.pow(Number(_candE.x) - Number(_fe.x), 2) + Math.pow(Number(_candE.z) - Number(_fe.z), 2);
-          if (_ed2 < _bestD2) { _bestD2 = _ed2; _bestE = _candE; }
-        }
-        if (_bestE) {
-          if (typeof _fe.setTarget === "function") _fe.setTarget(_bestE);
-          _fe.getNavigation().moveTo(_bestE, 1.15);
-        } else {
-          let _uLane = _getUnitLane(_fe);
-          let _tPos = _laneTargetF[_uLane] || { x: _rx, z: _rz };
-          _sb_moveLaneUnitToward(_sb_lvl, _fe, _uLane, _tPos, 1.15, _sb_tick);
-        }
+  let _pickColTarget = function (_colUnits, _ln, _tGoal) {
+    let _lead = null;
+    let _bestGoalD2 = 1e18;
+    for (let _ci = 0; _ci < _colUnits.length; _ci++) {
+      let _cu = _colUnits[_ci];
+      let _d2 = Math.pow(Number(_cu.x) - _tGoal.x, 2) + Math.pow(Number(_cu.z) - _tGoal.z, 2);
+      if (_d2 < _bestGoalD2) {
+        _bestGoalD2 = _d2;
+        _lead = _cu;
       }
-    } catch (_eMf) {}
-  }
-  for (let _ei = 0; _ei < _laneE.length; _ei++) {
-    let _ee = _laneE[_ei];
-    try {
-      let _tgt = (typeof _ee.getTarget === "function") ? _ee.getTarget() : null;
-      if (!_tgt || !_tgt.isAlive()) {
-        let _bestF = null;
-        let _bestD2 = 44 * 44;
-        for (let _fj = 0; _fj < _laneF.length; _fj++) {
-          let _candF = _laneF[_fj];
-          if (!_candF || !_candF.isAlive()) continue;
-          let _fd2 = Math.pow(Number(_candF.x) - Number(_ee.x), 2) + Math.pow(Number(_candF.z) - Number(_ee.z), 2);
-          if (_fd2 < _bestD2) { _bestD2 = _fd2; _bestF = _candF; }
-        }
-        if (_bestF) {
-          if (typeof _ee.setTarget === "function") _ee.setTarget(_bestF);
-          _ee.getNavigation().moveTo(_bestF, 1.10);
-        } else {
-          let _eLane = _getUnitLane(_ee);
-          let _tPos = _laneTargetE[_eLane] || { x: _cx, z: _cz };
-          _sb_moveLaneUnitToward(_sb_lvl, _ee, _eLane, _tPos, 1.10, _sb_tick);
-        }
+    }
+    if (!_lead) return { x: _tGoal.x, y: 72, z: _tGoal.z };
+    let _ex = Number(_lead.x), _ey = Number(_lead.y), _ez = Number(_lead.z);
+    let _dx = _tGoal.x - _ex, _dz = _tGoal.z - _ez;
+    let _dist = Math.hypot(_dx, _dz);
+    if (_dist < 3.0) return { x: _tGoal.x, y: _ey, z: _tGoal.z };
+    let _ux = _dx / _dist, _uz = _dz / _dist;
+    let _PosW = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
+    let _wps = (_sb_wfSegmentCache.waypointsByLane && _sb_wfSegmentCache.waypointsByLane[_ln]) || [];
+    let _chosenWp = null;
+    let _bestWpScore = 1e18;
+    for (let _wi = 0; _wi < _wps.length; _wi++) {
+      let _wp = _wps[_wi];
+      let _wx = (_wp.x + 0.5) - _ex, _wz = (_wp.z + 0.5) - _ez;
+      let _dot = _wx * _ux + _wz * _uz;
+      if (_dot <= 4.0) continue;
+      let _wDist = Math.hypot(_wx, _wz);
+      if (_wDist < 5.0 || _wDist > 28.0) continue;
+      if (!_sb_lvl.isLoaded(new _PosW(_wp.x, 64, _wp.z))) continue;
+      if (_wDist < _bestWpScore) {
+        _bestWpScore = _wDist;
+        _chosenWp = _wp;
       }
-    } catch (_eMe) {}
+    }
+    if (_chosenWp) return { x: _chosenWp.x + 0.5, y: _chosenWp.y, z: _chosenWp.z + 0.5 };
+    let _step = Math.min(20.0, _dist);
+    let _sx = Math.floor(_ex + _ux * _step);
+    let _sz = Math.floor(_ez + _uz * _step);
+    let _sy = _sb_lvl.isLoaded(new _PosW(_sx, 64, _sz)) ? _sb_findSafeSurfaceStepY(_sb_lvl, _sx, _sz, _ey) : _ey;
+    return { x: _sx + 0.5, y: _sy, z: _sz + 0.5 };
+  };
+
+  let _SwarmWf = null;
+  try {
+    _SwarmWf = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallHordeSwarm") : Java.loadClass("com.starfall.bridge.StarfallHordeSwarm");
+  } catch (_eSwWf) {}
+
+  if (_SwarmWf) {
+    for (let _li = 0; _li < _lanes.length; _li++) {
+      let _ln = _lanes[_li];
+      let _fCol = [];
+      for (let _fi = 0; _fi < _laneF.length; _fi++) {
+        if (_getUnitLane(_laneF[_fi]) === _ln) _fCol.push(_laneF[_fi]);
+      }
+      if (_fCol.length > 0) {
+        try {
+          let _fGoal = _laneTargetF[_ln] || { x: _rx, z: _rz };
+          let _fPt = _pickColTarget(_fCol, _ln, _fGoal);
+          _SwarmWf.steerLaneSquad(_sb_lvl, _fCol, _laneE, "f_" + _ln, _fPt.x, _fPt.y, _fPt.z, 1.15, _sb_tick);
+        } catch (_eSwF) {}
+      }
+      let _eCol = [];
+      for (let _ei = 0; _ei < _laneE.length; _ei++) {
+        if (_getUnitLane(_laneE[_ei]) === _ln) _eCol.push(_laneE[_ei]);
+      }
+      if (_eCol.length > 0) {
+        try {
+          let _eGoal = _laneTargetE[_ln] || { x: _cx, z: _cz };
+          let _ePt = _pickColTarget(_eCol, _ln, _eGoal);
+          _SwarmWf.steerLaneSquad(_sb_lvl, _eCol, _laneF, "e_" + _ln, _ePt.x, _ePt.y, _ePt.z, 1.10, _sb_tick);
+        } catch (_eSwE) {}
+      }
+    }
+  } else {
+    for (let _fi = 0; _fi < _laneF.length; _fi++) {
+      let _fe = _laneF[_fi];
+      try {
+        let _tgt = (typeof _fe.getTarget === "function") ? _fe.getTarget() : null;
+        if (!_tgt || !_tgt.isAlive()) {
+          let _bestE = null;
+          let _bestD2 = 44 * 44;
+          for (let _ej = 0; _ej < _laneE.length; _ej++) {
+            let _candE = _laneE[_ej];
+            if (!_candE || !_candE.isAlive()) continue;
+            let _ed2 = Math.pow(Number(_candE.x) - Number(_fe.x), 2) + Math.pow(Number(_candE.z) - Number(_fe.z), 2);
+            if (_ed2 < _bestD2) { _bestD2 = _ed2; _bestE = _candE; }
+          }
+          if (_bestE) {
+            if (typeof _fe.setTarget === "function") _fe.setTarget(_bestE);
+            _fe.getNavigation().moveTo(_bestE, 1.15);
+          } else {
+            let _uLane = _getUnitLane(_fe);
+            let _tPos = _laneTargetF[_uLane] || { x: _rx, z: _rz };
+            _sb_moveLaneUnitToward(_sb_lvl, _fe, _uLane, _tPos, 1.15, _sb_tick);
+          }
+        }
+      } catch (_eMf) {}
+    }
+    for (let _ei = 0; _ei < _laneE.length; _ei++) {
+      let _ee = _laneE[_ei];
+      try {
+        let _tgt = (typeof _ee.getTarget === "function") ? _ee.getTarget() : null;
+        if (!_tgt || !_tgt.isAlive()) {
+          let _bestF = null;
+          let _bestD2 = 44 * 44;
+          for (let _fj = 0; _fj < _laneF.length; _fj++) {
+            let _candF = _laneF[_fj];
+            if (!_candF || !_candF.isAlive()) continue;
+            let _fd2 = Math.pow(Number(_candF.x) - Number(_ee.x), 2) + Math.pow(Number(_candF.z) - Number(_ee.z), 2);
+            if (_fd2 < _bestD2) { _bestD2 = _fd2; _bestF = _candF; }
+          }
+          if (_bestF) {
+            if (typeof _ee.setTarget === "function") _ee.setTarget(_bestF);
+            _ee.getNavigation().moveTo(_bestF, 1.10);
+          } else {
+            let _eLane = _getUnitLane(_ee);
+            let _tPos = _laneTargetE[_eLane] || { x: _cx, z: _cz };
+            _sb_moveLaneUnitToward(_sb_lvl, _ee, _eLane, _tPos, 1.10, _sb_tick);
+          }
+        }
+      } catch (_eMe) {}
+    }
   }
 
   try {
