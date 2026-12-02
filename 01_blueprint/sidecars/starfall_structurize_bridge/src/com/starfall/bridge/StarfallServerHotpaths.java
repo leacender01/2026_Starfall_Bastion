@@ -16,6 +16,8 @@ import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.server.bossevents.CustomBossEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
@@ -34,6 +36,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
@@ -48,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +59,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Compiled Java implementations of high-frequency KubeJS tick loops to minimize
@@ -187,7 +192,9 @@ public final class StarfallServerHotpaths {
     private static final ConcurrentHashMap<Class<?>, Method> RECRUIT_GET_INV = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> INV_ADD_ITEM = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> ENTITY_GET_OWNER = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_GET_MAX_HEALTH = new ConcurrentHashMap<>();
     private static final Method SENTINEL_NONE;
+    private static final Method GRAB_PHANTOM_RELEASE;
 
     static {
         Method m = null;
@@ -196,6 +203,21 @@ public final class StarfallServerHotpaths {
         } catch (NoSuchMethodException ignored) {
         }
         SENTINEL_NONE = m;
+
+        Method gr = null;
+        try {
+            Class<?> gpCls = Class.forName("insane96mcp.enhancedai.module.phantom.GrabbingPhantoms");
+            try {
+                gr = gpCls.getMethod("release", Entity.class);
+            } catch (NoSuchMethodException ignored2) {
+                try {
+                    gr = gpCls.getMethod("release", LivingEntity.class);
+                } catch (NoSuchMethodException ignored3) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        GRAB_PHANTOM_RELEASE = gr;
     }
 
     @SuppressWarnings("unused")
@@ -1277,5 +1299,320 @@ public final class StarfallServerHotpaths {
             }
         }
         return cnt;
+    }
+
+    public static boolean spawnParticleCloud(
+            ServerLevel level,
+            String particleId,
+            double x,
+            double y,
+            double z,
+            double dx,
+            double dy,
+            double dz,
+            double speed,
+            int count
+    ) {
+        if (level == null || count <= 0) return false;
+        SimpleParticleType spt = resolveSimpleParticle(particleId);
+        if (spt == null) return false;
+        level.sendParticles(spt, x, y, z, count, dx, dy, dz, speed);
+        return true;
+    }
+
+    public static boolean spawnVortexParticles(ServerLevel level, double vx, double vy, double vz, int tick) {
+        if (level == null) return false;
+        SimpleParticleType spt = resolveSimpleParticle("minecraft:cloud");
+        if (spt == null) return false;
+        for (int step = 0; step < 14; step++) {
+            double ang = (tick * 0.35) + (step * 0.85);
+            double r = 1.2 + (step * 0.24);
+            double px = vx + 0.5 + Math.cos(ang) * r;
+            double py = vy + 0.6 + step;
+            double pz = vz + 0.5 + Math.sin(ang) * r;
+            level.sendParticles(spt, px, py, pz, 3, 0.3, 0.2, 0.3, 0.02);
+        }
+        return true;
+    }
+
+    public static int applyVortexSwirlToHostiles(ServerLevel level, double vx, double vy, double vz) {
+        if (level == null) return 0;
+        AABB box = new AABB(vx - 14.0, vy - 4.0, vz - 14.0, vx + 14.0, vy + 16.0, vz + 14.0);
+        List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, StarfallServerHotpaths::isHostileEnemy);
+        int swirled = 0;
+        for (int i = 0; i < ents.size(); i++) {
+            LivingEntity ent = ents.get(i);
+            if (isFriendlyDefender(ent)) continue;
+            double dx = ent.getX() - (vx + 0.5);
+            double dz = ent.getZ() - (vz + 0.5);
+            double d = Math.max(1.0, Math.sqrt(dx * dx + dz * dz));
+            ent.setDeltaMovement((-dz / d) * 0.45, 0.62, (dx / d) * 0.45);
+            ent.hurtMarked = true;
+            swirled++;
+        }
+        return swirled;
+    }
+
+    public static int[] tickNightMobClarity(
+            ServerLevel level,
+            int cx,
+            int cy,
+            int cz,
+            int wallR,
+            String[] dirs,
+            boolean enableFinalRadar
+    ) {
+        if (level == null) return new int[]{0, 0, 0, 0, 0};
+        AABB box = new AABB(cx - 96.0, cy - 32.0, cz - 96.0, cx + 96.0, cy + 48.0, cz + 96.0);
+        List<LivingEntity> list = level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive);
+        List<ServerPlayer> pls = level.players();
+        List<LivingEntity> raiders = new ArrayList<>();
+        int relocated = 0;
+        int highlighted = 0;
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+
+        for (int i = 0; i < list.size(); i++) {
+            LivingEntity e = list.get(i);
+            if (!isHostileEnemy(e) || isFriendlyDefender(e)) continue;
+            if (hasAnyTag(e, CAP_EXCLUDED_TAGS)) continue;
+            double ex = e.getX();
+            double ey = e.getY();
+            double ez = e.getZ();
+            if (!Double.isFinite(ex) || !Double.isFinite(ey) || !Double.isFinite(ez)) continue;
+            double distCore = Math.hypot(ex - cx, ez - cz);
+            boolean nearPlayer = false;
+            for (int pi = 0; pi < pls.size(); pi++) {
+                ServerPlayer pl = pls.get(pi);
+                if (pl != null && pl.isAlive()) {
+                    double dxp = pl.getX() - ex;
+                    double dzp = pl.getZ() - ez;
+                    if ((dxp * dxp + dzp * dzp) <= 1024.0) {
+                        nearPlayer = true;
+                        break;
+                    }
+                }
+            }
+            if ((ey < (cy - 10.0) || distCore > 68.0) && !nearPlayer) {
+                String d = (dirs != null && dirs.length > 0) ? dirs[rng.nextInt(dirs.length)] : "south";
+                int rMin = wallR + 10;
+                int rMax = wallR + 18;
+                double dist = rMin + rng.nextInt(Math.max(1, rMax - rMin + 1));
+                double baseAng = switch (d != null ? d : "south") {
+                    case "east" -> 0.0;
+                    case "west" -> Math.PI;
+                    case "north" -> -Math.PI * 0.5;
+                    default -> Math.PI * 0.5;
+                };
+                double jitter = (rng.nextDouble() - 0.5) * 0.9;
+                int px = (int) Math.round(cx + Math.cos(baseAng + jitter) * dist);
+                int pz = (int) Math.round(cz + Math.sin(baseAng + jitter) * dist);
+                if (level.isLoaded(new BlockPos(px, cy, pz))) {
+                    int py = Math.max(50, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, px, pz));
+                    e.teleportTo(px + 0.5, py + 0.2, pz + 0.5);
+                    e.setDeltaMovement(0.0, 0.0, 0.0);
+                    relocated++;
+                }
+            }
+            raiders.add(e);
+        }
+
+        int sampleDirCode = 0;
+        int sampleDist = 0;
+        if (enableFinalRadar && raiders.size() >= 1 && raiders.size() <= 6) {
+            for (int ri = 0; ri < raiders.size(); ri++) {
+                LivingEntity re = raiders.get(ri);
+                try {
+                    re.addEffect(new MobEffectInstance(MobEffects.GLOWING, 140, 0, false, false));
+                    highlighted++;
+                } catch (Throwable ignored) {
+                }
+                if (ri == 0) {
+                    double dx = re.getX() - cx;
+                    double dz = re.getZ() - cz;
+                    sampleDist = (int) Math.round(Math.hypot(dx, dz));
+                    if (Math.abs(dx) >= Math.abs(dz)) {
+                        sampleDirCode = dx >= 0.0 ? 1 : 2;
+                    } else {
+                        sampleDirCode = dz >= 0.0 ? 3 : 4;
+                    }
+                }
+            }
+        }
+        return new int[]{raiders.size(), relocated, highlighted, sampleDirCode, sampleDist};
+    }
+
+    public static int[] tickAntiArmorTroopers(
+            ServerLevel level,
+            int cx,
+            int cy,
+            int cz,
+            int tick,
+            boolean force
+    ) {
+        if (level == null) return new int[]{0, 0, 0};
+        Set<Integer> seenIds = new HashSet<>();
+        List<LivingEntity> troopers = new ArrayList<>();
+        AABB baseBox = new AABB(cx - 96.0, cy - 48.0, cz - 96.0, cx + 96.0, cy + 48.0, cz + 96.0);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, baseBox, Entity::isAlive)) {
+            if (e.getTags().contains("sb_anti_armor") && seenIds.add(e.getId())) {
+                troopers.add(e);
+            }
+        }
+        List<ServerPlayer> pls = level.players();
+        for (int pi = 0; pi < pls.size(); pi++) {
+            ServerPlayer pl = pls.get(pi);
+            if (pl == null || !pl.isAlive()) continue;
+            AABB pBox = new AABB(pl.getX() - 36.0, pl.getY() - 24.0, pl.getZ() - 36.0, pl.getX() + 36.0, pl.getY() + 24.0, pl.getZ() + 36.0);
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, pBox, Entity::isAlive)) {
+                if (e.getTags().contains("sb_anti_armor") && seenIds.add(e.getId())) {
+                    troopers.add(e);
+                }
+            }
+        }
+
+        int locks = 0;
+        int shots = 0;
+        for (int ti = 0; ti < troopers.size(); ti++) {
+            LivingEntity tr = troopers.get(ti);
+            double tx = tr.getX();
+            double ty = tr.getY();
+            double tz = tr.getZ();
+            if (!Double.isFinite(tx) || !Double.isFinite(ty) || !Double.isFinite(tz)) continue;
+
+            if (!force && StarfallStructurizeBridge.getEntityInt(tr, "sb_aa_cd_tick") > tick) continue;
+
+            Entity target = null;
+            double bestD2 = 28.0 * 28.0;
+            AABB scanBox = new AABB(tx - 28.0, ty - 12.0, tz - 28.0, tx + 28.0, ty + 16.0, tz + 28.0);
+            for (Entity cand : level.getEntitiesOfClass(Entity.class, scanBox, Entity::isAlive)) {
+                if (entityIdOf(cand).startsWith("superbwarfare:")
+                        && (cand instanceof LivingEntity || lookupMethod(ENTITY_GET_MAX_HEALTH, cand.getClass(), "getMaxHealth") != null)) {
+                    double d2 = (cand.getX() - tx) * (cand.getX() - tx) + (cand.getZ() - tz) * (cand.getZ() - tz);
+                    if (d2 <= bestD2) {
+                        bestD2 = d2;
+                        target = cand;
+                    }
+                }
+            }
+            if (target == null) {
+                double bestP2 = 24.0 * 24.0;
+                for (int pi = 0; pi < pls.size(); pi++) {
+                    ServerPlayer pl = pls.get(pi);
+                    if (pl == null || !pl.isAlive() || pl.isSpectator()) continue;
+                    double d2 = (pl.getX() - tx) * (pl.getX() - tx) + (pl.getZ() - tz) * (pl.getZ() - tz);
+                    if (d2 <= bestP2) {
+                        bestP2 = d2;
+                        target = pl;
+                    }
+                }
+            }
+            if (target == null) {
+                StarfallStructurizeBridge.setEntityInt(tr, "sb_aa_lock_tick", 0);
+                continue;
+            }
+
+            double kx = target.getX();
+            double ky = target.getY() + 1.0;
+            double kz = target.getZ();
+            int lockUntil = StarfallStructurizeBridge.getEntityInt(tr, "sb_aa_lock_tick");
+            if (!force && lockUntil == 0) {
+                StarfallStructurizeBridge.setEntityInt(tr, "sb_aa_lock_tick", tick + 40);
+                locks++;
+                spawnBeamParticles(level, tx, ty + 1.4, tz, kx, ky, kz, "minecraft:flame", 6);
+                level.playSound(null, tx, ty, tz, SoundEvents.NOTE_BLOCK_PLING, SoundSource.MASTER, 1.0f, 1.8f);
+                Component warnMsg = Component.literal("§c[反裝甲警報] §f敵方火箭兵已鎖定載具／防線（2 秒後發射）！");
+                for (int pi = 0; pi < pls.size(); pi++) {
+                    ServerPlayer pl = pls.get(pi);
+                    if (pl != null && pl.isAlive()) {
+                        double dxp = pl.getX() - tx;
+                        double dzp = pl.getZ() - tz;
+                        if ((dxp * dxp + dzp * dzp) <= 576.0) {
+                            pl.sendSystemMessage(warnMsg);
+                        }
+                    }
+                }
+                continue;
+            }
+
+            if (force || tick >= lockUntil) {
+                StarfallStructurizeBridge.setEntityInt(tr, "sb_aa_lock_tick", 0);
+                StarfallStructurizeBridge.setEntityInt(tr, "sb_aa_cd_tick", tick + 120);
+                shots++;
+                spawnBeamParticles(level, tx, ty + 1.4, tz, kx, ky, kz, "minecraft:large_smoke", 8);
+                spawnBeamParticles(level, tx, ty + 1.4, tz, kx, ky, kz, "minecraft:flame", 8);
+                spawnParticleCloud(level, "minecraft:explosion", kx, ky, kz, 0.4, 0.4, 0.4, 0.05, 4);
+                level.playSound(null, kx, ky, kz, SoundEvents.GENERIC_EXPLODE, SoundSource.MASTER, 1.1f, 0.9f);
+
+                AABB impBox = new AABB(kx - 4.0, ky - 3.0, kz - 4.0, kx + 4.0, ky + 3.0, kz + 4.0);
+                for (Entity ie : level.getEntitiesOfClass(Entity.class, impBox, Entity::isAlive)) {
+                    double distImp = Math.hypot(ie.getX() - kx, ie.getZ() - kz);
+                    if (entityIdOf(ie).startsWith("superbwarfare:")
+                            && (ie instanceof LivingEntity || lookupMethod(ENTITY_GET_MAX_HEALTH, ie.getClass(), "getMaxHealth") != null)
+                            && distImp <= 4.0) {
+                        ie.hurt(level.damageSources().explosion(tr, tr), 28.0f);
+                    } else if (ie instanceof ServerPlayer sp && !sp.isSpectator() && !sp.isCreative() && distImp <= 3.0) {
+                        sp.hurt(level.damageSources().explosion(tr, tr), 6.5f);
+                    }
+                }
+            }
+        }
+        return new int[]{troopers.size(), locks, shots};
+    }
+
+    public static int checkGrabSelfRescue(MinecraftServer srv, ServerLevel level, int tick) {
+        if (srv == null || level == null) return 0;
+        List<ServerPlayer> pls = srv.getPlayerList().getPlayers();
+        if (pls.isEmpty()) return 0;
+        int grabbed = 0;
+        Component barMsg = Component.literal("§c§l【遭夜魅抓起！】按 Shift 鍵立刻掙脫自救（3秒後自動脫困）！");
+        Component freedMsg = Component.literal("§a[掙脫自救] §f已成功掙脫夜魅並啟動 8 秒緩降與 5 秒防抓保護！");
+
+        for (int i = 0; i < pls.size(); i++) {
+            ServerPlayer pl = pls.get(i);
+            if (pl == null || pl.isSpectator()) continue;
+            Entity veh = pl.getVehicle();
+            if (veh != null && ("minecraft:phantom".equals(entityIdOf(veh)) || isHostileEnemy(veh))) {
+                grabbed++;
+                int immuneUntil = StarfallStructurizeBridge.getEntityInt(pl, "sb_grab_immune_until");
+                int grabTicks = StarfallStructurizeBridge.getEntityInt(pl, "sb_grab_ticks") + 4;
+                StarfallStructurizeBridge.setEntityInt(pl, "sb_grab_ticks", grabTicks);
+
+                if ((grabTicks <= 4 || (grabTicks % 12) < 4) && tick >= immuneUntil) {
+                    pl.displayClientMessage(barMsg, true);
+                }
+
+                boolean sneaking = pl.isShiftKeyDown() || pl.isCrouching();
+                if (tick < immuneUntil || sneaking || grabTicks >= 60) {
+                    if (GRAB_PHANTOM_RELEASE != null) {
+                        try {
+                            GRAB_PHANTOM_RELEASE.invoke(null, veh);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    try {
+                        veh.ejectPassengers();
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        pl.stopRiding();
+                    } catch (Throwable ignored) {
+                    }
+                    pl.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 160, 0, false, false));
+                    try {
+                        veh.hurt(level.damageSources().playerAttack(pl), 6.0f);
+                        veh.setDeltaMovement(0.0, 1.0, 0.0);
+                    } catch (Throwable ignored) {
+                    }
+                    StarfallStructurizeBridge.setEntityInt(pl, "sb_grab_ticks", 0);
+                    StarfallStructurizeBridge.setEntityInt(pl, "sb_grab_immune_until", tick + 100);
+                    if (tick >= immuneUntil) {
+                        pl.sendSystemMessage(freedMsg);
+                    }
+                }
+            } else if (StarfallStructurizeBridge.getEntityInt(pl, "sb_grab_ticks") > 0) {
+                StarfallStructurizeBridge.setEntityInt(pl, "sb_grab_ticks", 0);
+            }
+        }
+        return grabbed;
     }
 }

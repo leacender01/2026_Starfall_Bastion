@@ -154,8 +154,15 @@ activation-range:
     - 'superbwarfare:ah_6'
     - 'superbwarfare:a_10a'
     - 'superbwarfare:yx_100'
-    - 'superbwarfare:speed_boat'
+    - 'superbwarfare:speedboat'
     - 'superbwarfare:wheel_chair'
+    - 'superbwarfare:ztz_99a'
+    - 'superbwarfare:m_1a_2'
+    - 'superbwarfare:mi_28'
+    - 'superbwarfare:lav_ad'
+    - 'superbwarfare:sodayo_pick_up_hmg'
+    - 'superbwarfare:ac_130h'
+    - 'superbwarfare:drone'
   default-activation-type:
     activation-range: 24
     tick-interval: 20

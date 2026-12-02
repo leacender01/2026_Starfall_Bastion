@@ -1593,6 +1593,53 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v043_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _cx43 = _p.getInt("sb_core_x");
+        let _cy43 = _p.getInt("sb_core_y");
+        let _cz43 = _p.getInt("sb_core_z");
+
+        let _hot43Ok = false;
+        let _hot43Ms = 9999;
+        let _pCloudOk = false;
+        let _vortexOk = false;
+        let _swirl43 = -1;
+        let _clarityResOk = false;
+        let _aaResOk = false;
+        let _grab43 = -1;
+        let _err43 = "";
+        try {
+          let _HP43 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _t0_43 = Date.now();
+          _pCloudOk = Boolean(_HP43.spawnParticleCloud(_lvl, "minecraft:cloud", _cx43 + 0.5, _cy43 + 2.0, _cz43 + 0.5, 0.3, 0.2, 0.3, 0.02, 2));
+          _vortexOk = Boolean(_HP43.spawnVortexParticles(_lvl, _cx43 + 8, _cy43 + 1, _cz43 + 8, Number(_srv.tickCount)));
+          _swirl43 = Number(_HP43.applyVortexSwirlToHostiles(_lvl, _cx43 + 8, _cy43 + 1, _cz43 + 8));
+          let _clArr43 = _HP43.tickNightMobClarity(_lvl, _cx43, _cy43, _cz43, 22, ["south"], false);
+          _clarityResOk = Boolean(_clArr43 && _clArr43.length === 5 && Number(_clArr43[0]) >= 0);
+          let _aaArr43 = _HP43.tickAntiArmorTroopers(_lvl, _cx43, _cy43, _cz43, Number(_srv.tickCount), false);
+          _aaResOk = Boolean(_aaArr43 && _aaArr43.length === 3 && Number(_aaArr43[0]) >= 0);
+          _grab43 = Number(_HP43.checkGrabSelfRescue(_srv, _lvl, Number(_srv.tickCount)));
+          _hot43Ms = Date.now() - _t0_43;
+          _hot43Ok = Boolean(_pCloudOk && _vortexOk && _swirl43 >= 0 && _clarityResOk && _aaResOk && _grab43 >= 0 && _hot43Ms < 50);
+        } catch (_eHp43) {
+          _hot43Ok = false;
+          _err43 = String(_eHp43);
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_hot43Ok),
+          particleCloudOk: _pCloudOk,
+          vortexOk: _vortexOk,
+          swirlRes: _swirl43,
+          clarityResOk: _clarityResOk,
+          aaResOk: _aaResOk,
+          grabRes: _grab43,
+          hot43Ms: _hot43Ms,
+          err: _err43
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {
@@ -1991,7 +2038,7 @@ ServerEvents.commandRegistry(_ev => {
         let _isNearOutpost = function (_x, _z) {
           if (!_ops) return false;
           for (let _oi = 0; _oi < _ops.length; _oi++) {
-            if (Math.hypot(_x - Number(_ops[_oi].x), _z - Number(_ops[_oi].z)) <= 18.0) return true;
+            if (Math.hypot(_x - Number(_ops[_oi].x), _z - Number(_ops[_oi].z)) <= 28.0) return true;
           }
           return false;
         };
@@ -2046,7 +2093,7 @@ ServerEvents.commandRegistry(_ev => {
         let _uz = Number(_pick.dz || 1) / _lenAxis;
         let _tx = _pick.x - _ux * 9.0 + 0.5;
         let _tz = _pick.z - _uz * 9.0 + 0.5;
-        let _ty = _pick.y + 5.5;
+        let _ty = _pick.y + 8.0;
         let _yaw = 0;
         if (_mode === "deck") {
           _tx = _pick.x + 0.5;

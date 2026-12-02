@@ -1,10 +1,25 @@
-# Starfall Bastion v0.42.0 階段成果報告與 v0.43.0 下階段提案
+# Starfall Bastion v0.43.0 階段成果報告與 v0.44.0 下階段提案
 
-> 更新時間：2026-12-03｜建置版本：**`v0.42.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+> 更新時間：2026-12-03｜建置版本：**`v0.43.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 一、v0.42.0 已實作項目（Phase 5 Recruits/ServerCore 調優＋高頻戰鬥／友軍／砲塔／主堡原生 Java 化）
+## 一、v0.43.0 已實作項目（Phase 6 ServerCore 實體白名單修復 / Hordes & ImprovedMobs 調優＋5 項高頻天候／反裝甲／掃蕩／自救 Java 熱路徑）
+
+### 1. `ServerCore` 實體白名單修復與 `The Hordes` / `ImprovedMobs` 效能調優
+- 更新 [`config/servercore/config.yml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/servercore/config.yml)：修正無效實體 ID `'superbwarfare:speed_boat'` 為 `'superbwarfare:speedboat'`，徹底消除 ServerCore 解析警告並確保動態 MSPT / `activation-range` 正常生效；同步增列 `superbwarfare:ztz_99a`、`m_1a_2`、`mi_28`、`lav_ad`、`sodayo_pick_up_hmg`、`ac_130h` 與 `drone` 至豁免清單。
+- 更新 [`config/hordes-common.toml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/hordes-common.toml)：將 `hordePathingInterval` 由 `25` 調至 `60`（降低 2.4 倍冗餘尋路重算）、`hordeSpawnChecks` 降為 `12`、`hordeSpawnMax` 收斂至 `90`（避免與夜間屍潮疊加尖峰）。
+- 更新 [`config/improvedmobs/common.toml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/improvedmobs/common.toml)：將 `"celestech"` 加入 `Entity Configs` 黑名單。
+
+### 2. 新增 5 項原生 Java 熱路徑（[`StarfallServerHotpaths.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/StarfallServerHotpaths.java)）
+- **`spawnParticleCloud` & `spawnVortexParticles` & `applyVortexSwirlToHostiles`**：以原生 `ServerLevel.sendParticles` 與 AABB 螺旋速度推擠取代旋風（每 tick 14 筆 `/particle` 指令＝最高 280 筆/秒）與濃霧天氣高頻指令派發，並改用原生 `MobEffects.DARKNESS` / `SLOW_FALLING`。
+- **`tickNightMobClarity`**：夜間殘敵定位、自動轉移地下／過遠卡牆怪至防線外緣及最終 1–6 隻雷達高光標記全部於 Java 原生層完成。
+- **`tickAntiArmorTroopers`**：反裝甲火箭兵目標掃描、鎖定警告音效／提示與爆裂濺射傷害全面原生化。
+- **`checkGrabSelfRescue`**：快取 `GrabbingPhantoms.release` 反射端點，每 4 tick 檢查夜魅抓人掙脫與 8 秒緩降保護，零 JS 重複迴圈。
+
+---
+
+## 二、v0.42.0 前期重點回顧（Phase 5 Recruits/ServerCore 調優＋4 項高頻戰鬥／同盟／砲塔／主堡原生 Java 化）
 
 ### 1. `Recruits` 與 `ServerCore` 實體／區塊調優
 - 新增 [`config/recruits-server.toml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/recruits-server.toml)：停用 `UpdateCheckerServerside`、`RecruitsChunkLoading = false`（防止戰線遠端士兵永久強制載入多餘區塊）與 `RecruitsUpdateHungerAndMorale = false`（消除 50+ 士兵每 tick 飢餓與士氣運算）。

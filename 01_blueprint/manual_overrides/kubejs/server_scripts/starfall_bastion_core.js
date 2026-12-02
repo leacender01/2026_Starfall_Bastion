@@ -2733,7 +2733,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.42.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.43.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -3334,6 +3334,12 @@ function _sb_sendSupportHelp(_sb_target) {
 }
 
 function _sb_checkGrabSelfRescue(_sb_srv, _sb_overworld, _sb_tick) {
+  try {
+    let _HPg = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+    if (_HPg) {
+      return Number(_HPg.checkGrabSelfRescue(_sb_srv, _sb_overworld, Number(_sb_tick)));
+    }
+  } catch (_eJavaGrab) {}
   let _sb_players = _sb_srv.players;
   if (!_sb_players) return;
   for (let _i = 0; _i < _sb_players.size(); _i++) {
@@ -4887,7 +4893,13 @@ function _sb_tickSupplyCrates(_sb_srv, _sb_overworld, _sb_tick) {
     if (_total <= 0 || _sb_tick >= _c.expireTick) {
       try { _be.clearContent(); } catch (_eClr) {}
       _blk.set("minecraft:air");
-      _sb_srv.runCommandSilent("particle minecraft:cloud " + (_c.x + 0.5) + " " + (_c.y + 0.5) + " " + (_c.z + 0.5) + " 0.4 0.4 0.4 0.05 16 force");
+      let _pExpOk = false;
+      try {
+        _pExpOk = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleCloud(_sb_overworld, "minecraft:cloud", _c.x + 0.5, _c.y + 0.5, _c.z + 0.5, 0.4, 0.4, 0.4, 0.05, 16));
+      } catch (_ePcl) {}
+      if (!_pExpOk) {
+        _sb_srv.runCommandSilent("particle minecraft:cloud " + (_c.x + 0.5) + " " + (_c.y + 0.5) + " " + (_c.z + 0.5) + " 0.4 0.4 0.4 0.05 16 force");
+      }
       _sb_supplyCrates.splice(_i, 1);
     }
   }

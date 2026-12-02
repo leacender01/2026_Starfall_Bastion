@@ -192,18 +192,32 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
 
   if (_k === "dense_fog" && _sb_tick % 20 === 0) {
     if (!_players) return;
+    let _HPw = null;
+    try { _HPw = _sb_cls("com.starfall.bridge.StarfallServerHotpaths"); } catch (_eHw1) {}
+    let _MobEffInstW = _HPw ? _sb_cls("net.minecraft.world.effect.MobEffectInstance") : null;
+    let _MobEffectsW = _HPw ? _sb_cls("net.minecraft.world.effect.MobEffects") : null;
     for (let _i = 0; _i < _players.size(); _i++) {
       let _pl = _players.get(_i);
       if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
       let _pn = String(_pl.scoreboardName);
-      let _px = Number(_pl.x).toFixed(1);
-      let _py = (Number(_pl.y) + 1.5).toFixed(1);
-      let _pz = Number(_pl.z).toFixed(1);
-      _sb_srv.runCommandSilent("particle minecraft:campfire_cosy_smoke " + _px + " " + _py + " " + _pz + " 9 3 9 0.01 24 force " + _pn);
-      _sb_srv.runCommandSilent("particle minecraft:ash " + _px + " " + _py + " " + _pz + " 11 4 11 0.02 36 force " + _pn);
+      let _pxNum = Number(_pl.x);
+      let _pyNum = Number(_pl.y) + 1.5;
+      let _pzNum = Number(_pl.z);
+      if (_HPw) {
+        _HPw.spawnParticleCloud(_sb_overworld, "minecraft:campfire_cosy_smoke", _pxNum, _pyNum, _pzNum, 9.0, 3.0, 9.0, 0.01, 24);
+        _HPw.spawnParticleCloud(_sb_overworld, "minecraft:ash", _pxNum, _pyNum, _pzNum, 11.0, 4.0, 11.0, 0.02, 36);
+      } else {
+        let _px = _pxNum.toFixed(1), _py = _pyNum.toFixed(1), _pz = _pzNum.toFixed(1);
+        _sb_srv.runCommandSilent("particle minecraft:campfire_cosy_smoke " + _px + " " + _py + " " + _pz + " 9 3 9 0.01 24 force " + _pn);
+        _sb_srv.runCommandSilent("particle minecraft:ash " + _px + " " + _py + " " + _pz + " 11 4 11 0.02 36 force " + _pn);
+      }
       try {
         if (_overworldCanSeeSky(_sb_overworld, _pl) && !_sb_playerHasVisionGear(_pl) && !_pl.hasEffect("minecraft:night_vision")) {
-          _sb_srv.runCommandSilent("effect give " + _pn + " minecraft:darkness 4 0 true");
+          if (_MobEffInstW && _MobEffectsW) {
+            _pl.addEffect(new _MobEffInstW(_MobEffectsW.DARKNESS, 80, 0, false, false));
+          } else {
+            _sb_srv.runCommandSilent("effect give " + _pn + " minecraft:darkness 4 0 true");
+          }
           if (_sb_tick % 60 === 0) {
             _sb_srv.runCommandSilent('title ' + _pn + ' actionbar {"text":"【濃霧警報】能見度受阻！進入室內或配戴夜視／神經護目鏡可解除","color":"gray"}');
           }
@@ -242,19 +256,25 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
     _sb_p.putInt("sb_vortex_z", _vz);
 
     let _vy = _sb_findSurfaceY(_sb_overworld, _vx, _vz);
-    for (let _step = 0; _step < 14; _step++) {
-      let _ang = (_sb_tick * 0.35) + (_step * 0.85);
-      let _r = 1.2 + (_step * 0.24);
-      let _px = (_vx + 0.5 + Math.cos(_ang) * _r).toFixed(1);
-      let _py = (_vy + 0.6 + _step * 1.0).toFixed(1);
-      let _pz = (_vz + 0.5 + Math.sin(_ang) * _r).toFixed(1);
-      _sb_srv.runCommandSilent("particle minecraft:cloud " + _px + " " + _py + " " + _pz + " 0.3 0.2 0.3 0.02 3 force");
+    let _HPc = null;
+    try { _HPc = _sb_cls("com.starfall.bridge.StarfallServerHotpaths"); } catch (_eHc1) {}
+    if (!_HPc || !_HPc.spawnVortexParticles(_sb_overworld, _vx, _vy, _vz, Number(_sb_tick))) {
+      for (let _step = 0; _step < 14; _step++) {
+        let _ang = (_sb_tick * 0.35) + (_step * 0.85);
+        let _r = 1.2 + (_step * 0.24);
+        let _px = (_vx + 0.5 + Math.cos(_ang) * _r).toFixed(1);
+        let _py = (_vy + 0.6 + _step * 1.0).toFixed(1);
+        let _pz = (_vz + 0.5 + Math.sin(_ang) * _r).toFixed(1);
+        _sb_srv.runCommandSilent("particle minecraft:cloud " + _px + " " + _py + " " + _pz + " 0.3 0.2 0.3 0.02 3 force");
+      }
     }
     if (_sb_tick % 20 === 0) {
       _sb_srv.runCommandSilent("playsound minecraft:item.elytra.flying weather @a " + _vx + " " + (_vy + 3) + " " + _vz + " 1.4 0.7");
     }
 
     if (_players) {
+      let _MobEffInstC = _HPc ? _sb_cls("net.minecraft.world.effect.MobEffectInstance") : null;
+      let _MobEffectsC = _HPc ? _sb_cls("net.minecraft.world.effect.MobEffects") : null;
       for (let _i = 0; _i < _players.size(); _i++) {
         let _pl = _players.get(_i);
         if (!_pl || _pl.isSpectator() || _pl.isCreative() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
@@ -279,7 +299,11 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
               let _liftY = Math.min(0.86, 0.54 + ((16.0 - _dist) * 0.022));
               _pl.setDeltaMovement(_swirlX, _liftY, _swirlZ);
               _pl.hurtMarked = true;
-              _sb_srv.runCommandSilent("effect give " + _pn + " minecraft:slow_falling 4 0 true");
+              if (_MobEffInstC && _MobEffectsC) {
+                _pl.addEffect(new _MobEffInstC(_MobEffectsC.SLOW_FALLING, 80, 0, false, false));
+              } else {
+                _sb_srv.runCommandSilent("effect give " + _pn + " minecraft:slow_falling 4 0 true");
+              }
               _sb_srv.runCommandSilent('title ' + _pn + ' actionbar {"text":"【遭旋風捲起！】按住 Shift 蹲伏或躲入建築屋頂下！","color":"aqua","bold":true}');
             }
           } else if (_sb_tick % 40 === 0 && !_sneak) {
@@ -294,17 +318,21 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
 
     if (_sb_tick % 20 === 0) {
       try {
-        let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
-        let _mBox = new _AABB(_vx - 14, _vy - 4, _vz - 14, _vx + 14, _vy + 16, _vz + 14);
-        let _mList = _sb_overworld.getEntitiesWithin(_mBox);
-        for (let _mi = 0; _mi < _mList.size(); _mi++) {
-          let _ent = _mList.get(_mi);
-          if (_sb_isHostileMob(_ent)) {
-            let _mdx = Number(_ent.x) - (_vx + 0.5);
-            let _mdz = Number(_ent.z) - (_vz + 0.5);
-            let _md = Math.max(1.0, Math.sqrt(_mdx * _mdx + _mdz * _mdz));
-            _ent.setDeltaMovement((-_mdz / _md) * 0.45, 0.62, (_mdx / _md) * 0.45);
-            _ent.hurtMarked = true;
+        if (_HPc) {
+          _HPc.applyVortexSwirlToHostiles(_sb_overworld, _vx, _vy, _vz);
+        } else {
+          let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+          let _mBox = new _AABB(_vx - 14, _vy - 4, _vz - 14, _vx + 14, _vy + 16, _vz + 14);
+          let _mList = _sb_overworld.getEntitiesWithin(_mBox);
+          for (let _mi = 0; _mi < _mList.size(); _mi++) {
+            let _ent = _mList.get(_mi);
+            if (_sb_isHostileMob(_ent)) {
+              let _mdx = Number(_ent.x) - (_vx + 0.5);
+              let _mdz = Number(_ent.z) - (_vz + 0.5);
+              let _md = Math.max(1.0, Math.sqrt(_mdx * _mdx + _mdz * _mdz));
+              _ent.setDeltaMovement((-_mdz / _md) * 0.45, 0.62, (_mdx / _md) * 0.45);
+              _ent.hurtMarked = true;
+            }
           }
         }
       } catch (_eMobC) {}

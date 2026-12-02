@@ -323,6 +323,7 @@ class IsolatedServerManager:
             "rcon.password": self.rcon_password,
             "online-mode": "false",
             "enforce-secure-profile": "false",
+            "allow-flight": "true",
             "level-seed": self.level_seed,
             "level-name": "world",
             "enable-command-block": "true",

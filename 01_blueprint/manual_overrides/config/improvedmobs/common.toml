@@ -77,7 +77,7 @@
 	#<#minecraft:raiders|ATTRIBUTES> will make all raiders be excluded from attribute modifications
 	#<minecraft:sheep|ATTRIBUTES> will make sheeps be excluded from attribute modifications
 	#<minecraft> disables everything for all vanilla entities
-	"Entity Configs" = ["#improvedmobs:non_hostile_mobs", "recruits", "easy_npc", "tacz_turrets", "superbwarfare"]
+	"Entity Configs" = ["#improvedmobs:non_hostile_mobs", "recruits", "easy_npc", "tacz_turrets", "superbwarfare", "celestech"]
 	#Any of the following 
 	#[ATTRIBUTES, ARMOR, HELDITEMS, BLOCKBREAK, USEITEM, LADDER, STEAL, GUARDIAN, FLYING, TARGETVILLAGER, NEUTRALAGGRO]
 	#added here will turn that feature into a whitelist in regards to Entity Configs.

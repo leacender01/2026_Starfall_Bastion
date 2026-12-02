@@ -679,10 +679,18 @@ function _sb_tickAntiArmorTroopers(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_force)
     return { troopers: 0, locks: 0, shots: 0 };
   }
 
-  let _AABB = _sb_v35Cls("net.minecraft.world.phys.AABB");
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
+  try {
+    let _HP = _sb_v35Cls("com.starfall.bridge.StarfallServerHotpaths");
+    let _resAa = _HP.tickAntiArmorTroopers(_sb_lvl, _cx, _cy, _cz, Number(_sb_tick), _force);
+    if (_resAa && _resAa.length >= 3) {
+      return { troopers: Number(_resAa[0]), locks: Number(_resAa[1]), shots: Number(_resAa[2]) };
+    }
+  } catch (_eJavaAa) {}
+
+  let _AABB = _sb_v35Cls("net.minecraft.world.phys.AABB");
   let _seenIds = {};
   let _troopersList = [];
   let _collectBox = function (_bx, _by, _bz, _rx, _ry) {
@@ -993,6 +1001,32 @@ function _sb_tickNightMobClarity(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
+  let _quotaCl = _sb_p.getInt("sb_night_quota");
+  let _spawnedCl = _sb_p.getInt("sb_night_spawned");
+  let _enableRadar = (_quotaCl > 0 && _spawnedCl >= _quotaCl);
+  try {
+    let _HP = _sb_v35Cls("com.starfall.bridge.StarfallServerHotpaths");
+    let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_sb_p.getInt("sb_wall_lv")) : 22;
+    let _dirs = (typeof _sb_getNightAttackDirs === "function") ? _sb_getNightAttackDirs(_sb_p, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1, _sb_srv, false) : ["south"];
+    let _resCl = _HP.tickNightMobClarity(_sb_lvl, _cx, _cy, _cz, _wallR, _dirs, _enableRadar);
+    if (_resCl && _resCl.length >= 5) {
+      let _aliveCl = Number(_resCl[0]);
+      let _relocCl = Number(_resCl[1]);
+      let _hlCl = Number(_resCl[2]);
+      if (_enableRadar && _aliveCl >= 1 && _aliveCl <= 6) {
+        let _dc = Number(_resCl[3]);
+        let _sDir = (_dc === 1) ? "東側" : (_dc === 2 ? "西側" : (_dc === 3 ? "南側" : (_dc === 4 ? "北側" : "基地外圍")));
+        let _sDist = Number(_resCl[4]);
+        let _lastNotice = _sb_p.getInt("sb_last_stray_radar_tick");
+        if (_lastNotice === 0 || (_sb_tick - _lastNotice) >= 200) {
+          _sb_p.putInt("sb_last_stray_radar_tick", _sb_tick);
+          _sb_srv.tell("§b[雷達掃蕩] §f今夜僅剩 §e" + _aliveCl + " 隻殘敵§f（主群位於 §a" + _sDir + " 約 " + _sDist + "m§f，已全數套用高光掃描）；清剿後夜襲即提前結束！");
+        }
+      }
+      return { alive: _aliveCl, relocated: _relocCl, highlighted: _hlCl };
+    }
+  } catch (_eJavaCl) {}
+
   let _AABB = _sb_v35Cls("net.minecraft.world.phys.AABB");
   let _MobEffInst = _sb_v35Cls("net.minecraft.world.effect.MobEffectInstance");
   let _MobEffects = _sb_v35Cls("net.minecraft.world.effect.MobEffects");

@@ -262,12 +262,15 @@ def run_tier1_suite(
             v40_pf = run_probe(srv, f"v040_verify {TEST_PLAYER_P1}")
             v41_pf = run_probe(srv, f"v041_verify {TEST_PLAYER_P1}")
             v42_pf = run_probe(srv, f"v042_verify {TEST_PLAYER_P1}")
+            v43_pf = run_probe(srv, f"v043_verify {TEST_PLAYER_P1}")
             tacz_txt = read_text_utf8(srv.tmp_dir / "config" / "tacz-server.toml")
             za_txt = read_text_utf8(srv.tmp_dir / "config" / "zombieawareness" / "Features.toml")
             za_gen_txt = read_text_utf8(srv.tmp_dir / "config" / "zombieawareness" / "General.toml")
             mfix_txt = read_text_utf8(srv.tmp_dir / "config" / "modernfix-mixins.properties")
             rec_srv_txt = read_text_utf8(srv.tmp_dir / "config" / "recruits-server.toml")
+            sc_cfg_txt = read_text_utf8(srv.tmp_dir / "config" / "servercore" / "config.yml")
             sc_opt_txt = read_text_utf8(srv.tmp_dir / "config" / "servercore" / "optimizations.yml")
+            hordes_txt = read_text_utf8(srv.tmp_dir / "config" / "hordes-common.toml")
             im_txt = read_text_utf8(srv.tmp_dir / "config" / "improvedmobs" / "common.toml")
             tur_cfg_txt = read_text_utf8(srv.tmp_dir / "config" / "tacz_turrets-server.toml")
             sbw_cfg_txt = read_text_utf8(srv.tmp_dir / "config" / "superbwarfare-server.toml")
@@ -281,6 +284,13 @@ def run_tier1_suite(
                 for fn in ("poi_t2_armory.json", "poi_t3_artillery.json", "poi_t4_vault.json")
             )
             loot_no_dep = ("`addTypeModifier` is deprecated" not in srv_latest)
+            sc_cfg_clean = (
+                "superbwarfare:speedboat" in sc_cfg_txt
+                and "superbwarfare:speed_boat" not in sc_cfg_txt
+                and "One of the values in config.yml is not valid" not in srv_latest
+                and "hordePathingInterval = 60" in hordes_txt
+                and '"celestech"' in im_txt
+            )
             cfg_ok = (
                 "ServerShootNetworkCheck = false" in tacz_txt
                 and "ServerShootCooldownCheck = false" in tacz_txt
@@ -307,6 +317,7 @@ def run_tier1_suite(
                 and "RecruitsChunkLoading = false" in rec_srv_txt
                 and "RecruitsUpdateHungerAndMorale = false" in rec_srv_txt
                 and "cancel-duplicate-fluid-ticks: true" in sc_opt_txt
+                and sc_cfg_clean
                 and loot_clean
                 and loot_no_dep
             )
@@ -361,9 +372,10 @@ def run_tier1_suite(
                 and bool(v40_pf.get("scalableLuxLoaded"))
                 and bool(v41_pf["ok"])
                 and bool(v42_pf["ok"])
+                and bool(v43_pf["ok"])
                 and cfg_ok
             )
-            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}, v32_mf={v32_mf}, v32_tp={v32_tp}, v32_hr={v32_hr}, v32_prep={v32_prep}, v32_spg={v32_spg}, v32_pf={v32_pf}, v33_pf={v33_pf}, v34_pf={v34_pf}, v35_pf={v35_pf}, v36_pf={v36_pf}, v37_pf={v37_pf}, v38_pf={v38_pf}, v39_pf={v39_pf}, v40_pf={v40_pf}, v41_pf={v41_pf}, v42_pf={v42_pf}, cfg_ok={cfg_ok}"
+            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}, v32_mf={v32_mf}, v32_tp={v32_tp}, v32_hr={v32_hr}, v32_prep={v32_prep}, v32_spg={v32_spg}, v32_pf={v32_pf}, v33_pf={v33_pf}, v34_pf={v34_pf}, v35_pf={v35_pf}, v36_pf={v36_pf}, v37_pf={v37_pf}, v38_pf={v38_pf}, v39_pf={v39_pf}, v40_pf={v40_pf}, v41_pf={v41_pf}, v42_pf={v42_pf}, v43_pf={v43_pf}, cfg_ok={cfg_ok}"
 
         def t1_b6() -> tuple[bool, str]:
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
@@ -862,7 +874,7 @@ def run_tier1_suite(
 
         def t1_i3() -> tuple[bool, str]:
             wait_until_update_idle(srv)
-            with MockUpdateServer(version="0.42.1") as mock_srv:
+            with MockUpdateServer(version="0.43.1") as mock_srv:
                 cursor = srv.log_cursor()
                 r = run_probe(srv, f"update_url_test {mock_srv.manifest_url}")
                 if not r["started"]:
@@ -876,13 +888,13 @@ def run_tier1_suite(
         def t1_i4() -> tuple[bool, str]:
             assert mock_update_srv is not None
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.42.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version="0.43.1", status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
             wait_until_update_idle(srv)
             ust = run_probe(srv, "update_state")
-            ok = bool(ust["hasUpdate"]) and ust["announcedVersion"] == "0.42.1"
+            ok = bool(ust["hasUpdate"]) and ust["announcedVersion"] == "0.43.1"
             return ok, f"hasUpdate={ust['hasUpdate']}, announcedVersion={ust['announcedVersion']}, remote={ust['remoteVersion']}"
 
         def t1_i5() -> tuple[bool, str]:
@@ -891,7 +903,7 @@ def run_tier1_suite(
             if d_pending:
                 return False, "D:\\server unexpectedly contains .sb_pending_update"
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.42.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version="0.43.1", status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
@@ -903,7 +915,7 @@ def run_tier1_suite(
             rc = srv.wait_for_clean_exit(timeout_sec=35.0)
             markers = srv.read_pending_update_marker()
             d_after = is_file(PROTECTED_LIVE_SERVER_DIR / ".sb_pending_update")
-            ok = (rc == 0) and (markers["update"] == "v0.42.1") and (not d_after)
+            ok = (rc == 0) and (markers["update"] == "v0.43.1") and (not d_after)
             return ok, f"rc={rc}, markers={markers}, d_server_clean={not d_after}"
 
         for tid, desc, fn in [
