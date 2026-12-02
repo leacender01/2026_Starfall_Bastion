@@ -131,6 +131,28 @@ function _sb_tickBaseTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _wallR = _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv")));
   let _range = _wallR + 18 + _lv * 8;
   let _mode = String(_sb_p.getString("sb_turret_mode") || "balanced");
+  let _powered = (_sb_p.getInt("sb_power_lv") > 0 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
+  let _overclock = _sb_p.getBoolean("sb_res_turret_overclock");
+  let _ae2Link = (typeof _sb_getAe2Level === "function" && _sb_getAe2Level(_sb_p) >= 2 && !_sb_p.getBoolean("sb_blackout_active"));
+  let _dmg = (2.5 + _lv * 2.5 + (_mode === "ap" ? 2.5 : 0)) * (_overclock ? 1.35 : 1.0) * (_ae2Link ? 1.25 : 1.0);
+  let _maxShots = _lv + (_overclock ? 1 : 0) + (_ae2Link ? 1 : 0);
+
+  try {
+    let _resTur = _sb_cls("com.starfall.bridge.StarfallServerHotpaths").tickBaseTurretNetwork(
+      _sb_lvl, _cx, _cy, _cz, _wallR, _lv, _mode, _powered, _dmg, _maxShots
+    );
+    if (_resTur) {
+      let _shotsFired = Number(_resTur[0]);
+      let _killsHere = Number(_resTur[1]);
+      if (_shotsFired > 0) {
+        _sb_p.putInt("sb_turret_ammo_spent", _sb_p.getInt("sb_turret_ammo_spent") + _shotsFired);
+      }
+      if (_killsHere > 0) {
+        _sb_p.putInt("sb_turret_kills", _sb_p.getInt("sb_turret_kills") + _killsHere);
+      }
+      return;
+    }
+  } catch (_eTurHot) {}
 
   try {
     let _AABB = _sb_cls("net.minecraft.world.phys.AABB");

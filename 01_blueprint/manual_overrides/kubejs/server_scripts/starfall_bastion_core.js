@@ -2733,7 +2733,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.41.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.42.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -2843,6 +2843,10 @@ function _sb_ensureAlliesTeam(_sb_srv, _sb_memberName) {
 function _sb_ensureAllPlayersAllied(_sb_srv) {
   if (!_sb_srv || !_sb_srv.players) return;
   try {
+    _sb_cls("com.starfall.bridge.StarfallServerHotpaths").ensureAllPlayersAllied(_sb_srv);
+    return;
+  } catch (_eHotAl) {}
+  try {
     for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
       let _pl = _sb_srv.players.get(_pi);
       if (_pl) _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_pl));
@@ -2882,6 +2886,17 @@ EntityEvents.beforeHurt(_sb_ev => {
     let _vic = _sb_ev.entity;
     let _src = _sb_ev.source;
     if (!_vic || !_src) return;
+    let _ffHandled = false;
+    try {
+      let _ff = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").shouldCancelFriendlyFire(_vic, _src));
+      _ffHandled = true;
+      if (_ff) {
+        _sb_ev.setDamage(0.0);
+        _sb_ev.cancel();
+      }
+      return;
+    } catch (_eFfHot) {}
+    if (_ffHandled) return;
     let _att = null;
     try { _att = _src.actual || _src.player; } catch (_eSa) {}
     if (!_att) {

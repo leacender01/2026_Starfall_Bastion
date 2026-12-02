@@ -45,7 +45,7 @@ def run_tier4_suite(
     stage_dir = tmp_dir or TMP_SERVER_DIR
 
     # ---- Shared Clean Server for S1 -> S3 -> S4 (zero state pollution, eliminates 2 redundant cold server boots) ----
-    with MockUpdateServer(version="0.41.1") as shared_mock_srv:
+    with MockUpdateServer(version="0.42.1") as shared_mock_srv:
         shared_srv = IsolatedServerManager(tmp_dir=stage_dir, server_port=server_port, rcon_port=rcon_port)
         shared_srv.stage_clone(
             clean_world=True,
@@ -183,8 +183,8 @@ def run_tier4_suite(
                 banner_line = shared_srv.wait_for_log(r"星殞雲端更新|0\.26\.1", timeout=2.0, since_cursor=cursor_upd)
                 detected_update = (
                     bool(ust["hasUpdate"])
-                    and ust["announcedVersion"] == "0.41.1"
-                    and ((banner_line is not None) or ("0.41.1" in upd_resp) or ust["remoteVersion"] == "0.41.1")
+                    and ust["announcedVersion"] == "0.42.1"
+                    and ((banner_line is not None) or ("0.42.1" in upd_resp) or ust["remoteVersion"] == "0.42.1")
                 )
                 shared_srv.rcon_command("bastion update now")
                 rc = shared_srv.wait_for_clean_exit(timeout_sec=35.0)
@@ -193,7 +193,7 @@ def run_tier4_suite(
                 ok = (
                     detected_update
                     and rc == 0
-                    and markers["update"] == "v0.41.1"
+                    and markers["update"] == "v0.42.1"
                     and bool(d_after["ok"])
                     and (not is_file(PROTECTED_LIVE_SERVER_DIR / ".sb_pending_update"))
                 )

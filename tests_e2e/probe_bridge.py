@@ -182,6 +182,7 @@ ServerEvents.commandRegistry(_ev => {
           y: Number(_pl.y),
           z: Number(_pl.z),
           health: Number(_pl.health),
+          alive: Boolean(_pl.isAlive()),
           dead: Boolean(_pl.isDeadOrDying()),
           spectator: Boolean(_pl.isSpectator()),
           creative: Boolean(_pl.isCreative()),
@@ -1550,6 +1551,48 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v042_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _cx42 = _p.getInt("sb_core_x");
+        let _cy42 = _p.getInt("sb_core_y");
+        let _cz42 = _p.getInt("sb_core_z");
+
+        let _hot42Ok = false;
+        let _hot42Ms = 9999;
+        let _allied42 = -1;
+        let _ffBool42 = false;
+        let _turResOk42 = false;
+        let _citGuards42 = -1;
+        let _err42 = "";
+        try {
+          let _HP42 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _t0_42 = Date.now();
+          _allied42 = Number(_HP42.ensureAllPlayersAllied(_srv));
+          if (_pl) {
+            _ffBool42 = Boolean(_HP42.shouldCancelFriendlyFire(_pl, _lvl.damageSources().playerAttack(_pl)));
+          }
+          let _turArr42 = _HP42.tickBaseTurretNetwork(_lvl, _cx42, _cy42, _cz42, 22, 1, "balanced", true, 5.0, 2);
+          _turResOk42 = Boolean(_turArr42 && _turArr42.length === 2 && Number(_turArr42[0]) >= 0 && Number(_turArr42[1]) >= 0);
+          _citGuards42 = Number(_HP42.countAliveCitadelGuards(_lvl, _cx42, _cy42, _cz42));
+          _hot42Ms = Date.now() - _t0_42;
+          _hot42Ok = Boolean(_allied42 >= 0 && _turResOk42 && _citGuards42 >= 0 && _hot42Ms < 50);
+        } catch (_eHp42) {
+          _hot42Ok = false;
+          _err42 = String(_eHp42);
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_hot42Ok),
+          allied: _allied42,
+          ffSelfBool: _ffBool42,
+          turResOk: _turResOk42,
+          citGuards: _citGuards42,
+          hot42Ms: _hot42Ms,
+          err: _err42
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {
@@ -2015,6 +2058,24 @@ ServerEvents.commandRegistry(_ev => {
         } else {
           _clearAirBox(_tx, _ty, _tz, 2);
           _clearAirBox(_pick.x, _pick.y + 2, _pick.z, 2);
+          for (let _ci = 0; _ci <= 5; _ci++) {
+            let _frac = _ci / 5.0;
+            let _cxF = Math.floor(_tx + (_pick.x - _tx) * _frac);
+            let _czF = Math.floor(_tz + (_pick.z - _tz) * _frac);
+            let _yLo = Math.floor(_pick.y + 1);
+            let _yHi = Math.ceil(_ty) + 3;
+            for (let _fx = -3; _fx <= 3; _fx++) {
+              for (let _fz = -3; _fz <= 3; _fz++) {
+                for (let _fy = _yLo; _fy <= _yHi; _fy++) {
+                  let _fp = new _BP(_cxF + _fx, _fy, _czF + _fz);
+                  let _fbid = String(_lvl.getBlockState(_fp).block.id);
+                  if (_fbid.indexOf("leaves") !== -1 || _fbid.indexOf("log") !== -1 || _fbid.indexOf("vine") !== -1) {
+                    _lvl.setBlock(_fp, _Air, 3);
+                  }
+                }
+              }
+            }
+          }
           let _aimX = _pick.x + _ux * 8.0 + 0.5;
           let _aimY = _pick.y + 0.5;
           let _aimZ = _pick.z + _uz * 8.0 + 0.5;
@@ -2890,7 +2951,7 @@ ClientEvents.tick(_ev => {
       let _cls = String(_mc.screen);
       if (_cls.indexOf("DisclaimerScreen") !== -1 || _cls.indexOf("EC2AnnouncementScreen") !== -1) {
         _mc.setScreen(null);
-      } else if (_cls.indexOf("DeathScreen") !== -1 && _mc.player) {
+      } else if ((_cls.indexOf("DeathScreen") !== -1 && _mc.player) || (_mc.player && (!_mc.player.isAlive() || _mc.player.isDeadOrDying()))) {
         _e2e_deathWait++;
         if (_e2e_deathWait >= 25) {
           _e2e_deathWait = 0;
@@ -2899,6 +2960,13 @@ ClientEvents.tick(_ev => {
         }
       } else {
         _e2e_deathWait = 0;
+      }
+    } else if (_mc.player && (!_mc.player.isAlive() || _mc.player.isDeadOrDying())) {
+      _e2e_deathWait++;
+      if (_e2e_deathWait >= 25) {
+        _e2e_deathWait = 0;
+        _mc.player.respawn();
+        _mc.setScreen(null);
       }
     } else {
       _e2e_deathWait = 0;

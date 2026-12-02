@@ -827,7 +827,7 @@ function _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum) {
     for (let _i = 0; _i < _sb_list.size(); _i++) {
       let _ent = _sb_list.get(_i);
       if (!_sb_isHostileEnemy(_ent)) continue;
-      if (_sb_dayNum <= 10 && _sb_isFlyingMobId(String(_ent.type)) && !(_ent.tags && (_ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss")))) {
+      if (_sb_dayNum <= 10 && _sb_isFlyingMobId(String(_ent.type)) && !(_ent.tags && (_ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_forced_tri_wave")))) {
         _ent.discard();
         continue;
       }
@@ -914,6 +914,12 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   if (_sb_budget <= 0) return 0;
   let _sb_dirs = _sb_getNightAttackDirs(_sb_p, _sb_dayNum, _sb_srv, true);
   let _sb_spawned = 0;
+  let _sb_tagWithForced = function (_tags) {
+    if (_sb_force && _tags.indexOf("sb_forced_tri_wave") === -1) {
+      return _tags.concat(["sb_forced_tri_wave"]);
+    }
+    return _tags;
+  };
 
   // 1. Air Domain (Day 11+ only unless forced)
   if (_sb_stage.allowAir || _sb_force) {
@@ -922,21 +928,21 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     for (let _sb_a = 0; _sb_a < _sb_phantomCount && _sb_spawned < _sb_budget; _sb_a++) {
       let _sb_pt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax, _sb_dirs);
       let _sb_ay = _sb_findSurfaceY(_sb_lvl, _sb_pt.x, _sb_pt.z) + 12;
-      if (_sb_spawnTriMob(_sb_lvl, "minecraft:phantom", _sb_pt.x, _sb_ay, _sb_pt.z, ["sb_air_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
+      if (_sb_spawnTriMob(_sb_lvl, "minecraft:phantom", _sb_pt.x, _sb_ay, _sb_pt.z, _sb_tagWithForced(["sb_air_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
         _sb_spawned++;
       }
     }
     if (_sb_spawned < _sb_budget && _sb_dayNum >= 15 && (_sb_isBloodMoon || _sb_diff === "nightmare" || _sb_diff === "apocalypse")) {
       let _sb_bp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin, _sb_ringMax, _sb_dirs);
       let _sb_by = _sb_findSurfaceY(_sb_lvl, _sb_bp.x, _sb_bp.z) + 8;
-      if (_sb_spawnTriMob(_sb_lvl, "minecraft:blaze", _sb_bp.x, _sb_by, _sb_bp.z, ["sb_air_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
+      if (_sb_spawnTriMob(_sb_lvl, "minecraft:blaze", _sb_bp.x, _sb_by, _sb_bp.z, _sb_tagWithForced(["sb_air_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
         _sb_spawned++;
       }
     }
     if (_sb_spawned < _sb_budget && (_sb_dayNum >= 25 && (_sb_isBloodMoon || _sb_dayNum >= 50 || _sb_diff === "apocalypse"))) {
       let _sb_gp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 6, _sb_dirs);
       let _sb_gy = _sb_findSurfaceY(_sb_lvl, _sb_gp.x, _sb_gp.z) + 14;
-      if (_sb_spawnTriMob(_sb_lvl, "minecraft:ghast", _sb_gp.x, _sb_gy, _sb_gp.z, ["sb_air_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
+      if (_sb_spawnTriMob(_sb_lvl, "minecraft:ghast", _sb_gp.x, _sb_gy, _sb_gp.z, _sb_tagWithForced(["sb_air_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
         _sb_spawned++;
       }
     }
@@ -945,10 +951,10 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   // 2. Sea / Amphibious Domain (Day 11+ only unless forced)
   if ((_sb_stage.allowSea || _sb_force) && _sb_spawned < _sb_budget) {
     let _sb_waterSpot = _sb_findPerimeterWater(_sb_lvl, _sb_cx, _sb_cy, _sb_cz);
-    if (_sb_spawnTriMob(_sb_lvl, "minecraft:drowned", _sb_waterSpot.x, _sb_waterSpot.y, _sb_waterSpot.z, ["sb_sea_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, "minecraft:trident")) {
+    if (_sb_spawnTriMob(_sb_lvl, "minecraft:drowned", _sb_waterSpot.x, _sb_waterSpot.y, _sb_waterSpot.z, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, "minecraft:trident")) {
       _sb_spawned++;
     }
-    if (_sb_spawned < _sb_budget && _sb_spawnTriMob(_sb_lvl, "minecraft:guardian", _sb_waterSpot.x + 1, _sb_waterSpot.y, _sb_waterSpot.z + 1, ["sb_sea_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
+    if (_sb_spawned < _sb_budget && _sb_spawnTriMob(_sb_lvl, "minecraft:guardian", _sb_waterSpot.x + 1, _sb_waterSpot.y, _sb_waterSpot.z + 1, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
       _sb_spawned++;
     }
   }
@@ -991,7 +997,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     _sb_landIdx++;
     if (_sb_ly < 50 || _sb_ly < (_sb_cy - 18)) _sb_ly = _cl.y;
     let _sb_landId = _sb_landPool[(_sb_dayNum + _sb_landIdx - 1) % _sb_landPool.length];
-    if (_sb_spawnTriMob(_sb_lvl, _sb_landId, _jx, _sb_ly, _jz, ["sb_land_raider", "sb_tri_mob", "sb_squad_" + _sb_squadWave + "_" + _clIdx], _sb_cx, _sb_cy, _sb_cz, null)) {
+    if (_sb_spawnTriMob(_sb_lvl, _sb_landId, _jx, _sb_ly, _jz, _sb_tagWithForced(["sb_land_raider", "sb_tri_mob", "sb_squad_" + _sb_squadWave + "_" + _clIdx]), _sb_cx, _sb_cy, _sb_cz, null)) {
       _sb_spawned++;
     }
   }
@@ -999,7 +1005,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     let _sb_mp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 4, _sb_dirs);
     let _sb_my = _sb_findSurfaceY(_sb_lvl, _sb_mp.x, _sb_mp.z);
     let _sb_eliteId = (_sb_dayNum % 2 === 0) ? "mutantmonsters:mutant_zombie" : "undead_revamp2:theheavy";
-    if (_sb_spawnTriMob(_sb_lvl, _sb_eliteId, _sb_mp.x, _sb_my, _sb_mp.z, ["sb_land_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
+    if (_sb_spawnTriMob(_sb_lvl, _sb_eliteId, _sb_mp.x, _sb_my, _sb_mp.z, _sb_tagWithForced(["sb_land_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
       _sb_spawned++;
     }
   }

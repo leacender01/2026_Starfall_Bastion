@@ -523,6 +523,9 @@ function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
 }
 
 function _sb_countAliveCitadelGuards(_sb_lvl, _sb_rx, _sb_ry, _sb_rz) {
+  try {
+    return Number(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").countAliveCitadelGuards(_sb_lvl, _sb_rx, _sb_ry, _sb_rz));
+  } catch (_eCgHot) {}
   let _cnt = 0;
   try {
     let _AABB = _sb_cls("net.minecraft.world.phys.AABB");

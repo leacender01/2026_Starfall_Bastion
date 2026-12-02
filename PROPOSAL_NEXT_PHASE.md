@@ -1,10 +1,24 @@
-# Starfall Bastion v0.41.0 階段成果報告與 v0.42.0 下階段提案
+# Starfall Bastion v0.42.0 階段成果報告與 v0.43.0 下階段提案
 
-> 更新時間：2026-12-03｜建置版本：**`v0.41.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+> 更新時間：2026-12-03｜建置版本：**`v0.42.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 一、v0.41.0 已實作項目（Phase 4 AI／記憶體設定調優＋6 項高頻事件原生 Java 化）
+## 一、v0.42.0 已實作項目（Phase 5 Recruits/ServerCore 調優＋高頻戰鬥／友軍／砲塔／主堡原生 Java 化）
+
+### 1. `Recruits` 與 `ServerCore` 實體／區塊調優
+- 新增 [`config/recruits-server.toml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/recruits-server.toml)：停用 `UpdateCheckerServerside`、`RecruitsChunkLoading = false`（防止戰線遠端士兵永久強制載入多餘區塊）與 `RecruitsUpdateHungerAndMorale = false`（消除 50+ 士兵每 tick 飢餓與士氣運算）。
+- 更新 [`config/servercore/config.yml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/servercore/config.yml) 與 [`config/servercore/optimizations.yml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/servercore/optimizations.yml)：薄地殼世界清零無效環境生物配額（`AMBIENT/AXOLOTLS/UNDERGROUND_WATER_CREATURE` `mobcap=0`）、將 `MONSTER` 生成間隔調整為 `2`、白名單豁免 CelesTech 戰鬥無人機與 SuperbWarfare 載具免受降頻影響，並啟用 `cancel-duplicate-fluid-ticks: true`。
+
+### 2. 新增 4 項高頻戰鬥／定期巡檢 Java 熱路徑（[`StarfallServerHotpaths.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/StarfallServerHotpaths.java)）
+- **`shouldCancelFriendlyFire`**：取代槍戰／砲塔齊射期間每秒數百次觸發的 `EntityEvents.beforeHurt` 腳本解析。
+- **`ensureAllPlayersAllied`**：直接操作 `ServerScoreboard` 隊伍狀態，全面清除 `sb_allies` 指令開銷。
+- **`tickBaseTurretNetwork`**：基地防禦砲塔修復、目標計分排序與原生光束粒子射擊全面於 Java 執行。
+- **`countAliveCitadelGuards`**：加入未載入區塊 `O(1)` 保護的主堡特感守軍計數。
+
+---
+
+## 二、v0.41.0 前期重點回顧（Phase 4 AI／記憶體設定調優＋6 項高頻事件原生 Java 化）
 
 ### 1. `ModernFix` 與 `ZombieAwareness` AI／記憶體精細調優
 - 新增 [`config/modernfix-mixins.properties`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/modernfix-mixins.properties)：啟用 `skip_redundant_saves`、`packet_leak`、`deduplicate_location`、`deduplicate_climate_parameters`、`clear_mixin_classinfo` 與 `faster_item_rendering`（保持 `dynamic_resources=false` 確保槍械／建築模型相容）。

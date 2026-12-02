@@ -19,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -28,6 +29,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -149,7 +152,10 @@ public final class StarfallServerHotpaths {
             "sb_base_guard",
             "sb_hired_guard",
             "sb_lane_ally",
-            "sb_miner_guard"
+            "sb_lane_friendly",
+            "sb_miner_guard",
+            "sb_support_mech",
+            "sb_contract_convoy"
     );
 
     private static final Map<MinecraftServer, Map<String, Map<String, String>>> SIDEBAR_CACHE =
@@ -180,6 +186,7 @@ public final class StarfallServerHotpaths {
     private static final ConcurrentHashMap<Class<?>, Method> RECRUIT_SET_AGGRO = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> RECRUIT_GET_INV = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> INV_ADD_ITEM = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_GET_OWNER = new ConcurrentHashMap<>();
     private static final Method SENTINEL_NONE;
 
     static {
@@ -320,7 +327,7 @@ public final class StarfallServerHotpaths {
         return cnt;
     }
 
-    private record KeptHostile(LivingEntity ent, double distCoreSq, boolean nearPlayer) {
+    private record KeptHostile(LivingEntity ent, double distCoreSq, boolean nearPlayer, boolean isTriMob) {
     }
 
     public static int enforceStageMobCap(
@@ -351,8 +358,11 @@ public final class StarfallServerHotpaths {
         for (int i = 0; i < ents.size(); i++) {
             LivingEntity ent = ents.get(i);
             if (hasAnyTag(ent, CAP_EXCLUDED_TAGS)) continue;
+            Set<String> tags = ent.getTags();
+            boolean forcedTri = tags != null && tags.contains("sb_forced_tri_wave");
+            boolean isTriMob = tags != null && tags.contains("sb_tri_mob");
             String eid = entityIdOf(ent);
-            if (!isMobAllowedForDay(eid, dayNum, allowAir, allowSea, allowMutant, allowLightUndead, allowMidUndead, allowHeavyUndead)) {
+            if (!forcedTri && !isMobAllowedForDay(eid, dayNum, allowAir, allowSea, allowMutant, allowLightUndead, allowMidUndead, allowHeavyUndead)) {
                 ent.discard();
                 continue;
             }
@@ -369,13 +379,14 @@ public final class StarfallServerHotpaths {
                     break;
                 }
             }
-            kept.add(new KeptHostile(ent, distCoreSq, nearPlayer));
+            kept.add(new KeptHostile(ent, distCoreSq, nearPlayer, isTriMob));
         }
 
         int cap = Math.max(0, mobCap);
         if (kept.size() > cap) {
             kept.sort(Comparator
                     .comparing(KeptHostile::nearPlayer)
+                    .thenComparing(KeptHostile::isTriMob)
                     .thenComparing((KeptHostile k) -> -k.distCoreSq()));
             int excess = kept.size() - cap;
             for (int i = 0; i < excess; i++) {
@@ -407,7 +418,8 @@ public final class StarfallServerHotpaths {
             String eid = entityIdOf(ent);
             Set<String> tags = ent.getTags();
             boolean isCitadel = tags != null && (tags.contains("sb_citadel_aa") || tags.contains("sb_citadel_guard") || tags.contains("sb_citadel_boss"));
-            if (dayNum <= 10 && isFlyingMobId(eid) && !isCitadel) {
+            boolean forcedTri = tags != null && tags.contains("sb_forced_tri_wave");
+            if (dayNum <= 10 && isFlyingMobId(eid) && !isCitadel && !forcedTri) {
                 ent.discard();
                 continue;
             }
@@ -1100,5 +1112,170 @@ public final class StarfallServerHotpaths {
             level.sendParticles(spt, px, cy, pz, 1, 0.1, 0.2, 0.1, 0.01);
         }
         return true;
+    }
+
+    public static boolean shouldCancelFriendlyFire(Entity victim, DamageSource source) {
+        if (victim == null || source == null) return false;
+        Entity att = source.getEntity();
+        if (att == null) {
+            Entity imm = source.getDirectEntity();
+            if (imm != null) {
+                if (imm instanceof Projectile proj && proj.getOwner() != null) {
+                    att = proj.getOwner();
+                } else {
+                    Method mOwner = lookupMethod(ENTITY_GET_OWNER, imm.getClass(), "getOwner");
+                    if (mOwner != null) {
+                        try {
+                            Object o = mOwner.invoke(imm);
+                            if (o instanceof Entity oe) att = oe;
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    if (att == null) att = imm;
+                }
+            }
+        }
+        if (att == null) return false;
+
+        boolean vicIsPl = victim instanceof Player;
+        boolean attIsPl = att instanceof Player;
+        boolean vicFr = isFriendlyDefender(victim);
+        boolean attFr = isFriendlyDefender(att);
+
+        if (vicFr && (attIsPl || attFr)) {
+            if (victim instanceof Mob mob) mob.setTarget(null);
+            if (victim instanceof LivingEntity le) {
+                le.setLastHurtByMob(null);
+                le.setLastHurtByPlayer(null);
+            }
+            return true;
+        }
+        if ((vicIsPl && attIsPl && victim != att) || (vicIsPl && attFr)) {
+            if (attFr) {
+                if (att instanceof Mob mob) mob.setTarget(null);
+                if (att instanceof LivingEntity le) {
+                    le.setLastHurtByMob(null);
+                    le.setLastHurtByPlayer(null);
+                }
+                Method mSetAggro = lookupMethod(RECRUIT_SET_AGGRO, att.getClass(), "setAggroState", int.class);
+                if (mSetAggro != null) {
+                    try {
+                        mSetAggro.invoke(att, 1);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    public static int ensureAllPlayersAllied(MinecraftServer srv) {
+        if (srv == null) return 0;
+        ServerScoreboard sb = srv.getScoreboard();
+        if (sb == null) return 0;
+        PlayerTeam team = sb.getPlayerTeam("sb_allies");
+        if (team == null) {
+            team = sb.addPlayerTeam("sb_allies");
+            team.setAllowFriendlyFire(false);
+            team.setCollisionRule(Team.CollisionRule.PUSH_OTHER_TEAMS);
+        } else if (team.isAllowFriendlyFire()) {
+            team.setAllowFriendlyFire(false);
+        }
+        int checked = 0;
+        List<ServerPlayer> players = srv.getPlayerList().getPlayers();
+        for (int i = 0; i < players.size(); i++) {
+            ServerPlayer pl = players.get(i);
+            if (pl == null) continue;
+            Team cur = pl.getTeam();
+            if (cur == null || !"sb_allies".equals(cur.getName())) {
+                String sk = pl.getScoreboardName();
+                if (sk != null && !sk.isEmpty()) {
+                    sb.addPlayerToTeam(sk, team);
+                }
+            }
+            checked++;
+        }
+        return checked;
+    }
+
+    private record TurretTarget(LivingEntity entity, double score) {
+    }
+
+    public static int[] tickBaseTurretNetwork(
+            ServerLevel level,
+            int cx,
+            int cy,
+            int cz,
+            int wallR,
+            int lv,
+            String mode,
+            boolean powered,
+            float dmg,
+            int maxShots
+    ) {
+        if (level == null || lv <= 0) return new int[]{0, 0};
+        int range = wallR + 18 + lv * 8;
+        AABB box = new AABB(cx - range, cy - 12.0, cz - range, cx + range, cy + 44.0, cz + range);
+        List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive);
+        List<TurretTarget> targets = new ArrayList<>();
+        String m = mode != null ? mode : "balanced";
+        for (int i = 0; i < ents.size(); i++) {
+            LivingEntity e = ents.get(i);
+            String eid = entityIdOf(e);
+            if (e instanceof Player || isFriendlyDefender(e)) {
+                if (powered && eid.startsWith("tacz_turrets:")) {
+                    float ch = e.getHealth();
+                    float mh = e.getMaxHealth();
+                    if (ch > 0.0f && ch < mh) {
+                        e.setHealth(Math.min(mh, ch + lv * 1.5f));
+                    }
+                }
+                continue;
+            }
+            if (!isHostileEnemy(e)) continue;
+            double score = 100.0;
+            if ("aa".equals(m)) {
+                if (e.getY() >= cy + 5.0 || e.getTags().contains("sb_tri_air")) {
+                    score += 200.0;
+                }
+            } else if ("ap".equals(m)) {
+                score += Math.min(250.0, e.getHealth() * 3.0);
+            }
+            targets.add(new TurretTarget(e, score));
+        }
+        if (targets.isEmpty() || maxShots <= 0) return new int[]{0, 0};
+        targets.sort((a, b) -> Double.compare(b.score(), a.score()));
+
+        int shots = Math.min(maxShots, targets.size());
+        int kills = 0;
+        for (int si = 0; si < shots; si++) {
+            LivingEntity t = targets.get(si).entity();
+            double tx = t.getX();
+            double ty = t.getY() + 1.0;
+            double tz = t.getZ();
+            int sx = cx + (tx >= cx ? wallR : -wallR);
+            int sz = cz + (tz >= cz ? wallR : -wallR);
+            spawnBeamParticles(level, sx + 0.5, cy + 6.0, sz + 0.5, tx, ty, tz, "minecraft:crit", 6);
+            t.hurt(level.damageSources().generic(), dmg);
+            if (!t.isAlive() || t.getHealth() <= 0.0f) {
+                kills++;
+            }
+        }
+        return new int[]{shots, kills};
+    }
+
+    public static int countAliveCitadelGuards(ServerLevel level, int rx, int ry, int rz) {
+        if (level == null || !level.isLoaded(new BlockPos(rx, ry, rz))) return 0;
+        AABB box = new AABB(rx - 80.0, ry - 24.0, rz - 80.0, rx + 80.0, ry + 48.0, rz + 80.0);
+        List<Entity> ents = level.getEntitiesOfClass(Entity.class, box, Entity::isAlive);
+        int cnt = 0;
+        for (int i = 0; i < ents.size(); i++) {
+            Set<String> tags = ents.get(i).getTags();
+            if (tags.contains("sb_citadel_guard") || tags.contains("sb_citadel_boss")) {
+                cnt++;
+            }
+        }
+        return cnt;
     }
 }

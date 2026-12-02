@@ -136,7 +136,7 @@ def run_tier3_suite(
             assert client is not None
             assert mock_update_srv is not None
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.41.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version="0.42.1", status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
@@ -164,7 +164,7 @@ def run_tier3_suite(
             tether_ok = abs(pl["x"] - cx) < 15
             ok = (
                 bool(ust["hasUpdate"])
-                and ust["announcedVersion"] == "0.41.1"
+                and ust["announcedVersion"] == "0.42.1"
                 and rules_ok
                 and rt["pauseRadius"] == 112
                 and bool(st_empty["sb_empty_paused"])
@@ -205,13 +205,23 @@ def run_tier3_suite(
             rv = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
             wait_server_ticks(srv, 12)
             srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
-            wait_server_ticks(srv, 35)
+            wait_server_ticks(srv, 25)
             p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            _killed_retry = False
+            for _step_i in range(20):
+                if p1.get("alive", True) is True and not p1.get("dead", False):
+                    break
+                if _step_i == 8 and not _killed_retry:
+                    _killed_retry = True
+                    srv.rcon_command(f"kill {TEST_PLAYER_P1}")
+                time.sleep(0.5)
+                p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             fee_charged = p1["virtualCopper"] < p0["virtualCopper"]
             # Restore player health, survival & invulnerability before T3-P6..P10
-            run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
-            srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
-            srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:instant_health 1 5 true")
+            if p1.get("alive", True) is True and not p1.get("dead", False):
+                run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
+                srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
+                srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:instant_health 1 5 true")
             ok = bool(pr["selfReviveEnabled"]) and bool(rv["isBleeding"]) and p1["hasGlock"] and fee_charged
             return ok, (
                 f"selfRevive={pr['selfReviveEnabled']}, isBleeding={rv['isBleeding']}, "

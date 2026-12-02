@@ -4,4 +4,4 @@ reduce-sync-loads: true
 cache-ticking-chunks: true
 optimize-command-blocks: false
 fast-biome-lookups: true
-cancel-duplicate-fluid-ticks: false
+cancel-duplicate-fluid-ticks: true
