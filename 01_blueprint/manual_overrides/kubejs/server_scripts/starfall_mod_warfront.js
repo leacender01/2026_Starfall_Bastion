@@ -95,8 +95,8 @@ function _sb_findPlainsSpawn(_sb_lvl) {
     );
   };
   try {
-    _BP = Java.loadClass("net.minecraft.core.BlockPos");
-    _Biomes = Java.loadClass("net.minecraft.world.level.biome.Biomes");
+    _BP = _sb_cls("net.minecraft.core.BlockPos");
+    _Biomes = _sb_cls("net.minecraft.world.level.biome.Biomes");
     let _pair = _sb_lvl.findClosestBiome3d(
       (_holder) => _isPlainsLike(_holder),
       new _BP(0, 64, 0),
@@ -316,7 +316,7 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
 
   if (_isF) {
     let _tlvF = _sb_getTroopLevel(_sb_p);
-    let _UUIDf = Java.loadClass("java.util.UUID");
+    let _UUIDf = _sb_cls("java.util.UUID");
     let _owUuidF = _UUIDf.fromString("00000000-0000-4000-8000-535441524641");
     try {
       if (_sb_srv.players && _sb_srv.players.size() > 0 && _sb_srv.players.get(0)) {
@@ -532,7 +532,7 @@ function _sb_tickOutpostGradualRepair(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
     _sb_srv.runCommandSilent("particle minecraft:happy_villager " + (_lastRep.x + 0.5) + " " + (_lastRep.y + 1.1) + " " + (_lastRep.z + 0.5) + " 0.8 0.4 0.8 0.04 10");
     _sb_srv.runCommandSilent("playsound minecraft:block.deepslate_bricks.place block @a " + _lastRep.x + " " + _lastRep.y + " " + _lastRep.z + " 0.7 1.15");
     if (_sb_playersInZone && _sb_playersInZone.length > 0) {
-      let _CompR = Java.loadClass("net.minecraft.network.chat.Component");
+      let _CompR = _sb_cls("net.minecraft.network.chat.Component");
       let _msgR = (_remaining > 0)
         ? ("§a[哨站自動修復中 " + _sb_op.code + "] §f已修補 §e+" + _repaired + " 格§7（剩餘破損 " + _remaining + " 格）")
         : ("§a✔ [哨站結構修復完畢 " + _sb_op.code + "] §f已補齊最後 §e" + _repaired + " 格§f受損方塊！");
@@ -588,9 +588,9 @@ function _sb_getOutpostStrengthFactor(_sb_p, _sb_op, _sb_dayNum) {
 
 function _sb_equipFriendlySoldier(_sb_ent, _sb_tlv, _sb_ownerUuid) {
   let _lv = Math.max(1, Math.min(5, Number(_sb_tlv || 1)));
-  let _sb_attrCls = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
-  let _sb_EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
-  let _sb_Optional = Java.loadClass("java.util.Optional");
+  let _sb_attrCls = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
+  let _sb_EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
+  let _sb_Optional = _sb_cls("java.util.Optional");
   let _sb_type = String(_sb_ent.type || "");
   if (_sb_type === "minecraft:iron_golem") {
     let _gHp = (_lv >= 5) ? 350.0 : ((_lv >= 4) ? 280.0 : 220.0);
@@ -720,7 +720,7 @@ function _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _sb_pl) {
   let _counts = { shieldman: 0, crossbowman: 0, bowman: 0 };
   let _alive = [];
   if (!_sb_pl || !_sb_overworld) return { list: _alive, counts: _counts, total: 0 };
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _ownerKey = String(_sb_pl.uuid).replace(/-/g, "");
   let _roles = ["shieldman", "crossbowman", "bowman"];
   let _roleUuids = { shieldman: [], crossbowman: [], bowman: [] };
@@ -820,8 +820,8 @@ function _sb_makeEnchantedItem(_sb_srv, _sb_id, _sb_enchMap) {
   let _keys = Object.keys(_sb_enchMap);
   if (_keys.length === 0) return _base;
   try {
-    let _TagParser = Java.loadClass("net.minecraft.nbt.TagParser");
-    let _ItemStack = Java.loadClass("net.minecraft.world.item.ItemStack");
+    let _TagParser = _sb_cls("net.minecraft.nbt.TagParser");
+    let _ItemStack = _sb_cls("net.minecraft.world.item.ItemStack");
     let _lvParts = [];
     for (let _i = 0; _i < _keys.length; _i++) {
       let _k = _keys[_i];
@@ -838,10 +838,10 @@ function _sb_makeEnchantedItem(_sb_srv, _sb_id, _sb_enchMap) {
 function _sb_equipPersonalGuard(_sb_srv, _sb_ent, _sb_armorLv, _sb_weaponLv, _sb_ownerUuid, _sb_ownerName, _sb_role) {
   let _aLv = Math.max(1, Math.min(5, Number(_sb_armorLv || 1)));
   let _wLv = Math.max(1, Math.min(5, Number(_sb_weaponLv || 1)));
-  let _attrCls = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
-  let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
-  let _Optional = Java.loadClass("java.util.Optional");
-  let _UUID = Java.loadClass("java.util.UUID");
+  let _attrCls = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
+  let _EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
+  let _Optional = _sb_cls("java.util.Optional");
+  let _UUID = _sb_cls("java.util.UUID");
   let _role = _sb_role || _sb_resolveHiredRoleFromEntity(_sb_ent);
 
   let _hpTbl = [22.0, 36.0, 56.0, 82.0, 115.0];
@@ -969,7 +969,7 @@ function _sb_equipPersonalGuard(_sb_srv, _sb_ent, _sb_armorLv, _sb_weaponLv, _sb
 function _sb_equipDefaultMobWeapon(_sb_ent) {
   if (!_sb_ent) return;
   try {
-    let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+    let _EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
     let _mh = _sb_ent.getItemBySlot(_EqSlot.MAINHAND);
     if (_mh && !_mh.isEmpty()) return;
     let _tid = String(_sb_ent.type || "");
@@ -992,7 +992,7 @@ function _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, _s
     if (_sb_lane) _e.addTag("sb_lane_id_" + _sb_lane);
     if (typeof _e.setPersistenceRequired === "function") _e.setPersistenceRequired();
     if (_sb_name) {
-      let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
+      let _Comp = _sb_cls("net.minecraft.network.chat.Component");
       _e.setCustomName(_Comp.literal(_sb_name));
       _e.setCustomNameVisible(true);
     }
@@ -1003,7 +1003,7 @@ function _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, _s
     if (_sb_isFriendly) {
       _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_e));
       let _tlv = _sb_p ? _sb_getTroopLevel(_sb_p) : 1;
-      let _UUID = Java.loadClass("java.util.UUID");
+      let _UUID = _sb_cls("java.util.UUID");
       let _owUuid = _UUID.fromString("00000000-0000-4000-8000-535441524641");
       try {
         if (_sb_srv.players && _sb_srv.players.size() > 0 && _sb_srv.players.get(0)) {
@@ -1014,14 +1014,14 @@ function _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, _s
     } else {
       _sb_equipDefaultMobWeapon(_e);
       try {
-        let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-        let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
+        let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+        let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
         _e.addEffect(new _MobEff(_MobEffs.FIRE_RESISTANCE, -1, 0, true, false));
       } catch (_eFrL) {}
       let _totF = _sb_strFactor ? Number(_sb_strFactor.total || 1.0) : 1.0;
       if (_totF > 1.05) {
         try {
-          let _Attr = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+          let _Attr = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
           let _hpA = _e.getAttribute(_Attr.MAX_HEALTH);
           if (_hpA) {
             let _nhp = Math.round(_hpA.getBaseValue() * Math.min(2.8, _totF));
@@ -1031,7 +1031,7 @@ function _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, _s
         } catch (_eHpL) {}
       }
       try {
-        let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+        let _EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
         if (_sb_strFactor && _sb_strFactor.progress >= 0.75 && _totF >= 2.0) {
           _e.setItemSlot(_EqSlot.HEAD, Item.of("minecraft:netherite_helmet"));
           _e.setItemSlot(_EqSlot.CHEST, Item.of("minecraft:diamond_chestplate"));
@@ -1051,7 +1051,7 @@ function _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, _s
 function _sb_removeOutpostCapBossbar(_sb_srv, _sb_idx) {
   try {
     let _cbe = _sb_srv.getCustomBossEvents();
-    let _RL = Java.loadClass("net.minecraft.resources.ResourceLocation");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
     let _rl = _RL.parse("starfall:outpost_cap_" + _sb_idx);
     let _bar = _cbe.get(_rl);
     if (_bar) {
@@ -1064,10 +1064,10 @@ function _sb_removeOutpostCapBossbar(_sb_srv, _sb_idx) {
 function _sb_setOutpostCapBossbar(_sb_srv, _sb_op, _sb_pct, _sb_inZoneCnt, _sb_nearPls, _sb_contested) {
   try {
     let _cbe = _sb_srv.getCustomBossEvents();
-    let _RL = Java.loadClass("net.minecraft.resources.ResourceLocation");
-    let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
-    let _Color = Java.loadClass("net.minecraft.world.BossEvent$BossBarColor");
-    let _Overlay = Java.loadClass("net.minecraft.world.BossEvent$BossBarOverlay");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+    let _Comp = _sb_cls("net.minecraft.network.chat.Component");
+    let _Color = _sb_cls("net.minecraft.world.BossEvent$BossBarColor");
+    let _Overlay = _sb_cls("net.minecraft.world.BossEvent$BossBarOverlay");
     let _rl = _RL.parse("starfall:outpost_cap_" + _sb_op.idx);
     let _pct = Math.max(0, Math.min(100, Math.round(_sb_pct)));
     let _txt;
@@ -1097,7 +1097,7 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
   let _tier = Math.max(1, Math.min(5, Number(_sb_op.tier || 1)));
   let _dayNum = Math.max(1, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1);
   let _sf = _sb_getOutpostStrengthFactor(_sb_p, _sb_op, _dayNum);
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _box = new _AABB(_sb_op.x - 32, _sb_oy - 16, _sb_op.z - 32, _sb_op.x + 32, _sb_oy + 28, _sb_op.z + 32);
   let _nearby = _sb_lvl.getEntitiesWithin(_box);
   let _defCnt = 0;
@@ -1120,11 +1120,11 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
   };
   let _pool = _pools[_tier] || _pools[1];
   let _hpMult = [1.0, 1.15, 1.35, 1.55, 1.80][_tier - 1] * Math.min(2.8, _sf.total);
-  let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
-  let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-  let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
-  let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
-  let _Attr = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+  let _Comp = _sb_cls("net.minecraft.network.chat.Component");
+  let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+  let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
+  let _EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
+  let _Attr = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
 
   let _spawned = 0;
   let _spawnList = [];
@@ -1244,7 +1244,7 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
     try {
       let _credited = false;
       try {
-        let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
         _VE.addBalance(_pl, _coinCopperReward);
         _credited = true;
       } catch (_eVeCap) {}
@@ -1270,7 +1270,7 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
     _sb_updateBaseVaultDisplay(_sb_srv, _sb_lvl, _sb_p, true);
   } else {
     try {
-      let _IE = Java.loadClass("net.minecraft.world.entity.item.ItemEntity");
+      let _IE = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
       _sb_lvl.addFreshEntity(new _IE(_sb_lvl, _sb_op.x + 0.5, _sb_oy + 1.8, _sb_op.z + 0.5, Item.of("lightmanscurrency:coin_iron", _ironCnt)));
     } catch (_eDrp) {}
   }
@@ -1291,10 +1291,10 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
 function _sb_setOutpostEnemyCapBossbar(_sb_srv, _sb_op, _sb_pct, _sb_eCnt, _sb_fCnt, _sb_nearPls) {
   try {
     let _cbe = _sb_srv.getCustomBossEvents();
-    let _RL = Java.loadClass("net.minecraft.resources.ResourceLocation");
-    let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
-    let _Color = Java.loadClass("net.minecraft.world.BossEvent$BossBarColor");
-    let _Overlay = Java.loadClass("net.minecraft.world.BossEvent$BossBarOverlay");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+    let _Comp = _sb_cls("net.minecraft.network.chat.Component");
+    let _Color = _sb_cls("net.minecraft.world.BossEvent$BossBarColor");
+    let _Overlay = _sb_cls("net.minecraft.world.BossEvent$BossBarOverlay");
     let _rl = _RL.parse("starfall:outpost_cap_" + _sb_op.idx);
     let _pct = Math.max(0, Math.min(100, Math.round(_sb_pct)));
     let _txt = "§4§l[敵軍反攻佔領中 " + _sb_op.code + "] §f失守進度 §c" + _pct + "% §7| §c敵軍 " + _sb_eCnt + " §fvs §a我軍 " + _sb_fCnt;
@@ -1373,8 +1373,8 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
     if (!_tBleed) _allPls.push(_sb_testPl);
   }
 
-  let _ArrayList = Java.loadClass("java.util.ArrayList");
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _ArrayList = _sb_cls("java.util.ArrayList");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _rates = [5.0, 4.0, 3.4, 2.9, 2.5];
   let _dayNum = Math.max(1, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1);
 
@@ -1653,7 +1653,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
     _sb_wfSegmentCache = { worldKey: _wKey, segs: {}, waypointsByLane: {}, stuckByUuid: {} };
   }
   let _routes = _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_rx, _sb_rz);
-  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
+  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : _sb_cls("net.minecraft.core.BlockPos");
   let _n = _sb_nat();
   let _mp = new _n.MBP();
   let _pls = _sb_srv.players;
@@ -1914,7 +1914,7 @@ function _sb_moveLaneUnitToward(_sb_lvl, _sb_ent, _sb_lane, _sb_destPos, _sb_spe
 
   let _ux = _dx / _dist;
   let _uz = _dz / _dist;
-  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
+  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : _sb_cls("net.minecraft.core.BlockPos");
   let _wps = (_sb_wfSegmentCache.waypointsByLane && _sb_wfSegmentCache.waypointsByLane[_sb_lane]) || [];
   let _chosenWp = null;
   let _bestWpScore = 1e18;
@@ -2058,7 +2058,7 @@ function _sb_moveLaneUnitToward(_sb_lvl, _sb_ent, _sb_lane, _sb_destPos, _sb_spe
 
 function _sb_rescueWaterStuckUnits(_sb_lvl, _ents, _laneTargets, _sb_tick, _isFriendly) {
   if (!_sb_lvl || !_ents || _ents.length === 0) return;
-  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
+  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : _sb_cls("net.minecraft.core.BlockPos");
   let _lanes = ["north", "center", "south"];
   for (let _ui = 0; _ui < _ents.length; _ui++) {
     let _u = _ents[_ui];
@@ -2170,7 +2170,7 @@ function _sb_tickAbstractWarfrontPush(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       _sb_p.putString("sb_wf_owner_" + _frontF.idx, "enemy");
       _sb_p.putBoolean("sb_wf_pending_eflip_" + _frontF.idx, true);
       try {
-        let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
+        let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : _sb_cls("net.minecraft.core.BlockPos");
         if (_sb_lvl.isLoaded(new _Pos(_frontF.x, 64, _frontF.z))) {
           let _oyF = _sb_p.contains("sb_wf_y_" + _frontF.idx) ? _sb_p.getInt("sb_wf_y_" + _frontF.idx) : _sb_findSurfaceY(_sb_lvl, _frontF.x, _frontF.z);
           _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _frontF, _oyF);
@@ -2186,7 +2186,7 @@ function _sb_tickAbstractWarfrontPush(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
 }
 
 function _sb_spawnOutpostGuardRepulse(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_tick) {
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _box = new _AABB(_sb_op.x - 26, _sb_oy - 12, _sb_op.z - 26, _sb_op.x + 26, _sb_oy + 18, _sb_op.z + 26);
   let _near = _sb_lvl.getEntitiesWithin(_box);
   let _guards = [];
@@ -2222,11 +2222,11 @@ function _sb_spawnOutpostGuardRepulse(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
     _squad.push({ id: "mutantmonsters:mutant_zombie", role: "juggernaut", hp: 0 });
   }
 
-  let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
-  let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-  let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
-  let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
-  let _Attr = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+  let _Comp = _sb_cls("net.minecraft.network.chat.Component");
+  let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+  let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
+  let _EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
+  let _Attr = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
   let _spawnedMobs = [];
 
   for (let _si = 0; _si < _squad.length; _si++) {
@@ -2379,7 +2379,7 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     console.warn("[StarfallBastion] Warfront bridge segment error: " + _eSeg);
   }
 
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _laneF = [];
   let _laneE = [];
   let _seen = {};
@@ -2509,7 +2509,7 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     let _dist = Math.hypot(_dx, _dz);
     if (_dist < 3.0) return { x: _tGoal.x, y: _ey, z: _tGoal.z };
     let _ux = _dx / _dist, _uz = _dz / _dist;
-    let _PosW = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : Java.loadClass("net.minecraft.core.BlockPos");
+    let _PosW = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : _sb_cls("net.minecraft.core.BlockPos");
     let _wps = (_sb_wfSegmentCache.waypointsByLane && _sb_wfSegmentCache.waypointsByLane[_ln]) || [];
     let _chosenWp = null;
     let _bestWpScore = 1e18;
@@ -2536,7 +2536,7 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
 
   let _SwarmWf = null;
   try {
-    _SwarmWf = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallHordeSwarm") : Java.loadClass("com.starfall.bridge.StarfallHordeSwarm");
+    _SwarmWf = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallHordeSwarm") : _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
   } catch (_eSwWf) {}
 
   if (_SwarmWf) {

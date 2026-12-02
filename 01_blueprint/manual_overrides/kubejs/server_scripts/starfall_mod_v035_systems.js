@@ -4,7 +4,7 @@
 var _SB_V35_CLS = {};
 function _sb_v35Cls(_n) {
   if (typeof _sb_cls === "function") return _sb_cls(_n);
-  if (!_SB_V35_CLS[_n]) _SB_V35_CLS[_n] = Java.loadClass(_n);
+  if (!_SB_V35_CLS[_n]) _SB_V35_CLS[_n] = _sb_cls(_n);
   return _SB_V35_CLS[_n];
 }
 // - Proposal D: CelesTech Orbital Drop Pod & AE2 Automated Tactical Fabricator
@@ -61,7 +61,7 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
       let _charged = false;
       try {
         if (_targetPl) {
-          let _BridgeDp = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+          let _BridgeDp = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
           _charged = Boolean(_BridgeDp.chargePlayerCopper(_targetPl, 40));
         }
       } catch (_eDpPay) {}
@@ -118,9 +118,9 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
   let _coreLvDp = Math.min(5, Math.max(1, _sb_p.getInt("sb_core_lv")));
   let _shockDmg = 12.0 + _coreLvDp * 2.5;
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _MobEffInstDp = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-    let _MobEffectsDp = Java.loadClass("net.minecraft.world.effect.MobEffects");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+    let _MobEffInstDp = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+    let _MobEffectsDp = _sb_cls("net.minecraft.world.effect.MobEffects");
     let _sBox = new _AABB(_tx - 8, _ty - 3, _tz - 8, _tx + 8, _ty + 6, _tz + 8);
     let _list = _sb_lvl.getEntitiesWithin(_sBox);
     for (let _li = 0; _li < _list.size(); _li++) {
@@ -137,7 +137,7 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
   // Deploy 2 equipped friendly tactical soldiers (scaled up to Lv5)
   let _guardsDeployed = 0;
   let _tlv = Math.min(5, ((typeof _sb_getTroopLevel === "function") ? _sb_getTroopLevel(_sb_p) : 2) + 1);
-  let _UUIDd = Java.loadClass("java.util.UUID");
+  let _UUIDd = _sb_cls("java.util.UUID");
   let _owUuid = (_targetPl && _targetPl.uuid) ? _targetPl.uuid : _UUIDd.fromString("00000000-0000-4000-8000-535441524641");
   let _types = ["recruits:recruit_shieldman", "recruits:crossbowman"];
   let _labels = ["§b[星隕空降重盾兵]", "§b[星隕空降突擊兵]"];
@@ -152,7 +152,7 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
         _g.addTag("sb_lane_friendly");
         _g.addTag("sb_lane_id_center");
         if (typeof _g.setPersistenceRequired === "function") _g.setPersistenceRequired();
-        let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
+        let _Comp = _sb_cls("net.minecraft.network.chat.Component");
         _g.setCustomName(_Comp.literal(_labels[_gi]));
         _g.setCustomNameVisible(true);
         _g.spawn();
@@ -167,7 +167,7 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
   let _cal = "tacz:9mm";
   if (_targetPl) {
     try {
-      let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+      let _VA = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
       let _cals = (typeof _sb_resolvePlayerGunCalibers === "function") ? _sb_resolvePlayerGunCalibers(_targetPl) : ["tacz:9mm"];
       _cal = _cals[0] || "tacz:9mm";
       _VA.addAmmo(_targetPl, _cal, 48);
@@ -412,7 +412,7 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
 
   if (!_sb_force) {
     if (!_sb_pl) return { ok: false, error: "player_required" };
-    let _BridgeOs = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+    let _BridgeOs = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
     if (!_BridgeOs.chargePlayerCopper(_sb_pl, 40)) {
       let _msgCost = "§c[信用幣不足] §f專精改裝「" + _meta.zh + "」需 §640 銅幣（4 鐵幣）§f！";
       _sb_pl.tell(_msgCost);
@@ -451,10 +451,10 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
     _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy, _oz + 7, "spikyspikes:iron_spike", "minecraft:iron_bars");
     _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy, _oz + 7, "spikyspikes:iron_spike", "minecraft:iron_bars");
     try {
-      let _TurClsB = Java.loadClass("com.entropy.tacz_turrets.turret.TurretEntity");
-      let _TurTypeB = Java.loadClass("com.entropy.tacz_turrets.turret.TurretType");
-      let _BPosB = Java.loadClass("net.minecraft.core.BlockPos");
-      let _BridgeT = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+      let _TurClsB = _sb_cls("com.entropy.tacz_turrets.turret.TurretEntity");
+      let _TurTypeB = _sb_cls("com.entropy.tacz_turrets.turret.TurretType");
+      let _BPosB = _sb_cls("net.minecraft.core.BlockPos");
+      let _BridgeT = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
       let _tType = (_sb_p.getInt("sb_wall_lv") >= 2) ? _TurTypeB.MODERN : _TurTypeB.SCRAP;
       let _ownerPl = _sb_pl || ((_sb_srv.players && _sb_srv.players.size() > 0) ? _sb_srv.players.get(0) : null);
       if (_ownerPl) {
@@ -567,7 +567,7 @@ function _sb_tickSpecializedOutposts(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
           if (!_pl || !_pl.isAlive() || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
           if ((Math.pow(Number(_pl.x) - _op.x, 2) + Math.pow(Number(_pl.z) - _op.z, 2)) <= (18 * 18)) {
             try {
-              let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+              let _VA = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
               let _cals = (typeof _sb_resolvePlayerGunCalibers === "function") ? _sb_resolvePlayerGunCalibers(_pl) : ["tacz:9mm"];
               let _cal = _cals[0] || "tacz:9mm";
               if (Number(_VA.getAmmo(_pl, _cal)) < 192) {
@@ -593,7 +593,7 @@ function _sb_cmdVehicleRearm(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) {
   let _sy = _sb_pl ? Number(_sb_pl.y) : _cy;
   let _sz = _sb_pl ? Number(_sb_pl.z) : (_cz + 35);
 
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _box = new _AABB(_sx - 14, _sy - 6, _sz - 14, _sx + 14, _sy + 10, _sz + 14);
   let _ents = _sb_lvl.getEntitiesWithin(_box);
   let _vehicles = [];
@@ -611,7 +611,7 @@ function _sb_cmdVehicleRearm(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) {
     return { ok: false, error: "no_vehicle_nearby", serviced: 0, message: _msgNone };
   }
   if (!_sb_force && _sb_pl) {
-    let _BridgeV = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+    let _BridgeV = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
     if (!_BridgeV.chargePlayerCopper(_sb_pl, 20)) {
       let _msgNoC = "§c[信用幣不足] §f野戰快速維修＋充能載具需 §620 銅幣（2 鐵幣）§f！";
       _sb_pl.tell(_msgNoC);
@@ -650,19 +650,19 @@ function _sb_spawnAntiArmorTrooper(_sb_lvl, _sb_x, _sb_y, _sb_z, _sb_cx, _sb_cy,
     _m.addTag("sb_anti_armor");
     _m.addTag("sb_lane_enemy");
     if (typeof _m.setPersistenceRequired === "function") _m.setPersistenceRequired();
-    let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
+    let _Comp = _sb_cls("net.minecraft.network.chat.Component");
     _m.setCustomName(_Comp.literal("§4§l[反裝甲火箭兵]"));
     _m.setCustomNameVisible(true);
     _m.spawn();
     try {
-      let _Hand = Java.loadClass("net.minecraft.world.InteractionHand");
-      let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+      let _Hand = _sb_cls("net.minecraft.world.InteractionHand");
+      let _EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
       let _rpg = Item.of("superbwarfare:rpg", 1);
       if (_rpg && !_rpg.isEmpty()) _m.setItemInHand(_Hand.MAIN_HAND, _rpg);
       _m.setItemSlot(_EqSlot.HEAD, Item.of("minecraft:diamond_helmet"));
       _m.setItemSlot(_EqSlot.CHEST, Item.of("minecraft:iron_chestplate"));
       _m.setItemSlot(_EqSlot.LEGS, Item.of("minecraft:iron_leggings"));
-      let _Attr = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+      let _Attr = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
       let _hpA = _m.getAttribute(_Attr.MAX_HEALTH);
       if (_hpA) { _hpA.setBaseValue(46.0); _m.setHealth(46.0); }
     } catch (_eAaEq) {}
@@ -922,7 +922,7 @@ function _sb_activateBackupBattery(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) {
       }
     }
     if (!_paid && _sb_pl) {
-      let _BridgeBat = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+      let _BridgeBat = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
       if (_BridgeBat.chargePlayerCopper(_sb_pl, 15)) {
         _paid = "copper_15";
       }

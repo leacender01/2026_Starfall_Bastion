@@ -1,28 +1,51 @@
 package com.starfall.bridge;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.numbers.BlankFormat;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.ServerScoreboard;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.ScoreAccess;
+import net.minecraft.world.scores.ScoreHolder;
+import net.minecraft.world.scores.Team;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Compiled Java implementations of high-frequency KubeJS tick loops to minimize
@@ -93,6 +116,56 @@ public final class StarfallServerHotpaths {
             "sb_contract_target",
             "sb_bm_sapper"
     );
+
+    private static final Set<String> PREP_PURGE_EXCLUDED_TAGS = Set.of(
+            "sb_citadel_guard",
+            "sb_citadel_boss",
+            "sb_citadel_aa",
+            "sb_apex_boss",
+            "sb_lane_enemy"
+    );
+
+    private static final Set<String> UNDERGROUND_KEEP_TAGS = Set.of(
+            "sb_apex_boss",
+            "sb_citadel_aa",
+            "sb_citadel_guard",
+            "sb_citadel_boss"
+    );
+
+    private static final Set<String> UNDERGROUND_WAVE_TAGS = Set.of(
+            "sb_tri_mob",
+            "sb_lane_enemy",
+            "sb_cap_defender",
+            "sb_power_saboteur"
+    );
+
+    private static final Set<String> FRIENDLY_DEFENDER_TAGS = Set.of(
+            "sb_base_guard",
+            "sb_hired_guard",
+            "sb_lane_ally",
+            "sb_miner_guard"
+    );
+
+    private static final Map<MinecraftServer, Map<String, Map<String, String>>> SIDEBAR_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ConcurrentHashMap<Class<?>, Method> RECRUIT_GET_STATE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> RECRUIT_SET_AGGRO = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> RECRUIT_GET_INV = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> INV_ADD_ITEM = new ConcurrentHashMap<>();
+    private static final Method SENTINEL_NONE;
+
+    static {
+        Method m = null;
+        try {
+            m = StarfallServerHotpaths.class.getDeclaredMethod("sentinelNone");
+        } catch (NoSuchMethodException ignored) {
+        }
+        SENTINEL_NONE = m;
+    }
+
+    @SuppressWarnings("unused")
+    private static void sentinelNone() {
+    }
 
     private StarfallServerHotpaths() {
     }
@@ -473,5 +546,253 @@ public final class StarfallServerHotpaths {
             }
         }
         return synced;
+    }
+
+    public static boolean updateSidebarHud(
+            MinecraftServer srv,
+            String objectiveName,
+            String titleLegacy,
+            String[] keys,
+            String[] textsLegacy,
+            int[] scores
+    ) {
+        if (srv == null || objectiveName == null || keys == null || textsLegacy == null || scores == null) {
+            return false;
+        }
+        ServerScoreboard sb = srv.getScoreboard();
+        if (sb == null) return false;
+        Map<String, Map<String, String>> srvMap = SIDEBAR_CACHE.computeIfAbsent(srv, s -> new HashMap<>());
+        Map<String, String> lineCache = srvMap.computeIfAbsent(objectiveName, k -> new HashMap<>());
+
+        Objective obj = sb.getObjective(objectiveName);
+        if (obj == null) {
+            obj = sb.addObjective(
+                    objectiveName,
+                    ObjectiveCriteria.DUMMY,
+                    Component.literal(titleLegacy != null ? titleLegacy : objectiveName),
+                    ObjectiveCriteria.RenderType.INTEGER,
+                    true,
+                    BlankFormat.INSTANCE
+            );
+            sb.setDisplayObjective(DisplaySlot.SIDEBAR, obj);
+            lineCache.clear();
+        } else {
+            if (sb.getDisplayObjective(DisplaySlot.SIDEBAR) != obj) {
+                sb.setDisplayObjective(DisplaySlot.SIDEBAR, obj);
+            }
+            if (obj.numberFormat() == null) {
+                obj.setNumberFormat(BlankFormat.INSTANCE);
+            }
+        }
+
+        int n = Math.min(keys.length, Math.min(textsLegacy.length, scores.length));
+        for (int i = 0; i < n; i++) {
+            String key = keys[i];
+            if (key == null || key.isEmpty()) continue;
+            String text = textsLegacy[i] != null ? textsLegacy[i] : "";
+            String prev = lineCache.get(key);
+            ScoreHolder holder = ScoreHolder.forNameOnly(key);
+            if (text.isEmpty()) {
+                if (prev == null || !prev.isEmpty()) {
+                    sb.resetSinglePlayerScore(holder, obj);
+                    lineCache.put(key, "");
+                }
+            } else if (!text.equals(prev)) {
+                ScoreAccess access = sb.getOrCreatePlayerScore(holder, obj);
+                access.set(scores[i]);
+                access.display(Component.literal(text));
+                lineCache.put(key, text);
+            }
+        }
+        return true;
+    }
+
+    public static int purgePrepMobs(ServerLevel level, int cx, int cz, int radius) {
+        if (level == null) return 0;
+        int r = Math.max(16, radius);
+        AABB box = new AABB(cx - r, -64.0, cz - r, cx + r, 320.0, cz + r);
+        List<Entity> ents = level.getEntitiesOfClass(Entity.class, box, Entity::isAlive);
+        int purged = 0;
+        for (int i = 0; i < ents.size(); i++) {
+            Entity e = ents.get(i);
+            if (!isHostileEnemy(e)) continue;
+            if (hasAnyTag(e, PREP_PURGE_EXCLUDED_TAGS)) continue;
+            e.discard();
+            purged++;
+        }
+        return purged;
+    }
+
+    public static List<Entity> sweepUndergroundBaseMobs(ServerLevel level, int cx, int cy, int cz, int wallR) {
+        List<Entity> toRelocate = new ArrayList<>();
+        if (level == null) return toRelocate;
+        int scanR = Math.max(16, wallR + 14);
+        AABB box = new AABB(cx - scanR, -64.0, cz - scanR, cx + scanR, cy - 3.0, cz + scanR);
+        List<Entity> ents = level.getEntitiesOfClass(Entity.class, box, Entity::isAlive);
+        for (int i = 0; i < ents.size(); i++) {
+            Entity e = ents.get(i);
+            if (!isHostileEnemy(e)) continue;
+            if (hasAnyTag(e, UNDERGROUND_KEEP_TAGS)) continue;
+            boolean isWaveMob = hasAnyTag(e, UNDERGROUND_WAVE_TAGS);
+            boolean deepUg = e.getY() < (cy - 14.0);
+            if (deepUg && !isWaveMob && !level.canSeeSky(e.blockPosition())) {
+                e.discard();
+                continue;
+            }
+            toRelocate.add(e);
+        }
+        return toRelocate;
+    }
+
+    public static boolean isFriendlyDefender(Entity ent) {
+        if (ent == null || !ent.isAlive()) return false;
+        String eid = entityIdOf(ent);
+        if (eid.startsWith("recruits:")
+                || eid.startsWith("tacz_turrets:")
+                || eid.startsWith("easy_npc:")
+                || "minecraft:villager".equals(eid)
+                || "minecraft:iron_golem".equals(eid)) {
+            return true;
+        }
+        return hasAnyTag(ent, FRIENDLY_DEFENDER_TAGS);
+    }
+
+    private static Method lookupMethod(ConcurrentHashMap<Class<?>, Method> cache, Class<?> cls, String name, Class<?>... params) {
+        Method cached = cache.get(cls);
+        if (cached != null) return cached == SENTINEL_NONE ? null : cached;
+        try {
+            Method found = cls.getMethod(name, params);
+            cache.put(cls, found);
+            return found;
+        } catch (NoSuchMethodException e) {
+            cache.put(cls, SENTINEL_NONE);
+            return null;
+        }
+    }
+
+    public static int tickFriendlyGuards(ServerLevel level, int cx, int cy, int cz, boolean isPaused, int tickCount) {
+        if (level == null) return 0;
+        MinecraftServer srv = level.getServer();
+        ServerScoreboard sb = srv != null ? srv.getScoreboard() : null;
+        PlayerTeam alliesTeam = null;
+        if (sb != null) {
+            alliesTeam = sb.getPlayerTeam("sb_allies");
+            if (alliesTeam == null) {
+                alliesTeam = sb.addPlayerTeam("sb_allies");
+                alliesTeam.setAllowFriendlyFire(false);
+                alliesTeam.setSeeFriendlyInvisibles(true);
+                alliesTeam.setColor(ChatFormatting.AQUA);
+            } else if (alliesTeam.isAllowFriendlyFire()) {
+                alliesTeam.setAllowFriendlyFire(false);
+            }
+        }
+
+        List<AABB> boxes = new ArrayList<>();
+        boxes.add(new AABB(cx - 96.0, cy - 16.0, cz - 96.0, cx + 96.0, cy + 32.0, cz + 96.0));
+        for (ServerPlayer pl : level.players()) {
+            if (pl == null) continue;
+            boxes.add(new AABB(pl.getX() - 32.0, pl.getY() - 16.0, pl.getZ() - 32.0,
+                    pl.getX() + 32.0, pl.getY() + 24.0, pl.getZ() + 32.0));
+        }
+
+        Map<UUID, Entity> unique = new LinkedHashMap<>();
+        for (int bi = 0; bi < boxes.size(); bi++) {
+            List<Entity> found = level.getEntitiesOfClass(Entity.class, boxes.get(bi), Entity::isAlive);
+            for (int ei = 0; ei < found.size(); ei++) {
+                Entity e = found.get(ei);
+                unique.putIfAbsent(e.getUUID(), e);
+            }
+        }
+
+        List<Mob> guards = new ArrayList<>();
+        List<LivingEntity> mobs = new ArrayList<>();
+        for (Entity e : unique.values()) {
+            String eid = entityIdOf(e);
+            if ((eid.startsWith("recruits:") || e.getTags().contains("sb_base_guard")) && e instanceof Mob m) {
+                guards.add(m);
+            } else if (!isPaused && isHostileEnemy(e) && !isFriendlyDefender(e) && e instanceof LivingEntity le) {
+                mobs.add(le);
+            }
+        }
+
+        int processed = 0;
+        boolean checkArrows = (tickCount % 400 == 0);
+        for (int gi = 0; gi < guards.size(); gi++) {
+            Mob g = guards.get(gi);
+            String gt = entityIdOf(g);
+            if (alliesTeam != null) {
+                Team curTeam = g.getTeam();
+                if (curTeam == null || !"sb_allies".equals(curTeam.getName())) {
+                    String sk = g.getScoreboardName();
+                    if (sk != null && !sk.isEmpty()) {
+                        sb.addPlayerToTeam(sk, alliesTeam);
+                    }
+                }
+            }
+            if (gt.startsWith("recruits:")) {
+                Method mGetState = lookupMethod(RECRUIT_GET_STATE, g.getClass(), "getState");
+                Method mSetAggro = lookupMethod(RECRUIT_SET_AGGRO, g.getClass(), "setAggroState", int.class);
+                if (mGetState != null && mSetAggro != null) {
+                    try {
+                        Object st = mGetState.invoke(g);
+                        if (st instanceof Number num && num.intValue() != 1) {
+                            mSetAggro.invoke(g, 1);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (checkArrows && ("recruits:bowman".equals(gt) || "recruits:crossbowman".equals(gt))) {
+                    Method mGetInv = lookupMethod(RECRUIT_GET_INV, g.getClass(), "getInventory");
+                    if (mGetInv != null) {
+                        try {
+                            Object invObj = mGetInv.invoke(g);
+                            if (invObj instanceof Container inv) {
+                                if (inv.countItem(Items.ARROW) < 16) {
+                                    Method mAdd = lookupMethod(INV_ADD_ITEM, invObj.getClass(), "addItem", ItemStack.class);
+                                    if (mAdd != null) {
+                                        mAdd.invoke(invObj, new ItemStack(Items.ARROW, 64));
+                                    }
+                                }
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+
+            LivingEntity curTgt = g.getTarget();
+            if (curTgt != null) {
+                if (isPaused || (curTgt instanceof ServerPlayer) || isFriendlyDefender(curTgt) || !curTgt.isAlive()) {
+                    g.setTarget(null);
+                    g.setLastHurtByMob(null);
+                    g.setLastHurtByPlayer(null);
+                    curTgt = null;
+                }
+            }
+
+            if (!isPaused && curTgt == null && !mobs.isEmpty()) {
+                LivingEntity best = null;
+                double bestD2 = 28.0 * 28.0;
+                double gx = g.getX();
+                double gy = g.getY();
+                double gz = g.getZ();
+                for (int mi = 0; mi < mobs.size(); mi++) {
+                    LivingEntity m = mobs.get(mi);
+                    if (m.getY() < (cy - 3.0) || Math.abs(m.getY() - gy) > 8.0) continue;
+                    double dx = m.getX() - gx;
+                    double dz = m.getZ() - gz;
+                    double d2 = dx * dx + dz * dz;
+                    if (d2 < bestD2) {
+                        bestD2 = d2;
+                        best = m;
+                    }
+                }
+                if (best != null) {
+                    g.setTarget(best);
+                }
+            }
+            processed++;
+        }
+        return processed;
     }
 }

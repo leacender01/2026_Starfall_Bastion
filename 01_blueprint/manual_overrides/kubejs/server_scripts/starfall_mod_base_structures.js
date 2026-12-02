@@ -129,7 +129,7 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
   // Idea 2: Real NeoForge Energy (FE) bus push from Power Plant to adjacent Oritech/MFFS/Flux devices
   if (_isOnline) {
     try {
-      let _BridgeFe = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+      let _BridgeFe = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
       let _pSpecFe = _sb_getPowerSpec(_plv);
       let _pxFe = _sb_p.getInt("sb_power_x");
       let _pyFe = _sb_p.getInt("sb_power_y");
@@ -139,8 +139,8 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
   }
 
   if (_isOnline && _plv >= 2 && _sb_srv.players) {
-    let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-    let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
+    let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+    let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
     let _range = _wallR + 14;
     for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
       let _pl = _sb_srv.players.get(_pi);
@@ -162,7 +162,7 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
       let _px = _sb_p.getInt("sb_power_x");
       let _py = _sb_p.getInt("sb_power_y");
       let _pz = _sb_p.getInt("sb_power_z");
-      let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
       let _zBox = new _AABB(_px - 4.5, _py - 1, _pz - 4.5, _px + 4.5, _py + 4, _pz + 4.5);
       let _zList = _sb_lvl.getEntitiesWithin(_zBox);
       for (let _zi = 0; _zi < _zList.size(); _zi++) {
@@ -422,8 +422,8 @@ function _sb_getWallRadius(_sb_wlv) {
 
 function _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_dzWall, _sb_wallId) {
   try {
-    let _Hangar = Java.loadClass("rearth.oritech.block.blocks.decorative.HangarDoorBlock");
-    let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+    let _Hangar = _sb_cls("rearth.oritech.block.blocks.decorative.HangarDoorBlock");
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
     let _wz = _sb_cz + _sb_dzWall;
     let _lintelId = _sb_wallId || "securitycraft:reinforced_deepslate_bricks";
     for (let _dx = 12; _dx <= 16; _dx++) {
@@ -502,9 +502,9 @@ function _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_oldR) 
 function _sb_setHangarDoor5WideOpen(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_dzWall, _sb_openBool) {
   let _hChanged = false;
   try {
-    let _Hangar = Java.loadClass("rearth.oritech.block.blocks.decorative.HangarDoorBlock");
-    let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
-    let _Bool = Java.loadClass("java.lang.Boolean");
+    let _Hangar = _sb_cls("rearth.oritech.block.blocks.decorative.HangarDoorBlock");
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _Bool = _sb_cls("java.lang.Boolean");
     let _hVal = _Bool.valueOf(Boolean(_sb_openBool));
     let _hz = _sb_cz + _sb_dzWall;
     for (let _dx = 12; _dx <= 16; _dx++) {
@@ -540,10 +540,10 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_cy = _sb_p.getInt("sb_core_y");
   let _sb_cz = _sb_p.getInt("sb_core_z");
   let _r = _sb_getWallRadius(_sb_wlv);
-  let _AABB = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.phys.AABB") : Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.phys.AABB") : _sb_cls("net.minecraft.world.phys.AABB");
   let _HP = null;
   try {
-    _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
   } catch (_eHpGate) {}
 
   let _hasFriendlyNearGate = function (_gxCenter, _gzCenter, _yTol, _threshSq, _boxPad) {
@@ -1093,11 +1093,11 @@ function _sb_buildB1AE2Room(_sb_srv, _sb_lvl, _sb_p) {
   _sb_lvl.getBlock(_sb_cx, _by, _bz).set("ae2:crystal_resonance_generator");
 
   try {
-    let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
-    let _Dir = Java.loadClass("net.minecraft.core.Direction");
-    let _PartHelper = Java.loadClass("appeng.api.parts.PartHelper");
-    let _AEParts = Java.loadClass("appeng.core.definitions.AEParts");
-    let _AEColor = Java.loadClass("appeng.api.util.AEColor");
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _Dir = _sb_cls("net.minecraft.core.Direction");
+    let _PartHelper = _sb_cls("appeng.api.parts.PartHelper");
+    let _AEParts = _sb_cls("appeng.core.definitions.AEParts");
+    let _AEColor = _sb_cls("appeng.api.util.AEColor");
 
     let _driveBe = _sb_lvl.getBlockEntity(new _Pos(_sb_cx - 1, _by, _bz));
     if (_driveBe && typeof _driveBe.getInternalInventory === "function") {

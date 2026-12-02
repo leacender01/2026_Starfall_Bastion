@@ -1,10 +1,29 @@
-# Starfall Bastion v0.39.0 階段成果報告與 v0.40.0 下階段提案
+# Starfall Bastion v0.40.0 階段成果報告與 v0.41.0 下階段提案
 
-> 更新時間：2026-12-03｜建置版本：**`v0.39.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`136`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+> 更新時間：2026-12-03｜建置版本：**`v0.40.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 一、v0.39.0 已實作項目（Phase 2 深度伺服器與網路優化）
+## 一、v0.40.0 已實作項目（Phase 3 渲染光照＋原生記分板／衛隊熱路徑＋全服類別快取）
+
+### 1. NeoForge 1.21.1 效能三件套 (`ImmediatelyFast`, `BadOptimizations`, `ScalableLux`)
+- **`ImmediatelyFast`**（`1.6.15+1.21.1`，Client 端）：批次化實體／HUD／文字與地圖立即模式渲染繪製呼叫，提升大量砲塔、小隊與 HUD 同時顯示時的客戶端 FPS。
+- **`BadOptimizations`**（`3.0.1`，Client 端）：最佳化客戶端粒子剔除、光度快取、除錯與 Toast 等非渲染邏輯開銷。
+- **`ScalableLux`**（`0.3.0-alpha.0.8`，Client ＋ Server 雙端）：導入基於 Starlight 的高效能方塊與天空光照引擎，大幅降低建牆、轟炸、建築重建與跑圖時的光照更新卡頓。
+
+### 2. 新增 4 項原生 Java 熱路徑（[`StarfallServerHotpaths.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/StarfallServerHotpaths.java)）
+- **`updateSidebarHud`**：直接操作 `ServerScoreboard` + `ScoreAccess` + `BlankFormat.INSTANCE` 並於 Java 層做每行快取差量比對，將原本每次變動高達 24 條 `runCommandSilent` 記分板指令徹底歸零。
+- **`purgePrepMobs`**：備戰暫停清怪改由原生 Java `AABB` 掃描與淘汰，不再於 Rhino JS 中迴圈逐隻過濾。
+- **`sweepUndergroundBaseMobs`**：地下與淺坑怪物清理、深度判定與淘汰全部在 Java 完成，僅將極少數需外推重定位的實體交回重定位函式。
+- **`tickFriendlyGuards`**：守衛掃描、去重、`sb_allies` 隊伍檢查、Recruits 狀態與彈藥補給及 28m 索敵全面改由原生 Java 執行。
+
+### 3. 全伺服器 KubeJS `Java.loadClass` 零重複掃描 ＋ Client Tick 優化
+- 全服 14 支 `server_scripts/*.js` 完成 **`Java.loadClass(...)` -> `_sb_cls(...)`** 全面替換（移除 345 處函式內重複類別反射查詢）。
+- 客戶端 `starfall_ui_polish.js` 與 `starfall_citadel_waypoint.js` 改用靜態類別快取，並將無異動時的路徑點輪詢週期從 40 tick 降為 200 tick（有異動仍即時刷新）。
+
+---
+
+## 二、v0.39.0 前期重點回顧（Phase 2 深度伺服器與網路優化）
 
 ### 1. Krypton FNP 網路堆疊優化 ＋ Enhanced AI A* 尋路預算壓降
 - 新增 **`Krypton FNP`**（`krypton_fnp-neoforge-1.21.1-0.2.28.1-1.21.1.jar`，第 136 個模組）：優化 Netty 封包壓縮與刷新排程，降低多人連線戰鬥與 HUD 更新網路尖峰。

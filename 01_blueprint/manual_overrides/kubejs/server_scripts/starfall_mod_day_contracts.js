@@ -22,7 +22,7 @@ function _sb_cleanupContractEntities(_sb_lvl) {
 function _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, _sb_coins, _sb_desc, _sb_bonusArmored) {
   try {
     if (_sb_srv.players && _sb_srv.players.size() > 0) {
-      let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+      let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
       let _pl = _sb_srv.players.get(0);
       _VE.addBalance(_pl, _sb_coins);
       _VE.sendHudSync(_pl);
@@ -130,7 +130,7 @@ function _sb_cmdContract(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub, _sb_kind) {
           _amob.setCustomNameVisible(true);
           try {
             if (typeof _amob.setItemSlot === "function") {
-              let _ES = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+              let _ES = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
               _amob.setItemSlot(_ES.HEAD, Item.of("minecraft:iron_helmet", 1));
               _amob.setItemSlot(_ES.CHEST, Item.of("minecraft:iron_chestplate", 1));
               _amob.setItemSlot(_ES.MAINHAND, Item.of("minecraft:iron_sword", 1));

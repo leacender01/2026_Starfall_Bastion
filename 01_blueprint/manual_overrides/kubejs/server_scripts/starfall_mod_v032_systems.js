@@ -161,7 +161,7 @@ function _sb_tickMffsAndMinefield(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     let _nodes = _sb_loadMinefieldNodes(_sb_p);
     if (_nodes.length === 0) return;
     let _dirty = false;
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _rearmDelay = _powerOnline ? 600 : 1200;
 
     for (let _i = 0; _i < _nodes.length; _i++) {
@@ -438,7 +438,7 @@ function _sb_tickHelipadService(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _actions = 0;
 
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _padBox = new _AABB(_hx - 9, _cy - 2, _hz - 9, _hx + 9, _cy + 10, _hz + 9);
     let _ents = _sb_lvl.getEntitiesWithin(_padBox);
     for (let _i = 0; _i < _ents.size(); _i++) {
@@ -479,7 +479,7 @@ function _sb_tickHelipadService(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
         try {
           let _lastRearm = (_e.persistentData) ? _e.persistentData.getInt("sb_helipad_rearm_tick") : 0;
           if (_lastRearm === 0 || (_sb_tick - _lastRearm) >= 200) {
-            let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+            let _VA = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
             let _cur9 = Number(_VA.getAmmo(_e, "tacz:9mm"));
             if (_cur9 < 192) {
               _VA.addAmmo(_e, "tacz:9mm", 16);

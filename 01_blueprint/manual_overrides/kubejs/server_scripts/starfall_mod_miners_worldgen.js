@@ -160,7 +160,7 @@ function _sb_formatMinerMissing(_sb_pl, _sb_spec, _sb_BridgeCls) {
     if (_sb_BridgeCls) _haveCopper = Number(_sb_BridgeCls.queryPlayerCopper(_sb_pl));
   } catch (_eQc) {}
   let _VE = null;
-  try { _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy"); } catch (_eVe) {}
+  try { _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy"); } catch (_eVe) {}
   let _fmt = _VE ? (v => String(_VE.formatCoins(v))) : (v => (v + " 銅"));
   if (_haveCopper < _sb_spec.costCopper) {
     _missing.push("資金 §e" + _fmt(_sb_spec.costCopper - _haveCopper) + "§f（現有 " + _fmt(_haveCopper) + " / 需 " + _fmt(_sb_spec.costCopper) + "）");
@@ -216,8 +216,8 @@ function _sb_insertIntoBarrel(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_itemId, _sb_c
   let _rem = Math.floor(Number(_sb_count || 0));
   if (_rem <= 0 || !_sb_lvl) return 0;
   try {
-    let _BlockPos = Java.loadClass("net.minecraft.core.BlockPos");
-    let _ItemStack = Java.loadClass("net.minecraft.world.item.ItemStack");
+    let _BlockPos = _sb_cls("net.minecraft.core.BlockPos");
+    let _ItemStack = _sb_cls("net.minecraft.world.item.ItemStack");
     let _pos = new _BlockPos(_sb_bx, _sb_by, _sb_bz);
     let _be = _sb_lvl.getBlockEntity(_pos);
     if (!_be || typeof _be.getContainerSize !== "function") return 0;
@@ -343,7 +343,7 @@ function _sb_callOrUpgradeMinerRig(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_forcedNo
   }
 
   let _BridgeCls = null;
-  try { _BridgeCls = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBr) {}
+  try { _BridgeCls = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBr) {}
   let _pname = String(_sb_pl.scoreboardName);
 
   if (_curLv === 0) {
@@ -429,7 +429,7 @@ function _sb_callOrUpgradeMinerRig(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_forcedNo
 
 function _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   if (!_sb_srv || !_sb_overworld || !_sb_p) return;
-  let _BlockPos = Java.loadClass("net.minecraft.core.BlockPos");
+  let _BlockPos = _sb_cls("net.minecraft.core.BlockPos");
   let _powerLv = Math.max(0, _sb_p.getInt("sb_power_lv"));
   let _powerOnline = (_powerLv >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
   let _nodes = _sb_getAllOreNodes(_sb_p);
@@ -581,8 +581,8 @@ function _sb_cmdOutpostFortify(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   }
   let _cost = 30;
   try {
-    let _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
-    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+    let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
     if (!_Bridge.chargePlayerCopper(_sb_pl, _cost)) {
       _sb_pl.tell("§c[信用幣不足] §f加固橋頭碉堡需 §e3 鐵幣 (30 銅)§f，目前持有 §7" + _VE.formatCoins(Number(_Bridge.queryPlayerCopper(_sb_pl))));
       return false;
@@ -942,7 +942,7 @@ function _sb_tickWorldFeatures(_sb_srv, _sb_overworld, _sb_p) {
       }
       if (_playerNear) {
         try {
-          let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+          let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
           let _fy = _sb_p.contains("sb_wfy_" + _f.id) ? _sb_p.getInt("sb_wfy_" + _f.id) : _sb_p.getInt("sb_core_y");
           let _box = new _AABB(_wx - 28, _fy - 12, _wz - 28, _wx + 28, _fy + 24, _wz + 28);
           let _ents = _sb_overworld.getEntitiesWithin(_box);

@@ -211,7 +211,45 @@ def snapshot_d_server() -> dict[str, Any]:
     ]
 
     java_procs = list_windows_java_processes()
-    pid_alive = any(int(p.get("ProcessId", -1)) in PROTECTED_PIDS for p in java_procs)
+    pid_alive = any(
+        (int(p.get("ProcessId", -1)) in PROTECTED_PIDS)
+        or ("d:\\server" in str(p.get("CommandLine", "")).lower())
+        for p in java_procs
+    )
+    if (not pid_alive) and os.name == "nt" and java_procs:
+        ppids = {int(p["ParentProcessId"]) for p in java_procs if p.get("ParentProcessId")}
+        if ppids:
+            try:
+                p_chk = subprocess.run(
+                    [
+                        "powershell",
+                        "-NoProfile",
+                        "-Command",
+                        "$ErrorActionPreference = 'Continue'; "
+                        "Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" "
+                        "| Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=10,
+                    creationflags=_CREATE_NO_WINDOW,
+                )
+                raw_cmds = p_chk.stdout.strip()
+                if raw_cmds:
+                    parsed_cmds = json.loads(raw_cmds)
+                    if isinstance(parsed_cmds, dict):
+                        parsed_cmds = [parsed_cmds]
+                    if isinstance(parsed_cmds, list):
+                        pid_alive = any(
+                            int(c.get("ProcessId", -1)) in ppids
+                            and "d:\\server" in str(c.get("CommandLine", "")).lower()
+                            for c in parsed_cmds
+                            if isinstance(c, dict)
+                        )
+            except (OSError, subprocess.SubprocessError, ValueError):
+                pass
 
     return {
         "exists": True,

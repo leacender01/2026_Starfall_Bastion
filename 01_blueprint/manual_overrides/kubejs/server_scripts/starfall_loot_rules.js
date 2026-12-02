@@ -74,7 +74,7 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
         _sl_event.disableLootModification("tacz:loot_table_injector");
       } catch (_eDisTacz) {}
       try {
-        let _LootType = Java.loadClass("com.almostreliable.lootjs.core.LootType");
+        let _LootType = _sb_cls("com.almostreliable.lootjs.core.LootType");
         let _chestMod = _sl_event.addTableModifier(_LootType.CHEST);
         let _stripChestItems = [
           "tacz:modern_kinetic_gun",
@@ -139,9 +139,9 @@ function _sl_isHostileDropTarget(_sl_ent) {
     return true;
   }
   try {
-    let _sl_enemyCls = Java.loadClass("net.minecraft.world.entity.monster.Enemy");
+    let _sl_enemyCls = _sb_cls("net.minecraft.world.entity.monster.Enemy");
     if (_sl_ent instanceof _sl_enemyCls) return true;
-    let _sl_monCls = Java.loadClass("net.minecraft.world.entity.monster.Monster");
+    let _sl_monCls = _sb_cls("net.minecraft.world.entity.monster.Monster");
     if (_sl_ent instanceof _sl_monCls) return true;
   } catch (_eCls) {}
   return false;

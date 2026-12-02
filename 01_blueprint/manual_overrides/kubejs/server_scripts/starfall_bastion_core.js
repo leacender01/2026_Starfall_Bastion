@@ -334,7 +334,7 @@ function _sb_scanAndSyncDamagedGhosts(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   }
   let _encoded = _lines.join("\n");
   try {
-    let _Net = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork");
+    let _Net = _sb_cls("com.starfall.bridge.StarfallHoloNetwork");
     if (_sb_pl) {
       _Net.sendDamagedGhostsEncoded(_sb_pl, _encoded, _meta.cost);
     } else if (_sb_srv.players) {
@@ -361,8 +361,8 @@ function _sb_confirmDroneRepair(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   }
   if (_sb_pl) {
     try {
-      let _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
-      let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+      let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
       if (!_Bridge.chargePlayerCopper(_sb_pl, _meta.cost)) {
         let _held = Number(_Bridge.queryPlayerCopper(_sb_pl));
         _sb_pl.tell("§c[信用幣不足] §f一鍵搶修需 §e" + _meta.cost + " 銅§f，目前持有 §7" + _VE.formatCoins(_held) + "§f。");
@@ -389,7 +389,7 @@ function _sb_confirmDroneRepair(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   _sb_damagedBlocksCache = [];
   _sb_saveDamagedBlocks(_sb_p);
   try {
-    let _Net = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork");
+    let _Net = _sb_cls("com.starfall.bridge.StarfallHoloNetwork");
     if (_sb_srv.players) {
       for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
         let _p2 = _sb_srv.players.get(_pi);
@@ -464,7 +464,7 @@ function _sb_formatMvpSummary(_sb_p) {
 function _sb_pushTelemetryToPlayer(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   if (!_sb_srv || !_sb_lvl || !_sb_p || !_sb_pl) return;
   try {
-    let _Net = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork");
+    let _Net = _sb_cls("com.starfall.bridge.StarfallHoloNetwork");
     let _tod = Number(_sb_lvl.dayTime());
     let _day = Math.floor(_tod / 24000) + 1;
     let _isNight = (_tod % 24000) >= 12000;
@@ -534,7 +534,7 @@ function _sb_tickApexBossPhases(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     let _cx = _sb_p.getInt("sb_core_x");
     let _cy = _sb_p.getInt("sb_core_y");
     let _cz = _sb_p.getInt("sb_core_z");
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _ents = _sb_lvl.getEntitiesWithin(new _AABB(_cx - 180, _cy - 32, _cz - 180, _cx + 180, _cy + 64, _cz + 180));
     let _boss = null;
     for (let _i = 0; _i < _ents.size(); _i++) {
@@ -549,8 +549,8 @@ function _sb_tickApexBossPhases(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     let _bx = Number(_boss.x), _by = Number(_boss.y), _bz = Number(_boss.z);
     if (_phase < 2 && _hpRatio <= 0.70) {
       _sb_p.putInt("sb_apex_phase", 2);
-      let _MEI = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-      let _ME = Java.loadClass("net.minecraft.world.effect.MobEffects");
+      let _MEI = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+      let _ME = _sb_cls("net.minecraft.world.effect.MobEffects");
       try { _boss.addEffect(new _MEI(_ME.DAMAGE_RESISTANCE, 600, 1, false, true)); } catch (_eR2) {}
       for (let _si = 0; _si < 3; _si++) {
         let _ang = (_si * Math.PI * 2.0) / 3.0;
@@ -564,8 +564,8 @@ function _sb_tickApexBossPhases(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       _sb_playRadioAlert(_sb_srv, "night_surge");
     } else if (_phase < 3 && _hpRatio <= 0.35) {
       _sb_p.putInt("sb_apex_phase", 3);
-      let _MEI3 = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-      let _ME3 = Java.loadClass("net.minecraft.world.effect.MobEffects");
+      let _MEI3 = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+      let _ME3 = _sb_cls("net.minecraft.world.effect.MobEffects");
       try { _boss.addEffect(new _MEI3(_ME3.MOVEMENT_SPEED, 1200, 1, false, true)); } catch (_eSp3) {}
       _sb_srv.runCommandSilent("particle minecraft:sonic_boom " + _bx.toFixed(1) + " " + (_by + 1.5).toFixed(1) + " " + _bz.toFixed(1) + " 0 0 0 0 1 force");
       _sb_srv.runCommandSilent("playsound minecraft:entity.warden.sonic_boom hostile @a " + _bx.toFixed(1) + " " + _by.toFixed(1) + " " + _bz.toFixed(1) + " 1.4 0.85");
@@ -719,8 +719,8 @@ function _sb_cmdRadial(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_action) {
   let _usedBeacon = false;
   try {
     let _inv = _sb_pl.inventory;
-    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _DC = _sb_cls("net.minecraft.core.component.DataComponents");
+    let _CD = _sb_cls("net.minecraft.world.item.component.CustomData");
     for (let _s = 0; _s < _inv.getContainerSize(); _s++) {
       let _st = _inv.getItem(_s);
       if (!_st || _st.isEmpty()) continue;
@@ -738,7 +738,7 @@ function _sb_cmdRadial(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_action) {
   if (!_usedBeacon) {
     let _charged = false;
     try {
-      let _BridgeCls = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+      let _BridgeCls = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
       _charged = Boolean(_BridgeCls.chargePlayerCopper(_sb_pl, _cost));
     } catch (_eChg) {}
     if (!_charged) {
@@ -752,7 +752,7 @@ function _sb_cmdRadial(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_action) {
   let _supOk = _sb_executeSupport(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _act, false);
   if (!_supOk && _chargedFromWallet) {
     try {
-      let _VECls = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+      let _VECls = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
       _VECls.addBalance(_sb_pl, _cost);
       _sb_updateBaseVaultDisplay(_sb_srv, _sb_lvl, _sb_p, true);
     } catch (_eRef) {}
@@ -837,7 +837,7 @@ function _sb_savePlayerBlockMap(_sb_p) {
 function _sb_getServerSafe(_sb_srvOpt) {
   if (_sb_srvOpt) return _sb_srvOpt;
   try {
-    return Java.loadClass("net.neoforged.neoforge.server.ServerLifecycleHooks").getCurrentServer();
+    return _sb_cls("net.neoforged.neoforge.server.ServerLifecycleHooks").getCurrentServer();
   } catch (_eSrvH) {}
   return null;
 }
@@ -846,7 +846,7 @@ function _sb_markPlayerPlacedBlock(_sb_p, _sb_x, _sb_y, _sb_z, _sb_srvOpt) {
   let _srv = _sb_getServerSafe(_sb_srvOpt);
   if (_srv) {
     try {
-      Java.loadClass("com.starfall.bridge.StarfallPlayerBlocksSavedData").markPlaced(_srv, Math.floor(_sb_x), Math.floor(_sb_y), Math.floor(_sb_z));
+      _sb_cls("com.starfall.bridge.StarfallPlayerBlocksSavedData").markPlaced(_srv, Math.floor(_sb_x), Math.floor(_sb_y), Math.floor(_sb_z));
     } catch (_ePbM) {}
   }
   let _map = _sb_loadPlayerBlockMap(_sb_p);
@@ -861,7 +861,7 @@ function _sb_unmarkPlayerPlacedBlock(_sb_p, _sb_x, _sb_y, _sb_z, _sb_srvOpt) {
   let _srv = _sb_getServerSafe(_sb_srvOpt);
   if (_srv) {
     try {
-      Java.loadClass("com.starfall.bridge.StarfallPlayerBlocksSavedData").unmarkPlaced(_srv, Math.floor(_sb_x), Math.floor(_sb_y), Math.floor(_sb_z));
+      _sb_cls("com.starfall.bridge.StarfallPlayerBlocksSavedData").unmarkPlaced(_srv, Math.floor(_sb_x), Math.floor(_sb_y), Math.floor(_sb_z));
     } catch (_ePbU) {}
   }
   let _map = _sb_loadPlayerBlockMap(_sb_p);
@@ -879,7 +879,7 @@ function _sb_isPlayerPlacedBlock(_sb_p, _sb_x, _sb_y, _sb_z, _sb_srvOpt) {
   let _srv = _sb_getServerSafe(_sb_srvOpt);
   if (_srv) {
     try {
-      if (Java.loadClass("com.starfall.bridge.StarfallPlayerBlocksSavedData").isPlayerPlaced(_srv, Math.floor(_sb_x), Math.floor(_sb_y), Math.floor(_sb_z))) {
+      if (_sb_cls("com.starfall.bridge.StarfallPlayerBlocksSavedData").isPlayerPlaced(_srv, Math.floor(_sb_x), Math.floor(_sb_y), Math.floor(_sb_z))) {
         return true;
       }
     } catch (_ePbQ) {}
@@ -892,7 +892,7 @@ function _sb_clearPlayerBlockMarksInBox(_sb_p, _x1, _y1, _z1, _x2, _y2, _z2, _sb
   let _srv = _sb_getServerSafe(_sb_srvOpt);
   if (_srv) {
     try {
-      Java.loadClass("com.starfall.bridge.StarfallPlayerBlocksSavedData").clearInBox(_srv, Math.floor(_x1), Math.floor(_y1), Math.floor(_z1), Math.floor(_x2), Math.floor(_y2), Math.floor(_z2));
+      _sb_cls("com.starfall.bridge.StarfallPlayerBlocksSavedData").clearInBox(_srv, Math.floor(_x1), Math.floor(_y1), Math.floor(_z1), Math.floor(_x2), Math.floor(_y2), Math.floor(_z2));
     } catch (_ePbC) {}
   }
   let _map = _sb_loadPlayerBlockMap(_sb_p);
@@ -1085,8 +1085,8 @@ function _sb_tryMobBreakPlayerBlock(_sb_srv, _sb_lvl, _sb_p, _sb_ent, _sb_eid, _
     _cands.push([_bx2, _baseY, _bz2]);
   }
 
-  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
-  let _Hand = Java.loadClass("net.minecraft.world.InteractionHand");
+  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+  let _Hand = _sb_cls("net.minecraft.world.InteractionHand");
   let _picked = null;
   let _pickedState = null;
   let _pickedPos = null;
@@ -1202,13 +1202,24 @@ function _sb_relocateToOuterApproach(_sb_lvl, _sb_ent, _sb_cx, _sb_cy, _sb_cz, _
 function _sb_sweepUndergroundBaseMobs(_sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz) {
   if (!_sb_lvl || !_sb_p) return 0;
   let _relocated = 0;
+  let _wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
+  let _srvTick = (_sb_lvl.server) ? Number(_sb_lvl.server.tickCount) : 0;
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
+    let _toRelocate = _sb_cls("com.starfall.bridge.StarfallServerHotpaths").sweepUndergroundBaseMobs(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _wallR);
+    if (_toRelocate) {
+      for (let _ri = 0; _ri < _toRelocate.size(); _ri++) {
+        if (_sb_relocateToOuterApproach(_sb_lvl, _toRelocate.get(_ri), _sb_cx, _sb_cy, _sb_cz, _wallR, _srvTick)) {
+          _relocated++;
+        }
+      }
+    }
+    return _relocated;
+  } catch (_eHotUg) {}
+  try {
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _scanR = _wallR + 14;
     let _box = new _AABB(_sb_cx - _scanR, -64, _sb_cz - _scanR, _sb_cx + _scanR, _sb_cy - 3.0, _sb_cz + _scanR);
     let _list = _sb_lvl.getEntitiesWithin(_box);
-    let _srvTick = (_sb_lvl.server) ? Number(_sb_lvl.server.tickCount) : 0;
     for (let _i = 0; _i < _list.size(); _i++) {
       let _ent = _list.get(_i);
       if (!_sb_isHostileEnemy(_ent)) continue;
@@ -1313,7 +1324,7 @@ function _sb_findNaturalSurfaceY(_sb_lvl, _sb_x, _sb_z, _sb_skipY) {
   let _srv = _sb_lvl ? _sb_lvl.server : null;
   let _DataCls = null;
   if (_srv) {
-    try { _DataCls = Java.loadClass("com.starfall.bridge.StarfallPlayerBlocksSavedData"); } catch (_eDc) {}
+    try { _DataCls = _sb_cls("com.starfall.bridge.StarfallPlayerBlocksSavedData"); } catch (_eDc) {}
   }
   for (let _sb_y = 200; _sb_y >= 48; _sb_y--) {
     if (typeof _sb_skipY === "number" && _sb_y === _sb_skipY) continue;
@@ -1437,9 +1448,9 @@ function _sb_findSafeSurfaceStepY(_sb_lvl, _sb_x, _sb_z, _sb_refY) {
 let _sb_NAT_CACHE = null;
 function _sb_nat() {
   if (_sb_NAT_CACHE !== null) return _sb_NAT_CACHE;
-  let _MBP = Java.loadClass("net.minecraft.core.BlockPos$MutableBlockPos");
-  let _Blocks = Java.loadClass("net.minecraft.world.level.block.Blocks");
-  let _Reg = Java.loadClass("net.minecraft.core.registries.BuiltInRegistries");
+  let _MBP = _sb_cls("net.minecraft.core.BlockPos$MutableBlockPos");
+  let _Blocks = _sb_cls("net.minecraft.world.level.block.Blocks");
+  let _Reg = _sb_cls("net.minecraft.core.registries.BuiltInRegistries");
   _sb_NAT_CACHE = {
     MBP: _MBP,
     Reg: _Reg,
@@ -1471,8 +1482,8 @@ function _sb_clearColumnAir(_sb_lvl, _sb_wx, _sb_wz, _sb_yFrom, _sb_yTo, _sb_mpo
 function _sb_sweepStrayBuildDrops(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_rad) {
   if (!_sb_lvl) return;
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _ItemEnt = Java.loadClass("net.minecraft.world.entity.item.ItemEntity");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+    let _ItemEnt = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
     let _r = _sb_rad || 32;
     let _ents = _sb_lvl.getEntitiesWithin(new _AABB(_sb_cx - _r, _sb_cy - 10, _sb_cz - _r, _sb_cx + _r, _sb_cy + 28, _sb_cz + _r));
     for (let _i = 0; _i < _ents.size(); _i++) {
@@ -1781,7 +1792,7 @@ function _sb_getGateSpecs(_sb_cx, _sb_cy, _sb_cz, _sb_wlv) {
 function _sb_discardTaggedDisplays(_sb_lvl, _sb_tag, _sb_cx, _sb_cy, _sb_cz, _sb_rad) {
   if (!_sb_lvl) return;
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _r = _sb_rad || 96;
     let _ents = _sb_lvl.getEntitiesWithin(new _AABB(_sb_cx - _r, _sb_cy - 16, _sb_cz - _r, _sb_cx + _r, _sb_cy + 40, _sb_cz + _r));
     for (let _i = 0; _i < _ents.size(); _i++) {
@@ -1931,7 +1942,7 @@ function _sb_updateBaseVaultDisplay(_sb_srv, _sb_lvl, _sb_p, _sb_force) {
   let _teamCopper = 0;
   let _formatted = "0 銅";
   try {
-    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
     _teamCopper = Number(_VE.getTeamTotalCopper(_sb_srv));
     _formatted = String(_VE.formatCoins(_teamCopper));
   } catch (_eVe) {}
@@ -2097,7 +2108,7 @@ function _sb_spawnApexBoss(_sb_srv, _sb_lvl, _sb_p) {
     _sb_boss.addTag("sb_apex_boss");
     _sb_boss.setCustomName(Component.literal("§4§l[星殞主宰] 異變母巢領主"));
     _sb_boss.setCustomNameVisible(true);
-    let _sb_attrClass = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+    let _sb_attrClass = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
     let _sb_hpInst = _sb_boss.getAttribute(_sb_attrClass.MAX_HEALTH);
     if (_sb_hpInst) _sb_hpInst.setBaseValue(_sb_bossHp);
     _sb_boss.setHealth(_sb_bossHp);
@@ -2122,7 +2133,7 @@ function _sb_triggerVictory(_sb_srv, _sb_p, _sb_reason) {
     let _ow = _sb_srv.overworld();
     let _ry = _sb_p.getInt("sb_citadel_y");
     if (_ow) {
-      let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
       let _cBox = new _AABB(_sb_rx - 160, _ry - 64, _sb_rz - 160, _sb_rx + 160, _ry + 96, _sb_rz + 160);
       let _cEnts = _ow.getEntitiesWithin(_cBox);
       for (let _ci = 0; _ci < _cEnts.size(); _ci++) {
@@ -2144,7 +2155,7 @@ function _sb_triggerVictory(_sb_srv, _sb_p, _sb_reason) {
     if (!_vpl) continue;
     let _creditedV = false;
     try {
-      let _VEV = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+      let _VEV = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
       _VEV.addBalance(_vpl, 1000);
       _creditedV = true;
     } catch (_eVeVic) {}
@@ -2277,7 +2288,7 @@ let _sb_eliteNamesZh = {
 
 function _sb_isSpecialInfected(_sb_ent) {
   if (!_sb_ent || !_sb_ent.isAlive()) return false;
-  let _sb_livingCls = Java.loadClass("net.minecraft.world.entity.LivingEntity");
+  let _sb_livingCls = _sb_cls("net.minecraft.world.entity.LivingEntity");
   if (!(_sb_ent instanceof _sb_livingCls)) return false;
   let _sb_t = String(_sb_ent.type);
   if (_sb_t.indexOf("mutantmonsters:") === 0) return true;
@@ -2289,7 +2300,7 @@ function _sb_isSpecialInfected(_sb_ent) {
   }
   if (_sb_ent.tags && _sb_ent.tags.contains("sb_apex_boss")) return true;
   try {
-    let _sb_monCls = Java.loadClass("net.minecraft.world.entity.monster.Monster");
+    let _sb_monCls = _sb_cls("net.minecraft.world.entity.monster.Monster");
     if ((_sb_ent instanceof _sb_monCls) && Number(_sb_ent.getMaxHealth()) >= 60.0) return true;
   } catch (_e) {}
   return false;
@@ -2639,6 +2650,31 @@ function _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_key = _sb_staticKey + "|" + _sb_cdStr;
   if (_sb_hudInited && _sb_lastHudKey !== "" && _sb_key === _sb_lastHudKey) return;
 
+  try {
+    let _sb_legCol = {
+      green: "§a", aqua: "§b", gold: "§6", dark_red: "§4", dark_green: "§2",
+      gray: "§7", yellow: "§e", dark_purple: "§5", blue: "§9", red: "§c", light_purple: "§d"
+    };
+    let _sb_hudKeys = ["sb_cd", "sb_w", "sb_d", "sb_pow", "sb_dir", "sb_diff", "sb_st"];
+    let _sb_hudTexts = [
+      _sb_cdStr ? ("§6§l黎明倒數: " + _sb_cdStr) : "",
+      (_sb_legCol[_sb_wColor] || "§f") + "天候: " + _sb_wText,
+      (_sb_isNight ? "§9" : "§e") + "天數: Day " + _sb_dayNum + _sb_timeSuffix,
+      (_sb_pBlk ? "§c" : "§a") + "電網: " + _sb_pStr,
+      "§d敵襲方位: " + _sb_dirStr,
+      (_sb_legCol[_sb_diffColor] || "§b") + "難度: " + _sb_diffZh,
+      (_sb_legCol[_sb_phaseColor] || "§a") + "階段: " + _sb_phaseText
+    ];
+    let _sb_hudScores = [7, 6, 5, 4, 3, 2, 1];
+    if (_sb_cls("com.starfall.bridge.StarfallServerHotpaths").updateSidebarHud(_sb_srv, "sb_hud", "§b§l★ 星殞堡壘 ★", _sb_hudKeys, _sb_hudTexts, _sb_hudScores)) {
+      _sb_hudInited = true;
+      _sb_lastHudStaticKey = _sb_staticKey;
+      _sb_lastHudCdStr = _sb_cdStr;
+      _sb_lastHudKey = _sb_key;
+      return;
+    }
+  } catch (_eJavaHud) {}
+
   if (!_sb_hudInited) {
     _sb_srv.runCommandSilent("scoreboard objectives remove sb_hud");
     _sb_srv.runCommandSilent('scoreboard objectives add sb_hud dummy {"text":"★ 星殞堡壘 ★","color":"aqua","bold":true}');
@@ -2685,7 +2721,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.39.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.40.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -2727,7 +2763,7 @@ function _sb_syncPlayerPrepMode(_sb_srv, _sb_pl, _sb_paused) {
 
 function _sb_isHostileMob(_sb_ent) {
   if (!_sb_ent) return false;
-  let _sb_mobClass = Java.loadClass("net.minecraft.world.entity.monster.Monster");
+  let _sb_mobClass = _sb_cls("net.minecraft.world.entity.monster.Monster");
   if (!(_sb_ent instanceof _sb_mobClass)) return false;
   let _sb_eid = String(_sb_ent.type);
   if (_sb_eid.indexOf("tacz_turrets:") !== -1 || _sb_eid.indexOf("recruits:") !== -1 || _sb_eid.indexOf("easy_npc:") !== -1) return false;
@@ -2774,7 +2810,7 @@ function _sb_ensureAlliesTeam(_sb_srv, _sb_memberName) {
       _team = _sb.addPlayerTeam("sb_allies");
       _team.setAllowFriendlyFire(false);
       try {
-        let _Coll = Java.loadClass("net.minecraft.world.scores.Team$CollisionRule");
+        let _Coll = _sb_cls("net.minecraft.world.scores.Team$CollisionRule");
         _team.setCollisionRule(_Coll.PUSH_OTHER_TEAMS);
       } catch (_eCol) {}
     } else if (_team.isAllowFriendlyFire()) {
@@ -2806,7 +2842,7 @@ function _sb_clearGuardAggroOnPlayers(_sb_srv, _sb_lvl, _sb_pl) {
   if (!_sb_srv || !_sb_lvl || !_sb_pl) return;
   try {
     _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_sb_pl));
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _px = Number(_sb_pl.x);
     let _py = Number(_sb_pl.y);
     let _pz = Number(_sb_pl.z);
@@ -2955,7 +2991,11 @@ EntityEvents.death(_sb_ev => {
 function _sb_purgePrepMobs(_sb_overworld, _sb_cx, _sb_cz) {
   if (!_sb_overworld) return;
   try {
-    let _sb_boxClass = Java.loadClass("net.minecraft.world.phys.AABB");
+    _sb_cls("com.starfall.bridge.StarfallServerHotpaths").purgePrepMobs(_sb_overworld, _sb_cx, _sb_cz, 128);
+    return;
+  } catch (_sb_hotPurgeErr) {}
+  try {
+    let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
     let _sb_scanBox = new _sb_boxClass(_sb_cx - 128, -64, _sb_cz - 128, _sb_cx + 128, 320, _sb_cz + 128);
     let _sb_ents = _sb_overworld.getEntitiesWithin(_sb_scanBox);
     for (let _sb_i = 0; _sb_i < _sb_ents.size(); _sb_i++) {
@@ -3089,10 +3129,10 @@ function _sb_tickCoinMagnet(_sb_srv, _sb_overworld) {
 function _sb_applyCommunicatorComponents(_sb_stack) {
   if (!_sb_stack || _sb_stack.isEmpty()) return;
   try {
-    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
-    let _CMD = Java.loadClass("net.minecraft.world.item.component.CustomModelData");
-    let _CT = Java.loadClass("net.minecraft.nbt.CompoundTag");
+    let _DC = _sb_cls("net.minecraft.core.component.DataComponents");
+    let _CD = _sb_cls("net.minecraft.world.item.component.CustomData");
+    let _CMD = _sb_cls("net.minecraft.world.item.component.CustomModelData");
+    let _CT = _sb_cls("net.minecraft.nbt.CompoundTag");
     let _ct = new _CT();
     _ct.putBoolean("sb_communicator", true);
     _sb_stack.set(_DC.CUSTOM_DATA, _CD.of(_ct));
@@ -3105,8 +3145,8 @@ function _sb_applyCommunicatorComponents(_sb_stack) {
 function _sb_upgradePlayerCommunicators(_sb_pl) {
   if (!_sb_pl || !_sb_pl.inventory) return;
   try {
-    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _DC = _sb_cls("net.minecraft.core.component.DataComponents");
+    let _CD = _sb_cls("net.minecraft.world.item.component.CustomData");
     let _inv = _sb_pl.inventory;
     let _changed = false;
     let _sz = Number(_inv.getContainerSize());
@@ -3129,8 +3169,8 @@ function _sb_upgradePlayerCommunicators(_sb_pl) {
 function _sb_parseSnbtItem(_sb_srv, _sb_snbt) {
   if (!_sb_srv || !_sb_snbt) return null;
   try {
-    let _TP = Java.loadClass("net.minecraft.nbt.TagParser");
-    let _IS = Java.loadClass("net.minecraft.world.item.ItemStack");
+    let _TP = _sb_cls("net.minecraft.nbt.TagParser");
+    let _IS = _sb_cls("net.minecraft.world.item.ItemStack");
     let _tag = _TP.parseTag(_sb_snbt);
     let _st = _IS.parseOptional(_sb_srv.registryAccess(), _tag);
     if (_st && !_st.isEmpty()) return _st;
@@ -3178,7 +3218,7 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
     _sb_srv.runCommandSilent('give ' + _sb_pname + ' tacz:modern_kinetic_gun[minecraft:custom_data={GunId:"tacz:glock_17",GunCurrentAmmoCount:17,GunFireMode:"SEMI",HasBulletInBarrel:1b}] 1');
   }
 
-  let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+  let _EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
   _sb_equipOrGiveArmor(_sb_pl, _EqSlot.HEAD, Item.of("superbwarfare:us_helmet_pasgt"));
   _sb_equipOrGiveArmor(_sb_pl, _EqSlot.CHEST, Item.of("superbwarfare:us_chest_iotv"));
   let _legs = _sb_parseSnbtItem(_sb_srv, '{id:"minecraft:leather_leggings",count:1,components:{"minecraft:dyed_color":{rgb:3885618},"minecraft:custom_name":"{\\"text\\":\\"[特戰迷彩戰術褲]\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:attribute_modifiers":[{id:"starfall:tac_legs_armor",type:"minecraft:generic.armor",amount:5.0d,operation:"add_value",slot:"legs"}],"minecraft:enchantments":{levels:{"minecraft:unbreaking":2}}}}');
@@ -3201,7 +3241,7 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
 
   // Credit starter 180x 9mm straight into player's zero-slot virtual tactical ammo bank
   try {
-    let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+    let _VA = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
     _VA.addAmmo(_sb_pl, "tacz:9mm", 180);
     _VA.syncPlayer(_sb_pl);
   } catch (_eVaStart) {}
@@ -3209,7 +3249,7 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
   if (!_sb_isUpgradeKit) {
     let _creditedStart = false;
     try {
-      let _VES = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+      let _VES = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
       _VES.addBalance(_sb_pl, 25);
       _creditedStart = true;
     } catch (_eVeStart) {}
@@ -3376,14 +3416,14 @@ function _sb_buildQuartermasterStall(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
 }
 
 function _sb_buildOfficerDialog(_sb_displayName, _sb_greeting, _sb_buttons) {
-  let _sb_DialogDataSet = Java.loadClass("de.markusbordihn.easynpc.data.dialog.DialogDataSet");
-  let _sb_DialogType = Java.loadClass("de.markusbordihn.easynpc.data.dialog.DialogType");
-  let _sb_DialogDataEntry = Java.loadClass("de.markusbordihn.easynpc.data.dialog.DialogDataEntry");
-  let _sb_DialogButtonEntry = Java.loadClass("de.markusbordihn.easynpc.data.dialog.DialogButtonEntry");
-  let _sb_ActionDataSet = Java.loadClass("de.markusbordihn.easynpc.data.action.ActionDataSet");
-  let _sb_ActionDataEntry = Java.loadClass("de.markusbordihn.easynpc.data.action.ActionDataEntry");
-  let _sb_ActionDataType = Java.loadClass("de.markusbordihn.easynpc.data.action.ActionDataType");
-  let _sb_LinkedHashSet = Java.loadClass("java.util.LinkedHashSet");
+  let _sb_DialogDataSet = _sb_cls("de.markusbordihn.easynpc.data.dialog.DialogDataSet");
+  let _sb_DialogType = _sb_cls("de.markusbordihn.easynpc.data.dialog.DialogType");
+  let _sb_DialogDataEntry = _sb_cls("de.markusbordihn.easynpc.data.dialog.DialogDataEntry");
+  let _sb_DialogButtonEntry = _sb_cls("de.markusbordihn.easynpc.data.dialog.DialogButtonEntry");
+  let _sb_ActionDataSet = _sb_cls("de.markusbordihn.easynpc.data.action.ActionDataSet");
+  let _sb_ActionDataEntry = _sb_cls("de.markusbordihn.easynpc.data.action.ActionDataEntry");
+  let _sb_ActionDataType = _sb_cls("de.markusbordihn.easynpc.data.action.ActionDataType");
+  let _sb_LinkedHashSet = _sb_cls("java.util.LinkedHashSet");
 
   let _sb_btnSet = new _sb_LinkedHashSet();
   for (let _i = 0; _i < _sb_buttons.length; _i++) {
@@ -3404,7 +3444,7 @@ function _sb_spawnOfficerNPC(_sb_srv, _sb_overworld, _sb_vx, _sb_vy, _sb_vz, _sb
   let _sb_yaw = _sb_fv.yaw;
   let _sb_existing = null;
   try {
-    let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _sb_box = new _sb_AABB(_sb_vx - 40, _sb_vy - 12, _sb_vz - 40, _sb_vx + 40, _sb_vy + 20, _sb_vz + 40);
     let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
     for (let _i = 0; _i < _sb_list.size(); _i++) {
@@ -3419,11 +3459,11 @@ function _sb_spawnOfficerNPC(_sb_srv, _sb_overworld, _sb_vx, _sb_vy, _sb_vz, _sb
   } catch (_eFind) {}
 
   let _sb_ds = _sb_buildOfficerDialog(_sb_displayName, _sb_greeting, _sb_buttons);
-  let _sb_ActionEventSet = Java.loadClass("de.markusbordihn.easynpc.data.action.ActionEventSet");
-  let _sb_ActionEventType = Java.loadClass("de.markusbordihn.easynpc.data.action.ActionEventType");
-  let _sb_ActionDataSet = Java.loadClass("de.markusbordihn.easynpc.data.action.ActionDataSet");
-  let _sb_ActionDataEntry = Java.loadClass("de.markusbordihn.easynpc.data.action.ActionDataEntry");
-  let _sb_ActionDataType = Java.loadClass("de.markusbordihn.easynpc.data.action.ActionDataType");
+  let _sb_ActionEventSet = _sb_cls("de.markusbordihn.easynpc.data.action.ActionEventSet");
+  let _sb_ActionEventType = _sb_cls("de.markusbordihn.easynpc.data.action.ActionEventType");
+  let _sb_ActionDataSet = _sb_cls("de.markusbordihn.easynpc.data.action.ActionDataSet");
+  let _sb_ActionDataEntry = _sb_cls("de.markusbordihn.easynpc.data.action.ActionDataEntry");
+  let _sb_ActionDataType = _sb_cls("de.markusbordihn.easynpc.data.action.ActionDataType");
   let _sb_aes = new _sb_ActionEventSet();
   let _sb_openActSet = new _sb_ActionDataSet();
   _sb_openActSet.add(new _sb_ActionDataEntry(_sb_ActionDataType.OPEN_DEFAULT_DIALOG));
@@ -3466,7 +3506,7 @@ function _sb_spawnOfficerNPC(_sb_srv, _sb_overworld, _sb_vx, _sb_vy, _sb_vz, _sb
   try { _sb_npc.setSkinVariantType(_sb_skinVariant); } catch (_eSk) {}
   if (_sb_gear) {
     try {
-      let _sb_EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+      let _sb_EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
       if (_sb_gear.head) _sb_npc.setItemSlot(_sb_EqSlot.HEAD, Item.of(_sb_gear.head));
       if (_sb_gear.chest) _sb_npc.setItemSlot(_sb_EqSlot.CHEST, Item.of(_sb_gear.chest));
       if (_sb_gear.legs) _sb_npc.setItemSlot(_sb_EqSlot.LEGS, Item.of(_sb_gear.legs));
@@ -3777,8 +3817,8 @@ function _sb_executeSupport(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind, _sb
     let _charged = false;
     let _haveFmt = "0 銅";
     try {
-      let _BridgeSup = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
-      let _VESup = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+      let _BridgeSup = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      let _VESup = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
       _charged = Boolean(_BridgeSup.chargePlayerCopper(_sb_pl, _costCopper));
       if (!_charged) {
         let _curCopper = Number(_BridgeSup.queryPlayerCopper(_sb_pl));
@@ -3991,7 +4031,7 @@ function _sb_executeSupport(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind, _sb
         _sb_mech.setCustomNameVisible(true);
         try { _sb_mech.setPlayerCreated(true); } catch (_ePc) {}
         try {
-          let _sb_attrCls = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+          let _sb_attrCls = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
           let _sb_hpI = _sb_mech.getAttribute(_sb_attrCls.MAX_HEALTH);
           if (_sb_hpI) _sb_hpI.setBaseValue(150.0);
           _sb_mech.setHealth(150.0);
@@ -4199,11 +4239,11 @@ PlayerEvents.loggedIn(_sb_ev => {
       try { _sb_updateRightHud(_sb_srv, _sb_ow, _sb_p); } catch (_eHudL) {}
     }
     try {
-      let _VEL = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+      let _VEL = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
       _VEL.sendHudSync(_sb_pl);
     } catch (_eVeL) {}
     try {
-      let _VAL = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+      let _VAL = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
       _VAL.syncPlayer(_sb_pl);
     } catch (_eVaL) {}
     if (_sb_ow) {
@@ -4288,8 +4328,8 @@ PlayerEvents.respawned(_sb_ev => {
     if (_pd.getBoolean("sb_pending_medical_settle")) {
       _pd.putBoolean("sb_pending_medical_settle", false);
       try {
-        let _BridgeR = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
-        let _VER = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _BridgeR = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+        let _VER = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
         let _bal = Number(_BridgeR.queryPlayerCopper(_sb_pl));
         let _pay = Math.min(_bal, 20);
         if (_pay > 0 && Boolean(_BridgeR.chargePlayerCopper(_sb_pl, _pay))) {
@@ -4394,7 +4434,7 @@ BlockEvents.rightClicked(_sb_ev => {
                 if (_rlv < 5) {
                   let _nxSpec = _sb_getMinerTierSpec(_rlv + 1);
                   let _BrRc = null;
-                  try { _BrRc = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBrRc) {}
+                  try { _BrRc = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBrRc) {}
                   let _missRc = _sb_formatMinerMissing(_sb_ev.player, _nxSpec, _BrRc);
                   _nxInfo = (_missRc.length === 0) ? ("§a可立即升至 Lv" + (_rlv + 1)) : ("§e升 Lv" + (_rlv + 1) + " 缺：" + _missRc.join("、"));
                 }
@@ -4654,8 +4694,8 @@ function _sb_processSupportItem(_sb_ev) {
   try {
     let _sb_srv = _sb_ev.server;
     if (!_sb_srv || !_sb_ev.item || !_sb_ev.player) return false;
-    let _sb_DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-    let _sb_CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _sb_DC = _sb_cls("net.minecraft.core.component.DataComponents");
+    let _sb_CD = _sb_cls("net.minecraft.world.item.component.CustomData");
     let _sb_cdata = _sb_ev.item.getOrDefault(_sb_DC.CUSTOM_DATA, _sb_CD.EMPTY);
     if (!_sb_cdata) return false;
     let _sb_tag = _sb_cdata.copyTag();
@@ -4771,7 +4811,7 @@ function _sb_tickSupplyCrates(_sb_srv, _sb_overworld, _sb_tick) {
     }
   }
   if (_sb_supplyCrates.length === 0) return;
-  let _sb_BlockCls = Java.loadClass("net.minecraft.world.level.block.Block");
+  let _sb_BlockCls = _sb_cls("net.minecraft.world.level.block.Block");
   for (let _i = _sb_supplyCrates.length - 1; _i >= 0; _i--) {
     let _c = _sb_supplyCrates[_i];
     let _blk = _sb_overworld.getBlock(_c.x, _c.y, _c.z);
@@ -4832,8 +4872,8 @@ var _sb_gateManualUntil = {};
 function _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _sb_wx, _sb_cy, _sb_wz, _sb_face, _sb_wallId, _sb_topDy, _sb_capBlk, _sb_gateLv) {
   let _glv = (_sb_gateLv !== undefined && _sb_gateLv !== null) ? Number(_sb_gateLv) : 1;
   try {
-    let _PosG = Java.loadClass("net.minecraft.core.BlockPos");
-    let _BlocksG = Java.loadClass("net.minecraft.world.level.block.Blocks");
+    let _PosG = _sb_cls("net.minecraft.core.BlockPos");
+    let _BlocksG = _sb_cls("net.minecraft.world.level.block.Blocks");
     let _airSt = _BlocksG.AIR.defaultBlockState();
     _sb_lvl.setBlock(new _PosG(_sb_wx, _sb_cy + 1, _sb_wz), _airSt, 18);
     _sb_lvl.setBlock(new _PosG(_sb_wx, _sb_cy, _sb_wz), _airSt, 18);
@@ -4860,9 +4900,9 @@ function _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _sb_wx, _sb_cy, _sb_wz, _sb_fac
 
 function _sb_setIronDoorPanelOpen(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_openBool) {
   try {
-    let _sb_Pos = Java.loadClass("net.minecraft.core.BlockPos");
-    let _sb_DoorBlock = Java.loadClass("net.minecraft.world.level.block.DoorBlock");
-    let _sb_Bool = Java.loadClass("java.lang.Boolean");
+    let _sb_Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _sb_DoorBlock = _sb_cls("net.minecraft.world.level.block.DoorBlock");
+    let _sb_Bool = _sb_cls("java.lang.Boolean");
     let _sb_pos = new _sb_Pos(_sb_bx, _sb_by, _sb_bz);
     let _sb_upPos = _sb_pos.above();
     if (String(_sb_lvl.getBlock(_sb_bx, _sb_by, _sb_bz).id) !== "minecraft:iron_door") return false;
@@ -4887,9 +4927,9 @@ function _sb_setTechDoorPanelOpen(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_openBool)
     if (_sb_bid === "minecraft:iron_door") {
       return _sb_setIronDoorPanelOpen(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_openBool);
     }
-    let _sb_Pos = Java.loadClass("net.minecraft.core.BlockPos");
-    let _sb_TechDoor = Java.loadClass("rearth.oritech.block.blocks.decorative.TechDoorBlock");
-    let _sb_Bool = Java.loadClass("java.lang.Boolean");
+    let _sb_Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _sb_TechDoor = _sb_cls("rearth.oritech.block.blocks.decorative.TechDoorBlock");
+    let _sb_Bool = _sb_cls("java.lang.Boolean");
     let _sb_pos = new _sb_Pos(_sb_bx, _sb_by, _sb_bz);
     let _sb_upPos = _sb_pos.above();
     if (_sb_bid !== "oritech:tech_door") return false;
@@ -4928,15 +4968,15 @@ function _sb_handleOritechDoorClick(_sb_ev) {
     }
 
     let _sb_srv = _sb_ev.server;
-    let _sb_Pos = Java.loadClass("net.minecraft.core.BlockPos");
-    let _sb_Bool = Java.loadClass("java.lang.Boolean");
+    let _sb_Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _sb_Bool = _sb_cls("java.lang.Boolean");
     let _sb_bx = Math.floor(Number(_sb_ev.block.x));
     let _sb_by = Math.floor(Number(_sb_ev.block.y));
     let _sb_bz = Math.floor(Number(_sb_ev.block.z));
 
     if (_sb_bid === "minecraft:iron_door") {
-      let _sb_DoorBlock = Java.loadClass("net.minecraft.world.level.block.DoorBlock");
-      let _sb_Props = Java.loadClass("net.minecraft.world.level.block.state.properties.BlockStateProperties");
+      let _sb_DoorBlock = _sb_cls("net.minecraft.world.level.block.DoorBlock");
+      let _sb_Props = _sb_cls("net.minecraft.world.level.block.state.properties.BlockStateProperties");
       let _sb_stClick = _sb_lvl.getBlockState(new _sb_Pos(_sb_bx, _sb_by, _sb_bz));
       if (!_sb_stClick.hasProperty(_sb_DoorBlock.OPEN)) return false;
       let _sb_half = _sb_stClick.hasProperty(_sb_Props.DOUBLE_BLOCK_HALF) ? String(_sb_stClick.getValue(_sb_Props.DOUBLE_BLOCK_HALF)).toLowerCase() : "lower";
@@ -4988,8 +5028,8 @@ function _sb_handleOritechDoorClick(_sb_ev) {
     } else if (_sb_bid === "oritech:tech_door" || _sb_bid === "oritech:tech_door_hinge") {
       let _sb_baseY = (_sb_bid === "oritech:tech_door_hinge") ? (_sb_by - 1) : _sb_by;
       if (String(_sb_lvl.getBlock(_sb_bx, _sb_baseY, _sb_bz).id) !== "oritech:tech_door") return false;
-      let _sb_TechDoor = Java.loadClass("rearth.oritech.block.blocks.decorative.TechDoorBlock");
-      let _sb_Props = Java.loadClass("net.minecraft.world.level.block.state.properties.BlockStateProperties");
+      let _sb_TechDoor = _sb_cls("rearth.oritech.block.blocks.decorative.TechDoorBlock");
+      let _sb_Props = _sb_cls("net.minecraft.world.level.block.state.properties.BlockStateProperties");
       let _sb_baseSt = _sb_lvl.getBlockState(new _sb_Pos(_sb_bx, _sb_baseY, _sb_bz));
       if (!_sb_baseSt.hasProperty(_sb_TechDoor.OPENED)) return false;
       let _sb_nextOpen = !(String(_sb_baseSt.getValue(_sb_TechDoor.OPENED)).toLowerCase() === "true");
@@ -5051,7 +5091,7 @@ function _sb_handleOritechDoorClick(_sb_ev) {
       _sb_cancelDoor = true;
     } else {
     // Hangar door / hangar door helper
-    let _sb_HangarDoor = Java.loadClass("rearth.oritech.block.blocks.decorative.HangarDoorBlock");
+    let _sb_HangarDoor = _sb_cls("rearth.oritech.block.blocks.decorative.HangarDoorBlock");
     let _sb_clickPos = new _sb_Pos(_sb_bx, _sb_by, _sb_bz);
     let _sb_clickSt = _sb_lvl.getBlockState(_sb_clickPos);
     let _sb_anchorPos = (_sb_bid === "oritech:hangar_door_helper")
@@ -5170,7 +5210,7 @@ BlockEvents.broken("minecraft:iron_door", _sb_ev => {
 });
 
 function _sb_configureRecruitGuard(_sb_ent, _sb_gx, _sb_gy, _sb_gz, _sb_wlv, _sb_ownerUuid, _sb_followMode, _sb_customTitle) {
-  let _sb_Vec3 = Java.loadClass("net.minecraft.world.phys.Vec3");
+  let _sb_Vec3 = _sb_cls("net.minecraft.world.phys.Vec3");
   _sb_ent.setPosition(_sb_gx + 0.5, _sb_gy, _sb_gz + 0.5);
   if (typeof _sb_ent.setPersistenceRequired === "function") _sb_ent.setPersistenceRequired();
   if (_sb_customTitle) {
@@ -5193,7 +5233,57 @@ function _sb_tickFriendlyGuards(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   let _cz = _sb_p.getInt("sb_core_z");
   let _isPaused = _sb_p.getBoolean("sb_paused");
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    _sb_cls("com.starfall.bridge.StarfallServerHotpaths").tickFriendlyGuards(_sb_overworld, _cx, _cy, _cz, _isPaused, Number(_sb_tick));
+    if (!_isPaused && typeof _sb_getPlayerHiredGuards === "function" && _sb_srv.players) {
+      let _ordAllHot = String(_sb_p.getString("sb_squad_order") || "hold");
+      if (_ordAllHot === "follow" || _ordAllHot === "outpost") {
+        for (let _hpi0 = 0; _hpi0 < _sb_srv.players.size(); _hpi0++) {
+          let _hpl0 = _sb_srv.players.get(_hpi0);
+          if (!_hpl0 || !_hpl0.isAlive() || _hpl0.isSpectator() || String(_hpl0.level.dimension) !== "minecraft:overworld") continue;
+          let _hguards0 = _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _hpl0);
+          for (let _hgi0 = 0; _hgi0 < _hguards0.length; _hgi0++) {
+            let _hg0 = _hguards0[_hgi0];
+            if (!_hg0 || !_hg0.isAlive()) continue;
+            if (_ordAllHot === "follow") {
+              let _hd20 = Math.pow(Number(_hpl0.x) - Number(_hg0.x), 2) + Math.pow(Number(_hpl0.z) - Number(_hg0.z), 2);
+              if (_hd20 > (28 * 28) || Math.abs(Number(_hpl0.y) - Number(_hg0.y)) > 12) {
+                let _hx0 = Math.floor(Number(_hpl0.x)) - 2;
+                let _hz0 = Math.floor(Number(_hpl0.z)) - 2;
+                let _hy0 = Math.floor(Number(_hpl0.y));
+                try {
+                  if (typeof _sb_findSurfaceY === "function") {
+                    let _hsy0 = _sb_findSurfaceY(_sb_overworld, _hx0, _hz0);
+                    if (Math.abs(_hsy0 - Number(_hpl0.y)) <= 5) _hy0 = _hsy0;
+                  }
+                } catch (_eHsy0) {}
+                try { _hg0.getNavigation().stop(); } catch (_eHns0) {}
+                try { _hg0.setPosition(_hx0 + 0.5, _hy0 + 0.2, _hz0 + 0.5); } catch (_eHtp0) {}
+                try { if (typeof _hg0.resetFallDistance === "function") _hg0.resetFallDistance(); } catch (_eHrf0) {}
+              } else if (_hd20 > 25 && !_hg0.getTarget()) {
+                try { _hg0.getNavigation().moveTo(Number(_hpl0.x), Number(_hpl0.y), Number(_hpl0.z), 1.15); } catch (_eNav0) {}
+              }
+            } else if (_ordAllHot === "outpost" && typeof _sb_buildWarfrontOutpostList === "function") {
+              let _hops0 = _sb_buildWarfrontOutpostList(_sb_p);
+              let _hop0 = null;
+              for (let _hoi0 = 0; _hoi0 < _hops0.length; _hoi0++) {
+                if (_hops0[_hoi0].owner === "friendly" && (!_hop0 || _hops0[_hoi0].tier >= _hop0.tier)) _hop0 = _hops0[_hoi0];
+              }
+              if (_hop0) {
+                let _hoy0 = _sb_p.contains("sb_wf_y_" + _hop0.idx) ? _sb_p.getInt("sb_wf_y_" + _hop0.idx) : _cy;
+                let _hd2o0 = Math.pow(_hop0.x - Number(_hg0.x), 2) + Math.pow(_hop0.z - Number(_hg0.z), 2);
+                if (_hd2o0 > 64 && !_hg0.getTarget()) {
+                  try { _hg0.getNavigation().moveTo(_hop0.x + 0.5, _hoy0, _hop0.z + 0.5, 1.15); } catch (_eHmo0) {}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    return;
+  } catch (_eHotFG) {}
+  try {
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _boxes = [new _AABB(_cx - 96, _cy - 16, _cz - 96, _cx + 96, _cy + 32, _cz + 96)];
     if (_sb_srv.players) {
       for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
@@ -5418,7 +5508,7 @@ function _sb_ensureBaseGuards(_sb_srv, _sb_overworld, _sb_p) {
           : [[_sb_cx, _sb_cz - 10], [_sb_cx, _sb_cz + 10]])));
 
   let _sb_alive = 0;
-  let _sb_UUID = Java.loadClass("java.util.UUID");
+  let _sb_UUID = _sb_cls("java.util.UUID");
   let _sb_ownerUuid = _sb_UUID.fromString("00000000-0000-4000-8000-535441524641");
   try {
     if (_sb_srv.players && _sb_srv.players.size() > 0 && _sb_srv.players.get(0)) {
@@ -5427,7 +5517,7 @@ function _sb_ensureBaseGuards(_sb_srv, _sb_overworld, _sb_p) {
   } catch (_eOw) {}
 
   try {
-    let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _sb_box = new _sb_AABB(_sb_cx - 64, _sb_cy - 16, _sb_cz - 64, _sb_cx + 64, _sb_cy + 24, _sb_cz + 64);
     let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
     for (let _i = 0; _i < _sb_list.size(); _i++) {
@@ -5447,7 +5537,7 @@ function _sb_ensureBaseGuards(_sb_srv, _sb_overworld, _sb_p) {
   } catch (_eG) {}
 
   let _sb_spawned = 0;
-  let _sb_attrCls = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+  let _sb_attrCls = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
   let _sb_maxHpGolem = (_sb_wlv >= 5) ? 350.0 : 260.0;
 
   for (let _k = _sb_alive; _k < _sb_roster.length; _k++) {
@@ -5628,9 +5718,9 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     };
     let _descAr = _gearDescMap[_newTlv] || ("Lv" + _newTlv);
     try {
-      let _UUIDar = Java.loadClass("java.util.UUID");
+      let _UUIDar = _sb_cls("java.util.UUID");
       let _owUuidAr = _sb_pl.uuid || _UUIDar.fromString("00000000-0000-4000-8000-535441524641");
-      let _AABBar = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _AABBar = _sb_cls("net.minecraft.world.phys.AABB");
       let _exGuards = _sb_overworld.getEntitiesWithin(new _AABBar(_sb_cx - 128, _sb_cy - 16, _sb_cz - 128, _sb_cx + 128, _sb_cy + 32, _sb_cz + 128));
       for (let _egi = 0; _egi < _exGuards.size(); _egi++) {
         let _eg = _exGuards.get(_egi);
@@ -5825,7 +5915,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
       _sb_buildBooth(_sb_srv, _sb_overworld, _sb_cx - 7, _sb_cy, _sb_cz + 3, "north", "minecraft:polished_deepslate_slab", ["§9[戰術防具商]", "§f附魔護甲 / 外骨骼", "§b噴射背包 / 護目鏡", "§7右鍵挑選裝備"]);
     } else {
       try {
-        let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+        let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
         let _sb_box = new _sb_AABB(_sb_cx - 24, _sb_cy - 8, _sb_cz - 24, _sb_cx + 24, _sb_cy + 16, _sb_cz + 24);
         let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
         for (let _i = 0; _i < _sb_list.size(); _i++) {
@@ -6017,7 +6107,7 @@ function _sb_ensureTurretWorkbench(_sb_srv, _sb_lvl, _sb_p) {
     let _sb_hBlk = String(_sb_lvl.getBlock(_sb_hx, _sb_cy, _sb_tz).id);
     let _sb_needsFix = (_sb_fBlk !== "tacz:workbench_b" || _sb_hBlk !== "tacz:workbench_b");
     if (!_sb_needsFix) {
-      let _sb_Pos = Java.loadClass("net.minecraft.core.BlockPos");
+      let _sb_Pos = _sb_cls("net.minecraft.core.BlockPos");
       let _sb_be = _sb_lvl.getBlockEntity(new _sb_Pos(_sb_fx, _sb_cy, _sb_tz));
       if (!_sb_be || typeof _sb_be.getId !== "function" || _sb_be.getId() == null) {
         _sb_needsFix = true;
@@ -6039,8 +6129,8 @@ function _sb_processUpgradeItem(_sb_ev) {
   try {
     let _sb_srv = _sb_ev.server;
     if (!_sb_srv || !_sb_ev.item || !_sb_ev.player) return false;
-    let _sb_DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-    let _sb_CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _sb_DC = _sb_cls("net.minecraft.core.component.DataComponents");
+    let _sb_CD = _sb_cls("net.minecraft.world.item.component.CustomData");
     let _sb_cdata = _sb_ev.item.getOrDefault(_sb_DC.CUSTOM_DATA, _sb_CD.EMPTY);
     if (!_sb_cdata) return false;
     let _sb_tag = _sb_cdata.copyTag();
@@ -6079,8 +6169,8 @@ function _sb_handleUpgradeItem(_sb_ev) {
 function _sb_tickAutoApplyUpgrades(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_players = _sb_srv.players;
   if (!_sb_players || _sb_players.size() === 0) return;
-  let _sb_DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-  let _sb_CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+  let _sb_DC = _sb_cls("net.minecraft.core.component.DataComponents");
+  let _sb_CD = _sb_cls("net.minecraft.world.item.component.CustomData");
 
   let _sb_tryConsumeUpgradeStack = function (_pl, _st) {
     if (!_st || _st.isEmpty()) return false;
@@ -6103,7 +6193,7 @@ function _sb_tickAutoApplyUpgrades(_sb_srv, _sb_overworld, _sb_p) {
       if (_refundCopperTotal > 0) {
         let _creditedRef = false;
         try {
-          let _VERef = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+          let _VERef = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
           _VERef.addBalance(_pl, _refundCopperTotal);
           _refundParts.push("§6" + String(_VERef.formatCoins(_refundCopperTotal)));
           _creditedRef = true;
@@ -6228,8 +6318,8 @@ ItemEvents.rightClicked("minecraft:redstone_block", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:echo_shard", _sb_ev => {
   try {
     if (!_sb_ev.item || !_sb_ev.player) return;
-    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _DC = _sb_cls("net.minecraft.core.component.DataComponents");
+    let _CD = _sb_cls("net.minecraft.world.item.component.CustomData");
     let _cd = _sb_ev.item.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
     if (_cd && _cd.copyTag().getBoolean("sb_communicator")) {
       _sb_ev.player.tell("§b[戰術通信機] §f請於客戶端手持通信機「§e按住 R 鍵或長按右鍵§f」打開 8 向戰術輪盤！（或輸入 §a/bastion radial <airstrike|supply|reinforce|miner|ops>§f）");
@@ -6249,7 +6339,7 @@ for (let _bci = 0; _bci < _SB_BED_COLORS.length; _bci++) {
         _cancelBed = true;
         _srv.runCommandSilent("spawnpoint " + String(_pl.scoreboardName) + " " + _blk.x + " " + _blk.y + " " + _blk.z);
         try {
-          let _Stats = Java.loadClass("net.minecraft.stats.Stats");
+          let _Stats = _sb_cls("net.minecraft.stats.Stats");
           if (typeof _pl.resetStat === "function") {
             _pl.resetStat(_Stats.CUSTOM.get(_Stats.TIME_SINCE_REST));
           }
@@ -6265,7 +6355,7 @@ for (let _bci = 0; _bci < _SB_BED_COLORS.length; _bci++) {
 
 function _sb_getPlayerReviveServer() {
   try {
-    return Java.loadClass("team.creative.playerrevive.server.PlayerReviveServer");
+    return _sb_cls("team.creative.playerrevive.server.PlayerReviveServer");
   } catch (_ePrs) {
     return null;
   }
@@ -6289,7 +6379,7 @@ function _sb_clearBossbarsAndHostiles(_sb_srv, _sb_overworld, _sb_p, _sb_include
   if (!_sb_srv) return;
   try {
     let _cbe = _sb_srv.getCustomBossEvents();
-    let _RL = Java.loadClass("net.minecraft.resources.ResourceLocation");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
     for (let _s = 0; _s < 3; _s++) {
       let _eb = _cbe.get(_RL.parse("starfall:elite_" + _s));
       if (_eb) {
@@ -6310,7 +6400,7 @@ function _sb_clearBossbarsAndHostiles(_sb_srv, _sb_overworld, _sb_p, _sb_include
     try {
       let _cx = _sb_p.getInt("sb_core_x");
       let _cz = _sb_p.getInt("sb_core_z");
-      let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
       let _box = new _AABB(_cx - 128, -64, _cz - 128, _cx + 128, 320, _cz + 128);
       let _ents = _sb_overworld.getEntitiesWithin(_box);
       for (let _ei = 0; _ei < _ents.size(); _ei++) {
@@ -6357,8 +6447,8 @@ function _sb_recoverAllPlayersToCore(_sb_srv, _sb_overworld, _sb_p, _sb_medicalF
   let _PRS = _sb_getPlayerReviveServer();
   let _Bridge = null;
   let _VE = null;
-  try { _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBr) {}
-  try { _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy"); } catch (_eVe) {}
+  try { _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBr) {}
+  try { _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy"); } catch (_eVe) {}
   let _fee = Math.max(0, Math.floor(Number(_sb_medicalFeeCopper || 0)));
   let _pls = _sb_srv.players;
   if (!_pls) return;
@@ -6448,7 +6538,7 @@ function _sb_resetBattleToDawn(_sb_srv, _sb_overworld, _sb_p, _sb_dayTime, _sb_r
   _sb_lastHudKey = "";
   _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p);
   try {
-    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
     _VE.broadcastHudSync(_sb_srv);
     _sb_updateBaseVaultDisplay(_sb_srv, _sb_overworld, _sb_p, true);
   } catch (_eVh) {}
@@ -6549,7 +6639,7 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
   _sb_lastHudKey = "";
   _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p);
   try {
-    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
     _VE.broadcastHudSync(_sb_srv);
     _sb_updateBaseVaultDisplay(_sb_srv, _sb_overworld, _sb_p, true);
   } catch (_eVhR) {}
@@ -6593,8 +6683,8 @@ function _sb_trySoloSelfRevive(_sb_srv, _sb_p, _sb_pl) {
   let _paidCopper = 0;
   let _Bridge = null;
   let _VE = null;
-  try { _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBrS) {}
-  try { _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy"); } catch (_eVeS) {}
+  try { _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBrS) {}
+  try { _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy"); } catch (_eVeS) {}
   if (!_usedKit && _Bridge) {
     try {
       let _bal = Number(_Bridge.queryPlayerCopper(_sb_pl));
@@ -6608,8 +6698,8 @@ function _sb_trySoloSelfRevive(_sb_srv, _sb_p, _sb_pl) {
   _PRS.revive(_sb_pl);
   try {
     if (Number(_sb_pl.getHealth()) < 6.0) _sb_pl.setHealth(6.0);
-    let _MEI = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-    let _ME = Java.loadClass("net.minecraft.world.effect.MobEffects");
+    let _MEI = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+    let _ME = _sb_cls("net.minecraft.world.effect.MobEffects");
     _sb_pl.addEffect(new _MEI(_ME.DAMAGE_RESISTANCE, 100, 1, false, true));
   } catch (_eSrFx) {}
   if (_pd) {
@@ -6651,8 +6741,8 @@ function _sb_tryRansomTeammate(_sb_srv, _sb_p, _sb_payer, _sb_targetName) {
   let _charged = false;
   let _haveFmt = "0 銅";
   try {
-    let _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
-    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+    let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
     _charged = Boolean(_Bridge.chargePlayerCopper(_sb_payer, 20));
     if (!_charged) {
       _haveFmt = String(_VE.formatCoins(Number(_Bridge.queryPlayerCopper(_sb_payer))));
@@ -6670,8 +6760,8 @@ function _sb_tryRansomTeammate(_sb_srv, _sb_p, _sb_payer, _sb_targetName) {
   _PRS.revive(_tgt);
   try {
     if (Number(_tgt.getHealth()) < 8.0) _tgt.setHealth(8.0);
-    let _MEI = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-    let _ME = Java.loadClass("net.minecraft.world.effect.MobEffects");
+    let _MEI = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+    let _ME = _sb_cls("net.minecraft.world.effect.MobEffects");
     _tgt.addEffect(new _MEI(_ME.DAMAGE_RESISTANCE, 60, 1, false, true));
   } catch (_eRanFx) {}
   if (_tgt.persistentData) {
@@ -6978,7 +7068,7 @@ ServerEvents.tick(_sb_ev => {
     if (_sb_p.getBoolean("sb_wf_v3_built") && !_sb_p.getBoolean("sb_v032_ladders_applied") && _sb_tick >= 40) {
       _sb_p.putBoolean("sb_v032_ladders_applied", true);
       try {
-        let _PosRf = Java.loadClass("net.minecraft.core.BlockPos");
+        let _PosRf = _sb_cls("net.minecraft.core.BlockPos");
         let _rcx = _sb_p.getInt("sb_core_x");
         let _rcy = _sb_p.getInt("sb_core_y");
         let _rcz = _sb_p.getInt("sb_core_z");
@@ -7365,8 +7455,8 @@ ServerEvents.tick(_sb_ev => {
           let _bonusCoins = Math.min(30, 6 + _sb_dayNum * 2);
           let _ammoResupply = (_sb_dayNum <= 5) ? 48 : 0;
           try {
-            let _VEN = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
-            let _VAN = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+            let _VEN = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+            let _VAN = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
             let _plsN = _sb_srv.players;
             for (let _ni = 0; _ni < _plsN.size(); _ni++) {
               let _plN = _plsN.get(_ni);
@@ -7391,7 +7481,7 @@ ServerEvents.tick(_sb_ev => {
     let _sb_hasDaySiege = false;
     if (!_sb_isNight && !_sb_isStorm) {
       try {
-        let _sb_boxClsD = Java.loadClass("net.minecraft.world.phys.AABB");
+        let _sb_boxClsD = _sb_cls("net.minecraft.world.phys.AABB");
         let _sb_chkD = _sb_overworld.getEntitiesWithin(new _sb_boxClsD(_sb_cx - 80, _sb_cy - 24, _sb_cz - 80, _sb_cx + 80, _sb_cy + 40, _sb_cz + 80));
         for (let _di = 0; _di < _sb_chkD.size(); _di++) {
           let _de = _sb_chkD.get(_di);
@@ -7404,9 +7494,9 @@ ServerEvents.tick(_sb_ev => {
     }
     if (_sb_isNight || _sb_isStorm || _sb_hasDaySiege) {
       _sb_checkPerimeterWallBreach(_sb_srv, _sb_overworld, _sb_p, _sb_cx, _sb_cy, _sb_cz, _sb_tick);
-      let _sb_boxClass = Java.loadClass("net.minecraft.world.phys.AABB");
-      let _sb_mobClass = Java.loadClass("net.minecraft.world.entity.monster.Monster");
-      let _sb_attrClass = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+      let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
+      let _sb_mobClass = _sb_cls("net.minecraft.world.entity.monster.Monster");
+      let _sb_attrClass = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
       let _sb_scanBox = new _sb_boxClass(_sb_cx - 80, _sb_cy - 24, _sb_cz - 80, _sb_cx + 80, _sb_cy + 40, _sb_cz + 80);
       let _sb_ents = _sb_overworld.getEntitiesWithin(_sb_scanBox);
       let _sb_cfg = _sb_getDiffConfig(_sb_p.getString("sb_difficulty"));
@@ -7427,8 +7517,8 @@ ServerEvents.tick(_sb_ev => {
       let _sb_coreAttackerNames = [];
       let _sb_gateDmgThisPass = {};
       let _sb_wlv = _sb_p.getInt("sb_wall_lv");
-      let _sb_MobEffInstCore = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-      let _sb_MobEffectsCore = Java.loadClass("net.minecraft.world.effect.MobEffects");
+      let _sb_MobEffInstCore = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+      let _sb_MobEffectsCore = _sb_cls("net.minecraft.world.effect.MobEffects");
       for (let _sb_e = 0; _sb_e < _sb_ents.size(); _sb_e++) {
         let _sb_ent = _sb_ents.get(_sb_e);
         if (!(_sb_ent instanceof _sb_mobClass)) continue;
@@ -7565,7 +7655,7 @@ ServerEvents.tick(_sb_ev => {
           let _sb_nhp = _sb_p.getInt("sb_core_hp") - _sb_dmg;
           _sb_coreHitCountThisPass++;
           try {
-            let _sb_HandCore = Java.loadClass("net.minecraft.world.InteractionHand");
+            let _sb_HandCore = _sb_cls("net.minecraft.world.InteractionHand");
             _sb_ent.swing(_sb_HandCore.MAIN_HAND);
           } catch (_eSwCore) {}
           try {
@@ -7602,7 +7692,7 @@ ServerEvents.tick(_sb_ev => {
 ServerEvents.commandRegistry(_sb_ev => {
   try {
     let _sb_Cmd = _sb_ev.commands;
-    let _sb_StrArg = Java.loadClass("com.mojang.brigadier.arguments.StringArgumentType");
+    let _sb_StrArg = _sb_cls("com.mojang.brigadier.arguments.StringArgumentType");
     let _sb_exec = (_sb_handler) => (_sb_ctx) => {
       try {
         let _sb_src = _sb_ctx.source;
@@ -7801,7 +7891,7 @@ ServerEvents.commandRegistry(_sb_ev => {
           _sb_Cmd.literal("ammo")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (!_pl) { _s.tell("§e[虛擬彈藥庫] 此指令需由玩家於遊戲內查詢。"); return; }
-              let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+              let _VA = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
               _VA.syncPlayer(_pl);
               _pl.tell(_VA.formatSummary(_pl));
             }))
@@ -7809,13 +7899,13 @@ ServerEvents.commandRegistry(_sb_ev => {
         .then(
           _sb_Cmd.literal("economy")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
-              let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+              let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
               let _teamC = Number(_VE.getTeamTotalCopper(_s));
               let _perC = _pl ? Number(_VE.getBalance(_pl)) : 0;
               _sb_replyTarget(_pl || _s, "§6[經濟金庫] §f個人餘額=" + _perC + "銅 (" + _VE.formatCoins(_perC) + ") | 團隊總額=" + _teamC + "銅 (" + _VE.formatCoins(_teamC) + ")");
             }))
             .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
-              let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+              let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
               let _teamC = Number(_VE.getTeamTotalCopper(_s));
               let _perC = _pl ? Number(_VE.getBalance(_pl)) : 0;
               _sb_replyTarget(_pl || _s, "§6[經濟金庫] §f個人餘額=" + _perC + "銅 (" + _VE.formatCoins(_perC) + ") | 團隊總額=" + _teamC + "銅 (" + _VE.formatCoins(_teamC) + ")");
@@ -7824,17 +7914,17 @@ ServerEvents.commandRegistry(_sb_ev => {
               _sb_Cmd.literal("add")
                 .requires(_sb_src => _sb_src.hasPermission(2))
                 .then(
-                  _sb_Cmd.argument("amount", Java.loadClass("com.mojang.brigadier.arguments.IntegerArgumentType").integer(1, 1000000))
+                  _sb_Cmd.argument("amount", _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").integer(1, 1000000))
                     .executes(_sb_ctx => {
                       let _s = _sb_ctx.source.server;
                       let _p = _s.persistentData;
                       _sb_ensureDefaults(_p);
-                      let _amt = Java.loadClass("com.mojang.brigadier.arguments.IntegerArgumentType").getInteger(_sb_ctx, "amount");
+                      let _amt = _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").getInteger(_sb_ctx, "amount");
                       let _pl = null;
                       try { _pl = _sb_ctx.source.player; } catch (_e) {}
                       if (!_pl && _s.players.size() > 0) _pl = _s.players.get(0);
                       if (!_pl) return 0;
-                      let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+                      let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
                       let _newBal = Number(_VE.addBalance(_pl, _amt));
                       _sb_updateBaseVaultDisplay(_s, _s.overworld(), _p, true);
                       _sb_replyTarget(_pl, "§6[經濟金庫] §f已存入 §e" + _amt + " 銅§f，個人=" + _newBal + "，團隊=" + Number(_VE.getTeamTotalCopper(_s)));
@@ -7849,13 +7939,13 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(
               _sb_Cmd.argument("dir", _sb_StrArg.word())
                 .then(
-                  _sb_Cmd.argument("dmg", Java.loadClass("com.mojang.brigadier.arguments.IntegerArgumentType").integer(1, 5000))
+                  _sb_Cmd.argument("dmg", _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").integer(1, 5000))
                     .executes(_sb_ctx => {
                       let _s = _sb_ctx.source.server;
                       let _p = _s.persistentData;
                       _sb_ensureDefaults(_p);
                       let _dir = String(_sb_StrArg.getString(_sb_ctx, "dir")).toLowerCase();
-                      let _dmg = Java.loadClass("com.mojang.brigadier.arguments.IntegerArgumentType").getInteger(_sb_ctx, "dmg");
+                      let _dmg = _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").getInteger(_sb_ctx, "dmg");
                       let _ok = _sb_damageBaseGate(_s, _s.overworld(), _p, _dir, _dmg, Number(_s.tickCount));
                       return _ok ? 1 : 0;
                     })
@@ -8043,10 +8133,10 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(
               _sb_Cmd.argument("cat", _sb_StrArg.word())
                 .then(
-                  _sb_Cmd.argument("idx", Java.loadClass("com.mojang.brigadier.arguments.IntegerArgumentType").integer(0, 128))
+                  _sb_Cmd.argument("idx", _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").integer(0, 128))
                     .executes(_sb_ctx => {
                       try {
-                        let _IntArg = Java.loadClass("com.mojang.brigadier.arguments.IntegerArgumentType");
+                        let _IntArg = _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType");
                         let _s = _sb_ctx.source.server;
                         let _p = _s.persistentData;
                         _sb_ensureDefaults(_p);
@@ -8061,10 +8151,10 @@ ServerEvents.commandRegistry(_sb_ev => {
                       }
                     })
                     .then(
-                      _sb_Cmd.argument("qty", Java.loadClass("com.mojang.brigadier.arguments.IntegerArgumentType").integer(1, 16))
+                      _sb_Cmd.argument("qty", _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").integer(1, 16))
                         .executes(_sb_ctx => {
                           try {
-                            let _IntArg2 = Java.loadClass("com.mojang.brigadier.arguments.IntegerArgumentType");
+                            let _IntArg2 = _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType");
                             let _s = _sb_ctx.source.server;
                             let _p = _s.persistentData;
                             _sb_ensureDefaults(_p);

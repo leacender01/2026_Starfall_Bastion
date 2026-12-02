@@ -20,7 +20,7 @@ function _sb_pickWeightedWeather(_sb_cfg) {
 
 function _sb_playerHasVisionGear(_sb_pl) {
   try {
-    let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+    let _EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
     let _helm = _sb_pl.getItemBySlot(_EqSlot.HEAD);
     if (_helm && !_helm.isEmpty()) {
       let _hid = String(_helm.id || "");
@@ -294,7 +294,7 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
 
     if (_sb_tick % 20 === 0) {
       try {
-        let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+        let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
         let _mBox = new _AABB(_vx - 14, _vy - 4, _vz - 14, _vx + 14, _vy + 16, _vz + 14);
         let _mList = _sb_overworld.getEntitiesWithin(_mBox);
         for (let _mi = 0; _mi < _mList.size(); _mi++) {
@@ -378,7 +378,7 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
       }
       _sb_srv.runCommandSilent("particle minecraft:electric_spark " + (_tx + 0.5) + " " + (_ty + 0.8) + " " + (_tz + 0.5) + " 1.5 1.0 1.5 0.25 32 force");
       try {
-        let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+        let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
         let _sBox = new _AABB(_tx - 4.5, _ty - 2, _tz - 4.5, _tx + 4.5, _ty + 5, _tz + 4.5);
         let _sList = _sb_overworld.getEntitiesWithin(_sBox);
         for (let _si = 0; _si < _sList.size(); _si++) {
@@ -461,11 +461,11 @@ function _sb_findPerimeterWater(_sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
 
 function _sb_equipMainHand(_sb_mob, _sb_itemId) {
   try {
-    let _sb_handClass = Java.loadClass("net.minecraft.world.InteractionHand");
+    let _sb_handClass = _sb_cls("net.minecraft.world.InteractionHand");
     _sb_mob.setItemInHand(_sb_handClass.MAIN_HAND, Item.of(_sb_itemId));
   } catch (_sb_handErr) {
     try {
-      let _sb_slotClass = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+      let _sb_slotClass = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
       _sb_mob.setItemSlot(_sb_slotClass.MAINHAND, Item.of(_sb_itemId));
     } catch (_sb_slotErr) {}
   }
@@ -482,7 +482,7 @@ function _sb_spawnTriMob(_sb_lvl, _sb_entityId, _sb_x, _sb_y, _sb_z, _sb_tags, _
     _sb_equipMainHand(_sb_mob, _sb_equipItem);
   }
   try {
-    let _sb_attrClass = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+    let _sb_attrClass = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
     let _sb_fr = _sb_mob.getAttribute(_sb_attrClass.FOLLOW_RANGE);
     if (_sb_fr && _sb_fr.getBaseValue() < 64.0) {
       _sb_fr.setBaseValue(64.0);
@@ -501,9 +501,9 @@ var _sb_hostileCacheCount = 0;
 function _sb_isHostileEnemy(_sb_ent) {
   if (!_sb_ent || !_sb_ent.isAlive()) return false;
   try {
-    return Boolean((typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths")).isHostileEnemy(_sb_ent));
+    return Boolean((typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : _sb_cls("com.starfall.bridge.StarfallServerHotpaths")).isHostileEnemy(_sb_ent));
   } catch (_eJavaHe) {}
-  let _sb_livingCls = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.entity.LivingEntity") : Java.loadClass("net.minecraft.world.entity.LivingEntity");
+  let _sb_livingCls = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.entity.LivingEntity") : _sb_cls("net.minecraft.world.entity.LivingEntity");
   if (!(_sb_ent instanceof _sb_livingCls)) return false;
   let _sb_eid = String(_sb_ent.type);
   if (
@@ -528,7 +528,7 @@ function _sb_isHostileEnemy(_sb_ent) {
     return true;
   }
   try {
-    let _sb_enemyCls = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.entity.monster.Enemy") : Java.loadClass("net.minecraft.world.entity.monster.Enemy");
+    let _sb_enemyCls = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.entity.monster.Enemy") : _sb_cls("net.minecraft.world.entity.monster.Enemy");
     if (_sb_ent instanceof _sb_enemyCls) return true;
   } catch (_eEn) {}
   return _sb_isHostileMob(_sb_ent);
@@ -681,7 +681,7 @@ function _sb_disarmEarlyGunMob(_sb_mob, _sb_dayNum) {
   if (_sb_dayNum >= 15 || !_sb_mob || !_sb_mob.isAlive()) return false;
   let _sb_changed = false;
   try {
-    let _sb_handCls = Java.loadClass("net.minecraft.world.InteractionHand");
+    let _sb_handCls = _sb_cls("net.minecraft.world.InteractionHand");
     let _sb_main = _sb_mob.getMainHandItem();
     if (_sb_main && !_sb_main.isEmpty()) {
       let _sb_mid = String(_sb_main.id);
@@ -709,13 +709,13 @@ function _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick) {
   let _sb_cnt = 0;
   let _javaOk = false;
   try {
-    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
     _sb_cnt = Number(_HP.countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz));
     _javaOk = true;
   } catch (_eJavaCnt) {}
   if (!_javaOk) {
     try {
-      let _sb_boxClass = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
       let _sb_scanBox = new _sb_boxClass(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 64, _sb_cz + 112);
       let _sb_list = _sb_lvl.getEntitiesWithin(_sb_scanBox);
       for (let _i = 0; _i < _sb_list.size(); _i++) {
@@ -744,7 +744,7 @@ function _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_cz = _sb_p.getInt("sb_core_z");
   let _sb_liveCount = -1;
   try {
-    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
     _sb_liveCount = Number(_HP.enforceStageMobCap(
       _sb_overworld, _sb_cx, _sb_cy, _sb_cz, _sb_stage.mobCap, _sb_dayNum,
       Boolean(_sb_stage.allowAir), Boolean(_sb_stage.allowSea), Boolean(_sb_stage.allowMutant),
@@ -756,7 +756,7 @@ function _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p) {
   if (_sb_liveCount < 0) {
     let _sb_kept = [];
     try {
-      let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
       let _sb_box = new _sb_AABB(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 64, _sb_cz + 112);
       let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
       let _sb_players = _sb_srv ? _sb_srv.players : null;
@@ -814,14 +814,14 @@ function _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum) {
   let _sb_cy = _sb_p.getInt("sb_core_y");
   let _sb_cz = _sb_p.getInt("sb_core_z");
   try {
-    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
     _HP.highlightBaseThreats(_sb_overworld, _sb_cx, _sb_cy, _sb_cz, _sb_dayNum);
     return;
   } catch (_eJavaHl) {}
   try {
-    let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _sb_MobEffInst = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-    let _sb_MobEffects = Java.loadClass("net.minecraft.world.effect.MobEffects");
+    let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
+    let _sb_MobEffInst = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+    let _sb_MobEffects = _sb_cls("net.minecraft.world.effect.MobEffects");
     let _sb_box = new _sb_AABB(_sb_cx - 72, _sb_cy - 24, _sb_cz - 72, _sb_cx + 72, _sb_cy + 48, _sb_cz + 72);
     let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
     for (let _i = 0; _i < _sb_list.size(); _i++) {
@@ -847,12 +847,12 @@ function _sb_retreatDaytimeSurfaceMobs(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_cy = _sb_p.getInt("sb_core_y");
   let _sb_cz = _sb_p.getInt("sb_core_z");
   try {
-    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
     return Number(_HP.retreatDaytimeSurfaceMobs(_sb_overworld, _sb_cx, _sb_cy, _sb_cz));
   } catch (_eJavaRet) {}
   let _sb_retreated = 0;
   try {
-    let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _sb_box = new _sb_AABB(_sb_cx - 96, _sb_cy - 12, _sb_cx - 96, _sb_cx + 96, _sb_cy + 56, _sb_cz + 96);
     _sb_box = new _sb_AABB(_sb_cx - 96, _sb_cy - 12, _sb_cz - 96, _sb_cx + 96, _sb_cy + 56, _sb_cz + 96);
     let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
@@ -895,7 +895,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   let _sb_remQuota = Math.max(0, _sb_quota - _sb_used);
   if (!_sb_force && _sb_remQuota <= 0) return 0;
 
-  let _sb_boxClass = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
   let _sb_scanBox = new _sb_boxClass(_sb_cx - 110, _sb_cy - 32, _sb_cz - 110, _sb_cx + 110, _sb_cy + 64, _sb_cz + 110);
   let _sb_existing = _sb_lvl.getEntitiesWithin(_sb_scanBox);
   let _sb_triCount = 0;

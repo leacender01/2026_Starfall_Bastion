@@ -4,7 +4,7 @@
     "terrain_lock_rule": "Only ONE mod with category 'worldgen_terrain' is allowed (thin-crust surface worldgen handled by Datapack).",
     "mc_version": "1.21.1",
     "loader": "neoforge",
-    "total_mods": 136
+    "total_mods": 139
   },
   "mods": [
     {
@@ -1132,7 +1132,7 @@
       "name": "Starfall Structurize Coin Builder",
       "source": "local",
       "filename": "starfall_structurize_bridge-1.0.0.jar",
-      "sha1": "06f248a3d23af4c2ffb33afc34009e8f90939305",
+      "sha1": "eb8c7e274ff2d2d723018be1e94eb90a239d3efe",
       "side": "both",
       "category": "building",
       "author": "StarfallBastion",
@@ -1909,6 +1909,48 @@
       "side": "both",
       "category": "optimization",
       "author": "Modrinth"
+    },
+    {
+      "slug": "immediatelyfast",
+      "name": "ImmediatelyFast",
+      "modId": "immediatelyfast",
+      "source": "modrinth",
+      "project_id": "5ZwdcRci",
+      "version_id": "EJzmEPZV",
+      "filename": "ImmediatelyFast-NeoForge-1.6.15+1.21.1.jar",
+      "download_url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/EJzmEPZV/ImmediatelyFast-NeoForge-1.6.15%2B1.21.1.jar",
+      "sha1": "f991166f7c82b493481c876e3c83c9fac4159671",
+      "side": "client",
+      "category": "optimization",
+      "author": "RK_01"
+    },
+    {
+      "slug": "badoptimizations",
+      "name": "BadOptimizations",
+      "modId": "badoptimizations",
+      "source": "modrinth",
+      "project_id": "g96Z4WVZ",
+      "version_id": "vMfAKInY",
+      "filename": "BadOptimizations-3.0.1-1.20.6-1.21.8.jar",
+      "download_url": "https://cdn.modrinth.com/data/g96Z4WVZ/versions/vMfAKInY/BadOptimizations-3.0.1-1.20.6-1.21.8.jar",
+      "sha1": "80bcb46057b0f7b8c0e4995f5408d894af994257",
+      "side": "client",
+      "category": "optimization",
+      "author": "thosea"
+    },
+    {
+      "slug": "scalablelux",
+      "name": "ScalableLux",
+      "modId": "scalablelux",
+      "source": "modrinth",
+      "project_id": "Ps1zyz6x",
+      "version_id": "9KuFoPhC",
+      "filename": "ScalableLux-neoforge-0.3.0-alpha.0.8-all.jar",
+      "download_url": "https://cdn.modrinth.com/data/Ps1zyz6x/versions/9KuFoPhC/ScalableLux-neoforge-0.3.0-alpha.0.8-all.jar",
+      "sha1": "27d602b2aa6b371ceeb6af9b967f95bafb7d51a9",
+      "side": "both",
+      "category": "optimization",
+      "author": "spottedleaf"
     }
   ]
 }

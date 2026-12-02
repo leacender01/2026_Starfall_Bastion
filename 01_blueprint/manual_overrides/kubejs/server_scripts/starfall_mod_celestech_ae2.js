@@ -20,7 +20,7 @@ function _sb_getB1MeStorages(_sb_lvl, _sb_p) {
   let _bz = _cz - 7;
 
   try {
-    let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
     let _drivePositions = [
       new _Pos(_cx - 1, _by, _bz),
       new _Pos(_cx, _by + 1, _bz)
@@ -61,8 +61,8 @@ function _sb_getB1DirectCells(_sb_lvl, _sb_p) {
   let _bz = _cz - 7;
 
   try {
-    let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
-    let _StorageCells = Java.loadClass("appeng.api.storage.StorageCells");
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _StorageCells = _sb_cls("appeng.api.storage.StorageCells");
     let _drivePositions = [
       new _Pos(_cx - 1, _by, _bz),
       new _Pos(_cx, _by + 1, _bz)
@@ -91,10 +91,10 @@ function _sb_getB1DirectCells(_sb_lvl, _sb_p) {
 let _sb_aeItemKeyOfMethod = null;
 function _sb_makeAeItemKey(_sb_stack) {
   if (!_sb_stack || _sb_stack.isEmpty()) return null;
-  let _AEItemKey = Java.loadClass("appeng.api.stacks.AEItemKey");
+  let _AEItemKey = _sb_cls("appeng.api.stacks.AEItemKey");
   try {
     if (!_sb_aeItemKeyOfMethod) {
-      let _Cls = Java.loadClass("java.lang.Class");
+      let _Cls = _sb_cls("java.lang.Class");
       let _AECls = _Cls.forName("appeng.api.stacks.AEItemKey");
       let _ISCls = _Cls.forName("net.minecraft.world.item.ItemStack");
       _sb_aeItemKeyOfMethod = _AECls.getMethod("of", [_ISCls]);
@@ -120,8 +120,8 @@ function _sb_ae2InsertItem(_sb_lvl, _sb_p, _sb_itemId, _sb_count) {
   let _rem = Math.floor(Number(_sb_count));
   let _insertedTotal = 0;
   try {
-    let _Actionable = Java.loadClass("appeng.api.config.Actionable");
-    let _IActionSource = Java.loadClass("appeng.api.networking.security.IActionSource");
+    let _Actionable = _sb_cls("appeng.api.config.Actionable");
+    let _IActionSource = _sb_cls("appeng.api.networking.security.IActionSource");
     let _stack = Item.of(String(_sb_itemId), 1);
     if (!_stack || _stack.isEmpty()) return 0;
     let _key = _sb_makeAeItemKey(_stack);
@@ -161,8 +161,8 @@ function _sb_ae2CountItem(_sb_lvl, _sb_p, _sb_targetStack) {
   let _storages = _sb_getB1MeStorages(_sb_lvl, _sb_p);
   let _total = 0;
   try {
-    let _Actionable = Java.loadClass("appeng.api.config.Actionable");
-    let _IActionSource = Java.loadClass("appeng.api.networking.security.IActionSource");
+    let _Actionable = _sb_cls("appeng.api.config.Actionable");
+    let _IActionSource = _sb_cls("appeng.api.networking.security.IActionSource");
     let _key = _sb_makeAeItemKey(_sb_targetStack);
     if (!_key) return 0;
     let _src = _IActionSource.empty();
@@ -184,8 +184,8 @@ function _sb_ae2ConsumeItem(_sb_lvl, _sb_p, _sb_targetStack, _sb_needCount) {
   let _rem = Math.floor(Number(_sb_needCount));
   let _taken = 0;
   try {
-    let _Actionable = Java.loadClass("appeng.api.config.Actionable");
-    let _IActionSource = Java.loadClass("appeng.api.networking.security.IActionSource");
+    let _Actionable = _sb_cls("appeng.api.config.Actionable");
+    let _IActionSource = _sb_cls("appeng.api.networking.security.IActionSource");
     let _key = _sb_makeAeItemKey(_sb_targetStack);
     if (!_key) return 0;
     let _src = _IActionSource.empty();
@@ -221,7 +221,7 @@ function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
   let _cz = _sb_p.getInt("sb_core_z");
   let _by = _cy - 6;
   let _bz = _cz - 7;
-  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
 
   if (_sb_targetTier === 1) {
     if (_curLv >= 1) return false;
@@ -310,7 +310,7 @@ function _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_ownerPl, _sb
   let _hy = _cy + 6;
   let _hz = _cz - 6;
 
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _box = new _AABB(_cx - 96, _cy - 24, _cz - 96, _cx + 96, _cy + 48, _cz + 96);
   let _ents = _sb_lvl.getEntitiesWithin(_box);
   let _aliveDrones = 0;
@@ -323,9 +323,9 @@ function _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_ownerPl, _sb
   let _toSpawn = Math.max(0, _sb_targetCount - _aliveDrones);
   if (_toSpawn === 0) return _aliveDrones;
 
-  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
-  let _Vec3 = Java.loadClass("net.minecraft.world.phys.Vec3");
-  let _ownerUuid = (_sb_ownerPl && _sb_ownerPl.uuid) ? _sb_ownerPl.uuid : Java.loadClass("java.util.UUID").nameUUIDFromBytes("starfall_bastion_drones".getBytes());
+  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+  let _Vec3 = _sb_cls("net.minecraft.world.phys.Vec3");
+  let _ownerUuid = (_sb_ownerPl && _sb_ownerPl.uuid) ? _sb_ownerPl.uuid : _sb_cls("java.util.UUID").nameUUIDFromBytes("starfall_bastion_drones".getBytes());
 
   for (let _si = 0; _si < _toSpawn; _si++) {
     let _dr = _sb_lvl.createEntity("celestech:combat_drone");
@@ -545,7 +545,7 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
   // Impact visual & area blast on Citadel target
   try { _sb_lvl.explode(null, _tx + 0.5, _ty + 0.5, _tz + 0.5, _blastPow, false, "none"); } catch (_eStExp) {}
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _hitBox = new _AABB(_tx - (_overcharged ? 14 : 10), _ty - 6, _tz - (_overcharged ? 14 : 10), _tx + (_overcharged ? 14 : 10), _ty + 10, _tz + (_overcharged ? 14 : 10));
     let _hitEnts = _sb_lvl.getEntitiesWithin(_hitBox);
     for (let _hi = 0; _hi < _hitEnts.size(); _hi++) {
@@ -579,7 +579,7 @@ function _sb_getPlayerVisorTier(_sb_pl) {
     else if (_id === "celestech:neural_visor") _best = Math.max(_best, 1);
   };
   try {
-    let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+    let _EqSlot = _sb_cls("net.minecraft.world.entity.EquipmentSlot");
     _chk(_sb_pl.getItemBySlot(_EqSlot.HEAD));
   } catch (_eEq) {}
   for (let _s = 0; _s < 9; _s++) _chk(_sb_pl.inventory.getItem(_s));
@@ -603,7 +603,7 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _owner, _droneLv * 2);
 
     try {
-      let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
       let _box = new _AABB(_cx - 88, _cy - 16, _cz - 88, _cx + 88, _cy + 40, _cz + 88);
       let _ents = _sb_lvl.getEntitiesWithin(_box);
       let _drones = [];
@@ -627,7 +627,7 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
 
   // 2. CelesTech Neural Visor tactical recon (Night Vision + hostile tactical Glowing pulse)
   if (_sb_tick % 40 === 0 && _sb_srv.players) {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _plsV = _sb_srv.players;
     for (let _pi = 0; _pi < _plsV.size(); _pi++) {
       let _plV = _plsV.get(_pi);
@@ -667,7 +667,7 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   // 3.5 Guard Neural Augments Research aura (Resistance I + Speed I on friendly defenders)
   if (_sb_p.getBoolean("sb_res_guard_augments") && (_sb_tick % 40 === 0)) {
     try {
-      let _AABB_G = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _AABB_G = _sb_cls("net.minecraft.world.phys.AABB");
       let _gBox = new _AABB_G(_cx - 96, _cy - 16, _cz - 96, _cx + 96, _cy + 32, _cz + 96);
       let _gEnts = _sb_lvl.getEntitiesWithin(_gBox);
       for (let _gi = 0; _gi < _gEnts.size(); _gi++) {
@@ -730,7 +730,7 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   // 6. Proposal B: AE2 Lv2+ Quantum Perimeter Virtual Ammo Auto-Topup (within 64m of base every 120t)
   if (_ae2LvTick >= 2 && !_sb_p.getBoolean("sb_blackout_active") && (_sb_tick % 120 === 0) && _sb_srv.players) {
     try {
-      let _VA_Q = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+      let _VA_Q = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
       let _qPls = _sb_srv.players;
       for (let _qi = 0; _qi < _qPls.size(); _qi++) {
         let _qpl = _qPls.get(_qi);
@@ -762,8 +762,8 @@ function _sb_resolvePlayerGunCalibers(_sb_pl) {
   let _found = {};
   if (!_sb_pl || !_sb_pl.inventory) return ["tacz:9mm"];
   try {
-    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _DC = _sb_cls("net.minecraft.core.component.DataComponents");
+    let _CD = _sb_cls("net.minecraft.world.item.component.CustomData");
     let _inv = _sb_pl.inventory;
     let _scan = function (_st) {
       if (!_st || _st.isEmpty() || String(_st.id || "") !== "tacz:modern_kinetic_gun") return;
@@ -814,7 +814,7 @@ function _sb_ae2FrontlineResupply(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _bypassCd) {
   }
   _sb_p.putInt(_cdKey, _nowT + 1200);
 
-  let _VA_R = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+  let _VA_R = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
   let _cals = _sb_resolvePlayerGunCalibers(_sb_pl);
   let _cal = _cals[0] || "tacz:9mm";
   _VA_R.addAmmo(_sb_pl, _cal, 64);
@@ -965,7 +965,7 @@ function _sb_launchOrbitalOreExport(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) 
   let _chipAe2 = false;
   let _partAe2 = false;
   try {
-    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
     if (_targetPl) {
       _VE.addBalance(_targetPl, _reward);
       _VE.sendHudSync(_targetPl);
@@ -1069,8 +1069,8 @@ function _sb_claimStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   _sb_p.putInt("sb_airdrop_claim_count", _claims);
 
   try {
-    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
-    let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+    let _VA = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
     _VE.addBalance(_sb_pl, 60);
     _VE.sendHudSync(_sb_pl);
     _VA.addAmmo(_sb_pl, "tacz:9mm", 96);

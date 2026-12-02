@@ -37,7 +37,7 @@ function _sb_cmdTurret(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub, _sb_arg) {
     let _turCnt = 0;
     try {
       let _cx = _sb_p.getInt("sb_core_x"), _cy = _sb_p.getInt("sb_core_y"), _cz = _sb_p.getInt("sb_core_z");
-      let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
       let _list = _sb_lvl.getEntitiesWithin(new _AABB(_cx - 120, _cy - 24, _cz - 120, _cx + 120, _cy + 48, _cz + 120));
       for (let _i = 0; _i < _list.size(); _i++) {
         let _e = _list.get(_i);
@@ -72,8 +72,8 @@ function _sb_cmdTurret(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub, _sb_arg) {
     let _cost = [400, 1200, 3000][_lv];
     if (_sb_pl) {
       try {
-        let _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
-        let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+        let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
         if (!_Bridge.chargePlayerCopper(_sb_pl, _cost)) {
           let _held = Number(_Bridge.queryPlayerCopper(_sb_pl));
           _sb_pl.tell("§c[信用幣不足] §f砲塔網路升級 Lv" + (_lv + 1) + " 需 §e" + _cost + " 銅§f（持有 §7" + _VE.formatCoins(_held) + "§f）。");
@@ -98,13 +98,13 @@ function _sb_syncAllPlacedTurretsPowerAndStats(_sb_srv, _sb_lvl, _sb_p, _sb_tick
   let _powerHealthy = (_pLv > 0 && !_sb_p.getBoolean("sb_blackout_active") && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
   let _brownout = Boolean(_sb_p.getBoolean("sb_ion_brownout") && _sb_p.getInt("sb_battery_backup_until") <= _sb_tick && !(_sb_p.getBoolean("sb_ct_weather_shield") && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick));
   try {
-    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
     _HP.syncAllPlacedTurretsPowerAndStats(_sb_lvl, _cx, _cy, _cz, _pLv, _powerHealthy, _brownout, Boolean(_chargePower));
     return;
   } catch (_eJavaTur) {}
   try {
-    let _AABB = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.phys.AABB") : Java.loadClass("net.minecraft.world.phys.AABB");
-    let _BridgeT = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallStructurizeBridge") : Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+    let _AABB = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.phys.AABB") : _sb_cls("net.minecraft.world.phys.AABB");
+    let _BridgeT = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallStructurizeBridge") : _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
     let _list = _sb_lvl.getEntitiesWithin(new _AABB(_cx - 140, _cy - 24, _cz - 140, _cx + 140, _cy + 48, _cz + 140));
     for (let _i = 0; _i < _list.size(); _i++) {
       let _e = _list.get(_i);
@@ -133,7 +133,7 @@ function _sb_tickBaseTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _mode = String(_sb_p.getString("sb_turret_mode") || "balanced");
 
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _ents = _sb_lvl.getEntitiesWithin(new _AABB(_cx - _range, _cy - 12, _cz - _range, _cx + _range, _cy + 44, _cz + _range));
     let _targets = [];
     for (let _i = 0; _i < _ents.size(); _i++) {
@@ -259,11 +259,11 @@ function _sb_tickEnemyMortarBatteries(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_day
       _sb_p.putInt("sb_battery_destroyed", _sb_p.getInt("sb_battery_destroyed") + 1);
       try {
         if (_sb_srv.players && _sb_srv.players.size() > 0) {
-          let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+          let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
           _VE.addBalance(_sb_srv.players.get(0), 120);
           _VE.sendHudSync(_sb_srv.players.get(0));
         }
-        let _ItemEntity = Java.loadClass("net.minecraft.world.entity.item.ItemEntity");
+        let _ItemEntity = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
         _sb_lvl.addFreshEntity(new _ItemEntity(_sb_lvl, _b.x + 0.5, _b.y + 0.6, _b.z + 0.5, Item.of("lightmanscurrency:coin_gold", 2)));
       } catch (_eBatR) {}
       _sb_srv.tell("§a§l[迫擊砲陣地摧毀！] §f已拔除敵軍砲陣地 (" + _b.x + ", " + _b.z + ")，獎勵 §e120 銅＋2 金幣§f！");
@@ -338,7 +338,7 @@ function _sb_checkBloodMoonCounterBounty(_sb_srv, _sb_p) {
     _sb_p.putInt("sb_bloodmoon_phase", 2);
     try {
       if (_sb_srv.players && _sb_srv.players.size() > 0) {
-        let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
         let _pl = _sb_srv.players.get(0);
         _VE.addBalance(_pl, 350);
         _VE.sendHudSync(_pl);

@@ -56,7 +56,7 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
 
   // Clear old guards if rebuilding
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _oldBox = new _AABB(_sb_rx - 80, _sb_ry - 32, _sb_rz - 80, _sb_rx + 80, _sb_ry + 64, _sb_rz + 80);
     let _oldEnts = _sb_lvl.getEntitiesWithin(_oldBox);
     for (let _oi = 0; _oi < _oldEnts.size(); _oi++) {
@@ -369,7 +369,7 @@ function _sb_removeCitadelBossbar(_sb_srv) {
   if (!_sb_srv) return;
   try {
     let _cbe = _sb_srv.getCustomBossEvents();
-    let _RL = Java.loadClass("net.minecraft.resources.ResourceLocation");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
     let _bar = _cbe.get(_RL.parse("starfall:citadel_assault"));
     if (_bar) {
       _bar.removeAllPlayers();
@@ -389,11 +389,11 @@ function _sb_spawnCitadelMob(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, 
       for (let _ti = 0; _ti < _sb_tags.length; _ti++) _m.addTag(_sb_tags[_ti]);
     }
     if (_sb_name) {
-      let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
+      let _Comp = _sb_cls("net.minecraft.network.chat.Component");
       _m.setCustomName(_Comp.literal(_sb_name));
       _m.setCustomNameVisible(true);
     }
-    let _Attrs = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
+    let _Attrs = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
     let _scaledHp = Math.min(1024, Math.max(20, Math.round(_sb_hp * _sb_diffMult)));
     let _hpAttr = _m.getAttribute(_Attrs.MAX_HEALTH);
     if (_hpAttr) _hpAttr.setBaseValue(_scaledHp);
@@ -410,8 +410,8 @@ function _sb_spawnCitadelMob(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, 
     if (_frAttr) _frAttr.setBaseValue(64.0);
     _m.spawn();
     try {
-      let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-      let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
+      let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+      let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
       _m.addEffect(new _MobEff(_MobEffs.FIRE_RESISTANCE, -1, 0, true, false));
     } catch (_eFr) {}
     return _m;
@@ -503,8 +503,8 @@ function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
   if (_boss) {
     _cnt++;
     try {
-      let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-      let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
+      let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+      let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
       let _resAmp = (_mult >= 1.5) ? 2 : 1;
       _boss.addEffect(new _MobEff(_MobEffs.DAMAGE_RESISTANCE, -1, _resAmp, true, false));
       _boss.addEffect(new _MobEff(_MobEffs.GLOWING, -1, 0, true, false));
@@ -525,7 +525,7 @@ function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
 function _sb_countAliveCitadelGuards(_sb_lvl, _sb_rx, _sb_ry, _sb_rz) {
   let _cnt = 0;
   try {
-    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _box = new _AABB(_sb_rx - 80, _sb_ry - 24, _sb_rz - 80, _sb_rx + 80, _sb_ry + 48, _sb_rz + 80);
     let _list = _sb_lvl.getEntitiesWithin(_box);
     for (let _i = 0; _i < _list.size(); _i++) {
@@ -549,7 +549,7 @@ function _sb_updateCitadelBossbar(_sb_srv, _sb_lvl, _sb_p) {
     let _ry = _sb_p.getInt("sb_citadel_y");
     let _rz = _sb_p.getInt("sb_citadel_z");
     let _players = _sb_srv.players;
-    let _ArrayList = Java.loadClass("java.util.ArrayList");
+    let _ArrayList = _sb_cls("java.util.ArrayList");
     let _near = new _ArrayList();
     if (_players) {
       for (let _pi = 0; _pi < _players.size(); _pi++) {
@@ -568,10 +568,10 @@ function _sb_updateCitadelBossbar(_sb_srv, _sb_lvl, _sb_p) {
     let _turrets = _sb_countActiveCitadelTurrets(_sb_p);
     let _guards = _sb_countAliveCitadelGuards(_sb_lvl, _rx, _ry, _rz);
     let _cbe = _sb_srv.getCustomBossEvents();
-    let _RL = Java.loadClass("net.minecraft.resources.ResourceLocation");
-    let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
-    let _Color = Java.loadClass("net.minecraft.world.BossEvent$BossBarColor");
-    let _Overlay = Java.loadClass("net.minecraft.world.BossEvent$BossBarOverlay");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+    let _Comp = _sb_cls("net.minecraft.network.chat.Component");
+    let _Color = _sb_cls("net.minecraft.world.BossEvent$BossBarColor");
+    let _Overlay = _sb_cls("net.minecraft.world.BossEvent$BossBarOverlay");
     let _rl = _RL.parse("starfall:citadel_assault");
     let _title = _Comp.literal("§4§l敵方異變主堡 §f| 護盾塔: §e" + _pylons + "/4 §f| 砲塔: §c" + _turrets + "/10 §f| 特感守軍: §d" + _guards);
     let _bar = _cbe.get(_rl);
@@ -658,7 +658,7 @@ function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_tes
         _sb_p.putInt("sb_citadel_turret_dead_mask", _mask);
         try { _sb_overworld.explode(null, _tx + 0.5, _ty + 0.5, _tz + 0.5, 2.0, false, "none"); } catch (_eExpT) {}
         try {
-          if (!_ItemEntity) _ItemEntity = Java.loadClass("net.minecraft.world.entity.item.ItemEntity");
+          if (!_ItemEntity) _ItemEntity = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
           let _rw = (_t.kind === "laser_pylon") ? "lightmanscurrency:coin_gold" : "lightmanscurrency:coin_iron";
           let _rcnt = (_t.kind === "laser_pylon") ? 1 : 4;
           let _drop = new _ItemEntity(_sb_overworld, _tx + 0.5, _ty + 0.8, _tz + 0.5, Item.of(_rw, _rcnt));
@@ -687,7 +687,7 @@ function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_tes
   }
 
   // 2. Collect attackable friendly targets near Citadel
-  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _tgtBox = new _AABB(_rx - 104, _ry - 24, _rz - 104, _rx + 104, _ry + 64, _rz + 104);
   let _rawEnts = _sb_overworld.getEntitiesWithin(_tgtBox);
   let _targets = [];
@@ -744,8 +744,8 @@ function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_tes
         _sb_srv.runCommandSilent("playsound minecraft:entity.guardian.attack hostile @a " + _tx.toFixed(1) + " " + _ty.toFixed(1) + " " + _tz.toFixed(1) + " 1.0 0.8");
         _sb_citadelDealDamage(_sb_overworld, _best, 12.0 * _dMult);
         try {
-          let _MobEff = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
-          let _MobEffs = Java.loadClass("net.minecraft.world.effect.MobEffects");
+          let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+          let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
           if (typeof _best.addEffect === "function") {
             _best.addEffect(new _MobEff(_MobEffs.WEAKNESS, 60, 0, false, true));
           }
@@ -832,7 +832,7 @@ function _sb_citadelAATick(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_ry = _ry;
   let _sb_rz = _rz;
 
-  let _sb_boxClass = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
   let _sb_aaBox = new _sb_boxClass(_sb_rx - 240, _sb_ry - 64, _sb_rz - 240, _sb_rx + 240, _sb_ry + 256, _sb_rz + 240);
   let _sb_ents = _sb_overworld.getEntitiesWithin(_sb_aaBox);
 
@@ -868,7 +868,7 @@ function _sb_citadelAATick(_sb_srv, _sb_overworld, _sb_p) {
       _sb_srv.tell("§4[主堡防空網] §c防空雷達鎖定高空載具 (" + _sb_etype + ")，高射火網開火攔截！");
     }
 
-    let _sb_vecClass = Java.loadClass("net.minecraft.world.phys.Vec3");
+    let _sb_vecClass = _sb_cls("net.minecraft.world.phys.Vec3");
     _sb_ent.setDeltaMovement(new _sb_vecClass(0, -1.2, 0));
     _sb_ent.hurtMarked = true;
     try {

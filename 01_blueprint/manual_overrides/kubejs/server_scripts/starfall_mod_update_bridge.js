@@ -12,7 +12,7 @@ function _sb_getBuildMeta() {
     client_fingerprint: ""
   };
   try {
-    let _Bridge = Java.loadClass("com.starfall.bridge.StarfallUpdateBridge");
+    let _Bridge = _sb_cls("com.starfall.bridge.StarfallUpdateBridge");
     let _raw = String(_Bridge.readBuildMetaJson() || "");
     if (_raw) {
       let _parsed = JSON.parse(_raw);
@@ -63,7 +63,7 @@ function _sb_checkCloudUpdateAsync(_sb_srv, _sb_reqName) {
   _sb_updateState.checking = true;
   _sb_updateState.manualReqPlayer = _sb_reqName ? String(_sb_reqName) : "";
   try {
-    let _Bridge = Java.loadClass("com.starfall.bridge.StarfallUpdateBridge");
+    let _Bridge = _sb_cls("com.starfall.bridge.StarfallUpdateBridge");
     let _okSpawn = Boolean(_Bridge.startManifestCheckAsync(String(_meta.manifest_url)));
     if (!_okSpawn) {
       _sb_updateState.checking = false;
@@ -109,7 +109,7 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
 
   let _rawPoll = null;
   try {
-    let _BridgeP = Java.loadClass("com.starfall.bridge.StarfallUpdateBridge");
+    let _BridgeP = _sb_cls("com.starfall.bridge.StarfallUpdateBridge");
     _rawPoll = _BridgeP.pollManifestResult();
   } catch (_ePoll) {}
 
@@ -170,7 +170,7 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
     _sb_updateState.lastCountdownTick = _sb_tick;
     if (_sb_updateState.countdownSec === 0) {
       try {
-        let _BridgeW = Java.loadClass("com.starfall.bridge.StarfallUpdateBridge");
+        let _BridgeW = _sb_cls("com.starfall.bridge.StarfallUpdateBridge");
         _BridgeW.writePendingUpdateMarker((_sb_updateState.voteMode === "wipe"), "v" + (_sb_updateState.remoteVersion || "latest"));
       } catch (_eFlag) {
         console.error("[StarfallBastion] Pending update marker write error: " + _eFlag);

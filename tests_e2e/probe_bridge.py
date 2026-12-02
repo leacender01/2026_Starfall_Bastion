@@ -1444,6 +1444,67 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v040_verify") {
+        let _cx40 = _p.getInt("sb_core_x");
+        let _cy40 = _p.getInt("sb_core_y");
+        let _cz40 = _p.getInt("sb_core_z");
+        let _tick40 = Number(_srv.tickCount);
+
+        let _scalableLuxLoaded = false;
+        try {
+          let _ML40 = _sb_cls("net.neoforged.fml.ModList");
+          _scalableLuxLoaded = Boolean(_ML40.get().isLoaded("scalablelux"));
+        } catch (_eSl40) {
+          try {
+            _scalableLuxLoaded = Boolean(typeof Platform !== "undefined" && typeof Platform.isLoaded === "function" && Platform.isLoaded("scalablelux"));
+          } catch (_eSlP) {}
+        }
+
+        let _hotpathsOk40 = false;
+        let _sidebarObjExists = false;
+        let _hotpathsMs40 = 9999;
+        let _purged40 = -1;
+        let _ugSize40 = -1;
+        let _guards40 = -1;
+        let _hotErr40 = "";
+        try {
+          let _HP40 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _t0_40 = Date.now();
+          if (typeof _sb_updateRightHud === "function") {
+            _sb_hudInited = false;
+            _sb_lastHudKey = "";
+            _sb_updateRightHud(_srv, _lvl, _p);
+          } else {
+            _HP40.updateSidebarHud(_srv, "sb_hud", "§b§l★ 星殞堡壘 ★", ["sb_d"], ["§e天數: Day 1 (日)"], [5]);
+          }
+          _HP40.updateSidebarHud(_srv, "sb_hud", "§b§l★ 星殞堡壘 ★", ["sb_d"], ["§e天數: Day 1 (日)"], [5]);
+          let _sbObj = _srv.getScoreboard().getObjective("sb_hud");
+          _sidebarObjExists = (_sbObj != null);
+          _purged40 = Number(_HP40.purgePrepMobs(_lvl, _cx40, _cz40, 128));
+          let _ugList40 = _HP40.sweepUndergroundBaseMobs(_lvl, _cx40, _cy40, _cz40, 22);
+          _ugSize40 = _ugList40 != null ? Number(_ugList40.size()) : -1;
+          _guards40 = Number(_HP40.tickFriendlyGuards(_lvl, _cx40, _cy40, _cz40, true, _tick40));
+          _hotpathsMs40 = Date.now() - _t0_40;
+          _hotpathsOk40 = Boolean(_sidebarObjExists && _purged40 >= 0 && _ugSize40 >= 0 && _guards40 >= 0 && _hotpathsMs40 < 50);
+        } catch (_eHp40) {
+          _hotpathsOk40 = false;
+          _hotErr40 = String(_eHp40);
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_scalableLuxLoaded && _hotpathsOk40),
+          scalableLuxLoaded: _scalableLuxLoaded,
+          sidebarObjExists: _sidebarObjExists,
+          hotpathsOk: _hotpathsOk40,
+          hotpathsMs: _hotpathsMs40,
+          purged: _purged40,
+          ugRelocateCount: _ugSize40,
+          guardsProcessed: _guards40,
+          err: _hotErr40
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {

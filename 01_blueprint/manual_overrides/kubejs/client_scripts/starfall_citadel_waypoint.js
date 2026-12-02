@@ -1,4 +1,12 @@
 // Sync Starfall Bastion multi-origin waypoints (Citadel, POIs, Ore Rings 1-3) onto Xaero's Minimap & World Map
+var _SB_CW_CLS = {};
+function _sb_cwCls(_n) {
+  if (!_SB_CW_CLS[_n]) {
+    _SB_CW_CLS[_n] = Java.loadClass(_n);
+  }
+  return _SB_CW_CLS[_n];
+}
+
 let _sb_cwState = {};
 let _sb_cwHasWorldSync = false;
 let _sb_cwDirty = false;
@@ -127,11 +135,11 @@ function _sb_applyWorldWaypoints() {
   let _originKeys = Object.keys(_sb_cwState);
   if (_originKeys.length === 0) return false;
   try {
-    let _Minecraft = Java.loadClass("net.minecraft.client.Minecraft");
+    let _Minecraft = _sb_cwCls("net.minecraft.client.Minecraft");
     let _mc = _Minecraft.getInstance();
     if (!_mc || !_mc.level || !_mc.player) return false;
 
-    let _BuiltInHudModules = Java.loadClass("xaero.hud.minimap.BuiltInHudModules");
+    let _BuiltInHudModules = _sb_cwCls("xaero.hud.minimap.BuiltInHudModules");
     let _session = _BuiltInHudModules.MINIMAP.getCurrentSession();
     if (!_session) return false;
 
@@ -144,15 +152,15 @@ function _sb_applyWorldWaypoints() {
     let _tpManager = _owContainer.getThirdPartyWaypointManager();
     if (!_tpManager) return false;
 
-    let _ResourceLocation = Java.loadClass("net.minecraft.resources.ResourceLocation");
-    let _Waypoint = Java.loadClass("xaero.common.minimap.waypoints.Waypoint");
-    let _WaypointColor = Java.loadClass("xaero.hud.minimap.waypoint.WaypointColor");
-    let _WaypointPurpose = Java.loadClass("xaero.hud.minimap.waypoint.WaypointPurpose");
-    let _WaypointVisibilityType = Java.loadClass("xaero.common.minimap.waypoints.WaypointVisibilityType");
+    let _ResourceLocation = _sb_cwCls("net.minecraft.resources.ResourceLocation");
+    let _Waypoint = _sb_cwCls("xaero.common.minimap.waypoints.Waypoint");
+    let _WaypointColor = _sb_cwCls("xaero.hud.minimap.waypoint.WaypointColor");
+    let _WaypointPurpose = _sb_cwCls("xaero.hud.minimap.waypoint.WaypointPurpose");
+    let _WaypointVisibilityType = _sb_cwCls("xaero.common.minimap.waypoints.WaypointVisibilityType");
 
     let _showBase = true, _showFriendly = true, _showEnemy = true, _showOres = true, _showPois = true, _showDeath = false, _maxRange = 600;
     try {
-      let _Prefs = Java.loadClass("com.starfall.bridge.client.StarfallWaypointPrefs");
+      let _Prefs = _sb_cwCls("com.starfall.bridge.client.StarfallWaypointPrefs");
       if (_Prefs) {
         _showBase = Boolean(_Prefs.isShowBaseCitadel());
         _showFriendly = Boolean(_Prefs.isShowFriendlyOutposts());
@@ -259,7 +267,7 @@ function _sb_applyWorldWaypoints() {
 
     if (_changed) {
       try {
-        let _SupportMods = Java.loadClass("xaero.map.mods.SupportMods");
+        let _SupportMods = _sb_cwCls("xaero.map.mods.SupportMods");
         if (_SupportMods && _SupportMods.xaeroMinimap != null) {
           _SupportMods.xaeroMinimap.requestWaypointsRefresh();
         }
@@ -323,7 +331,7 @@ NetworkEvents.dataReceived("sb_citadel_waypoint", _ev => {
 
 ClientEvents.tick(_ev => {
   try {
-    let _Minecraft = Java.loadClass("net.minecraft.client.Minecraft");
+    let _Minecraft = _sb_cwCls("net.minecraft.client.Minecraft");
     let _mc = _Minecraft.getInstance();
     if (!_mc || !_mc.level) {
       _sb_cwState = {};
@@ -334,10 +342,10 @@ ClientEvents.tick(_ev => {
     _sb_cwTick++;
     let _prefVer = 0;
     try {
-      let _PrefsT = Java.loadClass("com.starfall.bridge.client.StarfallWaypointPrefs");
+      let _PrefsT = _sb_cwCls("com.starfall.bridge.client.StarfallWaypointPrefs");
       if (_PrefsT) _prefVer = Number(_PrefsT.getVersion());
     } catch (_ePV) {}
-    if (Object.keys(_sb_cwState).length > 0 && (_sb_cwDirty || (_prefVer !== _sb_cwLastPrefVer) || (_sb_cwTick % 40 === 0))) {
+    if (Object.keys(_sb_cwState).length > 0 && (_sb_cwDirty || (_prefVer !== _sb_cwLastPrefVer) || (_sb_cwTick % 200 === 0))) {
       if (_sb_applyWorldWaypoints()) {
         _sb_cwDirty = false;
         _sb_cwLastPrefVer = _prefVer;

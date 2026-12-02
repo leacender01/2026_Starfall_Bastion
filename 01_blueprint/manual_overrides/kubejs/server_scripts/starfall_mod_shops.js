@@ -5,6 +5,7 @@ var _SB_SHOP_CLS_CACHE = {};
 var _SB_SNBT_OFFER_CACHE = {};
 
 function _sb_shopCls(_name) {
+  if (typeof _sb_cls === "function") return _sb_cls(_name);
   if (!_SB_SHOP_CLS_CACHE[_name]) {
     _SB_SHOP_CLS_CACHE[_name] = Java.loadClass(_name);
   }
@@ -686,7 +687,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
 
   if (_sb_key === "med_implants" || _sb_key === "tech_implants") {
     let _rImp = [];
-    let _ImpB = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+    let _ImpB = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
     let _gIntI = function (k) { return _sb_pl ? Math.max(0, Number(_ImpB.getEntityInt(_sb_pl, k) || 0)) : 0; };
     let _impSpecs = [
       { key: "sb_imp_gun_dmg_lv", kind: "imp:gun_dmg", max: 5, icon: "celestech:implante_procesador_neural_3", fbIcon: "minecraft:blaze_powder", label: "[義體火力] 槍械傷害 +12%/階 (目前 +" + (_gIntI("sb_imp_gun_dmg_lv") * 12) + "%)", costs: [20, 40, 70, 110, 160], matFrom: 3, mat: "celestech:telemetry_chip_1", matLbl: "遙測晶片" },
@@ -718,7 +719,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     let _turSub = _turParts[1] || "guns";
     let _turEntId = parseInt(_turParts[_turParts.length - 1], 10);
     let _turEnt = null;
-    let _turBridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+    let _turBridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
     try {
       if (_sb_pl && _sb_pl.server) {
         _turEnt = _sb_pl.server.overworld().getEntity(_turEntId);
@@ -972,7 +973,7 @@ function _sb_getShopTabsForCat(_sb_cat) {
 
 function _sb_countMatchingItem(_sb_pl, _sb_targetStack) {
   if (!_sb_pl || !_sb_pl.inventory || !_sb_targetStack || _sb_targetStack.isEmpty()) return 0;
-  let _IS = Java.loadClass("net.minecraft.world.item.ItemStack");
+  let _IS = _sb_cls("net.minecraft.world.item.ItemStack");
   let _inv = _sb_pl.inventory;
   let _sum = 0;
   for (let _s = 0; _s < 36; _s++) {
@@ -997,7 +998,7 @@ function _sb_countMatchingItem(_sb_pl, _sb_targetStack) {
 function _sb_consumeMatchingItem(_sb_pl, _sb_targetStack, _sb_needCount) {
   if (!_sb_pl || !_sb_pl.inventory || !_sb_targetStack || _sb_targetStack.isEmpty() || _sb_needCount <= 0) return true;
   if (_sb_countMatchingItem(_sb_pl, _sb_targetStack) < _sb_needCount) return false;
-  let _IS = Java.loadClass("net.minecraft.world.item.ItemStack");
+  let _IS = _sb_cls("net.minecraft.world.item.ItemStack");
   let _inv = _sb_pl.inventory;
   let _rem = _sb_needCount;
   for (let _s = 0; _s < 36 && _rem > 0; _s++) {
@@ -1323,7 +1324,7 @@ function _sb_openLegacyMerchantShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_c
   if (!_sb_shop || !_sb_shop.recipes || _sb_shop.recipes.length === 0) return false;
   _sb_warnMerchantLowSlots(_sb_pl, true);
   try {
-    let _sb_TagParser = Java.loadClass("net.minecraft.nbt.TagParser");
+    let _sb_TagParser = _sb_cls("net.minecraft.nbt.TagParser");
     let _sb_v = _sb_overworld.createEntity("minecraft:villager");
     if (!_sb_v) return false;
     let _sb_snbt = '{Offers:{Recipes:[' + _sb_shop.recipes.join(",") + ']}}';
@@ -1370,8 +1371,8 @@ function _sb_getGunSellValueCopper(_sb_gunId) {
 function _sb_extractGunId(_sb_st) {
   if (!_sb_st || _sb_st.isEmpty() || String(_sb_st.id) !== "tacz:modern_kinetic_gun") return "";
   try {
-    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _DC = _sb_cls("net.minecraft.core.component.DataComponents");
+    let _CD = _sb_cls("net.minecraft.world.item.component.CustomData");
     let _cd = _sb_st.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
     if (_cd) {
       let _gid = String(_cd.copyTag().getString("GunId") || "").trim().toLowerCase();
@@ -1563,10 +1564,10 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
 
 function _sb_autoBuyLoadout(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_returnCat) {
   if (!_sb_srv || !_sb_overworld || !_sb_pl) return { ok: false, spent: 0, ammoAdded: 0, platesAdded: 0, message: "伺服器或玩家無效" };
-  let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
-  let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
-  let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
-  let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+  let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+  let _VA = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
+  let _DC = _sb_cls("net.minecraft.core.component.DataComponents");
+  let _CD = _sb_cls("net.minecraft.world.item.component.CustomData");
   _VE.absorbPlayerCoins(_sb_pl, false, false);
 
   let _needed = {};
@@ -1664,7 +1665,7 @@ function _sb_warnMerchantLowSlots(_sb_pl, _sb_force) {
       if (_uid) delete _sb_merchantWarnedMap[_uid];
       return false;
     }
-    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
     let _bal = Number(_VE.getBalance(_sb_pl));
     if (_bal <= 0) return false;
     if (!_sb_force && _uid && _sb_merchantWarnedMap[_uid]) return false;
@@ -1694,7 +1695,7 @@ function _sb_tickMerchantInventoryGuard(_sb_srv) {
 }
 
 function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
-  let _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+  let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
   if (!_sb_lvl || !_sb_p || !_sb_pl || !_sb_kind) return { ok: false, message: "§c無效升級參數" };
 
   if (_sb_kind === "vehicle_rearm") {
