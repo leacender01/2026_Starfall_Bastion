@@ -1018,6 +1018,91 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v036_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        // 1. Drop pod cooldown scaling + auto-cleanup
+        let _dpCdOk = false;
+        let _dpCleanOk = false;
+        try {
+          if (typeof _sb_callOrbitalDropPod === "function" && typeof _sb_tickDropPodCleanup === "function") {
+            let _prevCore = _p.getInt("sb_core_lv");
+            if (_prevCore < 4) _p.putInt("sb_core_lv", 4);
+            let _dp = _sb_callOrbitalDropPod(_srv, _lvl, _p, _pl, "here", true);
+            _dpCdOk = Boolean(_dp && _dp.ok && Number(_dp.cooldownTicks) <= 1200);
+            let _clr = _sb_tickDropPodCleanup(_srv, _lvl, _p, Number(_srv.tickCount) + 5000, true);
+            let _bidAfter = _dp && _dp.ok ? String(_lvl.getBlock(_dp.x, _dp.y, _dp.z).id || "") : "err";
+            _dpCleanOk = Boolean(_clr >= 1 && _bidAfter !== "celestech:bay_module" && _bidAfter !== "minecraft:iron_block");
+            _p.putInt("sb_core_lv", _prevCore);
+          }
+        } catch (_eDp36) {}
+
+        // 2. Telegraphed anti-armor trooper strikes Superb Warfare vehicle safely
+        let _aaOk = false;
+        let _aaShots = 0;
+        let _vehHpBefore = 0;
+        let _vehHpAfter = 0;
+        try {
+          if (typeof _sb_spawnAntiArmorTrooper === "function" && typeof _sb_tickAntiArmorTroopers === "function" && _pl) {
+            let _vx = Math.floor(Number(_pl.x) + 4);
+            let _vz = Math.floor(Number(_pl.z) + 4);
+            let _vy = (typeof _sb_findSurfaceY === "function") ? Number(_sb_findSurfaceY(_lvl, _vx, _vz)) : Number(_pl.y);
+            let _v36 = _lvl.createEntity("superbwarfare:lav_150");
+            let _tr36 = _sb_spawnAntiArmorTrooper(_lvl, _vx + 5, _vy, _vz, _p.getInt("sb_core_x"), _p.getInt("sb_core_y"), _p.getInt("sb_core_z"));
+            if (_v36 && _tr36) {
+              _v36.setPosition(_vx + 0.5, _vy + 0.2, _vz + 0.5);
+              _v36.spawn();
+              _vehHpBefore = Number(_v36.getHealth());
+              let _aaRes = _sb_tickAntiArmorTroopers(_srv, _lvl, _p, Number(_srv.tickCount), true);
+              _aaShots = Number((_aaRes && _aaRes.shots) || 0);
+              _vehHpAfter = Number(_v36.getHealth());
+              _aaOk = (_aaShots >= 1 && _vehHpAfter < _vehHpBefore && _v36.isAlive());
+            }
+            try { if (_tr36) _tr36.discard(); } catch (_eDTr) {}
+            try { if (_v36) _v36.discard(); } catch (_eDVh) {}
+          }
+        } catch (_eAa36) {}
+
+        // 3. Shops include M18 smoke + vehicle_rearm dynamic offer & execution
+        let _shopSmokeOk = false;
+        let _shopRearmOfferOk = false;
+        let _dynRearmOk = false;
+        try {
+          if (typeof _sb_getCategoryShop === "function") {
+            let _qm = _sb_getCategoryShop(_p, "qm_tactical", _pl);
+            let _vh = _sb_getCategoryShop(_p, "veh_heavy", _pl);
+            let _qmTxt = (_qm && _qm.recipes) ? _qm.recipes.join("\n") : "";
+            let _vhTxt = (_vh && _vh.recipes) ? _vh.recipes.join("\n") : "";
+            _shopSmokeOk = _qmTxt.indexOf("superbwarfare:m18_smoke_grenade") >= 0 && _qmTxt.indexOf("superbwarfare:rgo_grenade") >= 0;
+            _shopRearmOfferOk = _vhTxt.indexOf('sb_upgrade:"vehicle_rearm"') >= 0;
+          }
+          if (typeof _sb_executeDynamicUpgrade === "function" && _pl) {
+            let _v36r = _lvl.createEntity("superbwarfare:lav_150");
+            if (_v36r) {
+              _v36r.setPosition(Number(_pl.x) + 3.0, Number(_pl.y), Number(_pl.z) + 3.0);
+              _v36r.spawn();
+              _v36r.setHealth(Math.max(1.0, Number(_v36r.getMaxHealth()) * 0.5));
+              let _rDr = _sb_executeDynamicUpgrade(_srv, _lvl, _p, _pl, "vehicle_rearm");
+              _dynRearmOk = Boolean(_rDr && _rDr.ok && Number(_v36r.getHealth()) >= Number(_v36r.getMaxHealth()) * 0.99);
+              try { _v36r.discard(); } catch (_eDVr) {}
+            }
+          }
+        } catch (_eSh36) {}
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_dpCdOk && _dpCleanOk && _aaOk && _shopSmokeOk && _shopRearmOfferOk && _dynRearmOk),
+          dpCdOk: _dpCdOk,
+          dpCleanOk: _dpCleanOk,
+          aaOk: _aaOk,
+          aaShots: _aaShots,
+          vehHpBefore: _vehHpBefore,
+          vehHpAfter: _vehHpAfter,
+          shopSmokeOk: _shopSmokeOk,
+          shopRearmOfferOk: _shopRearmOfferOk,
+          dynRearmOk: _dynRearmOk
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {
@@ -1349,7 +1434,15 @@ ServerEvents.commandRegistry(_ev => {
           _ox = Number(_wf[_idx].x);
           _oz = Number(_wf[_idx].z);
         }
+        _srv.runCommandSilent("forceload add " + (Math.floor(_ox) - 32) + " " + (Math.floor(_oz) - 32) + " " + (Math.floor(_ox) + 32) + " " + (Math.floor(_oz) + 32));
+        for (let _cxC = -1; _cxC <= 1; _cxC++) {
+          for (let _czC = -1; _czC <= 1; _czC++) {
+            try { _lvl.getChunk((Math.floor(_ox) >> 4) + _cxC, (Math.floor(_oz) >> 4) + _czC); } catch (_eGc) {}
+          }
+        }
         let _oy = _p.contains("sb_wf_y_" + _idx) ? _p.getInt("sb_wf_y_" + _idx) : _sb_findSurfaceY(_lvl, _ox, _oz);
+        if (!isFinite(_oy) || _oy < 48) _oy = _sb_findSurfaceY(_lvl, _ox, _oz);
+        if (!isFinite(_oy) || _oy < 48) _oy = 80;
         let _dy = (_parts.length >= 3) ? Number(_parts[2]) : 12;
         let _dz = (_parts.length >= 4) ? Number(_parts[3]) : 14;
         let _yaw = (_parts.length >= 5) ? Number(_parts[4]) : 180;
@@ -1357,23 +1450,30 @@ ServerEvents.commandRegistry(_ev => {
         while (_yaw > 180) _yaw -= 360;
         while (_yaw < -180) _yaw += 360;
         _pitch = Math.max(-89, Math.min(89, _pitch));
-        _srv.runCommandSilent("forceload add " + (Math.floor(_ox) - 32) + " " + (Math.floor(_oz) - 32) + " " + (Math.floor(_ox) + 32) + " " + (Math.floor(_oz) + 32));
         let _BPo = Java.loadClass("net.minecraft.core.BlockPos");
         let _BlocksO = Java.loadClass("net.minecraft.world.level.block.Blocks");
         let _opX = Math.floor(_ox + 0.5);
-        let _opY = Math.floor(_oy + _dy);
         let _opZ = Math.floor(_oz + _dz + 0.5);
+        let _surfCam = _sb_findSurfaceY(_lvl, _opX, _opZ);
+        let _opY = Math.max(Math.floor(_oy + _dy), (isFinite(_surfCam) && _surfCam >= 48 ? Math.floor(_surfCam) : Math.floor(_oy)) + 1);
         for (let _clY = 0; _clY <= 2; _clY++) {
           _lvl.setBlock(new _BPo(_opX, _opY + _clY, _opZ), _BlocksO.AIR.defaultBlockState(), 3);
         }
-        try { _pl.teleportTo(_lvl, _ox + 0.5, _oy + _dy, _oz + _dz + 0.5, _yaw, _pitch); } catch (_eTpO) {
-          try { _pl.teleportTo("minecraft:overworld", _ox + 0.5, _oy + _dy, _oz + _dz + 0.5, _yaw, _pitch); } catch (_eTpO2) {}
+        try {
+          let _footState = _lvl.getBlockState(new _BPo(_opX, _opY - 1, _opZ));
+          if (!_footState || _footState.isAir() || _footState.liquid()) {
+            _lvl.setBlock(new _BPo(_opX, _opY - 1, _opZ), _BlocksO.POLISHED_DEEPSLATE.defaultBlockState(), 3);
+          }
+        } catch (_eFtO) {}
+        try { _pl.teleportTo(_lvl, _opX + 0.5, _opY, _opZ + 0.5, _yaw, _pitch); } catch (_eTpO) {
+          try { _pl.teleportTo("minecraft:overworld", _opX + 0.5, _opY, _opZ + 0.5, _yaw, _pitch); } catch (_eTpO2) {}
         }
-        _pl.setPos(_ox + 0.5, _oy + _dy, _oz + _dz + 0.5);
+        _pl.setPos(_opX + 0.5, _opY, _opZ + 0.5);
+        try { _pl.setDeltaMovement(0, 0, 0); _pl.fallDistance = 0; } catch (_eDmO) {}
         if (_srv.playerList.getPlayerByName(String(_pl.scoreboardName))) {
-          _srv.runCommandSilent("tp " + String(_pl.scoreboardName) + " " + (_ox + 0.5) + " " + (_oy + _dy) + " " + (_oz + _dz + 0.5) + " " + _yaw + " " + _pitch);
+          _srv.runCommandSilent("tp " + String(_pl.scoreboardName) + " " + (_opX + 0.5) + " " + _opY + " " + (_opZ + 0.5) + " " + _yaw + " " + _pitch);
         }
-        _e2e_reply(_ctx, { ok: true, idx: _idx, x: _ox, y: _oy + _dy, z: _oz + _dz });
+        _e2e_reply(_ctx, { ok: true, idx: _idx, x: _opX, y: _opY, z: _opZ });
         return 1;
       }
 
@@ -1454,10 +1554,9 @@ ServerEvents.commandRegistry(_ev => {
         let _lenAxis = Math.max(0.01, Math.hypot(Number(_pick.dx || 1), Number(_pick.dz || 1)));
         let _ux = Number(_pick.dx || 1) / _lenAxis;
         let _uz = Number(_pick.dz || 1) / _lenAxis;
-        let _tx = _pick.x - _ux * 10.0 - _uz * 4.5;
-        let _tz = _pick.z - _uz * 10.0 + _ux * 4.5;
-        let _surfCam = _sb_findSurfaceY(_lvl, Math.floor(_tx), Math.floor(_tz));
-        let _ty = Math.max(_pick.y + 5.5, _surfCam + 3.5);
+        let _tx = _pick.x - _ux * 9.0 + 0.5;
+        let _tz = _pick.z - _uz * 9.0 + 0.5;
+        let _ty = _pick.y + 5.5;
         let _yaw = 0;
         if (_mode === "deck") {
           _tx = _pick.x + 0.5;
@@ -1468,9 +1567,10 @@ ServerEvents.commandRegistry(_ev => {
           _clearAirBox(_tx, _ty, _tz, 1);
         } else {
           _clearAirBox(_tx, _ty, _tz, 2);
-          let _aimX = _pick.x + _ux * 6.0 + 0.5;
-          let _aimY = _pick.y + 0.8;
-          let _aimZ = _pick.z + _uz * 6.0 + 0.5;
+          _clearAirBox(_pick.x, _pick.y + 2, _pick.z, 2);
+          let _aimX = _pick.x + _ux * 8.0 + 0.5;
+          let _aimY = _pick.y + 0.5;
+          let _aimZ = _pick.z + _uz * 8.0 + 0.5;
           let _dxLook = _aimX - _tx;
           let _dzLook = _aimZ - _tz;
           let _dyLook = _aimY - (_ty + 1.62);
@@ -2281,6 +2381,7 @@ function _e2e_prepareShot(_mc, _shot) {
     _e2e_sendCmd(_mc, "gamemode survival");
     _e2e_sendCmd(_mc, "effect give @s minecraft:resistance 600 4 true");
     _e2e_sendCmd(_mc, "effect give @s minecraft:invisibility 30 0 true");
+    _e2e_sendCmd(_mc, "effect give @s minecraft:slow_falling 8 0 true");
     _e2e_sendCmd(_mc, "e2e_probe tp_outpost leacender 4 2 8 180 14");
   } else if (_p === "cat4_cliff_npc") {
     _e2e_sendCmd(_mc, "gamemode spectator");

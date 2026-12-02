@@ -306,6 +306,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:compass",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[呼叫器] 緊急空投補給信標\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_support:"supply"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[呼叫器] 精準空襲誘導彈\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{sb_support:"airstrike"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[呼叫器] 重裝機甲空降信標\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_support:"reinforce"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:6},sell:{id:"superbwarfare:m18_smoke_grenade",count:3,components:{"minecraft:custom_name":"{\\"text\\":\\"[煙霧掩護彈] M18 煙霧手榴彈 ×3\\",\\"color\\":\\"gray\\"}"}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:8},sell:{id:"superbwarfare:rgo_grenade",count:2,components:{"minecraft:custom_name":"{\\"text\\":\\"[戰術手雷] RGO 破片手榴彈 ×2\\",\\"color\\":\\"gold\\"}"}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"minecraft:cooked_beef",count:16},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"minecraft:golden_apple",count:2},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:10},sell:{id:"lightmanscurrency:coin_iron",count:1},maxUses:9999,xp:0,rewardExp:0b}',
@@ -851,6 +853,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     return {
       title: "§6§l[載具官] 充電維修・重砲・AP/飛彈軍械",
       recipes: [
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:repair_tool",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[戰地快速整補] 附近 14m 載具滿血＋滿電\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"vehicle_rearm",sb_refund_copper:20}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"superbwarfare:charging_station",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:large_battery_pack",count:2},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:repair_tool",count:1},maxUses:9999,xp:0,rewardExp:0b}',
@@ -1576,6 +1579,14 @@ function _sb_tickMerchantInventoryGuard(_sb_srv) {
 function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
   let _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
   if (!_sb_lvl || !_sb_p || !_sb_pl || !_sb_kind) return { ok: false, message: "§c無效升級參數" };
+
+  if (_sb_kind === "vehicle_rearm") {
+    if (typeof _sb_cmdVehicleRearm === "function") {
+      let _rVr = _sb_cmdVehicleRearm(_sb_srv, _sb_lvl, _sb_p, _sb_pl, true);
+      return { ok: Boolean(_rVr && _rVr.ok), message: String((_rVr && _rVr.message) || "§e附近 14m 內沒有 Superb Warfare 裝甲載具") };
+    }
+    return { ok: false, message: "§c載具戰地整補系統尚未載入" };
+  }
 
   if (_sb_kind.indexOf("outpost_spec:") === 0) {
     let _psO = _sb_kind.split(":");

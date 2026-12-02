@@ -58,13 +58,12 @@ public final class StarfallAirdropPickerScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        gg.fill(0, 0, this.width, this.height, 0x55040810);
-        gg.fill(left, top, left + panelW, top + panelH, 0xF50B1220);
-        drawOutline(gg, left, top, panelW, panelH, 0xFF2DD4BF);
-        gg.fill(left, top, left + panelW, top + 28, 0xFF111C30);
-        gg.fill(left, top + 27, left + panelW, top + 28, 0xFF2DD4BF);
+        // CelesTech OS Industrial Gunmetal Chassis + Amber-Orange Tactical Accents
+        gg.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
+        StarfallCelesTheme.drawChassis(gg, left, top, panelW, panelH, StarfallCelesTheme.ACCENT);
+        StarfallCelesTheme.drawHeaderBar(gg, left, top, panelW, 28, StarfallCelesTheme.ACCENT, false);
 
-        gg.drawString(this.font, trimToFit("§b§l[緊急戰術空投] §f選擇補給箱種類（消耗 1 鐵幣 / 信標・零雷擊防掉物）", panelW - 20), left + 10, top + 10, 0xFFFFFFFF);
+        gg.drawString(this.font, trimToFit("§6§l[CelesTech 緊急空投] §f選擇補給箱種類（1 鐵幣 / 信標・零雷擊）", panelW - 24), left + 10, top + 10, StarfallCelesTheme.TEXT_BRIGHT);
 
         hoveredCard = -1;
         int gapX = 10;
@@ -85,27 +84,31 @@ public final class StarfallAirdropPickerScreen extends Screen {
 
             AirdropOption opt = OPTIONS[i];
             int accent = 0xFF000000 | opt.accentRgb;
-            int bg = hov ? 0xFF172642 : 0xFF0E1729;
-            int brd = hov ? accent : (0x99000000 | opt.accentRgb);
+            int bg = hov ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG;
+            int brd = hov ? accent : StarfallCelesTheme.STEEL_BORDER;
 
             gg.fill(cx0, cy0, cx0 + cardW, cy0 + cardH, bg);
-            drawOutline(gg, cx0, cy0, cardW, cardH, brd);
+            StarfallCelesTheme.drawOutline(gg, cx0, cy0, cardW, cardH, brd);
             gg.fill(cx0, cy0, cx0 + cardW, cy0 + 3, accent);
+            if (hov) {
+                StarfallCelesTheme.drawCornerBrackets(gg, cx0, cy0, cardW, cardH, 6, accent);
+            }
 
-            gg.drawString(this.font, trimToFit(opt.keyLabel + " " + opt.title, cardW - 14), cx0 + 8, cy0 + 8, 0xFFFFFFFF);
+            int badgeW = StarfallCelesTheme.drawPillBadge(gg, this.font, opt.keyLabel, cx0 + cardW - 6, cy0 + 6, accent, accent);
+            gg.drawString(this.font, trimToFit(opt.title, cardW - 20 - badgeW), cx0 + 8, cy0 + 8, StarfallCelesTheme.TEXT_BRIGHT);
             gg.drawString(this.font, trimToFit(opt.summary, cardW - 14), cx0 + 8, cy0 + 22, accent);
-            gg.drawString(this.font, trimToFit(opt.extra, cardW - 14), cx0 + 8, cy0 + 35, 0xFFCBD5E1);
-            gg.drawString(this.font, hov ? "▶ 點擊呼叫空投" : "1 鐵幣 / 信標", cx0 + 8, cy0 + cardH - 13, hov ? 0xFFFEF08A : 0xFF94A3B8);
+            gg.drawString(this.font, trimToFit(opt.extra, cardW - 14), cx0 + 8, cy0 + 35, StarfallCelesTheme.TEXT);
+            gg.drawString(this.font, hov ? "▶ 點擊呼叫空投" : "1 鐵幣 / 信標", cx0 + 8, cy0 + cardH - 13, hov ? StarfallCelesTheme.ACCENT_2 : StarfallCelesTheme.GRAY);
         }
 
         int closeW = 84;
         int closeX = left + panelW - closeW - 10;
         hoveredClose = (mouseX >= closeX && mouseX < closeX + closeW && mouseY >= footY && mouseY < footY + 20);
-        gg.fill(closeX, footY, closeX + closeW, footY + 20, hoveredClose ? 0xFF334155 : 0xFF1E293B);
-        drawOutline(gg, closeX, footY, closeW, 20, 0xFF64748B);
-        gg.drawCenteredString(this.font, "取消 / 關閉", closeX + closeW / 2, footY + 6, 0xFFFFFFFF);
+        gg.fill(closeX, footY, closeX + closeW, footY + 20, hoveredClose ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
+        StarfallCelesTheme.drawOutline(gg, closeX, footY, closeW, 20, StarfallCelesTheme.STEEL_BRIGHT);
+        gg.drawCenteredString(this.font, "取消 / 關閉", closeX + closeW / 2, footY + 6, StarfallCelesTheme.TEXT_BRIGHT);
         int maxHintW = Math.max(40, closeX - (left + 10) - 8);
-        gg.drawString(this.font, trimToFit("按 1~4 快速選取・遠征 300m/600m 自動加碼", maxHintW), left + 10, footY + 6, 0xFF94A3B8);
+        gg.drawString(this.font, trimToFit("按 1~4 快速選取・遠征 300m/600m 自動加碼", maxHintW), left + 10, footY + 6, StarfallCelesTheme.GRAY);
     }
 
     @Override
@@ -166,12 +169,5 @@ public final class StarfallAirdropPickerScreen extends Screen {
             sb.append(ch);
         }
         return sb.append("…").toString();
-    }
-
-    private static void drawOutline(GuiGraphics gg, int x, int y, int w, int h, int argb) {
-        gg.fill(x, y, x + w, y + 1, argb);
-        gg.fill(x, y + h - 1, x + w, y + h, argb);
-        gg.fill(x, y, x + 1, y + h, argb);
-        gg.fill(x + w - 1, y, x + w, y + h, argb);
     }
 }

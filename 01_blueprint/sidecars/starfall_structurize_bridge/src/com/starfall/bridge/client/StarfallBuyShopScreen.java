@@ -154,12 +154,29 @@ public final class StarfallBuyShopScreen extends Screen {
         int balY = top + 31;
         gg.fill(left + 8, balY, left + panelW - 8, balY + 18, StarfallCelesTheme.SURFACE);
         drawOutline(gg, left + 8, balY, panelW - 16, 18, StarfallCelesTheme.STEEL_BORDER);
+        String activeCat = catalog != null ? catalog.activeCat() : "";
+        String subBadge = null;
+        int subColor = StarfallCelesTheme.ACCENT;
+        if (activeCat.startsWith("outpost_spec_")) {
+            subBadge = "OUTPOST SPEC";
+            subColor = StarfallCelesTheme.CYAN_INFO;
+        } else if (activeCat.startsWith("turret_")) {
+            subBadge = "TURRET SYS";
+            subColor = StarfallCelesTheme.ACCENT;
+        } else if (activeCat.startsWith("imp_")) {
+            subBadge = "CYBERNETICS";
+            subColor = StarfallCelesTheme.GREEN;
+        }
+        int subBadgeW = 0;
+        if (subBadge != null) {
+            subBadgeW = StarfallCelesTheme.drawPillBadge(gg, this.font, subBadge, left + panelW - 12, balY + 3, subColor, subColor) + 8;
+        }
         long pCoins = catalog != null ? catalog.personalCopper() : StarfallHudClient.getPersonalCopper();
         long tCoins = catalog != null ? catalog.teamCopper() : StarfallHudClient.getTeamCopper();
         String balLine = "§6💰 個人資金：§e" + StarfallHudClient.formatCoins(pCoins)
                 + "   §7|   §6🏦 團隊金庫：§f" + StarfallHudClient.formatCoins(tCoins)
                 + "   §7|   §a[左鍵] 買1組  §e[Shift+左鍵] 買5組";
-        gg.drawString(this.font, trimToFit(balLine, panelW - 24), left + 13, balY + 5, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawString(this.font, trimToFit(balLine, Math.max(80, panelW - 24 - subBadgeW)), left + 13, balY + 5, StarfallCelesTheme.TEXT_BRIGHT);
 
         // CS Category Tabs bar (1..4)
         int tabY = balY + 21;
@@ -169,7 +186,6 @@ public final class StarfallBuyShopScreen extends Screen {
             int gap = 5;
             int tabAreaW = panelW - 16;
             int tabW = (tabAreaW - gap * Math.max(0, tabs.size() - 1)) / tabs.size();
-            String activeCat = catalog != null ? catalog.activeCat() : "";
             for (int i = 0; i < tabs.size(); i++) {
                 ShopTabEntry tab = tabs.get(i);
                 int tx0 = left + 8 + i * (tabW + gap);
@@ -187,7 +203,6 @@ public final class StarfallBuyShopScreen extends Screen {
         }
 
         // Virtual Ammo Strip if ammo shop active
-        String activeCat = catalog != null ? catalog.activeCat() : "";
         boolean showAmmoStrip = "qm_ammo".equalsIgnoreCase(activeCat) || "ha_ammo".equalsIgnoreCase(activeCat);
         int footerH = showAmmoStrip ? 50 : 28;
         int gridTop = tabY + (tabs.isEmpty() ? 2 : tabH + 6);

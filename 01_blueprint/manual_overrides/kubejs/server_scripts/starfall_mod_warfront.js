@@ -1854,6 +1854,22 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                 }
               }
             }
+            if (!_inTunnel) {
+              let _sideOffs = [-3, 3];
+              for (let _si = 0; _si < _sideOffs.length; _si++) {
+                let _sx = Math.round(_wx + _nx * _sideOffs[_si]);
+                let _sz = Math.round(_wz + _nz * _sideOffs[_si]);
+                if (_sb_isProtectedInfraCoord(_sb_p, _sx, _sz, _sb_ops)) continue;
+                for (let _fy = _deckY; _fy <= _deckY + 10; _fy++) {
+                  try {
+                    let _fbId = String(_sb_lvl.getBlock(_sx, _fy, _sz).id || "");
+                    if (_fbId.indexOf("leaves") !== -1 || _fbId.indexOf("log") !== -1 || _fbId.indexOf("vine") !== -1 || _fbId.indexOf("azalea") !== -1) {
+                      _sb_lvl.getBlock(_sx, _fy, _sz).set("minecraft:air");
+                    }
+                  } catch (_eFolTrim) {}
+                }
+              }
+            }
           }
 
           if (_segState.cursor % 8 === 0 || _segState.cursor === _steps) {

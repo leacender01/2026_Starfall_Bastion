@@ -2621,7 +2621,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.35.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.36.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -7177,6 +7177,12 @@ ServerEvents.tick(_sb_ev => {
     }
     if (_sb_tick % 100 === 0 && typeof _sb_tickNightMobClarity === "function") {
       try { _sb_tickNightMobClarity(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eNmc) {}
+    }
+    if (_sb_tick % 40 === 0 && typeof _sb_tickAntiArmorTroopers === "function") {
+      try { _sb_tickAntiArmorTroopers(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eAat) {}
+    }
+    if (_sb_tick % 200 === 0 && typeof _sb_tickDropPodCleanup === "function") {
+      try { _sb_tickDropPodCleanup(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eDpc) {}
     }
 
     // Enemy Citadel AA Interception Net every 40 ticks

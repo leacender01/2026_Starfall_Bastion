@@ -438,12 +438,11 @@ public final class StarfallHoloBuilderClient {
             String dText = "§6[破損 " + damagedGhosts.size()
                     + " 處] §e" + StarfallHudClient.formatCoins(damagedEstimatedCost)
                     + " §7| §aR 鍵搶修";
-            int dw = Math.min(210, mc.font.width(dText) + 16);
+            int dw = Math.min(210, mc.font.width(dText) + 18);
             int dx = (sw - dw) / 2;
-            int dy = (activePreset != null) ? (sh - 100) : (sh - 64);
-            gg.fill(dx, dy, dx + dw, dy + 16, 0xD8140C08);
-            gg.fill(dx, dy, dx + dw, dy + 2, 0xFFF59E0B);
-            gg.drawCenteredString(mc.font, dText, sw / 2, dy + 4, 0xFFFFFFFF);
+            int dy = (activePreset != null) ? (sh - 124) : (sh - 64);
+            StarfallCelesTheme.drawHudBox(gg, dx, dy, dw, 16, StarfallCelesTheme.ACCENT);
+            gg.drawCenteredString(mc.font, dText, sw / 2, dy + 4, StarfallCelesTheme.TEXT_BRIGHT);
         }
 
         if (activePreset == null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) return;
@@ -454,14 +453,13 @@ public final class StarfallHoloBuilderClient {
                 + " §7| §fY偏移 " + (yOffset >= 0 ? "+" + yOffset : yOffset);
         String line2 = "§a[右鍵] §f建造   §e[R] §f轉90°   §b[Shift+滾輪] §f高低   §d[Tab] §f換牆型   §c[左鍵] §f退出";
 
-        int w = Math.max(mc.font.width(line1), mc.font.width(line2)) + 20;
+        int w = Math.max(mc.font.width(line1), mc.font.width(line2)) + 24;
         int x = (sw - w) / 2;
-        int y = sh - 74;
+        int y = sh - 104;
 
-        gg.fill(x, y, x + w, y + 32, 0xD80A1220);
-        gg.fill(x, y, x + w, y + 2, 0xFF38BDF8);
-        gg.drawCenteredString(mc.font, line1, sw / 2, y + 6, 0xFFFFFFFF);
-        gg.drawCenteredString(mc.font, line2, sw / 2, y + 18, 0xFFE2E8F0);
+        StarfallCelesTheme.drawHudBox(gg, x, y, w, 32, StarfallCelesTheme.CYAN_INFO);
+        gg.drawCenteredString(mc.font, line1, sw / 2, y + 6, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawCenteredString(mc.font, line2, sw / 2, y + 18, StarfallCelesTheme.TEXT);
     }
 
     private static void onKeyInput(InputEvent.Key event) {

@@ -102,33 +102,38 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
   // Pod visual plinth (non-destructive compact beacon)
   try {
     _sb_safeSetBlock(_sb_lvl, _tx, _ty - 1, _tz, "oritech:carbon_plating_block", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _tx, _ty, _tz, "celestech:cargo_bay_module", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _tx, _ty, _tz, "celestech:bay_module", "minecraft:iron_block");
     _sb_safeSetBlock(_sb_lvl, _tx, _ty + 1, _tz, "minecraft:sea_lantern", "minecraft:glowstone");
   } catch (_ePodBlk) {}
 
-  // Shockwave damage to nearby hostiles (8m radius)
+  // Shockwave damage + Slowness II to nearby hostiles (8m radius)
   let _shockHits = 0;
+  let _coreLvDp = Math.min(5, Math.max(1, _sb_p.getInt("sb_core_lv")));
+  let _shockDmg = 12.0 + _coreLvDp * 2.5;
   try {
     let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _MobEffInstDp = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
+    let _MobEffectsDp = Java.loadClass("net.minecraft.world.effect.MobEffects");
     let _sBox = new _AABB(_tx - 8, _ty - 3, _tz - 8, _tx + 8, _ty + 6, _tz + 8);
     let _list = _sb_lvl.getEntitiesWithin(_sBox);
     for (let _li = 0; _li < _list.size(); _li++) {
       let _ent = _list.get(_li);
       if (!_ent || !_ent.isAlive()) continue;
       if (typeof _sb_isHostileEnemy === "function" && _sb_isHostileEnemy(_ent) && !(typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_ent))) {
-        _ent.attack(_sb_lvl.damageSources().magic(), 14.0);
+        _ent.attack(_sb_lvl.damageSources().magic(), _shockDmg);
+        try { _ent.addEffect(new _MobEffInstDp(_MobEffectsDp.MOVEMENT_SLOWDOWN, 80, 1, false, false)); } catch (_eSlow) {}
         _shockHits++;
       }
     }
   } catch (_eShock) {}
 
-  // Deploy 2 equipped friendly tactical soldiers
+  // Deploy 2 equipped friendly tactical soldiers (scaled up to Lv5)
   let _guardsDeployed = 0;
-  let _tlv = (typeof _sb_getTroopLevel === "function") ? _sb_getTroopLevel(_sb_p) : 2;
+  let _tlv = Math.min(5, ((typeof _sb_getTroopLevel === "function") ? _sb_getTroopLevel(_sb_p) : 2) + 1);
   let _UUIDd = Java.loadClass("java.util.UUID");
   let _owUuid = (_targetPl && _targetPl.uuid) ? _targetPl.uuid : _UUIDd.fromString("00000000-0000-4000-8000-535441524641");
   let _types = ["recruits:recruit_shieldman", "recruits:crossbowman"];
-  let _labels = ["§b[空降突擊盾兵]", "§a[空降支援弩兵]"];
+  let _labels = ["§b[星隕空降重盾兵]", "§b[星隕空降突擊兵]"];
   for (let _gi = 0; _gi < _types.length; _gi++) {
     try {
       let _g = _sb_lvl.createEntity(_types[_gi]);
@@ -167,16 +172,29 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
     } catch (_ePodGear) {}
   }
 
-  _sb_p.putInt("sb_ct_droppod_cd_tick", _nowTick + 1800);
+  let _ae2LvDp = (typeof _sb_getAe2Level === "function") ? _sb_getAe2Level(_sb_p) : 0;
+  let _dpCooldown = (_ae2LvDp >= 2 || _coreLvDp >= 4) ? 1200 : 1800;
+  _sb_p.putInt("sb_ct_droppod_cd_tick", _nowTick + _dpCooldown);
   let _cnt = _sb_p.getInt("sb_ct_droppod_count") + 1;
   _sb_p.putInt("sb_ct_droppod_count", _cnt);
 
-  let _msgOk = "§b§l[CelesTech 軌道空降倉著陸！] §f第 §e#" + _cnt + "§f 艙降落於 §e(" + _tx + ", " + _ty + ", " + _tz + ")§f，空投 §a" + _guardsDeployed + " 名戰術兵§f、§e插板×2・急救包×1・" + _cal.replace("tacz:", "").toUpperCase() + "+48§f！（震波命中 " + _shockHits + " 敵）";
+  // Queue temporary drop pod plinth for auto-cleanup after 90s so roads/outposts stay clear
+  try {
+    let _rawQ = String(_sb_p.getString("sb_droppod_cleanups") || "[]");
+    let _qArr = JSON.parse(_rawQ);
+    if (!Array.isArray(_qArr)) _qArr = [];
+    _qArr.push({ x: _tx, y: _ty, z: _tz, expire: _nowTick + 1800 });
+    if (_qArr.length > 16) _qArr = _qArr.slice(_qArr.length - 16);
+    _sb_p.putString("sb_droppod_cleanups", JSON.stringify(_qArr));
+  } catch (_eDpQ) {}
+
+  let _msgOk = "§b§l[CelesTech 軌道空降倉著陸！] §f第 §e#" + _cnt + "§f 艙降落於 §e(" + _tx + ", " + _ty + ", " + _tz + ")§f，空投 §a" + _guardsDeployed + " 名戰術兵§f、§e插板×2・急救包×1・" + _cal.replace("tacz:", "").toUpperCase() + "+48§f！（震波命中 " + _shockHits + " 敵｜冷卻 " + Math.round(_dpCooldown / 20) + "s）";
   _sb_srv.tell(_msgOk);
   if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return {
     ok: true,
     count: _cnt,
+    cooldownTicks: _dpCooldown,
     paidMethod: _paidMethod,
     x: _tx,
     y: _ty,
@@ -185,6 +203,47 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
     shockHits: _shockHits,
     message: _msgOk
   };
+}
+
+function _sb_tickDropPodCleanup(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_force) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return 0;
+  let _rawQ = String(_sb_p.getString("sb_droppod_cleanups") || "");
+  if (!_rawQ || _rawQ === "[]") return 0;
+  let _qArr = [];
+  try {
+    _qArr = JSON.parse(_rawQ);
+    if (!Array.isArray(_qArr)) return 0;
+  } catch (_eParseQ) {
+    _sb_p.putString("sb_droppod_cleanups", "[]");
+    return 0;
+  }
+  if (_qArr.length === 0) return 0;
+
+  let _kept = [];
+  let _cleaned = 0;
+  for (let _i = 0; _i < _qArr.length; _i++) {
+    let _it = _qArr[_i];
+    if (!_it || typeof _it.x !== "number" || typeof _it.y !== "number" || typeof _it.z !== "number") continue;
+    if (_sb_force || _sb_tick >= Number(_it.expire || 0)) {
+      try {
+        let _bx = Math.floor(_it.x), _by = Math.floor(_it.y), _bz = Math.floor(_it.z);
+        let _bidMid = String(_sb_lvl.getBlock(_bx, _by, _bz).id || "");
+        if (_bidMid === "celestech:bay_module" || _bidMid === "minecraft:iron_block") {
+          _sb_safeSetBlock(_sb_lvl, _bx, _by, _bz, "minecraft:air", "minecraft:air");
+          _cleaned++;
+        }
+        let _bidTop = String(_sb_lvl.getBlock(_bx, _by + 1, _bz).id || "");
+        if (_bidTop === "minecraft:sea_lantern" || _bidTop === "minecraft:glowstone") {
+          _sb_safeSetBlock(_sb_lvl, _bx, _by + 1, _bz, "minecraft:air", "minecraft:air");
+        }
+        _sb_srv.runCommandSilent("particle minecraft:poof " + (_bx + 0.5) + " " + (_by + 0.5) + " " + (_bz + 0.5) + " 0.4 0.5 0.4 0.02 10 force");
+      } catch (_eClrPod) {}
+    } else {
+      _kept.push(_it);
+    }
+  }
+  _sb_p.putString("sb_droppod_cleanups", JSON.stringify(_kept));
+  return _cleaned;
 }
 
 function _sb_tickAe2AutoFabricator(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_force) {
@@ -594,14 +653,155 @@ function _sb_spawnAntiArmorTrooper(_sb_lvl, _sb_x, _sb_y, _sb_z, _sb_cx, _sb_cy,
       let _rpg = Item.of("superbwarfare:rpg", 1);
       if (_rpg && !_rpg.isEmpty()) _m.setItemInHand(_Hand.MAIN_HAND, _rpg);
       _m.setItemSlot(_EqSlot.HEAD, Item.of("minecraft:diamond_helmet"));
+      _m.setItemSlot(_EqSlot.CHEST, Item.of("minecraft:iron_chestplate"));
+      _m.setItemSlot(_EqSlot.LEGS, Item.of("minecraft:iron_leggings"));
       let _Attr = Java.loadClass("net.minecraft.world.entity.ai.attributes.Attributes");
       let _hpA = _m.getAttribute(_Attr.MAX_HEALTH);
-      if (_hpA) { _hpA.setBaseValue(42.0); _m.setHealth(42.0); }
+      if (_hpA) { _hpA.setBaseValue(46.0); _m.setHealth(46.0); }
     } catch (_eAaEq) {}
     return _m;
   } catch (_eAa) {
     return null;
   }
+}
+
+function _sb_tickAntiArmorTroopers(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_force) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return { troopers: 0, locks: 0, shots: 0 };
+  let _force = Boolean(_sb_force);
+  if (!_force && (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory"))) {
+    return { troopers: 0, locks: 0, shots: 0 };
+  }
+
+  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _seenIds = {};
+  let _troopersList = [];
+  let _collectBox = function (_bx, _by, _bz, _rx, _ry) {
+    let _box = new _AABB(_bx - _rx, _by - _ry, _bz - _rx, _bx + _rx, _by + _ry, _bz + _rx);
+    let _ents = _sb_lvl.getEntitiesWithin(_box);
+    for (let _i = 0; _i < _ents.size(); _i++) {
+      let _e = _ents.get(_i);
+      if (!_e || !_e.isAlive() || !_e.tags || !_e.tags.contains("sb_anti_armor")) continue;
+      let _id = Number(_e.id);
+      if (_seenIds[_id]) continue;
+      _seenIds[_id] = true;
+      _troopersList.push(_e);
+    }
+  };
+  _collectBox(_cx, _cy, _cz, 96, 48);
+  let _pls = _sb_srv.players;
+  if (_pls) {
+    for (let _pi = 0; _pi < _pls.size(); _pi++) {
+      let _pl = _pls.get(_pi);
+      if (_pl && _pl.isAlive() && String(_pl.level.dimension) === "minecraft:overworld") {
+        _collectBox(Number(_pl.x), Number(_pl.y), Number(_pl.z), 36, 24);
+      }
+    }
+  }
+
+  let _locks = 0;
+  let _shots = 0;
+  for (let _ti = 0; _ti < _troopersList.length; _ti++) {
+    let _tr = _troopersList[_ti];
+    let _tx = Number(_tr.x), _ty = Number(_tr.y), _tz = Number(_tr.z);
+    if (!isFinite(_tx) || !isFinite(_ty) || !isFinite(_tz)) continue;
+
+    let _tData = _tr.persistentData;
+    if (!_force && _tData.getInt("sb_aa_cd_tick") > _sb_tick) continue;
+
+    // Prioritize Superb Warfare vehicles within 28m, fallback to survival players within 24m
+    let _target = null;
+    let _bestD2 = 28 * 28;
+    let _scanBox = new _AABB(_tx - 28, _ty - 12, _tz - 28, _tx + 28, _ty + 16, _tz + 28);
+    let _nearEnts = _sb_lvl.getEntitiesWithin(_scanBox);
+    for (let _ni = 0; _ni < _nearEnts.size(); _ni++) {
+      let _cand = _nearEnts.get(_ni);
+      if (!_cand || !_cand.isAlive()) continue;
+      let _ct = String(_cand.type || "");
+      if (_ct.indexOf("superbwarfare:") === 0 && typeof _cand.getMaxHealth === "function") {
+        let _d2 = Math.pow(Number(_cand.x) - _tx, 2) + Math.pow(Number(_cand.z) - _tz, 2);
+        if (_d2 <= _bestD2) {
+          _bestD2 = _d2;
+          _target = _cand;
+        }
+      }
+    }
+    if (!_target && _pls) {
+      let _bestP2 = 24 * 24;
+      for (let _pi = 0; _pi < _pls.size(); _pi++) {
+        let _pl = _pls.get(_pi);
+        if (!_pl || !_pl.isAlive() || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+        let _d2 = Math.pow(Number(_pl.x) - _tx, 2) + Math.pow(Number(_pl.z) - _tz, 2);
+        if (_d2 <= _bestP2) {
+          _bestP2 = _d2;
+          _target = _pl;
+        }
+      }
+    }
+    if (!_target) {
+      _tData.putInt("sb_aa_lock_tick", 0);
+      continue;
+    }
+
+    let _kx = Number(_target.x), _ky = Number(_target.y) + 1.0, _kz = Number(_target.z);
+    let _lockUntil = _tData.getInt("sb_aa_lock_tick");
+    if (!_force && _lockUntil === 0) {
+      _tData.putInt("sb_aa_lock_tick", _sb_tick + 40);
+      _locks++;
+      for (let _step = 1; _step <= 6; _step++) {
+        let _f = _step / 6.0;
+        let _px = _tx + (_kx - _tx) * _f;
+        let _py = (_ty + 1.4) + (_ky - (_ty + 1.4)) * _f;
+        let _pz = _tz + (_kz - _tz) * _f;
+        _sb_srv.runCommandSilent("particle minecraft:flame " + _px.toFixed(2) + " " + _py.toFixed(2) + " " + _pz.toFixed(2) + " 0.05 0.05 0.05 0.001 2 force");
+      }
+      _sb_srv.runCommandSilent("playsound minecraft:block.note_block.pling master @a " + _tx.toFixed(1) + " " + _ty.toFixed(1) + " " + _tz.toFixed(1) + " 1.0 1.8");
+      if (_pls) {
+        for (let _pi = 0; _pi < _pls.size(); _pi++) {
+          let _pl = _pls.get(_pi);
+          if (_pl && _pl.isAlive() && (Math.pow(Number(_pl.x) - _tx, 2) + Math.pow(Number(_pl.z) - _tz, 2)) <= (24 * 24)) {
+            _pl.tell("§c[反裝甲警報] §f敵方火箭兵已鎖定載具／防線（2 秒後發射）！");
+          }
+        }
+      }
+      continue;
+    }
+
+    if (_force || _sb_tick >= _lockUntil) {
+      _tData.putInt("sb_aa_lock_tick", 0);
+      _tData.putInt("sb_aa_cd_tick", _sb_tick + 120);
+      _shots++;
+
+      for (let _step = 1; _step <= 8; _step++) {
+        let _f = _step / 8.0;
+        let _px = _tx + (_kx - _tx) * _f;
+        let _py = (_ty + 1.4) + (_ky - (_ty + 1.4)) * _f;
+        let _pz = _tz + (_kz - _tz) * _f;
+        _sb_srv.runCommandSilent("particle minecraft:large_smoke " + _px.toFixed(2) + " " + _py.toFixed(2) + " " + _pz.toFixed(2) + " 0.1 0.1 0.1 0.01 2 force");
+        _sb_srv.runCommandSilent("particle minecraft:flame " + _px.toFixed(2) + " " + _py.toFixed(2) + " " + _pz.toFixed(2) + " 0.08 0.08 0.08 0.01 2 force");
+      }
+      _sb_srv.runCommandSilent("particle minecraft:explosion " + _kx.toFixed(2) + " " + _ky.toFixed(2) + " " + _kz.toFixed(2) + " 0.4 0.4 0.4 0.05 4 force");
+      _sb_srv.runCommandSilent("playsound minecraft:entity.generic.explode master @a " + _kx.toFixed(1) + " " + _ky.toFixed(1) + " " + _kz.toFixed(1) + " 1.1 0.9");
+
+      // Controlled splash damage (no block destruction)
+      let _impBox = new _AABB(_kx - 4, _ky - 3, _kz - 4, _kx + 4, _ky + 3, _kz + 4);
+      let _impEnts = _sb_lvl.getEntitiesWithin(_impBox);
+      for (let _ii = 0; _ii < _impEnts.size(); _ii++) {
+        let _ie = _impEnts.get(_ii);
+        if (!_ie || !_ie.isAlive()) continue;
+        let _iet = String(_ie.type || "");
+        let _distImp = Math.hypot(Number(_ie.x) - _kx, Number(_ie.z) - _kz);
+        if (_iet.indexOf("superbwarfare:") === 0 && typeof _ie.getMaxHealth === "function" && _distImp <= 4.0) {
+          _ie.attack(_sb_lvl.damageSources().explosion(_tr, _tr), 28.0);
+        } else if (_ie.isPlayer && _ie.isPlayer() && !_ie.isSpectator() && !_ie.isCreative() && _distImp <= 3.0) {
+          _ie.attack(_sb_lvl.damageSources().explosion(_tr, _tr), 6.5);
+        }
+      }
+    }
+  }
+  return { troopers: _troopersList.length, locks: _locks, shots: _shots };
 }
 
 function _sb_launchIncomingMissile(_sb_srv, _sb_lvl, _sb_p, _sb_force) {
