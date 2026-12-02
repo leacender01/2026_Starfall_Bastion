@@ -449,6 +449,17 @@ function _sb_tickHelipadService(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   // Exact center of _sb_buildHelipad13x13 (_dx 8..20, _dz 29..41)
   let _hx = _cx + 14;
   let _hz = _cz + 35;
+  try {
+    let _HPhp = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+    let _hpRes = _HPhp.tickHelipadService(_sb_lvl, _hx, _cy, _hz, Number(_sb_tick));
+    if (_hpRes && _hpRes.length >= 2) {
+      let _reps = Number(_hpRes[0]);
+      if (_reps > 0) {
+        _sb_p.putInt("sb_helipad_repairs", _sb_p.getInt("sb_helipad_repairs") + _reps);
+      }
+      return _reps;
+    }
+  } catch (_eJavaHp) {}
   let _actions = 0;
 
   try {

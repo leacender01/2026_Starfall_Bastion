@@ -834,6 +834,16 @@ function _sb_citadelAATick(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_rx = _rx;
   let _sb_ry = _ry;
   let _sb_rz = _rz;
+  try {
+    let _HPa = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+    if (_HPa) {
+      let _interA = Number(_HPa.tickCitadelAA(_sb_srv, _sb_overworld, _sb_rx, _sb_ry, _sb_rz));
+      if (_interA > 0) {
+        _sb_p.putInt("sb_aa_interceptions", _sb_p.getInt("sb_aa_interceptions") + _interA);
+      }
+      return;
+    }
+  } catch (_eJavaAaC) {}
 
   let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
   let _sb_aaBox = new _sb_boxClass(_sb_rx - 240, _sb_ry - 64, _sb_rz - 240, _sb_rx + 240, _sb_ry + 256, _sb_rz + 240);

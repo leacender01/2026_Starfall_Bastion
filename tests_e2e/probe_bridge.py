@@ -1640,6 +1640,48 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v044_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _cx44 = _p.getInt("sb_core_x");
+        let _cy44 = _p.getInt("sb_core_y");
+        let _cz44 = _p.getInt("sb_core_z");
+
+        let _hot44Ok = false;
+        let _hot44Ms = 9999;
+        let _citAA44 = -1;
+        let _helipadResOk44 = false;
+        let _medbayResOk44 = false;
+        let _powerGridResOk44 = false;
+        let _err44 = "";
+        try {
+          let _HP44 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _t0_44 = Date.now();
+          _citAA44 = Number(_HP44.tickCitadelAA(_srv, _lvl, _p.getInt("sb_citadel_x"), _p.getInt("sb_citadel_y"), _p.getInt("sb_citadel_z")));
+          let _hpArr44 = _HP44.tickHelipadService(_lvl, _cx44 + 14, _cy44, _cz44 + 35, Number(_srv.tickCount));
+          _helipadResOk44 = Boolean(_hpArr44 && _hpArr44.length === 2 && Number(_hpArr44[0]) >= 0);
+          let _medArr44 = _HP44.tickMedbayOutpost(_lvl, _cx44, _cy44, _cz44, Number(_srv.tickCount));
+          _medbayResOk44 = Boolean(_medArr44 && _medArr44.length === 2 && Number(_medArr44[0]) >= 0);
+          let _pgArr44 = _HP44.tickPowerPlantBuffsAndZap(_srv, _lvl, _cx44, _cz44, 22, 4, _cx44, _cy44, _cz44);
+          _powerGridResOk44 = Boolean(_pgArr44 && _pgArr44.length === 2 && Number(_pgArr44[0]) >= 0);
+          _hot44Ms = Date.now() - _t0_44;
+          _hot44Ok = Boolean(_citAA44 >= 0 && _helipadResOk44 && _medbayResOk44 && _powerGridResOk44 && _hot44Ms < 50);
+        } catch (_eHp44) {
+          _hot44Ok = false;
+          _err44 = String(_eHp44);
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_hot44Ok),
+          citAA: _citAA44,
+          helipadResOk: _helipadResOk44,
+          medbayResOk: _medbayResOk44,
+          powerGridResOk: _powerGridResOk44,
+          hot44Ms: _hot44Ms,
+          err: _err44
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {

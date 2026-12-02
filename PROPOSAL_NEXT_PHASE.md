@@ -1,10 +1,24 @@
-# Starfall Bastion v0.43.0 階段成果報告與 v0.44.0 下階段提案
+# Starfall Bastion v0.44.0 階段成果報告與 v0.45.0 下階段提案
 
-> 更新時間：2026-12-03｜建置版本：**`v0.43.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+> 更新時間：2026-12-03｜建置版本：**`v0.44.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 一、v0.43.0 已實作項目（Phase 6 ServerCore 實體白名單修復 / Hordes & ImprovedMobs 調優＋5 項高頻天候／反裝甲／掃蕩／自救 Java 熱路徑）
+## 一、v0.44.0 已實作項目（Phase 7 EntityCulling 客戶端調優 / 40-Tick 分相平衡＋4 項基地設施與主堡防空原生 Java 熱路徑）
+
+### 1. `EntityCulling` 客戶端異步遮擋剔除調優
+- 新增 [`config/entityculling.json`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/entityculling.json)：關閉穿牆名條算繪（`renderNametagsThroughWalls: false`）、追蹤距離調至 `96`，並將防禦塔、戰鬥無人機、空中／地面載具與全息展示實體納入 `entityWhitelist` / `tickCullingWhitelist`，在不影響視覺與戰鬥判定的前提下顯著減輕客戶端渲染壓力。
+
+### 2. `_sb_p40` 40-Tick 負載分相錯峰 ＋ 4 項原生 Java 熱路徑（[`StarfallServerHotpaths.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/StarfallServerHotpaths.java)）
+- 錯峰排程（[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)）：將原本全擠在 `_sb_p40 === 32` 的 8 套系統平均分散至 `12`、`20`、`28`、`32` 相位，保持每系統 40 tick 精確週期同時消除單 tick 尖峰。
+- **`tickCitadelAA`**：加入 `O(1)` 玩家距離快篩（無玩家接近 280m 直接 0 開銷返回），徹底免除基地期間每 40 tick 掃描 900 區塊的主堡防空大範圍 AABB 查詢。
+- **`tickHelipadService`**：停機坪載具修復、充能與玩家 9mm 自動整補全面於 Java 原生層完成，並改用 `spawnParticleCloud` 與原生 `Level.playSound(ANVIL_USE)`。
+- **`tickMedbayOutpost`**：前哨醫護站再生光環、每 60 秒自動配發防彈板與友軍載具戰地搶修移入 Java。
+- **`tickPowerPlantBuffsAndZap`**：電網 Lv2–5 範圍光環 Buff 與 Lv5 電弧反傷全數改由原生 Java 派發。
+
+---
+
+## 二、v0.43.0 前期重點回顧（Phase 6 ServerCore 實體白名單修復 / Hordes & ImprovedMobs 調優＋5 項高頻天候／反裝甲／掃蕩／自救 Java 熱路徑）
 
 ### 1. `ServerCore` 實體白名單修復與 `The Hordes` / `ImprovedMobs` 效能調優
 - 更新 [`config/servercore/config.yml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/servercore/config.yml)：修正無效實體 ID `'superbwarfare:speed_boat'` 為 `'superbwarfare:speedboat'`，徹底消除 ServerCore 解析警告並確保動態 MSPT / `activation-range` 正常生效；同步增列 `superbwarfare:ztz_99a`、`m_1a_2`、`mi_28`、`lav_ad`、`sodayo_pick_up_hmg`、`ac_130h` 與 `drone` 至豁免清單。

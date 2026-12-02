@@ -139,36 +139,46 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
   }
 
   if (_isOnline && _plv >= 2 && _sb_srv.players) {
-    let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
-    let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
-    let _range = _wallR + 14;
-    for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
-      let _pl = _sb_srv.players.get(_pi);
-      if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
-      if (Math.abs(Number(_pl.x) - _cx) <= _range && Math.abs(Number(_pl.z) - _cz) <= _range) {
-        try { _pl.addEffect(new _MobEff(_MobEffs.DIG_SPEED, 100, (_plv >= 5 ? 1 : 0), true, false)); } catch (_eH) {}
-        if (_plv >= 3) {
-          try { _pl.addEffect(new _MobEff(_MobEffs.DAMAGE_RESISTANCE, 100, 0, true, false)); } catch (_eRes) {}
-        }
-        if (_plv >= 4) {
-          try { _pl.addEffect(new _MobEff(_MobEffs.MOVEMENT_SPEED, 100, 0, true, false)); } catch (_eSpd) {}
-        }
-        if (_plv >= 5) {
-          try { _pl.addEffect(new _MobEff(_MobEffs.DAMAGE_BOOST, 100, 0, true, false)); } catch (_eStr) {}
+    let _pxB = _sb_p.getInt("sb_power_x");
+    let _pyB = _sb_p.getInt("sb_power_y");
+    let _pzB = _sb_p.getInt("sb_power_z");
+    let _pgDone = false;
+    try {
+      let _HPpg = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+      if (_HPpg) {
+        _HPpg.tickPowerPlantBuffsAndZap(_sb_srv, _sb_lvl, _cx, _cz, _wallR, _plv, _pxB, _pyB, _pzB);
+        _pgDone = true;
+      }
+    } catch (_eJavaPg) {}
+    if (!_pgDone) {
+      let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+      let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
+      let _range = _wallR + 14;
+      for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
+        let _pl = _sb_srv.players.get(_pi);
+        if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+        if (Math.abs(Number(_pl.x) - _cx) <= _range && Math.abs(Number(_pl.z) - _cz) <= _range) {
+          try { _pl.addEffect(new _MobEff(_MobEffs.DIG_SPEED, 100, (_plv >= 5 ? 1 : 0), true, false)); } catch (_eH) {}
+          if (_plv >= 3) {
+            try { _pl.addEffect(new _MobEff(_MobEffs.DAMAGE_RESISTANCE, 100, 0, true, false)); } catch (_eRes) {}
+          }
+          if (_plv >= 4) {
+            try { _pl.addEffect(new _MobEff(_MobEffs.MOVEMENT_SPEED, 100, 0, true, false)); } catch (_eSpd) {}
+          }
+          if (_plv >= 5) {
+            try { _pl.addEffect(new _MobEff(_MobEffs.DAMAGE_BOOST, 100, 0, true, false)); } catch (_eStr) {}
+          }
         }
       }
-    }
-    if (_plv >= 5) {
-      let _px = _sb_p.getInt("sb_power_x");
-      let _py = _sb_p.getInt("sb_power_y");
-      let _pz = _sb_p.getInt("sb_power_z");
-      let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
-      let _zBox = new _AABB(_px - 4.5, _py - 1, _pz - 4.5, _px + 4.5, _py + 4, _pz + 4.5);
-      let _zList = _sb_lvl.getEntitiesWithin(_zBox);
-      for (let _zi = 0; _zi < _zList.size(); _zi++) {
-        let _ze = _zList.get(_zi);
-        if (_ze && _ze.isAlive() && _sb_isHostileEnemy(_ze) && !_sb_isFriendlyDefender(_ze)) {
-          try { _ze.attack(_sb_lvl.damageSources().magic(), 4.0); } catch (_eZp) {}
+      if (_plv >= 5) {
+        let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+        let _zBox = new _AABB(_pxB - 4.5, _pyB - 1, _pzB - 4.5, _pxB + 4.5, _pyB + 4, _pzB + 4.5);
+        let _zList = _sb_lvl.getEntitiesWithin(_zBox);
+        for (let _zi = 0; _zi < _zList.size(); _zi++) {
+          let _ze = _zList.get(_zi);
+          if (_ze && _ze.isAlive() && _sb_isHostileEnemy(_ze) && !_sb_isFriendlyDefender(_ze)) {
+            try { _ze.attack(_sb_lvl.damageSources().magic(), 4.0); } catch (_eZp) {}
+          }
         }
       }
     }

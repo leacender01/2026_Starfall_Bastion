@@ -2733,7 +2733,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.43.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.44.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -7317,18 +7317,8 @@ ServerEvents.tick(_sb_ev => {
 
     if (_sb_p40 === 32) {
       try { _sb_tickBaseTurretNetwork(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eTurTick) {}
-      try { _sb_tickEnemyMortarBatteries(_sb_srv, _sb_overworld, _sb_p, _sb_base40, _sb_dayNum, _sb_isNight); } catch (_eBatTick) {}
-      try { _sb_tickBloodMoonSappers(_sb_srv, _sb_overworld, _sb_p, _sb_base40, _sb_dayNum, _sb_isNight); } catch (_eBmSap) {}
-      try { _sb_tickApexBossPhases(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eApexP) {}
-      _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum);
-      if (typeof _sb_tickCelesTechSystems === "function") {
-        _sb_tickCelesTechSystems(_sb_srv, _sb_overworld, _sb_p, _sb_base40);
-      }
       if (typeof _sb_tickMffsAndMinefield === "function") {
         try { _sb_tickMffsAndMinefield(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eMffsTick) {}
-      }
-      if (typeof _sb_tickHelipadService === "function") {
-        try { _sb_tickHelipadService(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eHPadTick) {}
       }
       return;
     }
@@ -7357,6 +7347,8 @@ ServerEvents.tick(_sb_ev => {
         try { _sb_tickAntiArmorTroopers(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eAat) {}
       }
       _sb_citadelAATick(_sb_srv, _sb_overworld, _sb_p);
+      try { _sb_tickEnemyMortarBatteries(_sb_srv, _sb_overworld, _sb_p, _sb_base40, _sb_dayNum, _sb_isNight); } catch (_eBatTick) {}
+      try { _sb_tickBloodMoonSappers(_sb_srv, _sb_overworld, _sb_p, _sb_base40, _sb_dayNum, _sb_isNight); } catch (_eBmSap) {}
       return;
     }
 
@@ -7366,6 +7358,12 @@ ServerEvents.tick(_sb_ev => {
       }
       if (_sb_isStorm) {
         _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_base40);
+      }
+      if (typeof _sb_tickCelesTechSystems === "function") {
+        _sb_tickCelesTechSystems(_sb_srv, _sb_overworld, _sb_p, _sb_base40);
+      }
+      if (typeof _sb_tickHelipadService === "function") {
+        try { _sb_tickHelipadService(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eHPadTick) {}
       }
       return;
     }
@@ -7384,6 +7382,8 @@ ServerEvents.tick(_sb_ev => {
       if ((Math.floor(_sb_tick / 40) % 3 === 0) && typeof _sb_tickNightMobClarity === "function") {
         try { _sb_tickNightMobClarity(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eNmc) {}
       }
+      try { _sb_tickApexBossPhases(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eApexP) {}
+      _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum);
       return;
     }
 

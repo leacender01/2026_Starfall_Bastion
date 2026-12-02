@@ -26,13 +26,17 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -193,6 +197,14 @@ public final class StarfallServerHotpaths {
     private static final ConcurrentHashMap<Class<?>, Method> INV_ADD_ITEM = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> ENTITY_GET_OWNER = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> ENTITY_GET_MAX_HEALTH = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_GET_HEALTH = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_SET_HEALTH = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_HEAL = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_SET_REPAIR_CD = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_HAS_ENERGY = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_GET_ENERGY = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_GET_MAX_ENERGY = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> ENTITY_SET_ENERGY = new ConcurrentHashMap<>();
     private static final Method SENTINEL_NONE;
     private static final Method GRAB_PHANTOM_RELEASE;
 
@@ -1614,5 +1626,259 @@ public final class StarfallServerHotpaths {
             }
         }
         return grabbed;
+    }
+
+    private static boolean repairAndChargeVehicle(Entity e, float minHeal, float fracHeal, boolean clearRepairCd) {
+        if (e == null || !e.isAlive()) return false;
+        Class<?> cls = e.getClass();
+        Method mMaxH = lookupMethod(ENTITY_GET_MAX_HEALTH, cls, "getMaxHealth");
+        Method mGetH = lookupMethod(ENTITY_GET_HEALTH, cls, "getHealth");
+        if (mMaxH == null || mGetH == null) return false;
+        boolean didSvc = false;
+        try {
+            float curH = ((Number) mGetH.invoke(e)).floatValue();
+            float maxH = ((Number) mMaxH.invoke(e)).floatValue();
+            if (maxH > 0.0f && curH > 0.0f && curH < maxH) {
+                float step = Math.max(minHeal, maxH * fracHeal);
+                Method mHeal = lookupMethod(ENTITY_HEAL, cls, "heal", float.class);
+                if (mHeal != null) {
+                    mHeal.invoke(e, step);
+                } else {
+                    Method mSetH = lookupMethod(ENTITY_SET_HEALTH, cls, "setHealth", float.class);
+                    if (mSetH != null) {
+                        mSetH.invoke(e, Math.min(maxH, curH + step));
+                    }
+                }
+                if (clearRepairCd) {
+                    Method mCd = lookupMethod(ENTITY_SET_REPAIR_CD, cls, "setRepairCoolDown", int.class);
+                    if (mCd != null) {
+                        mCd.invoke(e, 0);
+                    }
+                }
+                didSvc = true;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Method mHasEn = lookupMethod(ENTITY_HAS_ENERGY, cls, "hasEnergyStorage");
+            Method mGetEn = lookupMethod(ENTITY_GET_ENERGY, cls, "getEnergy");
+            Method mMaxEn = lookupMethod(ENTITY_GET_MAX_ENERGY, cls, "getMaxEnergy");
+            Method mSetEn = lookupMethod(ENTITY_SET_ENERGY, cls, "setEnergy", int.class);
+            if (mHasEn != null && mGetEn != null && mMaxEn != null && mSetEn != null) {
+                if (Boolean.TRUE.equals(mHasEn.invoke(e))) {
+                    int curE = ((Number) mGetEn.invoke(e)).intValue();
+                    int maxE = ((Number) mMaxEn.invoke(e)).intValue();
+                    if (maxE > 0 && curE < maxE) {
+                        mSetEn.invoke(e, maxE);
+                        didSvc = true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return didSvc;
+    }
+
+    public static int tickCitadelAA(MinecraftServer srv, ServerLevel level, int rx, int ry, int rz) {
+        if (srv == null || level == null) return 0;
+        List<ServerPlayer> pls = srv.getPlayerList().getPlayers();
+        boolean anyClose = false;
+        for (int pi = 0; pi < pls.size(); pi++) {
+            ServerPlayer pl = pls.get(pi);
+            if (pl == null || pl.isSpectator() || pl.level() != level) continue;
+            double dx = pl.getX() - (rx + 0.5);
+            double dz = pl.getZ() - (rz + 0.5);
+            if ((dx * dx + dz * dz) <= (280.0 * 280.0)) {
+                anyClose = true;
+                break;
+            }
+        }
+        if (!anyClose) return 0;
+        if (!level.isLoaded(new BlockPos(rx, ry, rz))) return 0;
+
+        AABB aaBox = new AABB(rx - 240.0, ry - 64.0, rz - 240.0, rx + 240.0, ry + 256.0, rz + 240.0);
+        List<Entity> ents = level.getEntitiesOfClass(Entity.class, aaBox, Entity::isAlive);
+        int aaMobCount = 0;
+        for (int i = 0; i < ents.size(); i++) {
+            if (ents.get(i).getTags().contains("sb_citadel_aa")) {
+                aaMobCount++;
+            }
+        }
+
+        int intercepted = 0;
+        Component playerWarn = Component.literal("§4[主堡防空網] §c警告！已闖入敵方異變主堡 240 格高空防空警戒區（高於主堡 +18 格），防空砲火攔截中！");
+        for (int i = 0; i < ents.size(); i++) {
+            Entity ent = ents.get(i);
+            String eid = entityIdOf(ent);
+            boolean isPl = ent instanceof ServerPlayer;
+            boolean isAir = eid.startsWith("superbwarfare:") || eid.startsWith("fcp:");
+            if (!isPl && !isAir) continue;
+            if (isPl && ((ServerPlayer) ent).isSpectator()) continue;
+
+            double dx = ent.getX() - (rx + 0.5);
+            double dz = ent.getZ() - (rz + 0.5);
+            if ((dx * dx + dz * dz) > (240.0 * 240.0)) continue;
+            if (ent.getY() <= (ry + 18.0)) continue;
+
+            if (isPl) {
+                ((ServerPlayer) ent).sendSystemMessage(playerWarn);
+            } else {
+                Component airWarn = Component.literal("§4[主堡防空網] §c防空雷達鎖定高空載具 (" + eid + ")，高射火網開火攔截！");
+                for (int pi = 0; pi < pls.size(); pi++) {
+                    ServerPlayer sp = pls.get(pi);
+                    if (sp != null) sp.sendSystemMessage(airWarn);
+                }
+            }
+
+            ent.setDeltaMovement(0.0, -1.2, 0.0);
+            ent.hurtMarked = true;
+            try {
+                ent.hurt(level.damageSources().generic(), 4.0f);
+            } catch (Throwable ignored) {
+            }
+            try {
+                LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
+                if (bolt != null) {
+                    bolt.setPos(ent.getX(), ent.getY(), ent.getZ());
+                    bolt.setVisualOnly(true);
+                    level.addFreshEntity(bolt);
+                }
+            } catch (Throwable ignored) {
+            }
+
+            for (int k = 0; k < 2 && aaMobCount < 6; k++) {
+                EntityType<?> et = (k == 0) ? EntityType.PHANTOM : EntityType.BLAZE;
+                Entity aaMob = et.create(level);
+                if (aaMob != null) {
+                    aaMob.setPos(
+                            ent.getX() + (k == 0 ? 4.0 : -4.0),
+                            ent.getY() + 2.0,
+                            ent.getZ() + (k == 0 ? -4.0 : 4.0)
+                    );
+                    aaMob.addTag("sb_citadel_aa");
+                    level.addFreshEntity(aaMob);
+                    aaMobCount++;
+                }
+            }
+            intercepted++;
+        }
+        return intercepted;
+    }
+
+    public static int[] tickHelipadService(ServerLevel level, int hx, int cy, int hz, int tick) {
+        if (level == null || !level.isLoaded(new BlockPos(hx, cy, hz))) return new int[]{0, 0};
+        AABB padBox = new AABB(hx - 9.0, cy - 2.0, hz - 9.0, hx + 9.0, cy + 10.0, hz + 9.0);
+        List<Entity> ents = level.getEntitiesOfClass(Entity.class, padBox, Entity::isAlive);
+        int repairs = 0;
+        int rearms = 0;
+        Component rearmMsg = Component.literal("§a[停機坪整補] §f自動補給 §e+16 發 9mm 虛擬彈藥§f！");
+
+        for (int i = 0; i < ents.size(); i++) {
+            Entity e = ents.get(i);
+            String eid = entityIdOf(e);
+            if (eid.startsWith("superbwarfare:") && lookupMethod(ENTITY_GET_MAX_HEALTH, e.getClass(), "getMaxHealth") != null) {
+                if (repairAndChargeVehicle(e, 5.0f, 0.15f, true)) {
+                    repairs++;
+                    double ex = e.getX(), ey = e.getY() + 1.2, ez = e.getZ();
+                    spawnParticleCloud(level, "minecraft:happy_villager", ex, ey, ez, 1.0, 0.6, 1.0, 0.05, 12);
+                    spawnParticleCloud(level, "minecraft:electric_spark", ex, ey, ez, 1.0, 0.6, 1.0, 0.05, 8);
+                    level.playSound(null, ex, e.getY(), ez, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.45f, 1.5f);
+                }
+            } else if (e instanceof ServerPlayer sp && !sp.isSpectator()) {
+                int lastRearm = StarfallStructurizeBridge.getEntityInt(sp, "sb_helipad_rearm_tick");
+                if (lastRearm == 0 || (tick - lastRearm) >= 200) {
+                    int cur9 = StarfallVirtualAmmo.getAmmo(sp, "tacz:9mm");
+                    if (cur9 < 192) {
+                        StarfallVirtualAmmo.addAmmo(sp, "tacz:9mm", 16);
+                        StarfallVirtualAmmo.syncPlayer(sp);
+                        StarfallStructurizeBridge.setEntityInt(sp, "sb_helipad_rearm_tick", tick);
+                        sp.sendSystemMessage(rearmMsg);
+                        rearms++;
+                    }
+                }
+            }
+        }
+        return new int[]{repairs, rearms};
+    }
+
+    public static int[] tickMedbayOutpost(ServerLevel level, int ox, int oy, int oz, int tick) {
+        if (level == null || !level.isLoaded(new BlockPos(ox, oy, oz))) return new int[]{0, 0};
+        AABB box = new AABB(ox - 18.0, oy - 6.0, oz - 18.0, ox + 18.0, oy + 12.0, oz + 18.0);
+        List<Entity> ents = level.getEntitiesOfClass(Entity.class, box, Entity::isAlive);
+        int ticks = 0;
+        int vehRepairs = 0;
+        Item plateItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("superbwarfare:armor_plate"));
+        Component plateMsg = Component.literal("§a[前哨醫護站] §f戰地補充 §e防彈板×1§f！");
+
+        for (int i = 0; i < ents.size(); i++) {
+            Entity e = ents.get(i);
+            String eid = entityIdOf(e);
+            if (e instanceof ServerPlayer || isFriendlyDefender(e)) {
+                if (e instanceof LivingEntity le) {
+                    le.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 60, 0, true, false));
+                }
+                if (e instanceof ServerPlayer sp && !sp.isSpectator() && (tick % 1200) == 0 && plateItem != Items.AIR) {
+                    Inventory inv = sp.getInventory();
+                    if (inv.countItem(plateItem) == 0) {
+                        inv.add(new ItemStack(plateItem, 1));
+                        sp.sendSystemMessage(plateMsg);
+                    }
+                }
+                ticks++;
+            } else if (eid.startsWith("superbwarfare:") && lookupMethod(ENTITY_GET_MAX_HEALTH, e.getClass(), "getMaxHealth") != null) {
+                if (repairAndChargeVehicle(e, 4.0f, 0.12f, false)) {
+                    vehRepairs++;
+                    ticks++;
+                }
+            }
+        }
+        return new int[]{ticks, vehRepairs};
+    }
+
+    public static int[] tickPowerPlantBuffsAndZap(
+            MinecraftServer srv,
+            ServerLevel level,
+            int cx,
+            int cz,
+            int wallR,
+            int pLv,
+            int px,
+            int py,
+            int pz
+    ) {
+        if (srv == null || level == null || pLv < 2) return new int[]{0, 0};
+        int buffed = 0;
+        int zapped = 0;
+        int range = wallR + 14;
+        List<ServerPlayer> pls = srv.getPlayerList().getPlayers();
+        for (int pi = 0; pi < pls.size(); pi++) {
+            ServerPlayer pl = pls.get(pi);
+            if (pl == null || pl.isSpectator() || pl.level() != level) continue;
+            if (Math.abs(pl.getX() - cx) <= range && Math.abs(pl.getZ() - cz) <= range) {
+                pl.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 100, pLv >= 5 ? 1 : 0, true, false));
+                if (pLv >= 3) {
+                    pl.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 100, 0, true, false));
+                }
+                if (pLv >= 4) {
+                    pl.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 100, 0, true, false));
+                }
+                if (pLv >= 5) {
+                    pl.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 100, 0, true, false));
+                }
+                buffed++;
+            }
+        }
+        if (pLv >= 5 && level.isLoaded(new BlockPos(px, py, pz))) {
+            AABB zBox = new AABB(px - 4.5, py - 1.0, pz - 4.5, px + 4.5, py + 4.0, pz + 4.5);
+            List<LivingEntity> zList = level.getEntitiesOfClass(LivingEntity.class, zBox, Entity::isAlive);
+            for (int zi = 0; zi < zList.size(); zi++) {
+                LivingEntity ze = zList.get(zi);
+                if (isHostileEnemy(ze) && !isFriendlyDefender(ze)) {
+                    ze.hurt(level.damageSources().magic(), 4.0f);
+                    zapped++;
+                }
+            }
+        }
+        return new int[]{buffed, zapped};
     }
 }

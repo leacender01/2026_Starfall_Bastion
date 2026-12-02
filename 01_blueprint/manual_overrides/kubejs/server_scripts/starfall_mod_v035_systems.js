@@ -524,6 +524,18 @@ function _sb_tickSpecializedOutposts(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : 64;
 
     if (_spec === "medbay") {
+      try {
+        let _HPm = _sb_v35Cls("com.starfall.bridge.StarfallServerHotpaths");
+        let _mRes = _HPm.tickMedbayOutpost(_sb_lvl, _op.x, _oy, _op.z, Number(_sb_tick));
+        if (_mRes && _mRes.length >= 2) {
+          _ticks += Number(_mRes[0]);
+          let _vRep = Number(_mRes[1]);
+          if (_vRep > 0) {
+            _sb_p.putInt("sb_medbay_veh_repairs", _sb_p.getInt("sb_medbay_veh_repairs") + _vRep);
+          }
+          continue;
+        }
+      } catch (_eJavaMed) {}
       let _box = new _AABB(_op.x - 18, _oy - 6, _op.z - 18, _op.x + 18, _oy + 12, _op.z + 18);
       let _ents = _sb_lvl.getEntitiesWithin(_box);
       for (let _ei = 0; _ei < _ents.size(); _ei++) {
