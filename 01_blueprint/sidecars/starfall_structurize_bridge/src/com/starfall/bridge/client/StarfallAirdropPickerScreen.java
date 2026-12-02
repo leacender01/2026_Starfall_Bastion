@@ -53,8 +53,8 @@ public final class StarfallAirdropPickerScreen extends Screen {
 
     @Override
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        int panelW = 368;
-        int panelH = 224;
+        int panelW = Math.min(368, this.width - 16);
+        int panelH = Math.min(224, this.height - 16);
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
@@ -64,15 +64,16 @@ public final class StarfallAirdropPickerScreen extends Screen {
         gg.fill(left, top, left + panelW, top + 28, 0xFF111C30);
         gg.fill(left, top + 27, left + panelW, top + 28, 0xFF2DD4BF);
 
-        gg.drawString(this.font, "§b§l[緊急戰術空投] §f選擇補給箱種類（消耗 1 鐵幣 / 信標・零雷擊防掉物）", left + 10, top + 10, 0xFFFFFFFF);
+        gg.drawString(this.font, trimToFit("§b§l[緊急戰術空投] §f選擇補給箱種類（消耗 1 鐵幣 / 信標・零雷擊防掉物）", panelW - 20), left + 10, top + 10, 0xFFFFFFFF);
 
         hoveredCard = -1;
         int gapX = 10;
         int gapY = 10;
         int cardW = (panelW - 20 - gapX) / 2;
-        int cardH = 66;
         int startX = left + 10;
         int startY = top + 38;
+        int footY = top + panelH - 30;
+        int cardH = Math.max(54, Math.min(66, (footY - 8 - startY - gapY) / 2));
 
         for (int i = 0; i < OPTIONS.length; i++) {
             int colIdx = i % 2;
@@ -91,20 +92,20 @@ public final class StarfallAirdropPickerScreen extends Screen {
             drawOutline(gg, cx0, cy0, cardW, cardH, brd);
             gg.fill(cx0, cy0, cx0 + cardW, cy0 + 3, accent);
 
-            gg.drawString(this.font, opt.keyLabel + " " + opt.title, cx0 + 8, cy0 + 9, 0xFFFFFFFF);
-            gg.drawString(this.font, opt.summary, cx0 + 8, cy0 + 25, accent);
-            gg.drawString(this.font, opt.extra, cx0 + 8, cy0 + 40, 0xFFCBD5E1);
-            gg.drawString(this.font, hov ? "▶ 點擊呼叫空投" : "1 鐵幣 / 信標", cx0 + 8, cy0 + 53, hov ? 0xFFFEF08A : 0xFF94A3B8);
+            gg.drawString(this.font, trimToFit(opt.keyLabel + " " + opt.title, cardW - 14), cx0 + 8, cy0 + 8, 0xFFFFFFFF);
+            gg.drawString(this.font, trimToFit(opt.summary, cardW - 14), cx0 + 8, cy0 + 22, accent);
+            gg.drawString(this.font, trimToFit(opt.extra, cardW - 14), cx0 + 8, cy0 + 35, 0xFFCBD5E1);
+            gg.drawString(this.font, hov ? "▶ 點擊呼叫空投" : "1 鐵幣 / 信標", cx0 + 8, cy0 + cardH - 13, hov ? 0xFFFEF08A : 0xFF94A3B8);
         }
 
-        int footY = top + panelH - 30;
         int closeW = 84;
         int closeX = left + panelW - closeW - 10;
         hoveredClose = (mouseX >= closeX && mouseX < closeX + closeW && mouseY >= footY && mouseY < footY + 20);
         gg.fill(closeX, footY, closeX + closeW, footY + 20, hoveredClose ? 0xFF334155 : 0xFF1E293B);
         drawOutline(gg, closeX, footY, closeW, 20, 0xFF64748B);
         gg.drawCenteredString(this.font, "取消 / 關閉", closeX + closeW / 2, footY + 6, 0xFFFFFFFF);
-        gg.drawString(this.font, "提示：按 1~4 快速選取・遠征 300m/600m 自動加碼高階物資", left + 10, footY + 6, 0xFF94A3B8);
+        int maxHintW = Math.max(40, closeX - (left + 10) - 8);
+        gg.drawString(this.font, trimToFit("按 1~4 快速選取・遠征 300m/600m 自動加碼", maxHintW), left + 10, footY + 6, 0xFF94A3B8);
     }
 
     @Override
@@ -153,6 +154,18 @@ public final class StarfallAirdropPickerScreen extends Screen {
         if (mc != null && mc.getSoundManager() != null) {
             mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
         }
+    }
+
+    private String trimToFit(String s, int maxW) {
+        if (s == null) return "";
+        if (this.font.width(s) <= maxW) return s;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (this.font.width(sb.toString() + ch + "…") > maxW) break;
+            sb.append(ch);
+        }
+        return sb.append("…").toString();
     }
 
     private static void drawOutline(GuiGraphics gg, int x, int y, int w, int h, int argb) {

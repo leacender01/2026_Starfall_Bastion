@@ -57,3 +57,25 @@ ServerEvents.tags("item", _tf_ev => {
     }
   }
 });
+
+ServerEvents.tags("entity_type", _tf_eev => {
+  let _tf_nonHostile = [
+    "tacz_turrets:turret",
+    "tacz_turrets:sentry_turret",
+    "recruits:recruit",
+    "recruits:recruit_shieldman",
+    "recruits:bowman",
+    "recruits:crossbowman",
+    "recruits:nomad",
+    "recruits:horseman",
+    "recruits:messenger",
+    "recruits:scout",
+    "recruits:patrol_leader",
+    "recruits:captain",
+    "recruits:villager_noble",
+    "recruits:siege_engineer"
+  ];
+  for (let _tf_ei = 0; _tf_ei < _tf_nonHostile.length; _tf_ei++) {
+    _tf_eev.add("improvedmobs:non_hostile_mobs", _tf_nonHostile[_tf_ei]);
+  }
+});

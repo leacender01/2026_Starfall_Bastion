@@ -1,12 +1,13 @@
-"""Standalone CI verification gate: AST undefined-symbol check, control chars & manifest check."""
+"""Standalone CI verification gate: scope-aware AST check, control chars, BAT/PS1 rules, sidecar parity & manifest check."""
 
 from __future__ import annotations
 
 import ast
 import builtins
-import json
+import hashlib
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Sequence
 
@@ -16,111 +17,396 @@ if str(TOOLS_DIR) not in sys.path:
 
 from build_pack import build_pack  # noqa: E402
 from economy_sim import run_economy_simulation  # noqa: E402
-from utils import PACK_ROOT, configure_utf8_stdio, read_json_utf8, win_long_path  # noqa: E402
+from gen_symbol_map import build_symbol_map_markdown  # noqa: E402
+from utils import PACK_ROOT, configure_utf8_stdio, read_json_utf8, read_utf8, win_long_path  # noqa: E402
+
+_BUILTIN_NAMES: set[str] = set(dir(builtins)) | {
+    "__file__",
+    "__name__",
+    "__doc__",
+    "__package__",
+    "__spec__",
+    "__annotations__",
+}
+
+
+def _collect_assigned_names(node: ast.AST) -> set[str]:
+    names: set[str] = set()
+    if isinstance(node, ast.Name):
+        names.add(node.id)
+    elif isinstance(node, (ast.Tuple, ast.List)):
+        for elt in node.elts:
+            names.update(_collect_assigned_names(elt))
+    elif isinstance(node, ast.Starred):
+        names.update(_collect_assigned_names(node.value))
+    return names
+
+
+def _collect_stmt_defs(stmts: list[ast.stmt], target: set[str]) -> None:
+    """Collect module/block-level definitions recursively across if/try/for/with blocks."""
+    for stmt in stmts:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            target.add(stmt.name)
+        elif isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                target.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(stmt, ast.ImportFrom):
+            for alias in stmt.names:
+                if alias.name != "*":
+                    target.add(alias.asname or alias.name)
+        elif isinstance(stmt, ast.Assign):
+            for t in stmt.targets:
+                target.update(_collect_assigned_names(t))
+        elif isinstance(stmt, ast.AnnAssign):
+            target.update(_collect_assigned_names(stmt.target))
+        elif isinstance(stmt, ast.For):
+            target.update(_collect_assigned_names(stmt.target))
+            _collect_stmt_defs(stmt.body + stmt.orelse, target)
+        elif isinstance(stmt, ast.While):
+            _collect_stmt_defs(stmt.body + stmt.orelse, target)
+        elif isinstance(stmt, ast.If):
+            _collect_stmt_defs(stmt.body + stmt.orelse, target)
+        elif isinstance(stmt, ast.With):
+            for item in stmt.items:
+                if item.optional_vars is not None:
+                    target.update(_collect_assigned_names(item.optional_vars))
+            _collect_stmt_defs(stmt.body, target)
+        elif isinstance(stmt, ast.Try):
+            _collect_stmt_defs(stmt.body + stmt.orelse + stmt.finalbody, target)
+            for h in stmt.handlers:
+                if h.name:
+                    target.add(h.name)
+                _collect_stmt_defs(h.body, target)
+
+
+def scan_undefined_symbols(tree: ast.Module) -> list[tuple[int, str]]:
+    """Run scope-aware AST check for undefined symbols in a Python module."""
+    global_names: set[str] = set(_BUILTIN_NAMES)
+    _collect_stmt_defs(tree.body, global_names)
+    errors: list[tuple[int, str]] = []
+
+    class ScopeChecker(ast.NodeVisitor):
+        def __init__(self, scopes: list[set[str]]) -> None:
+            self.scopes = scopes
+
+        def is_defined(self, name: str) -> bool:
+            return any(name in s for s in self.scopes)
+
+        def visit_Name(self, node: ast.Name) -> None:
+            if isinstance(node.ctx, ast.Load) and not self.is_defined(node.id):
+                errors.append((node.lineno, node.id))
+
+        def _visit_func(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+            local: set[str] = set()
+            for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
+                local.add(arg.arg)
+            if node.args.vararg:
+                local.add(node.args.vararg.arg)
+            if node.args.kwarg:
+                local.add(node.args.kwarg.arg)
+
+            class LocalCollector(ast.NodeVisitor):
+                def visit_FunctionDef(self, n: ast.FunctionDef) -> None:
+                    local.add(n.name)
+
+                def visit_AsyncFunctionDef(self, n: ast.AsyncFunctionDef) -> None:
+                    local.add(n.name)
+
+                def visit_ClassDef(self, n: ast.ClassDef) -> None:
+                    local.add(n.name)
+
+                def visit_Assign(self, n: ast.Assign) -> None:
+                    for t in n.targets:
+                        local.update(_collect_assigned_names(t))
+
+                def visit_AnnAssign(self, n: ast.AnnAssign) -> None:
+                    local.update(_collect_assigned_names(n.target))
+
+                def visit_AugAssign(self, n: ast.AugAssign) -> None:
+                    local.update(_collect_assigned_names(n.target))
+
+                def visit_For(self, n: ast.For) -> None:
+                    local.update(_collect_assigned_names(n.target))
+                    self.generic_visit(n)
+
+                def visit_AsyncFor(self, n: ast.AsyncFor) -> None:
+                    local.update(_collect_assigned_names(n.target))
+                    self.generic_visit(n)
+
+                def visit_With(self, n: ast.With) -> None:
+                    for item in n.items:
+                        if item.optional_vars is not None:
+                            local.update(_collect_assigned_names(item.optional_vars))
+                    self.generic_visit(n)
+
+                def visit_ExceptHandler(self, n: ast.ExceptHandler) -> None:
+                    if n.name:
+                        local.add(n.name)
+                    self.generic_visit(n)
+
+                def visit_Import(self, n: ast.Import) -> None:
+                    for a in n.names:
+                        local.add(a.asname or a.name.split(".")[0])
+
+                def visit_ImportFrom(self, n: ast.ImportFrom) -> None:
+                    for a in n.names:
+                        local.add(a.asname or a.name)
+
+                def visit_NamedExpr(self, n: ast.NamedExpr) -> None:
+                    if isinstance(n.target, ast.Name):
+                        local.add(n.target.id)
+                    self.generic_visit(n)
+
+            for stmt in node.body:
+                LocalCollector().visit(stmt)
+
+            for d in node.args.defaults + [x for x in node.args.kw_defaults if x is not None]:
+                self.visit(d)
+            for dec in node.decorator_list:
+                self.visit(dec)
+            if node.returns is not None:
+                self.visit(node.returns)
+
+            inner = ScopeChecker(self.scopes + [local])
+            for stmt in node.body:
+                inner.visit(stmt)
+
+        def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+            self._visit_func(node)
+
+        def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+            self._visit_func(node)
+
+        def visit_Lambda(self, node: ast.Lambda) -> None:
+            local: set[str] = set()
+            for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
+                local.add(arg.arg)
+            if node.args.vararg:
+                local.add(node.args.vararg.arg)
+            if node.args.kwarg:
+                local.add(node.args.kwarg.arg)
+            ScopeChecker(self.scopes + [local]).visit(node.body)
+
+        def _visit_comp(
+            self,
+            node: ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp,
+            elts: list[ast.AST],
+        ) -> None:
+            local: set[str] = set()
+            for gen in node.generators:
+                self.visit(gen.iter)
+                local.update(_collect_assigned_names(gen.target))
+                inner = ScopeChecker(self.scopes + [local])
+                for cond in gen.ifs:
+                    inner.visit(cond)
+            inner = ScopeChecker(self.scopes + [local])
+            for elt in elts:
+                inner.visit(elt)
+
+        def visit_ListComp(self, node: ast.ListComp) -> None:
+            self._visit_comp(node, [node.elt])
+
+        def visit_SetComp(self, node: ast.SetComp) -> None:
+            self._visit_comp(node, [node.elt])
+
+        def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
+            self._visit_comp(node, [node.elt])
+
+        def visit_DictComp(self, node: ast.DictComp) -> None:
+            self._visit_comp(node, [node.key, node.value])
+
+        def visit_ClassDef(self, node: ast.ClassDef) -> None:
+            for base in node.bases:
+                self.visit(base)
+            for kw in node.keywords:
+                self.visit(kw.value)
+            for dec in node.decorator_list:
+                self.visit(dec)
+            class_scope: set[str] = set()
+            _collect_stmt_defs(node.body, class_scope)
+            inner = ScopeChecker(self.scopes + [class_scope])
+            for stmt in node.body:
+                inner.visit(stmt)
+
+    ScopeChecker([global_names]).visit(tree)
+    return errors
 
 
 def _check_python_ast_file(py_path: Path) -> list[str]:
-    src = py_path.read_text(encoding="utf-8")
+    src = read_utf8(py_path)
     tree = ast.parse(src, filename=str(py_path))
-    defined: set[str] = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__package__", "__spec__", "__annotations__"}
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            defined.add(node.name)
-        elif isinstance(node, ast.Import):
-            for alias in node.names:
-                defined.add((alias.asname or alias.name.split(".")[0]))
-        elif isinstance(node, ast.ImportFrom):
-            for alias in node.names:
-                if alias.name != "*":
-                    defined.add(alias.asname or alias.name)
-        elif isinstance(node, ast.Assign):
-            for tgt in node.targets:
-                if isinstance(tgt, ast.Name):
-                    defined.add(tgt.id)
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            defined.add(node.target.id)
+    undef = scan_undefined_symbols(tree)
+    return [f"{py_path.name}:{lineno}: undefined symbol '{name}'" for lineno, name in undef]
 
-    errors: list[str] = []
-    # Check calls to bare top-level names inside module & functions where not shadowed by locals
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            local_names: set[str] = {a.arg for a in node.args.posonlyargs + node.args.args + node.args.kwonlyargs}
-            if node.args.vararg:
-                local_names.add(node.args.vararg.arg)
-            if node.args.kwarg:
-                local_names.add(node.args.kwarg.arg)
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Store):
-                    local_names.add(sub.id)
-                elif isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and sub is not node:
-                    local_names.add(sub.name)
-                elif isinstance(sub, ast.ExceptHandler) and sub.name:
-                    local_names.add(sub.name)
-                elif isinstance(sub, ast.comprehension) and isinstance(sub.target, ast.Name):
-                    local_names.add(sub.target.id)
-                elif isinstance(sub, ast.Import):
-                    for a in sub.names:
-                        local_names.add(a.asname or a.name.split(".")[0])
-                elif isinstance(sub, ast.ImportFrom):
-                    for a in sub.names:
-                        local_names.add(a.asname or a.name)
-            known = defined | local_names
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name):
-                    if sub.func.id not in known:
-                        errors.append(f"{py_path.name}:{sub.lineno}: possibly undefined call '{sub.func.id}()'")
-    return errors
+
+def _sha1_file(path: Path) -> str:
+    h = hashlib.sha1()
+    with open(win_long_path(path), "rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def _check_control_chars() -> list[str]:
+    ctrl_errs: list[str] = []
+    targets: list[Path] = []
+    allowed_suffixes = {".js", ".json", ".snbt", ".py", ".ps1", ".bat", ".toml", ".yml", ".yaml", ".txt"}
+
+    for root_dir in (PACK_ROOT / "01_blueprint", TOOLS_DIR, PACK_ROOT / ".github" / "workflows"):
+        if not os.path.isdir(win_long_path(root_dir)):
+            continue
+        for fp in sorted(root_dir.rglob("*")):
+            if "__pycache__" in fp.parts or not os.path.isfile(win_long_path(fp)):
+                continue
+            if fp.suffix.lower() in allowed_suffixes:
+                targets.append(fp)
+
+    for fp in sorted(PACK_ROOT.iterdir()):
+        if os.path.isfile(win_long_path(fp)) and (
+            fp.suffix.lower() in {".ps1", ".bat"} or fp.name == "00_pack_charter.json"
+        ):
+            targets.append(fp)
+
+    for fp in targets:
+        raw = read_utf8(fp)
+        bad = [ord(c) for c in raw if ord(c) < 32 and c not in ("\n", "\r", "\t")]
+        if bad:
+            ctrl_errs.append(f"{fp}: control chars {bad[:5]}")
+    return ctrl_errs
+
+
+def _check_bat_and_ps1_compliance() -> list[str]:
+    errs: list[str] = []
+    bat_files: list[Path] = []
+    ps1_files: list[Path] = []
+
+    for fp in sorted(PACK_ROOT.iterdir()):
+        if not os.path.isfile(win_long_path(fp)):
+            continue
+        if fp.suffix.lower() == ".bat":
+            bat_files.append(fp)
+        elif fp.suffix.lower() == ".ps1":
+            ps1_files.append(fp)
+
+    for root_dir in (TOOLS_DIR, PACK_ROOT / "01_blueprint" / "sidecars"):
+        if not os.path.isdir(win_long_path(root_dir)):
+            continue
+        for fp in sorted(root_dir.rglob("*")):
+            if not os.path.isfile(win_long_path(fp)):
+                continue
+            if fp.suffix.lower() == ".bat":
+                bat_files.append(fp)
+            elif fp.suffix.lower() == ".ps1":
+                ps1_files.append(fp)
+
+    for bf in bat_files:
+        with open(win_long_path(bf), "rb") as fh:
+            raw_bytes = fh.read()
+        try:
+            text = raw_bytes.decode("ascii")
+        except UnicodeDecodeError as exc:
+            errs.append(f"{bf}: .bat contains non-ASCII byte ({exc})")
+            continue
+        if raw_bytes.count(b"\n") != raw_bytes.count(b"\r\n"):
+            errs.append(f"{bf}: .bat must use CRLF line endings exclusively")
+        if re.search(r"2\s*>\s*nul", text, re.IGNORECASE):
+            errs.append(f"{bf}: .bat must not use '2>nul'")
+
+    for pf in ps1_files:
+        text = read_utf8(pf)
+        if not re.search(r"\$ErrorActionPreference\s*=\s*['\"]Continue['\"]", text):
+            errs.append(f"{pf}: .ps1 missing \"$ErrorActionPreference = 'Continue'\"")
+        if re.search(r"2\s*>\s*\$null", text, re.IGNORECASE):
+            errs.append(f"{pf}: .ps1 must not use '2>$null'")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue
+            if re.search(r"\bTest-Path\b", stripped) and not re.search(r"-LiteralPath\b", stripped):
+                errs.append(f"{pf}:{lineno}: Test-Path must use -LiteralPath")
+
+    return errs
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     configure_utf8_stdio()
-    # 1. AST undefined-symbol scan on tools/*.py
+    # 1. Scope-aware AST undefined-symbol scan on tools/**/*.py and sidecar build_sidecar.py
+    py_targets = [p for p in sorted(TOOLS_DIR.rglob("*.py")) if "__pycache__" not in p.parts]
+    sidecar_build = PACK_ROOT / "01_blueprint" / "sidecars" / "starfall_structurize_bridge" / "build_sidecar.py"
+    if os.path.isfile(win_long_path(sidecar_build)):
+        py_targets.append(sidecar_build)
+
     ast_errs: list[str] = []
-    for py_file in sorted(TOOLS_DIR.glob("*.py")):
+    for py_file in py_targets:
         ast_errs.extend(_check_python_ast_file(py_file))
     if ast_errs:
         raise RuntimeError(f"AST check errors: {ast_errs}")
 
-    # 2. Control character scan on blueprint text files & tools scripts
-    ctrl_errs: list[str] = []
-    scan_roots = [PACK_ROOT / "01_blueprint", TOOLS_DIR]
-    for root_dir in scan_roots:
-        for fp in sorted(root_dir.rglob("*")):
-            if not os.path.isfile(win_long_path(fp)):
-                continue
-            if fp.suffix.lower() not in {".js", ".json", ".snbt", ".py", ".ps1"}:
-                continue
-            raw = fp.read_text(encoding="utf-8")
-            bad = [ord(c) for c in raw if ord(c) < 32 and c not in ("\n", "\r", "\t")]
-            if bad:
-                ctrl_errs.append(f"{fp}: control chars {bad[:5]}")
+    # 2. Control character scan across blueprint, tools, root scripts, and workflows
+    ctrl_errs = _check_control_chars()
     if ctrl_errs:
         raise RuntimeError(f"Control character check failed: {ctrl_errs}")
 
-    # 3. Validate mod_list.json & extras_list.json URLs + hashes
-    mods = read_json_utf8(PACK_ROOT / "01_blueprint" / "mod_list.json").get("mods", [])
+    # 3. Rule 3 BAT / PS1 compliance
+    script_errs = _check_bat_and_ps1_compliance()
+    if script_errs:
+        raise RuntimeError(f"BAT/PS1 compliance check failed: {script_errs}")
+
+    # 4. Validate mod_list.json (_notes.total_mods, URLs, hashes) & extras_list.json
+    mod_list_data = read_json_utf8(PACK_ROOT / "01_blueprint" / "mod_list.json")
+    mods = mod_list_data.get("mods", [])
     assert mods, "Empty mod_list.json"
+    notes_total = (mod_list_data.get("_notes") or {}).get("total_mods")
+    assert notes_total == len(mods), f"mod_list.json _notes.total_mods={notes_total} != len(mods)={len(mods)}"
+
+    sidecar_entry = None
     for m in mods:
         assert m.get("filename"), f"Missing filename: {m}"
         assert m.get("sha1") or m.get("sha512"), f"Missing hash: {m}"
         if m.get("source") != "local":
             assert str(m.get("download_url", "")).startswith("https://"), f"Bad URL: {m}"
+        if m.get("slug") == "starfall-structurize-bridge":
+            sidecar_entry = m
+
+    dist_jar = PACK_ROOT / "01_blueprint" / "sidecars" / "starfall_structurize_bridge" / "dist" / "starfall_structurize_bridge-1.0.0.jar"
+    assert os.path.isfile(win_long_path(dist_jar)), f"Missing sidecar dist jar: {dist_jar}"
+    dist_sha1 = _sha1_file(dist_jar)
+    assert sidecar_entry is not None, "Missing starfall-structurize-bridge in mod_list.json"
+    assert str(sidecar_entry.get("sha1", "")).lower() == dist_sha1, (
+        f"mod_list.json sidecar sha1={sidecar_entry.get('sha1')} != dist sha1={dist_sha1}"
+    )
 
     extras_p = PACK_ROOT / "01_blueprint" / "extras_list.json"
     if os.path.isfile(win_long_path(extras_p)):
         for ex in read_json_utf8(extras_p).get("extras", []):
             assert ex.get("target") and str(ex.get("url", "")).startswith("https://"), f"Bad extra: {ex}"
 
-    # 4. Run build_pack & economy_sim
+    # 5. Run build_pack & economy_sim (also runs node --check on KubeJS & generates SYMBOL_MAP.md)
     build_res = build_pack("2026_Starfall_Bastion")
     econ_res = run_economy_simulation("2026_Starfall_Bastion")
     if not econ_res.get("ok"):
         raise RuntimeError(f"Economy sim failed: {econ_res}")
 
+    # 6. Verify 03_instance/{server,client}/mods sidecar jar SHA-1 parity & SYMBOL_MAP.md freshness
+    for side in ("server", "client"):
+        inst_jar = PACK_ROOT / "03_instance" / side / "mods" / dist_jar.name
+        assert os.path.isfile(win_long_path(inst_jar)), f"Missing {side} sidecar jar: {inst_jar}"
+        inst_sha1 = _sha1_file(inst_jar)
+        assert inst_sha1 == dist_sha1, f"{side} sidecar jar sha1={inst_sha1} != dist={dist_sha1}"
+
+    sym_path = PACK_ROOT / "SYMBOL_MAP.md"
+    assert os.path.isfile(win_long_path(sym_path)), f"Missing {sym_path}"
+    sym_actual = read_utf8(sym_path)
+    assert sym_actual.strip(), f"Empty {sym_path}"
+    assert sym_actual == build_symbol_map_markdown(PACK_ROOT), f"Stale {sym_path}"
+
     print(
-        f"[OK] ci_check passed: ast_checked=all, mods={len(mods)}, "
-        f"server_lint={build_res['server_lint']}, client_lint={build_res['client_lint']}, "
-        f"soft_locks={len(econ_res.get('soft_locks', []))}"
+        f"[OK] ci_check passed: ast_checked={len(py_targets)}, mods={len(mods)}, "
+        f"sidecar_sha1={dist_sha1[:12]}, server_lint={build_res['server_lint']}, "
+        f"client_lint={build_res['client_lint']}, soft_locks={len(econ_res.get('soft_locks', []))}"
     )
     return 0
 

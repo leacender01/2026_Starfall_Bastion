@@ -69,6 +69,11 @@ public final class StarfallPlayerBlocksSavedData extends SavedData {
         }
     }
 
+    public static void markPlaced(ServerLevel level, BlockPos pos) {
+        if (level == null || pos == null) return;
+        markPlaced(level.getServer(), pos.getX(), pos.getY(), pos.getZ());
+    }
+
     public static void unmarkPlaced(MinecraftServer server, int x, int y, int z) {
         StarfallPlayerBlocksSavedData sd = get(server);
         if (sd == null) return;
@@ -77,6 +82,11 @@ public final class StarfallPlayerBlocksSavedData extends SavedData {
                 sd.setDirty();
             }
         }
+    }
+
+    public static void unmarkPlaced(ServerLevel level, BlockPos pos) {
+        if (level == null || pos == null) return;
+        unmarkPlaced(level.getServer(), pos.getX(), pos.getY(), pos.getZ());
     }
 
     public static boolean isPlayerPlaced(MinecraftServer server, int x, int y, int z) {

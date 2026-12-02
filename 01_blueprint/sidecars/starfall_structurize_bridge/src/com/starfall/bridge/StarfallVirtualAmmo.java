@@ -19,6 +19,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -51,6 +52,7 @@ public final class StarfallVirtualAmmo {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onItemToss);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallVirtualAmmo::onPlayerClone);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallVirtualAmmo::onPlayerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onContainerClose);
     }
 
     private static CompoundTag getBank(ServerPlayer player) {
@@ -156,6 +158,11 @@ public final class StarfallVirtualAmmo {
             CompoundTag bank = getBank(player);
             Map<String, Integer> absorbed = null;
             boolean invDirty = false;
+
+            // Pass 0: Strip synthetic DummyAmmo from any gun placed inside external chests/containers
+            if (player.containerMenu != null && player.containerMenu != player.inventoryMenu) {
+                sanitizeExternalContainerGuns(player, player.containerMenu);
+            }
 
             // Pass 1: Absorb carried TaCZ ammo inside MerchantMenu & inventory TaCZ ammo into bank
             if (player.containerMenu instanceof net.minecraft.world.inventory.MerchantMenu) {
@@ -302,6 +309,31 @@ public final class StarfallVirtualAmmo {
 
     private static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer sp) {
+            syncPlayer(sp);
+        }
+    }
+
+    private static void sanitizeExternalContainerGuns(ServerPlayer sp, net.minecraft.world.inventory.AbstractContainerMenu menu) {
+        if (sp == null || menu == null || menu == sp.inventoryMenu) return;
+        Inventory inv = sp.getInventory();
+        for (int i = 0; i < menu.slots.size(); i++) {
+            net.minecraft.world.inventory.Slot slot = menu.slots.get(i);
+            if (slot == null || slot.container == inv) continue;
+            ItemStack st = slot.getItem();
+            if (st.isEmpty() || !(st.getItem() instanceof IGun iGun)) continue;
+            int synced = readSyncedTag(st);
+            int curDummy = iGun.useDummyAmmo(st) ? iGun.getDummyAmmoAmount(st) : 0;
+            if (synced >= 0 || curDummy > 0) {
+                iGun.setDummyAmmoAmount(st, 0);
+                clearSyncedTag(st);
+                slot.setChanged();
+            }
+        }
+    }
+
+    private static void onContainerClose(PlayerContainerEvent.Close event) {
+        if (event.getEntity() instanceof ServerPlayer sp && !sp.level().isClientSide()) {
+            sanitizeExternalContainerGuns(sp, event.getContainer());
             syncPlayer(sp);
         }
     }

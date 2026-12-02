@@ -3,7 +3,9 @@ package com.starfall.bridge.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.starfall.bridge.StarfallHoloNetwork.GhostEntry;
 import com.starfall.bridge.StarfallHoloNetwork.PlaceHoloWallPayload;
+import com.starfall.bridge.StarfallHoloNetwork.SyncDamagedGhostsPayload;
 import com.starfall.bridge.StarfallWallPresets;
 import com.starfall.bridge.StarfallWallPresets.BlockPlacement;
 import com.starfall.bridge.StarfallWallPresets.WallPreset;
@@ -11,36 +13,146 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public final class StarfallHoloBuilderClient {
+    private static final class DamagedGhost {
+        final BlockPos pos;
+        final BlockState state;
+
+        DamagedGhost(BlockPos pos, BlockState state) {
+            this.pos = pos;
+            this.state = state;
+        }
+    }
+
+    /** Translucent vertex proxy rendering actual 3D block models as semi-transparent holograms. */
+    private static final class GhostAlphaVertexConsumer implements VertexConsumer {
+        private final VertexConsumer delegate;
+        private final float tintR;
+        private final float tintG;
+        private final float tintB;
+        private final float alphaMult;
+
+        GhostAlphaVertexConsumer(VertexConsumer delegate, float tintR, float tintG, float tintB, float alphaMult) {
+            this.delegate = delegate;
+            this.tintR = tintR;
+            this.tintG = tintG;
+            this.tintB = tintB;
+            this.alphaMult = alphaMult;
+        }
+
+        private int modRgb(int c, float m) {
+            return Math.max(0, Math.min(255, Math.round(c * m)));
+        }
+
+        private int modPackedColor(int argb) {
+            int a = modRgb((argb >>> 24) & 0xFF, alphaMult);
+            int r = modRgb((argb >>> 16) & 0xFF, tintR);
+            int g = modRgb((argb >>> 8) & 0xFF, tintG);
+            int b = modRgb(argb & 0xFF, tintB);
+            return (a << 24) | (r << 16) | (g << 8) | b;
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            delegate.addVertex(x, y, z);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int r, int g, int b, int a) {
+            delegate.setColor(modRgb(r, tintR), modRgb(g, tintG), modRgb(b, tintB), modRgb(a, alphaMult));
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            delegate.setUv(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            delegate.setUv1(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            delegate.setUv2(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setNormal(float x, float y, float z) {
+            delegate.setNormal(x, y, z);
+            return this;
+        }
+
+        @Override
+        public void addVertex(float x, float y, float z, int color, float u, float v, int packedOverlay, int packedLight, float nx, float ny, float nz) {
+            delegate.addVertex(x, y, z, modPackedColor(color), u, v, packedOverlay, packedLight, nx, ny, nz);
+        }
+
+        @Override
+        public void putBulkData(PoseStack.Pose pose, BakedQuad quad, float r, float g, float b, float a, int packedLight, int packedOverlay) {
+            delegate.putBulkData(pose, quad, r * tintR, g * tintG, b * tintB, a * alphaMult, packedLight, packedOverlay);
+        }
+
+        @Override
+        public void putBulkData(PoseStack.Pose pose, BakedQuad quad, float[] brightness, float r, float g, float b, float a, int[] lightmap, int packedOverlay, boolean readAlpha) {
+            delegate.putBulkData(pose, quad, brightness, r * tintR, g * tintG, b * tintB, a * alphaMult, lightmap, packedOverlay, true);
+        }
+    }
+
     private static boolean initialized = false;
-    private static boolean tabScoreboardCleaned = false;
+    private static boolean keybindSanitized = false;
     private static WallPreset activePreset = null;
     private static int rotSteps = 0;
     private static int yOffset = 0;
     private static int airAimDist = 8;
+
+    private static volatile List<DamagedGhost> damagedGhosts = List.of();
+    private static volatile long damagedEstimatedCost = 0L;
+    private static volatile long damagedExpiresAtMs = 0L;
 
     private StarfallHoloBuilderClient() {
     }
@@ -55,10 +167,56 @@ public final class StarfallHoloBuilderClient {
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onMouseScroll);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onInteraction);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onClientTick);
+        NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onScreenOpening);
+        NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onLogout);
     }
 
     public static boolean isActive() {
         return activePreset != null;
+    }
+
+    public static void applyDamagedGhosts(SyncDamagedGhostsPayload payload) {
+        if (payload == null || payload.entries() == null || payload.entries().isEmpty()) {
+            damagedGhosts = List.of();
+            damagedEstimatedCost = 0L;
+            damagedExpiresAtMs = 0L;
+            return;
+        }
+        List<DamagedGhost> parsed = new ArrayList<>(payload.entries().size());
+        for (int i = 0; i < payload.entries().size(); i++) {
+            GhostEntry ge = payload.entries().get(i);
+            if (ge == null || ge.pos() == null) continue;
+            BlockState st = parseGhostBlockSpec(ge.blockSpec());
+            parsed.add(new DamagedGhost(ge.pos(), st));
+        }
+        damagedGhosts = List.copyOf(parsed);
+        damagedEstimatedCost = Math.max(0L, payload.estimatedCopperCost());
+        damagedExpiresAtMs = System.currentTimeMillis() + 90_000L;
+    }
+
+    private static BlockState parseGhostBlockSpec(String spec) {
+        if (spec == null || spec.isEmpty()) {
+            return Blocks.POLISHED_DEEPSLATE.defaultBlockState();
+        }
+        String[] segs = spec.split("\\|");
+        String idPart = segs[0].trim();
+        ResourceLocation rl = ResourceLocation.tryParse(idPart);
+        Block blk = (rl != null && BuiltInRegistries.BLOCK.containsKey(rl)) ? BuiltInRegistries.BLOCK.get(rl) : Blocks.POLISHED_DEEPSLATE;
+        if (blk == null || blk == Blocks.AIR) {
+            blk = Blocks.POLISHED_DEEPSLATE;
+        }
+        BlockState st = blk.defaultBlockState();
+        if (segs.length > 1) {
+            Direction facing = Direction.byName(segs[1].trim().toLowerCase());
+            if (facing != null && facing.getAxis().isHorizontal()) {
+                if (st.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+                    st = st.setValue(BlockStateProperties.HORIZONTAL_FACING, facing);
+                } else if (st.hasProperty(BlockStateProperties.FACING)) {
+                    st = st.setValue(BlockStateProperties.FACING, facing);
+                }
+            }
+        }
+        return st;
     }
 
     public static void activate(WallPreset preset) {
@@ -108,25 +266,50 @@ public final class StarfallHoloBuilderClient {
         return BlockPos.containing(pt.x, mc.player.getY() + yOffset, pt.z);
     }
 
+    private static void sanitizeCriticalKeybinds(Minecraft mc) {
+        if (keybindSanitized || mc == null || mc.options == null || mc.options.keyMappings == null) return;
+        keybindSanitized = true;
+        boolean changed = false;
+        for (KeyMapping km : mc.options.keyMappings) {
+            if (km == null) continue;
+            String name = km.getName();
+            if ("key.gd656killicon.open_scoreboard".equals(name) && km.matches(GLFW.GLFW_KEY_TAB, 0)) {
+                km.setKey(InputConstants.UNKNOWN);
+                changed = true;
+            } else if ("key.celestech.ver".equals(name) && km.isUnbound()) {
+                km.setKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F9));
+                changed = true;
+            } else if ("key.celestech.ver_mundo".equals(name) && km.isUnbound()) {
+                km.setKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F10));
+                changed = true;
+            }
+        }
+        if (changed) {
+            KeyMapping.resetMapping();
+            try {
+                mc.options.save();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void onScreenOpening(ScreenEvent.Opening event) {
+        sanitizeCriticalKeybinds(Minecraft.getInstance());
+    }
+
+    private static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        activePreset = null;
+        damagedGhosts = List.of();
+        damagedEstimatedCost = 0L;
+        damagedExpiresAtMs = 0L;
+    }
+
     private static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (!tabScoreboardCleaned && mc.options != null && mc.options.keyMappings != null) {
-            tabScoreboardCleaned = true;
-            boolean changed = false;
-            for (KeyMapping km : mc.options.keyMappings) {
-                if (km != null && "key.gd656killicon.open_scoreboard".equals(km.getName())
-                        && km.matches(GLFW.GLFW_KEY_TAB, 0)) {
-                    km.setKey(InputConstants.UNKNOWN);
-                    changed = true;
-                }
-            }
-            if (changed) {
-                KeyMapping.resetMapping();
-                try {
-                    mc.options.save();
-                } catch (Throwable ignored) {
-                }
-            }
+        sanitizeCriticalKeybinds(mc);
+        if (!damagedGhosts.isEmpty() && damagedExpiresAtMs > 0L && System.currentTimeMillis() > damagedExpiresAtMs) {
+            damagedGhosts = List.of();
+            damagedEstimatedCost = 0L;
         }
         if (activePreset == null) return;
         if (mc.options != null && mc.options.keyPlayerList != null) {
@@ -143,85 +326,129 @@ public final class StarfallHoloBuilderClient {
         }
     }
 
-    private static void onRenderLevel(RenderLevelStageEvent event) {
-        if (activePreset == null || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) return;
-
-        BlockPos origin = computeTargetOrigin(mc);
-        if (origin == null) return;
-
-        boolean blocked = StarfallWallPresets.overlapsProtected(mc.level, origin, activePreset, rotSteps);
-        Vec3 cam = event.getCamera().getPosition();
-        PoseStack ps = event.getPoseStack();
-        MultiBufferSource.BufferSource buf = mc.renderBuffers().bufferSource();
-        VertexConsumer fillVc = buf.getBuffer(RenderType.debugFilledBox());
-
-        List<BlockPlacement> blocks = activePreset.getRotatedBlocks(rotSteps);
+    private static void renderBlockModelGhost(
+            PoseStack ps,
+            BlockRenderDispatcher brd,
+            VertexConsumer ghostVc,
+            BlockPos pos,
+            BlockState st,
+            float tintR,
+            float tintG,
+            float tintB
+    ) {
+        if (st == null || st.isAir()) return;
+        BakedModel model = brd.getBlockModel(st);
+        if (model == null) return;
+        ModelBlockRenderer mbr = brd.getModelRenderer();
         ps.pushPose();
-        ps.translate(-cam.x, -cam.y, -cam.z);
-
-        for (int i = 0; i < blocks.size(); i++) {
-            BlockPlacement b = blocks.get(i);
-            double x0 = origin.getX() + b.dx + 0.02;
-            double y0 = origin.getY() + b.dy + 0.02;
-            double z0 = origin.getZ() + b.dz + 0.02;
-            double x1 = x0 + 0.96;
-            double y1 = y0 + 0.96;
-            double z1 = z0 + 0.96;
-
-            float[] rgba = colorForRole(b.role, blocked);
-            LevelRenderer.addChainedFilledBoxVertices(ps, fillVc, x0, y0, z0, x1, y1, z1, rgba[0], rgba[1], rgba[2], rgba[3]);
-        }
-
-        // Front facing marker arrow tile (+2 blocks outward along rotated SOUTH)
-        Direction front = StarfallWallPresets.rotationFromSteps(rotSteps).rotate(Direction.SOUTH);
-        double fx0 = origin.getX() + front.getStepX() * 2 + 0.25;
-        double fy0 = origin.getY() + 0.05;
-        double fz0 = origin.getZ() + front.getStepZ() * 2 + 0.25;
-        LevelRenderer.addChainedFilledBoxVertices(ps, fillVc, fx0, fy0, fz0, fx0 + 0.5, fy0 + 0.18, fz0 + 0.5, 0.2F, 1.0F, 0.55F, 0.65F);
-
-        buf.endBatch(RenderType.debugFilledBox());
-
-        VertexConsumer lineVc = buf.getBuffer(RenderType.lines());
-        for (int i = 0; i < blocks.size(); i++) {
-            BlockPlacement b = blocks.get(i);
-            double x0 = origin.getX() + b.dx + 0.01;
-            double y0 = origin.getY() + b.dy + 0.01;
-            double z0 = origin.getZ() + b.dz + 0.01;
-            double x1 = x0 + 0.98;
-            double y1 = y0 + 0.98;
-            double z1 = z0 + 0.98;
-            float[] rgba = colorForRole(b.role, blocked);
-            LevelRenderer.renderLineBox(ps, lineVc, x0, y0, z0, x1, y1, z1, rgba[0], rgba[1], rgba[2], 0.9F);
-        }
-        buf.endBatch(RenderType.lines());
+        ps.translate(pos.getX() + 0.002, pos.getY() + 0.002, pos.getZ() + 0.002);
+        ps.scale(0.996F, 0.996F, 0.996F);
+        mbr.renderModel(ps.last(), ghostVc, st, model, tintR, tintG, tintB, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
         ps.popPose();
     }
 
-    private static float[] colorForRole(int role, boolean blocked) {
-        if (blocked) {
-            return new float[] { 0.96F, 0.18F, 0.22F, 0.42F };
+    private static void onRenderLevel(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return;
+
+        boolean hasWall = (activePreset != null && StarfallRadialClient.isHoldingCommunicator(mc.player));
+        List<DamagedGhost> dmgList = damagedGhosts;
+        boolean hasDamaged = (dmgList != null && !dmgList.isEmpty());
+        if (!hasWall && !hasDamaged) return;
+
+        Vec3 cam = event.getCamera().getPosition();
+        PoseStack ps = event.getPoseStack();
+        MultiBufferSource.BufferSource buf = mc.renderBuffers().bufferSource();
+        BlockRenderDispatcher brd = mc.getBlockRenderer();
+
+        ps.pushPose();
+        ps.translate(-cam.x, -cam.y, -cam.z);
+
+        // 1. Render actual translucent 3D block models for Wall Builder preview
+        if (hasWall) {
+            BlockPos origin = computeTargetOrigin(mc);
+            if (origin != null) {
+                boolean blocked = StarfallWallPresets.overlapsProtected(mc.level, origin, activePreset, rotSteps);
+                Rotation rot = StarfallWallPresets.rotationFromSteps(rotSteps);
+                List<BlockPlacement> blocks = activePreset.getRotatedBlocks(rotSteps);
+
+                VertexConsumer rawTrans = buf.getBuffer(RenderType.translucent());
+                VertexConsumer ghostVc = blocked
+                        ? new GhostAlphaVertexConsumer(rawTrans, 1.00F, 0.34F, 0.34F, 0.56F)
+                        : new GhostAlphaVertexConsumer(rawTrans, 0.86F, 0.96F, 1.00F, 0.58F);
+
+                for (int i = 0; i < blocks.size(); i++) {
+                    BlockPlacement b = blocks.get(i);
+                    BlockPos bp = origin.offset(b.dx, b.dy, b.dz);
+                    boolean isUpperDoor = (b.role == StarfallWallPresets.ROLE_ACCESS && b.dy == 1);
+                    int doorIdx = (b.dx + b.dz);
+                    BlockState st = StarfallWallPresets.resolveBlockState(b.blockId, b.fallbackId, rot, isUpperDoor, doorIdx);
+                    renderBlockModelGhost(ps, brd, ghostVc, bp, st, 1.0F, 1.0F, 1.0F);
+                }
+                buf.endBatch(RenderType.translucent());
+
+                // Front orientation tile marker (+2 outward along rotated SOUTH) + blocked wireframe warning
+                VertexConsumer fillVc = buf.getBuffer(RenderType.debugFilledBox());
+                Direction front = rot.rotate(Direction.SOUTH);
+                double fx0 = origin.getX() + front.getStepX() * 2 + 0.25;
+                double fy0 = origin.getY() + 0.04;
+                double fz0 = origin.getZ() + front.getStepZ() * 2 + 0.25;
+                LevelRenderer.addChainedFilledBoxVertices(ps, fillVc, fx0, fy0, fz0, fx0 + 0.5, fy0 + 0.14, fz0 + 0.5, 0.2F, 1.0F, 0.55F, 0.72F);
+                buf.endBatch(RenderType.debugFilledBox());
+
+                if (blocked) {
+                    VertexConsumer lineVc = buf.getBuffer(RenderType.lines());
+                    for (int i = 0; i < blocks.size(); i++) {
+                        BlockPlacement b = blocks.get(i);
+                        double x0 = origin.getX() + b.dx + 0.01;
+                        double y0 = origin.getY() + b.dy + 0.01;
+                        double z0 = origin.getZ() + b.dz + 0.01;
+                        LevelRenderer.renderLineBox(ps, lineVc, x0, y0, z0, x0 + 0.98, y0 + 0.98, z0 + 0.98, 1.0F, 0.22F, 0.22F, 0.95F);
+                    }
+                    buf.endBatch(RenderType.lines());
+                }
+            }
         }
-        return switch (role) {
-            case StarfallWallPresets.ROLE_FRAME -> new float[] { 0.98F, 0.75F, 0.14F, 0.34F };
-            case StarfallWallPresets.ROLE_ACCESS -> new float[] { 0.20F, 0.88F, 0.58F, 0.36F };
-            case StarfallWallPresets.ROLE_LIGHT -> new float[] { 1.00F, 0.95F, 0.50F, 0.44F };
-            case StarfallWallPresets.ROLE_DEFENSE -> new float[] { 0.98F, 0.45F, 0.18F, 0.38F };
-            default -> new float[] { 0.16F, 0.72F, 0.98F, 0.30F };
-        };
+
+        // 2. Render actual translucent 3D block models for damaged perimeter/bridge blocks
+        if (hasDamaged) {
+            float pulse = 0.50F + 0.16F * (float) Math.sin((System.currentTimeMillis() % 2000L) / 2000.0 * Math.PI * 2.0);
+            VertexConsumer rawTrans = buf.getBuffer(RenderType.translucent());
+            VertexConsumer dmgVc = new GhostAlphaVertexConsumer(rawTrans, 1.00F, 0.56F, 0.24F, pulse);
+            for (int i = 0; i < dmgList.size(); i++) {
+                DamagedGhost dg = dmgList.get(i);
+                renderBlockModelGhost(ps, brd, dmgVc, dg.pos, dg.state, 1.0F, 1.0F, 1.0F);
+            }
+            buf.endBatch(RenderType.translucent());
+        }
+
+        ps.popPose();
     }
 
     private static void onRenderGui(RenderGuiEvent.Post event) {
-        if (activePreset == null) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) return;
+        if (mc.player == null || mc.screen != null || mc.options == null || mc.options.hideGui) return;
 
         GuiGraphics gg = event.getGuiGraphics();
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
 
-        String line1 = "§b§l[全息建牆] §f" + activePreset.title
+        if (!damagedGhosts.isEmpty()) {
+            String dText = "§6[破損 " + damagedGhosts.size()
+                    + " 處] §e" + StarfallHudClient.formatCoins(damagedEstimatedCost)
+                    + " §7| §aR 鍵搶修";
+            int dw = Math.min(210, mc.font.width(dText) + 16);
+            int dx = (sw - dw) / 2;
+            int dy = (activePreset != null) ? (sh - 100) : (sh - 64);
+            gg.fill(dx, dy, dx + dw, dy + 16, 0xD8140C08);
+            gg.fill(dx, dy, dx + dw, dy + 2, 0xFFF59E0B);
+            gg.drawCenteredString(mc.font, dText, sw / 2, dy + 4, 0xFFFFFFFF);
+        }
+
+        if (activePreset == null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) return;
+
+        String line1 = "§b§l[全息實景投影] §f" + activePreset.title
                 + " §7| §e" + StarfallWallPresets.formatCoins(activePreset.copperCost)
                 + " §7| §a朝向 " + StarfallWallPresets.facingLabel(rotSteps)
                 + " §7| §fY偏移 " + (yOffset >= 0 ? "+" + yOffset : yOffset);

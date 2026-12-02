@@ -1,0 +1,755 @@
+"""Process safety, D:\\server protection, Guardrail #19, win_long_path, and AST static gate."""
+
+from __future__ import annotations
+
+import ast
+import builtins
+import hashlib
+import json
+import os
+from pathlib import Path
+import py_compile
+import shutil
+import socket
+import subprocess
+import time
+from typing import Any, Iterable, Sequence, Union
+
+from config import (
+    GUARDRAIL_19_WAIT_SEC,
+    PROTECTED_LIVE_SERVER_DIR,
+    PROTECTED_PIDS,
+    TEST_JVM_MARKER,
+    TESTS_E2E_DIR,
+)
+
+_CREATE_NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+_BUILTIN_NAMES: set[str] = set(dir(builtins)) | {
+    "__file__",
+    "__name__",
+    "__doc__",
+    "__package__",
+    "__spec__",
+    "__annotations__",
+}
+
+
+def win_long_path(path: Union[str, os.PathLike[str]]) -> str:
+    """Return a Windows extended-length path (\\\\?\\...) when running on Windows."""
+    raw = os.fspath(path)
+    if os.name != "nt":
+        return raw
+    if raw.startswith("\\\\?\\") or raw.startswith("\\\\.\\"):
+        return raw
+    abs_path = os.path.abspath(raw)
+    if abs_path.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + abs_path[2:]
+    return "\\\\?\\" + abs_path
+
+
+def path_exists(path: Union[str, os.PathLike[str]]) -> bool:
+    return os.path.exists(win_long_path(path))
+
+
+def is_file(path: Union[str, os.PathLike[str]]) -> bool:
+    return os.path.isfile(win_long_path(path))
+
+
+def is_dir(path: Union[str, os.PathLike[str]]) -> bool:
+    return os.path.isdir(win_long_path(path))
+
+
+def ensure_dir(path: Union[str, os.PathLike[str]]) -> Path:
+    abs_path = os.path.abspath(os.fspath(path))
+    os.makedirs(win_long_path(abs_path), exist_ok=True)
+    return Path(abs_path)
+
+
+def read_text_utf8(path: Union[str, os.PathLike[str]]) -> str:
+    with open(win_long_path(path), "r", encoding="utf-8") as fh:
+        return fh.read()
+
+
+def write_text_utf8(path: Union[str, os.PathLike[str]], content: str, newline: str = "\n") -> Path:
+    abs_path = os.path.abspath(os.fspath(path))
+    parent = os.path.dirname(abs_path)
+    if parent:
+        ensure_dir(parent)
+    with open(win_long_path(abs_path), "w", encoding="utf-8", newline=newline) as fh:
+        fh.write(content)
+    return Path(abs_path)
+
+
+def read_json_utf8(path: Union[str, os.PathLike[str]]) -> Any:
+    return json.loads(read_text_utf8(path))
+
+
+def write_json_utf8(path: Union[str, os.PathLike[str]], data: Any, indent: int = 2) -> Path:
+    payload = json.dumps(data, ensure_ascii=False, indent=indent) + "\n"
+    return write_text_utf8(path, payload)
+
+
+def copy_file_long(src: Union[str, os.PathLike[str]], dst: Union[str, os.PathLike[str]]) -> Path:
+    assert_not_protected_target(dst)
+    abs_dst = os.path.abspath(os.fspath(dst))
+    parent = os.path.dirname(abs_dst)
+    if parent:
+        ensure_dir(parent)
+    shutil.copy2(win_long_path(src), win_long_path(abs_dst))
+    return Path(abs_dst)
+
+
+def is_link_or_junction(path: Union[str, os.PathLike[str]]) -> bool:
+    lp = win_long_path(path)
+    is_junc = getattr(os.path, "isjunction", None)
+    return bool(os.path.islink(lp) or (callable(is_junc) and is_junc(lp)))
+
+
+def rmtree_long(path: Union[str, os.PathLike[str]]) -> None:
+    assert_not_protected_target(path)
+    lp = win_long_path(path)
+    if not os.path.lexists(lp):
+        return
+    if is_link_or_junction(lp):
+        os.rmdir(lp)
+        return
+    # Remove NTFS directory junctions safely without descending into junction targets
+    for root, dirs, _files in os.walk(lp, topdown=True, followlinks=False):
+        keep_dirs: list[str] = []
+        for d in dirs:
+            dp = os.path.join(root, d)
+            if is_link_or_junction(dp):
+                os.rmdir(dp)
+            else:
+                keep_dirs.append(d)
+        dirs[:] = keep_dirs
+    if os.path.lexists(lp):
+        shutil.rmtree(lp)
+
+
+def assert_not_protected_target(path: Union[str, os.PathLike[str]]) -> None:
+    """Abort immediately if any write/delete targets D:\\server."""
+    abs_target = os.path.abspath(os.fspath(path)).lower().rstrip("\\/")
+    protected = os.path.abspath(os.fspath(PROTECTED_LIVE_SERVER_DIR)).lower().rstrip("\\/")
+    if abs_target == protected or abs_target.startswith(protected + os.sep):
+        raise PermissionError(f"REFUSED write/delete on protected live server path: {path}")
+
+
+def hash_file(path: Union[str, os.PathLike[str]]) -> str:
+    h = hashlib.sha256()
+    with open(win_long_path(path), "rb") as fh:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def snapshot_d_server() -> dict[str, Any]:
+    """Capture read-only baseline hashes/mtimes of D:\\server and D:\\server\\world."""
+    base = PROTECTED_LIVE_SERVER_DIR
+    if not is_dir(base):
+        return {"exists": False, "immutable": {}, "world": {}, "pending_markers": [], "pid_2068_alive": False}
+
+    immutable_files: dict[str, dict[str, Any]] = {}
+    immutable_roots = ["mods", "config", "kubejs", "datapacks", "defaultconfigs"]
+    root_files = ["run.bat", "server.properties", "user_jvm_args.txt", "ops.json", "eula.txt"]
+
+    for rf in root_files:
+        fp = base / rf
+        if is_file(fp):
+            st = os.stat(win_long_path(fp))
+            immutable_files[rf] = {
+                "size": int(st.st_size),
+                "mtime_ns": int(st.st_mtime_ns),
+                "sha256": hash_file(fp),
+            }
+
+    for sub in immutable_roots:
+        sub_dir = base / sub
+        if not is_dir(sub_dir):
+            continue
+        for root_dir, _dirs, files in os.walk(win_long_path(sub_dir), followlinks=False):
+            for fname in sorted(files):
+                full_p = os.path.join(root_dir, fname)
+                rel = os.path.relpath(full_p, win_long_path(base)).replace("\\", "/")
+                if rel.startswith("config/ftbquests/quests/chapters/"):
+                    continue
+                st = os.stat(full_p)
+                immutable_files[rel] = {
+                    "size": int(st.st_size),
+                    "mtime_ns": int(st.st_mtime_ns),
+                    "sha256": hash_file(full_p),
+                }
+
+    world_info: dict[str, Any] = {"exists": is_dir(base / "world"), "region_count": 0, "files": {}}
+    if world_info["exists"]:
+        for wf in ("level.dat", "session.lock"):
+            wp = base / "world" / wf
+            if is_file(wp):
+                st = os.stat(win_long_path(wp))
+                meta: dict[str, Any] = {"size": int(st.st_size), "mtime_ns": int(st.st_mtime_ns)}
+                if wf == "level.dat":
+                    try:
+                        with open(win_long_path(wp), "rb") as fh:
+                            hdr = fh.read(2)
+                        meta["is_gzip"] = (hdr == b"\x1f\x8b")
+                    except OSError:
+                        meta["is_gzip"] = False
+                world_info["files"][wf] = meta
+        reg_dir = base / "world" / "region"
+        if is_dir(reg_dir):
+            mcas = [f for f in os.listdir(win_long_path(reg_dir)) if f.endswith(".mca")]
+            world_info["region_count"] = len(mcas)
+
+    pending = [
+        name
+        for name in (".sb_pending_update", ".sb_pending_update_wipe")
+        if path_exists(base / name)
+    ]
+
+    java_procs = list_windows_java_processes()
+    pid_alive = any(int(p.get("ProcessId", -1)) in PROTECTED_PIDS for p in java_procs)
+
+    return {
+        "exists": True,
+        "immutable": immutable_files,
+        "world": world_info,
+        "pending_markers": pending,
+        "pid_2068_alive": pid_alive,
+    }
+
+
+def verify_d_server_untouched(before: dict[str, Any]) -> dict[str, Any]:
+    """Compare post-run D:\\server state against pre-run baseline snapshot."""
+    if not before.get("exists"):
+        return {"ok": True, "note": "D:\\server absent", "diffs": []}
+
+    after = snapshot_d_server()
+    diffs: list[str] = []
+
+    b_imm = before.get("immutable", {})
+    a_imm = after.get("immutable", {})
+    for k, v in b_imm.items():
+        if k not in a_imm:
+            diffs.append(f"Deleted immutable file: {k}")
+        elif a_imm[k]["sha256"] != v["sha256"]:
+            diffs.append(f"Modified sha256 on {k}: {v['sha256']} != {a_imm[k]['sha256']}")
+    for k in a_imm:
+        if k not in b_imm:
+            diffs.append(f"Unexpected new immutable file: {k}")
+
+    if before.get("world", {}).get("exists") and not after.get("world", {}).get("exists"):
+        diffs.append("D:\\server\\world disappeared")
+    b_reg = int(before.get("world", {}).get("region_count", 0))
+    a_reg = int(after.get("world", {}).get("region_count", 0))
+    if a_reg < b_reg:
+        diffs.append(f"D:\\server\\world\\region count dropped: {b_reg} -> {a_reg}")
+
+    b_wf = before.get("world", {}).get("files", {})
+    a_wf = after.get("world", {}).get("files", {})
+    live_autosave = bool(before.get("pid_2068_alive") and after.get("pid_2068_alive"))
+    for wf, b_meta in b_wf.items():
+        if wf not in a_wf:
+            diffs.append(f"Deleted world file: world/{wf}")
+            continue
+        a_meta = a_wf[wf]
+        if wf == "level.dat" and live_autosave:
+            if int(a_meta.get("size", 0)) <= 0:
+                diffs.append(f"Corrupted/empty world/level.dat during live PID 2068: size={a_meta.get('size')}")
+            elif b_meta.get("is_gzip") and not a_meta.get("is_gzip", False):
+                diffs.append("Modified world/level.dat: invalid gzip header")
+            elif abs(int(a_meta.get("size", 0)) - int(b_meta.get("size", 0))) > 2048:
+                diffs.append(
+                    f"Modified world/level.dat size beyond autosave delta: {b_meta.get('size')} -> {a_meta.get('size')}"
+                )
+        else:
+            if a_meta.get("size") != b_meta.get("size") or a_meta.get("mtime_ns") != b_meta.get("mtime_ns"):
+                diffs.append(
+                    f"Modified world/{wf}: size {b_meta.get('size')}->{a_meta.get('size')}, "
+                    f"mtime_ns {b_meta.get('mtime_ns')}->{a_meta.get('mtime_ns')}"
+                )
+    for wf in a_wf:
+        if wf not in b_wf:
+            diffs.append(f"Unexpected world file: world/{wf}")
+
+    if after.get("pending_markers") != before.get("pending_markers"):
+        diffs.append(f"Pending update markers changed: {before.get('pending_markers')} -> {after.get('pending_markers')}")
+
+    if before.get("pid_2068_alive") and not after.get("pid_2068_alive"):
+        diffs.append(f"Protected live server PID(s) {sorted(PROTECTED_PIDS)} is no longer running!")
+
+    return {
+        "ok": len(diffs) == 0,
+        "immutable_checked": len(b_imm),
+        "region_count_before": b_reg,
+        "region_count_after": a_reg,
+        "pid_2068_alive": after.get("pid_2068_alive", False),
+        "diffs": diffs,
+    }
+
+
+def list_windows_java_processes() -> list[dict[str, Any]]:
+    """Query active java.exe / javaw.exe processes via PowerShell CIM (no 2>$null)."""
+    if os.name != "nt":
+        return []
+    ps_script = (
+        "$ErrorActionPreference = 'Continue'; "
+        "$procs = Get-CimInstance Win32_Process -Filter \"Name='java.exe' OR Name='javaw.exe'\" "
+        "| Select-Object ProcessId,ParentProcessId,Name,CommandLine,ExecutablePath; "
+        "if ($null -eq $procs) { '[]' } else { $procs | ConvertTo-Json -Compress }"
+    )
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            creationflags=_CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    raw = proc.stdout.strip()
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return []
+    if isinstance(parsed, dict):
+        return [parsed]
+    if isinstance(parsed, list):
+        return [item for item in parsed if isinstance(item, dict)]
+    return []
+
+
+def list_windows_prism_processes() -> list[dict[str, Any]]:
+    """Query active prismlauncher.exe processes via PowerShell CIM (no 2>$null)."""
+    if os.name != "nt":
+        return []
+    ps_script = (
+        "$ErrorActionPreference = 'Continue'; "
+        "$procs = Get-CimInstance Win32_Process -Filter \"Name='prismlauncher.exe'\" "
+        "| Select-Object ProcessId,ParentProcessId,Name,CommandLine,ExecutablePath; "
+        "if ($null -eq $procs) { '[]' } else { $procs | ConvertTo-Json -Compress }"
+    )
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            creationflags=_CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    raw = proc.stdout.strip()
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return []
+    if isinstance(parsed, dict):
+        return [parsed]
+    if isinstance(parsed, list):
+        return [item for item in parsed if isinstance(item, dict)]
+    return []
+
+
+def _is_protected_java(pid: int, cmdline_low: str, exe_low: str) -> bool:
+    if pid in PROTECTED_PIDS:
+        return True
+    if "d:\\server" in cmdline_low or "d:/server" in cmdline_low:
+        return True
+    if "d:\\server" in exe_low or "d:/server" in exe_low:
+        return True
+    if "-dstarfall.m2_verify=1" in cmdline_low:
+        return True
+    return False
+
+
+def _is_e2e_test_java(
+    pid: int,
+    cmdline_low: str,
+    tracked_pids: set[int],
+    include_prism_client: bool,
+    run_id: str | None = None,
+    client_only: bool = False,
+) -> bool:
+    if client_only:
+        if "nogui" in cmdline_low or "win_args.txt" in cmdline_low:
+            return False
+        if pid in tracked_pids:
+            return True
+        if run_id:
+            return f"-dstarfall.e2e.run_id={run_id.lower()}" in cmdline_low
+        return TEST_JVM_MARKER.lower() in cmdline_low
+
+    if pid in tracked_pids:
+        return True
+    if run_id:
+        if f"-dstarfall.e2e.run_id={run_id.lower()}" in cmdline_low:
+            return True
+        if include_prism_client and ("prismlauncher" in cmdline_low or "2026_starfall_bastion" in cmdline_low) and f"-dstarfall.e2e.run_id={run_id.lower()}" in cmdline_low:
+            return True
+        return False
+    if not include_prism_client and ("prismlauncher" in cmdline_low or "org.prismlauncher.entrypoint" in cmdline_low) and "nogui" not in cmdline_low:
+        return False
+    if TEST_JVM_MARKER.lower() in cmdline_low:
+        return True
+    if "tests_e2e" in cmdline_low or "_tmp_server" in cmdline_low:
+        return True
+    if include_prism_client and TEST_JVM_MARKER.lower() in cmdline_low and (
+        ("prismlauncher" in cmdline_low and "2026_starfall_bastion" in cmdline_low)
+        or ("2026_starfall_bastion" in cmdline_low and "--server 127.0.0.1:2557" in cmdline_low)
+    ):
+        return True
+    return False
+
+
+def kill_test_java(
+    tracked_pids: Iterable[int] = (),
+    *,
+    run_id: str | None = None,
+    include_prism_client: bool = True,
+    client_only: bool = False,
+    wait_seconds: float = 0.0,
+) -> list[int]:
+    """Terminate ONLY E2E-scoped Java processes for this run; NEVER PID 2068, D:\\server, or M2 verify."""
+    if os.name != "nt":
+        return []
+    tracked_set = {int(p) for p in tracked_pids if int(p) > 0} - set(PROTECTED_PIDS)
+    procs = list_windows_java_processes()
+    to_kill: list[int] = []
+
+    for proc in procs:
+        pid_raw = proc.get("ProcessId")
+        if pid_raw is None:
+            continue
+        try:
+            pid = int(pid_raw)
+        except (TypeError, ValueError):
+            continue
+        cmd_low = str(proc.get("CommandLine") or "").lower()
+        exe_low = str(proc.get("ExecutablePath") or "").lower()
+        if _is_protected_java(pid, cmd_low, exe_low):
+            continue
+        if _is_e2e_test_java(pid, cmd_low, tracked_set, include_prism_client, run_id=run_id, client_only=client_only):
+            to_kill.append(pid)
+
+    killed: list[int] = []
+    for pid in sorted(set(to_kill)):
+        if pid in PROTECTED_PIDS:
+            continue
+        try:
+            res = subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=10,
+                creationflags=_CREATE_NO_WINDOW,
+            )
+            if res.returncode == 0:
+                killed.append(pid)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    if wait_seconds > 0.0:
+        time.sleep(wait_seconds)
+    return killed
+
+
+def enforce_guardrail_19(
+    tracked_pids: Iterable[int] = (),
+    *,
+    run_id: str | None = None,
+    client_run_id: str | None = None,
+) -> dict[str, Any]:
+    """Kill all E2E test MC Java processes and sleep 5.0s before calling 4090 Ollama VLM."""
+    killed_cli = kill_test_java(
+        tracked_pids=tracked_pids,
+        run_id=client_run_id,
+        include_prism_client=True,
+        client_only=True,
+        wait_seconds=0.0,
+    )
+    killed = kill_test_java(
+        tracked_pids=tracked_pids,
+        run_id=run_id,
+        include_prism_client=True,
+        wait_seconds=GUARDRAIL_19_WAIT_SEC,
+    )
+    killed_all = sorted(set(killed_cli) | set(killed))
+    remaining = []
+    tracked_set = {int(p) for p in tracked_pids if int(p) > 0} - set(PROTECTED_PIDS)
+    for proc in list_windows_java_processes():
+        pid = int(proc.get("ProcessId") or 0)
+        cmd_low = str(proc.get("CommandLine") or "").lower()
+        exe_low = str(proc.get("ExecutablePath") or "").lower()
+        if _is_protected_java(pid, cmd_low, exe_low):
+            continue
+        if _is_e2e_test_java(pid, cmd_low, tracked_set, True, run_id=run_id) or _is_e2e_test_java(
+            pid, cmd_low, tracked_set, True, run_id=client_run_id, client_only=True
+        ):
+            remaining.append(pid)
+    return {
+        "killed_pids": killed_all,
+        "waited_sec": GUARDRAIL_19_WAIT_SEC,
+        "remaining_test_java_pids": remaining,
+        "ok": len(remaining) == 0,
+    }
+
+
+def check_port_free(host: str, port: int) -> bool:
+    """Return True if TCP host:port is not currently accepting connections."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.6)
+        return sock.connect_ex((host, port)) != 0
+
+
+def _collect_assigned_names(node: ast.AST) -> set[str]:
+    names: set[str] = set()
+    if isinstance(node, ast.Name):
+        names.add(node.id)
+    elif isinstance(node, (ast.Tuple, ast.List)):
+        for elt in node.elts:
+            names.update(_collect_assigned_names(elt))
+    elif isinstance(node, ast.Starred):
+        names.update(_collect_assigned_names(node.value))
+    return names
+
+
+def _collect_stmt_defs(stmts: Sequence[ast.stmt], target: set[str]) -> None:
+    for stmt in stmts:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            target.add(stmt.name)
+        elif isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                target.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(stmt, ast.ImportFrom):
+            for alias in stmt.names:
+                if alias.name != "*":
+                    target.add(alias.asname or alias.name)
+        elif isinstance(stmt, ast.Assign):
+            for t in stmt.targets:
+                target.update(_collect_assigned_names(t))
+        elif isinstance(stmt, ast.AnnAssign):
+            target.update(_collect_assigned_names(stmt.target))
+        elif isinstance(stmt, ast.For):
+            target.update(_collect_assigned_names(stmt.target))
+            _collect_stmt_defs(stmt.body + stmt.orelse, target)
+        elif isinstance(stmt, ast.While):
+            _collect_stmt_defs(stmt.body + stmt.orelse, target)
+        elif isinstance(stmt, ast.If):
+            _collect_stmt_defs(stmt.body + stmt.orelse, target)
+        elif isinstance(stmt, ast.With):
+            for item in stmt.items:
+                if item.optional_vars is not None:
+                    target.update(_collect_assigned_names(item.optional_vars))
+            _collect_stmt_defs(stmt.body, target)
+        elif isinstance(stmt, ast.Try):
+            _collect_stmt_defs(stmt.body + stmt.orelse + stmt.finalbody, target)
+            for h in stmt.handlers:
+                if h.name:
+                    target.add(h.name)
+                _collect_stmt_defs(h.body, target)
+
+
+def scan_undefined_symbols(tree: ast.Module) -> list[tuple[int, str]]:
+    """Scope-aware AST check for undefined symbols in a Python module."""
+    global_names: set[str] = set(_BUILTIN_NAMES)
+    _collect_stmt_defs(tree.body, global_names)
+    errors: list[tuple[int, str]] = []
+
+    class ScopeChecker(ast.NodeVisitor):
+        def __init__(self, scopes: list[set[str]]) -> None:
+            self.scopes = scopes
+
+        def is_defined(self, name: str) -> bool:
+            return any(name in s for s in self.scopes)
+
+        def visit_Name(self, node: ast.Name) -> None:
+            if isinstance(node.ctx, ast.Load) and not self.is_defined(node.id):
+                errors.append((node.lineno, node.id))
+
+        def visit_AugAssign(self, node: ast.AugAssign) -> None:
+            if isinstance(node.target, ast.Name) and not self.is_defined(node.target.id):
+                errors.append((node.lineno, node.target.id))
+            self.generic_visit(node)
+
+        def _visit_func(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+            local: set[str] = set()
+            for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
+                local.add(arg.arg)
+            if node.args.vararg:
+                local.add(node.args.vararg.arg)
+            if node.args.kwarg:
+                local.add(node.args.kwarg.arg)
+
+            class LocalCollector(ast.NodeVisitor):
+                def visit_FunctionDef(self, n: ast.FunctionDef) -> None:
+                    local.add(n.name)
+
+                def visit_AsyncFunctionDef(self, n: ast.AsyncFunctionDef) -> None:
+                    local.add(n.name)
+
+                def visit_ClassDef(self, n: ast.ClassDef) -> None:
+                    local.add(n.name)
+
+                def visit_Assign(self, n: ast.Assign) -> None:
+                    for t in n.targets:
+                        local.update(_collect_assigned_names(t))
+
+                def visit_AnnAssign(self, n: ast.AnnAssign) -> None:
+                    local.update(_collect_assigned_names(n.target))
+
+                def visit_For(self, n: ast.For) -> None:
+                    local.update(_collect_assigned_names(n.target))
+                    self.generic_visit(n)
+
+                def visit_AsyncFor(self, n: ast.AsyncFor) -> None:
+                    local.update(_collect_assigned_names(n.target))
+                    self.generic_visit(n)
+
+                def visit_With(self, n: ast.With) -> None:
+                    for item in n.items:
+                        if item.optional_vars is not None:
+                            local.update(_collect_assigned_names(item.optional_vars))
+                    self.generic_visit(n)
+
+                def visit_ExceptHandler(self, n: ast.ExceptHandler) -> None:
+                    if n.name:
+                        local.add(n.name)
+                    self.generic_visit(n)
+
+                def visit_Import(self, n: ast.Import) -> None:
+                    for a in n.names:
+                        local.add(a.asname or a.name.split(".")[0])
+
+                def visit_ImportFrom(self, n: ast.ImportFrom) -> None:
+                    for a in n.names:
+                        local.add(a.asname or a.name)
+
+                def visit_NamedExpr(self, n: ast.NamedExpr) -> None:
+                    local.add(n.target.id)
+                    self.generic_visit(n)
+
+            for stmt in node.body:
+                LocalCollector().visit(stmt)
+            for d in node.args.defaults + [x for x in node.args.kw_defaults if x is not None]:
+                self.visit(d)
+            for dec in node.decorator_list:
+                self.visit(dec)
+            if node.returns is not None:
+                self.visit(node.returns)
+
+            inner = ScopeChecker(self.scopes + [local])
+            for stmt in node.body:
+                inner.visit(stmt)
+
+        def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+            self._visit_func(node)
+
+        def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+            self._visit_func(node)
+
+        def visit_Lambda(self, node: ast.Lambda) -> None:
+            local: set[str] = set()
+            for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
+                local.add(arg.arg)
+            if node.args.vararg:
+                local.add(node.args.vararg.arg)
+            if node.args.kwarg:
+                local.add(node.args.kwarg.arg)
+            ScopeChecker(self.scopes + [local]).visit(node.body)
+
+        def _visit_comp(
+            self,
+            node: ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp,
+            elts: list[ast.AST],
+        ) -> None:
+            local: set[str] = set()
+            for gen in node.generators:
+                self.visit(gen.iter)
+                local.update(_collect_assigned_names(gen.target))
+                inner = ScopeChecker(self.scopes + [local])
+                for cond in gen.ifs:
+                    inner.visit(cond)
+            inner = ScopeChecker(self.scopes + [local])
+            for elt in elts:
+                inner.visit(elt)
+
+        def visit_ListComp(self, node: ast.ListComp) -> None:
+            self._visit_comp(node, [node.elt])
+
+        def visit_SetComp(self, node: ast.SetComp) -> None:
+            self._visit_comp(node, [node.elt])
+
+        def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
+            self._visit_comp(node, [node.elt])
+
+        def visit_DictComp(self, node: ast.DictComp) -> None:
+            self._visit_comp(node, [node.key, node.value])
+
+        def visit_ClassDef(self, node: ast.ClassDef) -> None:
+            for base in node.bases:
+                self.visit(base)
+            for kw in node.keywords:
+                self.visit(kw.value)
+            for dec in node.decorator_list:
+                self.visit(dec)
+            class_scope: set[str] = set()
+            _collect_stmt_defs(node.body, class_scope)
+            inner = ScopeChecker(self.scopes + [class_scope])
+            for stmt in node.body:
+                inner.visit(stmt)
+
+    ScopeChecker([global_names]).visit(tree)
+    return errors
+
+
+def run_static_gate(root_dir: Path | None = None) -> dict[str, Any]:
+    """Run control-char (<32), py_compile, and AST zero-undefined checks across tests_e2e/*.py."""
+    scan_root = root_dir or TESTS_E2E_DIR
+    py_files = sorted(
+        p
+        for p in scan_root.rglob("*.py")
+        if not any(part.startswith("_tmp_server") for part in p.parts)
+        and "artifacts" not in p.parts
+        and "__pycache__" not in p.parts
+    )
+    errors: list[str] = []
+    checked: list[str] = []
+
+    for pf in py_files:
+        rel = pf.relative_to(scan_root).as_posix()
+        checked.append(rel)
+        src = read_text_utf8(pf)
+        bad_ctrl = [(i + 1, ord(c)) for i, c in enumerate(src) if ord(c) < 32 and c not in ("\n", "\r", "\t")]
+        if bad_ctrl:
+            errors.append(f"{rel}: control chars {bad_ctrl[:5]}")
+        try:
+            py_compile.compile(win_long_path(pf), doraise=True)
+        except py_compile.PyCompileError as exc:
+            errors.append(f"{rel}: py_compile error: {exc}")
+            continue
+        tree = ast.parse(src, filename=str(pf))
+        undef = scan_undefined_symbols(tree)
+        if undef:
+            errors.append(f"{rel}: undefined symbols {undef[:10]}")
+
+    return {
+        "ok": len(errors) == 0,
+        "files_checked": len(checked),
+        "files": checked,
+        "errors": errors,
+    }

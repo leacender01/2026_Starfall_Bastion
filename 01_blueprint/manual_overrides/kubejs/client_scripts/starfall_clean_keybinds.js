@@ -9,7 +9,7 @@ ClientEvents.tick(_sf_ev => {
     if (!_sf_mc || !_sf_mc.player || !_sf_mc.options) return;
     _sf_kbChecked = true;
 
-    let _sf_markerPath = "config/starfall_keybinds_v4.json";
+    let _sf_markerPath = "config/starfall_keybinds_v5.json";
     let _sf_existing = null;
     try { _sf_existing = JsonIO.read(_sf_markerPath); } catch (_eRd) {}
     if (_sf_existing && _sf_existing.cleaned !== undefined) return;
@@ -65,8 +65,8 @@ ClientEvents.tick(_sf_ev => {
       "key.superbwarfare.config": "key.keyboard.unknown",
       "key.superbwarfare.breath": "key.keyboard.unknown",
       "key.superbwarfare.toggle_tactical_map": "key.keyboard.unknown",
-      "key.celestech.ver": "key.keyboard.unknown",
-      "key.celestech.ver_mundo": "key.keyboard.unknown",
+      "key.celestech.ver": "key.keyboard.f9",
+      "key.celestech.ver_mundo": "key.keyboard.f10",
       "key.celestech.visor_prospectar": "key.keyboard.unknown",
       "key.celestech.visor_alternar": "key.keyboard.unknown",
       "key.celestech.ensamblador_girar": "key.keyboard.unknown",
@@ -94,7 +94,7 @@ ClientEvents.tick(_sf_ev => {
     _sf_KeyMap.resetMapping();
     _sf_mc.options.save();
 
-    JsonIO.write(_sf_markerPath, { cleaned: _sf_changed, version: 4 });
+    JsonIO.write(_sf_markerPath, { cleaned: _sf_changed, version: 5 });
 
     let _sf_Comp = Java.loadClass("net.minecraft.network.chat.Component");
     _sf_mc.player.displayClientMessage(_sf_Comp.literal("§a[星殞按鍵最佳化] §f已調整拿槍互動為 §eF 鍵§f、換副手為 §bO 鍵§f，並解除光影 R/O、KubeJS、Oritech 與 Tab 衝突（共 " + _sf_changed + " 項）！"), false);

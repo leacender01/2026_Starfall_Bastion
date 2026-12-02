@@ -1,4 +1,4 @@
-// 2026_Starfall_Bastion v0.15.0: 10x Horde Balanced Coin Drops + Mutant Tech Cores
+// 2026_Starfall_Bastion v0.22.1: 10x Horde Balanced Coin Drops + Mutant Tech Cores
 // Clears vanilla junk drops and delegates coin drops to deterministic probability rates.
 
 if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
@@ -69,7 +69,7 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
       _sl_event.addEntityModifier("mutantmonsters:mutant_zombie")
         .addLoot("mutantmonsters:creeper_shard");
 
-      console.info("[StarfallBastion] LootJS v0.15.0 junk clearing & mutant tech core drops registered.");
+      console.info("[StarfallBastion] LootJS v0.22.1 junk clearing & mutant tech core drops registered.");
     } catch (_sl_err) {
       console.warn("[StarfallBastion] LootJS modifier fallback: " + _sl_err);
     }
@@ -169,11 +169,11 @@ EntityEvents.drops(_sl_ev => {
     } else if (_sl_eid === "mutantmonsters:mutant_creeper") {
       _sl_ev.addDrop(Item.of("lightmanscurrency:coin_iron", 1));
     } else if (_sl_ironTierMobs[_sl_eid]) {
-      if (Math.random() < 0.50) {
+      if (Math.random() < 0.65) {
         _sl_ev.addDrop(Item.of("lightmanscurrency:coin_copper", 3));
       }
     } else {
-      if (Math.random() < 0.15) {
+      if (Math.random() < 0.35) {
         _sl_ev.addDrop(Item.of("lightmanscurrency:coin_copper", 1));
       }
     }

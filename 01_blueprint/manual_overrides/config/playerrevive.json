@@ -4,7 +4,7 @@
     "bleedTime": 6000,
     "triggerForCreative": true,
     "bleedingMessage": true,
-    "bleedingMessageTrackingOnly": true,
+    "bleedingMessageTrackingOnly": false,
     "shouldGlow": true,
     "disableJump": true,
     "bleedingEffects": [
@@ -34,11 +34,11 @@
   },
   "revive": {
     "selfRevive": {
-      "enabled": false,
-      "item": "{id:\"item\",item:\"minecraft:paper\"}",
+      "enabled": true,
+      "item": "{id:\"item\",item:\"superbwarfare:medical_kit\"}",
       "itemCount": 1,
       "consumeItem": true,
-      "progress": 0.1,
+      "progress": 1.0,
       "sound": {
         "sound": "minecraft:item.bundle.remove_one",
         "volume": 1.0,
@@ -66,7 +66,7 @@
     "reviveItemSpeedMultiplier": 1,
     "teammatesOnly": false,
     "maxDistance": 3,
-    "healthAfter": 2,
+    "healthAfter": 6,
     "forceLookAt": false
   },
   "sounds": {
@@ -91,5 +91,5 @@
   "enableBypassDamage": false,
   "bypassDamage": 10,
   "bypassSourceByDamage": [],
-  "bleedInSingleplayer": false
+  "bleedInSingleplayer": true
 }

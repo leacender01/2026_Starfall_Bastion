@@ -19,11 +19,11 @@
 
 [Animals]
 	#Make animals fight back or be scared by players. Use the entity type tag enhancedai:animal/scared_attack/can_be_neutral, enhancedai:animal/scared_attack/can_be_hostile, and enhancedai:animal/scared_attack/can_be_scared_by_players to add/remove animals.
-	"Enable Animal scared attack" = true
+	"Enable Animal scared attack" = false
 	#Make animals panic when one is attacked. Only entity types in `enhancedai:animal/can_panic` tag will be affected by this feature.
-	"Enable Animals panic" = true
+	"Enable Animals panic" = false
 	#Makes bees less prone to wander away from their hive and get lost.
-	"Enable Bee hive navigation" = true
+	"Enable Bee hive navigation" = false
 	#Makes animals not tempted by food. Use the entity type tag enhancedai:animal/can_ignore_food_temptation to change animals. Please note that re-adding the tempt goal to the mob can't be done at runtime by updating the data with the /enhancedai command.
 	"Enable Not tempted animals" = true
 	#Tamed horses, donkeys, mules and similar don't wander too far away from where the player dismounted them. Only entity types in `enhancedai:animal/stay_near_dismount` tag are affected by this feature.

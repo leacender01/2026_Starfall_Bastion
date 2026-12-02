@@ -4,10 +4,30 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $packRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $factoryRoot = Split-Path -Parent (Split-Path -Parent $packRoot)
+$charterPath = Join-Path $packRoot '00_pack_charter.json'
+$modListPath = Join-Path $packRoot '01_blueprint\mod_list.json'
+if (-not (Test-Path -LiteralPath $charterPath)) {
+    Write-Error "Missing charter file: $charterPath"
+    exit 1
+}
+if (-not (Test-Path -LiteralPath $modListPath)) {
+    Write-Error "Missing mod_list.json: $modListPath"
+    exit 1
+}
+$charter = ([System.IO.File]::ReadAllText($charterPath, [System.Text.Encoding]::UTF8)) | ConvertFrom-Json
+$packVersion = [string]$charter.version
+$mcVersion = [string]$charter.mc_version
+if ([string]::IsNullOrWhiteSpace($packVersion) -or [string]::IsNullOrWhiteSpace($mcVersion)) {
+    Write-Error "Charter missing version or mc_version: $charterPath"
+    exit 1
+}
+$modListObj = ([System.IO.File]::ReadAllText($modListPath, [System.Text.Encoding]::UTF8)) | ConvertFrom-Json
+$clientModCount = @($modListObj.mods | Where-Object { ([string]$_.side).ToLowerInvariant() -in @('both', 'client') }).Count
+
 $releaseDir = Join-Path $packRoot '04_releases'
-$clientZipSrc = Join-Path $releaseDir '2026_Starfall_Bastion-0.3.0-client.zip'
+$clientZipSrc = Join-Path $releaseDir "2026_Starfall_Bastion-$packVersion-client.zip"
 $neoforgeJarSrc = Join-Path $factoryRoot '_engine\_mod_cache\neoforge-21.1.268-installer.jar'
-$outZip = Join-Path $releaseDir 'Starfall_Bastion_v0.3.0_OfficialLauncher_Installer.zip'
+$outZip = Join-Path $releaseDir "Starfall_Bastion_v${packVersion}_OfficialLauncher_Installer.zip"
 $stagingDir = Join-Path $env:TEMP ('sb_installer_stage_' + [Guid]::NewGuid().ToString('N'))
 
 if (-not (Test-Path -LiteralPath $clientZipSrc)) {
@@ -31,7 +51,7 @@ try {
     $batLines = @(
         '@echo off',
         'chcp 65001 >nul',
-        'title Starfall Bastion v0.3.0 Installer',
+        "title Starfall Bastion v$packVersion Installer",
         'if not exist "%~dp0_installer\install_starfall.ps1" (',
         '    echo.',
         '    echo [ERROR] Installer files not found.',
@@ -58,7 +78,7 @@ try {
     # 2. README in Traditional Chinese (UTF-8 BOM + CRLF)
     $readmeLines = @(
         '==============================================================',
-        '  星殞堡壘 Starfall Bastion v0.3.0 - 官方啟動器一鍵安裝包',
+        "  星殞堡壘 Starfall Bastion v$packVersion - 官方啟動器一鍵安裝包",
         '==============================================================',
         '',
         '【3 步驟開始遊玩（適用完全沒裝過模組的純淨官方 Minecraft）】',
@@ -70,11 +90,11 @@ try {
         '2. 關閉官方 Minecraft 啟動器並安裝：',
         '   - 若尚未開啟過官方啟動器，請先開一次登入微軟帳號後關掉。',
         '   - 雙擊「Install_Starfall_Bastion.bat」等待安裝完成',
-        '   （會自動處理 Java 21、NeoForge 21.1.268、94 個模組與設定）。',
+        "   （會自動處理 Java 21、NeoForge 21.1.268、$clientModCount 個模組與設定）。",
         '',
         '3. 啟動遊戲：',
         '   打開官方 Minecraft 啟動器 -> 左下角選擇',
-        '   「星殞堡壘 Starfall Bastion v0.3.0」-> 按「開始遊戲」！',
+        "   「星殞堡壘 Starfall Bastion v$packVersion」-> 按「開始遊戲」！",
         '',
         '【貼心提醒】',
         '- 本安裝包會建立獨立資料夾 (.minecraft\modpacks\2026_Starfall_Bastion)，',
@@ -155,7 +175,7 @@ function Expand-ZipOverwrite {
 }
 
 Write-Host '==============================================================' -ForegroundColor Cyan
-Write-Host '  星殞堡壘 Starfall Bastion v0.3.0 - 官方啟動器一鍵安裝程式' -ForegroundColor Cyan
+Write-Host '  星殞堡壘 Starfall Bastion v__PACK_VERSION__ - 官方啟動器一鍵安裝程式' -ForegroundColor Cyan
 Write-Host '==============================================================' -ForegroundColor Cyan
 Write-Host ''
 
@@ -286,7 +306,7 @@ if (-not $javaExe) {
 Write-Host "  -> 使用 Java 21：$javaExe" -ForegroundColor Green
 
 # Step 4: Install NeoForge 21.1.268 client
-Write-Host '[4/6] 安裝 NeoForge 21.1.268 (Minecraft 1.21.1)...'
+Write-Host '[4/6] 安裝 NeoForge 21.1.268 (Minecraft __MC_VERSION__)...'
 $versionsDir = Join-Path $TargetMcDir 'versions'
 if (-not (Test-Path -LiteralPath $versionsDir)) {
     [System.IO.Directory]::CreateDirectory($versionsDir) | Out-Null
@@ -423,7 +443,7 @@ if (-not $hadNeoForgeProfile -and ($null -ne $profilesObj.profiles.PSObject.Prop
 }
 
 $nowUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-$existingStarfall = $profilesObj.profiles.PSObject.Properties['starfall_bastion_v030']
+$existingStarfall = $profilesObj.profiles.PSObject.Properties['starfall_bastion']
 $createdUtc = $nowUtc
 if ($existingStarfall -and $existingStarfall.Value -and $existingStarfall.Value.created) {
     $createdUtc = $existingStarfall.Value.created
@@ -437,25 +457,25 @@ $profileObj = [PSCustomObject]@{
     javaArgs      = $javaArgsStr
     lastUsed      = $nowUtc
     lastVersionId = 'neoforge-21.1.268'
-    name          = '星殞堡壘 Starfall Bastion v0.3.0'
+    name          = '星殞堡壘 Starfall Bastion v__PACK_VERSION__'
     type          = 'custom'
 }
 
-$profilesObj.profiles | Add-Member -MemberType NoteProperty -Name 'starfall_bastion_v030' -Value $profileObj -Force
+$profilesObj.profiles | Add-Member -MemberType NoteProperty -Name 'starfall_bastion' -Value $profileObj -Force
 $jsonOut = $profilesObj | ConvertTo-Json -Depth 20
 [System.IO.File]::WriteAllText($profilesPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host ''
 Write-Host '==============================================================' -ForegroundColor Green
-Write-Host '  安裝完成！歡迎來到《星殞堡壘 Starfall Bastion v0.3.0》' -ForegroundColor Green
+Write-Host '  安裝完成！歡迎來到《星殞堡壘 Starfall Bastion v__PACK_VERSION__》' -ForegroundColor Green
 Write-Host '==============================================================' -ForegroundColor Green
 Write-Host "  獨立模組目錄：$gameDir"
 Write-Host "  系統記憶體  ：${totalRamGb} GB（已自動配給 -Xmx${maxG}G -Xms${minG}G）"
-Write-Host '  啟動器設定檔：星殞堡壘 Starfall Bastion v0.3.0 (NeoForge 21.1.268)'
+Write-Host '  啟動器設定檔：星殞堡壘 Starfall Bastion v__PACK_VERSION__ (NeoForge 21.1.268)'
 Write-Host ''
 Write-Host '下一步：' -ForegroundColor Cyan
 Write-Host '  1. 打開「官方 Minecraft 啟動器」'
-Write-Host '  2. 左下角切換為「星殞堡壘 Starfall Bastion v0.3.0」'
+Write-Host '  2. 左下角切換為「星殞堡壘 Starfall Bastion v__PACK_VERSION__」'
 Write-Host '  3. 點擊綠色「開始遊戲」按鈕，進去後選「多人遊戲」連上朋友給你的 IP！'
 Write-Host '  （若覺得光影太吃顯卡，進遊戲按「K」鍵即可關閉光影）'
 Write-Host ''
@@ -463,7 +483,8 @@ exit 0
 '@
 
     $installPs1Path = Join-Path $installerSub 'install_starfall.ps1'
-    $installPs1Normalized = ($installPs1 -replace "`r?`n", "`r`n")
+    $installPs1Expanded = $installPs1.Replace('__PACK_VERSION__', $packVersion).Replace('__MC_VERSION__', $mcVersion)
+    $installPs1Normalized = ($installPs1Expanded -replace "`r?`n", "`r`n")
     [System.IO.File]::WriteAllText($installPs1Path, $installPs1Normalized, $utf8Bom)
 
     # 4. Copy bundled NeoForge installer jar & updated client pack zip

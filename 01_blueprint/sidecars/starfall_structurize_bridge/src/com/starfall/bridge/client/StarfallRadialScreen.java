@@ -83,25 +83,36 @@ public final class StarfallRadialScreen extends Screen {
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
         int cx = this.width / 2;
         int cy = this.height / 2;
-        hoveredIndex = computeHoveredSector(mouseX - cx, mouseY - cy);
+        boolean compactViewport = (this.height < 300);
+        int cardHalfW = compactViewport ? 40 : 48;
+        int cardHalfH = compactViewport ? 14 : 18;
+        double orbitRX = compactViewport
+                ? Math.min(138.0, Math.max(122.0, (this.width / 2.0) - cardHalfW - 10.0))
+                : Math.min(156.0, Math.max(142.0, (this.width / 2.0) - cardHalfW - 16.0));
+        double orbitRY = compactViewport
+                ? Math.min(82.0, Math.max(54.0, (this.height / 2.0) - cardHalfH - 22.0))
+                : Math.min(116.0, Math.max(82.0, (this.height / 2.0) - cardHalfH - 30.0));
 
-        gg.fill(0, 0, this.width, this.height, 0x38040810);
-        drawRingBox(gg, cx, cy, 36, 0x9938BDF8);
-        drawRingBox(gg, cx, cy, 170, 0x5564748B);
+        hoveredIndex = computeHoveredSector(mouseX - cx, mouseY - cy, orbitRX, orbitRY, cardHalfW, cardHalfH);
+
+        int hubR = compactViewport ? 28 : 34;
+        int hubH = compactViewport ? 17 : 20;
+
+        gg.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
+        drawRingRect(gg, cx, cy, hubR + 4, hubH + 4, 0x99FF9A3A);
+        drawEllipseOutline(gg, cx, cy, orbitRX, orbitRY, 0x665A626D);
 
         double stepRad = (Math.PI * 2.0) / SLICES.length;
-        int cardHalfW = 50;
-        int cardHalfH = 21;
-        double orbitR = 128.0;
+        boolean compactText = (cardHalfW < 48 || cardHalfH < 18);
 
         for (int i = 0; i < SLICES.length; i++) {
             double ang = -Math.PI / 2.0 + i * stepRad;
-            int bx = (int) Math.round(cx + Math.cos(ang) * orbitR);
-            int by = (int) Math.round(cy + Math.sin(ang) * orbitR);
+            int bx = (int) Math.round(cx + Math.cos(ang) * orbitRX);
+            int by = (int) Math.round(cy + Math.sin(ang) * orbitRY);
             Slice s = SLICES[i];
             boolean hov = (i == hoveredIndex);
 
-            int bg = hov ? 0xFA162642 : 0xF20B1220;
+            int bg = hov ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG;
             int border = (hov ? 0xFF000000 : 0xCC000000) | s.accentRgb;
             int x0 = bx - cardHalfW;
             int y0 = by - cardHalfH;
@@ -109,42 +120,75 @@ public final class StarfallRadialScreen extends Screen {
             int y1 = by + cardHalfH;
 
             gg.fill(x0, y0, x1, y1, bg);
-            gg.fill(x0, y0, x1, y0 + (hov ? 4 : 3), border);
-            gg.fill(x0, y1 - 1, x1, y1, border);
-            gg.fill(x0, y0, x0 + 1, y1, border);
-            gg.fill(x1 - 1, y0, x1, y1, border);
+            gg.fill(x0, y0, x1, y0 + (hov ? 3 : 2), border);
+            gg.fill(x0, y1 - 1, x1, y1, StarfallCelesTheme.STEEL_BORDER);
+            gg.fill(x0, y0, x0 + 1, y1, StarfallCelesTheme.STEEL_BORDER);
+            gg.fill(x1 - 1, y0, x1, y1, StarfallCelesTheme.STEEL_BORDER);
+            if (hov) {
+                StarfallCelesTheme.drawCornerBrackets(gg, x0, y0, x1 - x0, y1 - y0, 7, border);
+            }
 
-            gg.drawCenteredString(this.font, s.title, bx, by - 11, 0xFFFFFFFF);
-            gg.drawCenteredString(this.font, s.subtitle, bx, by + 3, 0xFF000000 | s.accentRgb);
+            if (compactText) {
+                gg.pose().pushPose();
+                float ts = 0.80f;
+                gg.pose().scale(ts, ts, 1.0f);
+                gg.drawCenteredString(this.font, s.title, Math.round(bx / ts), Math.round((by - 9) / ts), StarfallCelesTheme.TEXT_BRIGHT);
+                gg.drawCenteredString(this.font, s.subtitle, Math.round(bx / ts), Math.round((by + 2) / ts), 0xFF000000 | s.accentRgb);
+                gg.pose().popPose();
+            } else {
+                gg.drawCenteredString(this.font, s.title, bx, by - 10, StarfallCelesTheme.TEXT_BRIGHT);
+                gg.drawCenteredString(this.font, s.subtitle, bx, by + 3, 0xFF000000 | s.accentRgb);
+            }
         }
 
-        int hubR = 34;
-        gg.fill(cx - hubR, cy - 20, cx + hubR, cy + 20, 0xF5090D16);
-        int hubAccent = (hoveredIndex >= 0) ? (0xFF000000 | SLICES[hoveredIndex].accentRgb) : 0xFF38BDF8;
-        gg.fill(cx - hubR, cy - 20, cx + hubR, cy - 17, hubAccent);
-        gg.fill(cx - hubR, cy + 17, cx + hubR, cy + 20, hubAccent);
+        gg.fill(cx - hubR, cy - hubH, cx + hubR, cy + hubH, StarfallCelesTheme.CHASSIS_BG);
+        StarfallCelesTheme.drawOutline(gg, cx - hubR, cy - hubH, hubR * 2, hubH * 2, StarfallCelesTheme.STEEL_BORDER);
+        int hubAccent = (hoveredIndex >= 0) ? (0xFF000000 | SLICES[hoveredIndex].accentRgb) : StarfallCelesTheme.ACCENT;
+        gg.fill(cx - hubR, cy - hubH, cx + hubR, cy - hubH + 3, hubAccent);
+        gg.fill(cx - hubR, cy + hubH - 3, cx + hubR, cy + hubH, hubAccent);
+        StarfallCelesTheme.drawCornerBrackets(gg, cx - hubR, cy - hubH, hubR * 2, hubH * 2, 7, hubAccent);
         if (hoveredIndex >= 0) {
-            gg.drawCenteredString(this.font, SLICES[hoveredIndex].title, cx, cy - 10, 0xFFFFFFFF);
-            gg.drawCenteredString(this.font, "放開執行", cx, cy + 3, 0xFFE2E8F0);
+            gg.drawCenteredString(this.font, SLICES[hoveredIndex].title, cx, cy - 10, StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawCenteredString(this.font, "放開執行", cx, cy + 3, StarfallCelesTheme.ACCENT_2);
         } else {
-            gg.drawCenteredString(this.font, "戰術輪盤", cx, cy - 10, 0xFF38BDF8);
-            gg.drawCenteredString(this.font, "放開取消", cx, cy + 3, 0xFFCBD5E1);
+            gg.drawCenteredString(this.font, "戰術輪盤", cx, cy - 10, StarfallCelesTheme.ACCENT);
+            gg.drawCenteredString(this.font, "放開取消", cx, cy + 3, StarfallCelesTheme.TEXT);
         }
 
-        gg.drawCenteredString(this.font, "[移動準星選擇扇區・放開 R / 右鍵確認・左鍵直選]", cx, cy + 166, 0xFFE2E8F0);
+        int hintY = Math.min(this.height - 12, cy + (int) Math.round(orbitRY) + cardHalfH + 6);
+        gg.drawCenteredString(this.font, "[移動準星選擇扇區・放開 R / 右鍵確認・左鍵直選]", cx, hintY, StarfallCelesTheme.TEXT);
     }
 
-    private static void drawRingBox(GuiGraphics gg, int cx, int cy, int r, int argb) {
-        gg.fill(cx - r, cy - r, cx + r, cy - r + 1, argb);
-        gg.fill(cx - r, cy + r - 1, cx + r, cy + r, argb);
-        gg.fill(cx - r, cy - r, cx - r + 1, cy + r, argb);
-        gg.fill(cx + r - 1, cy - r, cx + r, cy + r, argb);
+    private static void drawRingRect(GuiGraphics gg, int cx, int cy, int rx, int ry, int argb) {
+        gg.fill(cx - rx, cy - ry, cx + rx, cy - ry + 1, argb);
+        gg.fill(cx - rx, cy + ry - 1, cx + rx, cy + ry, argb);
+        gg.fill(cx - rx, cy - ry, cx - rx + 1, cy + ry, argb);
+        gg.fill(cx + rx - 1, cy - ry, cx + rx, cy + ry, argb);
     }
 
-    private static int computeHoveredSector(double dx, double dy) {
+    private static void drawEllipseOutline(GuiGraphics gg, int cx, int cy, double rx, double ry, int argb) {
+        int steps = 96;
+        for (int i = 0; i < steps; i++) {
+            double a = (Math.PI * 2.0 * i) / steps;
+            int px = (int) Math.round(cx + Math.cos(a) * rx);
+            int py = (int) Math.round(cy + Math.sin(a) * ry);
+            gg.fill(px, py, px + 1, py + 1, argb);
+        }
+    }
+
+    private static int computeHoveredSector(double dx, double dy, double orbitRX, double orbitRY, int cardHalfW, int cardHalfH) {
         double dist = Math.hypot(dx, dy);
-        if (dist < 28.0) return -1;
-        double deg = Math.toDegrees(Math.atan2(dx, -dy));
+        if (dist < 22.0) return -1;
+        double stepRad = (Math.PI * 2.0) / SLICES.length;
+        for (int i = 0; i < SLICES.length; i++) {
+            double ang = -Math.PI / 2.0 + i * stepRad;
+            int bx = (int) Math.round(Math.cos(ang) * orbitRX);
+            int by = (int) Math.round(Math.sin(ang) * orbitRY);
+            if (Math.abs(dx - bx) <= cardHalfW && Math.abs(dy - by) <= cardHalfH) {
+                return i;
+            }
+        }
+        double deg = Math.toDegrees(Math.atan2(dx / Math.max(1.0, orbitRX), -dy / Math.max(1.0, orbitRY)));
         if (deg < 0.0) deg += 360.0;
         double sectorSize = 360.0 / SLICES.length;
         int idx = (int) Math.floor(((deg + sectorSize * 0.5) % 360.0) / sectorSize);
@@ -155,7 +199,16 @@ public final class StarfallRadialScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
-            hoveredIndex = computeHoveredSector(mouseX - (this.width / 2.0), mouseY - (this.height / 2.0));
+            boolean compactViewport = (this.height < 300);
+            int cardHalfW = compactViewport ? 40 : 48;
+            int cardHalfH = compactViewport ? 14 : 18;
+            double orbitRX = compactViewport
+                    ? Math.min(138.0, Math.max(122.0, (this.width / 2.0) - cardHalfW - 10.0))
+                    : Math.min(156.0, Math.max(142.0, (this.width / 2.0) - cardHalfW - 16.0));
+            double orbitRY = compactViewport
+                    ? Math.min(82.0, Math.max(54.0, (this.height / 2.0) - cardHalfH - 22.0))
+                    : Math.min(116.0, Math.max(82.0, (this.height / 2.0) - cardHalfH - 30.0));
+            hoveredIndex = computeHoveredSector(mouseX - (this.width / 2.0), mouseY - (this.height / 2.0), orbitRX, orbitRY, cardHalfW, cardHalfH);
             triggerAndClose();
             return true;
         }

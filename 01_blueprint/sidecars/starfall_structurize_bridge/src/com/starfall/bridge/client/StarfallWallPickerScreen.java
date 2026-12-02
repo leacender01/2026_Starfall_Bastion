@@ -52,8 +52,8 @@ public final class StarfallWallPickerScreen extends Screen {
 
     @Override
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        int panelW = 368;
-        int panelH = 266;
+        int panelW = Math.min(368, this.width - 16);
+        int panelH = Math.min(266, this.height - 16);
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
@@ -63,17 +63,17 @@ public final class StarfallWallPickerScreen extends Screen {
         gg.fill(left, top, left + panelW, top + panelH, 0xF50B1220);
         int accent = 0xFF000000 | TIER_COLORS[selectedTier - 1];
         drawOutline(gg, left, top, panelW, panelH, accent);
-        gg.fill(left, top, left + panelW, top + 28, 0xFF111C30);
-        gg.fill(left, top + 27, left + panelW, top + 28, accent);
+        gg.fill(left, top, left + panelW, top + 26, 0xFF111C30);
+        gg.fill(left, top + 25, left + panelW, top + 26, accent);
 
-        gg.drawString(this.font, "§b§l[星殞戰術工程] §f選擇防線等級與預設結構（免備料・準星即時鋪設）", left + 10, top + 10, 0xFFFFFFFF);
+        gg.drawString(this.font, trimToFit("§b§l[星殞戰術工程] §f選擇防線等級與預設結構（免備料・準星即時鋪設）", panelW - 20), left + 10, top + 9, 0xFFFFFFFF);
 
         // 5 Tier Tabs
         hoveredTab = -1;
         int tabGap = 6;
         int tabW = (panelW - 20 - tabGap * 4) / 5;
-        int tabY = top + 36;
-        int tabH = 22;
+        int tabY = top + 32;
+        int tabH = 20;
         for (int t = 1; t <= 5; t++) {
             int tx = left + 10 + (t - 1) * (tabW + tabGap);
             boolean active = (t == selectedTier);
@@ -85,7 +85,7 @@ public final class StarfallWallPickerScreen extends Screen {
             gg.fill(tx, tabY, tx + tabW, tabY + tabH, bg);
             drawOutline(gg, tx, tabY, tabW, tabH, brd);
             if (active) gg.fill(tx, tabY, tx + tabW, tabY + 2, brd);
-            gg.drawCenteredString(this.font, TIER_NAMES[t - 1], tx + tabW / 2, tabY + 7, active ? 0xFFFFFFFF : 0xFFCBD5E1);
+            gg.drawCenteredString(this.font, trimToFit(TIER_NAMES[t - 1], tabW - 4), tx + tabW / 2, tabY + 6, active ? 0xFFFFFFFF : 0xFFCBD5E1);
         }
 
         // 5 Preset Cards for active tier
@@ -93,13 +93,16 @@ public final class StarfallWallPickerScreen extends Screen {
         hoveredCard = -1;
         int cardX = left + 10;
         int cardW = panelW - 20;
-        int cardH = 31;
-        int listStartY = tabY + tabH + 8;
+        int listStartY = tabY + tabH + 6;
+        int footY = top + panelH - 26;
+        int availCardsH = Math.max(100, footY - 6 - listStartY);
+        int cardGap = (availCardsH < 150) ? 3 : 5;
+        int cardH = Math.max(22, Math.min(31, (availCardsH - cardGap * 4) / 5));
         int tierRgb = TIER_COLORS[selectedTier - 1];
 
         for (int i = 0; i < presets.size(); i++) {
             WallPreset p = presets.get(i);
-            int cy = listStartY + i * (cardH + 5);
+            int cy = listStartY + i * (cardH + cardGap);
             boolean hov = (mouseX >= cardX && mouseX < cardX + cardW && mouseY >= cy && mouseY < cy + cardH);
             if (hov) hoveredCard = i;
 
@@ -109,21 +112,22 @@ public final class StarfallWallPickerScreen extends Screen {
             drawOutline(gg, cardX, cy, cardW, cardH, brd);
             gg.fill(cardX, cy, cardX + 3, cy + cardH, 0xFF000000 | tierRgb);
 
-            gg.drawString(this.font, p.title, cardX + 10, cy + 5, 0xFFFFFFFF);
-            gg.drawString(this.font, p.subtitle + " | 尺寸 " + p.dimsLabel + " (" + p.blocks.size() + "格)", cardX + 10, cy + 18, 0xFF94A3B8);
-
             String costTxt = "造價 " + StarfallWallPresets.formatCoins(p.copperCost);
             int cw = this.font.width(costTxt);
-            gg.drawString(this.font, costTxt, cardX + cardW - cw - 10, cy + 6, 0xFFFBBF24);
             String clickHint = hov ? "§a▶ 點擊進入預覽" : "§7點擊挑選";
             int hw = this.font.width(clickHint);
-            gg.drawString(this.font, clickHint, cardX + cardW - hw - 10, cy + 18, 0xFFFFFFFF);
+            int rightColW = Math.max(cw, hw) + 16;
+
+            int row1Y = (cardH < 26) ? (cy + 3) : (cy + 5);
+            int row2Y = (cardH < 26) ? (cy + 13) : (cy + 18);
+            gg.drawString(this.font, trimToFit(p.title, cardW - rightColW - 14), cardX + 10, row1Y, 0xFFFFFFFF);
+            gg.drawString(this.font, trimToFit(p.subtitle + " | 尺寸 " + p.dimsLabel + " (" + p.blocks.size() + "格)", cardW - rightColW - 14), cardX + 10, row2Y, 0xFF94A3B8);
+
+            gg.drawString(this.font, costTxt, cardX + cardW - cw - 10, row1Y, 0xFFFBBF24);
+            gg.drawString(this.font, clickHint, cardX + cardW - hw - 10, row2Y, 0xFFFFFFFF);
         }
 
-        // Footer buttons + hint
-        int footY = top + panelH - 28;
-        gg.drawString(this.font, "§7預覽操作：§f右鍵建造・R旋轉・Shift+滾輪高低・Tab換牆", left + 10, footY + 6, 0xFFCBD5E1);
-
+        // Footer buttons + hint (strictly clamped to left of buttons)
         int closeW = 48;
         int closeX = left + panelW - closeW - 10;
         hoveredClose = (mouseX >= closeX && mouseX < closeX + closeW && mouseY >= footY && mouseY < footY + 20);
@@ -131,6 +135,7 @@ public final class StarfallWallPickerScreen extends Screen {
         drawOutline(gg, closeX, footY, closeW, 20, 0xFF64748B);
         gg.drawCenteredString(this.font, "關閉", closeX + closeW / 2, footY + 6, 0xFFFFFFFF);
 
+        int hintMaxX = closeX - 8;
         hoveredExitHolo = false;
         if (StarfallHoloBuilderClient.isActive()) {
             int exitW = 72;
@@ -139,7 +144,10 @@ public final class StarfallWallPickerScreen extends Screen {
             gg.fill(exitX, footY, exitX + exitW, footY + 20, hoveredExitHolo ? 0xFF7F1D1D : 0xFF450A0A);
             drawOutline(gg, exitX, footY, exitW, 20, 0xFFF87171);
             gg.drawCenteredString(this.font, "退出建牆", exitX + exitW / 2, footY + 6, 0xFFFCA5A5);
+            hintMaxX = exitX - 8;
         }
+        String hintTxt = trimToFit("§7操作：§f右鍵建造・R旋轉・Shift+滾輪・Tab換牆", Math.max(40, hintMaxX - (left + 10)));
+        gg.drawString(this.font, hintTxt, left + 10, footY + 6, 0xFFCBD5E1);
     }
 
     @Override
@@ -189,6 +197,18 @@ public final class StarfallWallPickerScreen extends Screen {
         if (mc != null && mc.getSoundManager() != null) {
             mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
         }
+    }
+
+    private String trimToFit(String s, int maxW) {
+        if (s == null) return "";
+        if (this.font.width(s) <= maxW) return s;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (this.font.width(sb.toString() + ch + "…") > maxW) break;
+            sb.append(ch);
+        }
+        return sb.append("…").toString();
     }
 
     private static void drawOutline(GuiGraphics gg, int x, int y, int w, int h, int argb) {

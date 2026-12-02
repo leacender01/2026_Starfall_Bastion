@@ -115,44 +115,38 @@ public final class StarfallAmmoShopHudClient {
         int topPos = pos[1];
         GuiGraphics gg = event.getGuiGraphics();
 
-        // Compact digital balance badge above merchant window
+        // Compact digital balance badge centered above merchant window & clamped to viewport
         long livePersonal = computeLivePersonalCopper(mc, ms);
         long teamTotal = StarfallHudClient.getTeamCopper();
         String balText = "§6💰 個人總資金：§e" + StarfallHudClient.formatCoins(livePersonal)
                 + "  §7|  §b🏦 團隊金庫：§f" + StarfallHudClient.formatCoins(teamTotal);
-        int badgeW = Math.max(176, mc.font.width(balText) + 14);
-        int bx0 = leftPos + 98;
-        int by0 = topPos - 18;
-        if (by0 >= 2) {
+        int maxBadgeW = Math.max(160, Math.min(276, ms.width - 12));
+        int rawBalW = mc.font.width(balText);
+        float badgeScale = (rawBalW + 14 > maxBadgeW)
+                ? Math.max(0.68f, (float) (maxBadgeW - 14) / (float) Math.max(1, rawBalW))
+                : 1.0f;
+        int badgeW = Math.min(maxBadgeW, Math.max(176, Math.round(rawBalW * badgeScale) + 14));
+        int bx0 = Math.max(6, Math.min(ms.width - badgeW - 6, leftPos + (276 - badgeW) / 2));
+        int by0 = Math.max(2, topPos - 18);
+        gg.pose().pushPose();
+        gg.pose().translate(0.0f, 0.0f, 360.0f);
+        gg.fill(bx0, by0, bx0 + badgeW, by0 + 15, StarfallCelesTheme.CHASSIS_BG);
+        gg.fill(bx0, by0, bx0 + 3, by0 + 15, StarfallCelesTheme.ACCENT);
+        StarfallCelesTheme.drawOutline(gg, bx0, by0, badgeW, 15, StarfallCelesTheme.STEEL_BORDER);
+        gg.fill(bx0, by0, bx0 + badgeW, by0 + 1, StarfallCelesTheme.ACCENT_2);
+        if (badgeScale < 0.99f) {
             gg.pose().pushPose();
-            gg.pose().translate(0.0f, 0.0f, 360.0f);
-            gg.fill(bx0, by0, bx0 + badgeW, by0 + 15, 0xE60B1324);
-            gg.fill(bx0, by0, bx0 + badgeW, by0 + 1, 0xBBF59E0B);
-            gg.fill(bx0, by0 + 14, bx0 + badgeW, by0 + 15, 0x8838BDF8);
-            gg.drawString(mc.font, balText, bx0 + 7, by0 + 3, 0xFFF8FAFC, true);
+            gg.pose().scale(badgeScale, badgeScale, 1.0f);
+            gg.drawString(mc.font, balText, Math.round((bx0 + 7) / badgeScale), Math.round((by0 + 4) / badgeScale), 0xFFF8FAFC, true);
             gg.pose().popPose();
+        } else {
+            gg.drawString(mc.font, balText, bx0 + 7, by0 + 3, 0xFFF8FAFC, true);
         }
+        gg.pose().popPose();
 
-        // Only replace lower player inventory grid inside Ammo Merchant UI
+        // Display Virtual Ammo Inventory below MerchantScreen so player inventory slots stay completely unobstructed
         String title = ms.getTitle() != null ? ms.getTitle().getString() : "";
         if (!title.contains("彈藥入庫") && !title.contains("大批發彈藥")) return;
-
-        int x0 = leftPos + 106;
-        int y0 = topPos + 81;
-        int w = 166;
-        int h = 82;
-
-        gg.pose().pushPose();
-        gg.pose().translate(0.0f, 0.0f, 350.0f);
-
-        // Dark tactical overlay covering lower player inventory grid
-        gg.fill(x0, y0, x0 + w, y0 + h, 0xF8080E1C);
-        gg.fill(x0, y0, x0 + w, y0 + 14, 0xFF0F1E36);
-        gg.fill(x0, y0, x0 + w, y0 + 1, 0xFF38BDF8);
-        gg.fill(x0, y0 + h - 1, x0 + w, y0 + h, 0xFF38BDF8);
-        gg.fill(x0, y0, x0 + 1, y0 + h, 0xAA38BDF8);
-        gg.fill(x0 + w - 1, y0, x0 + w, y0 + h, 0xAA38BDF8);
-        gg.drawString(mc.font, "§b§l虛擬彈藥庫總覽 §7(免佔格・點擊直充)", x0 + 5, y0 + 3, 0xFFF8FAFC, true);
 
         Map<String, Integer> ammoMap = StarfallHudClient.getCachedAmmo();
         List<Map.Entry<String, Integer>> rows = new ArrayList<>();
@@ -161,9 +155,8 @@ public final class StarfallAmmoShopHudClient {
                 rows.add(e);
             }
         }
-        // Append defaults if player hasn't bought all main calibers yet
         for (String defKey : AMMO_LABELS.keySet()) {
-            if (rows.size() >= 10) break;
+            if (rows.size() >= 12) break;
             boolean exists = false;
             for (Map.Entry<String, Integer> e : rows) {
                 String shortK = e.getKey();
@@ -179,19 +172,72 @@ public final class StarfallAmmoShopHudClient {
             }
         }
 
-        int colW = 80;
-        for (int i = 0; i < Math.min(10, rows.size()); i++) {
-            int col = i % 2;
-            int row = i / 2;
-            int rx = x0 + 4 + col * colW;
-            int ry = y0 + 17 + row * 12;
+        boolean placeBelowFull = (topPos + 166 + 68 <= ms.height - 4);
+        boolean placeBelowCompact = (!placeBelowFull && topPos + 166 + 34 <= ms.height - 2);
+
+        int w = Math.min(276, ms.width - 12);
+        int x0 = Math.max(6, Math.min(ms.width - w - 6, leftPos));
+        int y0;
+        int h;
+        int cols;
+        int maxItems;
+        int rowStep;
+        if (placeBelowFull) {
+            y0 = topPos + 169;
+            h = 66;
+            cols = 3;
+            maxItems = 12;
+            rowStep = 12;
+        } else if (placeBelowCompact) {
+            y0 = topPos + 167;
+            h = 33;
+            cols = 4;
+            maxItems = 8;
+            rowStep = 9;
+        } else {
+            x0 = Math.max(4, Math.min(ms.width - 170, leftPos + 106));
+            y0 = topPos + 81;
+            w = 166;
+            h = 82;
+            cols = 2;
+            maxItems = 10;
+            rowStep = 12;
+        }
+
+        gg.pose().pushPose();
+        gg.pose().translate(0.0f, 0.0f, 350.0f);
+
+        int hdrH = placeBelowCompact ? 11 : 14;
+        gg.fill(x0, y0, x0 + w, y0 + h, StarfallCelesTheme.CHASSIS_BG);
+        gg.fill(x0, y0, x0 + w, y0 + hdrH, StarfallCelesTheme.SURFACE);
+        gg.fill(x0, y0, x0 + 3, y0 + h, StarfallCelesTheme.ACCENT);
+        StarfallCelesTheme.drawOutline(gg, x0, y0, w, h, StarfallCelesTheme.STEEL_BORDER);
+        gg.fill(x0, y0, x0 + w, y0 + 1, StarfallCelesTheme.ACCENT);
+        gg.fill(x0, y0 + hdrH - 1, x0 + w, y0 + hdrH, StarfallCelesTheme.ACCENT);
+        if (placeBelowCompact) {
+            gg.pose().pushPose();
+            float hs = 0.78f;
+            gg.pose().scale(hs, hs, 1.0f);
+            gg.drawString(mc.font, "§b§l虛擬彈藥庫總覽 §7(免佔格・點擊直充)", Math.round((x0 + 5) / hs), Math.round((y0 + 2) / hs), 0xFFF8FAFC, true);
+            gg.pose().popPose();
+        } else {
+            gg.drawString(mc.font, "§b§l虛擬彈藥庫總覽 §7(免佔格・點擊直充)", x0 + 5, y0 + 3, 0xFFF8FAFC, true);
+        }
+
+        int colW = (w - 8) / cols;
+        int startY = y0 + hdrH + 3;
+        float s = placeBelowCompact ? 0.72f : 0.78f;
+        for (int i = 0; i < Math.min(maxItems, rows.size()); i++) {
+            int col = i % cols;
+            int row = i / cols;
+            int rx = x0 + 5 + col * colW;
+            int ry = startY + row * rowStep;
             Map.Entry<String, Integer> entry = rows.get(i);
             int cnt = entry.getValue();
             String label = friendlyAmmoLabel(entry.getKey());
             String txt = (cnt > 0 ? "§f" : "§7") + label + ": " + (cnt > 0 ? "§e" : "§8") + cnt;
 
             gg.pose().pushPose();
-            float s = 0.78f;
             gg.pose().scale(s, s, 1.0f);
             gg.drawString(mc.font, txt, Math.round(rx / s), Math.round(ry / s), 0xFFF8FAFC, false);
             gg.pose().popPose();

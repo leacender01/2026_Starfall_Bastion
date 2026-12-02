@@ -44,7 +44,7 @@ function Invoke-DownloadFile {
     $req.Timeout = 30000
     $req.CachePolicy = New-Object System.Net.Cache.HttpRequestCachePolicy([System.Net.Cache.HttpRequestCacheLevel]::NoCacheNoStore)
     $req.Headers.Add('Cache-Control', 'no-cache')
-    $req.UserAgent = 'StarfallBastionServerUpdater/2.0'
+    $req.UserAgent = 'StarfallBastionServerUpdater/2.1'
     $resp = $req.GetResponse()
     try {
         $inStream = $resp.GetResponseStream()
@@ -79,7 +79,7 @@ $req.Method = 'GET'
 $req.AllowAutoRedirect = $true
 $req.CachePolicy = New-Object System.Net.Cache.HttpRequestCachePolicy([System.Net.Cache.HttpRequestCacheLevel]::NoCacheNoStore)
 $req.Headers.Add('Cache-Control', 'no-cache')
-$req.UserAgent = 'StarfallBastionServerUpdater/2.0'
+$req.UserAgent = 'StarfallBastionServerUpdater/2.1'
 $resp = $req.GetResponse()
 try {
     $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
@@ -101,12 +101,10 @@ foreach ($m in $manifest.mods) {
     }
 }
 
-$removed = 0
+$obsolete = @()
 foreach ($f in (Get-ChildItem -LiteralPath $modsDir -Filter '*.jar' -File -ErrorAction SilentlyContinue)) {
     if (-not $expected.ContainsKey($f.Name)) {
-        Write-Host "  - Removing obsolete/client-only jar: $($f.Name)"
-        if (-not $DryRun) { Remove-Item -LiteralPath $f.FullName -Force }
-        $removed++
+        $obsolete += $f
     }
 }
 
@@ -123,71 +121,129 @@ foreach ($kv in $expected.GetEnumerator()) {
     if ($need) { $toDownload += $m }
 }
 
-Write-Host "[StarfallServerUpdater] Server mods: total=$($expected.Count), skip=$($expected.Count - $toDownload.Count), download=$($toDownload.Count), remove=$removed"
+Write-Host "[StarfallServerUpdater] Server mods: total=$($expected.Count), skip=$($expected.Count - $toDownload.Count), download=$($toDownload.Count), remove=$($obsolete.Count)"
 if (-not $DryRun) {
-    foreach ($m in $toDownload) {
-        $dst = Join-Path $modsDir ([string]$m.filename)
-        $tmp = "$dst.part"
-        Write-Host "  -> Downloading $($m.filename)..."
-        Invoke-DownloadFile -Url ([string]$m.url) -OutFile $tmp -RequireZip $true
-        if (-not [string]::IsNullOrWhiteSpace([string]$m.sha1)) {
-            $actual = Get-FileHashLower -FilePath $tmp -Algorithm 'SHA1'
-            if ($actual -ne ([string]$m.sha1).ToLowerInvariant()) {
-                Remove-Item -LiteralPath $tmp -Force
-                throw "SHA-1 mismatch for $($m.filename): $actual != $($m.sha1)"
+    $stagingDir = Join-Path $ServerDir '_update_staging'
+    $backupDir = Join-Path $ServerDir '_update_backup'
+    if (Test-Path -LiteralPath $stagingDir) { Remove-Item -LiteralPath $stagingDir -Recurse -Force }
+    if (Test-Path -LiteralPath $backupDir) { Remove-Item -LiteralPath $backupDir -Recurse -Force }
+    [System.IO.Directory]::CreateDirectory($stagingDir) | Out-Null
+    $stagedModsDir = Join-Path $stagingDir 'mods'
+    [System.IO.Directory]::CreateDirectory($stagedModsDir) | Out-Null
+
+    try {
+        # Phase 1: Stage & hash-verify all downloads BEFORE touching live server files
+        foreach ($m in $toDownload) {
+            $tmp = Join-Path $stagedModsDir ([string]$m.filename)
+            Write-Host "  -> Staging $($m.filename)..."
+            Invoke-DownloadFile -Url ([string]$m.url) -OutFile $tmp -RequireZip $true
+            if (-not [string]::IsNullOrWhiteSpace([string]$m.sha1)) {
+                $actual = Get-FileHashLower -FilePath $tmp -Algorithm 'SHA1'
+                if ($actual -ne ([string]$m.sha1).ToLowerInvariant()) {
+                    throw "SHA-1 mismatch for $($m.filename): $actual != $($m.sha1)"
+                }
             }
         }
-        if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Force }
-        Move-Item -LiteralPath $tmp -Destination $dst -Force
-    }
 
-    $ovTmp = Join-Path $ServerDir '_overrides_server.zip.tmp'
-    $ovUrl = [string]$manifest.overrides_server.url
-    $ovSha = ([string]$manifest.overrides_server.sha256).ToLowerInvariant()
-    Write-Host "[StarfallServerUpdater] Downloading overrides_server.zip..."
-    Invoke-DownloadFile -Url $ovUrl -OutFile $ovTmp -RequireZip $true
-    $actualOv = Get-FileHashLower -FilePath $ovTmp -Algorithm 'SHA256'
-    if ($actualOv -ne $ovSha) {
-        Remove-Item -LiteralPath $ovTmp -Force
-        throw "overrides_server.zip SHA-256 mismatch: $actualOv != $ovSha"
-    }
-
-    $managed = @('kubejs', 'defaultconfigs', 'datapacks', 'blueprints', 'tacz', 'config\ftbquests')
-    foreach ($sub in $managed) {
-        $p = Join-Path $ServerDir $sub
-        if (Test-Path -LiteralPath $p) {
-            Remove-Item -LiteralPath $p -Recurse -Force
+        $ovTmp = Join-Path $stagingDir '_overrides_server.zip'
+        $ovUrl = [string]$manifest.overrides_server.url
+        $ovSha = ([string]$manifest.overrides_server.sha256).ToLowerInvariant()
+        Write-Host '[StarfallServerUpdater] Staging overrides_server.zip...'
+        Invoke-DownloadFile -Url $ovUrl -OutFile $ovTmp -RequireZip $true
+        $actualOv = Get-FileHashLower -FilePath $ovTmp -Algorithm 'SHA256'
+        if ($actualOv -ne $ovSha) {
+            throw "overrides_server.zip SHA-256 mismatch: $actualOv != $ovSha"
         }
-    }
 
-    $fullRoot = [System.IO.Path]::GetFullPath($ServerDir)
-    if (-not $fullRoot.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
-        $fullRoot += [System.IO.Path]::DirectorySeparatorChar
-    }
-    $zip = [System.IO.Compression.ZipFile]::OpenRead($ovTmp)
-    $cnt = 0
-    try {
-        foreach ($entry in $zip.Entries) {
-            if ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or [string]::IsNullOrEmpty($entry.Name)) { continue }
-            $rel = $entry.FullName.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
-            $dst = [System.IO.Path]::GetFullPath((Join-Path $ServerDir $rel))
-            if (-not $dst.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
-            $par = Split-Path -Parent $dst
-            if (-not (Test-Path -LiteralPath $par)) { [System.IO.Directory]::CreateDirectory($par) | Out-Null }
-            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dst, $true)
-            $cnt++
+        $stagedOverrides = Join-Path $stagingDir 'overrides'
+        [System.IO.Directory]::CreateDirectory($stagedOverrides) | Out-Null
+        $stagedRoot = [System.IO.Path]::GetFullPath($stagedOverrides)
+        if (-not $stagedRoot.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
+            $stagedRoot += [System.IO.Path]::DirectorySeparatorChar
         }
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($ovTmp)
+        $cnt = 0
+        try {
+            foreach ($entry in $zip.Entries) {
+                if ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or [string]::IsNullOrEmpty($entry.Name)) { continue }
+                $rel = $entry.FullName.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+                $dst = [System.IO.Path]::GetFullPath((Join-Path $stagedOverrides $rel))
+                if (-not $dst.StartsWith($stagedRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+                $par = Split-Path -Parent $dst
+                if (-not (Test-Path -LiteralPath $par)) { [System.IO.Directory]::CreateDirectory($par) | Out-Null }
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dst, $true)
+                $cnt++
+            }
+        } finally {
+            $zip.Dispose()
+        }
+
+        # Phase 2: Snapshot managed trees & old jars for rollback, then swap atomically
+        $managed = @('kubejs', 'defaultconfigs', 'datapacks', 'blueprints', 'tacz', 'config\ftbquests')
+        [System.IO.Directory]::CreateDirectory($backupDir) | Out-Null
+        $backupMods = Join-Path $backupDir 'mods'
+        [System.IO.Directory]::CreateDirectory($backupMods) | Out-Null
+
+        try {
+            foreach ($f in $obsolete) {
+                Move-Item -LiteralPath $f.FullName -Destination (Join-Path $backupMods $f.Name) -Force
+            }
+            foreach ($m in $toDownload) {
+                $fname = [string]$m.filename
+                $liveJar = Join-Path $modsDir $fname
+                if (Test-Path -LiteralPath $liveJar) {
+                    Copy-Item -LiteralPath $liveJar -Destination (Join-Path $backupMods $fname) -Force
+                }
+                Move-Item -LiteralPath (Join-Path $stagedModsDir $fname) -Destination $liveJar -Force
+            }
+            foreach ($sub in $managed) {
+                $livePath = Join-Path $ServerDir $sub
+                $bakPath = Join-Path $backupDir $sub
+                if (Test-Path -LiteralPath $livePath) {
+                    $bakPar = Split-Path -Parent $bakPath
+                    if (-not (Test-Path -LiteralPath $bakPar)) { [System.IO.Directory]::CreateDirectory($bakPar) | Out-Null }
+                    Move-Item -LiteralPath $livePath -Destination $bakPath -Force
+                }
+            }
+            $fullRoot = [System.IO.Path]::GetFullPath($ServerDir)
+            if (-not $fullRoot.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
+                $fullRoot += [System.IO.Path]::DirectorySeparatorChar
+            }
+            foreach ($srcFile in (Get-ChildItem -LiteralPath $stagedOverrides -Recurse -File)) {
+                $relPath = $srcFile.FullName.Substring($stagedRoot.Length)
+                $liveDest = [System.IO.Path]::GetFullPath((Join-Path $ServerDir $relPath))
+                if (-not $liveDest.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+                $livePar = Split-Path -Parent $liveDest
+                if (-not (Test-Path -LiteralPath $livePar)) { [System.IO.Directory]::CreateDirectory($livePar) | Out-Null }
+                Copy-Item -LiteralPath $srcFile.FullName -Destination $liveDest -Force
+            }
+        } catch {
+            Write-Host "[StarfallServerUpdater] Swap error encountered, rolling back from snapshot: $($_.Exception.Message)"
+            foreach ($sub in $managed) {
+                $livePath = Join-Path $ServerDir $sub
+                $bakPath = Join-Path $backupDir $sub
+                if (Test-Path -LiteralPath $bakPath) {
+                    if (Test-Path -LiteralPath $livePath) { Remove-Item -LiteralPath $livePath -Recurse -Force }
+                    Move-Item -LiteralPath $bakPath -Destination $livePath -Force
+                }
+            }
+            foreach ($jarBak in (Get-ChildItem -LiteralPath $backupMods -Filter '*.jar' -File -ErrorAction SilentlyContinue)) {
+                Move-Item -LiteralPath $jarBak.FullName -Destination (Join-Path $modsDir $jarBak.Name) -Force
+            }
+            throw
+        }
+
+        if ($WipeWorld) {
+            $worldDir = Join-Path $ServerDir 'world'
+            if (Test-Path -LiteralPath $worldDir) {
+                Remove-Item -LiteralPath $worldDir -Recurse -Force
+                Write-Host '[StarfallServerUpdater] Wiped world/ for clean regeneration.'
+            }
+        }
+        Write-Host "[StarfallServerUpdater] Atomically updated $cnt server override files (world/, server.properties, whitelist.json preserved)."
     } finally {
-        $zip.Dispose()
-        if (Test-Path -LiteralPath $ovTmp) { Remove-Item -LiteralPath $ovTmp -Force }
-    }
-    Write-Host "[StarfallServerUpdater] Updated $cnt server override files (world/, server.properties, whitelist.json preserved)."
-    if ($WipeWorld) {
-        $worldDir = Join-Path $ServerDir 'world'
-        if (Test-Path -LiteralPath $worldDir) {
-            Remove-Item -LiteralPath $worldDir -Recurse -Force
-            Write-Host '[StarfallServerUpdater] Wiped world/ for clean regeneration.'
-        }
+        if (Test-Path -LiteralPath $stagingDir) { Remove-Item -LiteralPath $stagingDir -Recurse -Force }
+        if (Test-Path -LiteralPath $backupDir) { Remove-Item -LiteralPath $backupDir -Recurse -Force }
     }
 }
 Write-Host '[StarfallServerUpdater] OK'

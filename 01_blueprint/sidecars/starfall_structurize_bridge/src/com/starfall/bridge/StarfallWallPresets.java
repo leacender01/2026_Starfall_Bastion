@@ -6,12 +6,16 @@ import io.github.lightman314.lightmanscurrency.api.money.value.MoneyValue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -21,12 +25,16 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.AABB;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class StarfallWallPresets {
     public static final int ROLE_BODY = 0;
@@ -133,25 +141,25 @@ public final class StarfallWallPresets {
 
     static {
         TierStyle[] styles = new TierStyle[] {
-                new TierStyle(1, "臨時沙包", 3,
-                        "minecraft:polished_andesite", "superbwarfare:sandbag", "superbwarfare:sandbag",
-                        "minecraft:polished_deepslate", "minecraft:stone_brick_slab", "minecraft:glass_pane", "minecraft:lantern",
-                        "minecraft:oak_door", "minecraft:oak_door", null),
+                new TierStyle(1, "戰術沙包", 3,
+                        "chipped:bolted_gray_concrete", "superbwarfare:sandbag", "superbwarfare:sandbag",
+                        "minecraft:polished_deepslate", "minecraft:polished_deepslate_slab", "minecraft:tinted_glass", "mcwlights:square_wall_lamp",
+                        "mcwdoors:metal_reinforced_door", "mcwdoors:metal_reinforced_door", null),
                 new TierStyle(2, "Hesco 防爆", 4,
-                        "minecraft:gray_concrete", "fcp:hesco_sand", "superbwarfare:sandbag",
-                        "superbwarfare:steel_block", "minecraft:deepslate_brick_slab", "minecraft:tinted_glass", "minecraft:sea_lantern",
-                        "minecraft:iron_door", "minecraft:iron_door", null),
-                new TierStyle(3, "深板岩重牆", 4,
-                        "minecraft:polished_deepslate", "minecraft:deepslate_bricks", "oritech:iron_plating_block",
-                        "superbwarfare:steel_block", "superbwarfare:sandbag", "ae2:quartz_glass", "minecraft:sea_lantern",
-                        "minecraft:iron_door", "minecraft:iron_door", "spikyspikes:iron_spike"),
+                        "chipped:bolted_gray_concrete", "fcp:hesco_sand", "superbwarfare:sandbag",
+                        "superbwarfare:steel_block", "minecraft:deepslate_brick_slab", "minecraft:tinted_glass", "mcwlights:square_wall_lamp",
+                        "mcwdoors:metal_reinforced_door", "mcwdoors:metal_reinforced_door", null),
+                new TierStyle(3, "工業重裝牆", 4,
+                        "factory_blocks:large_plating", "factory_blocks:factory", "oritech:iron_plating_block",
+                        "superbwarfare:steel_block", "factory_blocks:hazard", "ae2:quartz_glass", "mcwlights:white_ceiling_light",
+                        "mcwdoors:metal_warning_door", "mcwdoors:metal_warning_door", "spikyspikes:iron_spike"),
                 new TierStyle(4, "強化裝甲牆", 5,
-                        "minecraft:polished_blackstone_bricks", "securitycraft:reinforced_deepslate_bricks", "oritech:iron_plating_block",
-                        "superbwarfare:steel_block", "oritech:iron_plating_slab", "ae2:quartz_glass", "minecraft:sea_lantern",
+                        "chipped:bolted_black_concrete", "securitycraft:reinforced_deepslate_bricks", "oritech:iron_plating_block",
+                        "superbwarfare:steel_block", "oritech:iron_plating_slab", "ae2:quartz_glass", "mcwlights:white_ceiling_light",
                         "oritech:tech_door", "oritech:tech_door_hinge", "spikyspikes:iron_spike"),
                 new TierStyle(5, "星核複合堡", 6,
-                        "minecraft:obsidian", "securitycraft:reinforced_deepslate_bricks", "oritech:carbon_plating_block",
-                        "superbwarfare:steel_block", "oritech:carbon_plating_slab", "ae2:quartz_vibrant_glass", "minecraft:sea_lantern",
+                        "chipped:black_concrete_panel", "securitycraft:reinforced_deepslate_bricks", "oritech:carbon_plating_block",
+                        "superbwarfare:steel_block", "oritech:carbon_plating_slab", "ae2:quartz_vibrant_glass", "mcwlights:white_ceiling_light",
                         "oritech:tech_door", "oritech:tech_door_hinge", "superbwarfare:dragon_teeth")
         };
 
@@ -196,9 +204,9 @@ public final class StarfallWallPresets {
                 list.add(new BlockPlacement(dx, dy, 0, blk, fb, role));
             }
             if (isPillar) {
-                list.add(new BlockPlacement(dx, s.height, 0, s.light, "minecraft:lantern", ROLE_LIGHT));
+                list.add(new BlockPlacement(dx, s.height, 0, s.light, "minecraft:sea_lantern", ROLE_LIGHT));
             } else if ((Math.abs(dx) % 2) == 1) {
-                list.add(new BlockPlacement(dx, s.height, 0, s.cap, "minecraft:deepslate_brick_slab", ROLE_FRAME));
+                list.add(new BlockPlacement(dx, s.height, 0, s.cap, "minecraft:polished_deepslate_slab", ROLE_FRAME));
             }
             if (s.trapOuter != null && (Math.abs(dx) % 2 == 0)) {
                 list.add(new BlockPlacement(dx, 0, -1, s.trapOuter, "spikyspikes:iron_spike", ROLE_DEFENSE));
@@ -236,7 +244,7 @@ public final class StarfallWallPresets {
                         ));
                     }
                     if (isCorner) {
-                        list.add(new BlockPlacement(dx, s.height, dz, s.light, "minecraft:lantern", ROLE_LIGHT));
+                        list.add(new BlockPlacement(dx, s.height, dz, s.light, "minecraft:sea_lantern", ROLE_LIGHT));
                     }
                 } else {
                     list.add(new BlockPlacement(dx, Math.max(1, s.height - 2), dz, s.pillar, "minecraft:polished_deepslate", ROLE_FRAME));
@@ -314,7 +322,7 @@ public final class StarfallWallPresets {
                             boolean isSlit = (dy == 1 && !isCorner);
                             String blk = isCorner ? s.pillar : (isSlit ? s.window : s.wallBody);
                             int role = isCorner ? ROLE_FRAME : (isSlit ? ROLE_ACCESS : ROLE_BODY);
-                            list.add(new BlockPlacement(dx, dy, dz, blk, isSlit ? "minecraft:glass_pane" : "minecraft:deepslate_bricks", role));
+                            list.add(new BlockPlacement(dx, dy, dz, blk, isSlit ? "minecraft:tinted_glass" : "minecraft:deepslate_bricks", role));
                         }
                     }
                 }
@@ -405,6 +413,14 @@ public final class StarfallWallPresets {
         sb.append(part);
     }
 
+    private static final Set<String> PROTECTED_ENTITY_TAGS = Set.of(
+            "sb_officer_npc",
+            "sb_base_guard",
+            "sb_hired_guard",
+            "sb_lane_friendly",
+            "sb_support_mech"
+    );
+
     public static boolean isProtectedBlockState(BlockState st) {
         if (st == null || st.isAir()) return false;
         String id = BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString();
@@ -422,6 +438,377 @@ public final class StarfallWallPresets {
             mpos.set(origin.getX() + b.dx, origin.getY() + b.dy, origin.getZ() + b.dz);
             if (isProtectedBlockState(level.getBlockState(mpos))) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isProtectedEntity(LivingEntity ent) {
+        if (ent == null || !ent.isAlive()) return false;
+        if (ent instanceof AbstractVillager) return true;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(ent.getType());
+        if (key != null) {
+            String ns = key.getNamespace();
+            if ("recruits".equals(ns) || "easy_npc".equals(ns)) {
+                return true;
+            }
+        }
+        for (String tag : PROTECTED_ENTITY_TAGS) {
+            if (ent.getTags().contains(tag)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean overlapsProtectedEntities(Level level, BlockPos origin, WallPreset preset, int rotSteps) {
+        if (level == null || origin == null || preset == null) return false;
+        return overlapsProtectedEntities(level, origin, preset.getRotatedBlocks(rotSteps));
+    }
+
+    public static boolean overlapsProtectedEntities(Level level, BlockPos origin, List<BlockPlacement> rotBlocks) {
+        if (level == null || origin == null || rotBlocks == null || rotBlocks.isEmpty()) return false;
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (int i = 0; i < rotBlocks.size(); i++) {
+            BlockPlacement b = rotBlocks.get(i);
+            int bx = origin.getX() + b.dx;
+            int by = origin.getY() + b.dy;
+            int bz = origin.getZ() + b.dz;
+            if (bx < minX) minX = bx;
+            if (by < minY) minY = by;
+            if (bz < minZ) minZ = bz;
+            if (bx > maxX) maxX = bx;
+            if (by > maxY) maxY = by;
+            if (bz > maxZ) maxZ = bz;
+        }
+        AABB scanBox = new AABB(minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0).inflate(1.0);
+        List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, scanBox, StarfallWallPresets::isProtectedEntity);
+        if (ents.isEmpty()) return false;
+        for (int e = 0; e < ents.size(); e++) {
+            AABB entBox = ents.get(e).getBoundingBox().inflate(0.20);
+            for (int i = 0; i < rotBlocks.size(); i++) {
+                BlockPlacement b = rotBlocks.get(i);
+                double bx = origin.getX() + b.dx;
+                double by = origin.getY() + b.dy;
+                double bz = origin.getZ() + b.dz;
+                if (entBox.intersects(bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public static boolean overlapsProtectedEntitiesPositions(Level level, List<BlockPos> worldPositions) {
+        if (level == null || worldPositions == null || worldPositions.isEmpty()) return false;
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (int i = 0; i < worldPositions.size(); i++) {
+            BlockPos p = worldPositions.get(i);
+            int bx = p.getX(), by = p.getY(), bz = p.getZ();
+            if (bx < minX) minX = bx;
+            if (by < minY) minY = by;
+            if (bz < minZ) minZ = bz;
+            if (bx > maxX) maxX = bx;
+            if (by > maxY) maxY = by;
+            if (bz > maxZ) maxZ = bz;
+        }
+        AABB scanBox = new AABB(minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0).inflate(1.0);
+        List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, scanBox, StarfallWallPresets::isProtectedEntity);
+        if (ents.isEmpty()) return false;
+        for (int e = 0; e < ents.size(); e++) {
+            AABB entBox = ents.get(e).getBoundingBox().inflate(0.20);
+            for (int i = 0; i < worldPositions.size(); i++) {
+                BlockPos p = worldPositions.get(i);
+                double bx = p.getX(), by = p.getY(), bz = p.getZ();
+                if (entBox.intersects(bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public static CompoundTag getKubeJsPersistentData(MinecraftServer server) {
+        if (server == null) return null;
+        try {
+            Method m = server.getClass().getMethod("kjs$getPersistentData");
+            Object res = m.invoke(server);
+            if (res instanceof CompoundTag tag) {
+                return tag;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static List<int[]> collectMiningRigCenters(CompoundTag pdata) {
+        List<int[]> rigs = new ArrayList<>();
+        if (pdata == null) return rigs;
+        for (String key : pdata.getAllKeys()) {
+            if (!key.startsWith("sb_rig_lv_")) continue;
+            if (pdata.getInt(key) <= 0) continue;
+            String id = key.substring("sb_rig_lv_".length());
+            if (!pdata.contains("sb_rig_x_" + id) || !pdata.contains("sb_rig_y_" + id) || !pdata.contains("sb_rig_z_" + id)) {
+                continue;
+            }
+            rigs.add(new int[] {
+                    pdata.getInt("sb_rig_x_" + id),
+                    pdata.getInt("sb_rig_y_" + id),
+                    pdata.getInt("sb_rig_z_" + id)
+            });
+        }
+        return rigs;
+    }
+
+    private static List<int[]> collectOutpostCores(CompoundTag pdata) {
+        List<int[]> out = new ArrayList<>();
+        if (pdata == null) return out;
+        if (pdata.contains("sb_wf_coords_json")) {
+            try {
+                String raw = pdata.getString("sb_wf_coords_json");
+                if (raw != null && !raw.isEmpty()) {
+                    for (String part : raw.split(";")) {
+                        String[] nums = part.trim().split(",");
+                        if (nums.length >= 3) {
+                            out.add(new int[] {
+                                    Integer.parseInt(nums[0].trim()),
+                                    Integer.parseInt(nums[1].trim()),
+                                    Integer.parseInt(nums[2].trim())
+                            });
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
+    private static int getWallRadiusForLevel(int wlv) {
+        return switch (wlv) {
+            case 3 -> 30;
+            case 4 -> 42;
+            case 5 -> 54;
+            default -> 22;
+        };
+    }
+
+    private static String checkProtectedBlockAgainstPdata(
+            CompoundTag pdata, List<int[]> rigs, List<int[]> outposts,
+            boolean hasCore, int cx, int cy, int cz, int wallRadius,
+            boolean hasVault, int vx, int vy, int vz,
+            boolean hasPower, int px, int py, int pz,
+            boolean hasCitadel, int citX, int citY, int citZ,
+            int bx, int by, int bz) {
+        if (hasCore) {
+            if ((Math.abs(bx - cx) <= 1 && Math.abs(bz - cz) <= 1 && by >= (cy - 2) && by <= (cy + 3))
+                    || (bx == cx && bz == cz && by >= cy)) {
+                return "星殞核心與信標光束";
+            }
+            // Protect the 4 base gates + Lv4+ south hangar doorway
+            boolean atNorthSouthGate = (Math.abs(bz - (cz - wallRadius)) <= 1 || Math.abs(bz - (cz + wallRadius)) <= 1)
+                    && Math.abs(bx - cx) <= 2 && by >= (cy - 1) && by <= (cy + 4);
+            boolean atEastWestGate = (Math.abs(bx - (cx - wallRadius)) <= 1 || Math.abs(bx - (cx + wallRadius)) <= 1)
+                    && Math.abs(bz - cz) <= 2 && by >= (cy - 1) && by <= (cy + 4);
+            boolean atHangarDoor = Math.abs(bz - (cz + wallRadius)) <= 1
+                    && bx >= (cx + 11) && bx <= (cx + 17) && by >= (cy - 1) && by <= (cy + 4);
+            if (atNorthSouthGate || atEastWestGate || atHangarDoor) {
+                return "基地城門與停機坪機庫門";
+            }
+        }
+        if (hasVault) {
+            if (Math.abs(bx - vx) <= 2 && Math.abs(bz - vz) <= 2 && by >= (vy - 1) && by <= (vy + 4)) {
+                return "基地團隊金庫";
+            }
+        }
+        if (hasPower) {
+            if (Math.abs(bx - px) <= 2 && Math.abs(bz - pz) <= 2 && by >= (py - 1) && by <= (py + 3)) {
+                return "基地電網發電站";
+            }
+        }
+        for (int r = 0; r < rigs.size(); r++) {
+            int[] rc = rigs.get(r);
+            if (Math.abs(bx - rc[0]) <= 1 && Math.abs(bz - rc[2]) <= 1 && by >= (rc[1] - 1) && by <= (rc[1] + 3)) {
+                return "露天自動挖礦機";
+            }
+        }
+        for (int o = 0; o < outposts.size(); o++) {
+            int[] oc = outposts.get(o);
+            if (Math.abs(bx - oc[0]) <= 2 && Math.abs(bz - oc[2]) <= 2 && by >= (oc[1] - 1) && by <= (oc[1] + 5)) {
+                return "戰線前哨據點核心";
+            }
+        }
+        if (hasCitadel) {
+            if (Math.abs(bx - citX) <= 26 && Math.abs(bz - citZ) <= 26 && by >= (citY - 2) && by <= (citY + 18)) {
+                return "敵方異變主堡核心／護盾與砲塔區";
+            }
+        }
+        return null;
+    }
+
+    public static String findProtectedStructureReason(ServerLevel level, BlockPos origin, List<BlockPlacement> rotBlocks) {
+        if (level == null || origin == null || rotBlocks == null || rotBlocks.isEmpty()) return null;
+        CompoundTag pdata = getKubeJsPersistentData(level.getServer());
+        if (pdata == null) return null;
+        boolean hasCore = pdata.contains("sb_core_x");
+        int cx = hasCore ? pdata.getInt("sb_core_x") : 0;
+        int cy = hasCore ? pdata.getInt("sb_core_y") : 0;
+        int cz = hasCore ? pdata.getInt("sb_core_z") : 0;
+        int wallRadius = getWallRadiusForLevel(pdata.getInt("sb_wall_lv"));
+        boolean hasVault = pdata.getBoolean("sb_vault_built");
+        int vx = hasVault ? pdata.getInt("sb_vault_x") : 0;
+        int vy = hasVault ? pdata.getInt("sb_vault_y") : 0;
+        int vz = hasVault ? pdata.getInt("sb_vault_z") : 0;
+        boolean hasPower = pdata.getInt("sb_power_lv") > 0 && pdata.getInt("sb_power_built_lv") > 0;
+        int px = hasPower ? pdata.getInt("sb_power_x") : 0;
+        int py = hasPower ? pdata.getInt("sb_power_y") : 0;
+        int pz = hasPower ? pdata.getInt("sb_power_z") : 0;
+        boolean hasCitadel = pdata.getBoolean("sb_citadel_built") && pdata.getBoolean("sb_citadel_alive");
+        int citX = hasCitadel ? pdata.getInt("sb_citadel_x") : 0;
+        int citY = hasCitadel ? pdata.getInt("sb_citadel_y") : 0;
+        int citZ = hasCitadel ? pdata.getInt("sb_citadel_z") : 0;
+        List<int[]> rigs = collectMiningRigCenters(pdata);
+        List<int[]> outposts = collectOutpostCores(pdata);
+        for (int i = 0; i < rotBlocks.size(); i++) {
+            BlockPlacement b = rotBlocks.get(i);
+            String reason = checkProtectedBlockAgainstPdata(
+                    pdata, rigs, outposts,
+                    hasCore, cx, cy, cz, wallRadius,
+                    hasVault, vx, vy, vz,
+                    hasPower, px, py, pz,
+                    hasCitadel, citX, citY, citZ,
+                    origin.getX() + b.dx, origin.getY() + b.dy, origin.getZ() + b.dz
+            );
+            if (reason != null) return reason;
+        }
+        return null;
+    }
+
+    public static String findProtectedStructureReasonPositions(ServerLevel level, List<BlockPos> worldPositions) {
+        if (level == null || worldPositions == null || worldPositions.isEmpty()) return null;
+        CompoundTag pdata = getKubeJsPersistentData(level.getServer());
+        if (pdata == null) return null;
+        boolean hasCore = pdata.contains("sb_core_x");
+        int cx = hasCore ? pdata.getInt("sb_core_x") : 0;
+        int cy = hasCore ? pdata.getInt("sb_core_y") : 0;
+        int cz = hasCore ? pdata.getInt("sb_core_z") : 0;
+        int wallRadius = getWallRadiusForLevel(pdata.getInt("sb_wall_lv"));
+        boolean hasVault = pdata.getBoolean("sb_vault_built");
+        int vx = hasVault ? pdata.getInt("sb_vault_x") : 0;
+        int vy = hasVault ? pdata.getInt("sb_vault_y") : 0;
+        int vz = hasVault ? pdata.getInt("sb_vault_z") : 0;
+        boolean hasPower = pdata.getInt("sb_power_lv") > 0 && pdata.getInt("sb_power_built_lv") > 0;
+        int px = hasPower ? pdata.getInt("sb_power_x") : 0;
+        int py = hasPower ? pdata.getInt("sb_power_y") : 0;
+        int pz = hasPower ? pdata.getInt("sb_power_z") : 0;
+        boolean hasCitadel = pdata.getBoolean("sb_citadel_built") && pdata.getBoolean("sb_citadel_alive");
+        int citX = hasCitadel ? pdata.getInt("sb_citadel_x") : 0;
+        int citY = hasCitadel ? pdata.getInt("sb_citadel_y") : 0;
+        int citZ = hasCitadel ? pdata.getInt("sb_citadel_z") : 0;
+        List<int[]> rigs = collectMiningRigCenters(pdata);
+        List<int[]> outposts = collectOutpostCores(pdata);
+        for (int i = 0; i < worldPositions.size(); i++) {
+            BlockPos p = worldPositions.get(i);
+            String reason = checkProtectedBlockAgainstPdata(
+                    pdata, rigs, outposts,
+                    hasCore, cx, cy, cz, wallRadius,
+                    hasVault, vx, vy, vz,
+                    hasPower, px, py, pz,
+                    hasCitadel, citX, citY, citZ,
+                    p.getX(), p.getY(), p.getZ()
+            );
+            if (reason != null) return reason;
+        }
+        return null;
+    }
+
+    private static boolean isSurfaceIgnored(String id) {
+        if (id == null) return true;
+        return "minecraft:air".equals(id)
+                || "minecraft:cave_air".equals(id)
+                || "minecraft:void_air".equals(id)
+                || id.contains("leaves")
+                || id.contains("log")
+                || id.contains("wood")
+                || id.contains("sapling")
+                || (id.contains("grass") && !"minecraft:grass_block".equals(id))
+                || id.contains("fern")
+                || id.contains("flower")
+                || id.contains("vine")
+                || "minecraft:snow".equals(id)
+                || "minecraft:dandelion".equals(id)
+                || "minecraft:poppy".equals(id);
+    }
+
+    public static int findSurfaceY(ServerLevel level, int x, int z) {
+        if (level == null) return 64;
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        MinecraftServer srv = level.getServer();
+        for (int y = 200; y >= 48; y--) {
+            mpos.set(x, y, z);
+            BlockState st = level.getBlockState(mpos);
+            if (st == null || st.isAir()) continue;
+            String id = BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString();
+            if (isSurfaceIgnored(id)) continue;
+            if (srv != null && StarfallPlayerBlocksSavedData.isPlayerPlaced(srv, x, y, z)) continue;
+            return y + 1;
+        }
+        return 64;
+    }
+
+    public static boolean violatesSkyBridgeLimit(ServerLevel level, BlockPos origin, List<BlockPlacement> rotBlocks) {
+        if (level == null || origin == null || rotBlocks == null || rotBlocks.isEmpty()) return false;
+        CompoundTag pdata = getKubeJsPersistentData(level.getServer());
+        if (pdata == null || !pdata.contains("sb_core_x")) return false;
+        long cx = pdata.getInt("sb_core_x");
+        long cz = pdata.getInt("sb_core_z");
+        Map<Long, Integer> surfaceCache = new HashMap<>();
+        for (int i = 0; i < rotBlocks.size(); i++) {
+            BlockPlacement b = rotBlocks.get(i);
+            int bx = origin.getX() + b.dx;
+            int by = origin.getY() + b.dy;
+            int bz = origin.getZ() + b.dz;
+            long dx = bx - cx;
+            long dz = bz - cz;
+            if ((dx * dx + dz * dz) > (112L * 112L)) {
+                long key = (((long) bx) << 32) | (bz & 0xFFFFFFFFL);
+                Integer cached = surfaceCache.get(key);
+                int surfY = (cached != null) ? cached : findSurfaceY(level, bx, bz);
+                if (cached == null) {
+                    surfaceCache.put(key, surfY);
+                }
+                if (by > surfY + 18) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public static boolean violatesSkyBridgeLimitPositions(ServerLevel level, List<BlockPos> worldPositions) {
+        if (level == null || worldPositions == null || worldPositions.isEmpty()) return false;
+        CompoundTag pdata = getKubeJsPersistentData(level.getServer());
+        if (pdata == null || !pdata.contains("sb_core_x")) return false;
+        long cx = pdata.getInt("sb_core_x");
+        long cz = pdata.getInt("sb_core_z");
+        Map<Long, Integer> surfaceCache = new HashMap<>();
+        for (int i = 0; i < worldPositions.size(); i++) {
+            BlockPos p = worldPositions.get(i);
+            int bx = p.getX(), by = p.getY(), bz = p.getZ();
+            long dx = bx - cx;
+            long dz = bz - cz;
+            if ((dx * dx + dz * dz) > (112L * 112L)) {
+                long key = (((long) bx) << 32) | (bz & 0xFFFFFFFFL);
+                Integer cached = surfaceCache.get(key);
+                int surfY = (cached != null) ? cached : findSurfaceY(level, bx, bz);
+                if (cached == null) {
+                    surfaceCache.put(key, surfY);
+                }
+                if (by > surfY + 18) {
+                    return true;
+                }
             }
         }
         return false;
@@ -477,8 +864,22 @@ public final class StarfallWallPresets {
             player.displayClientMessage(Component.literal("§c[全息建牆] 目標距離過遠（上限 36 格）！"), true);
             return false;
         }
+        List<BlockPlacement> rotBlocks = preset.getRotatedBlocks(rotSteps);
         if (overlapsProtected(level, origin, preset, rotSteps)) {
             player.displayClientMessage(Component.literal("§c[全息建牆] 重疊基地核心烽火台或基岩，已取消建造！"), true);
+            return false;
+        }
+        if (overlapsProtectedEntities(level, origin, rotBlocks)) {
+            player.displayClientMessage(Component.literal("§c[全息建牆] 範圍內有友軍衛隊或基地軍官 NPC，已取消建造！"), true);
+            return false;
+        }
+        String structReason = findProtectedStructureReason(level, origin, rotBlocks);
+        if (structReason != null) {
+            player.displayClientMessage(Component.literal("§c[全息建牆] 範圍重疊受保護設施（" + structReason + "），已取消建造！"), true);
+            return false;
+        }
+        if (violatesSkyBridgeLimit(level, origin, rotBlocks)) {
+            player.displayClientMessage(Component.literal("§c[全息建牆] 基地外高空超過地表 18 格禁止建造防線（防空禁建）！"), true);
             return false;
         }
 
@@ -490,7 +891,6 @@ public final class StarfallWallPresets {
         }
 
         Rotation rot = rotationFromSteps(rotSteps);
-        List<BlockPlacement> rotBlocks = preset.getRotatedBlocks(rotSteps);
         BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
         for (int i = 0; i < rotBlocks.size(); i++) {
             BlockPlacement b = rotBlocks.get(i);
@@ -500,9 +900,9 @@ public final class StarfallWallPresets {
             BlockState st = resolveBlockState(b.blockId, b.fallbackId, rot, isUpperDoor, doorIdx);
             level.setBlock(mpos, st, 2 | 16);
             if (!st.isAir()) {
-                StarfallPlayerBlocksSavedData.markPlaced(level.getServer(), mpos.getX(), mpos.getY(), mpos.getZ());
+                StarfallPlayerBlocksSavedData.markPlaced(level, mpos);
             } else {
-                StarfallPlayerBlocksSavedData.unmarkPlaced(level.getServer(), mpos.getX(), mpos.getY(), mpos.getZ());
+                StarfallPlayerBlocksSavedData.unmarkPlaced(level, mpos);
             }
         }
 

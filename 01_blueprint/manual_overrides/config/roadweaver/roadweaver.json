@@ -1,0 +1,42 @@
+{
+  "roadAppearance": {
+    "roadsEnabled": true,
+    "allowArtificial": true,
+    "allowNatural": false,
+    "placeWaypoints": false,
+    "spawnCabinEnabled": false,
+    "averagingRadius": 6,
+    "roadWidth": 3,
+    "roadSignsEnabled": false,
+    "lampInterval": 48,
+    "roadClearHeight": 4,
+    "tunnelEnabled": false,
+    "tunnelClearHeight": 5,
+    "preventTreesOnRoad": true,
+    "maxSlopeStepPerTwoSegments": 1,
+    "slopeLimitEnabled": true
+  },
+  "bridge": {
+    "enabled": true,
+    "deckClearance": 2,
+    "maxLengthBlocks": 96,
+    "useBuoysInstead": false,
+    "useBuoysWhenSkipped": false,
+    "pierInterval": 8,
+    "pierWidth": 1,
+    "pierMaxHeight": 48,
+    "keepLamps": true,
+    "rampSegments": 4,
+    "minWaterDepth": 1,
+    "minLength": 4,
+    "mergeGap": 4
+  },
+  "roadsideStructure": {
+    "enabled": false,
+    "maxStructuresPerRoad": 0
+  },
+  "roadsideVillage": {
+    "enabled": false,
+    "maxVillagesPerRoad": 0
+  }
+}

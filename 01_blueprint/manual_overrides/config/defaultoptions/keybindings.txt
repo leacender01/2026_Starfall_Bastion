@@ -46,8 +46,8 @@ key_key.superbwarfare.edit_mode:key.keyboard.unknown
 key_key.superbwarfare.config:key.keyboard.unknown
 key_key.superbwarfare.breath:key.keyboard.unknown
 key_key.superbwarfare.toggle_tactical_map:key.keyboard.unknown
-key_key.celestech.ver:key.keyboard.unknown
-key_key.celestech.ver_mundo:key.keyboard.unknown
+key_key.celestech.ver:key.keyboard.f9
+key_key.celestech.ver_mundo:key.keyboard.f10
 key_key.celestech.visor_prospectar:key.keyboard.unknown
 key_key.celestech.visor_alternar:key.keyboard.unknown
 key_key.celestech.ensamblador_girar:key.keyboard.unknown

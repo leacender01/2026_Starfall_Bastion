@@ -9,14 +9,47 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class StarfallUpdateBridge {
+    public static final String ALLOW_LOCALHOST_PROP = "starfall.update.allowLocalhost";
     private static final AtomicBoolean CHECKING = new AtomicBoolean(false);
     private static final AtomicReference<String> RESULT = new AtomicReference<>(null);
 
     private StarfallUpdateBridge() {}
+
+    public static boolean isLocalhostAllowed() {
+        return Boolean.getBoolean(ALLOW_LOCALHOST_PROP);
+    }
+
+    public static boolean isManifestUrlAllowed(String manifestUrl) {
+        if (manifestUrl == null || manifestUrl.isBlank()) {
+            return false;
+        }
+        final URI uri;
+        try {
+            uri = URI.create(manifestUrl.trim());
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+        if (uri.getUserInfo() != null || uri.getScheme() == null || uri.getHost() == null) {
+            return false;
+        }
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        if ("https".equals(scheme) && "github.com".equals(host)) {
+            return true;
+        }
+        if (isLocalhostAllowed()
+                && "http".equals(scheme)
+                && ("127.0.0.1".equals(host) || "localhost".equals(host))) {
+            int port = uri.getPort();
+            return port == -1 || (port >= 1 && port <= 65535);
+        }
+        return false;
+    }
 
     public static String readBuildMetaJson() {
         try {
@@ -39,9 +72,10 @@ public final class StarfallUpdateBridge {
     }
 
     public static boolean startManifestCheckAsync(final String manifestUrl) {
-        if (manifestUrl == null || !manifestUrl.startsWith("https://github.com/")) {
+        if (!isManifestUrlAllowed(manifestUrl)) {
             return false;
         }
+        final URI targetUri = URI.create(manifestUrl.trim());
         if (!CHECKING.compareAndSet(false, true)) {
             return false;
         }
@@ -53,7 +87,7 @@ public final class StarfallUpdateBridge {
                         .connectTimeout(Duration.ofSeconds(8))
                         .build();
                 HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create(manifestUrl))
+                        .uri(targetUri)
                         .timeout(Duration.ofSeconds(8))
                         .header("User-Agent", "StarfallBastionServer/1.0")
                         .GET()

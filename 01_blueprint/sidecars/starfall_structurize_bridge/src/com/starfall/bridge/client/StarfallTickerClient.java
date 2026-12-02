@@ -179,11 +179,11 @@ public final class StarfallTickerClient {
         if (active == null) return;
 
         int screenW = mc.getWindow().getGuiScaledWidth();
-        int barW = Math.min(340, Math.max(180, screenW - 44));
+        int screenH = mc.getWindow().getGuiScaledHeight();
+        int barW = Math.min(240, Math.max(160, screenW / 4));
         int barH = 14;
-        int x0 = (screenW - barW) / 2;
-        int bossCount = getActiveBossBarCount(mc);
-        int y0 = (bossCount <= 0) ? 10 : (12 + Math.min(5, bossCount) * 19 + 4);
+        int x0 = screenW - barW - 8;
+        int y0 = screenH - 42;
 
         float scale = 0.78f;
         int scaledBarInnerW = Math.round((barW - 12) / scale);
@@ -203,12 +203,8 @@ public final class StarfallTickerClient {
         }
 
         GuiGraphics gg = event.getGuiGraphics();
-        int accent = active.alert ? 0xFFF87171 : 0xFF38BDF8;
-        int border = active.alert ? 0x88F87171 : 0x8838BDF8;
-        gg.fill(x0, y0, x0 + barW, y0 + barH, 0xB809101D);
-        gg.fill(x0, y0, x0 + 3, y0 + barH, accent);
-        gg.fill(x0, y0, x0 + barW, y0 + 1, border);
-        gg.fill(x0, y0 + barH - 1, x0 + barW, y0 + barH, border);
+        int accent = active.alert ? StarfallCelesTheme.RED : StarfallCelesTheme.ACCENT;
+        StarfallCelesTheme.drawHudBox(gg, x0, y0, barW, barH, accent);
 
         gg.enableScissor(x0 + 6, y0 + 1, x0 + barW - 6, y0 + barH - 1);
         gg.pose().pushPose();

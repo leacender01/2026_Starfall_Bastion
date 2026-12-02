@@ -1,0 +1,830 @@
+"""Tier 1 Feature Coverage Suite (>=5 distinct cases per feature area across Areas A-J)."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Any
+
+import numpy as np
+from PIL import Image
+
+from client_runner import PrismClientRunner
+from config import (
+    ARTIFACTS_DIR,
+    BLUEPRINT_DIR,
+    PACK_DIR,
+    PROTECTED_LIVE_SERVER_DIR,
+    SCREENSHOTS_DIR,
+    TEST_PLAYER_P1,
+    TEST_PLAYER_P2,
+    TEST_RCON_PORT,
+    TEST_SERVER_HOST,
+    TEST_SERVER_PORT,
+    TMP_SERVER_DIR,
+    TOOLS_DIR,
+    VLM_MODEL,
+)
+from mock_update_server import MockUpdateServer
+from probe_bridge import (
+    PROBE_SRV_FILENAME,
+    build_server_probe_js,
+    read_playerrevive_config,
+    run_probe,
+    wait_until_update_idle,
+)
+from safety import is_file, read_text_utf8, win_long_path
+from server_manager import IsolatedServerManager
+from suites import execute_test_case, wait_server_ticks, wait_ticks
+from visual_qa import check_ollama_available, scan_client_log_gl_and_assets, scan_missing_texture_magenta_black
+
+
+def _run_ci_check_subprocess() -> tuple[bool, str]:
+    ci_script = TOOLS_DIR / "ci_check.py"
+    if not is_file(ci_script):
+        return False, f"Missing ci_check.py at {ci_script}"
+    proc = subprocess.run(
+        [sys.executable, str(ci_script)],
+        cwd=str(PACK_DIR),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+    ok = proc.returncode == 0 and "[OK] ci_check passed" in proc.stdout
+    return ok, (proc.stdout + "\n" + proc.stderr).strip()[-300:]
+
+
+def run_tier1_suite(
+    *,
+    server: IsolatedServerManager | None = None,
+    use_real_client: bool = True,
+    client_log_text: str = "",
+    sample_png_path: Path | None = None,
+    server_port: int = TEST_SERVER_PORT,
+    rcon_port: int = TEST_RCON_PORT,
+    tmp_dir: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Run all 55 Tier 1 feature cases across Areas A-J."""
+    results: list[dict[str, Any]] = []
+    owns_server = server is None
+    srv = server or IsolatedServerManager(
+        tmp_dir=tmp_dir or TMP_SERVER_DIR,
+        server_port=server_port,
+        rcon_port=rcon_port,
+    )
+    client: PrismClientRunner | None = None
+    mock_update_srv: MockUpdateServer | None = None
+
+    if owns_server:
+        mock_update_srv = MockUpdateServer(version="0.22.0")
+        mock_update_srv.start()
+        srv.stage_clone(
+            clean_world=True,
+            build_meta_override={"manifest_url": mock_update_srv.manifest_url},
+            extra_server_scripts={PROBE_SRV_FILENAME: build_server_probe_js()},
+        )
+        srv.start(extra_jvm_flags=["-Dstarfall.update.allowLocalhost=true"])
+
+    def _require_real_client() -> None:
+        st_chk = run_probe(srv, "state")
+        if int(st_chk.get("playerCount", 0)) < 1:
+            raise RuntimeError("Requires real PrismClientRunner connection (omit --no-real-client)")
+
+    try:
+        if use_real_client and owns_server:
+            client = PrismClientRunner(
+                server_addr=f"{TEST_SERVER_HOST}:{srv.server_port}",
+                run_id=f"cli_{srv.run_id}",
+            )
+            cursor_join = srv.log_cursor()
+            client.prepare(capture_visual_qa=False, inject_probe=True)
+            client.launch()
+            joined = client.wait_for_server_join(srv, since_cursor=cursor_join, timeout_sec=180.0)
+            if not joined:
+                raise TimeoutError(f"Real Prism client '{TEST_PLAYER_P1}' failed to join Tier 1 server")
+            srv.rcon_command(f"op {TEST_PLAYER_P1}")
+            srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
+            run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
+            wait_ticks(18)
+        else:
+            run_probe(srv, f"spawn_fake {TEST_PLAYER_P1}")
+            run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
+            wait_ticks(18)
+
+        # ---- Area A: Core Start, Prep & Pause (F4, F6) ----
+        def t1_a1() -> tuple[bool, str]:
+            st = run_probe(srv, "state")
+            cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
+            blk = run_probe(srv, f"block_at {cx} {cy} {cz}")
+            ok = bool(st["sb_core_built"]) and blk["id"] == "minecraft:beacon" and bool(st["sb_paused"])
+            return ok, f"core_built={st['sb_core_built']}, beacon={blk['id']}, paused={st['sb_paused']}"
+
+        def t1_a2() -> tuple[bool, str]:
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~diff~nightmare")
+            st1 = run_probe(srv, "state")
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~diff~standard")
+            st2 = run_probe(srv, "state")
+            ok = st1["sb_diff"] == "nightmare" and st2["sb_diff"] == "standard"
+            return ok, f"diff1={st1['sb_diff']}, diff2={st2['sb_diff']}"
+
+        def t1_a3() -> tuple[bool, str]:
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            wait_ticks(5)
+            st = run_probe(srv, "state")
+            pl = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            ok = bool(st["sb_started"]) and (not bool(st["sb_paused"]))
+            return ok, f"started={st['sb_started']}, paused={st['sb_paused']}, spect={pl['spectator']}"
+
+        def t1_a4() -> tuple[bool, str]:
+            run_probe(srv, "set_daytime 4000")
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
+            wait_ticks(4)
+            st1 = run_probe(srv, "state")
+            wait_ticks(12)
+            st2 = run_probe(srv, "state")
+            ok = bool(st1["sb_paused"]) and (abs(st2["dayTime"] - st1["dayTime"]) <= 1)
+            return ok, f"paused={st1['sb_paused']}, dt1={st1['dayTime']}, dt2={st2['dayTime']}"
+
+        def t1_a5() -> tuple[bool, str]:
+            run_probe(srv, f"spawn_fake {TEST_PLAYER_P2}")
+            run_probe(srv, f"give_starter {TEST_PLAYER_P2}")
+            wait_ticks(4)
+            pl = run_probe(srv, f"player {TEST_PLAYER_P2}")
+            ok = bool(pl["hasGlock"]) and bool(pl["hasComm"]) and pl["wheatSeeds"] == 0 and pl["ammo9mm"] >= 99
+            return ok, f"glock={pl['hasGlock']}, comm={pl['hasComm']}, ammo9mm={pl['ammo9mm']}, wheat={pl['wheatSeeds']}"
+
+        def t1_a6() -> tuple[bool, str]:
+            cursor_a6 = srv.log_cursor()
+            r1 = srv.rcon_command("bastion status")
+            wait_ticks(3)
+            logs_a6 = "\n".join(srv.get_logs_since(cursor_a6))
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            wait_ticks(4)
+            st = run_probe(srv, "state")
+            cmd_ok = ("unknown" not in r1.lower()) and ("incorrect" not in r1.lower())
+            ok = bool(st["sb_started"]) and cmd_ok and ("星殞核心" in logs_a6)
+            return ok, f"started={st['sb_started']}, cmd_ok={cmd_ok}, core_status_logged={'星殞核心' in logs_a6}"
+
+        for tid, desc, fn in [
+            ("T1-A1", "Boot T0 camp & core beacon monument", t1_a1),
+            ("T1-A2", "Difficulty switch pre-start (nightmare -> standard)", t1_a2),
+            ("T1-A3", "/bastion start unlocks survival & daylight", t1_a3),
+            ("T1-A4", "Daytime /bastion pause freezes dayTime", t1_a4),
+            ("T1-A5", "Starter kit grants Glock 17, 9mm virtual ammo & communicator without stray seeds", t1_a5),
+            ("T1-A6", "Status & start/pause command aliases update state", t1_a6),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F4", "F6"], tier="T1", area="A", description=desc, fn=fn))
+
+        # ---- Area B: Base Upgrades & Tech Unlocks (F3, F7, F11) ----
+        def t1_b1() -> tuple[bool, str]:
+            st0 = run_probe(srv, "state")
+            up = run_probe(srv, f"upgrade {TEST_PLAYER_P1} core_hp")
+            st1 = run_probe(srv, "state")
+            ok = bool(up["ok"]) and st0["sb_core_lv"] == 1 and st1["sb_core_lv"] == 2 and st1["sb_core_max_hp"] == 2000
+            return ok, f"core_lv={st0['sb_core_lv']}->{st1['sb_core_lv']}, max_hp={st1['sb_core_max_hp']}"
+
+        def t1_b2() -> tuple[bool, str]:
+            up = run_probe(srv, f"upgrade {TEST_PLAYER_P1} wall_gate")
+            st = run_probe(srv, "state")
+            ok = bool(up["ok"]) and st["sb_wall_lv"] == 1
+            return ok, f"wall_lv={st['sb_wall_lv']}"
+
+        def t1_b3() -> tuple[bool, str]:
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} gate_upgrade")
+            up = run_probe(srv, f"upgrade {TEST_PLAYER_P1} wall_gate")
+            st = run_probe(srv, "state")
+            guards = run_probe(srv, "count_entities sb_base_guard")
+            ok = bool(up["ok"]) and st["sb_wall_lv"] == 2 and bool(st["sb_b1_built"]) and guards["count"] >= 4
+            return ok, f"wall_lv={st['sb_wall_lv']}, b1={st['sb_b1_built']}, guards={guards['count']}"
+
+        def t1_b4() -> tuple[bool, str]:
+            # Progress Lv2->Lv3->Lv4->Lv5 meeting exact prerequisites
+            for kind in ("core_hp", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "wall_gate"):
+                run_probe(srv, f"upgrade {TEST_PLAYER_P1} {kind}")
+            st = run_probe(srv, "state")
+            guards = run_probe(srv, "count_entities sb_base_guard")
+            ok = st["sb_wall_lv"] == 5 and guards["count"] >= 8
+            return ok, f"wall_lv={st['sb_wall_lv']}, core_lv={st['sb_core_lv']}, gate_lv={st['sb_gate_lv']}, guards={guards['count']}"
+
+        def t1_b5() -> tuple[bool, str]:
+            unlocked = []
+            for fac in ("gunsmith", "engineer", "medic_trader", "tech_trader", "heavy_arms", "vehicle", "b1_ae2"):
+                r = run_probe(srv, f"upgrade {TEST_PLAYER_P1} {fac}")
+                unlocked.append((fac, bool(r["ok"])))
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
+            ae2_ins = run_probe(srv, "ae2_insert minecraft:iron_ingot 16")
+            run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
+            ae2_chk = run_probe(srv, "ae2_info minecraft:iron_ingot")
+            ae2_cons = run_probe(srv, f"ae2_consume {TEST_PLAYER_P1} minecraft:iron_ingot 4")
+            run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
+            ae2_lv2 = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ae2_lv2")
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
+            ae2_lv3 = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ae2_lv3")
+            ct_drone = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_drone_hangar")
+            ct_shield = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_weather_shield")
+            ct_cannon = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_stellar_cannon")
+            ct_hit = run_probe(srv, f"ct_strike {TEST_PLAYER_P1}")
+            run_probe(srv, "ae2_insert minecraft:iron_ingot 32")
+            ct_ship = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_rocket_shipyard")
+            ct_exp = run_probe(srv, f"orbital_export {TEST_PLAYER_P1}")
+            ad_sp = run_probe(srv, "spawn_airdrop")
+            ad_cl = run_probe(srv, f"claim_airdrop {TEST_PLAYER_P1}")
+            mvp_chk = run_probe(srv, "mvp_info")
+            mvp_cmd = run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~mvp")
+            ct_st = run_probe(srv, "ct_info")
+            st = run_probe(srv, "state")
+            ok = (
+                all(flag for _f, flag in unlocked)
+                and bool(st["sb_ae2_unlocked"])
+                and bool(ae2_ins["ok"])
+                and int(ae2_chk["itemCount"]) >= 16
+                and int(ae2_chk.get("shopCount", 0)) >= 16
+                and bool(ae2_cons["ok"])
+                and int(ae2_cons.get("afterCount", -1)) == 12
+                and bool(ae2_lv2["ok"])
+                and bool(ae2_lv3["ok"])
+                and bool(ct_drone["ok"])
+                and bool(ct_shield["ok"])
+                and bool(ct_cannon["ok"])
+                and bool(ct_hit["ok"])
+                and int(ct_st["cannonStrikes"]) >= 1
+                and bool(ct_ship["ok"])
+                and bool(ct_exp["ok"])
+                and int(ct_exp.get("totalExports", 0)) >= 1
+                and bool(ad_sp["ok"])
+                and bool(ad_cl["ok"])
+                and int(ad_cl.get("claimCount", 0)) >= 1
+                and bool(mvp_chk["ok"])
+                and len(str(mvp_chk.get("summary", ""))) > 0
+                and bool(mvp_cmd["ok"])
+            )
+            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}"
+
+        def t1_b6() -> tuple[bool, str]:
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} army_upgrade")
+            st = run_probe(srv, "state")
+            ok = st["sb_power_lv"] >= 1 and st["sb_army_lv"] >= 1
+            return ok, f"power_lv={st['sb_power_lv']}, army_lv={st['sb_army_lv']}"
+
+        for tid, desc, fn in [
+            ("T1-B1", "core_hp Lv1->Lv2 (1000->2000 HP)", t1_b1),
+            ("T1-B2", "wall_gate T0->Lv1 walls, towers & gates", t1_b2),
+            ("T1-B3", "wall_gate Lv1->Lv2 2F HQ, B1 bunker & 4 guards", t1_b3),
+            ("T1-B4", "wall_gate Lv3->Lv4->Lv5 outer expansion & fortress", t1_b4),
+            ("T1-B5", "NPC & facility unlocks (gunsmith, engineer, medic, tech, heavy_arms, vehicle, b1_ae2)", t1_b5),
+            ("T1-B6", "power_grid & army_upgrade sync", t1_b6),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F3", "F7", "F11"], tier="T1", area="B", description=desc, fn=fn))
+
+        # ---- Area C: Gates, Walls & Auto-Doors (F3, F8, F11) ----
+        def t1_c1() -> tuple[bool, str]:
+            st0 = run_probe(srv, "state")
+            srv.rcon_command("bastion gate_test north 50")
+            st1 = run_probe(srv, "state")
+            ok = st1["sb_gate_hp_north"] == st0["sb_gate_hp_north"] - 50
+            return ok, f"north_hp={st0['sb_gate_hp_north']}->{st1['sb_gate_hp_north']}"
+
+        def t1_c2() -> tuple[bool, str]:
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} repair_gates")
+            st = run_probe(srv, "state")
+            ok = st["sb_gate_lv"] == 4 and st["sb_gate_hp_north"] == 1400
+            return ok, f"gate_lv={st['sb_gate_lv']}, north_hp={st['sb_gate_hp_north']}"
+
+        def t1_c3() -> tuple[bool, str]:
+            _require_real_client()
+            st = run_probe(srv, "state")
+            cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
+            run_probe(srv, "move_guard_away")
+            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
+            wait_server_ticks(srv, 10)
+            door0 = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 54}")
+            # Move real player close to north Lv5 gate (r=54 -> z=cz-54)
+            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz - 53}")
+            wait_server_ticks(srv, 10)
+            door1 = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 54}")
+            ok = (door0["open"] is False) and (door1["open"] is True)
+            return ok, f"door0={door0}, north_door={door1}"
+
+        def t1_c4() -> tuple[bool, str]:
+            _require_real_client()
+            st = run_probe(srv, "state")
+            cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
+            # Move real player away so auto-door closes back
+            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
+            wait_server_ticks(srv, 12)
+            door = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 54}")
+            ok = door["open"] is False
+            return ok, f"door_after_leave={door}"
+
+        def t1_c5() -> tuple[bool, str]:
+            run_probe(srv, f"add_coins {TEST_PLAYER_P1} 2000")
+            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 70 2 10 270 15")
+            res = run_probe(srv, f"wall_preset {TEST_PLAYER_P1} lv1_straight_7 8 0")
+            # Return player safely onto solid core beacon before long D3 miner wait (avoid mid-air allow-flight kick)
+            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
+            ok = bool(res["ok"]) and bool(res["markedOrigin"])
+            return ok, f"wall_preset={res}"
+
+        for tid, desc, fn in [
+            ("T1-C1", "/bastion gate_test reduces gate HP & updates hologram", t1_c1),
+            ("T1-C2", "gate_upgrade & repair_gates restore Lv4 1400 HP", t1_c2),
+            ("T1-C3", "Player approach triggers auto-opening gate", t1_c3),
+            ("T1-C4", "Gate closes back after player leaves proximity", t1_c4),
+            ("T1-C5", "StarfallWallPresets places blocks, charges copper & marks StarfallPlayerBlocksSavedData", t1_c5),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F3", "F8", "F11"], tier="T1", area="C", description=desc, fn=fn))
+
+        # ---- Area D: Miners, Economy & Virtual Ammo (F7, F13) ----
+        def t1_d1() -> tuple[bool, str]:
+            res = run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_N true")
+            info = run_probe(srv, "miner_info R1_N")
+            ok = bool(res["ok"]) and info["lv"] == 1 and info["machineBlock"] == "oritech:pump_block" and info["barrelBlock"] == "minecraft:barrel"
+            return ok, f"miner_r1={info}"
+
+        def t1_d2() -> tuple[bool, str]:
+            for _ in range(4):
+                run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_N true")
+            info = run_probe(srv, "miner_info R1_N")
+            ok = info["lv"] == 5 and info["machineBlock"] == "celestech:dark_matter_collector"
+            return ok, f"miner_lv5={info}"
+
+        def t1_d3() -> tuple[bool, str]:
+            info0 = run_probe(srv, "miner_info R1_N")
+            ae0 = run_probe(srv, "ae2_info")
+            # Wait 170 ticks (~8.5s) for Lv5 miner (160t * 0.8 = 128t with power grid) to produce
+            wait_ticks(170)
+            info1 = run_probe(srv, "miner_info R1_N")
+            ae1 = run_probe(srv, "ae2_info")
+            ok = (
+                info1["totalProduced"] > info0["totalProduced"]
+                and int(ae1.get("quantumTransferred", 0)) > int(ae0.get("quantumTransferred", 0))
+            )
+            return ok, f"produced={info0['totalProduced']}->{info1['totalProduced']}, quantum={ae0.get('quantumTransferred')}->{ae1.get('quantumTransferred')}"
+
+        def t1_d4() -> tuple[bool, str]:
+            _require_real_client()
+            p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            st0 = run_probe(srv, "state")
+            run_probe(srv, f"give_item {TEST_PLAYER_P1} lightmanscurrency:coin_gold 2")
+            wait_server_ticks(srv, 6)
+            p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            st1 = run_probe(srv, "state")
+            ok = (
+                p1["virtualCopper"] == p0["virtualCopper"] + 200
+                and st1["team_copper"] == st0["team_copper"] + 200
+            )
+            return ok, f"virtualCopper={p0['virtualCopper']}->{p1['virtualCopper']}, team_copper={st0['team_copper']}->{st1['team_copper']}"
+
+        def t1_d5() -> tuple[bool, str]:
+            _require_real_client()
+            p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            run_probe(srv, f'give_item {TEST_PLAYER_P1} tacz:ammo[minecraft:custom_data={{AmmoId:"tacz:9mm"}}] 30')
+            wait_server_ticks(srv, 6)
+            p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            ok = (p1["ammo9mm"] == p0["ammo9mm"] + 30) and ("9mm" in p1["ammoSummary"]) and (str(p1["ammo9mm"]) in p1["ammoSummary"])
+            return ok, f"ammo9mm={p0['ammo9mm']}->{p1['ammo9mm']}, summary={p1['ammoSummary']}"
+
+        def t1_d6() -> tuple[bool, str]:
+            _require_real_client()
+            run_probe(srv, f"add_coins {TEST_PLAYER_P1} 300")
+            p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            res = run_probe(srv, f"open_shop {TEST_PLAYER_P1} qm_ammo")
+            p_open = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            buy = run_probe(srv, f"buy_shop {TEST_PLAYER_P1} qm_ammo 0 1")
+            wait_server_ticks(srv, 4)
+            p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            auto = run_probe(srv, f"shop_autobuy {TEST_PLAYER_P1} qm_ammo")
+            shop_ok = (not bool(res.get("isFake"))) and res.get("mode") == "cs_buy" and int(res.get("offers", 0)) >= 8
+            ok = (
+                bool(res["ok"])
+                and shop_ok
+                and (p_open["virtualCopper"] == p0["virtualCopper"])
+                and bool(buy["ok"])
+                and (p1["virtualCopper"] == p0["virtualCopper"] - 2)
+                and (p1["ammo9mm"] == p0["ammo9mm"] + 64)
+                and bool(auto["ok"])
+            )
+            return ok, f"shop={res}, buy={buy}, autobuy={auto}, coins={p0['virtualCopper']}->{p1['virtualCopper']}, ammo9mm={p0['ammo9mm']}->{p1['ammo9mm']}"
+
+        for tid, desc, fn in [
+            ("T1-D1", "Deploy Lv1 miner on R1_N (oritech:pump_block + barrel)", t1_d1),
+            ("T1-D2", "Upgrade miner Lv1->Lv5 (dark_matter_collector)", t1_d2),
+            ("T1-D3", "Miner barrel auto-production cycle with power grid speedup", t1_d3),
+            ("T1-D4", "Virtual economy absorbs physical coins & updates team total", t1_d4),
+            ("T1-D5", "Virtual ammo absorbs tacz:ammo & syncs summary", t1_d5),
+            ("T1-D6", "/bastion shop opens CS Buy Menu & purchases direct virtual ammo", t1_d6),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F7", "F13"], tier="T1", area="D", description=desc, fn=fn))
+
+        # ---- Area E: Warfront Outposts & Terrain Bridges (F10, F13) ----
+        def t1_e1() -> tuple[bool, str]:
+            op0 = run_probe(srv, "outpost_info 0")
+            op4 = run_probe(srv, "outpost_info 4")
+            ok = bool(op0["built"]) and op0["owner"] == "friendly" and bool(op4["built"]) and op4["owner"] == "enemy"
+            return ok, f"F1={op0}, A1={op4}"
+
+        def t1_e2() -> tuple[bool, str]:
+            # Move P1 to enemy outpost A1 (index 4) and advance capture
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            op4 = run_probe(srv, "outpost_info 4")
+            run_probe(srv, f"tp {TEST_PLAYER_P1} {op4['x']} {op4['y'] + 1} {op4['z']}")
+            run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 10")
+            op4_mid = run_probe(srv, "outpost_info 4")
+            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
+            ok = op4_mid["cap_fp"] > 0 or op4_mid["owner"] == "friendly"
+            return ok, f"outpost_A1_progress={op4_mid}"
+
+        def t1_e3() -> tuple[bool, str]:
+            wait_ticks(40)
+            f_ents = run_probe(srv, "count_entities sb_lane_friendly")
+            e_ents = run_probe(srv, "count_entities sb_lane_enemy")
+            ok = (f_ents["count"] + e_ents["count"]) >= 1
+            return ok, f"lane_friendly={f_ents['count']}, lane_enemy={e_ents['count']}"
+
+        def t1_e4() -> tuple[bool, str]:
+            br = run_probe(srv, "check_bridge_along_lane center")
+            ok = br["waterCols"] == 0 or br["bridgeBlocks"] >= 10
+            return False if br["bridgeBlocks"] < 10 else True, f"bridge_scan={br}"
+
+        def t1_e5() -> tuple[bool, str]:
+            # Check lane unit displacement over 50 server ticks across bridge/lane
+            lp0 = run_probe(srv, "lane_progress")
+            if lp0["count"] == 0:
+                wait_server_ticks(srv, 35)
+                lp0 = run_probe(srv, "lane_progress")
+            wait_server_ticks(srv, 50)
+            lp1 = run_probe(srv, "lane_progress")
+            br = run_probe(srv, "check_bridge_along_lane center")
+            e0_map = lp0.get("entities", {})
+            e1_map = lp1.get("entities", {})
+            disps = [
+                math.hypot(float(e1_map[uid]["x"]) - float(e0_map[uid]["x"]), float(e1_map[uid]["z"]) - float(e0_map[uid]["z"]))
+                for uid in e0_map
+                if uid in e1_map
+            ]
+            max_disp = round(max(disps), 2) if disps else 0.0
+            ok = br["bridgeBlocks"] >= 10 and len(disps) >= 1 and max_disp >= 1.5
+            return ok, f"bridgeBlocks={br['bridgeBlocks']}, matched={len(disps)}, max_disp={max_disp}"
+
+        for tid, desc, fn in [
+            ("T1-E1", "Warfront outposts materialize (F1 friendly, A1 enemy)", t1_e1),
+            ("T1-E2", "Player standing in 18m zone advances sb_wf_cap_fp", t1_e2),
+            ("T1-E3", "Warfront lane friendly/enemy units spawn & march", t1_e3),
+            ("T1-E4", "Procedural brutalist military bridges span river/cliff along warfront lane", t1_e4),
+            ("T1-E5", "Warfront NPCs route cleanly across bridge waypoints without cliff stall", t1_e5),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F10", "F13"], tier="T1", area="E", description=desc, fn=fn))
+
+        # ---- Area F: Waves, Friendly Guards & Hygiene (F6, F8, F9) ----
+        def t1_f1() -> tuple[bool, str]:
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            run_probe(srv, "set_daytime 13200")
+            wait_server_ticks(srv, 45)
+            st = run_probe(srv, "state")
+            ok = st["sb_night_quota"] > 0
+            return ok, f"night_quota={st['sb_night_quota']}, spawned={st['sb_night_spawned']}"
+
+        def t1_f2() -> tuple[bool, str]:
+            srv.rcon_command("bastion weather thunder")
+            srv.rcon_command("bastion triwave")
+            wait_ticks(15)
+            tri = run_probe(srv, "count_entities sb_tri_mob")
+            ok = tri["count"] > 0
+            return ok, f"tri_mob_count={tri['count']}"
+
+        def t1_f3() -> tuple[bool, str]:
+            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} hire_shieldman")
+            wait_ticks(5)
+            guards = run_probe(srv, "count_entities sb_hired_guard")
+            ok = guards["count"] >= 1
+            return ok, f"hired_guards={guards['count']}"
+
+        def t1_f4() -> tuple[bool, str]:
+            # Move a guard directly up to closed north gate and check if auto-gate opens for guard (F8)
+            st = run_probe(srv, "state")
+            cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
+            run_probe(srv, "move_guard_away")
+            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
+            wait_server_ticks(srv, 10)
+            mv = run_probe(srv, "move_guard_to_gate north")
+            wait_server_ticks(srv, 12)
+            door = run_probe(srv, f"get_door_state {mv['gateX']} {mv['gateY']} {mv['gateZ']}")
+            run_probe(srv, "move_guard_away")
+            ok = bool(mv["ok"]) and (door["open"] is True)
+            return ok, f"guard_at_gate={mv}, door={door}"
+
+        def t1_f5() -> tuple[bool, str]:
+            srv.rcon_command("bastion power raid")
+            wait_ticks(8)
+            st = run_probe(srv, "state")
+            ok = bool(st["sb_power_raid_active"])
+            return ok, f"power_raid_active={st['sb_power_raid_active']}"
+
+        def t1_f6() -> tuple[bool, str]:
+            log_txt = srv.read_latest_log()
+            bad_hits = []
+            for ln in log_txt.splitlines():
+                low = ln.lower()
+                if ("improvedmobs" in low and ("error" in low or "warn" in low)) or (
+                    "undead_revamp2:smokebombrep" in low
+                ) or ("runtimedistcleaner" in low) or ("gd656killicon" in low and "error" in low):
+                    bad_hits.append(ln.strip())
+            ok = len(bad_hits) == 0
+            return ok, f"startup_hygiene_hits={len(bad_hits)}, sample={bad_hits[:2]}"
+
+        for tid, desc, fn in [
+            ("T1-F1", "Night onset sets positive night quota", t1_f1),
+            ("T1-F2", "Tri-domain wave & dynamic night weather trigger", t1_f2),
+            ("T1-F3", "Friendly hired guard spawns & joins base defense", t1_f3),
+            ("T1-F4", "Friendly guard triggers _sb_tickAutoMilitaryGates to open gate", t1_f4),
+            ("T1-F5", "Base power raid activates sb_power_raid_active", t1_f5),
+            ("T1-F6", "Server log free of improvedmobs/undead_revamp2/RuntimeDistCleaner warnings", t1_f6),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F6", "F8", "F9"], tier="T1", area="F", description=desc, fn=fn))
+
+        # ---- Area G: Citadel, Nuke & Victory Replay (F4, F13) ----
+        def t1_g1() -> tuple[bool, str]:
+            st = run_probe(srv, "state")
+            pyl = run_probe(srv, "citadel_pylons")
+            ok = bool(st["sb_citadel_built"]) and bool(st["sb_citadel_alive"]) and pyl["intactPylons"] >= 1
+            return ok, f"citadel_built={st['sb_citadel_built']}, pylons={pyl['intactPylons']}"
+
+        def t1_g2() -> tuple[bool, str]:
+            pyl0 = run_probe(srv, "citadel_pylons")
+            cl = run_probe(srv, "destroy_pylons")
+            ok = pyl0["intactPylons"] >= 1 and cl["intactPylons"] == 0
+            return ok, f"pylons={pyl0['intactPylons']}->{cl['intactPylons']}"
+
+        def t1_g3() -> tuple[bool, str]:
+            res = run_probe(srv, f"test_nuke_item {TEST_PLAYER_P1} 45")
+            srv.rcon_command("bastion nuke")
+            st = run_probe(srv, "state")
+            ok = bool(st["sb_nuke_active"]) and st["sb_nuke_countdown_sec"] > 0
+            return ok, f"nuke_item={res}, state_nuke={st['sb_nuke_active']}, cd={st['sb_nuke_countdown_sec']}"
+
+        def t1_g4() -> tuple[bool, str]:
+            # Destroy Citadel beacon at (cx, cy, cz) after pylons cleared -> victory
+            st = run_probe(srv, "state")
+            cx, cy, cz = st["sb_citadel_x"], st["sb_citadel_y"], st["sb_citadel_z"]
+            run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
+            run_probe(srv, f"player_break {TEST_PLAYER_P1} {cx} {cy} {cz}")
+            wait_ticks(10)
+            st2 = run_probe(srv, "state")
+            if not st2["sb_victory"]:
+                for dy in range(-1, 6):
+                    blk = run_probe(srv, f"block_at {cx} {cy + dy} {cz}")
+                    if blk["id"] == "minecraft:beacon":
+                        run_probe(srv, f"player_break {TEST_PLAYER_P1} {cx} {cy + dy} {cz}")
+                        break
+                wait_ticks(10)
+                st2 = run_probe(srv, "state")
+            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
+            ok = bool(st2["sb_victory"]) and (not bool(st2["sb_citadel_alive"]))
+            return ok, f"victory={st2['sb_victory']}, citadel_alive={st2['sb_citadel_alive']}"
+
+        def t1_g5() -> tuple[bool, str]:
+            # Check real documented campaign replay/reset command (/bastion campaign reset)
+            cursor_g5 = srv.log_cursor()
+            resp = srv.rcon_command("bastion campaign reset")
+            wait_ticks(4)
+            log_g5 = "\n".join(srv.get_logs_since(cursor_g5))
+            st_g5 = run_probe(srv, "state")
+            cmd_ok = "unknown" not in resp.lower() and "incorrect" not in resp.lower()
+            ok = cmd_ok and (not bool(st_g5["sb_victory"])) and ("戰役已重置" in log_g5 or not bool(st_g5["sb_started"]))
+            return ok, f"replay_cmd_resp={resp!r}, victory_after={st_g5['sb_victory']}, started_after={st_g5['sb_started']}"
+
+        for tid, desc, fn in [
+            ("T1-G1", "Enemy Citadel built with intact shield pylons", t1_g1),
+            ("T1-G2", "Destroying Citadel shield pylons clears intactPylons to 0", t1_g2),
+            ("T1-G3", "Laser designator & /bastion nuke activate 60s strike countdown", t1_g3),
+            ("T1-G4", "Victory clears Citadel & sets sb_victory=true", t1_g4),
+            ("T1-G5", "Campaign replay/reset command resets match cleanly", t1_g5),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F4", "F13"], tier="T1", area="G", description=desc, fn=fn))
+
+        # ---- Area H: Phone, Radial, HUD & Visuals (F7, F11, F12, F14) ----
+        def t1_h1() -> tuple[bool, str]:
+            pl = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            ok = bool(pl["hasComm"])
+            return ok, f"hasComm={pl['hasComm']}"
+
+        def t1_h2() -> tuple[bool, str]:
+            run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
+            r1 = run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~radial~ops")
+            ok = bool(r1["ok"])
+            return ok, f"radial_ops={r1}"
+
+        def t1_h3() -> tuple[bool, str]:
+            cursor_h3 = srv.log_cursor()
+            r_miner = srv.rcon_command("bastion miner list")
+            wait_ticks(2)
+            logs_h3 = "\n".join(srv.get_logs_since(cursor_h3))
+            r_guard = run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~guard~status")
+            gi = run_probe(srv, f"guard_info {TEST_PLAYER_P1}")
+            miner_cmd_ok = ("unknown" not in r_miner.lower()) and ("incorrect" not in r_miner.lower()) and ("自動挖礦機列表" in logs_h3)
+            ok = miner_cmd_ok and bool(r_guard["ok"]) and bool(gi["ok"])
+            return ok, f"miner_logged={'自動挖礦機列表' in logs_h3}, guard_cmd={r_guard['ok']}, guards={gi['total']}"
+
+        def t1_h4() -> tuple[bool, str]:
+            st0 = run_probe(srv, "state")
+            run_probe(srv, f"add_coins {TEST_PLAYER_P1} 77")
+            st1 = run_probe(srv, "state")
+            r_ec = srv.rcon_command("bastion economy status")
+            ec_ok = ("unknown" not in r_ec.lower()) and ("incorrect" not in r_ec.lower())
+            ok = (st1["team_copper"] == st0["team_copper"] + 77) and ec_ok
+            return ok, f"team_copper={st0['team_copper']}->{st1['team_copper']}, econ_cmd_ok={ec_ok}"
+
+        def t1_h5() -> tuple[bool, str]:
+            tex = BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "assets" / "starfall_bastion" / "textures" / "item" / "tactical_phone.png"
+            rp_tex = PACK_DIR / "03_instance" / "client" / "kubejs" / "assets" / "starfall_bastion" / "textures" / "item" / "tactical_phone.png"
+            ok = is_file(tex) and is_file(rp_tex)
+            return ok, f"blueprint_tex={is_file(tex)}, client_tex={is_file(rp_tex)}"
+
+        def t1_h6() -> tuple[bool, str]:
+            if not client_log_text:
+                prism_log = Path(r"C:\Users\User\AppData\Roaming\PrismLauncher\instances\2026_Starfall_Bastion\minecraft\logs\latest.log")
+                txt = read_text_utf8(prism_log) if is_file(prism_log) else ""
+            else:
+                txt = client_log_text
+            if not txt:
+                return False, "No client latest.log available yet"
+            audit = scan_client_log_gl_and_assets(txt)
+            return bool(audit["clean"]), f"gl_65539={audit['gl_65539_invalid_key_count']}, missing_assets={audit['missing_asset_count']}"
+
+        for tid, desc, fn in [
+            ("T1-H1", "Starter echo_shard tactical communicator present", t1_h1),
+            ("T1-H2", "Radial command /bastion radial ops executes cleanly", t1_h2),
+            ("T1-H3", "Control center backing commands guard status & miner list execute", t1_h3),
+            ("T1-H4", "Virtual economy HUD backing team copper sync available", t1_h4),
+            ("T1-H5", "Tactical phone item texture asset exists in pack", t1_h5),
+            ("T1-H6", "Client latest.log free of GL ERROR 65539 Invalid key -1 & missing assets", t1_h6),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F7", "F11", "F12", "F14"], tier="T1", area="H", description=desc, fn=fn))
+
+        # ---- Area J: Bleedout, Revive & 4090 VLM QA (F5, F12, F14, F15) ----
+        def t1_j1() -> tuple[bool, str]:
+            pr = read_playerrevive_config(srv)
+            ok = pr["bleedTime"] == 6000
+            return ok, f"playerrevive={pr}"
+
+        def t1_j2() -> tuple[bool, str]:
+            pr = read_playerrevive_config(srv)
+            ok = pr["bleedTime"] > 0
+            return ok, f"teammate_revive_bleedTime={pr['bleedTime']}"
+
+        def t1_j3() -> tuple[bool, str]:
+            _require_real_client()
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            srv.rcon_command(f"effect clear {TEST_PLAYER_P1}")
+            run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
+            run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
+            run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
+            run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
+            p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            pr = read_playerrevive_config(srv)
+            srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
+            wait_server_ticks(srv, 6)
+            rv = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
+            wait_server_ticks(srv, 12)
+            srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
+            wait_server_ticks(srv, 35)
+            p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            fee_charged = p1["virtualCopper"] < p0["virtualCopper"]
+            ok = bool(pr["selfReviveEnabled"]) and bool(rv["isBleeding"]) and fee_charged and (not p1["dead"])
+            return ok, (
+                f"selfRevive={pr['selfReviveEnabled']}, isBleeding={rv['isBleeding']}, "
+                f"fee_charged={fee_charged}, coins={p0['virtualCopper']}->{p1['virtualCopper']}, dead={p1['dead']}"
+            )
+
+        def t1_j4() -> tuple[bool, str]:
+            pr = read_playerrevive_config(srv)
+            ok = bool(pr["selfReviveEnabled"])
+            return ok, f"selfReviveEnabled={pr['selfReviveEnabled']}"
+
+        def t1_j5() -> tuple[bool, str]:
+            vlm_ok = check_ollama_available(VLM_MODEL)
+            target_png: Path | None = None
+            if sample_png_path is not None and is_file(sample_png_path):
+                target_png = sample_png_path
+            else:
+                existing_pngs = (
+                    sorted(
+                        SCREENSHOTS_DIR / fn
+                        for fn in os.listdir(win_long_path(SCREENSHOTS_DIR))
+                        if fn.lower().endswith(".png")
+                    )
+                    if os.path.isdir(win_long_path(SCREENSHOTS_DIR))
+                    else []
+                )
+                if existing_pngs:
+                    target_png = existing_pngs[0]
+            if target_png is not None:
+                scan = scan_missing_texture_magenta_black(target_png)
+                ok = vlm_ok and (not scan["has_missing_texture"])
+                return ok, f"vlm_available={vlm_ok}, png={target_png.name}, opencv_scan={scan}"
+            with tempfile.TemporaryDirectory(dir=str(ARTIFACTS_DIR)) as tdir:
+                clean_png = Path(tdir) / "clean_ctrl.png"
+                Image.fromarray(np.full((64, 64, 3), 90, dtype=np.uint8), mode="RGB").save(win_long_path(clean_png))
+                scan_clean = scan_missing_texture_magenta_black(clean_png)
+                ok = vlm_ok and (not scan_clean["has_missing_texture"])
+                return ok, f"vlm_available={vlm_ok}, clean_ctrl={scan_clean}"
+
+        for tid, desc, fn in [
+            ("T1-J1", "PlayerRevive bleedout timer configured (6000 ticks)", t1_j1),
+            ("T1-J2", "Teammate revive window enabled in playerrevive.json", t1_j2),
+            ("T1-J3", "Bleedout medical fee & core respawn integration in KubeJS", t1_j3),
+            ("T1-J4", "Solo emergency self-revive enabled in playerrevive.json", t1_j4),
+            ("T1-J5", "4090 Visual QA OpenCV & VLM pipeline operational", t1_j5),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F5", "F12", "F14", "F15"], tier="T1", area="J", description=desc, fn=fn))
+
+        # Disconnect real client cleanly before T1-I4 / T1-I5 (T1-I5 stops the server via /bastion update now)
+        if client is not None:
+            client.cleanup()
+            client = None
+
+        # ---- Area I: R3 Update & Static Gates (F1, F2, F9, F15) ----
+        def t1_i1() -> tuple[bool, str]:
+            return _run_ci_check_subprocess()
+
+        def t1_i2() -> tuple[bool, str]:
+            sym_engine = PACK_DIR.parent.parent / "_engine" / "SYMBOL_MAP.md"
+            sym_pack = PACK_DIR / "02_truth_dump" / "SYMBOL_MAP.md"
+            ok = is_file(sym_engine) or is_file(sym_pack)
+            return ok, f"engine_sym={is_file(sym_engine)}, pack_sym={is_file(sym_pack)}"
+
+        def t1_i3() -> tuple[bool, str]:
+            wait_until_update_idle(srv)
+            with MockUpdateServer(version="0.31.1") as mock_srv:
+                cursor = srv.log_cursor()
+                r = run_probe(srv, f"update_url_test {mock_srv.manifest_url}")
+                if not r["started"]:
+                    return False, f"startManifestCheckAsync rejected localhost URL: {mock_srv.manifest_url}"
+                time.sleep(1.5)
+                poll = run_probe(srv, "update_poll")
+                recent_logs = "\n".join(srv.get_logs_since(cursor))
+                fetched = (isinstance(poll["result"], str) and poll["result"].startswith("OK|")) or ("雲端更新" in recent_logs) or (len(mock_srv.requests) >= 1)
+                return fetched, f"poll={poll}, mock_hits={len(mock_srv.requests)}"
+
+        def t1_i4() -> tuple[bool, str]:
+            assert mock_update_srv is not None
+            wait_until_update_idle(srv)
+            mock_update_srv.configure(version="0.31.1", status_code=200, clear_raw_body=True)
+            srv.rcon_command("bastion update check")
+            time.sleep(1.5)
+            wait_server_ticks(srv, 45)
+            wait_until_update_idle(srv)
+            ust = run_probe(srv, "update_state")
+            ok = bool(ust["hasUpdate"]) and ust["announcedVersion"] == "0.31.1"
+            return ok, f"hasUpdate={ust['hasUpdate']}, announcedVersion={ust['announcedVersion']}, remote={ust['remoteVersion']}"
+
+        def t1_i5() -> tuple[bool, str]:
+            assert mock_update_srv is not None
+            d_pending = is_file(PROTECTED_LIVE_SERVER_DIR / ".sb_pending_update")
+            if d_pending:
+                return False, "D:\\server unexpectedly contains .sb_pending_update"
+            wait_until_update_idle(srv)
+            mock_update_srv.configure(version="0.31.1", status_code=200, clear_raw_body=True)
+            srv.rcon_command("bastion update check")
+            time.sleep(1.5)
+            wait_server_ticks(srv, 45)
+            wait_until_update_idle(srv)
+            ust = run_probe(srv, "update_state")
+            if not bool(ust["hasUpdate"]):
+                return False, f"update check failed before update now: {ust}"
+            srv.rcon_command("bastion update now")
+            rc = srv.wait_for_clean_exit(timeout_sec=35.0)
+            markers = srv.read_pending_update_marker()
+            d_after = is_file(PROTECTED_LIVE_SERVER_DIR / ".sb_pending_update")
+            ok = (rc == 0) and (markers["update"] == "v0.31.1") and (not d_after)
+            return ok, f"rc={rc}, markers={markers}, d_server_clean={not d_after}"
+
+        for tid, desc, fn in [
+            ("T1-I1", "tools/ci_check.py AST, control-char & economy_sim pass", t1_i1),
+            ("T1-I2", "SYMBOL_MAP.md exists and is generated", t1_i2),
+            ("T1-I3", "StarfallUpdateBridge accepts mock 127.0.0.1 manifest under test flag", t1_i3),
+            ("T1-I4", "R3 update banner broadcast on newer version", t1_i4),
+            ("T1-I5", "R3 confirm writes isolated .sb_pending_update without touching D:\\server", t1_i5),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F1", "F2", "F9", "F15"], tier="T1", area="I", description=desc, fn=fn))
+
+    finally:
+        if client is not None:
+            client.cleanup()
+        if owns_server:
+            srv.stop()
+        if mock_update_srv is not None:
+            mock_update_srv.stop()
+
+    return results

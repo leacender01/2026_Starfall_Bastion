@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 from typing import Any, Sequence
 
@@ -16,6 +17,7 @@ for _p in (str(ENGINE_DIR), str(COMPILERS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from gen_symbol_map import generate_symbol_map  # noqa: E402
 from preflight_lint import lint_directory, lint_single_file  # noqa: E402
 from truth_dump import compute_registry_diff, parse_symbol_map  # noqa: E402
 from utils import (
@@ -519,7 +521,22 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
             "client_fingerprint": "",
         },
     )
+    for root_side in (server_dir, client_dir):
+        stale_bp_dir = root_side / "blueprints"
+        if os.path.isdir(win_long_path(stale_bp_dir)):
+            shutil.rmtree(win_long_path(stale_bp_dir))
     override_count = _overlay_manual_overrides(bp, (server_dir, client_dir))
+
+    # 7b. Sync first-party sidecar jar if built in 01_blueprint/sidecars/.../dist/
+    sidecar_jar = bp / "sidecars" / "starfall_structurize_bridge" / "dist" / "starfall_structurize_bridge-1.0.0.jar"
+    sidecar_synced = False
+    if os.path.isfile(win_long_path(sidecar_jar)):
+        copy_file_long(sidecar_jar, server_dir / "mods" / sidecar_jar.name)
+        copy_file_long(sidecar_jar, client_dir / "mods" / sidecar_jar.name)
+        sidecar_synced = True
+
+    # 7c. Auto-regenerate concise code SYMBOL_MAP.md (Global Rule 1)
+    symbol_map_out = generate_symbol_map(pack_dir)
 
     # 8. Guardrail #6: Pre-flight static lint on compiled server + client outputs
     server_lint = _lint_compiled_outputs(server_dir, bp)
@@ -532,6 +549,8 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
         "ok": True,
         "pack_name": pack_name,
         "manual_overrides_copied": override_count,
+        "sidecar_synced": sidecar_synced,
+        "symbol_map": str(symbol_map_out),
         "keybind_conflicts_resolved": len(key_conflicts),
         "server_lint": server_lint["checked"],
         "client_lint": client_lint["checked"],

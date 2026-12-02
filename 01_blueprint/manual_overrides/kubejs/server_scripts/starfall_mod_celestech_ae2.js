@@ -1,0 +1,901 @@
+// Starfall Bastion Module: CelesTech Core Pillar & 3-Tier Progressive AE2 Quantum Storage
+// Loaded alphabetically after starfall_bastion_core.js.
+
+function _sb_getAe2Level(_sb_p) {
+  if (!_sb_p) return 0;
+  let _lv = Math.max(0, _sb_p.getInt("sb_ae2_lv"));
+  if (_lv === 0 && _sb_p.getBoolean("sb_ae2_unlocked")) return 1;
+  return _lv;
+}
+
+function _sb_getB1MeStorages(_sb_lvl, _sb_p) {
+  let _storages = [];
+  if (!_sb_lvl || !_sb_p) return _storages;
+  if (_sb_getAe2Level(_sb_p) < 1) return _storages;
+
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _by = _cy - 6;
+  let _bz = _cz - 7;
+
+  try {
+    let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+    let _drivePositions = [
+      new _Pos(_cx - 1, _by, _bz),
+      new _Pos(_cx, _by + 1, _bz)
+    ];
+
+    // Prefer live AE2 Grid MEStorage ONLY when the Drive is powered & grid node is online
+    for (let _di = 0; _di < _drivePositions.length; _di++) {
+      let _be = _sb_lvl.getBlockEntity(_drivePositions[_di]);
+      if (!_be) continue;
+      try {
+        let _powered = (typeof _be.isPowered === "function") ? Boolean(_be.isPowered()) : false;
+        if (!_powered) continue;
+        let _node = (typeof _be.getMainNode === "function") ? _be.getMainNode() : null;
+        let _online = (_node && typeof _node.isOnline === "function") ? Boolean(_node.isOnline()) : false;
+        if (!_online) continue;
+        let _grid = (_node && typeof _node.getGrid === "function") ? _node.getGrid() : null;
+        let _ss = (_grid && typeof _grid.getStorageService === "function") ? _grid.getStorageService() : null;
+        let _meInv = (_ss && typeof _ss.getInventory === "function") ? _ss.getInventory() : null;
+        if (_meInv != null) {
+          _storages.push(_meInv);
+          return _storages;
+        }
+      } catch (_eGrid) {}
+    }
+  } catch (_eMeSt) {}
+  return _storages;
+}
+
+function _sb_getB1DirectCells(_sb_lvl, _sb_p) {
+  let _cells = [];
+  if (!_sb_lvl || !_sb_p) return _cells;
+  if (_sb_getAe2Level(_sb_p) < 1) return _cells;
+
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _by = _cy - 6;
+  let _bz = _cz - 7;
+
+  try {
+    let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+    let _StorageCells = Java.loadClass("appeng.api.storage.StorageCells");
+    let _drivePositions = [
+      new _Pos(_cx - 1, _by, _bz),
+      new _Pos(_cx, _by + 1, _bz)
+    ];
+    for (let _di = 0; _di < _drivePositions.length; _di++) {
+      let _be = _sb_lvl.getBlockEntity(_drivePositions[_di]);
+      if (!_be || typeof _be.getInternalInventory !== "function") continue;
+      let _inv = _be.getInternalInventory();
+      if (!_inv) continue;
+      let _sz = Number(_inv.size());
+      for (let _slot = 0; _slot < _sz; _slot++) {
+        try {
+          let _st = _inv.getStackInSlot(_slot);
+          if (!_st || _st.isEmpty()) continue;
+          let _cell = _StorageCells.getCellInventory(_st, null);
+          if (_cell != null) {
+            _cells.push({ cell: _cell, be: _be, inv: _inv, slot: _slot, stack: _st });
+          }
+        } catch (_eCell) {}
+      }
+    }
+  } catch (_eDC) {}
+  return _cells;
+}
+
+let _sb_aeItemKeyOfMethod = null;
+function _sb_makeAeItemKey(_sb_stack) {
+  if (!_sb_stack || _sb_stack.isEmpty()) return null;
+  let _AEItemKey = Java.loadClass("appeng.api.stacks.AEItemKey");
+  try {
+    if (!_sb_aeItemKeyOfMethod) {
+      let _Cls = Java.loadClass("java.lang.Class");
+      let _AECls = _Cls.forName("appeng.api.stacks.AEItemKey");
+      let _ISCls = _Cls.forName("net.minecraft.world.item.ItemStack");
+      _sb_aeItemKeyOfMethod = _AECls.getMethod("of", [_ISCls]);
+    }
+    return _sb_aeItemKeyOfMethod.invoke(null, [_sb_stack]);
+  } catch (_eRefl) {
+    try {
+      return _AEItemKey["of(net.minecraft.world.item.ItemStack)"](_sb_stack);
+    } catch (_eBrk) {
+      return _AEItemKey.of(_sb_stack.getItem());
+    }
+  }
+}
+
+function _sb_ae2InsertItem(_sb_lvl, _sb_p, _sb_itemId, _sb_count) {
+  if (!_sb_lvl || !_sb_p || !_sb_itemId || Number(_sb_count || 0) <= 0) return 0;
+  let _storages = _sb_getB1MeStorages(_sb_lvl, _sb_p);
+  let _cells = _sb_getB1DirectCells(_sb_lvl, _sb_p);
+  if (_storages.length === 0 && _cells.length === 0) {
+    console.warn("[StarfallBastion] AE2 insert returned 0 for " + _sb_itemId + " (lv=" + _sb_getAe2Level(_sb_p) + ", gridStorages=0, directCells=0)");
+    return 0;
+  }
+  let _rem = Math.floor(Number(_sb_count));
+  let _insertedTotal = 0;
+  try {
+    let _Actionable = Java.loadClass("appeng.api.config.Actionable");
+    let _IActionSource = Java.loadClass("appeng.api.networking.security.IActionSource");
+    let _stack = Item.of(String(_sb_itemId), 1);
+    if (!_stack || _stack.isEmpty()) return 0;
+    let _key = _sb_makeAeItemKey(_stack);
+    if (!_key) return 0;
+    let _src = _IActionSource.empty();
+    for (let _si = 0; _si < _storages.length && _rem > 0; _si++) {
+      let _ins = Number(_storages[_si].insert(_key, _rem, _Actionable.MODULATE, _src));
+      if (_ins > 0) {
+        _insertedTotal += _ins;
+        _rem -= _ins;
+      }
+    }
+    if (_rem > 0) {
+      for (let _ci = 0; _ci < _cells.length && _rem > 0; _ci++) {
+        let _entry = _cells[_ci];
+        let _insC = Number(_entry.cell.insert(_key, _rem, _Actionable.MODULATE, _src));
+        if (_insC > 0) {
+          _entry.cell.persist();
+          _entry.inv.sendChangeNotification(_entry.slot);
+          _entry.be.setChanged();
+          _insertedTotal += _insC;
+          _rem -= _insC;
+        }
+      }
+    }
+  } catch (_eAeIns) {
+    console.warn("[StarfallBastion] AE2 insert warn (" + _sb_itemId + "): " + _eAeIns);
+  }
+  if (_insertedTotal === 0) {
+    console.warn("[StarfallBastion] AE2 insert returned 0 for " + _sb_itemId + " (lv=" + _sb_getAe2Level(_sb_p) + ", gridStorages=" + _storages.length + ", directCells=" + _cells.length + ")");
+  }
+  return _insertedTotal;
+}
+
+function _sb_ae2CountItem(_sb_lvl, _sb_p, _sb_targetStack) {
+  if (!_sb_lvl || !_sb_p || !_sb_targetStack || _sb_targetStack.isEmpty()) return 0;
+  let _storages = _sb_getB1MeStorages(_sb_lvl, _sb_p);
+  let _total = 0;
+  try {
+    let _Actionable = Java.loadClass("appeng.api.config.Actionable");
+    let _IActionSource = Java.loadClass("appeng.api.networking.security.IActionSource");
+    let _key = _sb_makeAeItemKey(_sb_targetStack);
+    if (!_key) return 0;
+    let _src = _IActionSource.empty();
+    for (let _si = 0; _si < _storages.length; _si++) {
+      _total += Number(_storages[_si].extract(_key, 1000000, _Actionable.SIMULATE, _src));
+    }
+    if (_total > 0) return _total;
+    let _cells = _sb_getB1DirectCells(_sb_lvl, _sb_p);
+    for (let _ci = 0; _ci < _cells.length; _ci++) {
+      _total += Number(_cells[_ci].cell.extract(_key, 1000000, _Actionable.SIMULATE, _src));
+    }
+  } catch (_eAeCnt) {}
+  return _total;
+}
+
+function _sb_ae2ConsumeItem(_sb_lvl, _sb_p, _sb_targetStack, _sb_needCount) {
+  if (!_sb_lvl || !_sb_p || !_sb_targetStack || _sb_targetStack.isEmpty() || _sb_needCount <= 0) return 0;
+  let _storages = _sb_getB1MeStorages(_sb_lvl, _sb_p);
+  let _rem = Math.floor(Number(_sb_needCount));
+  let _taken = 0;
+  try {
+    let _Actionable = Java.loadClass("appeng.api.config.Actionable");
+    let _IActionSource = Java.loadClass("appeng.api.networking.security.IActionSource");
+    let _key = _sb_makeAeItemKey(_sb_targetStack);
+    if (!_key) return 0;
+    let _src = _IActionSource.empty();
+    for (let _si = 0; _si < _storages.length && _rem > 0; _si++) {
+      let _got = Number(_storages[_si].extract(_key, _rem, _Actionable.MODULATE, _src));
+      if (_got > 0) {
+        _taken += _got;
+        _rem -= _got;
+      }
+    }
+    if (_rem > 0) {
+      let _cells = _sb_getB1DirectCells(_sb_lvl, _sb_p);
+      for (let _ci = 0; _ci < _cells.length && _rem > 0; _ci++) {
+        let _entry = _cells[_ci];
+        let _gotC = Number(_entry.cell.extract(_key, _rem, _Actionable.MODULATE, _src));
+        if (_gotC > 0) {
+          _entry.cell.persist();
+          _entry.inv.sendChangeNotification(_entry.slot);
+          _entry.be.setChanged();
+          _taken += _gotC;
+          _rem -= _gotC;
+        }
+      }
+    }
+  } catch (_eAeCons) {}
+  return _taken;
+}
+
+function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
+  let _curLv = _sb_getAe2Level(_sb_p);
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _by = _cy - 6;
+  let _bz = _cz - 7;
+  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+
+  if (_sb_targetTier === 1) {
+    if (_curLv >= 1) return false;
+    let _ok = _sb_buildB1AE2Room(_sb_srv, _sb_lvl, _sb_p);
+    if (!_ok) return false;
+    _sb_p.putInt("sb_ae2_lv", 1);
+    _sb_p.putBoolean("sb_ae2_unlocked", true);
+    return true;
+  }
+
+  if (_sb_targetTier === 2) {
+    if (_curLv < 1) {
+      if (_sb_pl) _sb_pl.tell("§c[AE2 階級] §f需先解鎖「B1 AE2 本地終端機房 (Tier 1)」！");
+      return false;
+    }
+    if (_curLv >= 2) {
+      if (_sb_pl) _sb_pl.tell("§e[AE2 階級] §f已啟用 AE2 Tier 2（礦機量子匯流傳輸）。");
+      return false;
+    }
+    // Mount Quantum Ring & Link above B1 AE2 Controller + fill primary Drive slots 4..7 with 256k cells
+    _sb_safeSetBlock(_sb_lvl, _cx - 2, _by + 1, _bz, "ae2:quantum_ring", "ae2:fluix_block");
+    _sb_safeSetBlock(_sb_lvl, _cx - 2, _by + 2, _bz, "ae2:quantum_link", "ae2:controller");
+    _sb_safeSetBlock(_sb_lvl, _cx - 1, _by + 1, _bz, "ae2:quantum_ring", "ae2:fluix_block");
+    try {
+      let _driveBe = _sb_lvl.getBlockEntity(new _Pos(_cx - 1, _by, _bz));
+      if (_driveBe && typeof _driveBe.getInternalInventory === "function") {
+        let _inv = _driveBe.getInternalInventory();
+        for (let _s = 4; _s < 8; _s++) {
+          _inv.insertItem(_s, Item.of("ae2:item_storage_cell_256k"), false);
+        }
+      }
+    } catch (_eAe2Up) {}
+    _sb_p.putInt("sb_ae2_lv", 2);
+    _sb_p.putBoolean("sb_ae2_unlocked", true);
+    _sb_srv.runCommandSilent("playsound minecraft:block.beacon.power_select master @a " + _cx + " " + _by + " " + _bz + " 1.0 1.25");
+    _sb_srv.tell("§d§l[AE2 量子網路 Tier 2 上線！] §f已擴充 4 顆 256k 晶元並打通「§b野外礦機量子傳輸匯流§f」！此後所有礦機產物將直接量子傳送進 B1 AE2 核心（停電時自動退回礦桶）；CS 商店升級亦可直接扣除倉庫內材料！");
+    return true;
+  }
+
+  if (_sb_targetTier === 3) {
+    if (_curLv < 2) {
+      if (_sb_pl) _sb_pl.tell("§c[AE2 階級] §f需先解鎖「AE2 量子匯流網路 (Tier 2)」！");
+      return false;
+    }
+    if (_curLv >= 3) {
+      if (_sb_pl) _sb_pl.tell("§e[AE2 階級] §f已達最終階 AE2 Tier 3（無限量子倉儲＋無線存取）。");
+      return false;
+    }
+    // Second ME Drive + Creative Energy Cell + Wireless Access Point + grant Wireless Crafting Terminal
+    _sb_safeSetBlock(_sb_lvl, _cx, _by + 1, _bz, "ae2:drive", "ae2:drive");
+    _sb_safeSetBlock(_sb_lvl, _cx - 3, _by + 1, _bz, "ae2:creative_energy_cell", "ae2:dense_energy_cell");
+    _sb_safeSetBlock(_sb_lvl, _cx - 4, _by + 1, _bz, "ae2:wireless_access_point", "ae2:controller");
+    try {
+      let _d2 = _sb_lvl.getBlockEntity(new _Pos(_cx, _by + 1, _bz));
+      if (_d2 && typeof _d2.getInternalInventory === "function") {
+        let _inv2 = _d2.getInternalInventory();
+        for (let _s2 = 0; _s2 < 10; _s2++) {
+          _inv2.insertItem(_s2, Item.of("ae2:item_storage_cell_256k"), false);
+        }
+      }
+      let _wap = _sb_lvl.getBlockEntity(new _Pos(_cx - 4, _by + 1, _bz));
+      if (_wap && typeof _wap.getInternalInventory === "function") {
+        _wap.getInternalInventory().insertItem(0, Item.of("ae2:wireless_booster", 64), false);
+      }
+    } catch (_eAe3) {}
+    let _pls = _sb_srv.players;
+    for (let _pi = 0; _pi < _pls.size(); _pi++) {
+      let _plP = _pls.get(_pi);
+      if (_plP && _plP.inventory && _plP.inventory.find("ae2:wireless_crafting_terminal") === -1) {
+        _plP.give(Item.of("ae2:wireless_crafting_terminal", 1));
+      }
+    }
+    _sb_p.putInt("sb_ae2_lv", 3);
+    _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _cx + " " + _by + " " + _bz + " 1.0 1.25");
+    _sb_srv.tell("§d§l[AE2 無限量子倉儲 Tier 3 落成！] §fB1 第二組海量驅動器（10×256k）＋無線存取點已上線，全隊均獲發 §b[無線合成終端]§f！基地所有擴建與礦脈實現全自動無痛互聯！");
+    return true;
+  }
+  return false;
+}
+
+function _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_ownerPl, _sb_targetCount) {
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _hx = _cx + 6;
+  let _hy = _cy + 6;
+  let _hz = _cz - 6;
+
+  let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+  let _box = new _AABB(_cx - 96, _cy - 24, _cz - 96, _cx + 96, _cy + 48, _cz + 96);
+  let _ents = _sb_lvl.getEntitiesWithin(_box);
+  let _aliveDrones = 0;
+  for (let _ei = 0; _ei < _ents.size(); _ei++) {
+    let _e = _ents.get(_ei);
+    if (_e && _e.isAlive() && _e.tags && _e.tags.contains("sb_ct_drone")) {
+      _aliveDrones++;
+    }
+  }
+  let _toSpawn = Math.max(0, _sb_targetCount - _aliveDrones);
+  if (_toSpawn === 0) return _aliveDrones;
+
+  let _Pos = Java.loadClass("net.minecraft.core.BlockPos");
+  let _Vec3 = Java.loadClass("net.minecraft.world.phys.Vec3");
+  let _ownerUuid = (_sb_ownerPl && _sb_ownerPl.uuid) ? _sb_ownerPl.uuid : Java.loadClass("java.util.UUID").nameUUIDFromBytes("starfall_bastion_drones".getBytes());
+
+  for (let _si = 0; _si < _toSpawn; _si++) {
+    let _dr = _sb_lvl.createEntity("celestech:combat_drone");
+    if (!_dr) break;
+    let _ang = ((_aliveDrones + _si) / Math.max(1, _sb_targetCount)) * Math.PI * 2.0;
+    let _sx = _hx + Math.cos(_ang) * 2.2;
+    let _sy = _hy + 2.5;
+    let _sz = _hz + Math.sin(_ang) * 2.2;
+    _dr.setPos(_sx, _sy, _sz);
+    try { _dr.setPersistenceRequired(); } catch (_eP) {}
+    _dr.addTag("sb_ct_drone");
+    _dr.addTag("sb_base_guard");
+    try {
+      if (typeof _dr.setPropietario === "function") _dr.setPropietario(_ownerUuid);
+      if (typeof _dr.setHangar === "function") _dr.setHangar(new _Pos(_hx, _hy, _hz));
+      if (typeof _dr.setOrigenPatrulla === "function") _dr.setOrigenPatrulla(new _Vec3(_cx + 0.5, _cy + 8.0, _cz + 0.5));
+      if (typeof _dr.setDespegueAutomatico === "function") _dr.setDespegueAutomatico(true);
+      if (typeof _dr.setIaActiva === "function") _dr.setIaActiva(true);
+    } catch (_eDrApi) {}
+    _dr.spawn();
+    _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_dr));
+    _aliveDrones++;
+  }
+  return _aliveDrones;
+}
+
+function _sb_upgradeCelesTechDroneHangar(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
+  let _wlv = _sb_p.getInt("sb_wall_lv");
+  let _plv = _sb_p.getInt("sb_power_lv");
+  let _curLv = Math.max(0, _sb_p.getInt("sb_ct_drone_lv"));
+  if (_wlv < 2 || _plv < 1) {
+    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f部署 CelesTech 無人機機庫需先建成 §eLv2 基地＋Lv1 電網§f！");
+    return false;
+  }
+  if (_curLv >= 3) {
+    if (_sb_pl) _sb_pl.tell("§e[CelesTech 機庫] §f戰鬥無人機機庫已達最高階 Lv3（6 架防空巡航無人機）。");
+    return false;
+  }
+  let _nextLv = _curLv + 1;
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _hx = _cx + 6;
+  let _hy = _cy + 6;
+  let _hz = _cz - 6;
+
+  // Build CelesTech Drone Hangar platform on 2F HQ NE roof
+  for (let _dx = -1; _dx <= 1; _dx++) {
+    for (let _dz = -1; _dz <= 1; _dz++) {
+      _sb_safeSetBlock(_sb_lvl, _hx + _dx, _hy - 1, _hz + _dz, "celestech:stellar_casing_2", "minecraft:polished_deepslate");
+      for (let _dy = 0; _dy <= 2; _dy++) {
+        _sb_lvl.getBlock(_hx + _dx, _hy + _dy, _hz + _dz).set("minecraft:air");
+      }
+    }
+  }
+  _sb_safeSetBlock(_sb_lvl, _hx, _hy, _hz, "celestech:drone_hangar", "minecraft:iron_block");
+  _sb_safeSetBlock(_sb_lvl, _hx + 1, _hy, _hz, "celestech:star_radar", "minecraft:lightning_rod");
+
+  _sb_p.putInt("sb_ct_drone_lv", _nextLv);
+  let _cnt = _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _nextLv * 2);
+  _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _hx + " " + _hy + " " + _hz + " 1.0 1.15");
+  _sb_srv.tell("§6§l[CelesTech 無人機機庫 Lv" + _nextLv + " 上線] §f已於司令部東翼架設「§ecelestech:drone_hangar§f」＋出動 §a" + _cnt + " 架戰鬥無人機§f 自動巡航基地制空圈！");
+  return true;
+}
+
+function _sb_unlockCelesTechWeatherShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
+  if (_sb_p.getInt("sb_power_lv") < 1) {
+    if (_sb_pl) _sb_pl.tell("§c[電力限制] §f啟動 CelesTech 天氣護盾晶片系統需先建成 §eLv1 電網§f！");
+    return false;
+  }
+  if (_sb_p.getBoolean("sb_ct_weather_shield")) {
+    if (_sb_pl) _sb_pl.tell("§e[CelesTech 氣象護盾] §f天氣護盾晶片穩態矩陣已上線！");
+    return false;
+  }
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  _sb_safeSetBlock(_sb_lvl, _cx, _cy + 8, _cz + 6, "celestech:chip_bank", "minecraft:beacon");
+  _sb_safeSetBlock(_sb_lvl, _cx, _cy + 9, _cz + 6, "celestech:star_radar", "minecraft:lightning_rod");
+  _sb_p.putBoolean("sb_ct_weather_shield", true);
+  _sb_srv.runCommandSilent("playsound minecraft:block.beacon.power_select master @a " + _cx + " " + _cy + " " + _cz + " 1.0 1.4");
+  _sb_srv.tell("§6§l[CelesTech 天氣護盾晶片系統上線！] §f基地 120m 內自動張開末世氣象護盾：只要電網未斷電，全隊將 §a全面免疫「濃霧致盲、旋風捲飛、高壓落雷、酸雨腐蝕」§f！");
+  return true;
+}
+
+function _sb_buildCelesTechStellarCannon(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
+  let _wlv = _sb_p.getInt("sb_wall_lv");
+  let _plv = _sb_p.getInt("sb_power_lv");
+  if (_wlv < 3 || _plv < 2) {
+    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f建造 CelesTech 恆星軌道砲需 §eLv3 要塞＋Lv2 渦輪電網§f！");
+    return false;
+  }
+  if (_sb_p.getBoolean("sb_ct_cannon_built")) {
+    if (_sb_pl) _sb_pl.tell("§e[CelesTech 恆星砲] §f恆星軌道砲陣地已部署完成！可用戰術手機或 `/bastion stellar_strike` 發射軌道打擊。");
+    return false;
+  }
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _sx = _cx - 6;
+  let _sy = _cy + 6;
+  let _sz = _cz - 6;
+
+  for (let _dx = -1; _dx <= 1; _dx++) {
+    for (let _dz = -1; _dz <= 1; _dz++) {
+      _sb_safeSetBlock(_sb_lvl, _sx + _dx, _sy - 1, _sz + _dz, "celestech:stellar_casing_3", "minecraft:obsidian");
+      for (let _dy = 0; _dy <= 3; _dy++) {
+        _sb_lvl.getBlock(_sx + _dx, _sy + _dy, _sz + _dz).set("minecraft:air");
+      }
+    }
+  }
+  _sb_safeSetBlock(_sb_lvl, _sx, _sy, _sz, "celestech:stellar_cannon", "minecraft:crying_obsidian");
+  _sb_p.putBoolean("sb_ct_cannon_built", true);
+  _sb_p.putInt("sb_ct_cannon_cd_tick", 0);
+  _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _sx + " " + _sy + " " + _sz + " 1.0 0.85");
+  _sb_srv.tell("§6§l[CelesTech 恆星軌道砲落成！] §f已於司令部西翼屋頂建成 §e恆星砲 (celestech:stellar_cannon)§f！隨時可於戰術手機 2.0 按下「§6恆星砲軌道打擊§f」遠距摧毀敵方主堡護盾雷射塔！");
+  return true;
+}
+
+function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypassCd) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, message: "伺服器無效" };
+  if (!_sb_p.getBoolean("sb_ct_cannon_built")) {
+    let _msgNb = "§c[恆星軌道砲] §f尚未建造 CelesTech 恆星砲！請先於司令官擴建商店解鎖「恆星軌道砲」。";
+    if (_sb_pl) _sb_pl.tell(_msgNb);
+    return { ok: false, message: _msgNb };
+  }
+  let _nowTick = Number(_sb_srv.tickCount);
+  if (_sb_p.getInt("sb_power_blackout_until") > _nowTick) {
+    let _msgBo = "§c[恆星軌道砲] §f基地電網斷電搶修中，無法充能恆星砲！";
+    if (_sb_pl) _sb_pl.tell(_msgBo);
+    return { ok: false, message: _msgBo };
+  }
+  let _cdTick = _sb_p.getInt("sb_ct_cannon_cd_tick");
+  if (!_sb_bypassCd && _nowTick < _cdTick) {
+    let _remSec = Math.ceil((_cdTick - _nowTick) / 20);
+    let _msgCd = "§e[恆星軌道砲冷卻中] §f主砲重新蓄能尚需 §b" + _remSec + " 秒§f。";
+    if (_sb_pl) _sb_pl.tell(_msgCd);
+    return { ok: false, message: _msgCd };
+  }
+
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _sx = _cx - 6;
+  let _sy = _cy + 6;
+  let _sz = _cz - 6;
+
+  // Ensure enemy Citadel exists before computing target pylon
+  if (!_sb_p.getBoolean("sb_citadel_built") && typeof _sb_ensureCitadel === "function") {
+    _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p);
+  }
+  let _rx = _sb_p.getInt("sb_citadel_x");
+  let _ry = _sb_p.getInt("sb_citadel_y");
+  let _rz = _sb_p.getInt("sb_citadel_z");
+
+  // Skyward beam from Stellar Cannon mount
+  for (let _bi = 0; _bi <= 16; _bi++) {
+    _sb_srv.runCommandSilent("particle minecraft:flame " + (_sx + 0.5) + " " + (_sy + 1.5 + _bi * 1.4) + " " + (_sz + 0.5) + " 0.25 0.25 0.25 0.02 6 force");
+  }
+  _sb_srv.runCommandSilent("playsound minecraft:entity.ender_dragon.growl master @a " + _sx + " " + _sy + " " + _sz + " 1.0 1.4");
+
+  let _mask = _sb_p.getInt("sb_citadel_turret_dead_mask");
+  let _target = null;
+  if (typeof _SB_CITADEL_TURRETS !== "undefined") {
+    for (let _ti = 0; _ti < _SB_CITADEL_TURRETS.length; _ti++) {
+      let _t = _SB_CITADEL_TURRETS[_ti];
+      if (_t.kind === "laser_pylon" && (_mask & (1 << _t.bit)) === 0) {
+        _target = _t;
+        break;
+      }
+    }
+  }
+
+  let _tx = _rx;
+  let _ty = _ry + 4;
+  let _tz = _rz;
+  let _hitLabel = "敵方主堡中心守軍陣地";
+  if (_target) {
+    _tx = _rx + _target.dx;
+    _ty = _ry + _target.dy;
+    _tz = _rz + _target.dz;
+    _hitLabel = _target.name;
+    _sb_srv.runCommandSilent("forceload add " + (_tx - 16) + " " + (_tz - 16) + " " + (_tx + 16) + " " + (_tz + 16));
+    _sb_lvl.getBlock(_tx, _ty, _tz).set("minecraft:air");
+    _mask = _mask | (1 << _target.bit);
+    _sb_p.putInt("sb_citadel_turret_dead_mask", _mask);
+  } else {
+    _sb_srv.runCommandSilent("forceload add " + (_tx - 16) + " " + (_tz - 16) + " " + (_tx + 16) + " " + (_tz + 16));
+  }
+
+  // Impact visual & area blast on Citadel target
+  try { _sb_lvl.explode(null, _tx + 0.5, _ty + 0.5, _tz + 0.5, 3.0, false, "none"); } catch (_eStExp) {}
+  try {
+    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _hitBox = new _AABB(_tx - 10, _ty - 6, _tz - 10, _tx + 10, _ty + 10, _tz + 10);
+    let _hitEnts = _sb_lvl.getEntitiesWithin(_hitBox);
+    for (let _hi = 0; _hi < _hitEnts.size(); _hi++) {
+      let _he = _hitEnts.get(_hi);
+      if (_he && _he.isAlive() && _sb_isHostileEnemy(_he) && !_sb_isFriendlyDefender(_he)) {
+        _he.attack(_sb_lvl.damageSources().magic(), 35.0);
+      }
+    }
+  } catch (_eHitDmg) {}
+  _sb_srv.runCommandSilent("forceload remove " + (_tx - 16) + " " + (_tz - 16) + " " + (_tx + 16) + " " + (_tz + 16));
+
+  let _strikes = _sb_p.getInt("sb_ct_cannon_strikes") + 1;
+  _sb_p.putInt("sb_ct_cannon_strikes", _strikes);
+  _sb_p.putInt("sb_ct_cannon_cd_tick", _nowTick + 2400);
+  let _remPylons = (typeof _sb_countIntactShieldPylons === "function") ? _sb_countIntactShieldPylons(_sb_p, _sb_lvl) : 0;
+  let _msgOk = "§6§l[CelesTech 恆星軌道砲命中！] §f高能光束精準摧毀「§c" + _hitLabel + "§f」（剩餘主堡護盾塔：§e" + _remPylons + "/4§f｜累計轟炸 " + _strikes + " 次）！";
+  _sb_srv.tell(_msgOk);
+  return { ok: true, hit: _hitLabel, remainingPylons: _remPylons, strikes: _strikes, message: _msgOk };
+}
+
+function _sb_getPlayerVisorTier(_sb_pl) {
+  if (!_sb_pl || !_sb_pl.inventory) return 0;
+  let _best = 0;
+  let _chk = function (_st) {
+    if (!_st || _st.isEmpty()) return;
+    let _id = String(_st.id || "");
+    if (_id === "celestech:hyperadvanced_neural_visor") _best = Math.max(_best, 3);
+    else if (_id === "celestech:advanced_neural_visor") _best = Math.max(_best, 2);
+    else if (_id === "celestech:neural_visor") _best = Math.max(_best, 1);
+  };
+  try {
+    let _EqSlot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+    _chk(_sb_pl.getItemBySlot(_EqSlot.HEAD));
+  } catch (_eEq) {}
+  for (let _s = 0; _s < 9; _s++) _chk(_sb_pl.inventory.getItem(_s));
+  return _best;
+}
+
+function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return;
+  let _nowTick = Number(_sb_srv.tickCount);
+  let _blackout = (_sb_p.getInt("sb_power_blackout_until") > _nowTick);
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+
+  // 1. Maintain Drone Hangar patrol wing & assign hostile targets within perimeter
+  let _droneLv = _sb_p.getInt("sb_ct_drone_lv");
+  if (_droneLv >= 1 && !_blackout && (_sb_tick % 120 === 0)) {
+    let _pls = _sb_srv.players;
+    let _owner = (_pls && _pls.size() > 0) ? _pls.get(0) : null;
+    _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _owner, _droneLv * 2);
+
+    try {
+      let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _box = new _AABB(_cx - 88, _cy - 16, _cz - 88, _cx + 88, _cy + 40, _cz + 88);
+      let _ents = _sb_lvl.getEntitiesWithin(_box);
+      let _drones = [];
+      let _enemies = [];
+      for (let _i = 0; _i < _ents.size(); _i++) {
+        let _e = _ents.get(_i);
+        if (!_e || !_e.isAlive()) continue;
+        if (_e.tags && _e.tags.contains("sb_ct_drone")) _drones.push(_e);
+        else if (_sb_isHostileEnemy(_e) && !_sb_isFriendlyDefender(_e)) _enemies.push(_e);
+      }
+      for (let _di = 0; _di < _drones.length && _enemies.length > 0; _di++) {
+        let _dr = _drones[_di];
+        let _tgt = _enemies[_di % _enemies.length];
+        try {
+          if (typeof _dr.setObjetivoCombate === "function") _dr.setObjetivoCombate(_tgt);
+          if (typeof _dr.setTarget === "function") _dr.setTarget(_tgt);
+        } catch (_eDT) {}
+      }
+    } catch (_eDScan) {}
+  }
+
+  // 2. CelesTech Neural Visor tactical recon (Night Vision + hostile tactical Glowing pulse)
+  if (_sb_tick % 40 === 0 && _sb_srv.players) {
+    let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+    let _plsV = _sb_srv.players;
+    for (let _pi = 0; _pi < _plsV.size(); _pi++) {
+      let _plV = _plsV.get(_pi);
+      if (!_plV || _plV.isSpectator()) continue;
+      let _vTier = _sb_getPlayerVisorTier(_plV);
+      if (_vTier >= 1) {
+        let _pnV = String(_plV.scoreboardName);
+        _sb_srv.runCommandSilent("effect give " + _pnV + " minecraft:night_vision 15 0 true");
+        if (_vTier >= 2) {
+          let _rad = (_vTier >= 3) ? 72 : 48;
+          try {
+            let _vBox = new _AABB(
+              Number(_plV.x) - _rad, Number(_plV.y) - 24, Number(_plV.z) - _rad,
+              Number(_plV.x) + _rad, Number(_plV.y) + 28, Number(_plV.z) + _rad
+            );
+            let _vEnts = _sb_lvl.getEntitiesWithin(_vBox);
+            for (let _vi = 0; _vi < _vEnts.size(); _vi++) {
+              let _ve = _vEnts.get(_vi);
+              if (_ve && _ve.isAlive() && _sb_isHostileEnemy(_ve) && !_sb_isFriendlyDefender(_ve)) {
+                _ve.glowing = true;
+              }
+            }
+          } catch (_eVScan) {}
+        }
+      }
+    }
+  }
+
+  // 3. Weather Shield emitter visual shimmer during active weather
+  if (_sb_p.getBoolean("sb_ct_weather_shield") && !_blackout && (_sb_tick % 40 === 0)) {
+    let _wSt = String(_sb_p.getString("sb_weather_state") || "calm");
+    if (_wSt !== "calm") {
+      _sb_srv.runCommandSilent("particle minecraft:electric_spark " + (_cx + 0.5) + " " + (_cy + 9.2) + " " + (_cz + 6.5) + " 1.5 0.6 1.5 0.08 16 force");
+    }
+  }
+
+  // 4. Point M: Daytime Starfall Tactical Supply Airdrop spawn & proximity auto-claim
+  let _todDayTime = Number(_sb_lvl.dayTime());
+  let _dayNow = Math.floor(_todDayTime / 24000) + 1;
+  let _todRem = _todDayTime % 24000;
+  if (_todRem >= 2000 && _todRem <= 8500 && !_sb_p.getBoolean("sb_airdrop_active") && _sb_p.getInt("sb_airdrop_day") < _dayNow && (_sb_tick % 160 === 0)) {
+    _sb_spawnStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, false);
+  }
+  if (_sb_p.getBoolean("sb_airdrop_active") && _sb_srv.players) {
+    let _ax = _sb_p.getInt("sb_airdrop_x");
+    let _ay = _sb_p.getInt("sb_airdrop_y");
+    let _az = _sb_p.getInt("sb_airdrop_z");
+    if (_sb_tick % 120 === 0 && typeof _sb_spawnAirdropFlareFx === "function") {
+      _sb_spawnAirdropFlareFx(_sb_srv, _ax, _ay, _az);
+    }
+    let _plsAd = _sb_srv.players;
+    for (let _ai = 0; _ai < _plsAd.size(); _ai++) {
+      let _plAd = _plsAd.get(_ai);
+      if (!_plAd || _plAd.isSpectator()) continue;
+      let _dxA = Number(_plAd.x) - (_ax + 0.5);
+      let _dyA = Number(_plAd.y) - _ay;
+      let _dzA = Number(_plAd.z) - (_az + 0.5);
+      if ((_dxA * _dxA + _dzA * _dzA) <= (3.5 * 3.5) && Math.abs(_dyA) <= 3.5) {
+        _sb_claimStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _plAd);
+        break;
+      }
+    }
+  }
+}
+
+function _sb_buildCelesTechRocketShipyard(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
+  if (_sb_p.getBoolean("sb_ct_shipyard_built")) {
+    if (_sb_pl) _sb_pl.tell("§e[CelesTech 太空船塢] §f軌道發射台已建成，可直接執行 §b/bastion orbital_export§f。");
+    return false;
+  }
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _px = _cx - 8;
+  let _pz = _cz + 8;
+
+  for (let _dx = -1; _dx <= 1; _dx++) {
+    for (let _dz = -1; _dz <= 1; _dz++) {
+      _sb_safeSetBlock(_sb_lvl, _px + _dx, _cy - 1, _pz + _dz, "minecraft:polished_deepslate", "minecraft:stone");
+      for (let _dy = 0; _dy <= 2; _dy++) {
+        _sb_lvl.getBlock(_px + _dx, _cy + _dy, _pz + _dz).set("minecraft:air");
+      }
+    }
+  }
+  _sb_safeSetBlock(_sb_lvl, _px, _cy, _pz, "celestech:rocket_shipyard", "oritech:machine_core_4");
+  _sb_safeSetBlock(_sb_lvl, _px - 1, _cy, _pz, "celestech:cargo_bay_module", "minecraft:iron_block");
+  _sb_safeSetBlock(_sb_lvl, _px + 1, _cy, _pz, "celestech:surveillance_radar", "minecraft:iron_block");
+  _sb_p.putBoolean("sb_ct_shipyard_built", true);
+  _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _px + " " + _cy + " " + _pz + " 1.0 1.15");
+  _sb_srv.tell("§b§l[CelesTech 太空船塢落成！] §f已於基地西南平台 (" + _px + ", " + _cy + ", " + _pz + ") 架設軌道礦運發射台！使用 §e/bastion orbital_export§f 或戰術手機 [MVP 戰報] 頁即可將盈餘礦石射向軌道換取軍費與火箭組件！");
+  if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
+  return true;
+}
+
+function _sb_launchOrbitalOreExport(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, error: "missing_context" };
+  if (!_sb_p.getBoolean("sb_ct_shipyard_built")) {
+    let _msgNo = "§c[太空船塢] §f請先於核心擴建商店解鎖「CelesTech 太空船塢」！";
+    if (_sb_pl) _sb_pl.tell(_msgNo);
+    return { ok: false, error: "not_built", message: _msgNo };
+  }
+  let _nowTick = Number(_sb_srv.tickCount);
+  let _cdTick = _sb_p.getInt("sb_ct_orbital_cd_tick");
+  if (!_sb_force && _cdTick > _nowTick) {
+    let _remS = Math.ceil((_cdTick - _nowTick) / 20);
+    let _msgCd = "§e[軌道貨運發射台] §f燃料加注冷卻中（剩餘 §c" + _remS + " 秒§f）";
+    if (_sb_pl) _sb_pl.tell(_msgCd);
+    return { ok: false, error: "cooldown", cooldownSec: _remS, message: _msgCd };
+  }
+  let _targetPl = _sb_pl;
+  if (!_targetPl && _sb_srv.players && _sb_srv.players.size() > 0) {
+    _targetPl = _sb_srv.players.get(0);
+  }
+  let _candidates = [
+    "minecraft:raw_iron",
+    "minecraft:iron_ingot",
+    "minecraft:coal",
+    "minecraft:raw_copper",
+    "oritech:raw_nickel",
+    "oritech:raw_platinum"
+  ];
+  let _need = 32;
+  let _pickedId = "";
+  let _pickedAe2 = 0;
+  let _pickedBag = 0;
+  for (let _ci = 0; _ci < _candidates.length; _ci++) {
+    let _cid = _candidates[_ci];
+    let _st = Item.of(_cid, 1);
+    if (!_st || _st.isEmpty()) continue;
+    let _inAe2 = _sb_ae2CountItem(_sb_lvl, _sb_p, _st);
+    let _inBag = (_targetPl && _targetPl.inventory) ? Number(_targetPl.inventory.count(_cid)) : 0;
+    if ((_inAe2 + _inBag) >= _need) {
+      _pickedId = _cid;
+      _pickedAe2 = _inAe2;
+      _pickedBag = _inBag;
+      break;
+    }
+  }
+  if (!_pickedId) {
+    let _msgOre = "§c[軌道礦運] §fAE2 倉庫與隨身背包中任一種礦物/金屬錠不足 §e32 個§f（支援粗鐵/鐵錠/煤/粗銅/鎳/鉑）。";
+    if (_sb_pl) _sb_pl.tell(_msgOre);
+    return { ok: false, error: "insufficient_ore", message: _msgOre };
+  }
+
+  let _takeFromAe2 = Math.min(_need, _pickedAe2);
+  let _remNeed = _need;
+  if (_takeFromAe2 > 0) {
+    _remNeed -= _sb_ae2ConsumeItem(_sb_lvl, _sb_p, Item.of(_pickedId, 1), _takeFromAe2);
+  }
+  if (_remNeed > 0 && _targetPl && _targetPl.inventory) {
+    let _inv = _targetPl.inventory;
+    for (let _s = 0; _s < _inv.getContainerSize() && _remNeed > 0; _s++) {
+      let _slotSt = _inv.getItem(_s);
+      if (_slotSt && !_slotSt.isEmpty() && String(_slotSt.id || "") === _pickedId) {
+        let _dec = Math.min(_remNeed, Number(_slotSt.count));
+        _slotSt.shrink(_dec);
+        _remNeed -= _dec;
+      }
+    }
+    try { _targetPl.inventoryMenu.broadcastChanges(); } catch (_eObBc) {}
+  }
+
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _px = _cx - 8;
+  let _pz = _cz + 8;
+  if (typeof _sb_spawnAirdropFlareFx === "function") {
+    _sb_spawnAirdropFlareFx(_sb_srv, _px, _cy + 1, _pz);
+  }
+  _sb_srv.runCommandSilent("playsound minecraft:entity.firework_rocket.launch master @a " + _px + " " + _cy + " " + _pz + " 1.0 0.85");
+
+  let _exports = _sb_p.getInt("sb_ct_orbital_exports") + 1;
+  _sb_p.putInt("sb_ct_orbital_exports", _exports);
+  _sb_p.putInt("sb_ct_orbital_cd_tick", _nowTick + 600);
+
+  let _ae2Lv = _sb_getAe2Level(_sb_p);
+  let _reward = (_ae2Lv >= 3) ? 180 : 120;
+  try {
+    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+    if (_targetPl) {
+      _VE.addBalance(_targetPl, _reward);
+      _VE.sendHudSync(_targetPl);
+    }
+    if ((_exports % 2 === 0) && _targetPl) {
+      let _bonusPart = Item.of("celestech:rocket_part", 1);
+      if (!_bonusPart || _bonusPart.isEmpty()) _bonusPart = Item.of("celestech:telemetry_chip_1", 1);
+      if (_bonusPart && !_bonusPart.isEmpty()) _targetPl.give(_bonusPart);
+    }
+  } catch (_eObRew) {}
+
+  let _msgOk = "§b§l[CelesTech 軌道礦運升空！] §f第 §e#" + _exports + "§f 次發射滿載 §a" + _pickedId + "×32§f，入帳軍費 §6+" + _reward + " 銅§f" + ((_exports % 2 === 0) ? " ＋ §d火箭模組×1§f！" : "！");
+  _sb_srv.tell(_msgOk);
+  if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
+  return { ok: true, exported: 32, oreId: _pickedId, rewardCopper: _reward, totalExports: _exports, message: _msgOk };
+}
+
+function _sb_spawnStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _sb_force) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, error: "missing_context" };
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _dayNow = Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1;
+  let _ax = _cx + 52;
+  let _az = _cz + 8;
+  let _ay = _cy + 2;
+
+  for (let _tryIdx = 0; _tryIdx < 8; _tryIdx++) {
+    let _ang = ((_dayNow * 1.7 + _tryIdx * 0.78) % (Math.PI * 2));
+    let _dist = 48 + ((_tryIdx * 7 + _dayNow * 5) % 24);
+    let _tx = Math.round(_cx + Math.cos(_ang) * _dist);
+    let _tz = Math.round(_cz + Math.sin(_ang) * _dist);
+    let _ty = (typeof _sb_findSurfaceY === "function")
+      ? Math.floor(Number(_sb_findSurfaceY(_sb_lvl, _tx, _tz)))
+      : _cy;
+    if (!isFinite(_ty) || _ty < 48) _ty = _cy;
+    let _groundId = String(_sb_lvl.getBlock(_tx, _ty - 1, _tz).id || "");
+    if (_groundId.indexOf("water") === -1 && _groundId.indexOf("lava") === -1) {
+      _ax = _tx;
+      _ay = _ty;
+      _az = _tz;
+      break;
+    }
+  }
+  if (_tryIdxFallbackCheck(_sb_lvl, _ax, _ay, _az)) {
+    _ay = _cy + 2;
+  }
+
+  for (let _px = -1; _px <= 1; _px++) {
+    for (let _pz = -1; _pz <= 1; _pz++) {
+      _sb_lvl.getBlock(_ax + _px, _ay - 1, _az + _pz).set("minecraft:iron_block");
+      for (let _py = 0; _py <= 2; _py++) {
+        _sb_lvl.getBlock(_ax + _px, _ay + _py, _az + _pz).set("minecraft:air");
+      }
+    }
+  }
+  _sb_lvl.getBlock(_ax, _ay, _az).set("minecraft:barrel", { facing: "up" });
+  _sb_safeSetBlock(_sb_lvl, _ax, _ay + 1, _az, "celestech:star_radar", "minecraft:beacon");
+  _sb_p.putBoolean("sb_airdrop_active", true);
+  _sb_p.putInt("sb_airdrop_x", _ax);
+  _sb_p.putInt("sb_airdrop_y", _ay);
+  _sb_p.putInt("sb_airdrop_z", _az);
+  _sb_p.putInt("sb_airdrop_day", _dayNow);
+
+  if (typeof _sb_spawnAirdropFlareFx === "function") {
+    _sb_spawnAirdropFlareFx(_sb_srv, _ax, _ay + 1, _az);
+  }
+  _sb_srv.tell("§6§l[點子 M｜星殞戰術空投艙] §f白晝信標空投補給已墜落於 §e(" + _ax + ", " + _ay + ", " + _az + ")§f！靠近補給艙即可領取 §6+60 銅幣・9mm×96・防彈板×2・鐵錠×8§f！");
+  if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
+  return { ok: true, x: _ax, y: _ay, z: _az, day: _dayNow };
+}
+
+function _tryIdxFallbackCheck(_lvl, _x, _y, _z) {
+  let _id = String(_lvl.getBlock(_x, _y - 1, _z).id || "");
+  return _id.indexOf("water") !== -1 || _id.indexOf("lava") !== -1;
+}
+
+function _sb_claimStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p || !_sb_pl) return { ok: false, error: "missing_context" };
+  if (!_sb_p.getBoolean("sb_airdrop_active")) {
+    return { ok: false, error: "no_active_airdrop" };
+  }
+  let _ax = _sb_p.getInt("sb_airdrop_x");
+  let _ay = _sb_p.getInt("sb_airdrop_y");
+  let _az = _sb_p.getInt("sb_airdrop_z");
+  _sb_lvl.getBlock(_ax, _ay + 1, _az).set("minecraft:air");
+  _sb_lvl.getBlock(_ax, _ay, _az).set("minecraft:air");
+  _sb_p.putBoolean("sb_airdrop_active", false);
+  let _claims = _sb_p.getInt("sb_airdrop_claim_count") + 1;
+  _sb_p.putInt("sb_airdrop_claim_count", _claims);
+
+  try {
+    let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+    let _VA = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+    _VE.addBalance(_sb_pl, 60);
+    _VE.sendHudSync(_sb_pl);
+    _VA.addAmmo(_sb_pl, "tacz:9mm", 96);
+    _VA.syncPlayer(_sb_pl);
+  } catch (_eAdRw) {}
+  try {
+    _sb_pl.give(Item.of("superbwarfare:armor_plate", 2));
+    if (_sb_getAe2Level(_sb_p) >= 1) {
+      let _ins = _sb_ae2InsertItem(_sb_lvl, _sb_p, "minecraft:iron_ingot", 8);
+      if (_ins < 8) _sb_pl.give(Item.of("minecraft:iron_ingot", 8 - _ins));
+    } else {
+      _sb_pl.give(Item.of("minecraft:iron_ingot", 8));
+    }
+  } catch (_eAdIt) {}
+
+  if (typeof _sb_addMvpStat === "function") {
+    _sb_addMvpStat(_sb_p, "sb_mvp_captures_json", String(_sb_pl.scoreboardName), 1);
+  }
+  _sb_srv.runCommandSilent("playsound minecraft:entity.player.levelup master @a " + _ax + " " + _ay + " " + _az + " 1.0 1.2");
+  let _msgCl = "§a§l[空投補給成功奪取！] §f" + String(_sb_pl.scoreboardName) + " 回收星殞補給艙（§6+60 銅・9mm+96・防彈板×2・鐵錠×8§f｜累計 §e" + _claims + "§f 次）！";
+  _sb_srv.tell(_msgCl);
+  if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
+  return { ok: true, player: String(_sb_pl.scoreboardName), claimCount: _claims, message: _msgCl };
+}

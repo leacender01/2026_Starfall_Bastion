@@ -4,28 +4,28 @@ cd /d "%~dp0"
 
 :CHECK_PRE_UPDATE
 if exist ".sb_pending_update_wipe" (
-    echo [Starfall Bastion] Detected .sb_pending_update_wipe - applying cloud update and wiping world...
-    del /f /q ".sb_pending_update_wipe" >nul 2>nul
-    if exist ".sb_pending_update" del /f /q ".sb_pending_update" >nul 2>nul
+    echo [Starfall Bastion] Detected .sb_pending_update_wipe - applying atomic cloud update and wiping world...
     powershell -NoProfile -ExecutionPolicy Bypass -File "tools\update_server.ps1" -ServerDir "." -WipeWorld
     if errorlevel 1 (
-        echo [Starfall Bastion] Update script failed! Pausing before exit.
+        echo [Starfall Bastion] Update script failed! Preserving pending flag and pausing before exit.
         pause
         exit /b 1
     )
+    if exist ".sb_pending_update_wipe" del /f /q ".sb_pending_update_wipe" >nul
+    if exist ".sb_pending_update" del /f /q ".sb_pending_update" >nul
     timeout /t 2 /nobreak >nul
     goto SERVER_LOOP
 )
 
 if exist ".sb_pending_update" (
-    echo [Starfall Bastion] Detected .sb_pending_update - applying cloud update ^(preserving world^)...
-    del /f /q ".sb_pending_update" >nul 2>nul
+    echo [Starfall Bastion] Detected .sb_pending_update - applying atomic cloud update ^(preserving world^)...
     powershell -NoProfile -ExecutionPolicy Bypass -File "tools\update_server.ps1" -ServerDir "."
     if errorlevel 1 (
-        echo [Starfall Bastion] Update script failed! Pausing before exit.
+        echo [Starfall Bastion] Update script failed! Preserving pending flag and pausing before exit.
         pause
         exit /b 1
     )
+    if exist ".sb_pending_update" del /f /q ".sb_pending_update" >nul
     timeout /t 2 /nobreak >nul
     goto SERVER_LOOP
 )

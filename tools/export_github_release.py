@@ -400,7 +400,9 @@ def export_github_release(
     dry_run: bool,
 ) -> dict[str, Any]:
     charter = load_charter_and_verify_lock(PACK_ROOT)
-    version = str(charter.get("version") or "0.9.0")
+    version = str(charter.get("version") or "").strip()
+    if not version:
+        raise ValueError("00_pack_charter.json missing required 'version'")
     effective_repo = (
         repo.strip()
         or os.environ.get("GITHUB_REPOSITORY", "").strip()
@@ -447,7 +449,7 @@ def export_github_release(
     bridge_dst = out_dir / bridge_src.name
     copy_file_long(bridge_src, bridge_dst)
 
-    # 4. Build manifest mod entries (106 direct CDN + 1 first-party Release jar)
+    # 4. Build manifest mod entries (109 direct CDN + 1 first-party Release jar)
     mod_list_data = read_json_utf8(PACK_ROOT / "01_blueprint" / "mod_list.json")
     release_base_url = f"https://github.com/{effective_repo}/releases/download/{tag_clean}"
 
@@ -489,8 +491,8 @@ def export_github_release(
 
     # 6. Build manifest.json
     changelog_lines = [
-        f"v{version}：新增戰術通信機（手持按住 R / 右鍵開啟 6 向指令輪盤：FTB 任務書 / 精準空襲 / 緊急空投 / 機甲增援 / 戰報 / 搶修與更新）",
-        "納入漸進多向屍潮（Day 1-5 單方向 → Day 6-10 雙方向 → Day 11+ 四面合圍）與 5 階基地電力系統（依基地規模解鎖、低頻率發電廠突襲斷電與搶修）",
+        f"v{version}：強化基地建築與防線防拆保護（Structurize 藍圖建造同步登錄玩家自建持久化保護、全息建牆加入基地外高空防線限制與核心/金庫/電站/礦機/友軍 NPC 重疊防護）",
+        "更新本地更新測試橋接安全檢查（預設嚴格限定 https://github.com/，測試模式顯式啟用本機迴路）、自動萃取程式碼 SYMBOL_MAP.md 與完整 CI 靜態閘門",
     ]
     manifest_obj = {
         "pack_id": str(charter["pack_name"]),
@@ -567,7 +569,7 @@ def export_github_release(
 def main(argv: Sequence[str] | None = None) -> int:
     configure_utf8_stdio()
     parser = argparse.ArgumentParser(description="Build GitHub Release & packwiz artifacts.")
-    parser.add_argument("--tag", default="", help="Git tag name (e.g. v0.9.0).")
+    parser.add_argument("--tag", default="", help="Git tag name (e.g. v0.22.1).")
     parser.add_argument("--repo", default="", help="GitHub repository <owner>/<name>.")
     parser.add_argument("--out", default="dist_release", help="Output folder for release assets.")
     parser.add_argument("--packwiz-out", default="packwiz_site", help="Output folder for GitHub Pages packwiz site.")

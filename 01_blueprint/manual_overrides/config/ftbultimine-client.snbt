@@ -1,0 +1,11 @@
+{
+	general: {
+		require_ultimine_key_for_cycling: true
+		shape_feedback_hotbar_message: true
+	}
+	overlay: {
+		overlay_inset_x: 2
+		overlay_inset_y: 48
+		overlay_pos: "bottom_center"
+	}
+}
