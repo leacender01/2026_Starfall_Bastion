@@ -491,9 +491,9 @@ def export_github_release(
 
     # 6. Build manifest.json
     changelog_lines = [
-        f"v{version}（緊急穩定性修復）：修正戰線士兵落水救援讀取未定義 _prof.y 產生 NaN 座標，導致 AI 視線檢測進入無限 DDA 區塊生成卡死之 Watchdog 崩潰；於 Java 側掛新增 EntityTickEvent.Pre 非有限座標防護，並將 LootJS 寶箱清理升級為 addTableModifier(LootType.CHEST)",
-        "v0.34.0（空砲塔自訂升級＋HUD重排＋山岳隧道道路＋戰鬥義體強化）：放置砲塔為空座架＋無限彈藥＋基地供電驅動，右鍵直開 Starfall 砲塔升級網（分底座與基地階級解鎖槍種、獨立升級傷害/準度/瞄速/射速與安全回收）",
-        "關閉 FTB Chunks 舊小地圖只留 Xaero、拔除傳統交易窗按鈕、跑馬燈移至上方血條下、金錢移至右下插板彈藥上方、哨站道路改兩端線性錨點＋遇山穿隧道消除衝天坡度、所有世界/POI寶箱清光槍彈、倒地流血不可佔領哨站、新增醫官/科技商「戰鬥義體強化」頁籤（槍械火力/生命上限/裝甲/移速/暴擊/吸血）",
+        f"v{version}（CelesTech 軌道主軸 × AE2 自動產線 × 哨站專精 × 裝甲飛彈攻防 × 氣象電力策略）：新增「CelesTech 軌道空降倉」與 AE2 自動合成防彈板／電池／醫療包；已奪取我方前哨全面換裝碳纖重工建築並支援右鍵改裝【火力掩體 / 野戰醫護 / AE2前進點】；新增 Superb Warfare 載具整補與 T3+ 反裝甲敵兵、夜間 Ballistix 空襲飛彈（MFFS/砲塔防空攔截）；新增離子風暴電網降載與備用電池穩壓、酸雨腐蝕防線與殘敵雷達高光清掃",
+        "v0.34.1（緊急穩定性修復）：修正戰線士兵落水救援讀取未定義 _prof.y 產生 NaN 座標之 Watchdog 卡死崩潰；於 Java 側掛新增 EntityTickEvent.Pre 非有限座標防護，並將 LootJS 寶箱清理升級為 addTableModifier(LootType.CHEST)",
+        "v0.34.0（空砲塔自訂升級＋HUD重排＋山岳隧道道路＋戰鬥義體強化）：放置砲塔為空座架＋無限彈藥＋基地供電驅動，右鍵直開 Starfall 砲塔升級網、關閉 FTB Chunks 舊小地圖只留 Xaero、哨站道路線性錨點＋穿山隧道、世界寶箱淨空槍彈與戰鬥義體永久乘區",
     ]
     manifest_obj = {
         "pack_id": str(charter["pack_name"]),

@@ -2621,7 +2621,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.34.1 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.35.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -4295,6 +4295,13 @@ BlockEvents.rightClicked(_sb_ev => {
         if (_bxP === _px && (_byP === _py || _byP === _py + 1) && _bzP === _pz) {
           _sb_repairPowerPlant(_sb_srv, _sb_ev.level, _sb_p, _sb_ev.player);
           _sb_cancelRc = true;
+        }
+        if (!_sb_cancelRc && _sb_ev.player && typeof _sb_isOutpostCoreBlock === "function") {
+          let _opClick = _sb_isOutpostCoreBlock(_sb_p, _bxP, _byP, _bzP);
+          if (_opClick && _opClick.owner === "friendly" && typeof _sb_openCategoryShop === "function") {
+            _sb_openCategoryShop(_sb_srv, _sb_ev.level, _sb_p, _sb_ev.player, "outpost_spec_" + _opClick.idx, "", false);
+            _sb_cancelRc = true;
+          }
         }
         if (!_sb_cancelRc && _sb_ev.player) {
           let _rigNodesRc = _sb_getAllOreNodes(_sb_p);
@@ -7156,6 +7163,21 @@ ServerEvents.tick(_sb_ev => {
     if (_sb_tick % 10 === 0 && _sb_isStorm) {
       _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
     }
+    if (_sb_tick % 40 === 0 && typeof _sb_tickWeatherPowerStrategy === "function") {
+      try { _sb_tickWeatherPowerStrategy(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eWps) {}
+    }
+    if (_sb_tick % 40 === 0 && typeof _sb_tickSpecializedOutposts === "function") {
+      try { _sb_tickSpecializedOutposts(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eSo) {}
+    }
+    if (_sb_tick % 300 === 0 && typeof _sb_tickAe2AutoFabricator === "function") {
+      try { _sb_tickAe2AutoFabricator(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eAeF) {}
+    }
+    if (_sb_tick % 20 === 0 && typeof _sb_tickIncomingMissiles === "function") {
+      try { _sb_tickIncomingMissiles(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eMsl) {}
+    }
+    if (_sb_tick % 100 === 0 && typeof _sb_tickNightMobClarity === "function") {
+      try { _sb_tickNightMobClarity(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eNmc) {}
+    }
 
     // Enemy Citadel AA Interception Net every 40 ticks
     _sb_citadelAATick(_sb_srv, _sb_overworld, _sb_p);
@@ -7707,6 +7729,9 @@ ServerEvents.commandRegistry(_sb_ev => {
             .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "status")))
             .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "status"))))
             .then(_sb_Cmd.literal("repair").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "repair"))))
+            .then(_sb_Cmd.literal("battery").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_activateBackupBattery === "function") _sb_activateBackupBattery(_s, _w, _p, _pl, false);
+            })))
             .then(_sb_Cmd.literal("upgrade").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "upgrade"))))
             .then(_sb_Cmd.literal("raid").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdPower(_s, _w, _p, _pl, "raid"))))
         )
@@ -7757,6 +7782,7 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("fog").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdWeather(_s, _w, _p, _pl, "fog"))))
             .then(_sb_Cmd.literal("cyclone").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdWeather(_s, _w, _p, _pl, "cyclone"))))
             .then(_sb_Cmd.literal("thunder").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdWeather(_s, _w, _p, _pl, "thunder"))))
+            .then(_sb_Cmd.literal("ion").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdWeather(_s, _w, _p, _pl, "thunder"))))
             .then(_sb_Cmd.literal("acid").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdWeather(_s, _w, _p, _pl, "acid"))))
         )
         .then(
@@ -8067,6 +8093,51 @@ ServerEvents.commandRegistry(_sb_ev => {
                 _sb_ae2FrontlineResupply(_s, _w, _p, _pl, false);
               }
             })))
+            .then(_sb_Cmd.literal("fab").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Fab === "function") {
+                _sb_cmdAe2Fab(_s, _w, _p, _pl);
+              }
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("drop_pod")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_callOrbitalDropPod === "function") _sb_callOrbitalDropPod(_s, _w, _p, _pl, "here", false);
+            }))
+            .then(_sb_Cmd.literal("here").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_callOrbitalDropPod === "function") _sb_callOrbitalDropPod(_s, _w, _p, _pl, "here", false);
+            })))
+            .then(_sb_Cmd.literal("outpost").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_callOrbitalDropPod === "function") _sb_callOrbitalDropPod(_s, _w, _p, _pl, "outpost", false);
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("outpost")
+            .then(
+              _sb_Cmd.literal("spec")
+                .then(_sb_Cmd.literal("bunker").executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_applyOutpostSpec === "function") _sb_applyOutpostSpec(_s, _w, _p, _pl, "bunker", null, false);
+                })))
+                .then(_sb_Cmd.literal("medbay").executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_applyOutpostSpec === "function") _sb_applyOutpostSpec(_s, _w, _p, _pl, "medbay", null, false);
+                })))
+                .then(_sb_Cmd.literal("ae2_hub").executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_applyOutpostSpec === "function") _sb_applyOutpostSpec(_s, _w, _p, _pl, "ae2_hub", null, false);
+                })))
+            )
+        )
+        .then(
+          _sb_Cmd.literal("vehicle")
+            .then(_sb_Cmd.literal("rearm").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdVehicleRearm === "function") _sb_cmdVehicleRearm(_s, _w, _p, _pl, false);
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("missile_test")
+            .requires(_sb_src => _sb_src.hasPermission(2))
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_launchIncomingMissile === "function") _sb_launchIncomingMissile(_s, _w, _p, true);
+            }))
         )
     );
   } catch (_sb_regErr) {

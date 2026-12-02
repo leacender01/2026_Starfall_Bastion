@@ -96,6 +96,7 @@ function _sb_syncAllPlacedTurretsPowerAndStats(_sb_srv, _sb_lvl, _sb_p, _sb_tick
   let _cx = _sb_p.getInt("sb_core_x"), _cy = _sb_p.getInt("sb_core_y"), _cz = _sb_p.getInt("sb_core_z");
   let _pLv = Math.max(0, _sb_p.getInt("sb_power_lv"));
   let _powerHealthy = (_pLv > 0 && !_sb_p.getBoolean("sb_blackout_active") && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
+  let _brownout = Boolean(_sb_p.getBoolean("sb_ion_brownout") && _sb_p.getInt("sb_battery_backup_until") <= _sb_tick && !(_sb_p.getBoolean("sb_ct_weather_shield") && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick));
   try {
     let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
     let _BridgeT = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
@@ -106,7 +107,8 @@ function _sb_syncAllPlacedTurretsPowerAndStats(_sb_srv, _sb_lvl, _sb_p, _sb_tick
       let _aimLv = Math.max(0, Number(_BridgeT.getEntityInt(_e, "sb_tur_aim_lv") || 0));
       let _rofLv = Math.max(0, Number(_BridgeT.getEntityInt(_e, "sb_tur_rof_lv") || 0));
       let _standby = Boolean(_BridgeT.getEntityBool(_e, "sb_tur_standby"));
-      let _addFe = (_chargePower && _powerHealthy && !_standby) ? (800 * _pLv) : 0;
+      let _fullFe = 800 * _pLv;
+      let _addFe = (_chargePower && _powerHealthy && !_standby) ? (_brownout ? Math.floor(_fullFe * 0.25) : _fullFe) : 0;
       let _drain = (_chargePower && (!_powerHealthy || _standby));
       _BridgeT.applyTurretUpgrades(_e, _aimLv, _rofLv, _addFe, _drain, _standby);
     }

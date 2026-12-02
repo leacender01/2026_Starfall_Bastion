@@ -295,14 +295,21 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
   for (let _px = -7; _px <= -6; _px++) {
     for (let _pz = -7; _pz <= -6; _pz++) {
       for (let _py = 0; _py <= _towerTop; _py++) {
-        let _tb = "superbwarfare:steel_block";
+        let _tb = (_py === 0) ? "oritech:machine_frame_block" : ((_py % 3 === 0) ? "oritech:carbon_plating_block" : "superbwarfare:steel_block");
         if (_py === _towerTop - 1) _tb = _isF ? "minecraft:emerald_block" : "minecraft:redstone_block";
         else if (_py === _towerTop) _tb = _isF ? "minecraft:sea_lantern" : "minecraft:shroomlight";
         _sb_safeSetBlock(_sb_lvl, _ox + _px, _oy + _py, _oz + _pz, _tb, "minecraft:iron_block");
       }
     }
   }
-  _sb_lvl.getBlock(_ox, _oy, _oz).set(_isF ? "minecraft:iron_block" : "minecraft:crying_obsidian");
+  let _buttressCorners = [[-11, -11], [11, -11], [-11, 11], [11, 11]];
+  for (let _bci = 0; _bci < _buttressCorners.length; _bci++) {
+    let _bcx = _ox + _buttressCorners[_bci][0], _bcz = _oz + _buttressCorners[_bci][1];
+    _sb_safeSetBlock(_sb_lvl, _bcx, _oy, _bcz, "oritech:machine_frame_block", "minecraft:deepslate_bricks");
+    _sb_safeSetBlock(_sb_lvl, _bcx, _oy + 1, _bcz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+    _sb_safeSetBlock(_sb_lvl, _bcx, _oy + 2, _bcz, "oritech:iron_plating_slab", "minecraft:deepslate_brick_slab");
+  }
+  _sb_safeSetBlock(_sb_lvl, _ox, _oy, _oz, _isF ? "oritech:iron_plating_block" : "minecraft:crying_obsidian", "minecraft:iron_block");
   _sb_lvl.getBlock(_ox, _oy + 1, _oz).set(_isF ? "minecraft:emerald_block" : "minecraft:redstone_block");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _ox + 4, _oy, _oz - 4, "south", _isF ? "starfall_bastion:chests/poi_t2_armory" : "starfall_bastion:chests/poi_t2_airlift");
   _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz);
@@ -1180,6 +1187,12 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
       }
       _spawned++;
     } catch (_eMob) {}
+  }
+  if (_spawned > 0 && (_tier >= 3 || _dayNum >= 10) && typeof _sb_spawnAntiArmorTrooper === "function") {
+    try {
+      let _aaEnt = _sb_spawnAntiArmorTrooper(_sb_lvl, _sb_op.x + 12, _sb_oy, _sb_op.z - 12, _sb_p.getInt("sb_core_x"), _sb_p.getInt("sb_core_y"), _sb_p.getInt("sb_core_z"));
+      if (_aaEnt) _spawned++;
+    } catch (_eAaSp) {}
   }
   if (_spawned > 0) {
     _sb_srv.runCommandSilent("playsound minecraft:item.goat_horn.sound.2 hostile @a " + _sb_op.x + " " + _sb_oy + " " + _sb_op.z + " 1.4 0.9");
@@ -2261,6 +2274,13 @@ function _sb_spawnOutpostGuardRepulse(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
     } catch (_eRepSpawn) {}
   }
 
+  if (_spawnedMobs.length > 0 && (_tier >= 3 || _dayNum >= 10) && typeof _sb_spawnAntiArmorTrooper === "function") {
+    try {
+      let _aaRep = _sb_spawnAntiArmorTrooper(_sb_lvl, _sb_op.x + 8, _sb_oy, _sb_op.z - 8, _sb_p.getInt("sb_core_x"), _sb_p.getInt("sb_core_y"), _sb_p.getInt("sb_core_z"));
+      if (_aaRep) _spawnedMobs.push(_aaRep);
+    } catch (_eAaRep) {}
+  }
+
   if (_spawnedMobs.length > 0) {
     try { _sb_srv.runCommandSilent("playsound minecraft:event.raid.horn hostile @a " + _sb_op.x + " " + _sb_oy + " " + _sb_op.z + " 1.4 0.9"); } catch (_eSndR) {}
     let _msgCdK = "sb_wf_grepulse_msg_" + _sb_op.idx;
@@ -2609,13 +2629,15 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
       let _wo = _wfOps[_wi];
       let _wy = _sb_p.contains("sb_wf_y_" + _wo.idx) ? _sb_p.getInt("sb_wf_y_" + _wo.idx) : _cy;
       let _isF = (_wo.owner === "friendly");
+      let _specTag = _isF ? String(_sb_p.getString("sb_wf_spec_" + _wo.idx) || "") : "";
+      let _specSuffix = _specTag === "bunker" ? " [火力]" : (_specTag === "medbay" ? " [醫護]" : (_specTag === "ae2_hub" ? " [AE2]" : ""));
       _wps.push({
         origin: "warfront",
         id: _wo.id,
         x: _wo.x,
         y: _wy,
         z: _wo.z,
-        name: (_isF ? "我方前哨 " : "敵方據點 ") + _wo.code + " " + _wo.name,
+        name: (_isF ? "我方前哨 " : "敵方據點 ") + _wo.code + " " + _wo.name + _specSuffix,
         symbol: _isF ? "友" : "營",
         color: _isF ? "GREEN" : "RED",
         vis: _isF ? "GLOBAL" : "WORLD_MAP_LOCAL",

@@ -1,55 +1,41 @@
-# Starfall Bastion v0.34.1 階段成果報告與 v0.35.0 下階段提案
+# Starfall Bastion v0.35.0 階段成果報告與 v0.36.0 下階段提案
 
-> 更新時間：2026-12-02｜建置版本：**`v0.34.1`**（v0.34.0 緊急穩定性修補｜MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`129`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
-
-### v0.34.1 緊急穩定性修補（提案 C 先行實作）
-- **根除 Watchdog 60 秒卡死崩潰**：修正 `starfall_mod_warfront.js` 戰線士兵落水救援與脫困邏輯誤讀 `_prof.y`（實為 `groundY`）產生 `NaN` 座標、連帶觸發 `AbstractRecruitEntity` → `LookAtPlayerGoal` → `improvedmobs$onHasLoS` → `BlockGetter.clip` 無限 `-Z` 區塊生成的致命死鎖；同步修正 `_sb_wfSegmentCache.waypointsByLane` 欄位名，並於 `_sb_sampleTerrainProfile` 補齊 `.y` 別名與 `_sb_safeSetEntityPos()` 有限座標檢查。
-- **Java 底層非有限座標防護**：於 `StarfallStructurizeBridge.onEntityTickPre`（`EntityTickEvent.Pre`, `EventPriority.HIGHEST`）攔截任何非有限（`NaN`/`Infinity`）座標實體，即時取消當幀 Tick 並清除或傳回出生點。
-- **清理 LootJS 棄用警告**：將 `starfall_loot_rules.js` 由 `addTypeModifier(LootType.CHEST)` 升級為 `addTableModifier(LootType.CHEST)`。
+> 更新時間：2026-12-02｜建置版本：**`v0.35.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`129`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 一、v0.34.0 已實作項目與隔離伺服器實測數據
+## 一、v0.35.0 已實作項目（提案 D + E + F + G）
 
-### 1. 移除重疊舊小地圖 ＋ 拔除傳統交易窗 ＋ HUD 視覺重排
-- **停用 FTB Chunks 小地圖與死亡標記**（[`ftbchunks-client.snbt`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/ftbchunks-client.snbt) ＋ [`starfall_clean_keybinds.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/client_scripts/starfall_clean_keybinds.js)）：保留 Xaero 小地圖與 v0.33.0「標記設定」過濾 UI，停用 FTB Chunks 小地圖、路徑點與相關快捷鍵。
-- **完全移除傳統交易窗**（[`StarfallBuyShopScreen.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/client/StarfallBuyShopScreen.java) ＋ [`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)）：刪除右下角「傳統交易窗」按鈕，`/bastion shop_legacy` 直接轉向新版星殞購買面板。
-- **HUD 重新定位**：
-  - **戰報跑馬燈**（[`StarfallTickerClient.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/client/StarfallTickerClient.java)）：移至上方中置、緊貼 Boss 血條正下方。
-  - **個人／團隊金錢框**（[`StarfallHudClient.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/client/StarfallHudClient.java)）：由左下角移至右下角「插板＋彈藥」顯示正上方（`screenH - boxH - 46`）。
+### 1. 提案 D｜CelesTech 軌道主軸 × AE2 自動後勤產線
+- **CelesTech 軌道空降倉**（[`starfall_mod_v035_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v035_systems.js) ＋ [`StarfallBastionControlScreen.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/client/StarfallBastionControlScreen.java)）：解鎖太空船塢後，可消耗 `celestech:telemetry_chip_1 ×1` 或 40 銅於戰術手機 [MVP 戰報]／`/bastion drop_pod [here|outpost]` 召喚軌道空降倉，落地震波傷敵並部署 2 名戰術護衛＋防彈板×2＋急救包＋48 發虛擬彈藥。
+- **AE2 自動後勤合成産線**（`/bastion ae2 fab` 與背景週期自動合成）：當 `B1 AE2` 在線供電時，自動以盈餘鐵錠／煤／銅合成並補滿庫存：`superbwarfare:armor_plate`（上限 32）、`oritech:basic_battery`（上限 16）、`superbwarfare:medical_kit`（Lv2+, 上限 16）。
 
-### 2. 修正哨站間道路「雲霄飛車」暴衝坡度 ＋ 倒地禁止佔領哨站
-- **雙端點高度錨點與山岳隧道**（[`starfall_mod_warfront.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_warfront.js)）：路段高度限制在起訖點最高高度 `+5` 格內；遇高山直接開挖 5 格淨空隧道並加裝深板岩頂板與海晶燈照明，遇水域平滑降回水面 `+2` 格。
-- **倒地不計佔領與修補**（[`starfall_mod_warfront.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_warfront.js)）：`_sb_tickOutpostCapture` 納入 `PlayerReviveServer.isBleeding(_pl)` 檢查，瀕死倒地期間不計入我方佔領人數與修復觸發。
+### 2. 提案 E｜哨站 3 種戰術專精架構 ＋ 未來廢土建築翻新
+- **前哨建築升級**（[`starfall_mod_warfront.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_warfront.js)）：前哨結構加入 Oritech 機械框架角柱、碳纖斜板頂冠與鋼鐵核心底座，強化未來軍工辨識度。
+- **右鍵我方前哨綠寶石核心／`/bastion outpost spec`**（[`starfall_mod_shops.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_shops.js) ＋ [`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)）：可花費 40 銅選擇改裝：
+  - **`bunker`（火力掩體哨站）**：架設碳纖／鋼鐵碉堡、外圍鐵刺與自帶無限彈供電的 `tacz_turrets` 自動砲塔（自動入隊防禦）。
+  - **`medbay`（野戰機庫／醫護站）**：架設 `mffs:projector` 防護頂棚，站內自動提供回復 I、補充缺額防彈板與修補／充能附近 Superb Warfare 裝甲載具。
+  - **`ae2_hub`（AE2／Tempad 前進補網點）**：架設 `ae2:controller`＋合成終端＋`tempad:timedoor_projector`，定時補充前線玩家虛擬彈藥並同步於 Xaero 地圖加註 `[火力]`／`[醫護]`／`[AE2]` 標記。
 
-### 3. 全寶箱清除槍彈 ＋ 專屬空砲塔右鍵升級介面（無限彈藥＋供電驅動）
-- **世界與 POI 寶箱淨空槍械彈藥**（`data/starfall_bastion/loot_table/chests/*.json` ＋ [`starfall_loot_rules.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_loot_rules.js)）：清光 9 張自訂戰利品表之 TaCZ / SuperbWarfare 槍彈（改補銅鐵幣、插板與合金），並於 `LootJS` 停用 `tacz:loot_table_injector` 及全局過濾寶箱槍彈，回歸槍匠／軍需商店系統。
-- **空砲塔放置＋右鍵 Starfall 砲塔介面＋供電／無限彈**（[`tacz_turrets-server.toml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/tacz_turrets-server.toml) ＋ [`StarfallStructurizeBridge.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/StarfallStructurizeBridge.java) ＋ [`starfall_mod_shops.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_shops.js) ＋ [`starfall_mod_turrets_bloodmoon.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_turrets_bloodmoon.js)）：
-  - 放下即為**空砲塔且啟用無限彈藥**（破壞與回收均先卸槍防刷），右鍵直接開啟 3 分頁面板（**砲塔選槍 / 火力強化 / 火控維護**）。
-  - 依砲塔座架（Scrap / Modern / Industrial / Tactical）與基地等級解鎖可用槍種，並可獨立升級 **傷害(+20%/階)、精準校準、高速伺服瞄速、射速超頻** 與現場底座升階。
-  - 設定 `requirePower = true`，基地供電正常時自動無線充能；無電廠或停電時自動斷電停機。
+### 3. 提案 F｜Superb Warfare 載具整補 × T3+ 反裝甲兵 × Ballistix 預警飛彈攔截
+- **載具野戰快速整補**：新增 `/bastion vehicle rearm`（20 銅）立即修補並充滿附近 14m 內所有 Superb Warfare 載具。
+- **T3+ 反裝甲火箭兵**：Tier 3+ 前哨反擊與護衛反推小隊加入手持 `superbwarfare:rpg` 的「`[反裝甲火箭兵]`」。
+- **Ballistix 夜間戰術導彈攻防**（Day 6+ 夜間／`/bastion missile_test`）：發射前發出 10 秒防空警鈴與空中火焰軌跡；若電網在線且具 `MFFS` 護盾／砲塔網路 Lv2+／`ballistix:ciwsturret`，將於半空煙火攔截擊落，否則對目標外圍城門造成攻城損傷。
 
-### 4. 槍械火力強化 × 血量上限 × CelesTech 戰鬥義體加乘
-- **醫官 / 科技商新增「義體強化」分頁**（[`starfall_mod_shops.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_shops.js) ＋ [`StarfallStructurizeBridge.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/StarfallStructurizeBridge.java)）：
-  - 全數以永久跨重生加乘運作：`義體槍械火力 (Lv1–5, +12%/階)`、`強化心臟 (Lv1–5, +4 HP/階)`、`皮下裝甲 (Lv1–3, -8%傷/階)`、`伺服腿部 (Lv1–3, +6%移速/階)`、`神經瞄準 (Lv1–3, +10%暴擊率/階)`、`奈米吸血 (Lv1–3, 擊中回血)`。
-
----
-
-## 二、建置與隔離 E2E 實測結果（已略過 4090 視覺 QA；Live `PID 51448` 全程未受影響）
-
-- `build_sidecar.py` (`sha1=d0228221edb4bbc17d93da6ebec3d9a4badeee54`)、`build_pack.py` (`overrides=524`)、`gen_symbol_map.py` ([`SYMBOL_MAP.md`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/SYMBOL_MAP.md))、`ci_check.py` (`ast_checked=9, mods=129, soft_locks=0`)、`economy_sim.py` (`soft_locks=0`) 全數 `PASS`。
-- 四層隔離伺服器 E2E（`--no-real-client --baseline-policy warn`）：
-  - `Tier 1`：**`48 PASS / 0 FAIL_REGRESSION`**（`T1-B5` 含 `v34_pf=True`：`turEmptyOk`, `turInfOk`, `turGunMounted (tacz:glock_17)`, `turStatsOk`, `turPowered`, `turPickupOk`, `impOk`, `hpDelta=4`, `loot_clean=True`）
-  - `Tier 2`：**`48 PASS / 0 FAIL_REGRESSION`**
-  - `Tier 3`：**`7 PASS / 0 FAIL_REGRESSION`**
-  - `Tier 4`：**`S1 / S3 (max_disp=9.25) / S4 PASS`**（`S2` 需實機、`S5` 4090 掃描依約略過）
+### 4. 提案 G｜氣象×電力應變策略 ＋ 殘敵清理／高光雷達
+- **離子風暴降載＋備用電池穩壓**：無氣象護盾遇到 `thunder_strike` 時，砲塔網供電降至 25%；透過戰術手機「備用電池穩壓」或 `/bastion power battery` 消耗 `oritech:basic_battery`／`celestech:battery_cell_1`／15 銅啟用 120 秒滿額穩壓。
+- **酸雨腐蝕外牆＋氣象護盾反制**：無護盾遇到 `acid_storm` 會緩慢腐蝕外圍城門血量（下限保留 20% 避免偷家毀基地）。
+- **殘敵高光與清場**：夜襲尾聲自動將地底／遠離防線的卡死散怪重定位至外圍攻擊圈，餘敵 `<= 6` 隻時全面套用高光與方位距離提示，徹底消除找不到怪卻一直聽到僵屍吼的問題。
 
 ---
 
-## 三、v0.35.0 下階段提案方向
+## 二、v0.36.0 下階段提案方向
 
-### A. CelesTech 介面設計語言統一（含戰術手機／砲塔面板／HUD 圖標化與 4090 實機視覺 QA）
-- 啟動 4090 VLM 實機截圖掃描，一次檢視 `v0.33.0`＋`v0.34.0` 的實際排版與 CelesTech 原始機器 GUI，將戰術手機、砲塔面板與右上狀態欄全面統一為同一套 CelesTech 冷鋼工程介面。
+### A. CelesTech 介面設計語言統一（含 RTX 4090 實機視覺總檢）
+- 啟動本機 RTX 4090 (`qwen2.5vl:7b`) 對實機遊戲畫面進行多場景截圖審查，依 CelesTech 原始機器 GUI 統一戰術手機、砲塔與前哨專精商店視覺質感，並實機檢查隧道道路與新型前哨建築是否無破圖／卡牆。
 
-### B. 賽後無盡屍潮挑戰模式（Endless Siege Mode）
-- 擊破敵方主堡勝利後除 `/bastion campaign reset` 外，提供 `/bastion endless` 無盡模式：保留既建基地、滿級砲塔網、AE2 儲網與義體強化，挑戰無限階梯升溫的血月波次與 MVP 排行榜紀錄。
+### B. 通關後無盡血月突圍模式（`/bastion endless`）
+- 擊破敵方主堡勝利後除重置外，提供保留現有 Lv5 要塞、專精前哨、滿改砲塔與戰鬥義體的無盡守城模式與全隊 MVP 紀錄排行。
+
+### C. 新載具／軌道科技延伸模組或實機武器系統平衡微調
+- 依實測手感檢視反裝甲敵兵、載具耐打度與軌道空降冷卻節奏，並評估是否引入或替換更貼合「現代→未來末世」風格的擴充配件。

@@ -435,14 +435,14 @@ public final class StarfallBastionControlScreen extends Screen {
         gg.drawString(this.font, trimToFit(adLine, cardW - 18), left + 18, dropY + 26, StarfallCelesTheme.TEXT);
         gg.drawString(this.font, trimToFit("§7若已開啟 B1 AE2 網路，空投精煉鐵錠將自動直入倉儲", cardW - 18), left + 18, dropY + 44, StarfallCelesTheme.GRAY);
 
-        // Action row (4 buttons)
+        // Action row (5 buttons)
         hoveredMvpAction = -1;
         int actY = dropY + dropH + 10;
-        String[] actLabels = new String[] { "發射軌道礦運", "AE2 量子補給", "查詢空投座標", "全隊 MVP 戰報" };
-        int[] actColors = new int[] { StarfallCelesTheme.CYAN_INFO, StarfallCelesTheme.AMBER, StarfallCelesTheme.ACCENT, StarfallCelesTheme.GREEN };
-        int actGap = 6;
-        int actW = (cardW - actGap * 3) / 4;
-        for (int ai = 0; ai < 4; ai++) {
+        String[] actLabels = new String[] { "發射軌道礦運", "軌道空降倉", "AE2 量子補給", "備用電池穩壓", "全隊 MVP 戰報" };
+        int[] actColors = new int[] { StarfallCelesTheme.CYAN_INFO, StarfallCelesTheme.ACCENT_2, StarfallCelesTheme.AMBER, StarfallCelesTheme.ACCENT, StarfallCelesTheme.GREEN };
+        int actGap = 5;
+        int actW = (cardW - actGap * 4) / 5;
+        for (int ai = 0; ai < 5; ai++) {
             int ax0 = left + 10 + ai * (actW + actGap);
             boolean hovA = (mouseX >= ax0 && mouseX < ax0 + actW && mouseY >= actY && mouseY < actY + 22);
             if (hovA) hoveredMvpAction = ai;
@@ -577,8 +577,8 @@ public final class StarfallBastionControlScreen extends Screen {
             activeTab = hoveredTab;
             return true;
         }
-        if (activeTab == 1 && hoveredMvpAction >= 0 && hoveredMvpAction <= 3) {
-            String[] cmds = new String[] { "bastion orbital_export", "bastion ae2 resupply", "bastion drop_crate status", "bastion mvp" };
+        if (activeTab == 1 && hoveredMvpAction >= 0 && hoveredMvpAction <= 4) {
+            String[] cmds = new String[] { "bastion orbital_export", "bastion drop_pod", "bastion ae2 resupply", "bastion power battery", "bastion mvp" };
             dispatchCommand(cmds[hoveredMvpAction]);
             return true;
         }

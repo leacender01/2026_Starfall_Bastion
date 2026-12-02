@@ -662,6 +662,16 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     return { title: "§a§l[戰地醫護] 圖騰・精巧背包・醫療補給", recipes: _r };
   }
 
+  if (_sb_key.indexOf("outpost_spec_") === 0) {
+    let _opIdxS = parseInt(_sb_key.substring(13), 10) || 0;
+    let _curSp = String(_sb_p.getString("sb_wf_spec_" + _opIdxS) || "");
+    return [
+      { item: "tacz_turrets:modern_turret", count: 1, cost: 40, upgradeKey: "outpost_spec:" + _opIdxS + ":bunker", isInstantUpgrade: true, name: (_curSp === "bunker" ? "§a[已啟用] " : "§c[火力掩體] ") + "碳纖碉堡＋自動砲塔" },
+      { item: "mffs:projector", count: 1, cost: 40, upgradeKey: "outpost_spec:" + _opIdxS + ":medbay", isInstantUpgrade: true, name: (_curSp === "medbay" ? "§a[已啟用] " : "§a[野戰醫護] ") + "回血防彈板＋戰車維修" },
+      { item: "ae2:controller", count: 1, cost: 40, upgradeKey: "outpost_spec:" + _opIdxS + ":ae2_hub", isInstantUpgrade: true, name: (_curSp === "ae2_hub" ? "§a[已啟用] " : "§b[AE2前哨] ") + "直連時間門＋無限補彈" }
+    ];
+  }
+
   if (_sb_key === "med_implants" || _sb_key === "tech_implants") {
     let _rImp = [];
     let _ImpB = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
@@ -932,6 +942,9 @@ var _SB_SHOP_TAB_GROUPS = {
 
 function _sb_getShopTabsForCat(_sb_cat) {
   let _k = String(_sb_cat || "").toLowerCase();
+  if (_k.indexOf("outpost_spec_") === 0) {
+    return [{ catId: _k, label: "前哨專精改裝" }];
+  }
   if (_k.indexOf("tur_") === 0) {
     let _tid = _k.split("_").pop();
     return [
@@ -1563,6 +1576,17 @@ function _sb_tickMerchantInventoryGuard(_sb_srv) {
 function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
   let _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
   if (!_sb_lvl || !_sb_p || !_sb_pl || !_sb_kind) return { ok: false, message: "§c無效升級參數" };
+
+  if (_sb_kind.indexOf("outpost_spec:") === 0) {
+    let _psO = _sb_kind.split(":");
+    let _opIdxD = parseInt(_psO[1] || "0", 10);
+    let _specName = _psO[2] || "bunker";
+    if (typeof _sb_applyOutpostSpec === "function") {
+      let _rSp = _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _specName, _opIdxD, true);
+      return { ok: Boolean(_rSp && _rSp.ok), closeAfter: Boolean(_rSp && _rSp.ok), message: String((_rSp && _rSp.message) || "§c前哨專精套用失敗") };
+    }
+    return { ok: false, message: "§c前哨專精系統尚未載入" };
+  }
 
   if (_sb_kind.indexOf("imp:") === 0) {
     let _ik = _sb_kind.substring(4);

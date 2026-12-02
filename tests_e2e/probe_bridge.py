@@ -912,6 +912,112 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v035_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        // D: Orbital drop pod + AE2 auto fabricator
+        let _dropPodOk = false;
+        let _ae2FabOk = false;
+        try {
+          if (typeof _sb_callOrbitalDropPod === "function") {
+            let _dpRes = _sb_callOrbitalDropPod(_srv, _lvl, _p, _pl, "here", true);
+            _dropPodOk = Boolean(_dpRes && _dpRes.ok && Number(_p.getInt("sb_ct_droppod_count")) >= 1);
+          }
+          if (typeof _sb_ae2InsertItem === "function" && typeof _sb_tickAe2AutoFabricator === "function") {
+            _sb_ae2InsertItem(_lvl, _p, "minecraft:iron_ingot", 16);
+            _sb_ae2InsertItem(_lvl, _p, "minecraft:coal", 8);
+            let _fabRes = _sb_tickAe2AutoFabricator(_srv, _lvl, _p, Number(_srv.tickCount), true);
+            _ae2FabOk = Boolean(_fabRes && _fabRes.ok && Number(_fabRes.fabTotal) >= 1 && Number(_fabRes.stockPlates) >= 1);
+          }
+        } catch (_eD35) {}
+
+        // E: Outpost tactical specializations (bunker, medbay, ae2_hub)
+        let _specOk = false;
+        try {
+          let _ops35 = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+          let _op35 = null;
+          for (let _i35 = 0; _i35 < _ops35.length; _i35++) {
+            if (_ops35[_i35].owner === "friendly" && _p.getBoolean("sb_wf_built_" + _ops35[_i35].idx)) {
+              _op35 = _ops35[_i35];
+              break;
+            }
+          }
+          if (_op35 && typeof _sb_applyOutpostSpec === "function") {
+            let _rB = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "bunker", _op35.idx, true);
+            let _rM = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "medbay", _op35.idx, true);
+            let _rA = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "ae2_hub", _op35.idx, true);
+            _specOk = Boolean(_rB && _rB.ok && _rM && _rM.ok && _rA && _rA.ok && String(_p.getString("sb_wf_spec_" + _op35.idx)) === "ae2_hub");
+          }
+        } catch (_eE35) {}
+
+        // F: Vehicle rearm + Ballistix missile interception
+        let _vehRearmOk = false;
+        let _missileInterceptOk = false;
+        try {
+          let _veh = _lvl.createEntity("superbwarfare:lav_150");
+          if (_veh && _pl) {
+            _veh.setPosition(Number(_pl.x) + 3.0, Number(_pl.y), Number(_pl.z) + 3.0);
+            _veh.spawn();
+            if (typeof _veh.setHealth === "function") _veh.setHealth(Math.max(1.0, Number(_veh.getMaxHealth()) * 0.5));
+            if (typeof _sb_cmdVehicleRearm === "function") {
+              let _vr = _sb_cmdVehicleRearm(_srv, _lvl, _p, _pl, true);
+              _vehRearmOk = Boolean(_vr && _vr.ok && Number(_vr.serviced) >= 1 && Number(_veh.getHealth()) >= Number(_veh.getMaxHealth()) * 0.99);
+            }
+            try { _veh.discard(); } catch (_eVd) {}
+          }
+          if (typeof _sb_launchIncomingMissile === "function" && typeof _sb_tickIncomingMissiles === "function") {
+            let _prevSh = _p.getInt("sb_mffs_shield_hp");
+            let _prevTur = _p.getInt("sb_turret_lv");
+            if (_prevTur < 2) _p.putInt("sb_turret_lv", 2);
+            if (_prevSh <= 0) _p.putInt("sb_mffs_shield_hp", 100);
+            _p.putInt("sb_power_blackout_until", 0);
+            let _ml = _sb_launchIncomingMissile(_srv, _lvl, _p, true);
+            let _etaTick = (_ml && _ml.etaTick) ? Number(_ml.etaTick) : (Number(_srv.tickCount) + 20);
+            let _tickRes = _sb_tickIncomingMissiles(_srv, _lvl, _p, _etaTick + 1);
+            _missileInterceptOk = Boolean(_ml && _ml.ok && _tickRes === 2 && Number(_p.getInt("sb_missiles_intercepted")) >= 1);
+            _p.putInt("sb_mffs_shield_hp", _prevSh);
+            _p.putInt("sb_turret_lv", _prevTur);
+          }
+        } catch (_eF35) {}
+
+        // G: Weather x Power grid ion brownout + backup battery + night mob clarity
+        let _weatherPowerOk = false;
+        let _clarityOk = false;
+        try {
+          let _prevW = String(_p.getString("sb_weather_state") || "calm");
+          let _prevShG = _p.getBoolean("sb_ct_weather_shield");
+          let _prevBat = _p.getInt("sb_battery_backup_until");
+          _p.putBoolean("sb_ct_weather_shield", false);
+          _p.putInt("sb_battery_backup_until", 0);
+          _p.putString("sb_weather_state", "thunder_strike");
+          if (typeof _sb_tickWeatherPowerStrategy === "function" && typeof _sb_activateBackupBattery === "function") {
+            let _br1 = _sb_tickWeatherPowerStrategy(_srv, _lvl, _p, Number(_srv.tickCount));
+            let _bat = _sb_activateBackupBattery(_srv, _lvl, _p, _pl, true);
+            let _br2 = _sb_tickWeatherPowerStrategy(_srv, _lvl, _p, Number(_srv.tickCount));
+            _weatherPowerOk = Boolean(_br1 === true && _bat && _bat.ok && _br2 === false);
+          }
+          _p.putString("sb_weather_state", _prevW);
+          _p.putBoolean("sb_ct_weather_shield", _prevShG);
+          _p.putInt("sb_battery_backup_until", _prevBat);
+          _p.putBoolean("sb_ion_brownout", false);
+          if (typeof _sb_tickNightMobClarity === "function") {
+            let _clRes = _sb_tickNightMobClarity(_srv, _lvl, _p, Number(_srv.tickCount));
+            _clarityOk = (_clRes !== null && _clRes !== undefined && Number(_clRes.alive) >= 0);
+          }
+        } catch (_eG35) {}
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_dropPodOk && _ae2FabOk && _specOk && _vehRearmOk && _missileInterceptOk && _weatherPowerOk && _clarityOk),
+          dropPodOk: _dropPodOk,
+          ae2FabOk: _ae2FabOk,
+          specOk: _specOk,
+          vehRearmOk: _vehRearmOk,
+          missileInterceptOk: _missileInterceptOk,
+          weatherPowerOk: _weatherPowerOk,
+          clarityOk: _clarityOk
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {
