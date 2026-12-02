@@ -1,0 +1,20 @@
+# Client-specific configuration for FTB Chunks (v0.34.0: disable old minimap & death waypoints; keep Xaero + StarfallWaypointPrefs)
+{
+	appearance: {
+		map_mode: "none"
+	}
+	minimap: {
+		blur_mode: "off"
+		compass: false
+		enabled: false
+		entities: false
+		entity_heads: false
+		player_heads: false
+		waypoints: false
+	}
+	waypoints: {
+		death_waypoint_autoremove_distance: 0
+		death_waypoints: false
+		in_world_waypoints: false
+	}
+}

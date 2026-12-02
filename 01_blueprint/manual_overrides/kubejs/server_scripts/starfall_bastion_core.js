@@ -2602,7 +2602,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.33.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.34.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -7065,6 +7065,10 @@ ServerEvents.tick(_sb_ev => {
       return;
     }
 
+    if ((_sb_p40 % 8) === 4 && typeof _sb_syncAllPlacedTurretsPowerAndStats === "function") {
+      try { _sb_syncAllPlacedTurretsPowerAndStats(_sb_srv, _sb_overworld, _sb_p, _sb_tick, false); } catch (_eTurRof) {}
+    }
+
     if (_sb_p40 === 16) {
       _sb_ensureAllPlayersAllied(_sb_srv);
       _sb_tickFriendlyGuards(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
@@ -7807,7 +7811,10 @@ ServerEvents.commandRegistry(_sb_ev => {
                     _sb_ensureDefaults(_p);
                     let _cat = String(_sb_StrArg.getString(_sb_ctx, "cat"));
                     let _pl = _sb_ctx.source.player;
-                    _sb_openLegacyMerchantShop(_s, _s.overworld(), _p, _pl, _cat);
+                    if (_pl && typeof _pl.tell === "function") {
+                      _pl.tell("§e[商店] §f傳統交易視窗已停用，直接開啟星殞購買面板。");
+                    }
+                    _sb_openCategoryShop(_s, _s.overworld(), _p, _pl, _cat);
                     return 1;
                   } catch (_eShL) {
                     return 0;

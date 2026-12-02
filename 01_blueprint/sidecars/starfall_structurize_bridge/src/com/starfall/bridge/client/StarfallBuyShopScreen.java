@@ -40,7 +40,6 @@ public final class StarfallBuyShopScreen extends Screen {
     private int hoveredOfferIdx = -1;
     private int hoveredTabIdx = -1;
     private boolean hoveredAutoBuy = false;
-    private boolean hoveredLegacy = false;
     private boolean hoveredClose = false;
     private ItemStack hoveredIconStack = ItemStack.EMPTY;
 
@@ -112,7 +111,6 @@ public final class StarfallBuyShopScreen extends Screen {
         hoveredOfferIdx = -1;
         hoveredTabIdx = -1;
         hoveredAutoBuy = false;
-        hoveredLegacy = false;
         hoveredClose = false;
         hoveredIconStack = ItemStack.EMPTY;
 
@@ -331,19 +329,12 @@ public final class StarfallBuyShopScreen extends Screen {
             gg.drawString(this.font, trimToFit(ammoLine, panelW - 26), left + 15, ammoY + 5, StarfallCelesTheme.TEXT);
         }
 
-        // Footer feedback + Legacy shop fallback button
-        int legW = 74;
-        int legX = left + panelW - legW - 8;
-        hoveredLegacy = (mouseX >= legX && mouseX < legX + legW && mouseY >= footBarY && mouseY < footBarY + 18);
-        gg.fill(legX, footBarY, legX + legW, footBarY + 18, hoveredLegacy ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
-        drawOutline(gg, legX, footBarY, legW, 18, StarfallCelesTheme.STEEL_BRIGHT);
-        gg.drawCenteredString(this.font, "傳統交易窗", legX + legW / 2, footBarY + 5, StarfallCelesTheme.TEXT);
-
+        // Footer feedback (legacy villager merchant fallback removed in v0.34.0)
         String fb = (catalog != null && catalog.feedbackMsg() != null && !catalog.feedbackMsg().isEmpty())
                 ? catalog.feedbackMsg()
                 : "§7點擊商品直接從數位資金扣款・[F1] 依手中槍枝自動補彈與防彈板";
         int fbColor = (catalog != null && catalog.feedbackError()) ? StarfallCelesTheme.RED : StarfallCelesTheme.GREEN;
-        gg.drawString(this.font, trimToFit(fb, Math.max(40, legX - (left + 10) - 8)), left + 10, footBarY + 5, fbColor);
+        gg.drawString(this.font, trimToFit(fb, Math.max(80, panelW - 20)), left + 10, footBarY + 5, fbColor);
 
         // Hover tooltip over item icon
         if (!hoveredIconStack.isEmpty()) {
@@ -396,13 +387,6 @@ public final class StarfallBuyShopScreen extends Screen {
             playClick(mc);
             String cat = (catalog != null && !catalog.activeCat().isEmpty()) ? catalog.activeCat() : "qm_ammo";
             sendCmd(mc, "bastion shop_autobuy " + cat);
-            return true;
-        }
-        if (hoveredLegacy && catalog != null) {
-            playClick(mc);
-            String cat = catalog.activeCat();
-            this.onClose();
-            sendCmd(mc, "bastion shop_legacy " + cat);
             return true;
         }
         if (hoveredTabIdx >= 0 && hoveredTabIdx < tabList().size()) {

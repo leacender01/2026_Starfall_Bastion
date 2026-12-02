@@ -9,7 +9,10 @@ import io.github.lightman314.lightmanscurrency.api.money.value.MoneyValue;
 import io.github.lightman314.lightmanscurrency.api.money.value.builtin.CoinValue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,14 +21,19 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -38,10 +46,13 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -49,11 +60,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Mod("starfall_structurize_bridge")
@@ -62,6 +75,25 @@ public class StarfallStructurizeBridge {
     private static final AtomicBoolean EXIT_WATCHDOG_ARMED = new AtomicBoolean(false);
     private static final Map<UUID, Long> LAST_NPC_SHOP_MS = new ConcurrentHashMap<>();
     private static final Map<UUID, ShardUse> RECENT_SHARD_USES = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_VAMP_HEAL_MS = new ConcurrentHashMap<>();
+
+    private static final ResourceLocation IMPLANT_HP_MOD_ID = ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "implant_max_health");
+    private static final ResourceLocation IMPLANT_SPD_MOD_ID = ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "implant_move_speed");
+    private static final String[] IMPLANT_KEYS = new String[] {
+            "sb_imp_gun_dmg_lv",
+            "sb_imp_hp_lv",
+            "sb_imp_armor_lv",
+            "sb_imp_speed_lv",
+            "sb_imp_crit_lv",
+            "sb_imp_vamp_lv"
+    };
+
+    private static Class<?> turretClass;
+    private static Field turretRotSpeedField;
+    private static Field turretEnergyField;
+    private static Field turretLastShotField;
+    private static Method turretSetEnergyMethod;
+    private static boolean turretReflectionDone = false;
 
     private record ShardUse(Vec3 pos, long timestampMs) {
     }
@@ -121,6 +153,11 @@ public class StarfallStructurizeBridge {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onNpcEntityInteractSpecific);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onCreeperShardRightClick);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onExplosionDetonate);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onTurretJoinLevel);
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallStructurizeBridge::onLivingIncomingDamage);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onPlayerClone);
+        NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onPlayerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onPlayerRespawn);
         StarfallVirtualAmmo.init();
         StarfallVirtualEconomy.init();
         if (FMLEnvironment.dist == Dist.CLIENT) {
@@ -247,6 +284,12 @@ public class StarfallStructurizeBridge {
     private static void onNpcEntityInteract(PlayerInteractEvent.EntityInteract event) {
         if (event.getLevel() == null || event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer sp)) return;
+        if (isPlayerTurret(event.getTarget())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+            handleTurretDirectClick(sp, event.getTarget(), event.getHand());
+            return;
+        }
         String cat = resolveMerchantDefaultCat(event.getTarget());
         if (cat == null) return;
         event.setCanceled(true);
@@ -257,11 +300,352 @@ public class StarfallStructurizeBridge {
     private static void onNpcEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
         if (event.getLevel() == null || event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer sp)) return;
+        if (isPlayerTurret(event.getTarget())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+            handleTurretDirectClick(sp, event.getTarget(), event.getHand());
+            return;
+        }
         String cat = resolveMerchantDefaultCat(event.getTarget());
         if (cat == null) return;
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.CONSUME);
         handleMerchantDirectClick(sp, event.getTarget(), event.getHand());
+    }
+
+    private static CompoundTag persistentTag(Entity ent) {
+        return ((IEntityExtension) (Object) ent).getPersistentData();
+    }
+
+    public static int getEntityInt(Entity ent, String key) {
+        if (ent == null || key == null) return 0;
+        return persistentTag(ent).getInt(key);
+    }
+
+    public static void setEntityInt(Entity ent, String key, int value) {
+        if (ent == null || key == null) return;
+        persistentTag(ent).putInt(key, value);
+    }
+
+    public static String getEntityStr(Entity ent, String key) {
+        if (ent == null || key == null) return "";
+        return persistentTag(ent).getString(key);
+    }
+
+    public static void setEntityStr(Entity ent, String key, String value) {
+        if (ent == null || key == null) return;
+        persistentTag(ent).putString(key, value == null ? "" : value);
+    }
+
+    public static boolean getEntityBool(Entity ent, String key) {
+        if (ent == null || key == null) return false;
+        return persistentTag(ent).getBoolean(key);
+    }
+
+    public static void setEntityBool(Entity ent, String key, boolean value) {
+        if (ent == null || key == null) return;
+        persistentTag(ent).putBoolean(key, value);
+    }
+
+    private static void ensureTurretReflection() {
+        if (turretReflectionDone) return;
+        turretReflectionDone = true;
+        try {
+            turretClass = Class.forName("com.entropy.tacz_turrets.turret.TurretEntity");
+            turretRotSpeedField = turretClass.getDeclaredField("ROTATION_SPEED");
+            turretRotSpeedField.setAccessible(true);
+            turretEnergyField = turretClass.getDeclaredField("energy");
+            turretEnergyField.setAccessible(true);
+            turretLastShotField = turretClass.getDeclaredField("lastShotTick");
+            turretLastShotField.setAccessible(true);
+            Class<?> tesCls = Class.forName("com.entropy.tacz_turrets.util.TurretEnergyStorage");
+            turretSetEnergyMethod = tesCls.getMethod("setEnergy", int.class);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static boolean isPlayerTurret(Entity target) {
+        if (target == null) return false;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
+        if (key == null || !"tacz_turrets".equals(key.getNamespace())) return false;
+        try {
+            Method mSentry = target.getClass().getMethod("isSentry");
+            Object res = mSentry.invoke(target);
+            if (res instanceof Boolean b && b) return false;
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    private static void handleTurretDirectClick(ServerPlayer sp, Entity turret, InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND || sp.server == null || turret == null) return;
+        long now = System.currentTimeMillis();
+        Long prev = LAST_NPC_SHOP_MS.get(sp.getUUID());
+        if (prev != null && (now - prev) < 180L) return;
+        LAST_NPC_SHOP_MS.put(sp.getUUID(), now);
+        try {
+            sp.server.getCommands().performPrefixedCommand(
+                    sp.server.createCommandSourceStack().withSuppressedOutput().withPermission(4),
+                    "bastion shop tur_guns_" + turret.getId() + " " + sp.getScoreboardName()
+            );
+        } catch (Throwable t) {
+            LOGGER.warn("[StarfallBastion] Direct turret shop open failed: " + t);
+        }
+    }
+
+    private static void onTurretJoinLevel(EntityJoinLevelEvent event) {
+        if (event.getLevel() == null || event.getLevel().isClientSide()) return;
+        Entity ent = event.getEntity();
+        if (!isPlayerTurret(ent)) return;
+        try {
+            ent.getClass().getMethod("setInfiniteAmmo", boolean.class).invoke(ent, true);
+            CompoundTag pd = persistentTag(ent);
+            if (!pd.contains("sb_tur_gun_id")) {
+                ent.getClass().getMethod("setGunStack", ItemStack.class).invoke(ent, ItemStack.EMPTY);
+            } else {
+                String savedGun = pd.getString("sb_tur_gun_id");
+                Method mHasGun = ent.getClass().getMethod("hasGun");
+                if (Boolean.FALSE.equals(mHasGun.invoke(ent)) && !savedGun.isEmpty()) {
+                    configureTurretGun(ent, savedGun, pd.getInt("sb_tur_acc_lv"));
+                }
+            }
+            applyTurretUpgrades(ent, pd.getInt("sb_tur_aim_lv"), pd.getInt("sb_tur_rof_lv"), 0, false, false);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static String getTurretTypeId(Entity turret) {
+        if (!isPlayerTurret(turret)) return "scrap";
+        try {
+            Object tType = turret.getClass().getMethod("getTurretType").invoke(turret);
+            if (tType != null) {
+                Object id = tType.getClass().getMethod("id").invoke(tType);
+                if (id != null) return id.toString().toLowerCase();
+            }
+        } catch (Throwable ignored) {
+        }
+        return "scrap";
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public static boolean setTurretChassisType(Entity turret, String typeId) {
+        if (!isPlayerTurret(turret) || typeId == null || typeId.isEmpty()) return false;
+        try {
+            Class<? extends Enum> enumCls = (Class<? extends Enum>) Class.forName("com.entropy.tacz_turrets.turret.TurretType");
+            Enum<?> targetVal = Enum.valueOf(enumCls, typeId.toUpperCase());
+            turret.getClass().getMethod("setTurretType", enumCls).invoke(turret, targetVal);
+            return true;
+        } catch (Throwable t) {
+            LOGGER.warn("[StarfallBastion] setTurretChassisType failed: " + t);
+            return false;
+        }
+    }
+
+    public static boolean configureTurretGun(Entity turret, String gunId, int accLv) {
+        if (!isPlayerTurret(turret) || gunId == null || gunId.isEmpty()) return false;
+        try {
+            Item gunItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("tacz:modern_kinetic_gun"));
+            if (gunItem == Items.AIR) return false;
+            ItemStack st = new ItemStack(gunItem, 1);
+            CompoundTag tag = new CompoundTag();
+            tag.putString("GunId", gunId);
+            tag.putInt("GunCurrentAmmoCount", 30);
+            tag.putString("GunFireMode", "AUTO");
+            tag.putBoolean("HasBulletInBarrel", true);
+            tag.putInt("sb_turret_acc_lv", Math.max(0, accLv));
+            st.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+            turret.getClass().getMethod("setGunStack", ItemStack.class).invoke(turret, st);
+            turret.getClass().getMethod("setInfiniteAmmo", boolean.class).invoke(turret, true);
+            persistentTag(turret).putString("sb_tur_gun_id", gunId);
+            return true;
+        } catch (Throwable t) {
+            LOGGER.warn("[StarfallBastion] configureTurretGun failed: " + t);
+            return false;
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static boolean applyTurretUpgrades(Entity turret, int aimLv, int rofLv, int addEnergy, boolean drainPower, boolean forceStandby) {
+        if (!isPlayerTurret(turret)) return false;
+        ensureTurretReflection();
+        try {
+            turret.getClass().getMethod("setInfiniteAmmo", boolean.class).invoke(turret, true);
+            if (turretRotSpeedField != null) {
+                Object accObj = turretRotSpeedField.get(null);
+                if (accObj instanceof EntityDataAccessor<?> acc) {
+                    float spd = 4.0f + Math.max(0, Math.min(5, aimLv)) * 1.6f;
+                    turret.getEntityData().set((EntityDataAccessor<Float>) acc, spd);
+                }
+            }
+            if (turretEnergyField != null && turretSetEnergyMethod != null) {
+                Object engObj = turretEnergyField.get(turret);
+                if (engObj instanceof IEnergyStorage es) {
+                    int maxE = Math.max(1000, es.getMaxEnergyStored());
+                    int curE = Math.max(0, es.getEnergyStored());
+                    if (drainPower) {
+                        turretSetEnergyMethod.invoke(engObj, 0);
+                    } else if (addEnergy > 0) {
+                        turretSetEnergyMethod.invoke(engObj, Math.min(maxE, curE + addEnergy));
+                    }
+                }
+            }
+            if (rofLv > 0 && turretLastShotField != null) {
+                int last = turretLastShotField.getInt(turret);
+                int shift = Math.min(6, Math.max(1, rofLv));
+                if (turret.tickCount - last >= Math.max(1, 8 - shift)) {
+                    turretLastShotField.setInt(turret, Math.max(0, last - shift));
+                }
+            }
+            Class<? extends Enum> enCls = (Class<? extends Enum>) Class.forName("com.entropy.tacz_turrets.turret.TurretEnableType");
+            Enum<?> modeEnum = Enum.valueOf(enCls, forceStandby ? "NEVER" : "ALWAYS");
+            turret.getClass().getMethod("setEnableType", enCls).invoke(turret, modeEnum);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean pickupTurretSafely(Entity turret, ServerPlayer sp) {
+        if (!isPlayerTurret(turret) || sp == null) return false;
+        try {
+            turret.getClass().getMethod("setGunStack", ItemStack.class).invoke(turret, ItemStack.EMPTY);
+            Object droppedObj = turret.getClass().getMethod("toItem").invoke(turret);
+            if (droppedObj instanceof ItemStack stack && !stack.isEmpty()) {
+                if (!sp.getInventory().add(stack)) {
+                    sp.drop(stack, false);
+                }
+            }
+            turret.discard();
+            return true;
+        } catch (Throwable t) {
+            LOGGER.warn("[StarfallBastion] pickupTurretSafely failed: " + t);
+            return false;
+        }
+    }
+
+    private static boolean isGunOrVehicleProjectileDamage(net.minecraft.world.damagesource.DamageSource source, ServerPlayer shooter) {
+        if (source == null) return false;
+        Entity direct = source.getDirectEntity();
+        if (direct != null) {
+            ResourceLocation k = BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType());
+            if (k != null) {
+                String ks = k.toString();
+                if (ks.contains("tacz") || ks.contains("superbwarfare") || ks.contains("bullet")) return true;
+            }
+        }
+        String msg = String.valueOf(source.getMsgId()).toLowerCase();
+        if (msg.contains("tacz") || msg.contains("bullet") || msg.contains("gun")) return true;
+        if (shooter != null) {
+            ItemStack main = shooter.getMainHandItem();
+            if (!main.isEmpty()) {
+                ResourceLocation mk = BuiltInRegistries.ITEM.getKey(main.getItem());
+                if (mk != null && "tacz:modern_kinetic_gun".equals(mk.toString())) return true;
+            }
+        }
+        return false;
+    }
+
+    private static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity() == null || event.getEntity().level().isClientSide() || event.getSource() == null) return;
+        float dmg = event.getAmount();
+        Entity attacker = event.getSource().getEntity();
+        if (isPlayerTurret(attacker)) {
+            int dmgLv = Math.max(0, Math.min(5, persistentTag(attacker).getInt("sb_tur_dmg_lv")));
+            if (dmgLv > 0) {
+                dmg *= (1.0f + 0.20f * dmgLv);
+                event.setAmount(dmg);
+            }
+        } else if (attacker instanceof ServerPlayer sp && event.getEntity() != sp) {
+            if (isGunOrVehicleProjectileDamage(event.getSource(), sp)) {
+                CompoundTag pd = persistentTag(sp);
+                int gunDmgLv = Math.max(0, Math.min(5, pd.getInt("sb_imp_gun_dmg_lv")));
+                int critLv = Math.max(0, Math.min(3, pd.getInt("sb_imp_crit_lv")));
+                int vampLv = Math.max(0, Math.min(3, pd.getInt("sb_imp_vamp_lv")));
+                if (gunDmgLv > 0) {
+                    dmg *= (1.0f + 0.12f * gunDmgLv);
+                }
+                if (critLv > 0 && ThreadLocalRandom.current().nextDouble() < (0.10 * critLv)) {
+                    dmg *= 1.50f;
+                }
+                event.setAmount(dmg);
+                if (vampLv > 0) {
+                    long now = System.currentTimeMillis();
+                    Long prev = LAST_VAMP_HEAL_MS.get(sp.getUUID());
+                    if (prev == null || (now - prev) >= 1000L) {
+                        LAST_VAMP_HEAL_MS.put(sp.getUUID(), now);
+                        sp.heal(0.5f * vampLv);
+                    }
+                }
+            }
+        }
+
+        if (event.getEntity() instanceof ServerPlayer victim) {
+            int armLv = Math.max(0, Math.min(3, persistentTag(victim).getInt("sb_imp_armor_lv")));
+            if (armLv > 0) {
+                dmg *= Math.max(0.50f, 1.0f - 0.08f * armLv);
+                event.setAmount(dmg);
+            }
+        }
+    }
+
+    private static void onPlayerClone(PlayerEvent.Clone event) {
+        if (!(event.getEntity() instanceof ServerPlayer newP) || !(event.getOriginal() instanceof ServerPlayer oldP)) return;
+        CompoundTag oldPd = persistentTag(oldP);
+        CompoundTag newPd = persistentTag(newP);
+        for (String key : IMPLANT_KEYS) {
+            if (oldPd.contains(key)) {
+                newPd.putInt(key, oldPd.getInt(key));
+            }
+        }
+        applyPlayerImplantAttributes(newP);
+    }
+
+    private static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            applyPlayerImplantAttributes(sp);
+        }
+    }
+
+    private static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            applyPlayerImplantAttributes(sp);
+        }
+    }
+
+    public static void applyPlayerImplantAttributes(ServerPlayer sp) {
+        if (sp == null) return;
+        try {
+            CompoundTag pd = persistentTag(sp);
+            int hpLv = Math.max(0, Math.min(5, pd.getInt("sb_imp_hp_lv")));
+            int spdLv = Math.max(0, Math.min(3, pd.getInt("sb_imp_speed_lv")));
+
+            AttributeInstance maxHpAttr = sp.getAttribute(Attributes.MAX_HEALTH);
+            if (maxHpAttr != null) {
+                if (hpLv > 0) {
+                    maxHpAttr.addOrReplacePermanentModifier(
+                            new AttributeModifier(IMPLANT_HP_MOD_ID, 4.0 * hpLv, AttributeModifier.Operation.ADD_VALUE)
+                    );
+                } else {
+                    maxHpAttr.removeModifier(IMPLANT_HP_MOD_ID);
+                }
+                if (sp.getHealth() > sp.getMaxHealth()) {
+                    sp.setHealth(sp.getMaxHealth());
+                }
+            }
+
+            AttributeInstance spdAttr = sp.getAttribute(Attributes.MOVEMENT_SPEED);
+            if (spdAttr != null) {
+                if (spdLv > 0) {
+                    spdAttr.addOrReplacePermanentModifier(
+                            new AttributeModifier(IMPLANT_SPD_MOD_ID, 0.06 * spdLv, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL)
+                    );
+                } else {
+                    spdAttr.removeModifier(IMPLANT_SPD_MOD_ID);
+                }
+            }
+        } catch (Throwable t) {
+            LOGGER.warn("[StarfallBastion] applyPlayerImplantAttributes failed: " + t);
+        }
     }
 
     private static boolean isCreeperShard(ItemStack stack) {

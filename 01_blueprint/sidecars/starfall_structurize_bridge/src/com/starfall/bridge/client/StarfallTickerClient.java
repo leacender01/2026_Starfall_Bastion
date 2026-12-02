@@ -180,10 +180,11 @@ public final class StarfallTickerClient {
 
         int screenW = mc.getWindow().getGuiScaledWidth();
         int screenH = mc.getWindow().getGuiScaledHeight();
-        int barW = Math.min(240, Math.max(160, screenW / 4));
+        int bossCount = Math.max(1, getActiveBossBarCount(mc));
+        int barW = Math.min(340, Math.max(200, screenW / 2));
         int barH = 14;
-        int x0 = screenW - barW - 8;
-        int y0 = screenH - 42;
+        int x0 = (screenW - barW) / 2;
+        int y0 = Math.min(screenH - 60, 12 + bossCount * 19 + 4);
 
         float scale = 0.78f;
         int scaledBarInnerW = Math.round((barW - 12) / scale);

@@ -662,6 +662,138 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     return { title: "§a§l[戰地醫護] 圖騰・精巧背包・醫療補給", recipes: _r };
   }
 
+  if (_sb_key === "med_implants" || _sb_key === "tech_implants") {
+    let _rImp = [];
+    let _ImpB = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+    let _gIntI = function (k) { return _sb_pl ? Math.max(0, Number(_ImpB.getEntityInt(_sb_pl, k) || 0)) : 0; };
+    let _impSpecs = [
+      { key: "sb_imp_gun_dmg_lv", kind: "imp:gun_dmg", max: 5, icon: "celestech:implante_procesador_neural_3", fbIcon: "minecraft:blaze_powder", label: "[義體火力] 槍械傷害 +12%/階 (目前 +" + (_gIntI("sb_imp_gun_dmg_lv") * 12) + "%)", costs: [20, 40, 70, 110, 160], matFrom: 3, mat: "celestech:telemetry_chip_1", matLbl: "遙測晶片" },
+      { key: "sb_imp_hp_lv", kind: "imp:max_hp", max: 5, icon: "celestech:implante_corazon_reforzado_3", fbIcon: "minecraft:golden_apple", label: "[強化心臟] 最大生命 +4 HP/階 (目前 +" + (_gIntI("sb_imp_hp_lv") * 4) + " HP)", costs: [18, 35, 60, 95, 140], matFrom: 4, mat: "celestech:telemetry_chip_1", matLbl: "遙測晶片" },
+      { key: "sb_imp_armor_lv", kind: "imp:armor", max: 3, icon: "celestech:implante_placas_subdermicas_3", fbIcon: "minecraft:iron_chestplate", label: "[皮下裝甲] 受傷減免 8%/階 (目前 -" + (_gIntI("sb_imp_armor_lv") * 8) + "%)", costs: [25, 60, 120], matFrom: 2, mat: "celestech:steel_plate", matLbl: "鋼板" },
+      { key: "sb_imp_speed_lv", kind: "imp:speed", max: 3, icon: "celestech:implante_servos_pierna_3", fbIcon: "minecraft:feather", label: "[伺服腿部] 移動速度 +6%/階 (目前 +" + (_gIntI("sb_imp_speed_lv") * 6) + "%)", costs: [20, 50, 100], matFrom: 2, mat: "celestech:telemetry_chip_1", matLbl: "遙測晶片" },
+      { key: "sb_imp_crit_lv", kind: "imp:crit", max: 3, icon: "celestech:implante_reflejos_3", fbIcon: "minecraft:spyglass", label: "[神經瞄準] 槍械暴擊率 +10%/階・1.5×傷 (目前 " + (_gIntI("sb_imp_crit_lv") * 10) + "%)", costs: [30, 70, 130], matFrom: 2, mat: "celestech:telemetry_chip_1", matLbl: "遙測晶片" },
+      { key: "sb_imp_vamp_lv", kind: "imp:vamp", max: 3, icon: "celestech:implante_nanomedicina_3", fbIcon: "minecraft:glistering_melon_slice", label: "[奈米吸血] 槍械命中回血 +0.5/階 (目前 +" + ((_gIntI("sb_imp_vamp_lv") * 0.5).toFixed(1)) + ")", costs: [35, 80, 150], matFrom: 2, mat: "celestech:rocket_part", matLbl: "火箭零件" }
+    ];
+    for (let _ii = 0; _ii < _impSpecs.length; _ii++) {
+      let _sp = _impSpecs[_ii];
+      let _cur = Math.min(_sp.max, _gIntI(_sp.key));
+      let _iconSt = Item.of(_sp.icon, 1);
+      let _useIcon = (_iconSt && !_iconSt.isEmpty()) ? _sp.icon : _sp.fbIcon;
+      if (_cur >= _sp.max) {
+        _rImp.push('{buy:{id:"lightmanscurrency:coin_copper",count:0},sell:{id:"' + _useIcon + '",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _sp.label + ' [已滿級 Lv' + _cur + '/' + _sp.max + ']\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{sb_upgrade:"' + _sp.kind + '",sb_refund_copper:0}}},maxUses:1,xp:0,rewardExp:0b}');
+      } else {
+        let _costC = _sp.costs[_cur] || 50;
+        let _matB = ((_cur + 1) >= _sp.matFrom) ? (',buyB:{id:"' + _sp.mat + '",count:1}') : "";
+        let _matTxt = ((_cur + 1) >= _sp.matFrom) ? ("+" + _sp.matLbl) : "";
+        _rImp.push('{buy:{id:"lightmanscurrency:coin_copper",count:' + _costC + '}' + _matB + ',sell:{id:"' + _useIcon + '",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _sp.label + ' →Lv' + (_cur + 1) + '/' + _sp.max + (_matTxt ? " (" + _matTxt + ")" : "") + '\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"' + _sp.kind + '",sb_refund_copper:' + _costC + '}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
+    }
+    return { title: "§b§l[CelesTech 義體強化] 槍械火力・生命・機動加乘（永久保留）", recipes: _rImp };
+  }
+
+  if (_sb_key.indexOf("tur_") === 0) {
+    let _turParts = _sb_key.split("_");
+    let _turSub = _turParts[1] || "guns";
+    let _turEntId = parseInt(_turParts[_turParts.length - 1], 10);
+    let _turEnt = null;
+    let _turBridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+    try {
+      if (_sb_pl && _sb_pl.server) {
+        _turEnt = _sb_pl.server.overworld().getEntity(_turEntId);
+      }
+    } catch (_eTurLook) {}
+    if (!_turEnt || !_turBridge.isPlayerTurret(_turEnt)) {
+      return { title: "§c[砲塔系統] 找不到該砲塔實體或已回收", recipes: [] };
+    }
+    let _tType = String(_turBridge.getTurretTypeId(_turEnt) || "scrap").toLowerCase();
+    let _curGun = String(_turBridge.getEntityStr(_turEnt, "sb_tur_gun_id") || "");
+    let _dmgLv = Math.max(0, Math.min(5, Number(_turBridge.getEntityInt(_turEnt, "sb_tur_dmg_lv") || 0)));
+    let _accLv = Math.max(0, Math.min(5, Number(_turBridge.getEntityInt(_turEnt, "sb_tur_acc_lv") || 0)));
+    let _aimLv = Math.max(0, Math.min(5, Number(_turBridge.getEntityInt(_turEnt, "sb_tur_aim_lv") || 0)));
+    let _rofLv = Math.max(0, Math.min(5, Number(_turBridge.getEntityInt(_turEnt, "sb_tur_rof_lv") || 0)));
+    let _standby = Boolean(_turBridge.getEntityBool(_turEnt, "sb_tur_standby"));
+    let _pOn = (_sb_p.getInt("sb_power_lv") > 0 && !_sb_p.getBoolean("sb_blackout_active"));
+
+    if (_turSub === "guns") {
+      let _turGunsByType = {
+        scrap: [
+          { gunId: "tacz:glock_17", name: "Glock 17 手槍 (輕型)", reqWall: 0, cost: 8 },
+          { gunId: "tacz:ump45", name: "UMP45 衝鋒槍 (連射)", reqWall: 0, cost: 15 },
+          { gunId: "tacz:spas_12", name: "SPAS-12 霰彈槍 (近距壓制)", reqWall: 1, cost: 18 },
+          { gunId: "tacz:hk_mp5a5", name: "HK MP5A5 衝鋒槍", reqWall: 2, cost: 25 }
+        ],
+        modern: [
+          { gunId: "tacz:ump45", name: "UMP45 衝鋒槍", reqWall: 1, cost: 12 },
+          { gunId: "tacz:m4a1", name: "M4A1 卡賓步槍", reqWall: 1, cost: 30 },
+          { gunId: "tacz:ak47", name: "AK-47 突擊步槍", reqWall: 1, cost: 30 },
+          { gunId: "tacz:hk416d", name: "HK416D 戰術步槍", reqWall: 2, cost: 45 },
+          { gunId: "tacz:scar_l", name: "SCAR-L 突擊步槍", reqWall: 2, cost: 45 },
+          { gunId: "tacz:aug", name: "Steyr AUG 無托步槍", reqWall: 3, cost: 60 }
+        ],
+        industrial: [
+          { gunId: "tacz:spas_12", name: "SPAS-12 霰彈槍", reqWall: 2, cost: 15 },
+          { gunId: "tacz:aa12", name: "AA-12 連發霰彈槍", reqWall: 2, cost: 50 },
+          { gunId: "tacz:rpk", name: "RPK 班用機槍", reqWall: 3, cost: 70 },
+          { gunId: "tacz:m249", name: "M249 輕機槍", reqWall: 4, cost: 90 }
+        ],
+        tactical: [
+          { gunId: "tacz:sks_tactical", name: "SKS 戰術射手步槍", reqWall: 2, cost: 35 },
+          { gunId: "tacz:m700", name: "M700 精準狙擊槍", reqWall: 2, cost: 45 },
+          { gunId: "tacz:scar_h", name: "SCAR-H 重型戰鬥步槍", reqWall: 3, cost: 70 },
+          { gunId: "tacz:ai_awp", name: "AI AWP 精密狙擊槍", reqWall: 4, cost: 90 },
+          { gunId: "tacz:m107", name: "M107 反器材重狙", reqWall: 5, cost: 120 }
+        ]
+      };
+      let _listG = _turGunsByType[_tType] || _turGunsByType.modern;
+      let _rTG = [];
+      for (let _gi = 0; _gi < _listG.length; _gi++) {
+        let _gs = _listG[_gi];
+        let _equipped = (_curGun === _gs.gunId);
+        let _locked = (_sb_wallLv < _gs.reqWall);
+        let _tagTxt = _equipped ? " [已裝配]" : (_locked ? (" [需基地Lv" + _gs.reqWall + "]") : " [無限彈]");
+        let _clr = _equipped ? "green" : (_locked ? "red" : "aqua");
+        _rTG.push('{buy:{id:"lightmanscurrency:coin_copper",count:' + (_equipped ? 0 : _gs.cost) + '},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[砲塔配槍] ' + _gs.name + _tagTxt + '\\",\\"color\\":\\"' + _clr + '\\"}","minecraft:custom_data":{GunId:"' + _gs.gunId + '",sb_upgrade:"tur:' + _turEntId + ':gun:' + _gs.gunId + ':' + _gs.reqWall + '"}}},maxUses:9999,xp:0,rewardExp:0b}');
+      }
+      return { title: "§b§l[" + _tType.toUpperCase() + " 砲塔] 選配無限彈藥主砲｜電網:" + (_pOn ? "§a供電中" : "§c斷電停機"), recipes: _rTG };
+    }
+
+    if (_turSub === "stats") {
+      let _statCosts = [15, 30, 50, 80, 120];
+      let _rTS = [
+        { k: "dmg", lv: _dmgLv, icon: "minecraft:blaze_rod", nm: "[砲塔傷害 +20%/階] 目前×" + (1.0 + 0.2 * _dmgLv).toFixed(1) },
+        { k: "acc", lv: _accLv, icon: "minecraft:spyglass", nm: "[砲塔精準校準] 目前 Lv" + _accLv + "/5" },
+        { k: "aim", lv: _aimLv, icon: "minecraft:compass", nm: "[砲塔高速伺服(瞄速)] 目前 Lv" + _aimLv + "/5" },
+        { k: "rof", lv: _rofLv, icon: "minecraft:repeater", nm: "[砲塔射速超頻] 目前 Lv" + _rofLv + "/5" }
+      ];
+      let _outS = [];
+      for (let _si = 0; _si < _rTS.length; _si++) {
+        let _s = _rTS[_si];
+        let _maxed = (_s.lv >= 5);
+        let _sc = _maxed ? 0 : _statCosts[_s.lv];
+        _outS.push('{buy:{id:"lightmanscurrency:coin_copper",count:' + _sc + '},sell:{id:"' + _s.icon + '",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _s.nm + (_maxed ? " [已滿級]" : " →Lv" + (_s.lv + 1)) + '\\",\\"color\\":\\"' + (_maxed ? "green" : "gold") + '\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':stat:' + _s.k + '"}}},maxUses:9999,xp:0,rewardExp:0b}');
+      }
+      if (_tType === "scrap") {
+        _outS.push('{buy:{id:"lightmanscurrency:coin_copper",count:30},sell:{id:"tacz_turrets:modern_turret",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[座架升級] 廢鐵→制式突擊砲塔 (需基地Lv1)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':chassis:modern:1"}}},maxUses:1,xp:0,rewardExp:0b}');
+      } else if (_tType === "modern") {
+        _outS.push('{buy:{id:"lightmanscurrency:coin_copper",count:55},sell:{id:"tacz_turrets:industrial_turret",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[座架改裝] 制式→重火力機槍砲塔 (需基地Lv2)\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':chassis:industrial:2"}}},maxUses:1,xp:0,rewardExp:0b}');
+        _outS.push('{buy:{id:"lightmanscurrency:coin_copper",count:65},sell:{id:"tacz_turrets:tactical_turret",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[座架改裝] 制式→精準戰術狙擊塔 (需基地Lv2)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':chassis:tactical:2"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
+      return { title: "§6§l[" + _tType.toUpperCase() + " 砲塔] 火力・準度・瞄速・射速＆座架升級", recipes: _outS };
+    }
+
+    // tur_ctrl
+    let _eStored = 0;
+    try { _eStored = Number(_turEnt.getEnergyStored()); } catch (_eEs) {}
+    return {
+      title: "§e§l[" + _tType.toUpperCase() + " 砲塔] 電量 " + _eStored + " FE｜" + (_standby ? "§e待機省電" : "§a自動警戒"),
+      recipes: [
+        '{buy:{id:"lightmanscurrency:coin_copper",count:0},sell:{id:"minecraft:lever",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[切換模式] 當前：' + (_standby ? "待機省電" : "自動開火") + '（點擊切換）\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':toggle"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"minecraft:iron_bars",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[工程修復] 立即恢復砲塔 100% 耐久\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':repair"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:0},sell:{id:"tacz_turrets:' + _tType + '_turret",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[安全打包回收] 取回砲塔（卸除內建槍械防刷）\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':pickup"}}},maxUses:9999,xp:0,rewardExp:0b}'
+      ]
+    };
+  }
+
   if (_sb_key === "veh_ground") {
     let _r = [
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"superbwarfare:crowbar",count:1},maxUses:9999,xp:0,rewardExp:0b}',
@@ -783,11 +915,13 @@ var _SB_SHOP_TAB_GROUPS = {
   tech: [
     { catId: "tech_ores", label: "礦產貿易" },
     { catId: "tech_parts", label: "電網元件" },
-    { catId: "tech_ae2", label: "AE2 儲網" }
+    { catId: "tech_ae2", label: "AE2 儲網" },
+    { catId: "tech_implants", label: "義體強化" }
   ],
   med: [
     { catId: "med_potions", label: "戰地藥劑" },
-    { catId: "med_gear", label: "圖騰背包" }
+    { catId: "med_gear", label: "圖騰背包" },
+    { catId: "med_implants", label: "義體強化" }
   ],
   veh: [
     { catId: "veh_ground", label: "裝甲戰車" },
@@ -798,6 +932,14 @@ var _SB_SHOP_TAB_GROUPS = {
 
 function _sb_getShopTabsForCat(_sb_cat) {
   let _k = String(_sb_cat || "").toLowerCase();
+  if (_k.indexOf("tur_") === 0) {
+    let _tid = _k.split("_").pop();
+    return [
+      { catId: "tur_guns_" + _tid, label: "砲塔選槍" },
+      { catId: "tur_stats_" + _tid, label: "火力強化" },
+      { catId: "tur_ctrl_" + _tid, label: "火控維護" }
+    ];
+  }
   let _p = _k.split("_")[0];
   return _SB_SHOP_TAB_GROUPS[_p] || [{ catId: _k, label: "商品列表" }];
 }
@@ -1145,7 +1287,7 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
     return { ok: false, message: "品項已更動" };
   }
 
-  let _isGunOffer = (String(_offer.sellStack.id) === "tacz:modern_kinetic_gun");
+  let _isGunOffer = (!_offer.isSellGun && !_offer.isInstantUpgrade && String(_offer.sellStack.id) === "tacz:modern_kinetic_gun");
   let _qty = (_offer.isInstantUpgrade || _isGunOffer) ? 1 : Math.max(1, Math.min(16, Math.floor(Number(_sb_qty || 1))));
   if (_isGunOffer) {
     let _buyGunId = _sb_extractGunId(_offer.sellStack);
@@ -1239,16 +1381,28 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
     let _newTot = Number(_VA.addAmmo(_sb_pl, _offer.ammoId, _addRounds));
     _okMsg = "§a✔ 已直入虛擬彈藥庫：" + _offer.displayName + " +" + _addRounds + "（總計 " + _newTot + "・免佔格）";
   } else if (_offer.isInstantUpgrade) {
-    let _uOk = _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _offer.upgradeKind);
+    let _dynRes = null;
+    let _uOk = false;
+    if (_offer.upgradeKind.indexOf("imp:") === 0 || _offer.upgradeKind.indexOf("tur:") === 0) {
+      _dynRes = _sb_executeDynamicUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _offer.upgradeKind);
+      _uOk = Boolean(_dynRes && _dynRes.ok);
+    } else {
+      _uOk = Boolean(_sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _offer.upgradeKind));
+    }
     if (!_uOk) {
       if (_totalCoins > 0) _VE.addBalance(_sb_pl, _totalCoins);
       if (_need1 > 0) { let _rf1 = _offer.buyMat1.copy(); _rf1.setCount(_need1); _sb_pl.give(_rf1); }
       if (_need2 > 0) { let _rf2 = _offer.buyMat2.copy(); _rf2.setCount(_need2); _sb_pl.give(_rf2); }
-      let _uErr = "§c升級條件未達成或已達上限，已全額退還資金與材料";
+      let _uErr = (_dynRes && _dynRes.message) ? _dynRes.message : "§c升級條件未達成或已達上限，已全額退還資金與材料";
       _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _uErr, true);
       return { ok: false, message: _uErr };
     }
-    _okMsg = "§a✔ 戰術升級完成：" + _offer.displayName;
+    _okMsg = (_dynRes && _dynRes.message) ? _dynRes.message : ("§a✔ 戰術升級完成：" + _offer.displayName);
+    if (_dynRes && _dynRes.closeAfter) {
+      _VE.sendHudSync(_sb_pl);
+      _sb_pl.tell(_okMsg);
+      return { ok: true, message: _okMsg };
+    }
   } else {
     let _remGive = Number(_offer.sellStack.count) * _qty;
     let _maxSt = Math.max(1, Number(_offer.sellStack.maxStackSize || 64));
@@ -1404,5 +1558,126 @@ function _sb_tickMerchantInventoryGuard(_sb_srv) {
       }
     }
   } catch (_eMg) {}
+}
+
+function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
+  let _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+  if (!_sb_lvl || !_sb_p || !_sb_pl || !_sb_kind) return { ok: false, message: "§c無效升級參數" };
+
+  if (_sb_kind.indexOf("imp:") === 0) {
+    let _ik = _sb_kind.substring(4);
+    let _map = {
+      gun_dmg: { key: "sb_imp_gun_dmg_lv", max: 5, label: "義體槍械火力" },
+      max_hp: { key: "sb_imp_hp_lv", max: 5, label: "強化生命心臟" },
+      armor: { key: "sb_imp_armor_lv", max: 3, label: "皮下抗傷裝甲" },
+      speed: { key: "sb_imp_speed_lv", max: 3, label: "伺服機動腿部" },
+      crit: { key: "sb_imp_crit_lv", max: 3, label: "神經暴擊瞄準" },
+      vamp: { key: "sb_imp_vamp_lv", max: 3, label: "奈米戰場吸血" }
+    };
+    let _spec = _map[_ik];
+    if (!_spec) return { ok: false, message: "§c未知義體項目" };
+    let _cur = Math.max(0, Number(_Bridge.getEntityInt(_sb_pl, _spec.key) || 0));
+    if (_cur >= _spec.max) return { ok: false, message: "§e" + _spec.label + " 已達最高階 Lv" + _spec.max };
+    let _nxt = _cur + 1;
+    _Bridge.setEntityInt(_sb_pl, _spec.key, _nxt);
+    _Bridge.applyPlayerImplantAttributes(_sb_pl);
+    if (_ik === "max_hp") {
+      try { _sb_pl.setHealth(Math.min(Number(_sb_pl.getMaxHealth()), Number(_sb_pl.getHealth()) + 4.0)); } catch (_eHpHeal) {}
+    }
+    return { ok: true, level: _nxt, message: "§a✔ 「" + _spec.label + "」已強化至 §eLv" + _nxt + "/" + _spec.max + "§a（永久跨重生生效）！" };
+  }
+
+  if (_sb_kind.indexOf("tur:") === 0) {
+    let _ps = _sb_kind.split(":");
+    let _eid = parseInt(_ps[1], 10);
+    let _act = _ps[2] || "";
+    let _tur = _sb_lvl.getEntity(_eid);
+    if (!_tur || !_Bridge.isPlayerTurret(_tur)) {
+      return { ok: false, message: "§c找不到目標砲塔（可能已被摧毀或移除）" };
+    }
+    let _wallLv = Math.max(0, _sb_p.getInt("sb_wall_lv"));
+
+    if (_act === "gun") {
+      let _gunNs = _ps[3] + ":" + _ps[4];
+      let _reqW = parseInt(_ps[5] || "0", 10);
+      if (_wallLv < _reqW) {
+        return { ok: false, message: "§c此砲塔武器需先完成 §e基地 Lv" + _reqW + "§c（已全額退款）！" };
+      }
+      if (String(_Bridge.getEntityStr(_tur, "sb_tur_gun_id") || "") === _gunNs) {
+        return { ok: false, message: "§e砲塔已裝配此武器" };
+      }
+      let _accLv = Math.max(0, Number(_Bridge.getEntityInt(_tur, "sb_tur_acc_lv") || 0));
+      if (_Bridge.configureTurretGun(_tur, _gunNs, _accLv)) {
+        let _aimLv = Math.max(0, Number(_Bridge.getEntityInt(_tur, "sb_tur_aim_lv") || 0));
+        let _rofLv = Math.max(0, Number(_Bridge.getEntityInt(_tur, "sb_tur_rof_lv") || 0));
+        let _pOn = (_sb_p.getInt("sb_power_lv") > 0 && !_sb_p.getBoolean("sb_blackout_active"));
+        _Bridge.applyTurretUpgrades(_tur, _aimLv, _rofLv, _pOn ? 2000 : 0, !_pOn, Boolean(_Bridge.getEntityBool(_tur, "sb_tur_standby")));
+        return { ok: true, message: "§a✔ 已為砲塔換裝「§b" + _gunNs + "§a」（無限彈藥已就緒）！" };
+      }
+      return { ok: false, message: "§c砲塔裝配槍械失敗" };
+    }
+
+    if (_act === "stat") {
+      let _sk = _ps[3];
+      let _sKey = "sb_tur_" + _sk + "_lv";
+      let _curS = Math.max(0, Number(_Bridge.getEntityInt(_tur, _sKey) || 0));
+      if (_curS >= 5) return { ok: false, message: "§e此砲塔模組已滿級 Lv5/5" };
+      let _nxtS = _curS + 1;
+      _Bridge.setEntityInt(_tur, _sKey, _nxtS);
+      _Bridge.applyTurretUpgrades(
+        _tur,
+        Number(_Bridge.getEntityInt(_tur, "sb_tur_aim_lv") || 0),
+        Number(_Bridge.getEntityInt(_tur, "sb_tur_rof_lv") || 0),
+        0,
+        false,
+        Boolean(_Bridge.getEntityBool(_tur, "sb_tur_standby"))
+      );
+      let _sNames = { dmg: "傷害倍率", acc: "精準校準", aim: "高速伺服(瞄速)", rof: "射速超頻" };
+      return { ok: true, message: "§a✔ 砲塔「" + (_sNames[_sk] || _sk) + "」已升至 §eLv" + _nxtS + "/5§a！" };
+    }
+
+    if (_act === "chassis") {
+      let _toType = _ps[3] || "modern";
+      let _reqWc = parseInt(_ps[4] || "1", 10);
+      if (_wallLv < _reqWc) {
+        return { ok: false, message: "§c座架升級需 §e基地 Lv" + _reqWc + "§c（已全額退款）！" };
+      }
+      if (_Bridge.setTurretChassisType(_tur, _toType)) {
+        return { ok: true, message: "§a✔ 砲塔座架已升級為 §b" + _toType.toUpperCase() + "§a（已解鎖更高級槍械欄位）！" };
+      }
+      return { ok: false, message: "§c座架升級失敗" };
+    }
+
+    if (_act === "toggle") {
+      let _nxtStb = !Boolean(_Bridge.getEntityBool(_tur, "sb_tur_standby"));
+      _Bridge.setEntityBool(_tur, "sb_tur_standby", _nxtStb);
+      _Bridge.applyTurretUpgrades(
+        _tur,
+        Number(_Bridge.getEntityInt(_tur, "sb_tur_aim_lv") || 0),
+        Number(_Bridge.getEntityInt(_tur, "sb_tur_rof_lv") || 0),
+        0,
+        false,
+        _nxtStb
+      );
+      return { ok: true, message: _nxtStb ? "§e砲塔已切換為「待機省電」模式" : "§a砲塔已恢復「自動警戒開火」模式" };
+    }
+
+    if (_act === "repair") {
+      try {
+        _tur.setHealth(Math.max(1.0, Number(_tur.getMaxHealth())));
+        return { ok: true, message: "§a✔ 砲塔裝甲已完全修復至 100%" };
+      } catch (_eRepT) {
+        return { ok: false, message: "§c砲塔修復失敗" };
+      }
+    }
+
+    if (_act === "pickup") {
+      if (_Bridge.pickupTurretSafely(_tur, _sb_pl)) {
+        return { ok: true, closeAfter: true, message: "§a✔ 已安全回收砲塔座架（內建槍械已卸除，不掉落多餘槍枝）" };
+      }
+      return { ok: false, message: "§c砲塔回收失敗" };
+    }
+  }
+  return { ok: false, message: "§c未知動態升級指令" };
 }
 

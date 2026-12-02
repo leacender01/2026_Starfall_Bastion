@@ -9,7 +9,7 @@ ClientEvents.tick(_sf_ev => {
     if (!_sf_mc || !_sf_mc.player || !_sf_mc.options) return;
     _sf_kbChecked = true;
 
-    let _sf_markerPath = "config/starfall_keybinds_v5.json";
+    let _sf_markerPath = "config/starfall_keybinds_v6.json";
     let _sf_existing = null;
     try { _sf_existing = JsonIO.read(_sf_markerPath); } catch (_eRd) {}
     if (_sf_existing && _sf_existing.cleaned !== undefined) return;
@@ -48,6 +48,9 @@ ClientEvents.tick(_sf_ev => {
       "key.ftbchunks.map": "key.keyboard.unknown",
       "key.ftbchunks.minimap.zoomIn": "key.keyboard.unknown",
       "key.ftbchunks.minimap.zoomOut": "key.keyboard.unknown",
+      "key.ftbchunks.toggle_minimap": "key.keyboard.unknown",
+      "key.ftbchunks.add_waypoint": "key.keyboard.unknown",
+      "key.ftbchunks.waypoint_manager": "key.keyboard.unknown",
       "key.recruits.command_screen_key": "key.keyboard.i",
       "key.recruits.map_screen_key": "key.keyboard.unknown",
       "key.recruits.team_screen_key": "key.keyboard.unknown",

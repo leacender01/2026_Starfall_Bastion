@@ -12,7 +12,11 @@
             {
               "function": "minecraft:set_count",
               "add": false,
-              "count": { "type": "minecraft:uniform", "min": 4.0, "max": 8.0 }
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 4.0,
+                "max": 8.0
+              }
             }
           ]
         }
@@ -29,7 +33,11 @@
             {
               "function": "minecraft:set_count",
               "add": false,
-              "count": { "type": "minecraft:uniform", "min": 1.0, "max": 3.0 }
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1.0,
+                "max": 3.0
+              }
             }
           ]
         }
@@ -39,50 +47,66 @@
       "rolls": 1,
       "bonus_rolls": 0.0,
       "entries": [
-        { "type": "minecraft:item", "name": "mutantmonsters:mutant_skeleton_skull" }
+        {
+          "type": "minecraft:item",
+          "name": "mutantmonsters:mutant_skeleton_skull"
+        }
       ]
     },
     {
       "rolls": 1,
       "bonus_rolls": 0.0,
       "conditions": [
-        { "condition": "minecraft:random_chance", "chance": 0.50 }
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.5
+        }
       ],
       "entries": [
-        { "type": "minecraft:item", "name": "superbwarfare:javelin", "weight": 3 },
-        { "type": "minecraft:item", "name": "superbwarfare:awm", "weight": 3 },
         {
           "type": "minecraft:item",
-          "name": "tacz:modern_kinetic_gun",
-          "weight": 3,
+          "name": "lightmanscurrency:coin_iron",
+          "weight": 4,
           "functions": [
             {
-              "function": "minecraft:set_components",
-              "components": {
-                "minecraft:custom_data": {
-                  "GunId": "tacz:m107",
-                  "GunCurrentAmmoCount": 10,
-                  "GunFireMode": "SEMI",
-                  "HasBulletInBarrel": 1
-                }
+              "function": "minecraft:set_count",
+              "add": false,
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2.0,
+                "max": 4.0
               }
             }
           ]
         },
         {
           "type": "minecraft:item",
-          "name": "tacz:modern_kinetic_gun",
+          "name": "superbwarfare:armor_plate",
           "weight": 3,
           "functions": [
             {
-              "function": "minecraft:set_components",
-              "components": {
-                "minecraft:custom_data": {
-                  "GunId": "tacz:scar_h",
-                  "GunCurrentAmmoCount": 20,
-                  "GunFireMode": "AUTO",
-                  "HasBulletInBarrel": 1
-                }
+              "function": "minecraft:set_count",
+              "add": false,
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2.0,
+                "max": 4.0
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "celestech:steel_ingot",
+          "weight": 3,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "add": false,
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 3.0,
+                "max": 6.0
               }
             }
           ]
@@ -95,93 +119,17 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "superbwarfare:large_aerial_bomb",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": { "type": "minecraft:uniform", "min": 2.0, "max": 4.0 }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "superbwarfare:large_shell_ap",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": { "type": "minecraft:uniform", "min": 6.0, "max": 12.0 }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "superbwarfare:large_shell_he",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": { "type": "minecraft:uniform", "min": 6.0, "max": 12.0 }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "superbwarfare:javelin_missile",
-          "weight": 2,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": { "type": "minecraft:uniform", "min": 2.0, "max": 3.0 }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "tacz:ammo",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_components",
-              "components": { "minecraft:custom_data": { "AmmoId": "tacz:50bmg" } }
-            },
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": { "type": "minecraft:uniform", "min": 16.0, "max": 24.0 }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "tacz:ammo",
-          "weight": 2,
-          "functions": [
-            {
-              "function": "minecraft:set_components",
-              "components": { "minecraft:custom_data": { "AmmoId": "tacz:rpg_rocket" } }
-            },
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": { "type": "minecraft:uniform", "min": 3.0, "max": 6.0 }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
           "name": "oritech:platinum_ingot",
           "weight": 3,
           "functions": [
             {
               "function": "minecraft:set_count",
               "add": false,
-              "count": { "type": "minecraft:uniform", "min": 4.0, "max": 8.0 }
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 4.0,
+                "max": 8.0
+              }
             }
           ]
         },
@@ -193,11 +141,19 @@
             {
               "function": "minecraft:set_count",
               "add": false,
-              "count": { "type": "minecraft:uniform", "min": 1.0, "max": 2.0 }
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1.0,
+                "max": 2.0
+              }
             }
           ]
         },
-        { "type": "minecraft:item", "name": "minecraft:totem_of_undying", "weight": 2 },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:totem_of_undying",
+          "weight": 2
+        },
         {
           "type": "minecraft:item",
           "name": "minecraft:enchanted_golden_apple",
@@ -206,7 +162,11 @@
             {
               "function": "minecraft:set_count",
               "add": false,
-              "count": { "type": "minecraft:uniform", "min": 1.0, "max": 2.0 }
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1.0,
+                "max": 2.0
+              }
             }
           ]
         }
@@ -216,10 +176,17 @@
       "rolls": 1,
       "bonus_rolls": 0.0,
       "conditions": [
-        { "condition": "minecraft:random_chance", "chance": 0.45 }
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.45
+        }
       ],
       "entries": [
-        { "type": "minecraft:item", "name": "superbwarfare:thermal_imaging_goggles", "weight": 3 },
+        {
+          "type": "minecraft:item",
+          "name": "superbwarfare:thermal_imaging_goggles",
+          "weight": 3
+        },
         {
           "type": "minecraft:item",
           "name": "minecraft:netherite_helmet",

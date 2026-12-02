@@ -136,7 +136,7 @@ def run_tier3_suite(
             assert client is not None
             assert mock_update_srv is not None
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.33.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version="0.34.1", status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
@@ -164,7 +164,7 @@ def run_tier3_suite(
             tether_ok = abs(pl["x"] - cx) < 15
             ok = (
                 bool(ust["hasUpdate"])
-                and ust["announcedVersion"] == "0.33.1"
+                and ust["announcedVersion"] == "0.34.1"
                 and rules_ok
                 and rt["pauseRadius"] == 112
                 and bool(st_empty["sb_empty_paused"])

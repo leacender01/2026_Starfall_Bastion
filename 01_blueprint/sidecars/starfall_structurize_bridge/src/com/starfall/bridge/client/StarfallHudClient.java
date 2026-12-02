@@ -161,46 +161,40 @@ public final class StarfallHudClient {
             gg.fill(0, 6, 6, screenH - 6, inner);
             gg.fill(screenW - 6, 6, screenW, screenH - 6, inner);
         }
-        int x0 = 8;
-        int spaceLeftOfOffhand = (screenW / 2) - 126 - x0;
-        boolean stackAboveHotbar = (spaceLeftOfOffhand < 120);
-        int maxAllowedRight = stackAboveHotbar
-                ? Math.min(screenW - 8, (screenW / 2) - 96)
-                : ((screenW / 2) - 126);
-        int minBoxW = stackAboveHotbar ? 96 : 120;
-        int maxBoxW = Math.max(minBoxW, maxAllowedRight - x0);
-
-        String line1 = "§6💰 個人資金：§e" + formatCoins(personalCopper);
-        String line2 = "§b🏦 團隊金庫：§f" + formatCoins(teamCopper);
-        int w1 = mc.font.width(line1);
-        int w2 = mc.font.width(line2);
+        String line1Hud = "§6💰 個人資金：§e" + formatCoins(personalCopper);
+        String line2Hud = "§b🏦 團隊金庫：§f" + formatCoins(teamCopper);
+        int maxBoxW = Math.min(200, Math.max(126, screenW / 3));
+        int minBoxW = 120;
+        int w1 = mc.font.width(line1Hud);
+        int w2 = mc.font.width(line2Hud);
         if (Math.max(w1, w2) + 18 > maxBoxW) {
-            line1 = "§6💰 個人：§e" + formatCoins(personalCopper);
-            line2 = "§b🏦 團隊：§f" + formatCoins(teamCopper);
-            w1 = mc.font.width(line1);
-            w2 = mc.font.width(line2);
+            line1Hud = "§6💰 個人：§e" + formatCoins(personalCopper);
+            line2Hud = "§b🏦 團隊：§f" + formatCoins(teamCopper);
+            w1 = mc.font.width(line1Hud);
+            w2 = mc.font.width(line2Hud);
         }
 
         int maxTextW = Math.max(w1, w2);
-        int availTextW = Math.max(80, maxBoxW - 16);
+        int availTextW = Math.max(88, maxBoxW - 16);
         float textScale = (maxTextW > availTextW)
                 ? Math.max(0.68f, (float) availTextW / (float) Math.max(1, maxTextW))
                 : 1.0f;
         int boxW = Math.min(maxBoxW, Math.max(minBoxW, Math.round(maxTextW * textScale) + 16));
         int boxH = 28;
-        int y0 = stackAboveHotbar ? (screenH - boxH - 28) : (screenH - boxH - 8);
+        int x0 = screenW - boxW - 8;
+        int y0 = screenH - boxH - 46;
 
         StarfallCelesTheme.drawHudBox(gg, x0, y0, boxW, boxH, StarfallCelesTheme.ACCENT);
 
         if (textScale < 0.99f) {
             gg.pose().pushPose();
             gg.pose().scale(textScale, textScale, 1.0f);
-            gg.drawString(mc.font, line1, Math.round((x0 + 7) / textScale), Math.round((y0 + 5) / textScale), StarfallCelesTheme.TEXT_BRIGHT, true);
-            gg.drawString(mc.font, line2, Math.round((x0 + 7) / textScale), Math.round((y0 + 16) / textScale), StarfallCelesTheme.TEXT, true);
+            gg.drawString(mc.font, line1Hud, Math.round((x0 + 7) / textScale), Math.round((y0 + 5) / textScale), StarfallCelesTheme.TEXT_BRIGHT, true);
+            gg.drawString(mc.font, line2Hud, Math.round((x0 + 7) / textScale), Math.round((y0 + 16) / textScale), StarfallCelesTheme.TEXT, true);
             gg.pose().popPose();
         } else {
-            gg.drawString(mc.font, line1, x0 + 8, y0 + 4, StarfallCelesTheme.TEXT_BRIGHT, true);
-            gg.drawString(mc.font, line2, x0 + 8, y0 + 16, StarfallCelesTheme.TEXT, true);
+            gg.drawString(mc.font, line1Hud, x0 + 8, y0 + 4, StarfallCelesTheme.TEXT_BRIGHT, true);
+            gg.drawString(mc.font, line2Hud, x0 + 8, y0 + 16, StarfallCelesTheme.TEXT, true);
         }
     }
 }

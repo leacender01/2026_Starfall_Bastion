@@ -69,7 +69,40 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
       _sl_event.addEntityModifier("mutantmonsters:mutant_zombie")
         .addLoot("mutantmonsters:creeper_shard");
 
-      console.info("[StarfallBastion] LootJS v0.22.1 junk clearing & mutant tech core drops registered.");
+      // v0.34.0: Keep guns & ammo out of world chests (purchase firearms/ammo strictly from Gunsmith/Quartermaster)
+      try {
+        _sl_event.disableLootModification("tacz:loot_table_injector");
+      } catch (_eDisTacz) {}
+      try {
+        let _LootType = Java.loadClass("com.almostreliable.lootjs.core.LootType");
+        let _chestMod = _sl_event.addTypeModifier(_LootType.CHEST);
+        let _stripChestItems = [
+          "tacz:modern_kinetic_gun",
+          "tacz:ammo",
+          "tacz:attachment",
+          "superbwarfare:rpg",
+          "superbwarfare:javelin",
+          "superbwarfare:awm",
+          "superbwarfare:ammo_box",
+          "superbwarfare:small_shell_he",
+          "superbwarfare:medium_shell_he",
+          "superbwarfare:medium_shell_ap",
+          "superbwarfare:large_shell_he",
+          "superbwarfare:large_shell_ap",
+          "superbwarfare:rpg_rocket_standard",
+          "superbwarfare:medium_rocket_he",
+          "superbwarfare:medium_aerial_bomb",
+          "superbwarfare:large_aerial_bomb",
+          "superbwarfare:javelin_missile"
+        ];
+        for (let _ci = 0; _ci < _stripChestItems.length; _ci++) {
+          _chestMod.removeLoot(_stripChestItems[_ci]);
+        }
+      } catch (_eChestStrip) {
+        console.warn("[StarfallBastion] Chest gun/ammo strip fallback: " + _eChestStrip);
+      }
+
+      console.info("[StarfallBastion] LootJS v0.22.1 junk clearing, chest gun/ammo lock & mutant tech core drops registered.");
     } catch (_sl_err) {
       console.warn("[StarfallBastion] LootJS modifier fallback: " + _sl_err);
     }

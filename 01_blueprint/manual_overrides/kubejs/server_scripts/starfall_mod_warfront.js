@@ -1341,15 +1341,24 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
   let _ops = _sb_buildWarfrontOutpostList(_sb_p);
   let _allPls = [];
   let _pls = _sb_srv.players;
+  let _PRS_cap = (typeof _sb_getPlayerReviveServer === "function") ? _sb_getPlayerReviveServer() : null;
   if (_pls) {
     for (let _pi = 0; _pi < _pls.size(); _pi++) {
       let _pl = _pls.get(_pi);
-      if (_pl && _pl.isAlive() && !_pl.isSpectator() && String(_pl.level.dimension) === "minecraft:overworld") {
-        _allPls.push(_pl);
+      if (!_pl || !_pl.isAlive() || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+      if (_PRS_cap) {
+        let _bleed = false;
+        try { _bleed = Boolean(_PRS_cap.isBleeding(_pl)); } catch (_eBlC) {}
+        if (_bleed) continue;
       }
+      _allPls.push(_pl);
     }
   }
-  if (_sb_testPl) _allPls.push(_sb_testPl);
+  if (_sb_testPl) {
+    let _tBleed = false;
+    try { if (_PRS_cap) _tBleed = Boolean(_PRS_cap.isBleeding(_sb_testPl)); } catch (_eBlT) {}
+    if (!_tBleed) _allPls.push(_sb_testPl);
+  }
 
   let _ArrayList = Java.loadClass("java.util.ArrayList");
   let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
@@ -1698,11 +1707,18 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
 
           let _prof = _sb_sampleTerrainProfile(_sb_lvl, _wx, _wz);
           if (_segState.lastDeckY === null) {
-            _segState.lastDeckY = _prof.isWater ? (_prof.waterY + 2) : _prof.groundY;
+            _segState.lastDeckY = _prof.isWater ? (_prof.waterY + 2) : Math.max(63, _prof.groundY);
           }
           let _prevDeckY = _segState.lastDeckY;
           let _deckY = _prevDeckY;
-          let _wantY = _prof.isWater ? Math.max(_prof.waterY + 2, _prevDeckY) : _prof.groundY;
+          let _aY = (_A.yHint !== null && _A.yHint !== undefined) ? Number(_A.yHint) : _prevDeckY;
+          let _bY = (_B.yHint !== null && _B.yHint !== undefined) ? Number(_B.yHint) : _aY;
+          let _linY = Math.round(_aY + (_bY - _aY) * _t);
+          let _maxRoadY = Math.max(_aY, _bY) + 5;
+          let _minRoadY = Math.max(63, Math.min(_aY, _bY) - 4);
+          let _wantY = _prof.isWater
+            ? Math.max(_prof.waterY + 2, Math.min(_maxRoadY, _linY))
+            : Math.max(_minRoadY, Math.min(_maxRoadY, _prof.groundY));
 
           let _descendingToLowTarget = (_B.yHint !== null && _B.yHint !== undefined && _B.yHint < _prevDeckY - 4);
           if (!_prof.isWater && !_descendingToLowTarget && _prof.groundY < _prevDeckY - 3) {
@@ -1717,21 +1733,24 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                 break;
               }
             }
-            if (_spansRavine) _wantY = _prevDeckY;
+            if (_spansRavine) _wantY = Math.min(_maxRoadY, _prevDeckY);
           }
 
           let _remSteps = _steps - _segState.cursor;
           if (_remSteps <= 26 && _B.yHint !== null && _B.yHint !== undefined) {
             _wantY = _B.yHint;
           }
-          let _yDiff = Math.abs(_wantY - _deckY);
-          if ((!_prof.isWater && _yDiff >= 2) || (_segState.cursor % 2 === 0)) {
+          if (_remSteps <= 26 && Math.abs(_wantY - _deckY) >= 2) {
+            if (_wantY > _deckY) _deckY++;
+            else if (_wantY < _deckY) _deckY--;
+          } else if (_segState.cursor % 2 === 0) {
             if (_wantY > _deckY) _deckY++;
             else if (_wantY < _deckY) _deckY--;
           }
-          _deckY = Math.max(52, Math.min(142, _deckY));
+          _deckY = Math.max(52, Math.min(_maxRoadY + 2, _deckY));
           let _steppedDown = (_deckY < _prevDeckY);
           let _isBridgeSpan = _prof.isWater || (_deckY - _prof.groundY >= 3);
+          let _inTunnel = (!_prof.isWater && (_prof.groundY - _deckY) >= 5);
           let _skipCenterBuild = _sb_isProtectedInfraCoord(_sb_p, _wx, _wz, _sb_ops);
 
           if (!_skipCenterBuild) {
@@ -1756,7 +1775,19 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                   _sb_lvl.getBlock(_tx, _deckY, _tz).set("minecraft:deepslate_tile_slab", { type: "bottom" });
                 }
                 let _airStart = (_steppedDown && !_curbFlag) ? (_deckY + 1) : _deckY;
-                _sb_clearColumnAir(_sb_lvl, _tx, _tz, _airStart, _deckY + 8, _mp);
+                _sb_clearColumnAir(_sb_lvl, _tx, _tz, _airStart, _inTunnel ? (_deckY + 4) : (_deckY + 8), _mp);
+                if (_inTunnel) {
+                  if (_curbFlag) {
+                    for (let _tyW = _deckY; _tyW <= _deckY + 4; _tyW++) {
+                      _sb_safeSetBlock(_sb_lvl, _tx, _tyW, _tz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
+                    }
+                  }
+                  if (_perp === 0 && (_segState.cursor % 8 === 0) && !_isGapFill) {
+                    _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 5, _tz, "minecraft:sea_lantern", "minecraft:glowstone");
+                  } else {
+                    _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 5, _tz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
+                  }
+                }
                 if (_isBridgeSpan) {
                   if (_curbFlag) {
                     if (_segState.cursor % 8 === 0 && !_isGapFill) {

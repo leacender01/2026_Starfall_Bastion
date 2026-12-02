@@ -794,6 +794,101 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v034_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _cx = _p.getInt("sb_core_x");
+        let _cy = _p.getInt("sb_core_y");
+        let _cz = _p.getInt("sb_core_z");
+        let _Bridge34 = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
+        let _VE34 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _turEmptyOk = false;
+        let _turInfOk = false;
+        let _turGunMounted = false;
+        let _turStatsOk = false;
+        let _turPowered = false;
+        let _turPickupOk = false;
+        let _bgMsg = "";
+        let _impMsg = "";
+        try {
+          let _TurCls = Java.loadClass("com.entropy.tacz_turrets.turret.TurretEntity");
+          let _TurType = Java.loadClass("com.entropy.tacz_turrets.turret.TurretType");
+          let _BPos = Java.loadClass("net.minecraft.core.BlockPos");
+          let _tur = new _TurCls(_lvl, new _BPos(_cx + 4, _cy + 1, _cz + 4), _pl, _TurType.SCRAP);
+          _lvl.addFreshEntity(_tur);
+          if (_tur && _Bridge34.isPlayerTurret(_tur)) {
+            _turEmptyOk = !Boolean(_tur.hasGun());
+            _turInfOk = Boolean(_tur.hasInfiniteAmmo());
+            if (_pl && typeof _sb_buyShopOffer === "function") {
+              _VE34.addBalance(_pl, 400);
+              let _tid = Number(_tur.getId());
+              let _bg = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "tur_guns_" + _tid, 0, 1);
+              _bgMsg = String((_bg && _bg.message) || "") + "|hasGun=" + Boolean(_tur.hasGun()) + "|gid=" + String(_Bridge34.getEntityStr(_tur, "sb_tur_gun_id"));
+              _turGunMounted = Boolean(_bg && _bg.ok) && Boolean(_tur.hasGun()) && (String(_Bridge34.getEntityStr(_tur, "sb_tur_gun_id")) === "tacz:glock_17");
+              let _bs1 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "tur_stats_" + _tid, 0, 1);
+              let _bs2 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "tur_stats_" + _tid, 2, 1);
+              _turStatsOk = Boolean(_bs1 && _bs1.ok && _bs2 && _bs2.ok)
+                && Number(_Bridge34.getEntityInt(_tur, "sb_tur_dmg_lv")) >= 1
+                && Number(_Bridge34.getEntityInt(_tur, "sb_tur_aim_lv")) >= 1;
+              if (typeof _sb_syncAllPlacedTurretsPowerAndStats === "function") {
+                _sb_syncAllPlacedTurretsPowerAndStats(_srv, _lvl, _p, Number(_srv.tickCount), true);
+              }
+              _turPowered = (Number(_tur.getEnergyStored()) > 0);
+              _turPickupOk = Boolean(_Bridge34.pickupTurretSafely(_tur, _pl)) && !_tur.isAlive();
+              try {
+                let _invT = _pl.inventory;
+                for (let _ti = 0; _ti < 36; _ti++) {
+                  let _stT = _invT.getItem(_ti);
+                  if (_stT && !_stT.isEmpty() && String(_stT.id) === "tacz_turrets:scrap_turret") {
+                    _invT.setItem(_ti, Item.of("minecraft:air"));
+                  }
+                }
+              } catch (_eClTur) {}
+            } else {
+              try { _tur.discard(); } catch (_eTd) {}
+            }
+          }
+        } catch (_eTurTest) {
+          _turEmptyOk = false;
+        }
+
+        let _impOk = false;
+        let _hpDelta = 0;
+        if (_pl && typeof _sb_buyShopOffer === "function") {
+          let _hpBefore = Number(_pl.getMaxHealth());
+          _VE34.addBalance(_pl, 200);
+          let _ri0 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "med_implants", 0, 1);
+          let _ri1 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "med_implants", 1, 1);
+          let _impCat = (typeof _sb_parseShopOffers === "function") ? _sb_parseShopOffers(_srv, _p, _pl, "med_implants") : null;
+          _impMsg = "offers=" + (_impCat && _impCat.offers ? _impCat.offers.length : -1)
+            + "|ri0=" + (_ri0 ? (_ri0.ok + ":" + _ri0.message) : "null")
+            + "|ri1=" + (_ri1 ? (_ri1.ok + ":" + _ri1.message) : "null");
+          let _hpAfter = Number(_pl.getMaxHealth());
+          _hpDelta = _hpAfter - _hpBefore;
+          _impOk = Boolean(_ri0 && _ri0.ok && _ri1 && _ri1.ok)
+            && Number(_Bridge34.getEntityInt(_pl, "sb_imp_gun_dmg_lv")) >= 1
+            && Number(_Bridge34.getEntityInt(_pl, "sb_imp_hp_lv")) >= 1
+            && (_hpDelta >= 4.0);
+          _Bridge34.setEntityInt(_pl, "sb_imp_gun_dmg_lv", 0);
+          _Bridge34.setEntityInt(_pl, "sb_imp_hp_lv", 0);
+          _Bridge34.applyPlayerImplantAttributes(_pl);
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_turEmptyOk && _turInfOk && _turGunMounted && _turStatsOk && _turPowered && _turPickupOk && _impOk),
+          turEmptyOk: _turEmptyOk,
+          turInfOk: _turInfOk,
+          turGunMounted: _turGunMounted,
+          turStatsOk: _turStatsOk,
+          turPowered: _turPowered,
+          turPickupOk: _turPickupOk,
+          impOk: _impOk,
+          hpDelta: _hpDelta,
+          bgMsg: _bgMsg,
+          impMsg: _impMsg
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {
