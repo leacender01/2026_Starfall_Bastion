@@ -500,7 +500,10 @@ var _sb_hostileCacheCount = 0;
 
 function _sb_isHostileEnemy(_sb_ent) {
   if (!_sb_ent || !_sb_ent.isAlive()) return false;
-  let _sb_livingCls = Java.loadClass("net.minecraft.world.entity.LivingEntity");
+  try {
+    return Boolean((typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths")).isHostileEnemy(_sb_ent));
+  } catch (_eJavaHe) {}
+  let _sb_livingCls = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.entity.LivingEntity") : Java.loadClass("net.minecraft.world.entity.LivingEntity");
   if (!(_sb_ent instanceof _sb_livingCls)) return false;
   let _sb_eid = String(_sb_ent.type);
   if (
@@ -525,7 +528,7 @@ function _sb_isHostileEnemy(_sb_ent) {
     return true;
   }
   try {
-    let _sb_enemyCls = Java.loadClass("net.minecraft.world.entity.monster.Enemy");
+    let _sb_enemyCls = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.world.entity.monster.Enemy") : Java.loadClass("net.minecraft.world.entity.monster.Enemy");
     if (_sb_ent instanceof _sb_enemyCls) return true;
   } catch (_eEn) {}
   return _sb_isHostileMob(_sb_ent);
@@ -704,17 +707,25 @@ function _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick) {
     return _sb_hostileCacheCount;
   }
   let _sb_cnt = 0;
+  let _javaOk = false;
   try {
-    let _sb_boxClass = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _sb_scanBox = new _sb_boxClass(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 64, _sb_cz + 112);
-    let _sb_list = _sb_lvl.getEntitiesWithin(_sb_scanBox);
-    for (let _i = 0; _i < _sb_list.size(); _i++) {
-      let _ent = _sb_list.get(_i);
-      if (!_sb_isHostileEnemy(_ent)) continue;
-      if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper"))) continue;
-      _sb_cnt++;
-    }
-  } catch (_eCnt) {}
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    _sb_cnt = Number(_HP.countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz));
+    _javaOk = true;
+  } catch (_eJavaCnt) {}
+  if (!_javaOk) {
+    try {
+      let _sb_boxClass = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _sb_scanBox = new _sb_boxClass(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 64, _sb_cz + 112);
+      let _sb_list = _sb_lvl.getEntitiesWithin(_sb_scanBox);
+      for (let _i = 0; _i < _sb_list.size(); _i++) {
+        let _ent = _sb_list.get(_i);
+        if (!_sb_isHostileEnemy(_ent)) continue;
+        if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper"))) continue;
+        _sb_cnt++;
+      }
+    } catch (_eCnt) {}
+  }
   _sb_hostileCacheTick = _sb_tick;
   _sb_hostileCacheCount = _sb_cnt;
   return _sb_cnt;
@@ -731,52 +742,65 @@ function _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_cx = _sb_p.getInt("sb_core_x");
   let _sb_cy = _sb_p.getInt("sb_core_y");
   let _sb_cz = _sb_p.getInt("sb_core_z");
-  let _sb_kept = [];
+  let _sb_liveCount = -1;
   try {
-    let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _sb_box = new _sb_AABB(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 64, _sb_cz + 112);
-    let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
-    let _sb_players = _sb_srv ? _sb_srv.players : null;
-    for (let _i = 0; _i < _sb_list.size(); _i++) {
-      let _ent = _sb_list.get(_i);
-      if (!_sb_isHostileEnemy(_ent)) continue;
-      if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper"))) continue;
-      if (!_sb_isMobAllowedForDay(String(_ent.type), _sb_dayNum)) {
-        _ent.discard();
-        continue;
-      }
-      let _ex = Number(_ent.x);
-      let _ez = Number(_ent.z);
-      let _distCoreSq = (_ex - _sb_cx) * (_ex - _sb_cx) + (_ez - _sb_cz) * (_ez - _sb_cz);
-      let _nearPlayer = false;
-      if (_sb_players) {
-        for (let _pi = 0; _pi < _sb_players.size(); _pi++) {
-          let _pl = _sb_players.get(_pi);
-          if (!_pl || _pl.isSpectator()) continue;
-          if (String(_pl.level.dimension) !== "minecraft:overworld") continue;
-          let _pdx = _ex - Number(_pl.x);
-          let _pdz = _ez - Number(_pl.z);
-          if ((_pdx * _pdx + _pdz * _pdz) <= (14 * 14)) {
-            _nearPlayer = true;
-            break;
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    _sb_liveCount = Number(_HP.enforceStageMobCap(
+      _sb_overworld, _sb_cx, _sb_cy, _sb_cz, _sb_stage.mobCap, _sb_dayNum,
+      Boolean(_sb_stage.allowAir), Boolean(_sb_stage.allowSea), Boolean(_sb_stage.allowMutant),
+      Boolean(_sb_stage.allowLightUndead), Boolean(_sb_stage.allowMidUndead), Boolean(_sb_stage.allowHeavyUndead)
+    ));
+  } catch (_eJavaCap) {
+    _sb_liveCount = -1;
+  }
+  if (_sb_liveCount < 0) {
+    let _sb_kept = [];
+    try {
+      let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _sb_box = new _sb_AABB(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 64, _sb_cz + 112);
+      let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
+      let _sb_players = _sb_srv ? _sb_srv.players : null;
+      for (let _i = 0; _i < _sb_list.size(); _i++) {
+        let _ent = _sb_list.get(_i);
+        if (!_sb_isHostileEnemy(_ent)) continue;
+        if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper"))) continue;
+        if (!_sb_isMobAllowedForDay(String(_ent.type), _sb_dayNum)) {
+          _ent.discard();
+          continue;
+        }
+        let _ex = Number(_ent.x);
+        let _ez = Number(_ent.z);
+        let _distCoreSq = (_ex - _sb_cx) * (_ex - _sb_cx) + (_ez - _sb_cz) * (_ez - _sb_cz);
+        let _nearPlayer = false;
+        if (_sb_players) {
+          for (let _pi = 0; _pi < _sb_players.size(); _pi++) {
+            let _pl = _sb_players.get(_pi);
+            if (!_pl || _pl.isSpectator()) continue;
+            if (String(_pl.level.dimension) !== "minecraft:overworld") continue;
+            let _pdx = _ex - Number(_pl.x);
+            let _pdz = _ez - Number(_pl.z);
+            if ((_pdx * _pdx + _pdz * _pdz) <= (14 * 14)) {
+              _nearPlayer = true;
+              break;
+            }
           }
         }
+        _sb_kept.push({ ent: _ent, distCoreSq: _distCoreSq, nearPlayer: _nearPlayer });
       }
-      _sb_kept.push({ ent: _ent, distCoreSq: _distCoreSq, nearPlayer: _nearPlayer });
-    }
-    if (_sb_kept.length > _sb_stage.mobCap) {
-      _sb_kept.sort((_a, _b) => {
-        if (_a.nearPlayer !== _b.nearPlayer) return _a.nearPlayer ? 1 : -1;
-        return _b.distCoreSq - _a.distCoreSq;
-      });
-      let _excess = _sb_kept.length - _sb_stage.mobCap;
-      for (let _ei = 0; _ei < _excess; _ei++) {
-        try { _sb_kept[_ei].ent.discard(); } catch (_eDisc) {}
+      if (_sb_kept.length > _sb_stage.mobCap) {
+        _sb_kept.sort((_a, _b) => {
+          if (_a.nearPlayer !== _b.nearPlayer) return _a.nearPlayer ? 1 : -1;
+          return _b.distCoreSq - _a.distCoreSq;
+        });
+        let _excess = _sb_kept.length - _sb_stage.mobCap;
+        for (let _ei = 0; _ei < _excess; _ei++) {
+          try { _sb_kept[_ei].ent.discard(); } catch (_eDisc) {}
+        }
+        _sb_kept.splice(0, _excess);
       }
-      _sb_kept.splice(0, _excess);
-    }
-  } catch (_eEnf) {}
-  let _sb_liveCount = _sb_kept.length;
+    } catch (_eEnf) {}
+    _sb_liveCount = _sb_kept.length;
+  }
   if (_sb_srv) {
     _sb_hostileCacheTick = Number(_sb_srv.tickCount);
   }
@@ -789,6 +813,11 @@ function _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum) {
   let _sb_cx = _sb_p.getInt("sb_core_x");
   let _sb_cy = _sb_p.getInt("sb_core_y");
   let _sb_cz = _sb_p.getInt("sb_core_z");
+  try {
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    _HP.highlightBaseThreats(_sb_overworld, _sb_cx, _sb_cy, _sb_cz, _sb_dayNum);
+    return;
+  } catch (_eJavaHl) {}
   try {
     let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
     let _sb_MobEffInst = Java.loadClass("net.minecraft.world.effect.MobEffectInstance");
@@ -817,10 +846,15 @@ function _sb_retreatDaytimeSurfaceMobs(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_cx = _sb_p.getInt("sb_core_x");
   let _sb_cy = _sb_p.getInt("sb_core_y");
   let _sb_cz = _sb_p.getInt("sb_core_z");
+  try {
+    let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : Java.loadClass("com.starfall.bridge.StarfallServerHotpaths");
+    return Number(_HP.retreatDaytimeSurfaceMobs(_sb_overworld, _sb_cx, _sb_cy, _sb_cz));
+  } catch (_eJavaRet) {}
   let _sb_retreated = 0;
   try {
     let _sb_AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-    let _sb_box = new _sb_AABB(_sb_cx - 96, _sb_cy - 12, _sb_cz - 96, _sb_cx + 96, _sb_cy + 56, _sb_cz + 96);
+    let _sb_box = new _sb_AABB(_sb_cx - 96, _sb_cy - 12, _sb_cx - 96, _sb_cx + 96, _sb_cy + 56, _sb_cz + 96);
+    _sb_box = new _sb_AABB(_sb_cx - 96, _sb_cy - 12, _sb_cz - 96, _sb_cx + 96, _sb_cy + 56, _sb_cz + 96);
     let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
     for (let _i = 0; _i < _sb_list.size(); _i++) {
       let _ent = _sb_list.get(_i);
@@ -945,17 +979,19 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     _sb_clusters.push({ x: _fx, y: Math.max(_sb_cy - 2, _sb_findSurfaceY(_sb_lvl, _fx, _fz)), z: _fz });
   }
 
+  let _sb_squadWave = (_sb_p.getInt("sb_night_wave_idx") || 0) + 1;
   let _sb_landIdx = 0;
   let _sb_maxLandAttempts = Math.max(24, _sb_budget * 3);
   while (_sb_spawned < _sb_budget && _sb_landIdx < _sb_maxLandAttempts) {
-    let _cl = _sb_clusters[Math.floor(_sb_landIdx / 8) % _sb_clusters.length];
+    let _clIdx = Math.floor(_sb_landIdx / 8) % _sb_clusters.length;
+    let _cl = _sb_clusters[_clIdx];
     let _jx = _cl.x + Math.floor(Math.random() * 11) - 5;
     let _jz = _cl.z + Math.floor(Math.random() * 11) - 5;
     let _sb_ly = _sb_findSurfaceY(_sb_lvl, _jx, _jz);
     _sb_landIdx++;
     if (_sb_ly < 50 || _sb_ly < (_sb_cy - 18)) _sb_ly = _cl.y;
     let _sb_landId = _sb_landPool[(_sb_dayNum + _sb_landIdx - 1) % _sb_landPool.length];
-    if (_sb_spawnTriMob(_sb_lvl, _sb_landId, _jx, _sb_ly, _jz, ["sb_land_raider", "sb_tri_mob"], _sb_cx, _sb_cy, _sb_cz, null)) {
+    if (_sb_spawnTriMob(_sb_lvl, _sb_landId, _jx, _sb_ly, _jz, ["sb_land_raider", "sb_tri_mob", "sb_squad_" + _sb_squadWave + "_" + _clIdx], _sb_cx, _sb_cy, _sb_cz, null)) {
       _sb_spawned++;
     }
   }

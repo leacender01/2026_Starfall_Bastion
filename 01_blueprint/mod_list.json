@@ -4,7 +4,7 @@
     "terrain_lock_rule": "Only ONE mod with category 'worldgen_terrain' is allowed (thin-crust surface worldgen handled by Datapack).",
     "mc_version": "1.21.1",
     "loader": "neoforge",
-    "total_mods": 129
+    "total_mods": 135
   },
   "mods": [
     {
@@ -1132,7 +1132,7 @@
       "name": "Starfall Structurize Coin Builder",
       "source": "local",
       "filename": "starfall_structurize_bridge-1.0.0.jar",
-      "sha1": "780cbc567dc1d848316044c3a97a7fc7ce64edaf",
+      "sha1": "e10c57b18b84c1a2438fe32dd9dc02ecba6960be",
       "side": "both",
       "category": "building",
       "author": "StarfallBastion",
@@ -1818,6 +1818,84 @@
       "side": "both",
       "category": "movement",
       "author": "TXF"
+    },
+    {
+      "slug": "servercore",
+      "name": "ServerCore",
+      "source": "modrinth",
+      "project_id": "4WWQxlQP",
+      "version_id": "6N9hXiRa",
+      "filename": "servercore-neoforge-1.5.19+1.21.1.jar",
+      "download_url": "https://cdn.modrinth.com/data/4WWQxlQP/versions/6N9hXiRa/servercore-neoforge-1.5.19%2B1.21.1.jar",
+      "sha1": "62ce692654e09271b5c55cbb3a1ef7606d067132",
+      "side": "both",
+      "category": "optimization",
+      "author": "Modrinth"
+    },
+    {
+      "slug": "chunky",
+      "name": "Chunky",
+      "source": "modrinth",
+      "project_id": "fALzjamp",
+      "version_id": "LuFhm4eU",
+      "filename": "Chunky-NeoForge-1.4.23.jar",
+      "download_url": "https://cdn.modrinth.com/data/fALzjamp/versions/LuFhm4eU/Chunky-NeoForge-1.4.23.jar",
+      "sha1": "ab0c74743a653020fe2dfc4986b43e893947f3e9",
+      "side": "server",
+      "category": "optimization",
+      "author": "Modrinth"
+    },
+    {
+      "slug": "lmd",
+      "name": "Let Me Despawn",
+      "source": "modrinth",
+      "project_id": "vE2FN5qn",
+      "version_id": "83U4ROV4",
+      "filename": "letmedespawn-neoforge-1.21.1-1.26.11.1.jar",
+      "download_url": "https://cdn.modrinth.com/data/vE2FN5qn/versions/83U4ROV4/letmedespawn-neoforge-1.21.1-1.26.11.1.jar",
+      "sha1": "59f0390eb44ccb90a7d188143125b4d64a96b7e5",
+      "side": "both",
+      "category": "optimization",
+      "author": "Modrinth"
+    },
+    {
+      "slug": "almanac",
+      "name": "Almanac",
+      "source": "modrinth",
+      "project_id": "Gi02250Z",
+      "version_id": "hvOxynOa",
+      "filename": "almanac-neoforge-1.21.1-1.26.11.1.jar",
+      "download_url": "https://cdn.modrinth.com/data/Gi02250Z/versions/hvOxynOa/almanac-neoforge-1.21.1-1.26.11.1.jar",
+      "sha1": "b5c46d36aebc046f8f57ffef430dfe3aeb805320",
+      "side": "both",
+      "category": "library",
+      "author": "Modrinth"
+    },
+    {
+      "slug": "noisium",
+      "name": "Noisium",
+      "source": "modrinth",
+      "project_id": "KuNKN7d2",
+      "version_id": "nJBE6tif",
+      "filename": "noisium-neoforge-2.3.0+mc1.21-1.21.1.jar",
+      "download_url": "https://cdn.modrinth.com/data/KuNKN7d2/versions/nJBE6tif/noisium-neoforge-2.3.0%2Bmc1.21-1.21.1.jar",
+      "sha1": "1bea6b61378ba80f038256c4345d9ff3b67928c4",
+      "side": "both",
+      "category": "optimization",
+      "author": "Modrinth"
+    },
+    {
+      "slug": "alternate-current",
+      "name": "Alternate Current",
+      "source": "modrinth",
+      "project_id": "r0v8vy1s",
+      "version_id": "PCNyL6v4",
+      "filename": "alternate_current-mc1.21-1.9.0.jar",
+      "download_url": "https://cdn.modrinth.com/data/r0v8vy1s/versions/PCNyL6v4/alternate_current-mc1.21-1.9.0.jar",
+      "sha1": "1201c14362f2bad7062d315f8a9b26afbabd2c9c",
+      "side": "both",
+      "category": "optimization",
+      "author": "Modrinth"
     }
   ]
 }

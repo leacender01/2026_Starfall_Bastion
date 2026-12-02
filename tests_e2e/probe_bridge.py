@@ -1158,6 +1158,146 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v038_spawn") {
+        let _cx38s = _p.getInt("sb_core_x");
+        let _cy38s = _p.getInt("sb_core_y");
+        let _cz38s = _p.getInt("sb_core_z");
+        let _spawnCnt = 0;
+        let _sErr = "";
+        try {
+          let _Swarm38s = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
+          _Swarm38s.resetStats();
+          for (let _zi = 0; _zi < 6; _zi++) {
+            let _zx = _cx38s + 28;
+            let _zz = _cz38s + _zi;
+            let _zy = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _zx, _zz) : _cy38s;
+            let _zm = _lvl.createEntity("minecraft:zombie");
+            if (_zm) {
+              _zm.setPosition(_zx + 0.5, _zy, _zz + 0.5);
+              _zm.addTag("sb_land_raider");
+              _zm.addTag("sb_tri_mob");
+              _zm.addTag("sb_squad_e2e_test");
+              _zm.addTag("sb_contract_target");
+              _zm.addTag("sb_e2e_v38_mob");
+              _zm.spawn();
+              _spawnCnt++;
+            }
+          }
+          let _zClose = _lvl.createEntity("minecraft:zombie");
+          if (_zClose) {
+            let _zyC = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _cx38s + 5, _cz38s) : _cy38s;
+            _zClose.setPosition(_cx38s + 5.5, _zyC, _cz38s + 0.5);
+            _zClose.addTag("sb_land_raider");
+            _zClose.addTag("sb_tri_mob");
+            _zClose.addTag("sb_squad_e2e_test");
+            _zClose.addTag("sb_contract_target");
+            _zClose.addTag("sb_e2e_v38_mob");
+            _zClose.spawn();
+            _spawnCnt++;
+          }
+        } catch (_eSp38) {
+          _sErr = String(_eSp38);
+        }
+        _e2e_reply(_ctx, { ok: _spawnCnt === 7, spawned: _spawnCnt, err: _sErr });
+        return 1;
+      }
+
+      if (_action === "v038_verify") {
+        let _cx38 = _p.getInt("sb_core_x");
+        let _cy38 = _p.getInt("sb_core_y");
+        let _cz38 = _p.getInt("sb_core_z");
+        let _tick38 = Number(_srv.tickCount);
+
+        let _modsLoaded = {};
+        let _modsOk = true;
+        let _modErr = "";
+        try {
+          let _reqMods = ["noisium", "alternate_current", "servercore", "chunky", "letmedespawn", "almanac"];
+          for (let _mi = 0; _mi < _reqMods.length; _mi++) {
+            let _mid = _reqMods[_mi];
+            let _has = Boolean(typeof Platform !== "undefined" && typeof Platform.isLoaded === "function" && Platform.isLoaded(_mid));
+            _modsLoaded[_mid] = _has;
+            if (!_has) _modsOk = false;
+          }
+        } catch (_eMod38) {
+          _modsOk = false;
+          _modErr = String(_eMod38);
+        }
+
+        let _activeSquads = 0;
+        let _leaders = 0;
+        let _followersSteered = 0;
+        let _releasedCombat = 0;
+        let _aStarSaved = 0;
+        let _swarmOk = false;
+        let _swarmErr = "";
+        let _found38 = 0;
+        try {
+          let _Swarm38 = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
+          let _AABB38 = _sb_cls("net.minecraft.world.phys.AABB");
+          let _scanBox = new _AABB38(_cx38 - 128, -64, _cz38 - 128, _cx38 + 128, _cy38 + 96, _cz38 + 128);
+          let _nearAll = _lvl.getEntitiesWithin(_scanBox);
+          let _toDiscard = [];
+          for (let _fi = 0; _fi < _nearAll.size(); _fi++) {
+            let _fe = _nearAll.get(_fi);
+            if (_fe && _fe.tags && _fe.tags.contains("sb_e2e_v38_mob")) {
+              _toDiscard.push(_fe);
+            }
+          }
+          _found38 = _toDiscard.length;
+          _Swarm38.tickSwarm(_lvl, _cx38, _cy38, _cz38, _tick38);
+          _Swarm38.tickSwarm(_lvl, _cx38, _cy38, _cz38, _tick38 + 4);
+          _activeSquads = Number(_Swarm38.getLastActiveSquads());
+          _leaders = Number(_Swarm38.getLastLeaders());
+          _followersSteered = Number(_Swarm38.getLastFollowersSteered());
+          _releasedCombat = Number(_Swarm38.getLastReleasedCombat());
+          _aStarSaved = Number(_Swarm38.getTotalAStarSaved());
+          _swarmOk = (_activeSquads >= 1 && _leaders >= 1 && _followersSteered >= 2 && _releasedCombat >= 1 && (_followersSteered + _releasedCombat) >= 5 && _aStarSaved >= 4);
+          for (let _di = 0; _di < _toDiscard.length; _di++) {
+            try { _toDiscard[_di].discard(); } catch (_eDis38) {}
+          }
+        } catch (_eSw38) {
+          _swarmOk = false;
+          _swarmErr = String(_eSw38);
+        }
+
+        let _hotpathsOk = false;
+        let _hotpathsMs = 9999;
+        let _cntNear = -1;
+        try {
+          let _HP38 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _t0h = Date.now();
+          _cntNear = Number(_HP38.countNearHostiles(_lvl, _cx38, _cy38, _cz38));
+          _HP38.enforceStageMobCap(_lvl, _cx38, _cy38, _cz38, 40, 1, false, false, false, false, false, false);
+          _HP38.highlightBaseThreats(_lvl, _cx38, _cy38, _cz38, 1);
+          _HP38.retreatDaytimeSurfaceMobs(_lvl, _cx38, _cy38, _cz38);
+          _HP38.tickCoinMagnet(_lvl);
+          _hotpathsMs = Date.now() - _t0h;
+          _hotpathsOk = (_cntNear >= 0 && _hotpathsMs < 50);
+        } catch (_eHp38) {
+          _hotpathsOk = false;
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_modsOk && _swarmOk && _hotpathsOk),
+          modsOk: _modsOk,
+          modErr: _modErr,
+          modsLoaded: _modsLoaded,
+          swarmOk: _swarmOk,
+          swarmErr: _swarmErr,
+          found38: _found38,
+          activeSquads: _activeSquads,
+          leaders: _leaders,
+          followersSteered: _followersSteered,
+          releasedCombat: _releasedCombat,
+          aStarSaved: _aStarSaved,
+          hotpathsOk: _hotpathsOk,
+          hotpathsMs: _hotpathsMs,
+          cntNear: _cntNear
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {

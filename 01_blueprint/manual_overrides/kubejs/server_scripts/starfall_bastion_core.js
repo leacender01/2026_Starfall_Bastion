@@ -2658,7 +2658,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.37.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.38.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }
@@ -3014,6 +3014,10 @@ function _sb_updateEmptyServerPause(_sb_srv, _sb_overworld, _sb_p) {
 
 function _sb_tickCoinMagnet(_sb_srv, _sb_overworld) {
   if (!_sb_srv || !_sb_overworld) return;
+  try {
+    _sb_cls("com.starfall.bridge.StarfallServerHotpaths").tickCoinMagnet(_sb_overworld);
+    return;
+  } catch (_eJavaMag) {}
   let _sb_players = _sb_srv.players;
   if (!_sb_players || _sb_players.size() === 0) return;
   try {
@@ -6911,6 +6915,17 @@ ServerEvents.tick(_sb_ev => {
     if ((_sb_tick % 4) === 1) {
       _sb_checkGrabSelfRescue(_sb_srv, _sb_overworld, _sb_tick);
     }
+    if ((_sb_tick % 4) === 3 && _sb_p.getBoolean("sb_core_built") && !_sb_p.getBoolean("sb_paused") && !_sb_p.getBoolean("sb_empty_paused")) {
+      try {
+        _sb_cls("com.starfall.bridge.StarfallHordeSwarm").tickSwarm(
+          _sb_overworld,
+          _sb_p.getInt("sb_core_x"),
+          _sb_p.getInt("sb_core_y"),
+          _sb_p.getInt("sb_core_z"),
+          _sb_tick
+        );
+      } catch (_eSwarm) {}
+    }
     if ((_sb_tick % 5) === 4) {
       _sb_tickDownedAndPartyWipe(_sb_srv, _sb_overworld, _sb_p, _sb_tick - 4);
     }
@@ -7028,18 +7043,7 @@ ServerEvents.tick(_sb_ev => {
         let _sb_p20Ent = _sb_players20.get(_sb_j);
         _sb_syncPlayerPrepMode(_sb_srv, _sb_p20Ent, _sb_paused20);
         try {
-          let _effs20 = _sb_p20Ent.getActiveEffects();
-          if (_effs20) {
-            let _it20 = _effs20.iterator();
-            while (_it20.hasNext()) {
-              let _ef20 = _it20.next();
-              let _efName = _ef20 ? String(typeof _ef20.getDescriptionId === "function" ? _ef20.getDescriptionId() : _ef20).toLowerCase() : "";
-              if (_efName.indexOf("infected") !== -1) {
-                _sb_srv.runCommandSilent("effect clear " + String(_sb_p20Ent.scoreboardName) + " hordes:infected");
-                break;
-              }
-            }
-          }
+          _sb_cls("com.starfall.bridge.StarfallServerHotpaths").clearPlayerEffectByPathSubstring(_sb_p20Ent, "infected");
         } catch (_eInf) {}
       }
       if (_sb_paused20) {
@@ -7723,6 +7727,48 @@ ServerEvents.commandRegistry(_sb_ev => {
         .then(
           _sb_Cmd.literal("outpost")
             .then(_sb_Cmd.literal("fortify").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdOutpostFortify(_s, _w, _p, _pl))))
+        )
+        .then(
+          _sb_Cmd.literal("pregen")
+            .requires(_sb_src => _sb_src.hasPermission(2))
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              let _pcx = _p.getInt("sb_core_x");
+              let _pcz = _p.getInt("sb_core_z");
+              _s.runCommandSilent("chunky world minecraft:overworld");
+              _s.runCommandSilent("chunky center " + _pcx + " " + _pcz);
+              _s.runCommandSilent("chunky radius 800");
+              _s.runCommandSilent("chunky start");
+              _sb_replyTarget(_pl, "§b[Chunky 預載] §f已以基地核心 (" + _pcx + ", " + _pcz + ") 為中心啟動半徑 §e800 格§f主世界區塊預生成（可用 /bastion pregen cancel 中止）。");
+            }))
+            .then(_sb_Cmd.literal("cancel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              _s.runCommandSilent("chunky cancel");
+              _sb_replyTarget(_pl, "§e[Chunky 預載] §f已送出預生成取消指令。");
+            })))
+            .then(
+              _sb_Cmd.argument("radius", _sb_StrArg.word())
+                .executes(_sb_ctx => {
+                  let _s = _sb_ctx.source.server;
+                  let _p = _s.persistentData;
+                  _sb_ensureDefaults(_p);
+                  let _pl = null;
+                  try { _pl = _sb_ctx.source.player; } catch (_e) {}
+                  let _rawR = String(_sb_StrArg.getString(_sb_ctx, "radius")).trim().toLowerCase();
+                  if (_rawR === "cancel") {
+                    _s.runCommandSilent("chunky cancel");
+                    _sb_replyTarget(_pl, "§e[Chunky 預載] §f已送出預生成取消指令。");
+                    return 1;
+                  }
+                  let _r = Math.max(200, Math.min(1600, parseInt(_rawR, 10) || 800));
+                  let _pcx = _p.getInt("sb_core_x");
+                  let _pcz = _p.getInt("sb_core_z");
+                  _s.runCommandSilent("chunky world minecraft:overworld");
+                  _s.runCommandSilent("chunky center " + _pcx + " " + _pcz);
+                  _s.runCommandSilent("chunky radius " + _r);
+                  _s.runCommandSilent("chunky start");
+                  _sb_replyTarget(_pl, "§b[Chunky 預載] §f已啟動基地核心 (" + _pcx + ", " + _pcz + ") 半徑 §e" + _r + " 格§f主世界區塊預生成。");
+                  return 1;
+                })
+            )
         )
         .then(
           _sb_Cmd.literal("ammo")
