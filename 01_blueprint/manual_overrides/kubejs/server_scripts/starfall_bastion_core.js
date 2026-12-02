@@ -1375,11 +1375,30 @@ function _sb_sampleTerrainProfile(_sb_lvl, _sb_x, _sb_z) {
     }
     return {
       groundY: _y + 1,
+      y: _y + 1,
       waterY: _waterY,
       isWater: (_waterY !== null && _waterY >= (_y + 1))
     };
   }
-  return { groundY: 63, waterY: _waterY, isWater: (_waterY !== null) };
+  return { groundY: 63, y: 63, waterY: _waterY, isWater: (_waterY !== null) };
+}
+
+function _sb_safeSetEntityPos(_sb_ent, _sb_x, _sb_y, _sb_z) {
+  if (!_sb_ent) return false;
+  let _nx = Number(_sb_x);
+  let _ny = Number(_sb_y);
+  let _nz = Number(_sb_z);
+  if (!isFinite(_nx) || !isFinite(_ny) || !isFinite(_nz)) {
+    console.warn("[StarfallBastion] Blocked non-finite setPosition(" + _sb_x + "," + _sb_y + "," + _sb_z + ") on " + String(_sb_ent.type || "unknown"));
+    return false;
+  }
+  _ny = Math.max(-60.0, Math.min(320.0, _ny));
+  try {
+    _sb_ent.setPosition(_nx, _ny, _nz);
+    return true;
+  } catch (_eSp) {
+    return false;
+  }
 }
 
 function _sb_findSafeSurfaceStepY(_sb_lvl, _sb_x, _sb_z, _sb_refY) {
@@ -2602,7 +2621,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.34.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.34.1 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }

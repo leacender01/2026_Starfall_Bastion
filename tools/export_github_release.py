@@ -491,7 +491,8 @@ def export_github_release(
 
     # 6. Build manifest.json
     changelog_lines = [
-        f"v{version}（空砲塔自訂升級＋HUD重排＋山岳隧道道路＋戰鬥義體強化）：放置砲塔為空座架＋無限彈藥＋基地供電驅動，右鍵直開 Starfall 砲塔升級網（分底座與基地階級解鎖槍種、獨立升級傷害/準度/瞄速/射速與安全回收）",
+        f"v{version}（緊急穩定性修復）：修正戰線士兵落水救援讀取未定義 _prof.y 產生 NaN 座標，導致 AI 視線檢測進入無限 DDA 區塊生成卡死之 Watchdog 崩潰；於 Java 側掛新增 EntityTickEvent.Pre 非有限座標防護，並將 LootJS 寶箱清理升級為 addTableModifier(LootType.CHEST)",
+        "v0.34.0（空砲塔自訂升級＋HUD重排＋山岳隧道道路＋戰鬥義體強化）：放置砲塔為空座架＋無限彈藥＋基地供電驅動，右鍵直開 Starfall 砲塔升級網（分底座與基地階級解鎖槍種、獨立升級傷害/準度/瞄速/射速與安全回收）",
         "關閉 FTB Chunks 舊小地圖只留 Xaero、拔除傳統交易窗按鈕、跑馬燈移至上方血條下、金錢移至右下插板彈藥上方、哨站道路改兩端線性錨點＋遇山穿隧道消除衝天坡度、所有世界/POI寶箱清光槍彈、倒地流血不可佔領哨站、新增醫官/科技商「戰鬥義體強化」頁籤（槍械火力/生命上限/裝甲/移速/暴擊/吸血）",
     ]
     manifest_obj = {

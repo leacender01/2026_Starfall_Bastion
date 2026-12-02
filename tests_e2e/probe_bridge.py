@@ -873,8 +873,29 @@ ServerEvents.commandRegistry(_ev => {
           _Bridge34.applyPlayerImplantAttributes(_pl);
         }
 
+        let _terrOk = false;
+        let _nanRescueOk = false;
+        try {
+          let _tp0 = (typeof _sb_sampleTerrainProfile === "function") ? _sb_sampleTerrainProfile(_lvl, _cx, _cz) : null;
+          _terrOk = Boolean(_tp0 && isFinite(Number(_tp0.groundY)) && isFinite(Number(_tp0.y)));
+          if (typeof _sb_rescueWaterStuckUnits === "function") {
+            let _rec = _lvl.createEntity("recruits:recruit");
+            if (_rec) {
+              _rec.setPosition(_cx + 6.5, _cy + 1.0, _cz + 6.5);
+              _rec.spawn();
+              _sb_lvlRescueTest: {
+                _sb_rescueWaterStuckUnits(_lvl, [_rec], { center: { x: _cx + 18, z: _cz + 18 } }, Number(_srv.tickCount), true);
+              }
+              _nanRescueOk = isFinite(Number(_rec.x)) && isFinite(Number(_rec.y)) && isFinite(Number(_rec.z));
+              _rec.discard();
+            }
+          }
+        } catch (_eNanR) {
+          _nanRescueOk = false;
+        }
+
         _e2e_reply(_ctx, {
-          ok: Boolean(_turEmptyOk && _turInfOk && _turGunMounted && _turStatsOk && _turPowered && _turPickupOk && _impOk),
+          ok: Boolean(_turEmptyOk && _turInfOk && _turGunMounted && _turStatsOk && _turPowered && _turPickupOk && _impOk && _terrOk && _nanRescueOk),
           turEmptyOk: _turEmptyOk,
           turInfOk: _turInfOk,
           turGunMounted: _turGunMounted,
@@ -882,6 +903,8 @@ ServerEvents.commandRegistry(_ev => {
           turPowered: _turPowered,
           turPickupOk: _turPickupOk,
           impOk: _impOk,
+          terrOk: _terrOk,
+          nanRescueOk: _nanRescueOk,
           hpDelta: _hpDelta,
           bgMsg: _bgMsg,
           impMsg: _impMsg

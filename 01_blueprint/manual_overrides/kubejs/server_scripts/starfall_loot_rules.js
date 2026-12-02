@@ -75,7 +75,7 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
       } catch (_eDisTacz) {}
       try {
         let _LootType = Java.loadClass("com.almostreliable.lootjs.core.LootType");
-        let _chestMod = _sl_event.addTypeModifier(_LootType.CHEST);
+        let _chestMod = _sl_event.addTableModifier(_LootType.CHEST);
         let _stripChestItems = [
           "tacz:modern_kinetic_gun",
           "tacz:ammo",

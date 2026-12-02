@@ -56,6 +56,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -146,6 +147,7 @@ public class StarfallStructurizeBridge {
         modEventBus.addListener(this::onCommonSetup);
         modEventBus.addListener(StarfallHoloNetwork::register);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onArrowJoinLevel);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onEntityTickPre);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarfallStructurizeBridge::onRecruitSanitizeGoals);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onProjectileImpact);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onLivingDeath);
@@ -974,5 +976,25 @@ public class StarfallStructurizeBridge {
         } catch (Throwable ignored) {
         }
         return out;
+    }
+
+    /** Guard server entities against non-finite coordinates that hang AI line-of-sight raycasts. */
+    private static void onEntityTickPre(EntityTickEvent.Pre event) {
+        if (event == null) return;
+        Entity ent = event.getEntity();
+        if (ent == null || ent.level().isClientSide()) return;
+        double x = ent.getX();
+        double y = ent.getY();
+        double z = ent.getZ();
+        if (Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)) return;
+        event.setCanceled(true);
+        if (ent instanceof ServerPlayer sp) {
+            BlockPos spawn = sp.serverLevel().getSharedSpawnPos();
+            sp.teleportTo(spawn.getX() + 0.5, spawn.getY() + 1.0, spawn.getZ() + 0.5);
+            LOGGER.warn("Teleported ServerPlayer {} from non-finite pos ({}, {}, {}) back to spawn", sp.getScoreboardName(), x, y, z);
+        } else {
+            LOGGER.warn("Discarded entity {} with non-finite pos ({}, {}, {}) before AI raycast", ent.getType(), x, y, z);
+            ent.discard();
+        }
     }
 }

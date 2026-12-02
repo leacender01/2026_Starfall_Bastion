@@ -1985,17 +1985,31 @@ function _sb_moveLaneUnitToward(_sb_lvl, _sb_ent, _sb_lane, _sb_destPos, _sb_spe
       let _bRec = String(_sb_lvl.getBlock(Math.floor(_rxT), Math.floor(_ryT), Math.floor(_rzT)).id || "");
       let _bBelow = String(_sb_lvl.getBlock(Math.floor(_rxT), Math.floor(_ryT) - 1, Math.floor(_rzT)).id || "");
       if (_sb_isWaterLikeId(_bRec) || _sb_isWaterLikeId(_bBelow)) {
-        let _padX = Math.floor(_rxT), _padZ = Math.floor(_rzT), _padY = Math.floor(_ey);
-        for (let _dxP = -2; _dxP <= 2; _dxP++) {
-          for (let _dzP = -2; _dzP <= 2; _dzP++) {
+        let _padX = Math.floor(_rxT), _padZ = Math.floor(_rzT);
+        let _foundDry = false;
+        for (let _dxP = -2; _dxP <= 2 && !_foundDry; _dxP++) {
+          for (let _dzP = -2; _dzP <= 2 && !_foundDry; _dzP++) {
             let _surfP = _sb_sampleTerrainProfile(_sb_lvl, _padX + _dxP, _padZ + _dzP);
-            if (_surfP && !_surfP.isWater) { _rxT = _padX + _dxP + 0.5; _ryT = _surfP.y + 0.25; _rzT = _padZ + _dzP + 0.5; break; }
+            if (_surfP && !_surfP.isWater) {
+              let _candY = (_surfP.groundY !== undefined) ? _surfP.groundY : _surfP.y;
+              if (isFinite(Number(_candY))) {
+                _rxT = _padX + _dxP + 0.5;
+                _ryT = Number(_candY) + 0.25;
+                _rzT = _padZ + _dzP + 0.5;
+                _foundDry = true;
+              }
+            }
           }
         }
       }
     } catch (_eDryChk) {}
+    if (!isFinite(Number(_rxT)) || !isFinite(Number(_ryT)) || !isFinite(Number(_rzT))) {
+      _rxT = _ex;
+      _ryT = isFinite(_ey) ? _ey : 64.0;
+      _rzT = _ez;
+    }
     try { if (_nav && typeof _nav.stop === "function") _nav.stop(); } catch (_eNs) {}
-    try { _sb_ent.setPosition(_rxT, _ryT, _rzT); } catch (_eTp) {}
+    _sb_safeSetEntityPos(_sb_ent, _rxT, _ryT, _rzT);
     try { if (typeof _sb_ent.resetFallDistance === "function") _sb_ent.resetFallDistance(); } catch (_eRf) {}
     _st.stuckTicks = 0;
     _st.offDeckTicks = 0;
@@ -2029,7 +2043,7 @@ function _sb_rescueWaterStuckUnits(_sb_lvl, _ents, _laneTargets, _sb_tick, _isFr
       if (_u.tags && _u.tags.contains("sb_lane_id_" + _lanes[_li])) { _uLane = _lanes[_li]; break; }
     }
     let _tPos = _laneTargets[_uLane] || _laneTargets["center"];
-    let _wps = (_sb_wfSegmentCache && _sb_wfSegmentCache.byLane && _sb_wfSegmentCache.byLane[_uLane]) || [];
+    let _wps = (_sb_wfSegmentCache && _sb_wfSegmentCache.waypointsByLane && _sb_wfSegmentCache.waypointsByLane[_uLane]) || [];
     let _bestWp = null, _bestD2 = 24 * 24;
     for (let _wi = 0; _wi < _wps.length; _wi++) {
       let _wp = _wps[_wi];
@@ -2039,7 +2053,7 @@ function _sb_rescueWaterStuckUnits(_sb_lvl, _ents, _laneTargets, _sb_tick, _isFr
     }
     if (_bestWp) {
       try { if (typeof _u.getNavigation === "function" && _u.getNavigation()) _u.getNavigation().stop(); } catch (_eNsW) {}
-      try { _u.setPosition(_bestWp.x + 0.5, _bestWp.y + 0.25, _bestWp.z + 0.5); } catch (_eTpW2) {}
+      _sb_safeSetEntityPos(_u, _bestWp.x + 0.5, Number(_bestWp.y) + 0.25, _bestWp.z + 0.5);
       try { if (typeof _u.resetFallDistance === "function") _u.resetFallDistance(); } catch (_eRfW2) {}
     } else if (_tPos) {
       // Hop toward target onto nearest dry bank within 8 blocks or place 3x3 stone step pad on surface
@@ -2049,7 +2063,8 @@ function _sb_rescueWaterStuckUnits(_sb_lvl, _ents, _laneTargets, _sb_tick, _isFr
       let _nz = Math.round(_uz + (_dz / _len) * 5.0);
       if (_sb_lvl.isLoaded(new _Pos(_nx, 64, _nz))) {
         let _prof = _sb_sampleTerrainProfile(_sb_lvl, _nx, _nz);
-        let _landY = _prof ? _prof.y : Math.round(_uy + 1);
+        let _rawLandY = _prof ? ((_prof.groundY !== undefined) ? _prof.groundY : _prof.y) : Math.round(_uy + 1);
+        let _landY = isFinite(Number(_rawLandY)) ? Number(_rawLandY) : Math.round(_uy + 1);
         if (_prof && _prof.isWater) {
           let _padY = Math.max(62, Math.floor(_uy));
           for (let _px = -1; _px <= 1; _px++) {
@@ -2059,7 +2074,7 @@ function _sb_rescueWaterStuckUnits(_sb_lvl, _ents, _laneTargets, _sb_tick, _isFr
           }
           _landY = _padY + 1;
         }
-        try { _u.setPosition(_nx + 0.5, _landY + 0.25, _nz + 0.5); } catch (_eTpB) {}
+        _sb_safeSetEntityPos(_u, _nx + 0.5, _landY + 0.25, _nz + 0.5);
         try { if (typeof _u.resetFallDistance === "function") _u.resetFallDistance(); } catch (_eRfB) {}
       }
     }

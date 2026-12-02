@@ -256,11 +256,13 @@ def run_tier1_suite(
             tur_cfg_txt = read_text_utf8(srv.tmp_dir / "config" / "tacz_turrets-server.toml")
             ftb_cli_txt = read_text_utf8(PACK_DIR / "03_instance" / "client" / "config" / "ftbchunks-client.snbt")
             chests_dir = PACK_DIR / "01_blueprint" / "manual_overrides" / "kubejs" / "data" / "starfall_bastion" / "loot_table" / "chests"
+            srv_latest = read_text_utf8(srv.tmp_dir / "logs" / "latest.log")
             loot_clean = all(
                 ('"tacz:modern_kinetic_gun"' not in read_text_utf8(chests_dir / fn))
                 and ('"tacz:ammo"' not in read_text_utf8(chests_dir / fn))
                 for fn in ("poi_t2_armory.json", "poi_t3_artillery.json", "poi_t4_vault.json")
             )
+            loot_no_dep = ("`addTypeModifier` is deprecated" not in srv_latest)
             cfg_ok = (
                 "ServerShootNetworkCheck = false" in tacz_txt
                 and "ServerShootCooldownCheck = false" in tacz_txt
@@ -275,6 +277,7 @@ def run_tier1_suite(
                 and "enabled: false" in ftb_cli_txt
                 and "death_waypoints: false" in ftb_cli_txt
                 and loot_clean
+                and loot_no_dep
             )
             ct_st = run_probe(srv, "ct_info")
             st = run_probe(srv, "state")

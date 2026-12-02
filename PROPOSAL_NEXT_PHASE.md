@@ -1,6 +1,11 @@
-# Starfall Bastion v0.34.0 階段成果報告與 v0.35.0 下階段提案
+# Starfall Bastion v0.34.1 階段成果報告與 v0.35.0 下階段提案
 
-> 更新時間：2026-12-02｜建置版本：**`v0.34.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`129`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`（`sha1=d0228221edb4bbc17d93da6ebec3d9a4badeee54`）
+> 更新時間：2026-12-02｜建置版本：**`v0.34.1`**（v0.34.0 緊急穩定性修補｜MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`129`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+### v0.34.1 緊急穩定性修補（提案 C 先行實作）
+- **根除 Watchdog 60 秒卡死崩潰**：修正 `starfall_mod_warfront.js` 戰線士兵落水救援與脫困邏輯誤讀 `_prof.y`（實為 `groundY`）產生 `NaN` 座標、連帶觸發 `AbstractRecruitEntity` → `LookAtPlayerGoal` → `improvedmobs$onHasLoS` → `BlockGetter.clip` 無限 `-Z` 區塊生成的致命死鎖；同步修正 `_sb_wfSegmentCache.waypointsByLane` 欄位名，並於 `_sb_sampleTerrainProfile` 補齊 `.y` 別名與 `_sb_safeSetEntityPos()` 有限座標檢查。
+- **Java 底層非有限座標防護**：於 `StarfallStructurizeBridge.onEntityTickPre`（`EntityTickEvent.Pre`, `EventPriority.HIGHEST`）攔截任何非有限（`NaN`/`Infinity`）座標實體，即時取消當幀 Tick 並清除或傳回出生點。
+- **清理 LootJS 棄用警告**：將 `starfall_loot_rules.js` 由 `addTypeModifier(LootType.CHEST)` 升級為 `addTableModifier(LootType.CHEST)`。
 
 ---
 
