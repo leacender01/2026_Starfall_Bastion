@@ -1505,6 +1505,51 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v041_verify") {
+        let _cx41 = _p.getInt("sb_core_x");
+        let _cy41 = _p.getInt("sb_core_y");
+        let _cz41 = _p.getInt("sb_core_z");
+
+        let _hot41Ok = false;
+        let _hot41Ms = 9999;
+        let _eliteSlots41 = -1;
+        let _opCntsOk41 = false;
+        let _aur41 = -1;
+        let _mine41 = -99;
+        let _beamOk41 = false;
+        let _ringOk41 = false;
+        let _err41 = "";
+        try {
+          let _HP41 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _t0_41 = Date.now();
+          _eliteSlots41 = Number(_HP41.updateEliteBossbars(_srv, _lvl));
+          let _cnts41 = _HP41.countOutpostEntities(_lvl, _cx41, _cy41, _cz41);
+          _opCntsOk41 = Boolean(_cnts41 && _cnts41.length >= 2 && Number(_cnts41[0]) >= 0 && Number(_cnts41[1]) >= 0);
+          _aur41 = Number(_HP41.applyGuardAugmentAura(_lvl, _cx41, _cy41, _cz41));
+          _mine41 = Number(_HP41.triggerMineAt(_lvl, _cx41, _cy41, _cz41, 18.0));
+          _beamOk41 = Boolean(_HP41.spawnBeamParticles(_lvl, _cx41, _cy41 + 2.0, _cz41, _cx41 + 4.0, _cy41 + 2.0, _cz41, "minecraft:crit", 4));
+          _ringOk41 = Boolean(_HP41.spawnParticleRing(_lvl, "minecraft:witch", _cx41 + 0.5, _cy41 + 2.0, _cz41 + 0.5, 4.0, 6));
+          _hot41Ms = Date.now() - _t0_41;
+          _hot41Ok = Boolean(_eliteSlots41 >= 0 && _opCntsOk41 && _aur41 >= 0 && _mine41 >= -1 && _beamOk41 && _ringOk41 && _hot41Ms < 50);
+        } catch (_eHp41) {
+          _hot41Ok = false;
+          _err41 = String(_eHp41);
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_hot41Ok),
+          eliteSlots: _eliteSlots41,
+          opCntsOk: _opCntsOk41,
+          auraBuffed: _aur41,
+          mineResult: _mine41,
+          beamOk: _beamOk41,
+          ringOk: _ringOk41,
+          hot41Ms: _hot41Ms,
+          err: _err41
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {

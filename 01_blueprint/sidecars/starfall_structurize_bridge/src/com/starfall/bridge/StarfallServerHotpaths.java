@@ -3,15 +3,20 @@ package com.starfall.bridge;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.numbers.BlankFormat;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerScoreboard;
+import net.minecraft.server.bossevents.CustomBossEvent;
+import net.minecraft.server.bossevents.CustomBossEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
@@ -22,6 +27,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -148,6 +154,28 @@ public final class StarfallServerHotpaths {
 
     private static final Map<MinecraftServer, Map<String, Map<String, String>>> SIDEBAR_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<MinecraftServer, String[]> ELITE_BAR_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final boolean[] ACTIVE_ELITE_SLOTS = new boolean[3];
+    private static final Map<String, String> ELITE_NAMES_ZH = Map.ofEntries(
+            Map.entry("mutantmonsters:mutant_zombie", "特感・突變巨屍"),
+            Map.entry("mutantmonsters:mutant_skeleton", "特感・突變骸骨射手"),
+            Map.entry("mutantmonsters:mutant_creeper", "特感・突變苦力怕"),
+            Map.entry("mutantmonsters:mutant_enderman", "特感・突變終界使"),
+            Map.entry("undead_revamp2:thehunter", "特感・嗜血獵手"),
+            Map.entry("undead_revamp2:thespitter", "特感・腐蝕噴吐者"),
+            Map.entry("undead_revamp2:bomber", "特感・自爆屍鬼"),
+            Map.entry("undead_revamp2:theheavy", "特感・重裝狂屍"),
+            Map.entry("undead_revamp2:bigsucker", "特感・巨型吸噬者"),
+            Map.entry("undead_revamp2:thebeartamer", "特感・馴獸重屍"),
+            Map.entry("undead_revamp2:thehorrors", "特感・極懼異體"),
+            Map.entry("undead_revamp2:theimmortal", "特感・不朽腐屍")
+    );
+    private static final Set<String> GUARD_AURA_TAGS = Set.of(
+            "sb_base_guard",
+            "sb_hired_guard",
+            "sb_lane_friendly"
+    );
     private static final ConcurrentHashMap<Class<?>, Method> RECRUIT_GET_STATE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> RECRUIT_SET_AGGRO = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> RECRUIT_GET_INV = new ConcurrentHashMap<>();
@@ -794,5 +822,283 @@ public final class StarfallServerHotpaths {
             processed++;
         }
         return processed;
+    }
+
+    private static boolean isSpecialInfected(Entity ent) {
+        if (!(ent instanceof LivingEntity le) || !le.isAlive()) return false;
+        String eid = entityIdOf(ent);
+        if (eid.startsWith("mutantmonsters:")) return true;
+        if (eid.startsWith("undead_revamp2:")) {
+            return !"undead_revamp2:propball_1".equals(eid)
+                    && !"undead_revamp2:crackleball".equals(eid)
+                    && !"undead_revamp2:weakspot".equals(eid);
+        }
+        if (ent.getTags().contains("sb_apex_boss")) return true;
+        return (ent instanceof Monster) && le.getMaxHealth() >= 60.0f;
+    }
+
+    private record EliteCandidate(LivingEntity entity, double distSq) {
+    }
+
+    public static int updateEliteBossbars(MinecraftServer srv, ServerLevel level) {
+        if (srv == null || level == null) return 0;
+        CustomBossEvents cbe = srv.getCustomBossEvents();
+        if (cbe == null) return 0;
+        String[] slotCache = ELITE_BAR_CACHE.computeIfAbsent(srv, s -> new String[3]);
+
+        List<ServerPlayer> allPlayers = srv.getPlayerList().getPlayers();
+        if (allPlayers == null || allPlayers.isEmpty()) {
+            for (int s = 0; s < 3; s++) {
+                ResourceLocation barId = ResourceLocation.fromNamespaceAndPath("starfall", "elite_" + s);
+                CustomBossEvent oldBar = cbe.get(barId);
+                if (oldBar != null) {
+                    oldBar.removeAllPlayers();
+                    cbe.remove(oldBar);
+                }
+                slotCache[s] = null;
+                ACTIVE_ELITE_SLOTS[s] = false;
+            }
+            return 0;
+        }
+
+        Map<UUID, LivingEntity> seen = new HashMap<>();
+        List<EliteCandidate> candidates = new ArrayList<>();
+        for (int pi = 0; pi < allPlayers.size(); pi++) {
+            ServerPlayer pl = allPlayers.get(pi);
+            if (pl == null || pl.isSpectator() || pl.serverLevel() != level) continue;
+            double px = pl.getX();
+            double py = pl.getY();
+            double pz = pl.getZ();
+            AABB box = new AABB(px - 48.0, py - 24.0, pz - 48.0, px + 48.0, py + 32.0, pz + 48.0);
+            List<LivingEntity> list = level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive);
+            for (int ei = 0; ei < list.size(); ei++) {
+                LivingEntity ent = list.get(ei);
+                if (!isSpecialInfected(ent)) continue;
+                if (seen.putIfAbsent(ent.getUUID(), ent) != null) continue;
+                double dx = ent.getX() - px;
+                double dy = ent.getY() - py;
+                double dz = ent.getZ() - pz;
+                candidates.add(new EliteCandidate(ent, dx * dx + dy * dy + dz * dz));
+            }
+        }
+
+        candidates.sort(Comparator.comparingDouble(EliteCandidate::distSq));
+        int activeCount = Math.min(3, candidates.size());
+        for (int slot = 0; slot < 3; slot++) {
+            ResourceLocation barId = ResourceLocation.fromNamespaceAndPath("starfall", "elite_" + slot);
+            if (slot < candidates.size()) {
+                LivingEntity mob = candidates.get(slot).entity();
+                String eid = entityIdOf(mob);
+                String label = ELITE_NAMES_ZH.get(eid);
+                if (label == null) {
+                    Component dn = mob.getDisplayName();
+                    label = "特感威脅・" + (dn != null ? dn.getString() : eid);
+                }
+                float rawHp = mob.getHealth();
+                float rawMax = mob.getMaxHealth();
+                if (!Float.isFinite(rawHp) || !Float.isFinite(rawMax) || rawMax <= 0.0f) continue;
+                int hp = Math.max(0, Math.round(rawHp));
+                int maxHp = Math.max(1, Math.round(rawMax));
+                boolean isRed = mob.getTags().contains("sb_apex_boss") || maxHp >= 120;
+                String titleText = (isRed ? "§c§l" : "§d§l") + label + " §f(" + hp + "/" + maxHp + ")";
+
+                List<ServerPlayer> nearList = new ArrayList<>();
+                StringBuilder uuidSb = new StringBuilder();
+                double mx = mob.getX();
+                double my = mob.getY();
+                double mz = mob.getZ();
+                for (int pj = 0; pj < allPlayers.size(); pj++) {
+                    ServerPlayer pl2 = allPlayers.get(pj);
+                    if (pl2 == null || pl2.isSpectator() || pl2.serverLevel() != level) continue;
+                    double dx2 = pl2.getX() - mx;
+                    double dy2 = pl2.getY() - my;
+                    double dz2 = pl2.getZ() - mz;
+                    if (dx2 * dx2 + dy2 * dy2 + dz2 * dz2 <= 52.0 * 52.0) {
+                        nearList.add(pl2);
+                        uuidSb.append(pl2.getUUID()).append(',');
+                    }
+                }
+
+                String cacheKey = titleText + "|" + hp + "|" + maxHp + "|" + (isRed ? "R" : "P") + "|" + uuidSb;
+                CustomBossEvent bar = cbe.get(barId);
+                if (bar == null || !cacheKey.equals(slotCache[slot])) {
+                    Component titleComp = Component.literal(titleText);
+                    if (bar == null) {
+                        bar = cbe.create(barId, titleComp);
+                    } else {
+                        bar.setName(titleComp);
+                    }
+                    bar.setColor(isRed ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.PURPLE);
+                    bar.setOverlay(BossEvent.BossBarOverlay.NOTCHED_10);
+                    bar.setMax(maxHp);
+                    bar.setValue(hp);
+                    bar.setVisible(true);
+                    bar.setPlayers(nearList);
+                    slotCache[slot] = cacheKey;
+                }
+                ACTIVE_ELITE_SLOTS[slot] = true;
+            } else if (ACTIVE_ELITE_SLOTS[slot] || slotCache[slot] != null) {
+                CustomBossEvent oldBar = cbe.get(barId);
+                if (oldBar != null) {
+                    oldBar.removeAllPlayers();
+                    cbe.remove(oldBar);
+                }
+                slotCache[slot] = null;
+                ACTIVE_ELITE_SLOTS[slot] = false;
+            }
+        }
+        return activeCount;
+    }
+
+    public static int[] countOutpostEntities(ServerLevel level, int ox, int oy, int oz) {
+        if (level == null || !level.isLoaded(new BlockPos(ox, oy, oz))) {
+            return new int[]{0, 0, 0};
+        }
+        AABB box = new AABB(ox - 18.0, oy - 8.0, oz - 18.0, ox + 18.0, oy + 14.0, oz + 18.0);
+        List<Entity> ents = level.getEntitiesOfClass(Entity.class, box, Entity::isAlive);
+        int fIn = 0;
+        int eIn = 0;
+        int contested = 0;
+        for (int i = 0; i < ents.size(); i++) {
+            Entity e = ents.get(i);
+            Set<String> tags = e.getTags();
+            boolean isLaneEnemyOrCap = tags.contains("sb_lane_enemy") || tags.contains("sb_cap_defender");
+            if (isLaneEnemyOrCap) {
+                contested++;
+            }
+            if (tags.contains("sb_lane_friendly") || tags.contains("sb_base_guard") || tags.contains("sb_hired_guard")) {
+                fIn++;
+            } else if (isLaneEnemyOrCap || (isHostileEnemy(e) && !isFriendlyDefender(e))) {
+                eIn++;
+            }
+        }
+        return new int[]{fIn, eIn, contested};
+    }
+
+    public static int applyGuardAugmentAura(ServerLevel level, int cx, int cy, int cz) {
+        if (level == null) return 0;
+        AABB box = new AABB(cx - 96.0, cy - 16.0, cz - 96.0, cx + 96.0, cy + 32.0, cz + 96.0);
+        List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive);
+        int buffed = 0;
+        for (int i = 0; i < ents.size(); i++) {
+            LivingEntity le = ents.get(i);
+            if (!hasAnyTag(le, GUARD_AURA_TAGS)) continue;
+            le.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 100, 0, false, false));
+            le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 100, 0, false, false));
+            buffed++;
+        }
+        return buffed;
+    }
+
+    public static int applyVisorRecon(ServerLevel level, ServerPlayer player, int tier) {
+        if (level == null || player == null || !player.isAlive()) return 0;
+        player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false));
+        if (tier < 2) return 0;
+        double rad = tier >= 3 ? 72.0 : 48.0;
+        AABB box = new AABB(
+                player.getX() - rad, player.getY() - 24.0, player.getZ() - rad,
+                player.getX() + rad, player.getY() + 28.0, player.getZ() + rad
+        );
+        List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive);
+        int lit = 0;
+        for (int i = 0; i < ents.size(); i++) {
+            LivingEntity le = ents.get(i);
+            if (isHostileEnemy(le) && !isFriendlyDefender(le)) {
+                if (!le.hasGlowingTag()) {
+                    le.setGlowingTag(true);
+                }
+                lit++;
+            }
+        }
+        return lit;
+    }
+
+    public static int triggerMineAt(ServerLevel level, double mx, double my, double mz, float damage) {
+        if (level == null || !level.isLoaded(BlockPos.containing(mx, my, mz))) return -1;
+        AABB trigBox = new AABB(mx - 2.3, my - 1.0, mz - 2.3, mx + 3.3, my + 3.0, mz + 3.3);
+        List<LivingEntity> trigEnts = level.getEntitiesOfClass(LivingEntity.class, trigBox, Entity::isAlive);
+        boolean hasHostile = false;
+        for (int i = 0; i < trigEnts.size(); i++) {
+            LivingEntity e = trigEnts.get(i);
+            if (e instanceof ServerPlayer) continue;
+            String eid = entityIdOf(e);
+            if (eid.startsWith("superbwarfare:") || isFriendlyDefender(e)) continue;
+            if (isHostileEnemy(e)) {
+                hasHostile = true;
+                break;
+            }
+        }
+        if (!hasHostile) return -1;
+
+        AABB blastBox = new AABB(mx - 4.0, my - 1.5, mz - 4.0, mx + 5.0, my + 4.0, mz + 5.0);
+        List<LivingEntity> blastEnts = level.getEntitiesOfClass(LivingEntity.class, blastBox, Entity::isAlive);
+        int kills = 0;
+        for (int i = 0; i < blastEnts.size(); i++) {
+            LivingEntity be = blastEnts.get(i);
+            if (be instanceof ServerPlayer) continue;
+            String beid = entityIdOf(be);
+            if (beid.startsWith("superbwarfare:") || isFriendlyDefender(be)) continue;
+            if (!isHostileEnemy(be)) continue;
+            be.hurt(level.damageSources().generic(), damage);
+            if (!be.isAlive() || be.getHealth() <= 0.0f) {
+                kills++;
+            }
+        }
+        level.sendParticles(ParticleTypes.EXPLOSION, mx + 0.5, my + 0.8, mz + 0.5, 4, 0.6, 0.4, 0.6, 0.05);
+        level.sendParticles(ParticleTypes.FLAME, mx + 0.5, my + 0.5, mz + 0.5, 16, 1.4, 0.5, 1.4, 0.08);
+        return kills;
+    }
+
+    private static SimpleParticleType resolveSimpleParticle(String particleId) {
+        if (particleId == null || particleId.isBlank()) return null;
+        ResourceLocation rl = ResourceLocation.tryParse(particleId.trim());
+        if (rl == null) return null;
+        ParticleType<?> pt = BuiltInRegistries.PARTICLE_TYPE.get(rl);
+        return (pt instanceof SimpleParticleType spt) ? spt : null;
+    }
+
+    public static boolean spawnBeamParticles(
+            ServerLevel level,
+            double x1,
+            double y1,
+            double z1,
+            double x2,
+            double y2,
+            double z2,
+            String particleId,
+            int steps
+    ) {
+        if (level == null || steps <= 0) return false;
+        SimpleParticleType spt = resolveSimpleParticle(particleId);
+        if (spt == null) return false;
+        for (int s = 1; s <= steps; s++) {
+            double t = (double) s / (steps + 1);
+            double px = x1 + (x2 - x1) * t;
+            double py = y1 + (y2 - y1) * t;
+            double pz = z1 + (z2 - z1) * t;
+            level.sendParticles(spt, px, py, pz, 1, 0.0, 0.0, 0.0, 0.0);
+        }
+        return true;
+    }
+
+    public static boolean spawnParticleRing(
+            ServerLevel level,
+            String particleId,
+            double cx,
+            double cy,
+            double cz,
+            double radius,
+            int count
+    ) {
+        if (level == null || count <= 0) return false;
+        SimpleParticleType spt = resolveSimpleParticle(particleId);
+        if (spt == null) return false;
+        for (int i = 0; i < count; i++) {
+            double ang = ((double) i / count) * Math.PI * 2.0;
+            double px = cx + Math.cos(ang) * radius;
+            double pz = cz + Math.sin(ang) * radius;
+            level.sendParticles(spt, px, cy, pz, 1, 0.1, 0.2, 0.1, 0.01);
+        }
+        return true;
     }
 }

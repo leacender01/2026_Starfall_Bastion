@@ -167,6 +167,20 @@ function _sb_tickMffsAndMinefield(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     for (let _i = 0; _i < _nodes.length; _i++) {
       let _nd = _nodes[_i];
       if (!_nd || Number(_nd.rearmTick || 0) > _sb_tick) continue;
+      let _hotMineDone = false;
+      try {
+        let _killsHot = Number(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").triggerMineAt(_sb_lvl, Number(_nd.x), Number(_nd.y), Number(_nd.z), 18.0));
+        _hotMineDone = true;
+        if (_killsHot < 0) continue;
+        if (_killsHot > 0) {
+          _sb_p.putInt("sb_minefield_kills", _sb_p.getInt("sb_minefield_kills") + _killsHot);
+        }
+        _nd.rearmTick = _sb_tick + _rearmDelay;
+        _dirty = true;
+        _sb_srv.runCommandSilent("playsound minecraft:entity.generic.explode hostile @a " + _nd.x + " " + _nd.y + " " + _nd.z + " 0.9 1.2");
+        continue;
+      } catch (_eHotMine) {}
+      if (_hotMineDone) continue;
       try {
         let _trigBox = new _AABB(_nd.x - 2.3, _nd.y - 1.0, _nd.z - 2.3, _nd.x + 3.3, _nd.y + 3.0, _nd.z + 3.3);
         let _trigEnts = _sb_lvl.getEntitiesWithin(_trigBox);

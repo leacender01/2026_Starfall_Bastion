@@ -1406,17 +1406,28 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
           if (!_sb_testPl || (_pls && _pls.contains(_pl))) _barPlsF.add(_pl);
         }
       }
-      let _boxF = new _AABB(_op.x - 18, _oy - 8, _op.z - 18, _op.x + 18, _oy + 14, _op.z + 18);
-      let _entsF = _sb_lvl.getEntitiesWithin(_boxF);
       let _eIn = 0;
-      for (let _ei = 0; _ei < _entsF.size(); _ei++) {
-        let _e = _entsF.get(_ei);
-        if (!_e || !_e.isAlive()) continue;
-        let _tags = _e.tags;
-        if (_tags && (_tags.contains("sb_lane_friendly") || _tags.contains("sb_base_guard") || _tags.contains("sb_hired_guard"))) {
-          _fIn++;
-        } else if ((_tags && (_tags.contains("sb_lane_enemy") || _tags.contains("sb_cap_defender"))) || (_sb_isHostileEnemy(_e) && !_sb_isFriendlyDefender(_e))) {
-          _eIn++;
+      let _countedJavaF = false;
+      try {
+        let _cntsF = _sb_cls("com.starfall.bridge.StarfallServerHotpaths").countOutpostEntities(_sb_lvl, _op.x, _oy, _op.z);
+        if (_cntsF) {
+          _fIn += Number(_cntsF[0]);
+          _eIn = Number(_cntsF[1]);
+          _countedJavaF = true;
+        }
+      } catch (_eCntF) {}
+      if (!_countedJavaF) {
+        let _boxF = new _AABB(_op.x - 18, _oy - 8, _op.z - 18, _op.x + 18, _oy + 14, _op.z + 18);
+        let _entsF = _sb_lvl.getEntitiesWithin(_boxF);
+        for (let _ei = 0; _ei < _entsF.size(); _ei++) {
+          let _e = _entsF.get(_ei);
+          if (!_e || !_e.isAlive()) continue;
+          let _tags = _e.tags;
+          if (_tags && (_tags.contains("sb_lane_friendly") || _tags.contains("sb_base_guard") || _tags.contains("sb_hired_guard"))) {
+            _fIn++;
+          } else if ((_tags && (_tags.contains("sb_lane_enemy") || _tags.contains("sb_cap_defender"))) || (_sb_isHostileEnemy(_e) && !_sb_isFriendlyDefender(_e))) {
+            _eIn++;
+          }
         }
       }
 
@@ -1433,11 +1444,17 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
         if (_barPlsF.size() > 0) {
           _sb_setOutpostEnemyCapBossbar(_sb_srv, _op, _epct, _eIn, _fIn, _barPlsF);
         }
-        for (let _ki = 0; _ki < 8; _ki++) {
-          let _ka = (_ki / 8) * Math.PI * 2;
-          let _px = (_op.x + 0.5 + Math.cos(_ka) * 18).toFixed(2);
-          let _pz = (_op.z + 0.5 + Math.sin(_ka) * 18).toFixed(2);
-          _sb_srv.runCommandSilent("particle minecraft:witch " + _px + " " + (_oy + 1.3) + " " + _pz + " 0.1 0.2 0.1 0.01 1");
+        let _ringOkF = false;
+        try {
+          _ringOkF = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleRing(_sb_lvl, "minecraft:witch", _op.x + 0.5, _oy + 1.3, _op.z + 0.5, 18.0, 8));
+        } catch (_eRf1) {}
+        if (!_ringOkF) {
+          for (let _ki = 0; _ki < 8; _ki++) {
+            let _ka = (_ki / 8) * Math.PI * 2;
+            let _px = (_op.x + 0.5 + Math.cos(_ka) * 18).toFixed(2);
+            let _pz = (_op.z + 0.5 + Math.sin(_ka) * 18).toFixed(2);
+            _sb_srv.runCommandSilent("particle minecraft:witch " + _px + " " + (_oy + 1.3) + " " + _pz + " 0.1 0.2 0.1 0.01 1");
+          }
         }
         let _eAlertK = "sb_wf_ecap_alert_" + _op.idx;
         if (_sb_tick - _sb_p.getInt(_eAlertK) >= 300) {
@@ -1493,13 +1510,23 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
     let _stage = _sb_p.getInt(_stKey);
 
     if (_inZone.length > 0) {
-      let _box = new _AABB(_op.x - 18, _oy - 8, _op.z - 18, _op.x + 18, _oy + 14, _op.z + 18);
-      let _ents = _sb_lvl.getEntitiesWithin(_box);
       let _hostiles = 0;
-      for (let _ei = 0; _ei < _ents.size(); _ei++) {
-        let _e = _ents.get(_ei);
-        if (_e && _e.isAlive() && _e.tags && (_e.tags.contains("sb_cap_defender") || _e.tags.contains("sb_lane_enemy"))) {
-          _hostiles++;
+      let _countedJavaE = false;
+      try {
+        let _cntsE = _sb_cls("com.starfall.bridge.StarfallServerHotpaths").countOutpostEntities(_sb_lvl, _op.x, _oy, _op.z);
+        if (_cntsE) {
+          _hostiles = Number(_cntsE.length >= 3 ? _cntsE[2] : _cntsE[1]);
+          _countedJavaE = true;
+        }
+      } catch (_eCntE) {}
+      if (!_countedJavaE) {
+        let _box = new _AABB(_op.x - 18, _oy - 8, _op.z - 18, _op.x + 18, _oy + 14, _op.z + 18);
+        let _ents = _sb_lvl.getEntitiesWithin(_box);
+        for (let _ei = 0; _ei < _ents.size(); _ei++) {
+          let _e = _ents.get(_ei);
+          if (_e && _e.isAlive() && _e.tags && (_e.tags.contains("sb_cap_defender") || _e.tags.contains("sb_lane_enemy"))) {
+            _hostiles++;
+          }
         }
       }
       let _contested = (_hostiles >= 6);
@@ -1529,11 +1556,17 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
         _sb_setOutpostCapBossbar(_sb_srv, _op, _pct, _inZone.length, _barPls, _contested);
       }
       let _pName = (_pct >= 50) ? "minecraft:soul_fire_flame" : "minecraft:flame";
-      for (let _ki = 0; _ki < 16; _ki++) {
-        let _ka = (_ki / 16) * Math.PI * 2;
-        let _px = (_op.x + 0.5 + Math.cos(_ka) * 18).toFixed(2);
-        let _pz = (_op.z + 0.5 + Math.sin(_ka) * 18).toFixed(2);
-        _sb_srv.runCommandSilent("particle " + _pName + " " + _px + " " + (_oy + 1.3) + " " + _pz + " 0.1 0.2 0.1 0.01 1");
+      let _ringOkE = false;
+      try {
+        _ringOkE = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleRing(_sb_lvl, _pName, _op.x + 0.5, _oy + 1.3, _op.z + 0.5, 18.0, 16));
+      } catch (_eRe1) {}
+      if (!_ringOkE) {
+        for (let _ki = 0; _ki < 16; _ki++) {
+          let _ka = (_ki / 16) * Math.PI * 2;
+          let _px = (_op.x + 0.5 + Math.cos(_ka) * 18).toFixed(2);
+          let _pz = (_op.z + 0.5 + Math.sin(_ka) * 18).toFixed(2);
+          _sb_srv.runCommandSilent("particle " + _pName + " " + _px + " " + (_oy + 1.3) + " " + _pz + " 0.1 0.2 0.1 0.01 1");
+        }
       }
     } else if (_progFp > 0) {
       _progFp = Math.max(0, _progFp - 40);

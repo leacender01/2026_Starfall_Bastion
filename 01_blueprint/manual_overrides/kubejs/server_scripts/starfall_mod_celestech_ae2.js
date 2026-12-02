@@ -634,23 +634,30 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       if (!_plV || _plV.isSpectator()) continue;
       let _vTier = _sb_getPlayerVisorTier(_plV);
       if (_vTier >= 1) {
-        let _pnV = String(_plV.scoreboardName);
-        _sb_srv.runCommandSilent("effect give " + _pnV + " minecraft:night_vision 15 0 true");
-        if (_vTier >= 2) {
-          let _rad = (_vTier >= 3) ? 72 : 48;
-          try {
-            let _vBox = new _AABB(
-              Number(_plV.x) - _rad, Number(_plV.y) - 24, Number(_plV.z) - _rad,
-              Number(_plV.x) + _rad, Number(_plV.y) + 28, Number(_plV.z) + _rad
-            );
-            let _vEnts = _sb_lvl.getEntitiesWithin(_vBox);
-            for (let _vi = 0; _vi < _vEnts.size(); _vi++) {
-              let _ve = _vEnts.get(_vi);
-              if (_ve && _ve.isAlive() && _sb_isHostileEnemy(_ve) && !_sb_isFriendlyDefender(_ve)) {
-                _ve.glowing = true;
+        let _visorDone = false;
+        try {
+          _sb_cls("com.starfall.bridge.StarfallServerHotpaths").applyVisorRecon(_sb_lvl, _plV, _vTier);
+          _visorDone = true;
+        } catch (_eVisHot) {}
+        if (!_visorDone) {
+          let _pnV = String(_plV.scoreboardName);
+          _sb_srv.runCommandSilent("effect give " + _pnV + " minecraft:night_vision 15 0 true");
+          if (_vTier >= 2) {
+            let _rad = (_vTier >= 3) ? 72 : 48;
+            try {
+              let _vBox = new _AABB(
+                Number(_plV.x) - _rad, Number(_plV.y) - 24, Number(_plV.z) - _rad,
+                Number(_plV.x) + _rad, Number(_plV.y) + 28, Number(_plV.z) + _rad
+              );
+              let _vEnts = _sb_lvl.getEntitiesWithin(_vBox);
+              for (let _vi = 0; _vi < _vEnts.size(); _vi++) {
+                let _ve = _vEnts.get(_vi);
+                if (_ve && _ve.isAlive() && _sb_isHostileEnemy(_ve) && !_sb_isFriendlyDefender(_ve)) {
+                  _ve.glowing = true;
+                }
               }
-            }
-          } catch (_eVScan) {}
+            } catch (_eVScan) {}
+          }
         }
       }
     }
@@ -660,28 +667,41 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (_sb_p.getBoolean("sb_ct_weather_shield") && !_blackout && (_sb_tick % 40 === 0)) {
     let _wSt = String(_sb_p.getString("sb_weather_state") || "calm");
     if (_wSt !== "calm") {
-      _sb_srv.runCommandSilent("particle minecraft:electric_spark " + (_cx + 0.5) + " " + (_cy + 9.2) + " " + (_cz + 6.5) + " 1.5 0.6 1.5 0.08 16 force");
+      let _shOk = false;
+      try {
+        _shOk = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleRing(_sb_lvl, "minecraft:electric_spark", _cx + 0.5, _cy + 9.2, _cz + 6.5, 1.5, 12));
+      } catch (_eShHot) {}
+      if (!_shOk) {
+        _sb_srv.runCommandSilent("particle minecraft:electric_spark " + (_cx + 0.5) + " " + (_cy + 9.2) + " " + (_cz + 6.5) + " 1.5 0.6 1.5 0.08 16 force");
+      }
     }
   }
 
   // 3.5 Guard Neural Augments Research aura (Resistance I + Speed I on friendly defenders)
   if (_sb_p.getBoolean("sb_res_guard_augments") && (_sb_tick % 40 === 0)) {
+    let _aurDone = false;
     try {
-      let _AABB_G = _sb_cls("net.minecraft.world.phys.AABB");
-      let _gBox = new _AABB_G(_cx - 96, _cy - 16, _cz - 96, _cx + 96, _cy + 32, _cz + 96);
-      let _gEnts = _sb_lvl.getEntitiesWithin(_gBox);
-      for (let _gi = 0; _gi < _gEnts.size(); _gi++) {
-        let _ge = _gEnts.get(_gi);
-        if (!_ge || !_ge.isAlive() || !_ge.tags) continue;
-        if (_ge.tags.contains("sb_base_guard") || _ge.tags.contains("sb_hired_guard") || _ge.tags.contains("sb_lane_friendly")) {
-          try {
-            let _uidG = String(_ge.uuid);
-            _sb_srv.runCommandSilent("effect give " + _uidG + " minecraft:resistance 5 0 true");
-            _sb_srv.runCommandSilent("effect give " + _uidG + " minecraft:speed 5 0 true");
-          } catch (_eGfx) {}
+      _sb_cls("com.starfall.bridge.StarfallServerHotpaths").applyGuardAugmentAura(_sb_lvl, _cx, _cy, _cz);
+      _aurDone = true;
+    } catch (_eGAurHot) {}
+    if (!_aurDone) {
+      try {
+        let _AABB_G = _sb_cls("net.minecraft.world.phys.AABB");
+        let _gBox = new _AABB_G(_cx - 96, _cy - 16, _cz - 96, _cx + 96, _cy + 32, _cz + 96);
+        let _gEnts = _sb_lvl.getEntitiesWithin(_gBox);
+        for (let _gi = 0; _gi < _gEnts.size(); _gi++) {
+          let _ge = _gEnts.get(_gi);
+          if (!_ge || !_ge.isAlive() || !_ge.tags) continue;
+          if (_ge.tags.contains("sb_base_guard") || _ge.tags.contains("sb_hired_guard") || _ge.tags.contains("sb_lane_friendly")) {
+            try {
+              let _uidG = String(_ge.uuid);
+              _sb_srv.runCommandSilent("effect give " + _uidG + " minecraft:resistance 5 0 true");
+              _sb_srv.runCommandSilent("effect give " + _uidG + " minecraft:speed 5 0 true");
+            } catch (_eGfx) {}
+          }
         }
-      }
-    } catch (_eGScan) {}
+      } catch (_eGScan) {}
+    }
   }
 
   // 4. Point M: Daytime Starfall Tactical Supply Airdrop spawn & proximity auto-claim

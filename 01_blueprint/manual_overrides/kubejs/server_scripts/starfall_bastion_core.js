@@ -2187,6 +2187,14 @@ function _sb_triggerVictory(_sb_srv, _sb_p, _sb_reason) {
 
 
 function _sb_spawnBeamParticles(_sb_srv, _sb_x1, _sb_y1, _sb_z1, _sb_x2, _sb_y2, _sb_z2, _sb_pCmd, _sb_steps) {
+  try {
+    let _ow = _sb_srv ? _sb_srv.overworld() : null;
+    if (_ow && _sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnBeamParticles(
+      _ow, Number(_sb_x1), Number(_sb_y1), Number(_sb_z1), Number(_sb_x2), Number(_sb_y2), Number(_sb_z2), String(_sb_pCmd), Math.floor(Number(_sb_steps))
+    )) {
+      return;
+    }
+  } catch (_eBeamHot) {}
   for (let _s = 1; _s <= _sb_steps; _s++) {
     let _t = _s / (_sb_steps + 1);
     let _px = (_sb_x1 + (_sb_x2 - _sb_x1) * _t).toFixed(1);
@@ -2307,6 +2315,10 @@ function _sb_isSpecialInfected(_sb_ent) {
 }
 
 function _sb_updateEliteBossbars(_sb_srv, _sb_lvl) {
+  try {
+    _sb_cls("com.starfall.bridge.StarfallServerHotpaths").updateEliteBossbars(_sb_srv, _sb_lvl);
+    return;
+  } catch (_eEliteHot) {}
   let _sb_cbe = _sb_srv.getCustomBossEvents();
   let _sb_RL = _sb_cls("net.minecraft.resources.ResourceLocation");
   let _sb_Comp = _sb_cls("net.minecraft.network.chat.Component");
@@ -2721,7 +2733,7 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
-    console.info("[StarfallBastion] Core controller v0.40.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
+    console.info("[StarfallBastion] Core controller v0.41.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
   }

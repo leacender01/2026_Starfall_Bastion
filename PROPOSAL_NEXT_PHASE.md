@@ -1,10 +1,25 @@
-# Starfall Bastion v0.40.0 階段成果報告與 v0.41.0 下階段提案
+# Starfall Bastion v0.41.0 階段成果報告與 v0.42.0 下階段提案
 
-> 更新時間：2026-12-03｜建置版本：**`v0.40.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+> 更新時間：2026-12-03｜建置版本：**`v0.41.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 一、v0.40.0 已實作項目（Phase 3 渲染光照＋原生記分板／衛隊熱路徑＋全服類別快取）
+## 一、v0.41.0 已實作項目（Phase 4 AI／記憶體設定調優＋6 項高頻事件原生 Java 化）
+
+### 1. `ModernFix` 與 `ZombieAwareness` AI／記憶體精細調優
+- 新增 [`config/modernfix-mixins.properties`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/modernfix-mixins.properties)：啟用 `skip_redundant_saves`、`packet_leak`、`deduplicate_location`、`deduplicate_climate_parameters`、`clear_mixin_classinfo` 與 `faster_item_rendering`（保持 `dynamic_resources=false` 確保槍械／建築模型相容）。
+- 新增 [`config/zombieawareness/General.toml`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/zombieawareness/General.toml)：將 `tickRateAILoop` 從 `5` 調至 `20`（AI 感測掃描頻率降 4 倍）、`maxPFRangeSense`/`scentStrength`/`soundStrength` 從 `64/60` 降至 `32`（長程軍團推進統一交由 `StarfallHordeSwarm`）、`frequentSoundThreshold` 調高至 `2000`、`extraScentCutoffRange` 調至 `8.0`，並停用每 tick 挖礦聲波感測與非玩家方塊破壞感測（`blockBreakEvent_PlayersOnly = true`）。
+
+### 2. 新增 6 項原生 Java 熱路徑（[`StarfallServerHotpaths.java`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/sidecars/starfall_structurize_bridge/src/com/starfall/bridge/StarfallServerHotpaths.java)）
+- **`updateEliteBossbars`**：每 20 tick 掃描並以每格快取差量比對（未變動零重繪）更新最多 3 槽特感／Boss 血條。
+- **`countOutpostEntities`**：前哨佔領區友軍／敵軍計數加上未載入區塊 `O(1)` 保護，消除 JS AABB 迴圈。
+- **`applyGuardAugmentAura` & `applyVisorRecon`**：透過原生 `LivingEntity.addEffect` 與 `setGlowingTag` 取代每秒最高 60+ 筆 `effect give` 指令解析。
+- **`triggerMineAt`**：智慧地雷觸發判定、範圍傷害、擊殺計數與爆炸粒子全面於 Java 完成。
+- **`spawnBeamParticles` & `spawnParticleRing`**：以原生 `ServerLevel.sendParticles` 取代逐點 `/particle` 指令字串派發。
+
+---
+
+## 二、v0.40.0 前期重點回顧（Phase 3 渲染光照＋原生記分板／衛隊熱路徑）
 
 ### 1. NeoForge 1.21.1 效能三件套 (`ImmediatelyFast`, `BadOptimizations`, `ScalableLux`)
 - **`ImmediatelyFast`**（`1.6.15+1.21.1`，Client 端）：批次化實體／HUD／文字與地圖立即模式渲染繪製呼叫，提升大量砲塔、小隊與 HUD 同時顯示時的客戶端 FPS。
