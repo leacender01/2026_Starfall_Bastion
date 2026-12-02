@@ -247,8 +247,8 @@ public final class StarfallRadialScreen extends Screen {
             mc.setScreen(new StarfallBastionControlScreen());
             return;
         }
-        if (mc.player.connection != null && s.command != null && !s.command.isEmpty()) {
-            mc.player.connection.sendCommand(s.command);
+        if (s.command != null && !s.command.isEmpty()) {
+            StarfallClientCommands.sendBastionCommand(s.command);
         }
     }
 }

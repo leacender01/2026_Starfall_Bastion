@@ -6,6 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -61,6 +62,31 @@ public final class StarfallHoloNetwork {
                 PlaceHoloWallPayload::rotSteps,
                 PlaceHoloWallPayload::new
         );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record UiCommandPayload(String command) implements CustomPacketPayload {
+        public static final Type<UiCommandPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "ui_command")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, UiCommandPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public UiCommandPayload decode(RegistryFriendlyByteBuf buf) {
+                return new UiCommandPayload(buf.readUtf(192));
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, UiCommandPayload val) {
+                String c = val.command() == null ? "" : val.command();
+                if (c.length() > 192) c = c.substring(0, 192);
+                buf.writeUtf(c, 192);
+            }
+        };
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -450,6 +476,11 @@ public final class StarfallHoloNetwork {
                 PlaceHoloWallPayload.STREAM_CODEC,
                 StarfallHoloNetwork::handlePlaceWall
         );
+        registrar.optional().playToServer(
+                UiCommandPayload.TYPE,
+                UiCommandPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleUiCommand
+        );
         registrar.playToClient(
                 SyncHudStatePayload.TYPE,
                 SyncHudStatePayload.STREAM_CODEC,
@@ -679,6 +710,27 @@ public final class StarfallHoloNetwork {
             if (context.player() instanceof ServerPlayer sp && sp.level() instanceof ServerLevel sl) {
                 StarfallWallPresets.placeOnServer(sl, sp, payload.presetId(), payload.origin(), payload.rotSteps());
             }
+        });
+    }
+
+    private static void handleUiCommand(UiCommandPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer sp)) return;
+            String raw = payload.command();
+            if (raw == null) return;
+            String cmd = raw.trim();
+            if (cmd.startsWith("/")) cmd = cmd.substring(1).trim();
+            if (cmd.length() < 8 || cmd.length() > 160) return;
+            if (!cmd.startsWith("bastion ")) return;
+            for (int i = 0; i < cmd.length(); i++) {
+                char c = cmd.charAt(i);
+                if (c < 32 || c == 127) return;
+            }
+            MinecraftServer srv = sp.getServer();
+            if (srv == null) return;
+            // Preserves exact player permission level while bypassing vanilla chatSpamTickCount
+            // so rapid shop clicks never kick non-OP players for disconnect.spam.
+            srv.getCommands().performPrefixedCommand(sp.createCommandSourceStack(), "/" + cmd);
         });
     }
 

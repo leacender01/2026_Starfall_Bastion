@@ -437,31 +437,38 @@ def run_tier2_suite(
             return ok, f"mid={mid['cap_fp']}, after_leave={dec['cap_fp']}, owner={dec['owner']}"
 
         def t2_e2() -> tuple[bool, str]:
-            # Contested outpost on built A1 (idx=4): compare uncontested vs >=6 sb_cap_defender hostiles
+            # Contested outpost on built A1 (idx=4): ensure chunk forceloaded so entities register even with --no-real-client
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            op4_0 = run_probe(srv, "outpost_info 4")
+            srv.rcon_command(f"forceload add {op4_0['x'] - 32} {op4_0['z'] - 32} {op4_0['x'] + 32} {op4_0['z'] + 32}")
+            wait_server_ticks(srv, 2)
             srv.rcon_command("kill @e[tag=sb_cap_defender]")
             srv.rcon_command("kill @e[tag=sb_lane_enemy]")
-            op4_0 = run_probe(srv, "outpost_info 4")
-            if op4_0["cap_fp"] > 600:
+            if op4_0["cap_fp"] > 0:
                 run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
-                run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 12")
-                op4_0 = run_probe(srv, "outpost_info 4")
+                run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 15")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {op4_0['x']} {op4_0['y'] + 1} {op4_0['z']}")
+            srv.rcon_command("kill @e[tag=sb_cap_defender]")
+            srv.rcon_command("kill @e[tag=sb_lane_enemy]")
+            op4_u0 = run_probe(srv, "outpost_info 4")
             run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 2")
-            op4_u = run_probe(srv, "outpost_info 4")
-            uncontested_delta = op4_u["cap_fp"] - op4_0["cap_fp"]
+            op4_u1 = run_probe(srv, "outpost_info 4")
+            uncontested_delta = op4_u1["cap_fp"] - op4_u0["cap_fp"]
+            srv.rcon_command("kill @e[tag=sb_cap_defender]")
             for i in range(6):
                 run_probe(
                     srv,
-                    f"spawn_mob minecraft:zombie {op4_0['x'] + (i % 3) + 1} {op4_0['y'] + 1} {op4_0['z'] + (i // 3) + 1} sb_cap_defender",
+                    f"spawn_mob minecraft:husk {op4_0['x'] + (i % 3) + 1} {op4_0['y'] + 1} {op4_0['z'] + (i // 3) + 1} sb_cap_defender",
                 )
+            wait_server_ticks(srv, 2)
+            op4_c0 = run_probe(srv, "outpost_info 4")
             run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 2")
-            op4_c = run_probe(srv, "outpost_info 4")
-            contested_delta = op4_c["cap_fp"] - op4_u["cap_fp"]
+            op4_c1 = run_probe(srv, "outpost_info 4")
+            contested_delta = op4_c1["cap_fp"] - op4_c0["cap_fp"]
             srv.rcon_command("kill @e[tag=sb_cap_defender]")
             run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
-            ok = bool(op4_0["built"]) and (0 < contested_delta < uncontested_delta)
-            return ok, f"built={op4_0['built']}, uncontested_delta={uncontested_delta}, contested_delta={contested_delta}"
+            ok = bool(op4_u0["built"]) and (0 < contested_delta < uncontested_delta)
+            return ok, f"built={op4_u0['built']}, eIn={op4_c0['eIn']}, uncontested_delta={uncontested_delta}, contested_delta={contested_delta}"
 
         def t2_e3() -> tuple[bool, str]:
             run_probe(srv, "set_test_players 1")

@@ -4,11 +4,12 @@
   "quests": [
     {
       "id": "q03_rocket_port",
-      "title": "建造火箭船塢與發射台邁向太空礦業",
+      "title": "建造 CelesTech 太空船塢、軌道礦運與全域科技研發",
       "description": [
-        "【星際採礦與 Ring 3 鉑金坑＋T3 終界魂手遠征】",
-        "1. 建造 CelesTech「火箭船塢」與「發射台」，組裝並發射自動採礦火箭，穩定帶回鈦、銥、鉑金等高階合金礦物。",
-        "2. 基地 Lv4 與頂級防具商 Lv3 須持有「終界魂手」解鎖！請沿 Xaero 地圖紫色標記前往「Ring 3 (462–566m)」6 座鉑金隕石坑採鉑礦，並擊殺突變終界使者或攻克 420m+ 科研站／重砲陣地 POI！"
+        "【CelesTech 軌道經濟循環 ＆ Ring 3 鉑金坑遠征】",
+        "1. 城牆 Lv3＋電力 Lv2＋AE2 Tier1 後可於「核心擴建」興建「CelesTech 太空船塢」！使用「/bastion orbital_export」或戰術手機一鍵將盈餘鐵／銅／金礦石射向軌道，換取高額銅幣軍費與「火箭組件 (rocket_part)」！",
+        "2. 拿到「火箭組件」後，前往司令官或輸入「/bastion research <miner_yield|turret_overclock|guard_augments>」解鎖團隊永久 buff（礦機產量 ×2、砲塔 +35% 傷害與齊射 +1、衛兵常駐抗性與迅捷），並可將高階神經護目鏡折價購得！",
+        "3. 出征 Ring 3 (462–566m) 鉑金坑與 POI 取得「終界魂手」，解鎖 Lv4 要塞與防具商 Lv3！"
       ],
       "dependencies": ["q02_wall_turret_t2"],
       "tasks": [
@@ -18,11 +19,11 @@
     },
     {
       "id": "q03_mffs_shield",
-      "title": "架設 MFFS 力場護盾保護核心與防線",
+      "title": "MFFS 城門能源力場：實體投影機與電容陣列",
       "description": [
-        "【MFFS 能量力場防護網】",
-        "1. 依序串接「強制作電器 (Coercion Deriver)」→「Fortron 電容器」→「力場投影儀 (Projector)」，並放入同一張「頻率卡 (Frequency Card)」與「縮放模組 (Scale Module)」。",
-        "2. 啟動後可在基地核心或要塞外圍展開能量力場牆，大幅降低敵方遠程砲火與特殊感染者對建築的破壞。"
+        "【MFFS 城門能量防護網 × 主被動聯防】",
+        "1. 除了向司令官購買「[MFFS 城門力場護盾]」自動在東北平台架設投影機＆電容，並提供全基地 2000 HP 城門護盾與自動回充外，也可手動組裝進階 MFFS 力場保護外圍前哨。",
+        "2. 搭配防線四門的「SecurityCraft 智慧雷區」，能有效封鎖突變暴徒與血月工兵逼近城門，大幅降低夜間修門損耗！"
       ],
       "dependencies": ["q03_rocket_port"],
       "tasks": [
@@ -33,11 +34,11 @@
     },
     {
       "id": "q03_logistics_t3",
-      "title": "佈署戰術砲塔、AE2 倉儲與 Tempad 急撤",
+      "title": "三路戰線前哨推進與 Tempad／AE2 後勤聯動",
       "description": [
-        "【自動化倉儲連線與遠征急撤保險】",
-        "1. 佈署「戰術哨戒砲塔」鎮守外城高台，並使用「AE2 控制器」或擴充 B1 地下 AE2 機房整合自動化合成與倉儲網路。",
-        "2. 隨身攜帶「Tempad 個人傳送器」：遠征 Ring 3–4 遭遇血月、酸雨或戰利品滿載時，一鍵開啟傳送門緊急撤回基地！"
+        "【前哨佔領推線 × Tempad 極速增援 × AE2 Tier 2–3】",
+        "1. 基地沿三條主戰線築有橋樑與多階敵我前哨（[F1–F4] 及外線據點），推進佔領友方前哨並輸入「/bastion outpost fortify」加固防線，搭配「/bastion guard order outpost」派遣個人衛隊進駐防守！",
+        "2. 已建設「Tempad 時間門網路」後，隨時可透過「/bastion tp outpost」瞬間切入前線前哨支援攻防，並靠 AE2 無線終端隨時補裝備與砲塔零件！"
       ],
       "dependencies": ["q03_mffs_shield"],
       "tasks": [

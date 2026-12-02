@@ -475,23 +475,25 @@ function _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
       return _qSent + _bSent;
     };
     let _outs = _n.outputs || ["minecraft:raw_iron"];
+    let _resMult = _sb_p.getBoolean("sb_res_miner_double") ? 2 : 1;
+    let _effAmount = _spec.amount * _resMult;
     let _totBefore = _sb_p.getInt("sb_rig_total_" + _n.id);
     let _gained = 0;
     if (_outs.length <= 1) {
-      _gained += _routeMinerOut(_outs[0], _spec.amount);
+      _gained += _routeMinerOut(_outs[0], _effAmount);
     } else if (_outs[1] === "minecraft:diamond" || _outs[0] === "minecraft:diamond") {
       let _diaIdx = (_outs[0] === "minecraft:diamond") ? 0 : 1;
       let _otherIdx = 1 - _diaIdx;
-      let _diaCnt = (_spec.amount === 1) ? ((_totBefore % 3 === 2) ? 1 : 0) : Math.max(1, Math.floor(_spec.amount * 0.25));
-      let _otherCnt = _spec.amount - _diaCnt;
+      let _diaCnt = (_effAmount === 1) ? ((_totBefore % 3 === 2) ? 1 : 0) : Math.max(1, Math.floor(_effAmount * 0.25));
+      let _otherCnt = _effAmount - _diaCnt;
       if (_otherCnt > 0) _gained += _routeMinerOut(_outs[_otherIdx], _otherCnt);
       if (_diaCnt > 0) _gained += _routeMinerOut(_outs[_diaIdx], _diaCnt);
-    } else if (_spec.amount === 1) {
+    } else if (_effAmount === 1) {
       let _pick = _outs[_totBefore % _outs.length];
       _gained += _routeMinerOut(_pick, 1);
     } else {
-      let _cntA = Math.ceil(_spec.amount / 2);
-      let _cntB = _spec.amount - _cntA;
+      let _cntA = Math.ceil(_effAmount / 2);
+      let _cntB = _effAmount - _cntA;
       _gained += _routeMinerOut(_outs[0], _cntA);
       if (_cntB > 0) _gained += _routeMinerOut(_outs[1], _cntB);
     }
@@ -660,6 +662,9 @@ function _sb_materializeRing2Node(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz
     }
   }
   _sb_spawnFeatureGuards(_sb_lvl, _sb_p, _vx, _vy, _vz, _sb_f.guards, ["sb_ore_guard", "sb_wg_" + _sb_f.id]);
+  if (typeof _sb_mountPillarLadders === "function") {
+    _sb_mountPillarLadders(_sb_lvl, _vx, _vy, _vz, 3, 5, 3, 3);
+  }
   return _vy;
 }
 
@@ -720,6 +725,9 @@ function _sb_materializeRing3Crater(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_
   }
   _sb_placePoiChest(_sb_srv, _sb_lvl, _vx, _vy - 1, _vz + 3, "north", "starfall_bastion:chests/crater_rare");
   _sb_spawnFeatureGuards(_sb_lvl, _sb_p, _vx, _vy, _vz, _sb_f.guards, ["sb_ore_guard", "sb_wg_" + _sb_f.id]);
+  if (typeof _sb_mountPillarLadders === "function") {
+    _sb_mountPillarLadders(_sb_lvl, _vx, _vy, _vz, 6, 6, 6, 6);
+  }
   return _vy;
 }
 

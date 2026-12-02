@@ -12,25 +12,35 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class StarfallVirtualAmmo {
     public static final String DATA_KEY = "sb_virtual_ammo";
     public static final String TAG_SYNCED = "sb_va_synced";
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
+    private static final Map<UUID, Long> RELOAD_GUARD_UNTIL_MS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> DUP_GUN_WARN_AT_MS = new ConcurrentHashMap<>();
+    private static final long RELOAD_GUARD_TIMEOUT_MS = 4500L;
     private static final int[] INVENTORY_SLOTS;
 
     static {
@@ -50,6 +60,7 @@ public final class StarfallVirtualAmmo {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onGunReload);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarfallVirtualAmmo::onGunFinishReload);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onItemToss);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onItemPickupPre);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallVirtualAmmo::onPlayerClone);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallVirtualAmmo::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onContainerClose);
@@ -214,7 +225,10 @@ public final class StarfallVirtualAmmo {
 
             // Pass 2: Account for reload delta spent on any TaCZ gun in inventory
             boolean bankSpent = false;
+            boolean guardMainhand = isReloadGuarded(player);
+            int selectedSlot = inv.selected;
             for (int slot : INVENTORY_SLOTS) {
+                if (guardMainhand && slot == selectedSlot) continue;
                 ItemStack stack = inv.getItem(slot);
                 if (stack.isEmpty() || !(stack.getItem() instanceof IGun iGun)) continue;
                 ResourceLocation ammoId = resolveGunAmmoId(iGun, stack);
@@ -265,11 +279,25 @@ public final class StarfallVirtualAmmo {
         }
     }
 
+    private static boolean isReloadGuarded(ServerPlayer player) {
+        if (player == null) return false;
+        Long until = RELOAD_GUARD_UNTIL_MS.get(player.getUUID());
+        if (until == null) return false;
+        if (System.currentTimeMillis() >= until) {
+            RELOAD_GUARD_UNTIL_MS.remove(player.getUUID());
+            return false;
+        }
+        return true;
+    }
+
     private static boolean syncGunsOnly(ServerPlayer player) {
         boolean changed = false;
         Inventory inv = player.getInventory();
         CompoundTag bank = getBank(player);
+        boolean guardMainhand = isReloadGuarded(player);
+        int selectedSlot = inv.selected;
         for (int slot : INVENTORY_SLOTS) {
+            if (guardMainhand && slot == selectedSlot) continue;
             ItemStack stack = inv.getItem(slot);
             if (stack.isEmpty() || !(stack.getItem() instanceof IGun iGun)) continue;
             ResourceLocation ammoId = resolveGunAmmoId(iGun, stack);
@@ -289,20 +317,122 @@ public final class StarfallVirtualAmmo {
 
     private static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer srv = event.getServer();
-        if (srv == null || (srv.getTickCount() % 2) != 0) return;
+        if (srv == null || (srv.getTickCount() % 5) != 0) return;
+        boolean checkDupGuns = (srv.getTickCount() % 20) == 0;
         for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
+            if (checkDupGuns) {
+                enforceUniqueGuns(sp);
+            }
             syncPlayer(sp);
         }
     }
 
+    private static String extractGunId(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return "";
+        if (stack.getItem() instanceof IGun iGun) {
+            try {
+                ResourceLocation rl = iGun.getGunId(stack);
+                if (rl != null) return rl.toString().toLowerCase();
+            } catch (Throwable ignored) {
+            }
+        }
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd != null) {
+            String gid = cd.copyTag().getString("GunId");
+            if (gid != null && !gid.isEmpty()) return gid.trim().toLowerCase();
+        }
+        return "";
+    }
+
+    private static boolean hasGunId(Inventory inv, String gunId) {
+        if (inv == null || gunId == null || gunId.isEmpty()) return false;
+        for (int slot : INVENTORY_SLOTS) {
+            if (gunId.equals(extractGunId(inv.getItem(slot)))) return true;
+        }
+        return false;
+    }
+
+    private static void warnDupGun(ServerPlayer sp, String msg) {
+        if (sp == null) return;
+        long now = System.currentTimeMillis();
+        Long prev = DUP_GUN_WARN_AT_MS.get(sp.getUUID());
+        if (prev != null && (now - prev) < 2500L) return;
+        DUP_GUN_WARN_AT_MS.put(sp.getUUID(), now);
+        sp.displayClientMessage(Component.literal(msg), true);
+    }
+
+    private static void onItemPickupPre(ItemEntityPickupEvent.Pre event) {
+        if (!(event.getPlayer() instanceof ServerPlayer sp) || sp.level().isClientSide()) return;
+        ItemStack stack = event.getItemEntity().getItem();
+        String gid = extractGunId(stack);
+        if (gid.isEmpty()) return;
+        if (hasGunId(sp.getInventory(), gid)) {
+            event.setCanPickup(TriState.FALSE);
+            warnDupGun(sp, "§e[槍械限持] 每種型號槍械身上限持 1 把，無法重複拾取！");
+        }
+    }
+
+    public static void enforceUniqueGuns(ServerPlayer sp) {
+        if (sp == null || sp.isRemoved() || sp.level().isClientSide()) return;
+        Inventory inv = sp.getInventory();
+        if (inv == null) return;
+        int sel = Math.max(0, Math.min(8, inv.selected));
+        int[] order = new int[INVENTORY_SLOTS.length];
+        int idx = 0;
+        order[idx++] = sel;
+        for (int s = 0; s < 9; s++) {
+            if (s != sel) order[idx++] = s;
+        }
+        order[idx++] = 40;
+        for (int s = 9; s < 36; s++) {
+            order[idx++] = s;
+        }
+        Set<String> seen = new HashSet<>();
+        boolean droppedAny = false;
+        for (int slot : order) {
+            ItemStack stack = inv.getItem(slot);
+            String gid = extractGunId(stack);
+            if (gid.isEmpty()) continue;
+            if (!seen.add(gid)) {
+                ItemStack toDrop = stack.copy();
+                inv.setItem(slot, ItemStack.EMPTY);
+                dropSanitizedGun(sp, toDrop);
+                droppedAny = true;
+            } else if (stack.getCount() > 1) {
+                ItemStack toDrop = stack.copyWithCount(stack.getCount() - 1);
+                stack.setCount(1);
+                dropSanitizedGun(sp, toDrop);
+                droppedAny = true;
+            }
+        }
+        if (droppedAny) {
+            inv.setChanged();
+            if (sp.containerMenu != null) sp.containerMenu.broadcastChanges();
+            warnDupGun(sp, "§e[槍械限持] 同型號槍械身上限持 1 把，多餘副本已移出背包！");
+        }
+    }
+
+    private static void dropSanitizedGun(ServerPlayer sp, ItemStack toDrop) {
+        if (toDrop.getItem() instanceof IGun iGun) {
+            iGun.setDummyAmmoAmount(toDrop, 0);
+            clearSyncedTag(toDrop);
+        }
+        ItemEntity ie = new ItemEntity(sp.level(), sp.getX(), sp.getY() + 0.5, sp.getZ(), toDrop);
+        ie.setPickUpDelay(40);
+        sp.level().addFreshEntity(ie);
+    }
+
     private static void onGunReload(GunReloadEvent event) {
         if (!event.getLogicalSide().isClient() && event.getEntity() instanceof ServerPlayer sp) {
+            RELOAD_GUARD_UNTIL_MS.remove(sp.getUUID());
             syncPlayer(sp);
+            RELOAD_GUARD_UNTIL_MS.put(sp.getUUID(), System.currentTimeMillis() + RELOAD_GUARD_TIMEOUT_MS);
         }
     }
 
     private static void onGunFinishReload(GunFinishReloadEvent event) {
         if (!event.getLogicalSide().isClient() && event.getEntity() instanceof ServerPlayer sp) {
+            RELOAD_GUARD_UNTIL_MS.remove(sp.getUUID());
             syncPlayer(sp);
         }
     }

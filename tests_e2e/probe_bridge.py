@@ -372,6 +372,346 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v032_mffs_minefield") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _prevBuilt = Boolean(_p.getBoolean("sb_mffs_shield_built"));
+        let _prevHp = _p.getInt("sb_mffs_shield_hp");
+        let _bShield = (typeof _sb_buildMffsGateShield === "function") ? Boolean(_sb_buildMffsGateShield(_srv, _lvl, _p, _pl)) : false;
+        let _bMine = (typeof _sb_buildSecurityMinefield === "function") ? Boolean(_sb_buildSecurityMinefield(_srv, _lvl, _p, _pl)) : false;
+        let _nh0 = _p.getInt("sb_gate_hp_north");
+        if (typeof _sb_damageBaseGate === "function") {
+          _sb_damageBaseGate(_srv, _lvl, _p, "north", 250, Number(_srv.tickCount));
+        }
+        let _nh1 = _p.getInt("sb_gate_hp_north");
+        let _shHpAfter = _p.getInt("sb_mffs_shield_hp");
+        let _shMaxAfter = _p.getInt("sb_mffs_shield_max_hp");
+        let _shAbsAfter = _p.getInt("sb_mffs_shield_absorbed");
+        let _shBuiltNow = Boolean(_p.getBoolean("sb_mffs_shield_built"));
+        let _mfCount = 0;
+        try {
+          let _mfArr = JSON.parse(String(_p.getString("sb_minefield_json") || "[]"));
+          _mfCount = Array.isArray(_mfArr) ? _mfArr.length : 0;
+        } catch (_eMfP) {}
+        // Restore prior MFFS active state so subsequent raw-gate tests (e.g. T1-C1) measure bare gate HP delta cleanly.
+        _p.putBoolean("sb_mffs_shield_built", _prevBuilt);
+        _p.putInt("sb_mffs_shield_hp", _prevHp);
+        _e2e_reply(_ctx, {
+          ok: Boolean(_shBuiltNow && _p.getBoolean("sb_minefield_built")),
+          bShield: _bShield,
+          bMine: _bMine,
+          northHpBefore: _nh0,
+          northHpAfter: _nh1,
+          shieldHp: _shHpAfter,
+          shieldMaxHp: _shMaxAfter,
+          shieldAbsorbed: _shAbsAfter,
+          mfCount: _mfCount
+        });
+        return 1;
+      }
+
+      if (_action === "v032_tempad_tp") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _bTp = (typeof _sb_buildTempadNetwork === "function") ? Boolean(_sb_buildTempadNetwork(_srv, _lvl, _p, _pl)) : false;
+        let _cx = _p.getInt("sb_core_x");
+        let _cy = _p.getInt("sb_core_y");
+        let _cz = _p.getInt("sb_core_z");
+        if (_pl) {
+          try { _pl.teleportTo(_cx + 12.5, _cy + 1.0, _cz + 12.5); } catch (_eMvP) {}
+        }
+        let _tpCoreOk = (typeof _sb_cmdTempadTp === "function") ? Boolean(_sb_cmdTempadTp(_srv, _lvl, _p, _pl, "core", "", true)) : false;
+        let _distCore = _pl ? Math.hypot(Number(_pl.x) - (_cx + 0.5), Number(_pl.z) - (_cz + 0.5)) : 999;
+        _e2e_reply(_ctx, {
+          ok: Boolean(_p.getBoolean("sb_tempad_built") && _tpCoreOk),
+          bTp: _bTp,
+          tpCoreOk: _tpCoreOk,
+          uses: _p.getInt("sb_tempad_uses"),
+          distToCore: Math.round(_distCore * 100) / 100
+        });
+        return 1;
+      }
+
+      if (_action === "v032_helipad_research") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        if (_pl) {
+          _pl.give(Item.of("celestech:rocket_part", 6));
+        }
+        let _r1 = (typeof _sb_cmdResearch === "function") ? Boolean(_sb_cmdResearch(_srv, _lvl, _p, _pl, "miner_yield", false)) : false;
+        let _r2 = (typeof _sb_cmdResearch === "function") ? Boolean(_sb_cmdResearch(_srv, _lvl, _p, _pl, "turret_overclock", false)) : false;
+        let _r3 = (typeof _sb_cmdResearch === "function") ? Boolean(_sb_cmdResearch(_srv, _lvl, _p, _pl, "guard_augments", false)) : false;
+
+        // Test SE helipad vehicle auto-repair
+        let _cx = _p.getInt("sb_core_x");
+        let _cy = _p.getInt("sb_core_y");
+        let _cz = _p.getInt("sb_core_z");
+        let _repBefore = _p.getInt("sb_helipad_repairs");
+        let _vehBefore = -1;
+        let _vehAfter = -1;
+        let _vehType = "";
+        try {
+          let _veh = _lvl.createEntity("superbwarfare:lav_150");
+          if (_veh) {
+            _vehType = String(_veh.type || "");
+            _veh.setPosition(_cx + 14.5, _cy + 1.0, _cz + 35.5);
+            _veh.spawn();
+            if (typeof _veh.getMaxHealth === "function") {
+              let _mh = Number(_veh.getMaxHealth());
+              _veh.setHealth(Math.max(1.0, _mh * 0.5));
+              _vehBefore = Math.round(Number(_veh.getHealth()) * 10) / 10;
+              if (typeof _sb_tickHelipadService === "function") {
+                _sb_tickHelipadService(_srv, _lvl, _p, Number(_srv.tickCount));
+              }
+              _vehAfter = Math.round(Number(_veh.getHealth()) * 10) / 10;
+            }
+            _veh.discard();
+          }
+        } catch (_eVehT) {
+          _vehType = "err:" + _eVehT;
+        }
+
+        // Test armored_push contract accept + abandon cleanly
+        let _oldTod = Number(_lvl.dayTime());
+        let _remTod = _oldTod % 24000;
+        let _shifted = false;
+        if (_remTod >= 12000) {
+          _lvl.setDayTime(_oldTod - _remTod + 3000);
+          _shifted = true;
+        }
+        let _armOk = (typeof _sb_cmdContract === "function") ? Boolean(_sb_cmdContract(_srv, _lvl, _p, _pl, "accept", "armored_push")) : false;
+        let _armType = String(_p.getString("sb_contract_type") || "");
+        let _armGoal = _p.getInt("sb_contract_goal");
+        if (_armOk && typeof _sb_cmdContract === "function") {
+          _sb_cmdContract(_srv, _lvl, _p, _pl, "abandon", "");
+        }
+        if (_shifted) {
+          _lvl.setDayTime(_oldTod);
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(
+            _p.getBoolean("sb_res_miner_double") &&
+            _p.getBoolean("sb_res_turret_overclock") &&
+            _p.getBoolean("sb_res_guard_augments") &&
+            _p.getInt("sb_helipad_repairs") > _repBefore &&
+            _vehAfter > _vehBefore &&
+            _armOk &&
+            _armType === "armored_push" &&
+            _armGoal >= 6
+          ),
+          res: [_r1, _r2, _r3],
+          vehType: _vehType,
+          vehBefore: _vehBefore,
+          vehAfter: _vehAfter,
+          repairs: _p.getInt("sb_helipad_repairs"),
+          armOk: _armOk,
+          armType: _armType,
+          armGoal: _armGoal
+        });
+        return 1;
+      }
+
+      if (_action === "v032_prep_repulse") {
+        let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+        let _opE = null;
+        for (let _oi = 0; _oi < _ops.length; _oi++) {
+          if (_ops[_oi] && _ops[_oi].owner === "enemy") { _opE = _ops[_oi]; break; }
+        }
+        let _cmdRes = -1;
+        if (_opE) {
+          let _fc = "forceload add " + (_opE.x - 32) + " " + (_opE.z - 32) + " " + (_opE.x + 32) + " " + (_opE.z + 32);
+          _cmdRes = Number(_srv.getCommands().performPrefixedCommand(_srv.createCommandSourceStack(), _fc));
+        }
+        _e2e_reply(_ctx, { ok: Boolean(_opE), opIdx: _opE ? _opE.idx : -1, x: _opE ? _opE.x : 0, z: _opE ? _opE.z : 0, forceloadRes: _cmdRes });
+        return 1;
+      }
+
+      if (_action === "v032_spawn_repulse_guards") {
+        let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+        let _opE = null;
+        for (let _oi = 0; _oi < _ops.length; _oi++) {
+          if (_ops[_oi] && _ops[_oi].owner === "enemy") { _opE = _ops[_oi]; break; }
+        }
+        let _spawnedG = 0;
+        let _oyE = -1;
+        if (_opE) {
+          _oyE = _p.getBoolean("sb_wf_built_" + _opE.idx)
+            ? _p.getInt("sb_wf_y_" + _opE.idx)
+            : _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _opE);
+          for (let _gi = 0; _gi < 3; _gi++) {
+            let _g = (typeof _sb_spawnLaneUnit === "function")
+              ? _sb_spawnLaneUnit(_srv, _lvl, "recruits:recruit_shieldman", _opE.x + 2 + _gi, _oyE + 1, _opE.z + 2, true, "§a[測試前鋒]", _opE.lane, _p, null)
+              : null;
+            if (_g) {
+              _g.addTag("sb_test_repulse_g");
+              _spawnedG++;
+            }
+          }
+          _p.remove("sb_wf_grepulse_cd_" + _opE.idx);
+        }
+        _e2e_reply(_ctx, { ok: Boolean(_opE && _spawnedG >= 3), spawnedG: _spawnedG, oyE: _oyE });
+        return 1;
+      }
+
+      if (_action === "v032_playtest_fixes") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        // 1. Check Day-1 rifles in qm_defense
+        let _qmDef = (typeof _sb_getCategoryShop === "function") ? _sb_getCategoryShop(_p, "qm_defense", _pl) : null;
+        let _qmJoined = (_qmDef && Array.isArray(_qmDef.recipes)) ? _qmDef.recipes.join("\n") : "";
+        let _hasRifles = (_qmJoined.indexOf("tacz:m4a1") !== -1 && _qmJoined.indexOf("tacz:ak47") !== -1 && _qmJoined.indexOf("tacz:m700") !== -1);
+
+        // 2. Ensure outpost 0 (F1) materialized, punch 5 floor blocks, test gradual repair + ladder/ramp check
+        let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+        let _op0 = _ops && _ops[0] ? _ops[0] : null;
+        let _repairedTot = 0;
+        let _remAfter = -1;
+        let _ladderCnt = 0;
+        if (_op0) {
+          let _oy = _p.getInt("sb_wf_y_0");
+          if (!_p.getBoolean("sb_wf_built_0")) {
+            _oy = _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op0);
+          }
+          _srv.runCommandSilent("forceload add " + (_op0.x - 24) + " " + (_op0.z - 24) + " " + (_op0.x + 24) + " " + (_op0.z + 24));
+          for (let _dxL = -20; _dxL <= 20; _dxL++) {
+            for (let _dzL = -20; _dzL <= 20; _dzL++) {
+              for (let _dyL = -8; _dyL <= 4; _dyL++) {
+                if (String(_lvl.getBlock(_op0.x + _dxL, _oy + _dyL, _op0.z + _dzL).id) === "minecraft:ladder") {
+                  _ladderCnt++;
+                }
+              }
+            }
+          }
+          for (let _k = 1; _k <= 5; _k++) {
+            _lvl.getBlock(_op0.x + _k, _oy - 1, _op0.z).set("minecraft:air");
+          }
+          let _plsArr = _pl ? [_pl] : [];
+          let _rA = _sb_tickOutpostGradualRepair(_srv, _lvl, _p, _op0, _oy, _plsArr, 4);
+          let _rB = _sb_tickOutpostGradualRepair(_srv, _lvl, _p, _op0, _oy, _plsArr, 4);
+          _repairedTot = Number(_rA.repaired || 0) + Number(_rB.repaired || 0);
+          _remAfter = Number(_rB.remaining || 0);
+        }
+        // 3. Check Day-1 scopes in qm_sights
+        let _qmSights = (typeof _sb_getCategoryShop === "function") ? _sb_getCategoryShop(_p, "qm_sights", _pl) : null;
+        let _sightsJoined = (_qmSights && Array.isArray(_qmSights.recipes)) ? _qmSights.recipes.join("\n") : "";
+        let _hasSights = (_sightsJoined.indexOf("tacz:sight_coyote") !== -1
+          && _sightsJoined.indexOf("tacz:scope_acog_ta31") !== -1
+          && _sightsJoined.indexOf("tacz:scope_lpvo_1_6") !== -1);
+
+        // 4. Check Wall-Jump TXF loaded
+        let _walljumpLoaded = false;
+        try {
+          if (typeof Platform !== "undefined") {
+            _walljumpLoaded = Boolean((typeof Platform.isLoaded === "function" && Platform.isLoaded("walljump")) || (Platform.mods && Platform.mods.walljump));
+          }
+        } catch (_eWj) {}
+
+        // 5. Check unique gun limit (at most 1 of each GunId per player)
+        let _gun1Ok = false;
+        let _gunDupRejected = false;
+        let _gunDupNoCharge = false;
+        let _gunDiffOk = false;
+        if (_pl && typeof _sb_buyShopOffer === "function") {
+          let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+          _VE.addBalance(_pl, 200);
+          let _rG1 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "qm_defense", 2, 1);
+          _gun1Ok = Boolean(_rG1 && _rG1.ok);
+          let _balMid = Number(_VE.getBalance(_pl));
+          let _rG2 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "qm_defense", 2, 1);
+          _gunDupRejected = Boolean(_rG2 && !_rG2.ok);
+          _gunDupNoCharge = (Number(_VE.getBalance(_pl)) === _balMid);
+          let _rG3 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "qm_defense", 1, 1);
+          _gunDiffOk = Boolean(_rG3 && _rG3.ok);
+          // Cleanup probe guns from FakePlayer inventory
+          try {
+            let _inv = _pl.inventory;
+            for (let _si = 0; _si < 36; _si++) {
+              let _st = _inv.getItem(_si);
+              if (_st && !_st.isEmpty() && String(_st.id) === "tacz:modern_kinetic_gun") {
+                let _sGid = (typeof _sb_extractGunId === "function") ? _sb_extractGunId(_st) : "";
+                if (_sGid === "tacz:spas_12" || _sGid === "tacz:ump45") {
+                  _inv.setItem(_si, Item.of("minecraft:air"));
+                }
+              }
+            }
+          } catch (_eClrG) {}
+        }
+
+        // 6. Check enemy outpost anti-guard elite counter-push
+        let _repulseSpawned = 0;
+        let _guardsSeen = 0;
+        let _repulseNearSeen = 0;
+        let _opE = null;
+        for (let _oi = 0; _oi < _ops.length; _oi++) {
+          if (_ops[_oi] && _ops[_oi].owner === "enemy") { _opE = _ops[_oi]; break; }
+        }
+        if (_opE && typeof _sb_spawnOutpostGuardRepulse === "function") {
+          let _oyE = _p.contains("sb_wf_y_" + _opE.idx) ? _p.getInt("sb_wf_y_" + _opE.idx) : 64;
+          let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+          let _boxR = new _AABB(_opE.x - 28, _oyE - 12, _opE.z - 28, _opE.x + 28, _oyE + 20, _opE.z + 28);
+          let _preNear = _lvl.getEntitiesWithin(_boxR);
+          let _alreadyRep = [];
+          for (let _pi = 0; _pi < _preNear.size(); _pi++) {
+            let _pe = _preNear.get(_pi);
+            if (!_pe || !_pe.isAlive() || !_pe.tags) continue;
+            if (_pe.tags.contains("sb_lane_friendly") || _pe.tags.contains("sb_base_guard") || _pe.tags.contains("sb_hired_guard")) {
+              _guardsSeen++;
+            } else if (_pe.tags.contains("sb_elite_repulse")) {
+              _repulseNearSeen++;
+              _alreadyRep.push(_pe);
+            }
+          }
+          _repulseSpawned += _alreadyRep.length;
+          if (_repulseSpawned === 0) {
+            let _repList = _sb_spawnOutpostGuardRepulse(_srv, _lvl, _p, _opE, _oyE, Number(_srv.tickCount));
+            for (let _ri = 0; _ri < _repList.length; _ri++) {
+              let _rm = _repList[_ri];
+              if (_rm && _rm.tags && _rm.tags.contains("sb_elite_repulse")) _repulseSpawned++;
+              try { if (_rm) _rm.discard(); } catch (_eRmD) {}
+            }
+          }
+          for (let _ri2 = 0; _ri2 < _alreadyRep.length; _ri2++) {
+            try { _alreadyRep[_ri2].discard(); } catch (_eRmD2) {}
+          }
+          let _postNear = _lvl.getEntitiesWithin(_boxR);
+          for (let _gi = 0; _gi < _postNear.size(); _gi++) {
+            let _ge = _postNear.get(_gi);
+            if (_ge && _ge.tags && _ge.tags.contains("sb_test_repulse_g")) {
+              try { _ge.discard(); } catch (_eGd) {}
+            }
+          }
+          let _allTagged = 0;
+          try {
+            let _itA = _lvl.getAllEntities().iterator();
+            while (_itA.hasNext()) {
+              let _ae = _itA.next();
+              if (_ae && _ae.isAlive() && _ae.tags && _ae.tags.contains("sb_test_repulse_g")) {
+                _allTagged++;
+                try { _ae.discard(); } catch (_eAd) {}
+              }
+            }
+          } catch (_eAllT) {}
+          if (_guardsSeen === 0) _guardsSeen = -_allTagged;
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(
+            _hasRifles && _repairedTot >= 5 && _remAfter === 0
+            && _hasSights && _walljumpLoaded
+            && _gun1Ok && _gunDupRejected && _gunDupNoCharge && _gunDiffOk
+            && _repulseSpawned >= 3
+          ),
+          hasRifles: _hasRifles,
+          hasSights: _hasSights,
+          walljumpLoaded: _walljumpLoaded,
+          gunLimit: [_gun1Ok, _gunDupRejected, _gunDupNoCharge, _gunDiffOk],
+          repulseSpawned: _repulseSpawned,
+          guardsSeen: _guardsSeen,
+          repulseNear: _repulseNearSeen,
+          repairedTot: _repairedTot,
+          remAfter: _remAfter,
+          ladderCnt: _ladderCnt
+        });
+        return 1;
+      }
+
       if (_action === "mvp_info") {
         let _sum = (typeof _sb_formatMvpSummary === "function") ? _sb_formatMvpSummary(_p) : "";
         _e2e_reply(_ctx, {

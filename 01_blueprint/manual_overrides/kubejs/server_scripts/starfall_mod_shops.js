@@ -77,6 +77,26 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     if (!_sb_p.getBoolean("sb_ct_shipyard_built") && _sb_wallLv >= 3 && _sb_pLvC >= 2 && _ae2Lv >= 1) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:8},buyB:{id:"minecraft:iron_ingot",count:16},sell:{id:"celestech:rocket_shipyard",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[CelesTech 太空船塢] 解鎖軌道礦產發射輸出合約 (鐵錠×16)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"ct_rocket_shipyard",sb_refund_iron:8,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:16,sb_refund_mat_label:"鐵錠×16"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
+    if (!_sb_p.getBoolean("sb_mffs_shield_built") && _sb_wallLv >= 2 && _sb_pLvC >= 2) {
+      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"minecraft:redstone",count:12},sell:{id:"mffs:projector",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[MFFS 城門力場護盾] 2000HP 優先抗傷＋自動回充 (紅石×12)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"mffs_gate_shield",sb_refund_iron:6,sb_refund_mat:"minecraft:redstone",sb_refund_mat_cnt:12,sb_refund_mat_label:"紅石×12"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    if (!_sb_p.getBoolean("sb_minefield_built") && _sb_wallLv >= 2) {
+      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"minecraft:iron_ingot",count:8},sell:{id:"securitycraft:claymore",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[SecurityCraft 智慧雷區] 12組零誤傷外門自動反步兵雷 (鐵×8)\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"security_minefield",sb_refund_iron:4,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:8,sb_refund_mat_label:"鐵錠×8"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    if (!_sb_p.getBoolean("sb_tempad_built") && _sb_wallLv >= 2 && _sb_pLvC >= 1) {
+      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"minecraft:copper_ingot",count:12},sell:{id:"tempad:timedoor_projector",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Tempad 時間門網路] 核心/前哨/礦機瞬間調度傳送 (銅×12)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tempad_network",sb_refund_iron:6,sb_refund_mat:"minecraft:copper_ingot",sb_refund_mat_cnt:12,sb_refund_mat_label:"銅錠×12"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    if (_sb_p.getBoolean("sb_ct_shipyard_built") || _sb_wallLv >= 3) {
+      if (!_sb_p.getBoolean("sb_res_miner_double")) {
+        _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"celestech:rocket_part",count:2},sell:{id:"celestech:rocket_part",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[軌道研發] 礦機雙倍產量協議 (產出×2・需火箭組件×2)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"res_miner_yield",sb_refund_iron:4,sb_refund_mat:"celestech:rocket_part",sb_refund_mat_cnt:2,sb_refund_mat_label:"火箭組件×2"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
+      if (!_sb_p.getBoolean("sb_res_turret_overclock")) {
+        _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"celestech:rocket_part",count:2},sell:{id:"celestech:telemetry_chip_1",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[軌道研發] 砲塔超頻演算 (傷害+35%+1目標・需火箭組件×2)\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"res_turret_overclock",sb_refund_iron:4,sb_refund_mat:"celestech:rocket_part",sb_refund_mat_cnt:2,sb_refund_mat_label:"火箭組件×2"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
+      if (!_sb_p.getBoolean("sb_res_guard_augments")) {
+        _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"celestech:rocket_part",count:2},sell:{id:"celestech:hyperadvanced_neural_visor",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[軌道研發] 衛隊神經強化 (友兵常駐抗性I+迅捷I・需組件×2)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"res_guard_augments",sb_refund_iron:4,sb_refund_mat:"celestech:rocket_part",sb_refund_mat_cnt:2,sb_refund_mat_label:"火箭組件×2"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
+    }
     return { title: "§6§l[司令官] 核心擴建・CelesTech・AE2", recipes: _r };
   }
 
@@ -117,8 +137,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     } else if (_sb_alv === 2 && _sb_wallLv >= 4) {
       _r.push('{buy:{id:"lightmanscurrency:coin_gold",count:1},buyB:{id:"mutantmonsters:endersoul_hand",count:1},sell:{id:"minecraft:netherite_chestplate",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Lv4升級] 防具商→Lv3 (保護IV神裝＆終極鞘翅・需終界魂手)\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"armorer",sb_refund_gold:1,sb_refund_mat:"mutantmonsters:endersoul_hand",sb_refund_mat_cnt:1,sb_refund_mat_label:"終界魂手×1"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    if (_sb_wallLv >= 3 && !_sb_p.getBoolean("sb_heavy_arms_unlocked")) {
-      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"oritech:nickel_ingot",count:8},sell:{id:"minecraft:emerald",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Lv3解鎖] 重裝軍火官(RPG/配件/彈藥台・鎳錠×8)\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"heavy_arms",sb_refund_iron:6,sb_refund_mat:"oritech:nickel_ingot",sb_refund_mat_cnt:8,sb_refund_mat_label:"鎳錠×8"}}},maxUses:1,xp:0,rewardExp:0b}');
+    if (_sb_wallLv >= 2 && !_sb_p.getBoolean("sb_heavy_arms_unlocked")) {
+      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"minecraft:iron_ingot",count:12},sell:{id:"minecraft:emerald",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Lv2解鎖] 重裝軍火官(步槍/RPG/配件/批發彈藥・鐵×12)\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"heavy_arms",sb_refund_iron:4,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:12,sb_refund_mat_label:"鐵錠×12"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
     if (_sb_wallLv >= 4 && !_sb_p.getBoolean("sb_vehicle_unlocked")) {
       _r.push('{buy:{id:"lightmanscurrency:coin_gold",count:1},buyB:{id:"oritech:platinum_ingot",count:8},sell:{id:"minecraft:minecart",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Lv4解鎖] 軍武載具官＆停機坪 (戰車/戰機・鉑錠×8)\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"vehicle",sb_refund_gold:1,sb_refund_mat:"oritech:platinum_ingot",sb_refund_mat_cnt:8,sb_refund_mat_label:"鉑錠×8"}}},maxUses:1,xp:0,rewardExp:0b}');
@@ -172,7 +192,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         '{buy:{id:"lightmanscurrency:coin_copper",count:4},sell:{id:"tacz:ammo",count:48,components:{"minecraft:custom_data":{AmmoId:"tacz:762x39"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"ballistix:grenadeshrapnel",count:4},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"ballistix:grenadeincendiary",count:4},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:4},sell:{id:"minecraft:gunpowder",count:16},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_copper",count:4},sell:{id:"minecraft:gunpowder",count:16},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:3},sell:{id:"tacz:ammo",count:32,components:{"minecraft:custom_data":{AmmoId:"tacz:308"}}},maxUses:9999,xp:0,rewardExp:0b}'
       ]
     };
   }
@@ -184,10 +205,28 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[配槍] Glock 17\\",\\"color\\":\\"gray\\"}","minecraft:custom_data":{GunId:"tacz:glock_17",GunCurrentAmmoCount:17,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[衝鋒槍] UMP45\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:ump45",GunCurrentAmmoCount:25,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[霰彈槍] SPAS-12\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{GunId:"tacz:spas_12",GunCurrentAmmoCount:5,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[制式步槍] M4A1\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:m4a1",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[突擊步槍] AK-47\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"tacz:ak47",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[精準步槍] M700 狙擊槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:m700",GunCurrentAmmoCount:5,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz_turrets:scrap_turret",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz_turrets:modern_turret",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:4},sell:{id:"spikyspikes:iron_spike",count:8},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"minecraft:stone_bricks",count:64},maxUses:9999,xp:0,rewardExp:0b}'
+      ]
+    };
+  }
+
+  if (_sb_key === "qm_sights") {
+    return {
+      title: "§6§l[軍需官] 初期紅點＆基礎倍鏡",
+      recipes: [
+        '{buy:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[1× 紅點瞄具] Coyote 反射鏡\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"tacz:sight_coyote"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:6},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[1× 全息瞄具] EOTech 552\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"tacz:sight_552"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[手槍紅點] ACRO P-2\\",\\"color\\":\\"gray\\"}","minecraft:custom_data":{AttachmentId:"tacz:sight_acro_pistol"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[2× 輕型倍鏡] 復古 2× 倍鏡\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_retro_2x"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},buyB:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[4× 戰術倍鏡] ACOG TA31\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_acog_ta31"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[1-6× 步槍倍鏡] LPVO 可變倍鏡\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_lpvo_1_6"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[8× 狙擊倍鏡] 標準狙擊鏡\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_standard_8x"}}},maxUses:9999,xp:0,rewardExp:0b}'
       ]
     };
   }
@@ -426,8 +465,11 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       );
     }
     if (_sb_alv >= 3) {
+      let _hasCtRes = _sb_p.getBoolean("sb_res_miner_double") || _sb_p.getBoolean("sb_res_turret_overclock") || _sb_p.getBoolean("sb_res_guard_augments");
+      let _visorIron = _hasCtRes ? 3 : 5;
+      let _visorPlat = _hasCtRes ? 1 : 3;
       _r.push(
-        '{buy:{id:"lightmanscurrency:coin_iron",count:5},buyB:{id:"oritech:platinum_ingot",count:3},sell:{id:"celestech:hyperadvanced_neural_visor",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:' + _visorIron + '},buyB:{id:"oritech:platinum_ingot",count:' + _visorPlat + '},sell:{id:"celestech:hyperadvanced_neural_visor",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"oritech:platinum_ingot",count:4},sell:{id:"oritech:exo_jetpack",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:8},buyB:{id:"oritech:platinum_ingot",count:6},sell:{id:"oritech:jetpack_exo_elytra",count:1},maxUses:9999,xp:0,rewardExp:0b}'
       );
@@ -646,6 +688,7 @@ var _SB_SHOP_TAB_GROUPS = {
   qm: [
     { catId: "qm_ammo", label: "彈藥入庫" },
     { catId: "qm_defense", label: "槍械防禦" },
+    { catId: "qm_sights", label: "基礎瞄具" },
     { catId: "qm_tactical", label: "戰術偵察" }
   ],
   eng: [
@@ -946,6 +989,29 @@ function _sb_openLegacyMerchantShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_c
   }
 }
 
+function _sb_extractGunId(_sb_st) {
+  if (!_sb_st || _sb_st.isEmpty() || String(_sb_st.id) !== "tacz:modern_kinetic_gun") return "";
+  try {
+    let _DC = Java.loadClass("net.minecraft.core.component.DataComponents");
+    let _CD = Java.loadClass("net.minecraft.world.item.component.CustomData");
+    let _cd = _sb_st.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
+    if (_cd) {
+      let _gid = String(_cd.copyTag().getString("GunId") || "").trim().toLowerCase();
+      if (_gid) return _gid;
+    }
+  } catch (_eGid) {}
+  return "";
+}
+
+function _sb_playerHasGunId(_sb_pl, _sb_gunId) {
+  if (!_sb_pl || !_sb_pl.inventory || !_sb_gunId) return false;
+  let _inv = _sb_pl.inventory;
+  for (let _s = 0; _s < 36; _s++) {
+    if (_sb_extractGunId(_inv.getItem(_s)) === _sb_gunId) return true;
+  }
+  return _sb_extractGunId(_inv.getItem(40)) === _sb_gunId;
+}
+
 function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_offerIdx, _sb_qty) {
   if (!_sb_srv || !_sb_overworld || !_sb_pl) return { ok: false, message: "伺服器或玩家無效" };
   let _catKey = String(_sb_cat || "").toLowerCase();
@@ -964,7 +1030,16 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
     return { ok: false, message: "品項已更動" };
   }
 
-  let _qty = _offer.isInstantUpgrade ? 1 : Math.max(1, Math.min(16, Math.floor(Number(_sb_qty || 1))));
+  let _isGunOffer = (String(_offer.sellStack.id) === "tacz:modern_kinetic_gun");
+  let _qty = (_offer.isInstantUpgrade || _isGunOffer) ? 1 : Math.max(1, Math.min(16, Math.floor(Number(_sb_qty || 1))));
+  if (_isGunOffer) {
+    let _buyGunId = _sb_extractGunId(_offer.sellStack);
+    if (_buyGunId && _sb_playerHasGunId(_sb_pl, _buyGunId)) {
+      let _dupMsg = "§c⚠ 每種型號槍械身上限持 1 把！你已持有「" + _offer.displayName + "」（未扣款）";
+      _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _catKey, _dupMsg, true);
+      return { ok: false, message: _dupMsg };
+    }
+  }
   let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
   _VE.absorbPlayerCoins(_sb_pl, false, false);
 
@@ -1035,7 +1110,13 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
       _sb_pl.inventory.add(_chunk);
       _remGive -= _chunkCnt;
     }
-    try { _sb_pl.inventoryMenu.broadcastChanges(); } catch (_eBg) {}
+    try {
+      _sb_pl.inventory.setChanged();
+      if (_sb_pl.inventoryMenu) _sb_pl.inventoryMenu.broadcastChanges();
+      if (String(_offer.sellStack.id) === "tacz:modern_kinetic_gun") {
+        Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo").syncPlayer(_sb_pl);
+      }
+    } catch (_eBg) {}
     _okMsg = "§a✔ 已購入 " + _offer.displayName + " ×" + (Number(_offer.sellStack.count) * _qty);
   }
 

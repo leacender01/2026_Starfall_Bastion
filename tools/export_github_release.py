@@ -491,8 +491,8 @@ def export_github_release(
 
     # 6. Build manifest.json
     changelog_lines = [
-        f"v{version}：強化基地建築與防線防拆保護（Structurize 藍圖建造同步登錄玩家自建持久化保護、全息建牆加入基地外高空防線限制與核心/金庫/電站/礦機/友軍 NPC 重疊防護）",
-        "更新本地更新測試橋接安全檢查（預設嚴格限定 https://github.com/，測試模式顯式啟用本機迴路）、自動萃取程式碼 SYMBOL_MAP.md 與完整 CI 靜態閘門",
+        f"v{version}：新增點子 T/U/W/X（MFFS 城門力場護盾＋零誤傷雷區、Tempad 傳送網 /bastion tp、SE 停機坪載具自動維修、CelesTech 全域軌道研發＋全 6 章現代化任務）",
+        "實戰修復與平衡強化：新增爬牆模組 Wall-Jump! TXF、初期紅點／基礎倍鏡商店分頁 (qm_sights)、同型號槍械限持 1 把（商店＋背包/拾取雙層防重）、敵營偵測我方衛兵逼近刷出反推菁英部隊，以及連點買彈不踢出 (C2S 通道)、Sound Physics 低迴響微調、苦力怕碎片禁炸建築與孤立礦點四面補梯",
     ]
     manifest_obj = {
         "pack_id": str(charter["pack_name"]),

@@ -33,14 +33,11 @@
     },
     {
       "id": "q05_endgame_nuke",
-      "title": "終局雙路線勝利：核平敵方主堡，或強襲擊破 Citadel 核心通關",
+      "title": "終局雙路線勝利：破盾強襲 Citadel 核心／核平摧毀，與賽後 MVP 結算",
       "description": [
-        "【雙路線通關條件（兩者擇一即可獲勝）】",
-        "● 勝利路線一（戰略核平）：",
-        "  1. 於發射井台座組裝完整 Ballistix Tier 3 發射井：「發射平台 (launcherplatformtier3)」＋「控制面板 (launchercontrolpaneltier3)」＋「支撐架 (launchersupportframetier3)」，裝填「Tier 3 飛彈」與「戰略核彈頭 (ballistix:nuclear)」。",
-        "  2. 推進至敵方主堡 (960, 960) 外圍，手持「Ballistix 核彈雷射標定器 (ballistix:laserdesignator)」鎖定目標並死守撐過 60 秒引爆倒數，核平主堡通關！",
-        "● 勝利路線二（裝甲／步兵強襲）：",
-        "  集結 Superb Warfare 裝甲戰車與小隊，注意敵方主堡半徑 240 格內高於地表 +18 格會觸發防空攔截網（請貼地推進或先清理空防），正面摧毀 (960, 960) 敵方主堡烽火台核心即刻獲勝！"
+        "【先破 4 座能量護盾塔 → 摧毀核心通關！】",
+        "● 敵方異變主堡具備 4 座外圍護盾供能塔與高空防空網（高於地表 +18 格內將遭攔截）。請以正面強襲、裝甲載具或 CelesTech 恆星軌道砲「/bastion stellar_strike」依序拔除 4 座護盾塔後，再擊破主堡核心烽火台（或施放「/bastion nuke」戰略核平打擊）即可贏得戰役勝利！",
+        "● 賽後重玩與 MVP 戰報：勝利後可使用戰術手機 [MVP 戰報] 分頁或輸入「/bastion mvp」檢視全隊擊殺、修牆、佔領、砲塔／恆星砲／軌道礦運／力場吸收／地雷與載具維修紀錄；隨時可輸入「/bastion campaign reset」重啟新一輪戰役！"
       ],
       "dependencies": ["q05_ultimate_turret"],
       "tasks": [

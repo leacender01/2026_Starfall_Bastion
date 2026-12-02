@@ -145,8 +145,8 @@ public final class StarfallAirdropPickerScreen extends Screen {
         Minecraft mc = this.minecraft;
         playClick(mc);
         this.onClose();
-        if (mc != null && mc.player != null && mc.player.connection != null) {
-            mc.player.connection.sendCommand(opt.command);
+        if (opt != null && opt.command != null && !opt.command.isEmpty()) {
+            StarfallClientCommands.sendBastionCommand(opt.command);
         }
     }
 

@@ -12,7 +12,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
@@ -25,6 +29,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -37,6 +42,8 @@ import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,12 +51,20 @@ import org.slf4j.LoggerFactory;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Mod("starfall_structurize_bridge")
 public class StarfallStructurizeBridge {
     private static final Logger LOGGER = LoggerFactory.getLogger(StarfallStructurizeBridge.class);
     private static final AtomicBoolean EXIT_WATCHDOG_ARMED = new AtomicBoolean(false);
+    private static final Map<UUID, Long> LAST_NPC_SHOP_MS = new ConcurrentHashMap<>();
+    private static final Map<UUID, ShardUse> RECENT_SHARD_USES = new ConcurrentHashMap<>();
+
+    private record ShardUse(Vec3 pos, long timestampMs) {
+    }
     private static final Field ARROW_PICKUP_FIELD;
     private static final Field ARROW_WEAPON_FIELD;
     private static final Field MOB_GOAL_SELECTOR_FIELD;
@@ -102,6 +117,10 @@ public class StarfallStructurizeBridge {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarfallStructurizeBridge::onRecruitSanitizeGoals);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onProjectileImpact);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onLivingDeath);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onNpcEntityInteract);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onNpcEntityInteractSpecific);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onCreeperShardRightClick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onExplosionDetonate);
         StarfallVirtualAmmo.init();
         StarfallVirtualEconomy.init();
         if (FMLEnvironment.dist == Dist.CLIENT) {
@@ -188,6 +207,105 @@ public class StarfallStructurizeBridge {
         Entity src = event.getSource().getEntity();
         if (src instanceof AbstractArrow arrow2) {
             sanitizeArrow(arrow2);
+        }
+    }
+
+    private static String resolveMerchantDefaultCat(Entity target) {
+        if (target == null) return null;
+        var tags = target.getTags();
+        if (tags == null || tags.isEmpty()) return null;
+        if (tags.contains("sb_quartermaster")) return "qm_defense";
+        if (tags.contains("sb_heavy_arms")) return "ha_weapons";
+        if (tags.contains("sb_core_terminal")) return "core_expand";
+        if (tags.contains("sb_engineer")) return "eng_mining";
+        if (tags.contains("sb_vehicle_dealer")) return "veh_ground";
+        if (tags.contains("sb_tech_trader")) return "tech_ores";
+        if (tags.contains("sb_medic_trader")) return "med_potions";
+        if (tags.contains("sb_armorer")) return "arm_iron";
+        return null;
+    }
+
+    private static void handleMerchantDirectClick(ServerPlayer sp, Entity target, InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND || sp.server == null) return;
+        String cat = resolveMerchantDefaultCat(target);
+        if (cat == null) return;
+        long now = System.currentTimeMillis();
+        Long prev = LAST_NPC_SHOP_MS.get(sp.getUUID());
+        if (prev != null && (now - prev) < 180L) return;
+        LAST_NPC_SHOP_MS.put(sp.getUUID(), now);
+        try {
+            sp.server.getCommands().performPrefixedCommand(
+                    sp.server.createCommandSourceStack().withSuppressedOutput().withPermission(4),
+                    "bastion shop " + cat + " " + sp.getScoreboardName()
+            );
+        } catch (Throwable t) {
+            LOGGER.warn("[StarfallBastion] Direct NPC shop open failed: " + t);
+        }
+    }
+
+    private static void onNpcEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        if (event.getLevel() == null || event.getLevel().isClientSide()) return;
+        if (!(event.getEntity() instanceof ServerPlayer sp)) return;
+        String cat = resolveMerchantDefaultCat(event.getTarget());
+        if (cat == null) return;
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.CONSUME);
+        handleMerchantDirectClick(sp, event.getTarget(), event.getHand());
+    }
+
+    private static void onNpcEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (event.getLevel() == null || event.getLevel().isClientSide()) return;
+        if (!(event.getEntity() instanceof ServerPlayer sp)) return;
+        String cat = resolveMerchantDefaultCat(event.getTarget());
+        if (cat == null) return;
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.CONSUME);
+        handleMerchantDirectClick(sp, event.getTarget(), event.getHand());
+    }
+
+    private static boolean isCreeperShard(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return key != null && "mutantmonsters:creeper_shard".equals(key.toString());
+    }
+
+    private static void onCreeperShardRightClick(PlayerInteractEvent.RightClickItem event) {
+        if (event.getLevel() == null || event.getLevel().isClientSide()) return;
+        if (!(event.getEntity() instanceof ServerPlayer sp)) return;
+        if (isCreeperShard(event.getItemStack())) {
+            RECENT_SHARD_USES.put(sp.getUUID(), new ShardUse(sp.position(), System.currentTimeMillis()));
+        }
+    }
+
+    private static void onExplosionDetonate(ExplosionEvent.Detonate event) {
+        if (event.getLevel() == null || event.getLevel().isClientSide() || event.getExplosion() == null) return;
+        boolean fromShard = false;
+        Entity direct = event.getExplosion().getDirectSourceEntity();
+        Entity indirect = event.getExplosion().getIndirectSourceEntity();
+        if (direct instanceof LivingEntity leD && (isCreeperShard(leD.getMainHandItem()) || isCreeperShard(leD.getOffhandItem()))) {
+            fromShard = true;
+        }
+        if (!fromShard && indirect instanceof LivingEntity leI && (isCreeperShard(leI.getMainHandItem()) || isCreeperShard(leI.getOffhandItem()))) {
+            fromShard = true;
+        }
+        if (!fromShard && !RECENT_SHARD_USES.isEmpty()) {
+            long now = System.currentTimeMillis();
+            Vec3 center = event.getExplosion().center();
+            var it = RECENT_SHARD_USES.entrySet().iterator();
+            while (it.hasNext()) {
+                ShardUse u = it.next().getValue();
+                if (u == null || (now - u.timestampMs()) > 1500L) {
+                    it.remove();
+                    continue;
+                }
+                if (u.pos().distanceToSqr(center) <= 576.0) {
+                    fromShard = true;
+                    break;
+                }
+            }
+        }
+        if (fromShard) {
+            event.getAffectedBlocks().clear();
         }
     }
 

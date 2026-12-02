@@ -540,8 +540,8 @@ public final class StarfallBastionControlScreen extends Screen {
             playClick(mc);
         }
         this.onClose();
-        if (mc != null && mc.player != null && mc.player.connection != null && command != null && !command.isEmpty()) {
-            mc.player.connection.sendCommand(command);
+        if (mc != null && command != null && !command.isEmpty()) {
+            StarfallClientCommands.sendBastionCommand(command);
         }
     }
 

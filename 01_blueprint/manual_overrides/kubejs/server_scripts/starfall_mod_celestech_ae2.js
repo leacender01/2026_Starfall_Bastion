@@ -636,6 +636,26 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     }
   }
 
+  // 3.5 Guard Neural Augments Research aura (Resistance I + Speed I on friendly defenders)
+  if (_sb_p.getBoolean("sb_res_guard_augments") && (_sb_tick % 40 === 0)) {
+    try {
+      let _AABB_G = Java.loadClass("net.minecraft.world.phys.AABB");
+      let _gBox = new _AABB_G(_cx - 96, _cy - 16, _cz - 96, _cx + 96, _cy + 32, _cz + 96);
+      let _gEnts = _sb_lvl.getEntitiesWithin(_gBox);
+      for (let _gi = 0; _gi < _gEnts.size(); _gi++) {
+        let _ge = _gEnts.get(_gi);
+        if (!_ge || !_ge.isAlive() || !_ge.tags) continue;
+        if (_ge.tags.contains("sb_base_guard") || _ge.tags.contains("sb_hired_guard") || _ge.tags.contains("sb_lane_friendly")) {
+          try {
+            let _uidG = String(_ge.uuid);
+            _sb_srv.runCommandSilent("effect give " + _uidG + " minecraft:resistance 5 0 true");
+            _sb_srv.runCommandSilent("effect give " + _uidG + " minecraft:speed 5 0 true");
+          } catch (_eGfx) {}
+        }
+      }
+    } catch (_eGScan) {}
+  }
+
   // 4. Point M: Daytime Starfall Tactical Supply Airdrop spawn & proximity auto-claim
   let _todDayTime = Number(_sb_lvl.dayTime());
   let _dayNow = Math.floor(_todDayTime / 24000) + 1;

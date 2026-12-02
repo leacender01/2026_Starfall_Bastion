@@ -19,7 +19,7 @@ function _sb_cleanupContractEntities(_sb_lvl) {
   } catch (_ec) {}
 }
 
-function _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, _sb_coins, _sb_desc) {
+function _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, _sb_coins, _sb_desc, _sb_bonusArmored) {
   try {
     if (_sb_srv.players && _sb_srv.players.size() > 0) {
       let _VE = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
@@ -28,6 +28,10 @@ function _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, _sb_coins, _sb_desc) {
       _VE.sendHudSync(_pl);
       _pl.give(Item.of("minecraft:iron_ingot", 8));
       _pl.give(Item.of("minecraft:gold_ingot", 4));
+      if (_sb_bonusArmored) {
+        _pl.give(Item.of("superbwarfare:ammo_box", 1));
+        _pl.give(Item.of("superbwarfare:armor_plate", 2));
+      }
     }
   } catch (_eRw) {}
   _sb_p.putInt("sb_contract_completed", _sb_p.getInt("sb_contract_completed") + 1);
@@ -74,7 +78,7 @@ function _sb_cmdContract(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub, _sb_kind) {
       _sb_replyTarget(
         _sb_pl || _sb_srv,
         "§b[日間支線合約] §f目前無進行中合約（累計完成 §a" + _sb_p.getInt("sb_contract_completed") +
-        "§f 次）。白天可使用 §e/bastion contract accept nest_clearout§f（清剿巢穴）或 §e/bastion contract accept convoy_escort§f（前線護送）！"
+        "§f 次）。白天可使用 §e/bastion contract accept nest_clearout§f（清剿）、§econvoy_escort§f（護送）或 §earmored_push§f（裝甲突擊）！"
       );
     }
     return true;
@@ -99,7 +103,7 @@ function _sb_cmdContract(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub, _sb_kind) {
       return false;
     }
     let _reqKind = String(_sb_kind || "nest_clearout").trim().toLowerCase();
-    if (_reqKind !== "convoy_escort" && _reqKind !== "nest_clearout") {
+    if (_reqKind !== "convoy_escort" && _reqKind !== "nest_clearout" && _reqKind !== "armored_push") {
       _reqKind = "nest_clearout";
     }
     _sb_cleanupContractEntities(_sb_lvl);
@@ -107,6 +111,47 @@ function _sb_cmdContract(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub, _sb_kind) {
     let _cx = _sb_p.getInt("sb_core_x");
     let _cz = _sb_p.getInt("sb_core_z");
     let _wallR = _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv")));
+
+    if (_reqKind === "armored_push") {
+      let _ax = _cx + 96;
+      let _az = _cz + 96;
+      _sb_srv.runCommandSilent("forceload add " + (_ax - 32) + " " + (_az - 32) + " " + (_ax + 32) + " " + (_az + 32));
+      let _ay = _sb_findNaturalSurfaceY(_sb_lvl, _ax, _az, -999);
+      let _spawnedA = 0;
+      for (let _ai = 0; _ai < 6; _ai++) {
+        let _amx = _ax + ((_ai % 3) - 1) * 3;
+        let _amz = _az + Math.floor(_ai / 3) * 3;
+        let _amy = _sb_findNaturalSurfaceY(_sb_lvl, _amx, _amz, -999);
+        let _amob = _sb_lvl.createEntity("minecraft:husk");
+        if (_amob) {
+          _amob.setPosition(_amx + 0.5, _amy + 1.0, _amz + 0.5);
+          _amob.addTag("sb_contract_target");
+          _amob.setCustomName(Component.literal("§6[裝甲合約] 重裝突擊體"));
+          _amob.setCustomNameVisible(true);
+          try {
+            if (typeof _amob.setItemSlot === "function") {
+              let _ES = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
+              _amob.setItemSlot(_ES.HEAD, Item.of("minecraft:iron_helmet", 1));
+              _amob.setItemSlot(_ES.CHEST, Item.of("minecraft:iron_chestplate", 1));
+              _amob.setItemSlot(_ES.MAINHAND, Item.of("minecraft:iron_sword", 1));
+            }
+          } catch (_eArmEq) {}
+          _amob.spawn();
+          _spawnedA++;
+        }
+      }
+      _sb_p.putBoolean("sb_contract_active", true);
+      _sb_p.putString("sb_contract_type", "armored_push");
+      _sb_p.putInt("sb_contract_timer", 200);
+      _sb_p.putInt("sb_contract_progress", 0);
+      _sb_p.putInt("sb_contract_goal", Math.max(1, _spawnedA));
+      _sb_p.putInt("sb_contract_x", _ax);
+      _sb_p.putInt("sb_contract_y", _ay);
+      _sb_p.putInt("sb_contract_z", _az);
+      _sb_srv.tell("§6§l[日間合約啟動：裝甲戰線突擊] §f戰線推進區 (" + _ax + ", " + _ay + ", " + _az + ") 發現 " + _spawnedA + " 名重裝突擊體，駕駛載具或正面突擊清除即可獲彈藥箱與護甲板！");
+      _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
+      return true;
+    }
 
     if (_reqKind === "nest_clearout") {
       let _nx = _cx + 108;
@@ -175,7 +220,7 @@ function _sb_cmdContract(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub, _sb_kind) {
     return true;
   }
 
-  _sb_replyTarget(_sb_pl || _sb_srv, "§c用法：/bastion contract <status|accept [nest_clearout|convoy_escort]|abandon>");
+  _sb_replyTarget(_sb_pl || _sb_srv, "§c用法：/bastion contract <status|accept [nest_clearout|convoy_escort|armored_push]|abandon>");
   return false;
 }
 
@@ -183,14 +228,19 @@ function _sb_onContractTargetDeath(_sb_srv, _sb_lvl, _sb_p, _sb_ent) {
   if (!_sb_srv || !_sb_p || !_sb_ent || !_sb_ent.tags) return false;
   if (!_sb_ent.tags.contains("sb_contract_target")) return false;
   if (!_sb_p.getBoolean("sb_contract_active")) return true;
-  if (String(_sb_p.getString("sb_contract_type") || "") !== "nest_clearout") return true;
+  let _ctypeD = String(_sb_p.getString("sb_contract_type") || "");
+  if (_ctypeD !== "nest_clearout" && _ctypeD !== "armored_push") return true;
   let _goal = Math.max(1, _sb_p.getInt("sb_contract_goal"));
   let _prog = Math.min(_goal, _sb_p.getInt("sb_contract_progress") + 1);
   _sb_p.putInt("sb_contract_progress", _prog);
   if (_prog >= _goal) {
-    _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, 220, "外圍突變巢穴已全數肅清");
+    if (_ctypeD === "armored_push") {
+      _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, 260, "裝甲突擊合約完成，重甲敵群已肅清", true);
+    } else {
+      _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, 220, "外圍突變巢穴已全數肅清", false);
+    }
   } else {
-    _sb_srv.tell("§b[清剿合約進度] §f已消滅 §e" + _prog + " / " + _goal + "§f 名巢穴守衛。");
+    _sb_srv.tell("§b[合約進度] §f已消滅 §e" + _prog + " / " + _goal + "§f 名目標。");
   }
   return true;
 }
@@ -204,7 +254,7 @@ function _sb_tickDayContracts(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_da
     if (_sb_tod < 12000 && _sb_p.getInt("sb_contract_offered_day") !== _sb_dayNum) {
       _sb_p.putInt("sb_contract_offered_day", _sb_dayNum);
       if (_sb_dayNum >= 2) {
-        _sb_srv.tell("§b[日間戰術合約開放] §f白天整備期間可輸入 §e/bastion contract accept nest_clearout§f 或 §econvoy_escort§f 賺取額外補給幣與合金！");
+        _sb_srv.tell("§b[日間戰術合約開放] §f白天整備期間可輸入 §e/bastion contract accept nest_clearout§f、§econvoy_escort§f 或 §earmored_push§f 賺取額外補給幣與軍備！");
       }
     }
     return;
@@ -227,11 +277,15 @@ function _sb_tickDayContracts(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_da
   let _ty = _sb_p.getInt("sb_contract_y");
   let _tz = _sb_p.getInt("sb_contract_z");
 
-  if (_ctype === "nest_clearout") {
+  if (_ctype === "nest_clearout" || _ctype === "armored_push") {
     let _goal = Math.max(1, _sb_p.getInt("sb_contract_goal"));
     let _prog = _sb_p.getInt("sb_contract_progress");
     if (_prog >= _goal) {
-      _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, 220, "外圍突變巢穴已全數肅清");
+      if (_ctype === "armored_push") {
+        _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, 260, "裝甲突擊合約完成，重甲敵群已肅清", true);
+      } else {
+        _sb_grantContractReward(_sb_srv, _sb_lvl, _sb_p, 220, "外圍突變巢穴已全數肅清", false);
+      }
     }
     return;
   }

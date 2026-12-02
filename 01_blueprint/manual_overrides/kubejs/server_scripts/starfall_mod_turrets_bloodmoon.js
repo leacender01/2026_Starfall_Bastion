@@ -136,8 +136,9 @@ function _sb_tickBaseTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     if (_targets.length === 0) return;
     _targets.sort(function(a, b) { return b.score - a.score; });
 
-    let _dmg = 2.5 + _lv * 2.5 + (_mode === "ap" ? 2.5 : 0);
-    let _shots = Math.min(_lv, _targets.length);
+    let _overclock = _sb_p.getBoolean("sb_res_turret_overclock");
+    let _dmg = (2.5 + _lv * 2.5 + (_mode === "ap" ? 2.5 : 0)) * (_overclock ? 1.35 : 1.0);
+    let _shots = Math.min(_lv + (_overclock ? 1 : 0), _targets.length);
     for (let _si = 0; _si < _shots; _si++) {
       let _t = _targets[_si].ent;
       let _tx = Number(_t.x), _ty = Number(_t.y) + 1.0, _tz = Number(_t.z);

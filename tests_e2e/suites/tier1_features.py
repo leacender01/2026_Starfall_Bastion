@@ -240,6 +240,23 @@ def run_tier1_suite(
             ad_cl = run_probe(srv, f"claim_airdrop {TEST_PLAYER_P1}")
             mvp_chk = run_probe(srv, "mvp_info")
             mvp_cmd = run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~mvp")
+            v32_mf = run_probe(srv, f"v032_mffs_minefield {TEST_PLAYER_P1}")
+            v32_tp = run_probe(srv, f"v032_tempad_tp {TEST_PLAYER_P1}")
+            v32_hr = run_probe(srv, f"v032_helipad_research {TEST_PLAYER_P1}")
+            v32_prep = run_probe(srv, "v032_prep_repulse")
+            wait_server_ticks(srv, 4)
+            v32_spg = run_probe(srv, "v032_spawn_repulse_guards")
+            wait_server_ticks(srv, 4)
+            v32_pf = run_probe(srv, f"v032_playtest_fixes {TEST_PLAYER_P1}")
+            tacz_txt = read_text_utf8(srv.tmp_dir / "config" / "tacz-server.toml")
+            za_txt = read_text_utf8(srv.tmp_dir / "config" / "zombieawareness" / "Features.toml")
+            cfg_ok = (
+                "ServerShootNetworkCheck = false" in tacz_txt
+                and "ServerShootCooldownCheck = false" in tacz_txt
+                and "soundAlerts = false" in za_txt
+                and "soundInvestigates = false" in za_txt
+                and "noisyZombies = false" in za_txt
+            )
             ct_st = run_probe(srv, "ct_info")
             st = run_probe(srv, "state")
             ok = (
@@ -266,8 +283,22 @@ def run_tier1_suite(
                 and bool(mvp_chk["ok"])
                 and len(str(mvp_chk.get("summary", ""))) > 0
                 and bool(mvp_cmd["ok"])
+                and bool(v32_mf["ok"])
+                and int(v32_mf["northHpBefore"]) == int(v32_mf["northHpAfter"])
+                and int(v32_mf["shieldHp"]) == 1750
+                and int(v32_mf["shieldAbsorbed"]) >= 250
+                and int(v32_mf["mfCount"]) >= 12
+                and bool(v32_tp["ok"])
+                and int(v32_tp["uses"]) >= 1
+                and float(v32_tp["distToCore"]) < 4.0
+                and bool(v32_hr["ok"])
+                and bool(v32_pf["ok"])
+                and bool(v32_pf.get("hasSights"))
+                and bool(v32_pf.get("walljumpLoaded"))
+                and int(v32_pf.get("repulseSpawned", 0)) >= 3
+                and cfg_ok
             )
-            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}"
+            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}, v32_mf={v32_mf}, v32_tp={v32_tp}, v32_hr={v32_hr}, v32_prep={v32_prep}, v32_spg={v32_spg}, v32_pf={v32_pf}, cfg_ok={cfg_ok}"
 
         def t1_b6() -> tuple[bool, str]:
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
@@ -361,8 +392,8 @@ def run_tier1_suite(
         def t1_d3() -> tuple[bool, str]:
             info0 = run_probe(srv, "miner_info R1_N")
             ae0 = run_probe(srv, "ae2_info")
-            # Wait 170 ticks (~8.5s) for Lv5 miner (160t * 0.8 = 128t with power grid) to produce
-            wait_ticks(170)
+            # Wait 180 server ticks for Lv5 miner (160t * 0.8 = 128t with power grid, staggered %40) to produce
+            wait_server_ticks(srv, 180, timeout_sec=30.0)
             info1 = run_probe(srv, "miner_info R1_N")
             ae1 = run_probe(srv, "ae2_info")
             ok = (
@@ -766,7 +797,7 @@ def run_tier1_suite(
 
         def t1_i3() -> tuple[bool, str]:
             wait_until_update_idle(srv)
-            with MockUpdateServer(version="0.31.1") as mock_srv:
+            with MockUpdateServer(version="0.32.1") as mock_srv:
                 cursor = srv.log_cursor()
                 r = run_probe(srv, f"update_url_test {mock_srv.manifest_url}")
                 if not r["started"]:
@@ -780,13 +811,13 @@ def run_tier1_suite(
         def t1_i4() -> tuple[bool, str]:
             assert mock_update_srv is not None
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.31.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version="0.32.1", status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
             wait_until_update_idle(srv)
             ust = run_probe(srv, "update_state")
-            ok = bool(ust["hasUpdate"]) and ust["announcedVersion"] == "0.31.1"
+            ok = bool(ust["hasUpdate"]) and ust["announcedVersion"] == "0.32.1"
             return ok, f"hasUpdate={ust['hasUpdate']}, announcedVersion={ust['announcedVersion']}, remote={ust['remoteVersion']}"
 
         def t1_i5() -> tuple[bool, str]:
@@ -795,7 +826,7 @@ def run_tier1_suite(
             if d_pending:
                 return False, "D:\\server unexpectedly contains .sb_pending_update"
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.31.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version="0.32.1", status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
@@ -807,7 +838,7 @@ def run_tier1_suite(
             rc = srv.wait_for_clean_exit(timeout_sec=35.0)
             markers = srv.read_pending_update_marker()
             d_after = is_file(PROTECTED_LIVE_SERVER_DIR / ".sb_pending_update")
-            ok = (rc == 0) and (markers["update"] == "v0.31.1") and (not d_after)
+            ok = (rc == 0) and (markers["update"] == "v0.32.1") and (not d_after)
             return ok, f"rc={rc}, markers={markers}, d_server_clean={not d_after}"
 
         for tid, desc, fn in [

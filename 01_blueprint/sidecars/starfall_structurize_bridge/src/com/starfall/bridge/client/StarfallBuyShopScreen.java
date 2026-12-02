@@ -451,8 +451,8 @@ public final class StarfallBuyShopScreen extends Screen {
     }
 
     private static void sendCmd(Minecraft mc, String cmd) {
-        if (mc != null && mc.player != null && mc.player.connection != null && cmd != null && !cmd.isEmpty()) {
-            mc.player.connection.sendCommand(cmd);
+        if (mc != null && cmd != null && !cmd.isEmpty()) {
+            StarfallClientCommands.sendBastionCommand(cmd);
         }
     }
 

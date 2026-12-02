@@ -4,7 +4,7 @@
     "terrain_lock_rule": "Only ONE mod with category 'worldgen_terrain' is allowed (thin-crust surface worldgen handled by Datapack).",
     "mc_version": "1.21.1",
     "loader": "neoforge",
-    "total_mods": 128
+    "total_mods": 129
   },
   "mods": [
     {
@@ -1132,7 +1132,7 @@
       "name": "Starfall Structurize Coin Builder",
       "source": "local",
       "filename": "starfall_structurize_bridge-1.0.0.jar",
-      "sha1": "0b97e93177f02baa03dbeb8adce7d7579f881105",
+      "sha1": "fcd299cd7741453ae3dbe2935f17bee7a8618619",
       "side": "both",
       "category": "building",
       "author": "StarfallBastion",
@@ -1804,6 +1804,20 @@
       "side": "both",
       "category": "qol",
       "author": "FTB Team"
+    },
+    {
+      "slug": "wall-jump-txf",
+      "name": "Wall-Jump TXF",
+      "source": "modrinth",
+      "project_id": "oUoetxfR",
+      "version_id": "VgNrRENG",
+      "filename": "walljump-1.21.1-1.3.8-neoforge.jar",
+      "download_url": "https://cdn.modrinth.com/data/oUoetxfR/versions/VgNrRENG/walljump-1.21.1-1.3.8-neoforge.jar",
+      "sha512": "12f3dcb7f556034726a6aae4d7ba8f5b637ca7e17f20defc125eda46075db304e5d7c6a465e061fba727705e96b39a9bb1489468646abdd9e289e719a8b3572d",
+      "sha1": "2ccbc40f214489bb3a800a34eaeff007aed49e1b",
+      "side": "both",
+      "category": "movement",
+      "author": "TXF"
     }
   ]
 }
