@@ -10452,6 +10452,42 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdUxAudit === "function") _sb_cmdUxAudit(_s, _w, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("ae2_ops")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Status === "function") _sb_cmdAe2Status(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Status === "function") _sb_cmdAe2Status(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Status === "function") _sb_cmdAe2Status(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("audit").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Status === "function") _sb_cmdAe2Status(_s, _w, _p, _pl, "audit");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Status === "function") _sb_cmdAe2Status(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("auto_stock")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoStock === "function") _sb_cmdAutoStock(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoStock === "function") _sb_cmdAutoStock(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("balanced").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoStock === "function") _sb_cmdAutoStock(_s, _p, _pl, "balanced");
+            })))
+            .then(_sb_Cmd.literal("ammo_first").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoStock === "function") _sb_cmdAutoStock(_s, _p, _pl, "ammo_first");
+            })))
+            .then(_sb_Cmd.literal("build_first").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoStock === "function") _sb_cmdAutoStock(_s, _p, _pl, "build_first");
+            })))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

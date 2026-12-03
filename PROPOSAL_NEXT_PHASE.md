@@ -1,4 +1,22 @@
-# Starfall Bastion v0.64.0 階段成果報告與下階段提案
+# Starfall Bastion v0.64.1 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.64.1`**（Mode B 實機建築／AE2 自動化與基地生產鏈體驗最佳化 Patch #1/3 — 僅本機快驗；後續 `v0.64.2`–`v0.64.3` 後於 **`v0.65.0`** 執行 124-case Full E2E + 4090 Visual QA 後發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.64.1 創意發想、複雜度評估與實作明細（Patch #1/3 — Local Fast Cycle）
+
+- **主題方向（Mode B 已核准）**：**實機建築／AE2 自動化與基地生產鏈體驗最佳化**
+- **本版 5 項提案與複雜度評估**：
+  1. **AE2 產線體檢指令 `/bastion ae2_ops [status|panel|audit|force]`**（中複雜度 → **本版實作**）：檢查 B1 AE2 解鎖狀態、軌道礦運出口累計數與自動化產線負載摘要，支援 `panel` 可點擊產線操作卡與 `audit` 體檢。
+  2. **自動化備料優先序切換 `/bastion auto_stock [status|balanced|ammo_first|build_first]`**（低複雜度 → **本版實作**）：切換基地自動化補給資源分配傾向（均衡 / 彈藥優先 / 建材優先）。
+  3. **AE2 控制器實機快捷面版（`Shift + 右鍵 ae2:controller`）**（中複雜度 → **本版實作**）：保留預設方塊開啟與檢查功能，蹲下右鍵 AE2 控制器即時叫出 `/bastion ae2_ops panel` 操作面板。
+  4. **產線快捷導引整合**（低複雜度 → **本版實作**）：於 AE2 面板連動 `/bastion auto_stock` 與軌道經濟概況。
+  5. **Client AE2 合成樹 3D 全息投影疊層（Java Sidecar 重編譯）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.65.0` 評估**）。
+
+---
+
+## 零之零、v0.64.0 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.64.0`**（Mode B 實機方塊互動 / FTB Quests / UI 視覺可讀性與系統整併 Minor Milestone — 完成 `v0.63.1`–`v0.64.0` 整併並執行 124-case Full E2E + RTX 4090 1080p Visual QA 後發布 Release）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 
