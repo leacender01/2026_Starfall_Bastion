@@ -18,6 +18,7 @@ packwiz_site/
 *.jar
 *.zip
 !01_blueprint/sidecars/starfall_structurize_bridge/dist/starfall_structurize_bridge-1.0.0.jar
+!01_blueprint/manual_overrides/shaderpacks/*.zip
 saves/
 world/
 world_nether/

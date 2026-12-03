@@ -1,3 +1,21 @@
+# Starfall Bastion v0.70.1 階段成果報告與下階段提案
+
+> **本次版本定位**：Mode B 快速迭代補丁 `#1/3`（僅限隔離環境快速驗證與本地提交，**完全不中斷線上 `D:\server`**）。聚焦使用者選定的 3 項戰場生存與補給強化：救起抗性護盾＋醫療衝擊波、主堡迫擊砲地面收縮警示環＋引信音、大量醫療包與防彈板補給。
+
+## 本次提案點子與分級篩選（共 6 項）
+
+| # | 點子 | 複雜度 | 本版狀態 | 說明 |
+|---|---|---|---|---|
+| 1 | **救起／自救抗性護盾＋醫療無人機衝擊波退敵 (`playerrevive.json` + `starfall_mod_v070_1_combat_qol.js`)** | Low-Med | ✅ 實作 (使用者選定) | 將隊友徒手救起改為 `10 HP` 與 4 秒抗性 III／再生 II（移除減速），單人自救與 20 銅遠程救援新增 `_sb_applyReviveGrace`（`>=12 HP`＋5 秒抗性 IV＋吸收 II＋再生 II＋疾跑 I），遠程醫療無人機同時觸發 6.5m 醫療衝擊波推開周圍敵軍並附加緩速／發光，徹底避免剛被拉起即遭二次秒殺。 |
+| 2 | 隊友倒地位置羅盤方位＋座標＋提示音 | Low | ⏭ 使用者略過 | 依使用者挑選，本版不納入。 |
+| 3 | **敵方主堡迫擊砲持續地面收縮警示環＋迫近哨音 (`StarfallServerHotpaths.java`)** | Low-Med | ✅ 實作 (使用者選定) | 於 `tickCitadelDefense` 砲彈飛行期間每 4 ticks 依據剩餘飛行比例於落點持續生成由 `4.0m` 收縮至 `1.0m` 的橘紅→深紅粒子警示環（`getArtilleryWarningRingsSpawned()`），並於 `rem <= 36` 與 `rem <= 14` 發出局部尖銳來襲引信提示音。 |
+| 4 | `/bastion frontline` 前線據點情資指令與簡報按鈕 | Low | ⏭ 使用者略過 | 依使用者挑選，本版不納入。 |
+| 5 | **醫療包 ×4 與裝甲板 ×16 大包裝戰鬥補給上架 (`starfall_mod_shops.js`)** | Low | ✅ 實作 (使用者選定) | 於戰地醫護「圖騰背包」分頁新增 `2 鐵幣 → 戰地醫療包 ×4` 與 `3 鐵幣 → 防彈裝甲板 ×16` 批次補給，減少高強度戰鬥前反覆點擊購買次數。 |
+| 6 | Client 敵方主堡砲彈來襲地面動態 3D 著彈倒數光環著色器 | High | ⏭ 延後至 `v0.71.0+` | 本輪先以 Server 端收縮警示環＋局部引信音效達成清晰預警；專用 Client 著色器渲染層留待大版本評估。 |
+| 7 | **將 `ComplementaryUnbound_r5.10.zip` 直接打包進 `overrides_client.zip` 與 Packwiz (`manual_overrides/shaderpacks/` + `export_github_release.py`)** | Low | ✅ 實作 (使用者選定) | 直接內嵌 567 KB 光影包至客戶端覆寫與 Packwiz（不再僅靠 Modrinth 額外下載，避免光影包清單因 CDN 失靈變空；同步跳過重複 `.pw.toml` 衝突並確保 `overrides_server.zip` 維持不含光影包）。 |
+
+---
+
 # Starfall Bastion v0.70.0 里程碑整併與發佈
 
 > **本次版本定位**：**Minor Milestone（總整併 `v0.69.1` 實測修正與 DTO／配件整合，並執行 124 項全套 E2E ＋ RTX 4090 1080p 視覺驗收、GitHub Release `v0.70.0` 與線上 `D:\server` 原地保留世界升級）**。

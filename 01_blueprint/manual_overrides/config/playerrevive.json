@@ -53,10 +53,16 @@
     "resetProgress": false,
     "revivedEffects": [
       {
-        "effect": "minecraft:slowness",
+        "effect": "minecraft:resistance",
         "amplifier": 2,
-        "duration": 1,
-        "hideParticles": true
+        "duration": 80,
+        "hideParticles": false
+      },
+      {
+        "effect": "minecraft:regeneration",
+        "amplifier": 1,
+        "duration": 80,
+        "hideParticles": false
       }
     ],
     "reviveItem": "{id:\"item\",item:\"minecraft:paper\"}",
@@ -66,7 +72,7 @@
     "reviveItemSpeedMultiplier": 1,
     "teammatesOnly": false,
     "maxDistance": 3,
-    "healthAfter": 6,
+    "healthAfter": 10,
     "forceLookAt": false
   },
   "sounds": {

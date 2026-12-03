@@ -6937,12 +6937,16 @@ function _sb_trySoloSelfRevive(_sb_srv, _sb_p, _sb_pl) {
   }
 
   _PRS.revive(_sb_pl);
-  try {
-    if (Number(_sb_pl.getHealth()) < 6.0) _sb_pl.setHealth(6.0);
-    let _MEI = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
-    let _ME = _sb_cls("net.minecraft.world.effect.MobEffects");
-    _sb_pl.addEffect(new _MEI(_ME.DAMAGE_RESISTANCE, 100, 1, false, true));
-  } catch (_eSrFx) {}
+  if (typeof _sb_applyReviveGrace === "function") {
+    _sb_applyReviveGrace(_sb_srv, _sb_srv.overworld(), _sb_p, _sb_pl, false);
+  } else {
+    try {
+      if (Number(_sb_pl.getHealth()) < 10.0) _sb_pl.setHealth(10.0);
+      let _MEI = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+      let _ME = _sb_cls("net.minecraft.world.effect.MobEffects");
+      _sb_pl.addEffect(new _MEI(_ME.DAMAGE_RESISTANCE, 100, 3, false, true));
+    } catch (_eSrFx) {}
+  }
   if (_pd) {
     _pd.putInt("sb_last_selfrevive_tick", _tickNow);
     _pd.putBoolean("sb_downed_notified", false);
@@ -6952,7 +6956,7 @@ function _sb_trySoloSelfRevive(_sb_srv, _sb_p, _sb_pl) {
     try { _VE.sendHudSync(_sb_pl); } catch (_eHsS) {}
   }
   let _costDesc = _usedKit ? "消耗 1x 戰地醫療包" : (_paidCopper > 0 ? ("扣除 " + _paidCopper + " 銅緊急診療費") : "緊急賒帳免扣費");
-  _sb_pl.tell("§a§l[單人緊急自救成功] §f已使用腎上腺素注射器恢復行動力（" + _costDesc + "，獲得 5 秒抗性 II 保護）！");
+  _sb_pl.tell("§a§l[單人緊急自救成功] §f已使用腎上腺素注射器恢復行動力（" + _costDesc + "，獲得 5 秒抗性 IV＋吸收護盾＋再生保護）！");
   return true;
 }
 
@@ -6999,17 +7003,23 @@ function _sb_tryRansomTeammate(_sb_srv, _sb_p, _sb_payer, _sb_targetName) {
   }
 
   _PRS.revive(_tgt);
-  try {
-    if (Number(_tgt.getHealth()) < 8.0) _tgt.setHealth(8.0);
-    let _MEI = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
-    let _ME = _sb_cls("net.minecraft.world.effect.MobEffects");
-    _tgt.addEffect(new _MEI(_ME.DAMAGE_RESISTANCE, 60, 1, false, true));
-  } catch (_eRanFx) {}
+  let _revGrace = null;
+  if (typeof _sb_applyReviveGrace === "function") {
+    _revGrace = _sb_applyReviveGrace(_sb_srv, _sb_srv.overworld(), _sb_p, _tgt, true);
+  } else {
+    try {
+      if (Number(_tgt.getHealth()) < 10.0) _tgt.setHealth(10.0);
+      let _MEI = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+      let _ME = _sb_cls("net.minecraft.world.effect.MobEffects");
+      _tgt.addEffect(new _MEI(_ME.DAMAGE_RESISTANCE, 100, 3, false, true));
+    } catch (_eRanFx) {}
+  }
   if (_tgt.persistentData) {
     _tgt.persistentData.putBoolean("sb_downed_notified", false);
     _tgt.persistentData.putInt("sb_bleed_shift_ticks", 0);
   }
-  _sb_srv.tell("§a§l[戰場緊急救援] §f" + String(_sb_payer.scoreboardName) + " 支付 §e20 銅§f 呼叫醫療無人機拉起了 §b" + String(_tgt.scoreboardName) + "§f！");
+  let _shockHint = (_revGrace && _revGrace.pushed > 0) ? ("・醫療衝擊波擊退 " + _revGrace.pushed + " 敵") : "";
+  _sb_srv.tell("§a§l[戰場緊急救援] §f" + String(_sb_payer.scoreboardName) + " 支付 §e20 銅§f 呼叫醫療無人機拉起了 §b" + String(_tgt.scoreboardName) + "§f（5 秒護盾保護" + _shockHint + "）！");
   return true;
 }
 

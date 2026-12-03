@@ -707,6 +707,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
   if (_sb_key === "med_gear") {
     let _r = [
       '{buy:{id:"lightmanscurrency:coin_copper",count:3},sell:{id:"minecraft:golden_carrot",count:16},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:medical_kit",count:4},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"superbwarfare:armor_plate",count:16},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:golden_apple",count:4},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"minecraft:golden_apple",count:16},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"minecraft:golden_apple",count:32},maxUses:9999,xp:0,rewardExp:0b}',

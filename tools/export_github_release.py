@@ -51,6 +51,7 @@ MANAGED_OVERRIDE_TREES: tuple[str, ...] = (
     "defaultconfigs",
     "blueprints",
     "resourcepacks",
+    "shaderpacks",
     "tacz",
 )
 
@@ -190,9 +191,13 @@ def _build_packwiz_site(
             hash_value=h_val,
         )
 
-    # 3. Emit resourcepacks/*.pw.toml & shaderpacks/*.pw.toml
+    # 3. Emit resourcepacks/*.pw.toml & shaderpacks/*.pw.toml (skip any extras already bundled directly in overrides)
+    client_rel_set = {rel for rel, _ in client_entries}
     for ex in extras_entries:
-        rel_dir = os.path.dirname(str(ex["target"]))
+        target_rel = str(ex["target"]).replace("\\", "/")
+        if target_rel in client_rel_set:
+            continue
+        rel_dir = os.path.dirname(target_rel)
         ex_meta_dir = ensure_dir(packwiz_dir / rel_dir)
         h_fmt = "sha512" if ex.get("sha512") else "sha1"
         h_val = str(ex.get("sha512") or ex.get("sha1") or "")

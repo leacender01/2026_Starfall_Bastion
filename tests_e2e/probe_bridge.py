@@ -5666,6 +5666,93 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v070_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _reviveGraceOk = false;
+        let _artilleryRingOk = false;
+        let _bulkMedSupplyOk = false;
+        let _err701 = "";
+        try {
+          if (typeof _sb_applyReviveGrace === "function" && _pl) {
+            let _prevP701 = Boolean(_p.getBoolean("sb_paused"));
+            let _prevHp701 = Number(_pl.getHealth());
+            let _prevSaves = Number(_p.getInt("sb_revive_grace_saves"));
+            let _testMob = _lvl.createEntity("minecraft:zombie");
+            _p.putBoolean("sb_paused", false);
+            try {
+              if (_testMob) {
+                _testMob.tags.add("sb_hvt_target");
+                _testMob.setPos(Number(_pl.x) + 3.0, Number(_pl.y), Number(_pl.z));
+                _testMob.spawn();
+              }
+              _pl.setHealth(4.0);
+              let _rgRes = _sb_applyReviveGrace(_srv, _lvl, _p, _pl, true);
+              let _savesNow = Number(_p.getInt("sb_revive_grace_saves"));
+              let _pushedOk = (!_testMob) || Number(_rgRes.pushed) >= 1;
+              _reviveGraceOk = Boolean(_rgRes && _rgRes.ok && Number(_pl.getHealth()) >= 12.0 && _savesNow >= (_prevSaves + 1) && _pushedOk);
+              if (!_reviveGraceOk) {
+                _err701 += "rg=" + JSON.stringify(_rgRes) + "/hp=" + _pl.getHealth() + " ";
+              }
+            } finally {
+              try { _p.putBoolean("sb_paused", _prevP701); } catch (_eRp7) {}
+              try { _pl.setHealth(Math.max(1.0, Math.min(20.0, _prevHp701))); } catch (_eHp7) {}
+              if (_testMob) { try { _testMob.discard(); } catch (_eDm7) {} }
+            }
+          }
+
+          let _Hot701 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _Br701 = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+          if (_Hot701) {
+            let _cx7 = _p.getInt("sb_core_x");
+            let _cy7 = _p.getInt("sb_core_y");
+            let _cz7 = _p.getInt("sb_core_z");
+            let _arx7 = _cx7;
+            let _ary7 = _cy7 + 14;
+            let _arz7 = _cz7;
+            let _ringsBefore = Number(_Hot701.getArtilleryWarningRingsSpawned());
+            try {
+              _Hot701.enqueueCitadelArtilleryForTest(_lvl, 200, 244, _arx7 + 16.0, _ary7 + 4.5, _arz7 - 16.0, _arx7 + 0.5, _ary7, _arz7 + 0.5, 16.0);
+              _Hot701.tickCitadelDefense(_srv, _lvl, _arx7, _ary7, _arz7, 204, 0, 1.0, 0, _pl || null);
+              _Hot701.tickCitadelDefense(_srv, _lvl, _arx7, _ary7, _arz7, 208, 0, 1.0, 0, _pl || null);
+              let _ringsAfter = Number(_Hot701.getArtilleryWarningRingsSpawned());
+              _Hot701.tickCitadelDefense(_srv, _lvl, _arx7, _ary7, _arz7, 245, 0, 1.0, 0, _pl || null);
+              _artilleryRingOk = Boolean(_ringsAfter >= (_ringsBefore + 2));
+              if (!_artilleryRingOk) {
+                _err701 += "rings=" + _ringsBefore + "->" + _ringsAfter + " ";
+              }
+            } finally {
+              try {
+                if (_Br701 && _p.contains("sb_citadel_x")) {
+                  _Br701.setCitadelAnchor(Boolean(_p.getBoolean("sb_citadel_alive")), _p.getInt("sb_citadel_x"), _p.getInt("sb_citadel_y"), _p.getInt("sb_citadel_z"));
+                }
+              } catch (_eRca7) {}
+            }
+          }
+
+          if (typeof _sb_getCategoryShop === "function" && typeof _sb_getV0701Summary === "function") {
+            let _mg701 = _sb_getCategoryShop(_p, "med_gear", _pl);
+            let _mgStr701 = (_mg701 && _mg701.recipes) ? _mg701.recipes.join("\n") : "";
+            let _sum701 = _sb_getV0701Summary();
+            _bulkMedSupplyOk = Boolean(
+              _mgStr701.indexOf('medical_kit",count:4') >= 0 &&
+              _mgStr701.indexOf('armor_plate",count:16') >= 0 &&
+              _sum701 && _sum701.version === "0.70.1"
+            );
+            if (!_bulkMedSupplyOk) _err701 += "shop701=" + (_sum701 ? _sum701.version : "none") + " ";
+          }
+        } catch (_e701) {
+          _err701 += String(_e701);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_reviveGraceOk && _artilleryRingOk && _bulkMedSupplyOk),
+          reviveGraceOk: _reviveGraceOk,
+          artilleryRingOk: _artilleryRingOk,
+          bulkMedSupplyOk: _bulkMedSupplyOk,
+          err: _err701
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

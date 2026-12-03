@@ -2257,6 +2257,11 @@ public final class StarfallServerHotpaths {
     }
 
     private static final List<PendingCitadelArtillery> PENDING_CITADEL_ARTILLERY = new ArrayList<>();
+    private static volatile int artilleryWarningRingsSpawned = 0;
+
+    public static int getArtilleryWarningRingsSpawned() {
+        return artilleryWarningRingsSpawned;
+    }
 
     private static void spawnDustBeam(
             ServerLevel level,
@@ -2353,13 +2358,23 @@ public final class StarfallServerHotpaths {
                     level.sendParticles(ParticleTypes.FLAME, ax, ay, az, 2, 0.08, 0.08, 0.08, 0.01);
                     level.sendParticles(ParticleTypes.LARGE_SMOKE, ax, ay, az, 2, 0.12, 0.12, 0.12, 0.01);
                 }
-                if (rem <= 24 && !p.ring8Done) {
-                    p.ring8Done = true;
-                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 2.2, 10, 1.0f, 0.08f, 0.08f, 1.7f);
+                if (rem > 0 && (tick % 4) == 0) {
+                    double span = Math.max(1.0, (double) (p.impactTick - p.launchTick));
+                    double frac = Math.max(0.0, Math.min(1.0, (double) rem / span));
+                    double ringR = 1.0 + 3.0 * frac;
+                    float gCol = (float) (0.45 * frac);
+                    spawnDustRing(level, p.ix, p.iy + 0.30, p.iz, ringR, 12, 1.0f, gCol, 0.08f, 1.6f);
+                    artilleryWarningRingsSpawned++;
                 }
-                if (rem <= 10 && !p.ring16Done) {
+                if (rem <= 36 && !p.ring8Done) {
+                    p.ring8Done = true;
+                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 2.2, 10, 1.0f, 0.20f, 0.08f, 1.7f);
+                    level.playSound(null, p.ix, p.iy + 2.0, p.iz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.4f, 0.75f);
+                }
+                if (rem <= 14 && !p.ring16Done) {
                     p.ring16Done = true;
-                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 1.3, 10, 1.0f, 0.08f, 0.08f, 1.7f);
+                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 1.1, 10, 1.0f, 0.05f, 0.05f, 1.8f);
+                    level.playSound(null, p.ix, p.iy + 2.0, p.iz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.4f, 1.25f);
                 }
                 if (tick >= p.impactTick) {
                     PENDING_CITADEL_ARTILLERY.remove(i);
