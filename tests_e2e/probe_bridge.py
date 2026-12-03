@@ -3379,6 +3379,93 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v061_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _jammerOk = false;
+        let _aegisOcOk = false;
+        let _stipendOk = false;
+        let _milestoneOk = false;
+        let _err610 = "";
+        try {
+          if (typeof _sb_cmdCitadelJammer === "function") {
+            let _prevJu = Number(_p.getInt("sb_jammer_uses"));
+            let _prevJh = Number(_p.getInt("sb_jammer_hits"));
+            let _prevJc = Number(_p.getInt("sb_jammer_cd_tick"));
+            let _rJm = _sb_cmdCitadelJammer(_srv, _lvl, _p, _pl, "force");
+            _jammerOk = Boolean(
+              _rJm && _rJm.ok &&
+              Number(_p.getInt("sb_jammer_uses")) === (_prevJu + 1) &&
+              Number(_p.getInt("sb_jammer_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_jammer_uses", _prevJu);
+            _p.putInt("sb_jammer_hits", _prevJh);
+            _p.putInt("sb_jammer_cd_tick", _prevJc);
+          }
+
+          if (typeof _sb_cmdAegisOvercharge === "function") {
+            let _prevOu = Number(_p.getInt("sb_aegis_oc_uses"));
+            let _prevOc = Number(_p.getInt("sb_aegis_oc_cd_tick"));
+            let _prevCh = Number(_p.getInt("sb_core_hp"));
+            let _prevSh = Number(_p.getInt("sb_mffs_shield_hp"));
+            _p.putInt("sb_core_hp", 600);
+            _p.putInt("sb_mffs_shield_hp", 1000);
+            let _rAo = _sb_cmdAegisOvercharge(_srv, _p, _pl, "force");
+            _aegisOcOk = Boolean(
+              _rAo && _rAo.ok &&
+              Number(_p.getInt("sb_core_hp")) === 720 &&
+              Number(_p.getInt("sb_mffs_shield_hp")) === 1300 &&
+              Number(_p.getInt("sb_aegis_oc_uses")) === (_prevOu + 1)
+            );
+            _p.putInt("sb_aegis_oc_uses", _prevOu);
+            _p.putInt("sb_aegis_oc_cd_tick", _prevOc);
+            _p.putInt("sb_core_hp", _prevCh);
+            _p.putInt("sb_mffs_shield_hp", _prevSh);
+          }
+
+          if (typeof _sb_cmdDefenseStipend === "function") {
+            let _prevSd = Number(_p.getInt("sb_def_stipend_last_day"));
+            let _prevSc = Number(_p.getInt("sb_def_stipend_claims"));
+            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            _p.putInt("sb_def_stipend_last_day", -1);
+            let _ds1 = _sb_cmdDefenseStipend(_srv, _lvl, _p, _pl, "claim");
+            let _ds2 = _sb_cmdDefenseStipend(_srv, _lvl, _p, _pl, "claim");
+            _stipendOk = Boolean(
+              _ds1 && _ds1.ok &&
+              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 25) &&
+              _ds2 && (_ds2.ok === false) &&
+              Number(_p.getInt("sb_def_stipend_claims")) === (_prevSc + 1)
+            );
+            _p.putInt("sb_def_stipend_last_day", _prevSd);
+            _p.putInt("sb_def_stipend_claims", _prevSc);
+            _p.putInt("sb_warchest_copper", _prevWc);
+          }
+
+          if (typeof _sb_cmdDefenseMilestone === "function") {
+            let _prevMv = Number(_p.getInt("sb_def_ms_views"));
+            let _prevMl = String(_p.getString("sb_def_ms_last") || "");
+            let _rDm = _sb_cmdDefenseMilestone(_srv, _p, _pl);
+            _milestoneOk = Boolean(
+              _rDm && _rDm.ok &&
+              _rDm.score >= 0 && _rDm.score <= 100 &&
+              Number(_p.getInt("sb_def_ms_views")) === (_prevMv + 1)
+            );
+            _p.putInt("sb_def_ms_views", _prevMv);
+            _p.putString("sb_def_ms_last", _prevMl);
+          }
+        } catch (_e610) {
+          _err610 = String(_e610);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_jammerOk && _aegisOcOk && _stipendOk && _milestoneOk),
+          jammerOk: _jammerOk,
+          aegisOcOk: _aegisOcOk,
+          stipendOk: _stipendOk,
+          milestoneOk: _milestoneOk,
+          err: _err610
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
@@ -4683,29 +4770,36 @@ ServerEvents.commandRegistry(_ev => {
           _pitch = Math.max(-85, Math.min(85, _pitch));
           _clearAirBox(_tx, _ty, _tz, 1);
         } else {
+          let _aimX = _pick.x + _ux * 8.0 + 0.5;
+          let _aimY = _pick.y + 0.5;
+          let _aimZ = _pick.z + _uz * 8.0 + 0.5;
           _clearAirBox(_tx, _ty, _tz, 2);
           _clearAirBox(_pick.x, _pick.y + 2, _pick.z, 2);
-          for (let _ci = 0; _ci <= 5; _ci++) {
-            let _frac = _ci / 5.0;
-            let _cxF = Math.floor(_tx + (_pick.x - _tx) * _frac);
-            let _czF = Math.floor(_tz + (_pick.z - _tz) * _frac);
-            let _yLo = Math.floor(_pick.y + 1);
-            let _yHi = Math.ceil(_ty) + 3;
-            for (let _fx = -3; _fx <= 3; _fx++) {
-              for (let _fz = -3; _fz <= 3; _fz++) {
+          for (let _ci = 0; _ci <= 8; _ci++) {
+            let _frac = _ci / 8.0;
+            let _cxF = Math.floor(_tx + (_aimX - _tx) * _frac);
+            let _czF = Math.floor(_tz + (_aimZ - _tz) * _frac);
+            let _yLo = Math.floor(_pick.y) - 1;
+            let _yHi = Math.ceil(_ty) + 4;
+            for (let _fx = -5; _fx <= 5; _fx++) {
+              for (let _fz = -5; _fz <= 5; _fz++) {
                 for (let _fy = _yLo; _fy <= _yHi; _fy++) {
                   let _fp = new _BP(_cxF + _fx, _fy, _czF + _fz);
                   let _fbid = String(_lvl.getBlockState(_fp).block.id);
-                  if (_fbid.indexOf("leaves") !== -1 || _fbid.indexOf("log") !== -1 || _fbid.indexOf("vine") !== -1) {
+                  if (
+                    _fbid.indexOf("leaves") !== -1 ||
+                    _fbid.indexOf("log") !== -1 ||
+                    _fbid.indexOf("vine") !== -1 ||
+                    _fbid.indexOf("foliage") !== -1 ||
+                    _fbid.indexOf("branch") !== -1 ||
+                    _fbid.indexOf("bush") !== -1
+                  ) {
                     _lvl.setBlock(_fp, _Air, 3);
                   }
                 }
               }
             }
           }
-          let _aimX = _pick.x + _ux * 8.0 + 0.5;
-          let _aimY = _pick.y + 0.5;
-          let _aimZ = _pick.z + _uz * 8.0 + 0.5;
           let _dxLook = _aimX - _tx;
           let _dzLook = _aimZ - _tz;
           let _dyLook = _aimY - (_ty + 1.62);

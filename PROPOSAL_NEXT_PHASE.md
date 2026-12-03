@@ -1,4 +1,22 @@
-# Starfall Bastion v0.60.3 階段成果報告與下階段提案
+# Starfall Bastion v0.61.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.61.0`**（Mode B 戰術防禦與自動化砲塔強化 Milestone — 累計 `v0.60.1 ~ v0.61.0` 後執行 124-case Full E2E + 4090 Visual QA 並發布 GitHub Release / Packwiz Pages）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.61.0 創意發想、複雜度評估與實作明細（Minor Milestone）
+
+- **主題方向（Mode B 已核准）**：**戰術防禦與自動化砲塔強化（收官里程碑）**
+- **本版 5 項提案與複雜度評估**：
+  1. **主堡電子脈衝干擾陣 `/bastion citadel_jammer [status|pulse|force]`**（中複雜度 → **本版實作**）：花費 `65` 銅幣（`150s` 冷卻）掃描核心 `52` 格範圍內敵軍，造成 `9` 點魔傷並施加 `8` 秒緩速 II 與虛弱 I。
+  2. **核心神盾超限過載 `/bastion aegis_overcharge [status|burst|force]`**（中複雜度 → **本版實作**）：花費 `60` 銅幣（`150s` 冷卻）即時回復核心 `+120 HP`、MFFS 護盾 `+300 HP`，並給予全隊 `25` 秒傷害吸收 II 與抗性 I。
+  3. **每日防務駐防津貼 `/bastion defense_stipend [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每人每日一次，發放個人 `25 + min(5, wallLv) × 5` 銅幣並撥入戰備金庫 `+25` 銅幣。
+  4. **防禦體系里程碑總評 `/bastion defense_milestone`**（低複雜度 → **本版實作**）：綜合砲塔等級、MFFS 護盾、四向城門、防空命中與核心血量輸出 `S/A/B/C` 評等。
+  5. **Client 3D 全息防禦火力網疊圖（Java Sidecar 重編譯）**（高複雜度／需修改 Sidecar 渲染管線 → **保留至 `v0.62.0+` 視需求啟動**）。
+
+---
+
+## 零之零、v0.60.3 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.60.3`**（Mode B 戰術防禦與自動化砲塔強化 Patch #3/3 — 僅本機快驗；下一版進入 **`v0.61.0`** 中版執行 124-case Full E2E + 4090 Visual QA 後統一發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 

@@ -9867,6 +9867,57 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdShieldLog === "function") _sb_cmdShieldLog(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("citadel_jammer")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCitadelJammer === "function") _sb_cmdCitadelJammer(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCitadelJammer === "function") _sb_cmdCitadelJammer(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("pulse").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCitadelJammer === "function") _sb_cmdCitadelJammer(_s, _w, _p, _pl, "pulse");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCitadelJammer === "function") _sb_cmdCitadelJammer(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("aegis_overcharge")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAegisOvercharge === "function") _sb_cmdAegisOvercharge(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAegisOvercharge === "function") _sb_cmdAegisOvercharge(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("burst").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAegisOvercharge === "function") _sb_cmdAegisOvercharge(_s, _p, _pl, "burst");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAegisOvercharge === "function") _sb_cmdAegisOvercharge(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("defense_stipend")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDefenseStipend === "function") _sb_cmdDefenseStipend(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDefenseStipend === "function") _sb_cmdDefenseStipend(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDefenseStipend === "function") _sb_cmdDefenseStipend(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDefenseStipend === "function") _sb_cmdDefenseStipend(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("defense_milestone")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDefenseMilestone === "function") _sb_cmdDefenseMilestone(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
