@@ -10593,6 +10593,45 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdFactoryAudit === "function") _sb_cmdFactoryAudit(_s, _w, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("exp_hub")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdExpeditionHub === "function") _sb_cmdExpeditionHub(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdExpeditionHub === "function") _sb_cmdExpeditionHub(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdExpeditionHub === "function") _sb_cmdExpeditionHub(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("rally").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdExpeditionHub === "function") _sb_cmdExpeditionHub(_s, _w, _p, _pl, "rally");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdExpeditionHub === "function") _sb_cmdExpeditionHub(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("squad_role")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadRole === "function") _sb_cmdSquadRole(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadRole === "function") _sb_cmdSquadRole(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("vanguard").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadRole === "function") _sb_cmdSquadRole(_s, _p, _pl, "vanguard");
+            })))
+            .then(_sb_Cmd.literal("medic").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadRole === "function") _sb_cmdSquadRole(_s, _p, _pl, "medic");
+            })))
+            .then(_sb_Cmd.literal("engineer").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadRole === "function") _sb_cmdSquadRole(_s, _p, _pl, "engineer");
+            })))
+            .then(_sb_Cmd.literal("driver").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadRole === "function") _sb_cmdSquadRole(_s, _p, _pl, "driver");
+            })))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

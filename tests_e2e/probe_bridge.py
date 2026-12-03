@@ -4528,6 +4528,52 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v065_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _expHubOk = false;
+        let _roleOk = false;
+        let _err651 = "";
+        try {
+          if (typeof _sb_cmdExpeditionHub === "function") {
+            let _prevEr = Number(_p.getInt("sb_exphub_rallies"));
+            let _prevEc = Number(_p.getInt("sb_exphub_cd_tick"));
+            let _prevEl = String(_p.getString("sb_exphub_last") || "");
+            let _rEh = _sb_cmdExpeditionHub(_srv, _lvl, _p, _pl, "force");
+            _expHubOk = Boolean(
+              _rEh && _rEh.ok &&
+              Number(_p.getInt("sb_exphub_rallies")) === (_prevEr + 1) &&
+              String(_p.getString("sb_exphub_last")).indexOf("role=") >= 0 &&
+              Number(_p.getInt("sb_exphub_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_exphub_rallies", _prevEr);
+            _p.putInt("sb_exphub_cd_tick", _prevEc);
+            _p.putString("sb_exphub_last", _prevEl);
+          }
+
+          if (typeof _sb_cmdSquadRole === "function") {
+            let _prevSr = String(_p.getString("sb_squad_role") || "");
+            let _prevSc = Number(_p.getInt("sb_squad_role_changes"));
+            let _rSr = _sb_cmdSquadRole(_srv, _p, _pl, "medic");
+            _roleOk = Boolean(
+              _rSr && _rSr.ok &&
+              String(_p.getString("sb_squad_role")) === "medic" &&
+              Number(_p.getInt("sb_squad_role_changes")) === (_prevSc + 1)
+            );
+            _p.putString("sb_squad_role", _prevSr);
+            _p.putInt("sb_squad_role_changes", _prevSc);
+          }
+        } catch (_e651) {
+          _err651 = String(_e651);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_expHubOk && _roleOk),
+          expHubOk: _expHubOk,
+          roleOk: _roleOk,
+          err: _err651
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
