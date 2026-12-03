@@ -9969,6 +9969,57 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdBossBounty === "function") _sb_cmdBossBounty(_s, _w, _p, _pl, "force");
             })))
         )
+        .then(
+          _sb_Cmd.literal("siege_mortar")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSiegeMortar === "function") _sb_cmdSiegeMortar(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSiegeMortar === "function") _sb_cmdSiegeMortar(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("fire").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSiegeMortar === "function") _sb_cmdSiegeMortar(_s, _w, _p, _pl, "fire");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSiegeMortar === "function") _sb_cmdSiegeMortar(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("vanguard_rally")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdVanguardRally === "function") _sb_cmdVanguardRally(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdVanguardRally === "function") _sb_cmdVanguardRally(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("call").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdVanguardRally === "function") _sb_cmdVanguardRally(_s, _p, _pl, "call");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdVanguardRally === "function") _sb_cmdVanguardRally(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("nuke_readiness")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdNukeReadiness === "function") _sb_cmdNukeReadiness(_s, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("war_chest_grant")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarChestGrant === "function") _sb_cmdWarChestGrant(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarChestGrant === "function") _sb_cmdWarChestGrant(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarChestGrant === "function") _sb_cmdWarChestGrant(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarChestGrant === "function") _sb_cmdWarChestGrant(_s, _w, _p, _pl, "force");
+            })))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

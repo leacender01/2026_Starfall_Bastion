@@ -3546,6 +3546,86 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v061_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _mortarOk = false;
+        let _rallyOk = false;
+        let _nukeReadyOk = false;
+        let _wcGrantOk = false;
+        let _err612 = "";
+        try {
+          if (typeof _sb_cmdSiegeMortar === "function") {
+            let _prevMu = Number(_p.getInt("sb_mortar_uses"));
+            let _prevMh = Number(_p.getInt("sb_mortar_hits"));
+            let _prevMc = Number(_p.getInt("sb_mortar_cd_tick"));
+            let _rMr = _sb_cmdSiegeMortar(_srv, _lvl, _p, _pl, "force");
+            _mortarOk = Boolean(
+              _rMr && _rMr.ok &&
+              Number(_p.getInt("sb_mortar_uses")) === (_prevMu + 1) &&
+              Number(_p.getInt("sb_mortar_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_mortar_uses", _prevMu);
+            _p.putInt("sb_mortar_hits", _prevMh);
+            _p.putInt("sb_mortar_cd_tick", _prevMc);
+          }
+
+          if (typeof _sb_cmdVanguardRally === "function") {
+            let _prevVu = Number(_p.getInt("sb_vanguard_uses"));
+            let _prevVc = Number(_p.getInt("sb_vanguard_cd_tick"));
+            let _rVr = _sb_cmdVanguardRally(_srv, _p, _pl, "force");
+            _rallyOk = Boolean(
+              _rVr && _rVr.ok &&
+              Number(_p.getInt("sb_vanguard_uses")) === (_prevVu + 1) &&
+              Number(_p.getInt("sb_vanguard_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_vanguard_uses", _prevVu);
+            _p.putInt("sb_vanguard_cd_tick", _prevVc);
+          }
+
+          if (typeof _sb_cmdNukeReadiness === "function") {
+            let _prevRc = Number(_p.getInt("sb_nuke_ready_checks"));
+            let _prevRl = String(_p.getString("sb_nuke_ready_last") || "");
+            let _rNr = _sb_cmdNukeReadiness(_srv, _p, _pl);
+            _nukeReadyOk = Boolean(
+              _rNr && _rNr.ok &&
+              _rNr.readinessPct >= 0 && _rNr.readinessPct <= 100 &&
+              Number(_p.getInt("sb_nuke_ready_checks")) === (_prevRc + 1)
+            );
+            _p.putInt("sb_nuke_ready_checks", _prevRc);
+            _p.putString("sb_nuke_ready_last", _prevRl);
+          }
+
+          if (typeof _sb_cmdWarChestGrant === "function") {
+            let _prevWd = Number(_p.getInt("sb_wc_grant_last_day"));
+            let _prevWcCl = Number(_p.getInt("sb_wc_grant_claims"));
+            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            _p.putInt("sb_wc_grant_last_day", -1);
+            let _wg1 = _sb_cmdWarChestGrant(_srv, _lvl, _p, _pl, "claim");
+            let _wg2 = _sb_cmdWarChestGrant(_srv, _lvl, _p, _pl, "claim");
+            _wcGrantOk = Boolean(
+              _wg1 && _wg1.ok &&
+              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 45) &&
+              _wg2 && (_wg2.ok === false) &&
+              Number(_p.getInt("sb_wc_grant_claims")) === (_prevWcCl + 1)
+            );
+            _p.putInt("sb_wc_grant_last_day", _prevWd);
+            _p.putInt("sb_wc_grant_claims", _prevWcCl);
+            _p.putInt("sb_warchest_copper", _prevWc);
+          }
+        } catch (_e612) {
+          _err612 = String(_e612);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_mortarOk && _rallyOk && _nukeReadyOk && _wcGrantOk),
+          mortarOk: _mortarOk,
+          rallyOk: _rallyOk,
+          nukeReadyOk: _nukeReadyOk,
+          wcGrantOk: _wcGrantOk,
+          err: _err612
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
