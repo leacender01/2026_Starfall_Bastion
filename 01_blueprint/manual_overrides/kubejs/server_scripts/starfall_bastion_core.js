@@ -10743,6 +10743,12 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdWarfrontAudit === "function") _sb_cmdWarfrontAudit(_s, _w, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("lane_balance")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdLaneBalance === "function") _sb_cmdLaneBalance(_s, _w, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

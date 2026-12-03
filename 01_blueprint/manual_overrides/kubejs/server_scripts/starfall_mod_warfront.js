@@ -1213,6 +1213,7 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
   _sb_p.putInt("sb_wf_cap_fp_" + _sb_op.idx, 0);
   _sb_p.putInt("sb_wf_cap_stage_" + _sb_op.idx, 0);
   _sb_removeOutpostCapBossbar(_sb_srv, _sb_op.idx);
+  _sb_p.putInt("sb_wf_grepulse_cd_" + _sb_op.idx, Number(_sb_srv.tickCount) + 1200);
 
   _sb_lvl.getBlock(_sb_op.x, _sb_oy, _sb_op.z).set("minecraft:iron_block");
   _sb_lvl.getBlock(_sb_op.x, _sb_oy + 1, _sb_op.z).set("minecraft:emerald_block");
@@ -1318,6 +1319,26 @@ function _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy) {
   _sb_p.putInt("sb_wf_cap_fp_" + _sb_op.idx, 0);
   _sb_p.putInt("sb_wf_cap_stage_" + _sb_op.idx, 0);
   _sb_removeOutpostCapBossbar(_sb_srv, _sb_op.idx);
+  _sb_p.putInt("sb_wf_grepulse_cd_" + _sb_op.idx, Number(_sb_srv.tickCount) + 1200);
+  try {
+    let _AABBf = _sb_cls("net.minecraft.world.phys.AABB");
+    let _cxF = Number(_sb_p.getInt("sb_core_x"));
+    let _czF = Number(_sb_p.getInt("sb_core_z"));
+    let _dxF = _cxF - _sb_op.x;
+    let _dzF = _czF - _sb_op.z;
+    let _lenF = Math.max(1, Math.hypot(_dxF, _dzF));
+    let _rxF = Math.floor(_sb_op.x + (_dxF / _lenF) * 36);
+    let _rzF = Math.floor(_sb_op.z + (_dzF / _lenF) * 36);
+    let _ryF = _sb_findSurfaceY(_sb_lvl, _rxF, _rzF);
+    let _fBox = new _AABBf(_sb_op.x - 28, _sb_oy - 12, _sb_op.z - 28, _sb_op.x + 28, _sb_oy + 20, _sb_op.z + 28);
+    let _fNear = _sb_lvl.getEntitiesWithin(_fBox);
+    for (let _fiF = 0; _fiF < _fNear.size(); _fiF++) {
+      let _fe = _fNear.get(_fiF);
+      if (_fe && _fe.isAlive() && _fe.tags && _fe.tags.contains("sb_lane_friendly")) {
+        _fe.setPosition(_rxF + 0.5 + (_fiF % 3), _ryF + 1.0, _rzF + 0.5 + Math.floor(_fiF / 3));
+      }
+    }
+  } catch (_eRegroupF) {}
 
   _sb_lvl.getBlock(_sb_op.x, _sb_oy, _sb_op.z).set("minecraft:crying_obsidian");
   _sb_lvl.getBlock(_sb_op.x, _sb_oy + 1, _sb_op.z).set("minecraft:redstone_block");
@@ -2233,21 +2254,27 @@ function _sb_spawnOutpostGuardRepulse(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
       _repulseNear++;
     }
   }
-  if (_guards.length < 2 || _repulseNear >= 8) return [];
+  if (_guards.length < 2 || _repulseNear >= 5) return [];
 
   let _cdKey = "sb_wf_grepulse_cd_" + _sb_op.idx;
-  if (_sb_p.contains(_cdKey) && (_sb_tick - _sb_p.getInt(_cdKey)) < 240) return [];
+  if (_sb_p.contains(_cdKey) && (_sb_tick - _sb_p.getInt(_cdKey)) < 900) return [];
   _sb_p.putInt(_cdKey, _sb_tick);
 
   let _tier = Math.max(1, Math.min(5, Number(_sb_op.tier || 1)));
   let _dayNum = Math.max(1, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1);
   let _sf = _sb_getOutpostStrengthFactor(_sb_p, _sb_op, _dayNum);
 
-  let _squad = [
-    { id: "minecraft:vindicator", role: "captain", hp: 45 + _tier * 10 },
-    { id: "minecraft:vindicator", role: "captain", hp: 45 + _tier * 10 },
-    { id: "minecraft:pillager", role: "shooter", hp: 34 + _tier * 6 }
-  ];
+  let _squad = (_dayNum <= 2 && _tier <= 1)
+    ? [
+        { id: "minecraft:zombie", role: "vanguard", hp: 26 },
+        { id: "minecraft:skeleton", role: "shooter", hp: 24 },
+        { id: "minecraft:pillager", role: "raider", hp: 28 }
+      ]
+    : [
+        { id: "minecraft:vindicator", role: "captain", hp: 45 + _tier * 10 },
+        { id: "minecraft:vindicator", role: "captain", hp: 45 + _tier * 10 },
+        { id: "minecraft:pillager", role: "shooter", hp: 34 + _tier * 6 }
+      ];
   if (_guards.length >= 4 || _tier >= 2) {
     _squad.push({ id: "minecraft:ravager", role: "breaker", hp: 85 + _tier * 15 });
   }
@@ -2436,10 +2463,13 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
   let _troopLv = _sb_getTroopLevel(_sb_p);
   let _friendlyLaneCap = [18, 28, 38, 50, 64][_troopLv - 1];
   let _friendlyPerOutpost = [2, 2, 3, 4, 4][_troopLv - 1];
-  let _enemyLaneCap = Math.min(110, Math.round(48 * _wfScale.capMult * (1.0 + Math.min(0.60, (_dayNum - 1) * 0.025))));
-  let _enemyPerWave = Math.min(10, 5 + Math.floor(_wfScale.players / 2));
+  let _baseEnemyCap = Math.min(110, Math.round(48 * _wfScale.capMult * (1.0 + Math.min(0.60, (_dayNum - 1) * 0.025))));
+  let _enemyLaneCap = (_dayNum <= 2) ? Math.min(22, _baseEnemyCap) : ((_dayNum === 3) ? Math.min(32, _baseEnemyCap) : _baseEnemyCap);
+  let _baseEnemyWave = Math.min(10, 5 + Math.floor(_wfScale.players / 2));
+  let _enemyPerWave = (_dayNum <= 2) ? 2 : ((_dayNum === 3) ? 3 : _baseEnemyWave);
   let _lastWave = _sb_p.contains("sb_wf_last_wave_tick") ? _sb_p.getInt("sb_wf_last_wave_tick") : 0;
   let _isDay = (_sb_tod < 12000);
+  let _day1Grace = (_dayNum === 1 && _isDay);
   let _fTypes = (_troopLv >= 2)
     ? ["recruits:recruit_shieldman", "recruits:crossbowman", "recruits:recruit", "recruits:bowman"]
     : ["recruits:recruit", "recruits:bowman"];
@@ -2463,9 +2493,10 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
           let _fg = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, "minecraft:iron_golem", _ao.op.x + 4, _ao.oy, _ao.op.z + 4, true, "§6[重裝推線機兵 " + _ao.op.code + "]", _ao.op.lane, _sb_p, null);
           if (_fg) { _laneF.push(_fg); _fGolemCnt++; }
         }
-      } else {
+      } else if (!_day1Grace) {
         let _sf = _sb_getOutpostStrengthFactor(_sb_p, _ao.op, _dayNum);
         let _eWant = Math.min(8, Math.max(2, Math.round(_enemyPerWave * Math.min(2.0, _sf.distMult) * Math.min(1.5, _sf.dayMult))));
+        if (_dayNum <= 2) _eWant = Math.min(2, _eWant);
         let _ePool = (_ao.op.tier >= 3 || _sf.pastHalf || _dayNum >= 12)
           ? [
               { t: "minecraft:vindicator", dx: -3, dz: -3, name: "§c[敵營突擊]" },
@@ -2487,14 +2518,16 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     }
   }
 
-  // Trigger elite counter-push whenever friendly guards push into an enemy outpost
-  for (let _aiR = 0; _aiR < _activeOps.length; _aiR++) {
-    let _aoR = _activeOps[_aiR];
-    if (_aoR.op.owner === "enemy") {
-      try {
-        let _rep = _sb_spawnOutpostGuardRepulse(_sb_srv, _sb_lvl, _sb_p, _aoR.op, _aoR.oy, _sb_tick);
-        for (let _riR = 0; _riR < _rep.length; _riR++) _laneE.push(_rep[_riR]);
-      } catch (_eRepLoop) {}
+  // Trigger elite counter-push whenever friendly guards push into an enemy outpost (skipped during Day 1 daytime prep)
+  if (!_day1Grace) {
+    for (let _aiR = 0; _aiR < _activeOps.length; _aiR++) {
+      let _aoR = _activeOps[_aiR];
+      if (_aoR.op.owner === "enemy") {
+        try {
+          let _rep = _sb_spawnOutpostGuardRepulse(_sb_srv, _sb_lvl, _sb_p, _aoR.op, _aoR.oy, _sb_tick);
+          for (let _riR = 0; _riR < _rep.length; _riR++) _laneE.push(_rep[_riR]);
+        } catch (_eRepLoop) {}
+      }
     }
   }
 

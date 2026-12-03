@@ -4741,6 +4741,34 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v066_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _lbalOk = false;
+        let _err661 = "";
+        try {
+          if (typeof _sb_cmdLaneBalance === "function") {
+            let _prevBv = Number(_p.getInt("sb_lbal_views"));
+            let _prevBl = String(_p.getString("sb_lbal_last") || "");
+            let _rLb = _sb_cmdLaneBalance(_srv, _lvl, _p, _pl);
+            _lbalOk = Boolean(
+              _rLb && _rLb.ok &&
+              Number(_p.getInt("sb_lbal_views")) === (_prevBv + 1) &&
+              String(_p.getString("sb_lbal_last")).indexOf("cap=") >= 0
+            );
+            _p.putInt("sb_lbal_views", _prevBv);
+            _p.putString("sb_lbal_last", _prevBl);
+          }
+        } catch (_e661) {
+          _err661 = String(_e661);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_lbalOk),
+          lbalOk: _lbalOk,
+          err: _err661
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
