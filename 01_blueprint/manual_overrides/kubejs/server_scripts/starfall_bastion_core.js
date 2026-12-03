@@ -10293,6 +10293,48 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdUnifiedReport === "function") _sb_cmdUnifiedReport(_s, _w, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("block_ux")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBlockUx === "function") _sb_cmdBlockUx(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBlockUx === "function") _sb_cmdBlockUx(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBlockUx === "function") _sb_cmdBlockUx(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("scan").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBlockUx === "function") _sb_cmdBlockUx(_s, _w, _p, _pl, "scan");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBlockUx === "function") _sb_cmdBlockUx(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("ui_mode")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUiScale === "function") _sb_cmdUiScale(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUiScale === "function") _sb_cmdUiScale(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("compact").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUiScale === "function") _sb_cmdUiScale(_s, _p, _pl, "compact");
+            })))
+            .then(_sb_Cmd.literal("detailed").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUiScale === "function") _sb_cmdUiScale(_s, _p, _pl, "detailed");
+            })))
+            .then(_sb_Cmd.literal("minimal").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUiScale === "function") _sb_cmdUiScale(_s, _p, _pl, "minimal");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("interact_log")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdInteractLog === "function") _sb_cmdInteractLog(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

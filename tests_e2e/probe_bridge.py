@@ -4080,6 +4080,67 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v063_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _buxOk = false;
+        let _uiOk = false;
+        let _ilogOk = false;
+        let _err631 = "";
+        try {
+          if (typeof _sb_cmdBlockUx === "function") {
+            let _prevBs = Number(_p.getInt("sb_bux_scans"));
+            let _prevBl = String(_p.getString("sb_bux_last_scan") || "");
+            let _prevBc = Number(_p.getInt("sb_bux_cd_tick"));
+            let _rBx = _sb_cmdBlockUx(_srv, _lvl, _p, _pl, "force");
+            _buxOk = Boolean(
+              _rBx && _rBx.ok &&
+              Number(_p.getInt("sb_bux_scans")) === (_prevBs + 1) &&
+              String(_p.getString("sb_bux_last_scan")).indexOf("core=") >= 0 &&
+              Number(_p.getInt("sb_bux_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_bux_scans", _prevBs);
+            _p.putString("sb_bux_last_scan", _prevBl);
+            _p.putInt("sb_bux_cd_tick", _prevBc);
+          }
+
+          if (typeof _sb_cmdUiScale === "function") {
+            let _prevUm = String(_p.getString("sb_ui_mode") || "");
+            let _prevUc = Number(_p.getInt("sb_ui_mode_changes"));
+            let _rUi = _sb_cmdUiScale(_srv, _p, _pl, "detailed");
+            _uiOk = Boolean(
+              _rUi && _rUi.ok &&
+              String(_p.getString("sb_ui_mode")) === "detailed" &&
+              Number(_p.getInt("sb_ui_mode_changes")) === (_prevUc + 1)
+            );
+            _p.putString("sb_ui_mode", _prevUm);
+            _p.putInt("sb_ui_mode_changes", _prevUc);
+          }
+
+          if (typeof _sb_cmdInteractLog === "function") {
+            let _prevIv = Number(_p.getInt("sb_ilog_views"));
+            let _prevIl = String(_p.getString("sb_ilog_last") || "");
+            let _rIl = _sb_cmdInteractLog(_srv, _p, _pl);
+            _ilogOk = Boolean(
+              _rIl && _rIl.ok &&
+              Number(_p.getInt("sb_ilog_views")) === (_prevIv + 1) &&
+              String(_p.getString("sb_ilog_last")).indexOf("barrel=") >= 0
+            );
+            _p.putInt("sb_ilog_views", _prevIv);
+            _p.putString("sb_ilog_last", _prevIl);
+          }
+        } catch (_e631) {
+          _err631 = String(_e631);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_buxOk && _uiOk && _ilogOk),
+          buxOk: _buxOk,
+          uiOk: _uiOk,
+          ilogOk: _ilogOk,
+          err: _err631
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
