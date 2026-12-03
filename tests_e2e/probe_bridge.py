@@ -5037,6 +5037,50 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v068_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _auditOk = false;
+        let _bossHudOk = false;
+        let _err680 = "";
+        try {
+          let _prevPv = Number(_p.getInt("sb_polish_audit_views"));
+          let _prevPl = String(_p.getString("sb_polish_audit_last") || "");
+          if (typeof _sb_cmdPolishAudit === "function") {
+            let _rPa = _sb_cmdPolishAudit(_srv, _lvl, _p, _pl);
+            _auditOk = Boolean(
+              _rPa && _rPa.ok &&
+              Number(_p.getInt("sb_polish_audit_views")) === (_prevPv + 1) &&
+              String(_p.getString("sb_polish_audit_last")).indexOf("overhead_boss=true") >= 0 &&
+              String(_p.getString("sb_polish_audit_last")).indexOf("mutant_revive_cap=3") >= 0
+            );
+          }
+          if (typeof _sb_v680_evalReviveCap === "function") {
+            let _rc2 = _sb_v680_evalReviveCap(2);
+            let _rc3 = _sb_v680_evalReviveCap(3);
+            _auditOk = _auditOk && Boolean(_rc2 && _rc2.allow && _rc3 && !_rc3.allow && _rc3.max === 3);
+          }
+          _p.putInt("sb_polish_audit_views", _prevPv);
+          _p.putString("sb_polish_audit_last", _prevPl);
+
+          // Verify elite HUD bossbars stay removed from top of screen (overhead-only)
+          let _HP68 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _eRes = Number(_HP68.updateEliteBossbars(_srv, _lvl));
+          let _cbe = _srv.getCustomBossEvents();
+          let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+          let _bar0 = _cbe ? _cbe.get(_RL.parse("starfall:elite_0")) : null;
+          _bossHudOk = (_eRes >= 0 && _bar0 === null);
+        } catch (_e680) {
+          _err680 = String(_e680);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_auditOk && _bossHudOk),
+          auditOk: _auditOk,
+          bossHudOk: _bossHudOk,
+          err: _err680
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

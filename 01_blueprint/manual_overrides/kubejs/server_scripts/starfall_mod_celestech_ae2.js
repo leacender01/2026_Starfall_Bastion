@@ -725,7 +725,7 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       let _dxA = Number(_plAd.x) - (_ax + 0.5);
       let _dyA = Number(_plAd.y) - _ay;
       let _dzA = Number(_plAd.z) - (_az + 0.5);
-      if ((_dxA * _dxA + _dzA * _dzA) <= (3.5 * 3.5) && Math.abs(_dyA) <= 3.5) {
+      if ((_dxA * _dxA + _dzA * _dzA) <= (5.5 * 5.5) && Math.abs(_dyA) <= 4.0) {
         _sb_claimStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _plAd);
         break;
       }
@@ -1065,7 +1065,10 @@ function _sb_spawnStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _sb_force) {
   if (typeof _sb_spawnAirdropFlareFx === "function") {
     _sb_spawnAirdropFlareFx(_sb_srv, _ax, _ay + 1, _az);
   }
-  _sb_srv.tell("§6§l[點子 M｜星殞戰術空投艙] §f白晝信標空投補給已墜落於 §e(" + _ax + ", " + _ay + ", " + _az + ")§f！靠近補給艙即可領取 §6+60 銅幣・9mm×96・防彈板×2・鐵錠×8§f！");
+  let _adDirTxt = (typeof _sb_formatDirFromCore === "function")
+    ? _sb_formatDirFromCore(_sb_p, _ax, _az, "outskirts")
+    : ("(" + _ax + ", " + _ay + ", " + _az + ")");
+  _sb_srv.tell("§6§l[點子 M｜星殞戰術空投艙] §f白晝信標空投補給已墜落於 §e" + _adDirTxt + " §7[" + _ax + ", " + _ay + ", " + _az + "]§f！靠近或右鍵補給艙立即入庫 §6+60 銅幣・+96 9mm・防彈板×2・醫療包×1・鐵錠×8（直入背包）§f！");
   if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return { ok: true, x: _ax, y: _ay, z: _az, day: _dayNow };
 }
@@ -1093,26 +1096,48 @@ function _sb_claimStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
     let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
     let _VA = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
     _VE.addBalance(_sb_pl, 60);
+    _VE.broadcastHudSync(_sb_srv);
     _VE.sendHudSync(_sb_pl);
     _VA.addAmmo(_sb_pl, "tacz:9mm", 96);
     _VA.syncPlayer(_sb_pl);
   } catch (_eAdRw) {}
+  if (typeof _sb_updateBaseVaultDisplay === "function") {
+    try { _sb_updateBaseVaultDisplay(_sb_srv, _sb_lvl, _sb_p, true); } catch (_eAdVlt) {}
+  }
   try {
     _sb_pl.give(Item.of("superbwarfare:armor_plate", 2));
-    if (_sb_getAe2Level(_sb_p) >= 1) {
-      let _ins = _sb_ae2InsertItem(_sb_lvl, _sb_p, "minecraft:iron_ingot", 8);
-      if (_ins < 8) _sb_pl.give(Item.of("minecraft:iron_ingot", 8 - _ins));
-    } else {
-      _sb_pl.give(Item.of("minecraft:iron_ingot", 8));
-    }
+    _sb_pl.give(Item.of("superbwarfare:medical_kit", 1));
+    _sb_pl.give(Item.of("minecraft:iron_ingot", 8));
   } catch (_eAdIt) {}
 
   if (typeof _sb_addMvpStat === "function") {
     _sb_addMvpStat(_sb_p, "sb_mvp_captures_json", String(_sb_pl.scoreboardName), 1);
   }
   _sb_srv.runCommandSilent("playsound minecraft:entity.player.levelup master @a " + _ax + " " + _ay + " " + _az + " 1.0 1.2");
-  let _msgCl = "§a§l[空投補給成功奪取！] §f" + String(_sb_pl.scoreboardName) + " 回收星殞補給艙（§6+60 銅・9mm+96・防彈板×2・鐵錠×8§f｜累計 §e" + _claims + "§f 次）！";
+  let _msgCl = "§a§l[空投補給成功奪取！] §f" + String(_sb_pl.scoreboardName) + " 回收星殞補給艙（§6+60 銅幣已入庫・9mm+96・防彈板×2・醫療包×1・鐵錠×8 直入背包§f｜累計 §e" + _claims + "§f 次）！";
   _sb_srv.tell(_msgCl);
   if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return { ok: true, player: String(_sb_pl.scoreboardName), claimCount: _claims, message: _msgCl };
 }
+
+function _sb_handleAirdropBlockRightClick(_sb_ev) {
+  try {
+    let _srv = _sb_ev.server;
+    let _pl = _sb_ev.player;
+    let _blk = _sb_ev.block;
+    if (!_srv || !_pl || !_blk) return;
+    let _p = _srv.persistentData;
+    if (!_p || !_p.getBoolean("sb_airdrop_active")) return;
+    let _ax = _p.getInt("sb_airdrop_x");
+    let _ay = _p.getInt("sb_airdrop_y");
+    let _az = _p.getInt("sb_airdrop_z");
+    if (Number(_blk.x) === _ax && Number(_blk.z) === _az && (Number(_blk.y) === _ay || Number(_blk.y) === (_ay + 1))) {
+      _sb_ev.cancel();
+      _sb_claimStarfallAirdrop(_srv, _sb_ev.level, _p, _pl);
+    }
+  } catch (_eAdClk) {}
+}
+
+BlockEvents.rightClicked("minecraft:barrel", _sb_handleAirdropBlockRightClick);
+BlockEvents.rightClicked("celestech:star_radar", _sb_handleAirdropBlockRightClick);
+BlockEvents.rightClicked("minecraft:beacon", _sb_handleAirdropBlockRightClick);

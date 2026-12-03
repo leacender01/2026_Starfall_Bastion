@@ -468,10 +468,17 @@ public final class StarfallServerHotpaths {
                     ent.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
                 }
             }
-            try {
-                ent.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80, 0, false, false));
-                count++;
-            } catch (Throwable ignored) {
+            boolean isEliteHighlight = isSpecialInfected(ent)
+                    || ent.getMaxHealth() >= 80.0f
+                    || (tags != null && (tags.contains("sb_apex_boss")
+                    || tags.contains("sb_citadel_boss")
+                    || tags.contains("sb_power_saboteur")));
+            if (isEliteHighlight) {
+                try {
+                    ent.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0, false, false));
+                    count++;
+                } catch (Throwable ignored) {
+                }
             }
         }
         return count;
@@ -932,71 +939,36 @@ public final class StarfallServerHotpaths {
         }
 
         candidates.sort(Comparator.comparingDouble(EliteCandidate::distSq));
-        int activeCount = Math.min(3, candidates.size());
         for (int slot = 0; slot < 3; slot++) {
             ResourceLocation barId = ResourceLocation.fromNamespaceAndPath("starfall", "elite_" + slot);
-            if (slot < candidates.size()) {
-                LivingEntity mob = candidates.get(slot).entity();
-                String eid = entityIdOf(mob);
-                String label = ELITE_NAMES_ZH.get(eid);
-                if (label == null) {
-                    Component dn = mob.getDisplayName();
-                    label = "特感威脅・" + (dn != null ? dn.getString() : eid);
-                }
-                float rawHp = mob.getHealth();
-                float rawMax = mob.getMaxHealth();
-                if (!Float.isFinite(rawHp) || !Float.isFinite(rawMax) || rawMax <= 0.0f) continue;
-                int hp = Math.max(0, Math.round(rawHp));
-                int maxHp = Math.max(1, Math.round(rawMax));
-                boolean isRed = mob.getTags().contains("sb_apex_boss") || maxHp >= 120;
-                String titleText = (isRed ? "§c§l" : "§d§l") + label + " §f(" + hp + "/" + maxHp + ")";
-
-                List<ServerPlayer> nearList = new ArrayList<>();
-                StringBuilder uuidSb = new StringBuilder();
-                double mx = mob.getX();
-                double my = mob.getY();
-                double mz = mob.getZ();
-                for (int pj = 0; pj < allPlayers.size(); pj++) {
-                    ServerPlayer pl2 = allPlayers.get(pj);
-                    if (pl2 == null || pl2.isSpectator() || pl2.serverLevel() != level) continue;
-                    double dx2 = pl2.getX() - mx;
-                    double dy2 = pl2.getY() - my;
-                    double dz2 = pl2.getZ() - mz;
-                    if (dx2 * dx2 + dy2 * dy2 + dz2 * dz2 <= 52.0 * 52.0) {
-                        nearList.add(pl2);
-                        uuidSb.append(pl2.getUUID()).append(',');
-                    }
-                }
-
-                String cacheKey = titleText + "|" + hp + "|" + maxHp + "|" + (isRed ? "R" : "P") + "|" + uuidSb;
-                CustomBossEvent bar = cbe.get(barId);
-                if (bar == null || !cacheKey.equals(slotCache[slot])) {
-                    Component titleComp = Component.literal(titleText);
-                    if (bar == null) {
-                        bar = cbe.create(barId, titleComp);
-                    } else {
-                        bar.setName(titleComp);
-                    }
-                    bar.setColor(isRed ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.PURPLE);
-                    bar.setOverlay(BossEvent.BossBarOverlay.NOTCHED_10);
-                    bar.setMax(maxHp);
-                    bar.setValue(hp);
-                    bar.setVisible(true);
-                    bar.setPlayers(nearList);
-                    slotCache[slot] = cacheKey;
-                }
-                ACTIVE_ELITE_SLOTS[slot] = true;
-            } else if (ACTIVE_ELITE_SLOTS[slot] || slotCache[slot] != null) {
-                CustomBossEvent oldBar = cbe.get(barId);
-                if (oldBar != null) {
-                    oldBar.removeAllPlayers();
-                    cbe.remove(oldBar);
-                }
-                slotCache[slot] = null;
-                ACTIVE_ELITE_SLOTS[slot] = false;
+            CustomBossEvent oldBar = cbe.get(barId);
+            if (oldBar != null) {
+                oldBar.removeAllPlayers();
+                cbe.remove(oldBar);
             }
+            slotCache[slot] = null;
+            ACTIVE_ELITE_SLOTS[slot] = false;
         }
-        return activeCount;
+        int updatedHeads = Math.min(8, candidates.size());
+        for (int ci = 0; ci < updatedHeads; ci++) {
+            LivingEntity mob = candidates.get(ci).entity();
+            String eid = entityIdOf(mob);
+            String label = ELITE_NAMES_ZH.get(eid);
+            if (label == null) {
+                Component dn = mob.getDisplayName();
+                label = "特感・" + (dn != null ? dn.getString() : eid);
+            }
+            float rawHp = mob.getHealth();
+            float rawMax = mob.getMaxHealth();
+            if (!Float.isFinite(rawHp) || !Float.isFinite(rawMax) || rawMax <= 0.0f) continue;
+            int hp = Math.max(0, Math.round(rawHp));
+            int maxHp = Math.max(1, Math.round(rawMax));
+            boolean isRed = mob.getTags().contains("sb_apex_boss") || maxHp >= 120;
+            String titleText = (isRed ? "§c§l" : "§d§l") + label + " §f[" + hp + "/" + maxHp + "]";
+            mob.setCustomName(Component.literal(titleText));
+            mob.setCustomNameVisible(true);
+        }
+        return candidates.size();
     }
 
     public static int[] countOutpostEntities(ServerLevel level, int ox, int oy, int oz) {

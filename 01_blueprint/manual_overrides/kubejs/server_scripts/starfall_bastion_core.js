@@ -2239,16 +2239,22 @@ EntityEvents.spawned(_sb_ev => {
       let _sb_dx = Number(_sb_ent.x) - _sb_cx;
       let _sb_dz = Number(_sb_ent.z) - _sb_cz;
       let _sb_wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
-      let _sb_isWaveMob = Boolean(_sb_ent.tags && (_sb_ent.tags.contains("sb_tri_mob") || _sb_ent.tags.contains("sb_poi_guard")));
+      let _sb_isForcedTri = Boolean(_sb_ent.tags && _sb_ent.tags.contains("sb_forced_tri_wave"));
+      let _sb_isWaveMob = Boolean(_sb_isForcedTri || (_sb_ent.tags && (_sb_ent.tags.contains("sb_tri_mob") || _sb_ent.tags.contains("sb_poi_guard"))));
+      let _sb_canSky = false;
+      try { _sb_canSky = Boolean(_sb_lvl.canSeeSky(_sb_ent.blockPosition())); } catch (_eSkSp) {}
 
-      // Block ALL hostile spawns underground near base or inside/under the base footprint (any Y, day or night)
-      if ((_sb_dx * _sb_dx + _sb_dz * _sb_dz) <= (144 * 144) && Number(_sb_ent.y) < (_sb_cy - 3.5)) {
+      // Block ALL hostile spawns inside/under the base footprint, or underground without sky access near base
+      let _sb_inBaseBand = (Math.abs(_sb_dx) <= (_sb_wallR + 12) && Math.abs(_sb_dz) <= (_sb_wallR + 12));
+      if (_sb_inBaseBand && Number(_sb_ent.y) < (_sb_cy - 3.5)) {
+        _sb_shouldCancel = true;
+      } else if ((_sb_dx * _sb_dx + _sb_dz * _sb_dz) <= (144 * 144) && !_sb_canSky && Number(_sb_ent.y) < (_sb_cy - 18.0)) {
         _sb_shouldCancel = true;
       } else if (Math.abs(_sb_dx) <= (_sb_wallR + 6) && Math.abs(_sb_dz) <= (_sb_wallR + 6)) {
         _sb_shouldCancel = true;
       } else if ((_sb_dx * _sb_dx + _sb_dz * _sb_dz) <= (144 * 144)) {
         // Within 144m of base: block ALL non-wave natural spawns (prevents infinite 1-for-1 refill)
-        if (!_sb_isWaveMob || _sb_isClearDay || !_sb_isMobAllowedForDay(_sb_eid, _sb_dayNum)) {
+        if (!_sb_isWaveMob || (!_sb_isForcedTri && (_sb_isClearDay || !_sb_isMobAllowedForDay(_sb_eid, _sb_dayNum)))) {
           _sb_shouldCancel = true;
         } else {
           let _sb_stage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
@@ -2375,55 +2381,31 @@ function _sb_updateEliteBossbars(_sb_srv, _sb_lvl) {
 
   for (let _slot = 0; _slot < 3; _slot++) {
     let _barRl = _sb_RL.parse("starfall:elite_" + _slot);
-    if (_slot < _sb_candidates.length) {
-      let _mob = _sb_candidates[_slot].ent;
-      let _typeId = String(_mob.type);
-      let _label = _sb_eliteNamesZh[_typeId] || ("特感威脅・" + String(_mob.displayName ? _mob.displayName.getString() : _typeId));
-      let _rawHp = Number(_mob.health);
-      let _rawMax = Number(_mob.maxHealth);
-      if (!isFinite(_rawHp) || !isFinite(_rawMax) || _rawMax <= 0) continue;
-      let _hp = Math.max(0, Math.round(_rawHp));
-      let _maxHp = Math.max(1, Math.round(_rawMax));
-      let _isRed = (_mob.tags && _mob.tags.contains("sb_apex_boss")) || _maxHp >= 120;
-      let _prefix = _isRed ? "§c§l" : "§d§l";
-      let _titleComp = _sb_Comp.literal(_prefix + _label + " §f(" + _hp + "/" + _maxHp + ")");
-
-      let _bar = _sb_cbe.get(_barRl);
-      if (!_bar) {
-        _bar = _sb_cbe.create(_barRl, _titleComp);
-      } else {
-        _bar.setName(_titleComp);
-      }
-      _bar.setColor(_isRed ? _sb_Color.RED : _sb_Color.PURPLE);
-      _bar.setOverlay(_sb_Overlay.NOTCHED_10);
-      _bar.setMax(_maxHp);
-      _bar.setValue(_hp);
-      _bar.setVisible(true);
-
-      let _nearList = new _sb_ArrayList();
-      let _mx = Number(_mob.x);
-      let _my = Number(_mob.y);
-      let _mz = Number(_mob.z);
-      for (let _pj = 0; _pj < _sb_players.size(); _pj++) {
-        let _pl2 = _sb_players.get(_pj);
-        if (!_pl2 || _pl2.isSpectator()) continue;
-        let _dx2 = Number(_pl2.x) - _mx;
-        let _dy2 = Number(_pl2.y) - _my;
-        let _dz2 = Number(_pl2.z) - _mz;
-        if (_dx2 * _dx2 + _dy2 * _dy2 + _dz2 * _dz2 <= 52 * 52) {
-          _nearList.add(_pl2);
-        }
-      }
-      _bar.setPlayers(_nearList);
-      _sb_activeBossSlots[_slot] = true;
-    } else if (_sb_activeBossSlots[_slot]) {
-      let _old2 = _sb_cbe.get(_barRl);
-      if (_old2) {
-        _old2.removeAllPlayers();
-        _sb_cbe.remove(_old2);
-      }
-      _sb_activeBossSlots[_slot] = false;
+    let _oldBar = _sb_cbe.get(_barRl);
+    if (_oldBar) {
+      _oldBar.removeAllPlayers();
+      _sb_cbe.remove(_oldBar);
     }
+    _sb_activeBossSlots[_slot] = false;
+  }
+
+  let _maxHeads = Math.min(8, _sb_candidates.length);
+  for (let _ci = 0; _ci < _maxHeads; _ci++) {
+    let _mob = _sb_candidates[_ci].ent;
+    let _typeId = String(_mob.type);
+    let _label = _sb_eliteNamesZh[_typeId] || ("特感・" + String(_mob.displayName ? _mob.displayName.getString() : _typeId));
+    let _rawHp = Number(_mob.health);
+    let _rawMax = Number(_mob.maxHealth);
+    if (!isFinite(_rawHp) || !isFinite(_rawMax) || _rawMax <= 0) continue;
+    let _hp = Math.max(0, Math.round(_rawHp));
+    let _maxHp = Math.max(1, Math.round(_rawMax));
+    let _isRed = (_mob.tags && _mob.tags.contains("sb_apex_boss")) || _maxHp >= 120;
+    let _prefix = _isRed ? "§c§l" : "§d§l";
+    let _titleComp = _sb_Comp.literal(_prefix + _label + " §f[" + _hp + "/" + _maxHp + "]");
+    try {
+      _mob.setCustomName(_titleComp);
+      _mob.setCustomNameVisible(true);
+    } catch (_eNmH) {}
   }
 }
 
@@ -7610,7 +7592,7 @@ ServerEvents.tick(_sb_ev => {
       let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
       let _sb_mobClass = _sb_cls("net.minecraft.world.entity.monster.Monster");
       let _sb_attrClass = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
-      let _sb_scanBox = new _sb_boxClass(_sb_cx - 80, _sb_cy - 24, _sb_cz - 80, _sb_cx + 80, _sb_cy + 40, _sb_cz + 80);
+      let _sb_scanBox = new _sb_boxClass(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 48, _sb_cz + 112);
       let _sb_ents = _sb_overworld.getEntitiesWithin(_sb_scanBox);
       let _sb_cfg = _sb_getDiffConfig(_sb_p.getString("sb_difficulty"));
       let _sb_wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
@@ -7655,8 +7637,8 @@ ServerEvents.tick(_sb_ev => {
         }
 
         let _sb_fr = _sb_ent.getAttribute(_sb_attrClass.FOLLOW_RANGE);
-        if (_sb_fr && _sb_fr.getBaseValue() < 64.0) {
-          _sb_fr.setBaseValue(64.0);
+        if (_sb_fr && _sb_fr.getBaseValue() < 96.0) {
+          _sb_fr.setBaseValue(96.0);
         }
 
         let _sb_tgt = null;
@@ -10837,6 +10819,12 @@ ServerEvents.commandRegistry(_sb_ev => {
           _sb_Cmd.literal("road_status")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdRoadStatus === "function") _sb_cmdRoadStatus(_s, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("polish_audit")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPolishAudit === "function") _sb_cmdPolishAudit(_s, _w, _p, _pl);
             }))
         )
     );

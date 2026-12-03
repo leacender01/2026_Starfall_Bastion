@@ -516,7 +516,8 @@ function _sb_spawnTriMob(_sb_lvl, _sb_entityId, _sb_x, _sb_y, _sb_z, _sb_tags, _
       _sb_fr.setBaseValue(64.0);
     }
   } catch (_sb_attrErr) {}
-  _sb_mob.spawn();
+  let _sb_spRes = _sb_mob.spawn();
+  if (_sb_spRes === false || (_sb_mob.isRemoved && _sb_mob.isRemoved())) return null;
   try {
     _sb_mob.getNavigation().moveTo(_sb_cx + 1.5, _sb_cy, _sb_cz + 0.5, 1.15);
   } catch (_sb_navErr) {}
@@ -862,9 +863,14 @@ function _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum) {
       if (_sb_dayNum < 15 && !(_ent.tags && (_ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy")))) {
         _sb_disarmEarlyGunMob(_ent, _sb_dayNum);
       }
-      try {
-        _ent.addEffect(new _sb_MobEffInst(_sb_MobEffects.GLOWING, 80, 0, false, false));
-      } catch (_eGl) {}
+      let _isElHl = (typeof _sb_isSpecialInfected === "function" && _sb_isSpecialInfected(_ent)) ||
+        Number(_ent.maxHealth || 0) >= 80 ||
+        Boolean(_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_power_saboteur")));
+      if (_isElHl) {
+        try {
+          _ent.addEffect(new _sb_MobEffInst(_sb_MobEffects.GLOWING, 60, 0, false, false));
+        } catch (_eGl) {}
+      }
     }
   } catch (_eHL) {}
 }
@@ -912,8 +918,8 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   let _sb_stage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
   let _sb_tick = Number(_sb_srv.tickCount);
   let _sb_wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
-  let _sb_ringMin = Math.max(_sb_wallR + 18, 42);
-  let _sb_ringMax = Math.max(_sb_wallR + 40, 66);
+  let _sb_ringMin = Math.max(_sb_wallR + 42, 64);
+  let _sb_ringMax = Math.max(_sb_wallR + 68, 92);
 
   let _sb_nearCount = _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick);
   if (!_sb_force && _sb_nearCount >= _sb_stage.mobCap) return 0;
@@ -999,7 +1005,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
 
   let _sb_clusters = [];
   for (let _ci = 0; _ci < 3; _ci++) {
-    let _cPt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_wallR + 16, _sb_wallR + 34, _sb_dirs);
+    let _cPt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_wallR + 42, _sb_wallR + 64, _sb_dirs);
     let _cY = _sb_findSurfaceY(_sb_lvl, _cPt.x, _cPt.z);
     if (_cY >= 50 && _cY >= (_sb_cy - 18)) {
       _sb_clusters.push({ x: _cPt.x, y: _cY, z: _cPt.z });
@@ -1007,10 +1013,19 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   }
   if (_sb_clusters.length === 0) {
     let _d0 = (_sb_dirs && _sb_dirs.length > 0) ? _sb_dirs[0] : "south";
-    let _fbDist = _sb_wallR + 14;
+    let _fbDist = _sb_wallR + 44;
     let _fx = _sb_cx + (_d0 === "east" ? _fbDist : (_d0 === "west" ? -_fbDist : 0));
     let _fz = _sb_cz + (_d0 === "south" ? _fbDist : (_d0 === "north" ? -_fbDist : 0));
     _sb_clusters.push({ x: _fx, y: Math.max(_sb_cy - 2, _sb_findSurfaceY(_sb_lvl, _fx, _fz)), z: _fz });
+  }
+  for (let _cfi = 0; _cfi < _sb_clusters.length; _cfi++) {
+    let _fcl = _sb_clusters[_cfi];
+    try {
+      let _flOk = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleCloud(_sb_lvl, "minecraft:flame", _fcl.x + 0.5, _fcl.y + 4.0, _fcl.z + 0.5, 0.4, 3.5, 0.4, 0.03, 18));
+      if (!_flOk) {
+        _sb_srv.runCommandSilent("particle minecraft:flame " + (_fcl.x + 0.5) + " " + (_fcl.y + 4.0) + " " + (_fcl.z + 0.5) + " 0.4 3.5 0.4 0.03 18 force");
+      }
+    } catch (_eClFl) {}
   }
 
   let _sb_squadWave = (_sb_p.getInt("sb_night_wave_idx") || 0) + 1;
@@ -1044,7 +1059,14 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     _sb_p.putInt("sb_night_spawned", _newUsed);
     _sb_p.putInt("sb_night_wave_idx", _wIdx);
     let _remAfter = Math.max(0, _sb_quota - _newUsed);
-    _sb_srv.tell("§d[第 " + _sb_dayNum + " 夜・第 " + _wIdx + " 波] §f突擊敵群 §e" + _sb_spawned + " 隻§f 從圍牆外逼近（今夜尚餘待出擊：§e" + _remAfter + " 隻§f）！");
+    let _dirNamesMap = { north: "北方", south: "南方", east: "東方", west: "西方" };
+    let _dirLabels = [];
+    for (let _di = 0; _di < _sb_dirs.length; _di++) {
+      let _dl = _dirNamesMap[_sb_dirs[_di]] || _sb_dirs[_di];
+      if (_dirLabels.indexOf(_dl) < 0) _dirLabels.push(_dl);
+    }
+    let _dirSummary = _dirLabels.length > 0 ? _dirLabels.join("／") : "外圍";
+    _sb_srv.tell("§d[第 " + _sb_dayNum + " 夜・第 " + _wIdx + " 波] §f突擊敵群 §e" + _sb_spawned + " 隻§f 正從 §c" + _dirSummary + "遠距路線§f 集結逼近（今夜尚餘待出擊：§e" + _remAfter + " 隻§f）！");
   }
 
   _sb_hostileCacheTick = -1;

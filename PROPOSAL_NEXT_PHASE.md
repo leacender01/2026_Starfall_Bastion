@@ -1,4 +1,22 @@
-# Starfall Bastion v0.67.3 階段成果報告與下階段提案
+# Starfall Bastion v0.68.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.68.0`**（Mode B 實測 13 項體驗總整併 Minor Milestone — 完成 `v0.67.1`–`v0.67.3` 並補齊 Boss 頭頂血條、補給艙直接入庫入袋、遠距路線來襲信標、僅菁英發光與隱藏多餘護甲圖示，執行 124-case Full E2E + RTX 4090 1080p Visual QA 後發布並重建正式服地圖）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.68.0 創意發想、複雜度評估與實作明細（Minor Milestone）
+
+- **主題方向（Mode B 已核准）**：**實測 13 項玩家體驗總整併與 HUD／戰場清淨化（Minor Milestone）**
+- **本版 5 項提案與複雜度評估**：
+  1. **Boss 血條改為僅顯示於實體頭頂＋隱藏血條上方多餘護甲圖示 (`StarfallServerHotpaths.java` + `StarfallHudClient.java`)**（中複雜度／Sidecar 重編譯 → **本版實作**）：取消佔滿畫面上方的 `starfall:elite_0..2` 全域 BossBar，改為直接刷新菁英／Boss 頭頂自訂血量名稱條；並於 `RenderGuiLayerEvent.Pre` 隱藏 `VanillaGuiLayers.ARMOR_LEVEL` 多餘護甲衣服圖示。
+  2. **夜間取消大量小怪發光，改為僅菁英／高血量威脅發光＋遠距路線來襲集結信號彈 (`StarfallServerHotpaths.java` + `starfall_mod_weather_waves.js` + `starfall_bastion_core.js`)**（中複雜度 → **本版實作**）：`highlightBaseThreats` 僅標記特感／Boss／電網破壞者；夜襲改從圍牆外 `42~68` 格依戰術方向成群集結並升起火光推進信標（掃描框擴大至 `±112` 格、索敵追蹤 `96` 格），呈現清晰進攻路線感。
+  3. **空投補給艙直接金庫入帳＋物資直進背包＋突變巨屍／不朽腐屍復活上限 3 次 (`starfall_mod_celestech_ae2.js` + `starfall_mod_v068_0_polish_milestone.js`)**（中複雜度 → **本版實作**）：補上右鍵桶／雷達即時觸發攔截、放寬 5.5 格即時領取並直接把 `+60 銅幣` 入庫且鐵錠/防彈板/醫療包送達背包；同時鎖定 `mutant_zombie` 與 `theimmortal` 最多復活 **3 次**，防止無限不死拖戰。
+  4. **整合檢核指令 `/bastion polish_audit`**（低複雜度 → **本版實作**）：一鍵核對 `v0.67.1`–`v0.68.0` 全 13 項實測修正狀態並納入 `v068_0_verify` 與 124 項全套 E2E 驗收。
+  5. **自訂小地圖 3D 敵軍來襲路徑箭頭（Minecraft WorldRenderer Mixin）**（高複雜度／需重寫渲染 Mixin → **延後評估**）。
+
+---
+
+## 零之零、v0.67.3 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.67.3`**（Mode B 實測痛點總修復 Patch #3/3 — 僅本機快驗；下一版進入 **`v0.68.0`** 執行 124-case Full E2E + 4090 Visual QA 後發布並重建正式服地圖）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 

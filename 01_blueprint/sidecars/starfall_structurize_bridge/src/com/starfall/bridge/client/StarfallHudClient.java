@@ -42,6 +42,10 @@ public final class StarfallHudClient {
     }
 
     private static void onRenderGuiLayerPre(RenderGuiLayerEvent.Pre event) {
+        if (VanillaGuiLayers.ARMOR_LEVEL.equals(event.getName())) {
+            event.setCanceled(true);
+            return;
+        }
         if (VanillaGuiLayers.SCOREBOARD_SIDEBAR.equals(event.getName())) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.screen instanceof AbstractContainerScreen<?> || mc.screen instanceof StarfallBuyShopScreen) {
