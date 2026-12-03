@@ -3869,6 +3869,81 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v062_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _hubOk = false;
+        let _presetOk = false;
+        let _alertsOk = false;
+        let _err622 = "";
+        try {
+          if (typeof _sb_cmdDefenseHub === "function") {
+            let _prevHu = Number(_p.getInt("sb_def_hub_uses"));
+            let _prevHc = Number(_p.getInt("sb_def_hub_cd_tick"));
+            let _prevSh = Number(_p.getInt("sb_mffs_shield_hp"));
+            let _prevSb = Number(_p.getInt("sb_tur_standby"));
+            let _pN = Number(_p.getInt("sb_gate_hp_north"));
+            let _pS = Number(_p.getInt("sb_gate_hp_south"));
+            let _pE = Number(_p.getInt("sb_gate_hp_east"));
+            let _pW = Number(_p.getInt("sb_gate_hp_west"));
+            _p.putInt("sb_mffs_shield_hp", 1000);
+            _p.putInt("sb_tur_standby", 2);
+            let _rHb = _sb_cmdDefenseHub(_srv, _p, _pl, "force");
+            _hubOk = Boolean(
+              _rHb && _rHb.ok &&
+              Number(_p.getInt("sb_mffs_shield_hp")) === 1200 &&
+              Number(_p.getInt("sb_tur_standby")) === 0 &&
+              Number(_p.getInt("sb_def_hub_uses")) === (_prevHu + 1)
+            );
+            _p.putInt("sb_def_hub_uses", _prevHu);
+            _p.putInt("sb_def_hub_cd_tick", _prevHc);
+            _p.putInt("sb_mffs_shield_hp", _prevSh);
+            _p.putInt("sb_tur_standby", _prevSb);
+            _p.putInt("sb_gate_hp_north", _pN);
+            _p.putInt("sb_gate_hp_south", _pS);
+            _p.putInt("sb_gate_hp_east", _pE);
+            _p.putInt("sb_gate_hp_west", _pW);
+          }
+
+          if (typeof _sb_cmdTurretPreset === "function") {
+            let _prevPr = String(_p.getString("sb_turret_preset") || "");
+            let _prevSw = Number(_p.getInt("sb_turret_preset_switches"));
+            let _prevPrio = String(_p.getString("sb_turret_priority") || "");
+            let _rTp = _sb_cmdTurretPreset(_srv, _p, _pl, "anti_air");
+            _presetOk = Boolean(
+              _rTp && _rTp.ok &&
+              String(_p.getString("sb_turret_preset")) === "anti_air" &&
+              String(_p.getString("sb_turret_priority")) === "air" &&
+              Number(_p.getInt("sb_turret_preset_switches")) === (_prevSw + 1)
+            );
+            _p.putString("sb_turret_preset", _prevPr);
+            _p.putInt("sb_turret_preset_switches", _prevSw);
+            _p.putString("sb_turret_priority", _prevPrio);
+          }
+
+          if (typeof _sb_cmdDefenseAlerts === "function") {
+            let _prevAc = Number(_p.getInt("sb_def_alert_checks"));
+            let _prevAl = String(_p.getString("sb_def_alert_last") || "");
+            let _rAl = _sb_cmdDefenseAlerts(_srv, _p, _pl);
+            _alertsOk = Boolean(
+              _rAl && _rAl.ok &&
+              Number(_p.getInt("sb_def_alert_checks")) === (_prevAc + 1)
+            );
+            _p.putInt("sb_def_alert_checks", _prevAc);
+            _p.putString("sb_def_alert_last", _prevAl);
+          }
+        } catch (_e622) {
+          _err622 = String(_e622);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_hubOk && _presetOk && _alertsOk),
+          hubOk: _hubOk,
+          presetOk: _presetOk,
+          alertsOk: _alertsOk,
+          err: _err622
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
