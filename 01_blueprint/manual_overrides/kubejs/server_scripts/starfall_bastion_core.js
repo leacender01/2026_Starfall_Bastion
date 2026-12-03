@@ -10809,6 +10809,12 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdBalanceHub === "function") _sb_cmdBalanceHub(_s, _w, _p, _pl, "force");
             })))
         )
+        .then(
+          _sb_Cmd.literal("qol_check")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdQolCheck === "function") _sb_cmdQolCheck(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

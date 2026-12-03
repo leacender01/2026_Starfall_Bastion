@@ -181,8 +181,22 @@ let _sl_goldTierMobs = {
 EntityEvents.drops(_sl_ev => {
   try {
     let _sl_ent = _sl_ev.entity;
-    if (!_sl_isHostileDropTarget(_sl_ent)) return;
+    if (!_sl_ent) return;
     let _sl_eid = String(_sl_ent.type);
+    let _sl_isFriendly = (
+      _sl_eid.indexOf("recruits:") === 0 ||
+      (_sl_ent.tags && (
+        _sl_ent.tags.contains("sb_base_guard") ||
+        _sl_ent.tags.contains("sb_lane_friendly") ||
+        _sl_ent.tags.contains("sb_hired_guard")
+      ))
+    );
+    if (_sl_isFriendly) {
+      let _sl_fDrops = _sl_ev.getDrops();
+      if (_sl_fDrops) _sl_fDrops.clear();
+      return;
+    }
+    if (!_sl_isHostileDropTarget(_sl_ent)) return;
     let _sl_isMutant = _sl_eid.indexOf("mutantmonsters:") === 0;
     let _sl_drops = _sl_ev.getDrops();
     if (_sl_drops) {

@@ -1,4 +1,22 @@
-# Starfall Bastion v0.67.0 階段成果報告與下階段提案
+# Starfall Bastion v0.67.1 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.67.1`**（Mode B 實測七大痛點總修復 Patch #1/3 — 僅本機快驗；後續 `v0.67.2`–`v0.67.3` 後於 **`v0.68.0`** 執行 124-case Full E2E + 4090 Visual QA 後發布並重建正式服地圖）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.67.1 創意發想、複雜度評估與實作明細（Patch #1/3 — Local Fast Cycle）
+
+- **主題方向（Mode B 已核准）**：**實測痛點總修復（友軍無屍體／防偷武器／單一義體 NPC／倒地限手槍手榴彈(3顆)與急救包／AE2供電／據點8方位／道路半磚緩坡＆掩體缺口）**
+- **本版 5 項提案與複雜度評估**：
+  1. **停用 EnhancedAI 釣魚怪偷手部武器 (`enhancedai/server.toml`)**（低複雜度 → **本版實作**）：將 `"Enable Fisher mobs"` 設為 `false`，並將 `"Equip fishing rod chance"` 與 `"Hook hands chance"` 歸零 `0.0`，徹底根除手持武器被怪物勾掉問題。
+  2. **停用友軍士兵屍體與戰死掉落物 (`recruits-server.toml` + `starfall_loot_rules.js`)**（中複雜度 → **本版實作**）：將 `config/` 與 `defaultconfigs/` 的 `recruits-server.toml` 設為 `CompatCorpseMod = false`，並在 `EntityEvents.drops` 清空 `recruits:` 與 `sb_base_guard` / `sb_lane_friendly` / `sb_hired_guard` 掉落物，避免地上堆滿不可撿／雜訊屍體與裝備。
+  3. **義體強化 NPC 單一專職整合 (`starfall_mod_shops.js`)**（低複雜度 → **本版實作**）：移除科技物資商重複的 `tech_implants` 分頁，全基地統一由戰地醫護官負責 `med_implants` 義體強化。
+  4. **倒地作戰武器限制與手榴彈 3 顆上限 (`starfall_mod_v067_1_qol_fixes.js` + `/bastion qol_check`)**（中複雜度 → **本版實作**）：倒地流血期間（`PlayerReviveServer.isBleeding`）封鎖主槍、步槍、狙擊、火箭筒與重近戰武器並自動切換離手，僅可使用手槍、手榴彈（每輪倒地限丟 3 顆）或急救包／治療物品。
+  5. **Client 武器防誤丟熱鍵鎖與屍體圖示自訂過濾 GUI（Java Sidecar 重編譯）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後評估**）。
+
+---
+
+## 零之零、v0.67.0 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.67.0`**（Mode B 戰線平衡＋主堡出兵＋隨從限縮＋核心維修包與自然回血 Minor Milestone — 完成 `v0.66.1`–`v0.67.0` 整併並執行 124-case Full E2E + RTX 4090 1080p Visual QA 後發布 Release）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 

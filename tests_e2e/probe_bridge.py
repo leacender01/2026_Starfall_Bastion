@@ -4895,6 +4895,50 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v067_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _qolOk = false;
+        let _downedRuleOk = false;
+        let _err671 = "";
+        try {
+          if (typeof _sb_cmdQolCheck === "function") {
+            let _prevQv = Number(_p.getInt("sb_qol_views"));
+            let _prevQl = String(_p.getString("sb_qol_last") || "");
+            let _rQl = _sb_cmdQolCheck(_srv, _p, _pl);
+            _qolOk = Boolean(
+              _rQl && _rQl.ok &&
+              Number(_p.getInt("sb_qol_views")) === (_prevQv + 1) &&
+              String(_p.getString("sb_qol_last")).indexOf("downed=pistol_3grenade_medkit") >= 0
+            );
+            _p.putInt("sb_qol_views", _prevQv);
+            _p.putString("sb_qol_last", _prevQl);
+          }
+          if (typeof _sb_v671_isAllowedWhileDowned === "function") {
+            let _rRifle = _sb_v671_isAllowedWhileDowned("tacz:modern_kinetic_gun", "tacz:m4a1", 0);
+            let _rPistol = _sb_v671_isAllowedWhileDowned("tacz:modern_kinetic_gun", "tacz:glock_17", 0);
+            let _rMed = _sb_v671_isAllowedWhileDowned("superbwarfare:medical_kit", "", 0);
+            let _rG0 = _sb_v671_isAllowedWhileDowned("superbwarfare:rgo_grenade", "", 0);
+            let _rG2 = _sb_v671_isAllowedWhileDowned("ballistix:grenadeshrapnel", "", 2);
+            let _rG3 = _sb_v671_isAllowedWhileDowned("superbwarfare:rgo_grenade", "", 3);
+            _downedRuleOk = Boolean(
+              !_rRifle.allowed &&
+              _rPistol.allowed && _rPistol.kind === "pistol" &&
+              _rMed.allowed && _rMed.kind === "medkit" &&
+              _rG0.allowed && _rG2.allowed && !_rG3.allowed && _rG3.reason === "grenade_cap"
+            );
+          }
+        } catch (_e671) {
+          _err671 = String(_e671);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_qolOk && _downedRuleOk),
+          qolOk: _qolOk,
+          downedRuleOk: _downedRuleOk,
+          err: _err671
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

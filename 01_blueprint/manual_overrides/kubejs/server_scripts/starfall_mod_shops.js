@@ -940,8 +940,7 @@ var _SB_SHOP_TAB_GROUPS = {
   tech: [
     { catId: "tech_ores", label: "礦產貿易" },
     { catId: "tech_parts", label: "電網元件" },
-    { catId: "tech_ae2", label: "AE2 儲網" },
-    { catId: "tech_implants", label: "義體強化" }
+    { catId: "tech_ae2", label: "AE2 儲網" }
   ],
   med: [
     { catId: "med_potions", label: "戰地藥劑" },
