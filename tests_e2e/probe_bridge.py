@@ -2471,6 +2471,327 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v058_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _naniteOk = false;
+        let _smokeOk = false;
+        let _readinessOk = false;
+        let _pressureOk = false;
+        let _err581 = "";
+        try {
+          if (typeof _sb_cmdNanite === "function") {
+            let _prevNu = Number(_p.getInt("sb_nanite_uses"));
+            let _prevNc = Number(_p.getInt("sb_nanite_cd_tick"));
+            let _prevCh = Number(_p.getInt("sb_core_hp"));
+            _p.putInt("sb_core_hp", 700);
+            let _resNn = _sb_cmdNanite(_srv, _p, _pl, "force");
+            _naniteOk = Boolean(
+              _resNn && _resNn.ok &&
+              Number(_p.getInt("sb_core_hp")) === 850 &&
+              Number(_p.getInt("sb_nanite_uses")) === (_prevNu + 1) &&
+              Number(_p.getInt("sb_nanite_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_nanite_uses", _prevNu);
+            _p.putInt("sb_nanite_cd_tick", _prevNc);
+            _p.putInt("sb_core_hp", _prevCh);
+          }
+
+          if (typeof _sb_cmdSmoke === "function") {
+            let _prevSu = Number(_p.getInt("sb_smoke_uses"));
+            let _prevSc = Number(_p.getInt("sb_smoke_cd_tick"));
+            let _resSm = _sb_cmdSmoke(_srv, _lvl, _p, _pl, "force");
+            _smokeOk = Boolean(
+              _resSm && _resSm.ok &&
+              Number(_p.getInt("sb_smoke_uses")) === (_prevSu + 1) &&
+              Number(_p.getInt("sb_smoke_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_smoke_uses", _prevSu);
+            _p.putInt("sb_smoke_cd_tick", _prevSc);
+          }
+
+          if (typeof _sb_cmdReadiness === "function") {
+            let _prevRd = Number(_p.getInt("sb_readiness_last_day"));
+            let _prevRc = Number(_p.getInt("sb_readiness_claims"));
+            _p.putInt("sb_readiness_last_day", -1);
+            let _r1 = _sb_cmdReadiness(_srv, _lvl, _p, _pl, "claim");
+            let _r2 = _sb_cmdReadiness(_srv, _lvl, _p, _pl, "claim");
+            _readinessOk = Boolean(
+              _r1 && _r1.ok &&
+              _r2 && (_r2.ok === false) &&
+              Number(_p.getInt("sb_readiness_claims")) === (_prevRc + 1)
+            );
+            _p.putInt("sb_readiness_last_day", _prevRd);
+            _p.putInt("sb_readiness_claims", _prevRc);
+          }
+
+          if (typeof _sb_cmdPressure === "function") {
+            let _prevPl = String(_p.getString("sb_pressure_last"));
+            let _prevPc = Number(_p.getInt("sb_pressure_checks"));
+            let _resPr = _sb_cmdPressure(_srv, _p, _pl);
+            _pressureOk = Boolean(
+              _resPr && _resPr.ok &&
+              _resPr.score >= 0 && _resPr.score <= 100 &&
+              Number(_p.getInt("sb_pressure_checks")) === (_prevPc + 1)
+            );
+            _p.putString("sb_pressure_last", _prevPl);
+            _p.putInt("sb_pressure_checks", _prevPc);
+          }
+        } catch (_e581) {
+          _err581 = String(_e581);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_naniteOk && _smokeOk && _readinessOk && _pressureOk),
+          naniteOk: _naniteOk,
+          smokeOk: _smokeOk,
+          readinessOk: _readinessOk,
+          pressureOk: _pressureOk,
+          err: _err581
+        });
+        return 1;
+      }
+
+      if (_action === "v058_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _opticsOk = false;
+        let _gateCrewOk = false;
+        let _vaultDivOk = false;
+        let _momentumOk = false;
+        let _err582 = "";
+        try {
+          if (typeof _sb_cmdOptics === "function") {
+            let _prevOu = Number(_p.getInt("sb_optics_uses"));
+            let _prevOc = Number(_p.getInt("sb_optics_cd_tick"));
+            let _resOp = _sb_cmdOptics(_srv, _lvl, _p, _pl, "force");
+            _opticsOk = Boolean(
+              _resOp && _resOp.ok &&
+              Number(_p.getInt("sb_optics_uses")) === (_prevOu + 1) &&
+              Number(_p.getInt("sb_optics_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_optics_uses", _prevOu);
+            _p.putInt("sb_optics_cd_tick", _prevOc);
+          }
+
+          if (typeof _sb_cmdGateCrew === "function") {
+            let _prevGu = Number(_p.getInt("sb_gate_crew_uses"));
+            let _prevGc = Number(_p.getInt("sb_gate_crew_cd_tick"));
+            let _prevGe = Number(_p.getInt("sb_gate_hp_east"));
+            let _prevGw = Number(_p.getInt("sb_gate_hp_west"));
+            _p.putInt("sb_gate_hp_east", 50);
+            _p.putInt("sb_gate_hp_west", 60);
+            let _resGcw = _sb_cmdGateCrew(_srv, _p, _pl, "force");
+            _gateCrewOk = Boolean(
+              _resGcw && _resGcw.ok &&
+              Number(_p.getInt("sb_gate_hp_east")) === 90 &&
+              Number(_p.getInt("sb_gate_hp_west")) === 100 &&
+              Number(_p.getInt("sb_gate_crew_uses")) === (_prevGu + 1)
+            );
+            _p.putInt("sb_gate_crew_uses", _prevGu);
+            _p.putInt("sb_gate_crew_cd_tick", _prevGc);
+            _p.putInt("sb_gate_hp_east", _prevGe);
+            _p.putInt("sb_gate_hp_west", _prevGw);
+          }
+
+          if (typeof _sb_cmdVaultDiv === "function") {
+            let _prevVd = Number(_p.getInt("sb_vault_div_last_day"));
+            let _prevVt = Number(_p.getInt("sb_vault_div_total"));
+            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            _p.putInt("sb_vault_div_last_day", -1);
+            let _v1 = _sb_cmdVaultDiv(_srv, _lvl, _p, _pl, "claim");
+            let _v2 = _sb_cmdVaultDiv(_srv, _lvl, _p, _pl, "claim");
+            _vaultDivOk = Boolean(
+              _v1 && _v1.ok && _v1.dividend > 0 &&
+              _v2 && (_v2.ok === false) &&
+              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + _v1.dividend) &&
+              Number(_p.getInt("sb_vault_div_total")) === (_prevVt + _v1.dividend)
+            );
+            _p.putInt("sb_vault_div_last_day", _prevVd);
+            _p.putInt("sb_vault_div_total", _prevVt);
+            _p.putInt("sb_warchest_copper", _prevWc);
+          }
+
+          if (typeof _sb_cmdMomentum === "function") {
+            let _prevMl = String(_p.getString("sb_momentum_last"));
+            let _prevMc = Number(_p.getInt("sb_momentum_checks"));
+            let _resMm = _sb_cmdMomentum(_srv, _p, _pl);
+            _momentumOk = Boolean(
+              _resMm && _resMm.ok &&
+              _resMm.total >= 0 &&
+              Number(_p.getInt("sb_momentum_checks")) === (_prevMc + 1)
+            );
+            _p.putString("sb_momentum_last", _prevMl);
+            _p.putInt("sb_momentum_checks", _prevMc);
+          }
+        } catch (_e582) {
+          _err582 = String(_e582);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_opticsOk && _gateCrewOk && _vaultDivOk && _momentumOk),
+          opticsOk: _opticsOk,
+          gateCrewOk: _gateCrewOk,
+          vaultDivOk: _vaultDivOk,
+          momentumOk: _momentumOk,
+          err: _err582
+        });
+        return 1;
+      }
+
+      if (_action === "v058_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _repulsorOk = false;
+        let _magRushOk = false;
+        let _stabilizerOk = false;
+        let _qauditOk = false;
+        let _err583 = "";
+        try {
+          if (typeof _sb_cmdRepulsor === "function") {
+            let _prevRu = Number(_p.getInt("sb_repulsor_uses"));
+            let _prevRc = Number(_p.getInt("sb_repulsor_cd_tick"));
+            let _resRp = _sb_cmdRepulsor(_srv, _lvl, _p, _pl, "force");
+            _repulsorOk = Boolean(
+              _resRp && _resRp.ok &&
+              Number(_p.getInt("sb_repulsor_uses")) === (_prevRu + 1) &&
+              Number(_p.getInt("sb_repulsor_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_repulsor_uses", _prevRu);
+            _p.putInt("sb_repulsor_cd_tick", _prevRc);
+          }
+
+          if (typeof _sb_cmdMagRush === "function") {
+            let _prevMu = Number(_p.getInt("sb_mag_rush_uses"));
+            let _prevMc = Number(_p.getInt("sb_mag_rush_cd_tick"));
+            let _resMr = _sb_cmdMagRush(_srv, _p, _pl, "force");
+            _magRushOk = Boolean(
+              _resMr && _resMr.ok &&
+              Number(_p.getInt("sb_mag_rush_uses")) === (_prevMu + 1) &&
+              Number(_p.getInt("sb_mag_rush_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_mag_rush_uses", _prevMu);
+            _p.putInt("sb_mag_rush_cd_tick", _prevMc);
+          }
+
+          if (typeof _sb_cmdStabilizer === "function") {
+            let _prevSd = Number(_p.getInt("sb_stabilizer_last_day"));
+            let _prevSc = Number(_p.getInt("sb_stabilizer_claims"));
+            let _prevCh = Number(_p.getInt("sb_core_hp"));
+            let _prevPh = Number(_p.getInt("sb_power_hp"));
+            _p.putInt("sb_stabilizer_last_day", -1);
+            _p.putInt("sb_core_hp", 700);
+            _p.putInt("sb_power_hp", 60);
+            let _s1 = _sb_cmdStabilizer(_srv, _lvl, _p, _pl, "claim");
+            let _s2 = _sb_cmdStabilizer(_srv, _lvl, _p, _pl, "claim");
+            _stabilizerOk = Boolean(
+              _s1 && _s1.ok &&
+              Number(_p.getInt("sb_core_hp")) === 760 &&
+              Number(_p.getInt("sb_power_hp")) === 75 &&
+              _s2 && (_s2.ok === false) &&
+              Number(_p.getInt("sb_stabilizer_claims")) === (_prevSc + 1)
+            );
+            _p.putInt("sb_stabilizer_last_day", _prevSd);
+            _p.putInt("sb_stabilizer_claims", _prevSc);
+            _p.putInt("sb_core_hp", _prevCh);
+            _p.putInt("sb_power_hp", _prevPh);
+          }
+
+          if (typeof _sb_cmdQuickAudit === "function") {
+            let _prevQl = String(_p.getString("sb_qaudit_last"));
+            let _prevQc = Number(_p.getInt("sb_qaudit_checks"));
+            let _resQa = _sb_cmdQuickAudit(_srv, _p, _pl);
+            _qauditOk = Boolean(
+              _resQa && _resQa.ok &&
+              Number(_p.getInt("sb_qaudit_checks")) === (_prevQc + 1)
+            );
+            _p.putString("sb_qaudit_last", _prevQl);
+            _p.putInt("sb_qaudit_checks", _prevQc);
+          }
+        } catch (_e583) {
+          _err583 = String(_e583);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_repulsorOk && _magRushOk && _stabilizerOk && _qauditOk),
+          repulsorOk: _repulsorOk,
+          magRushOk: _magRushOk,
+          stabilizerOk: _stabilizerOk,
+          qauditOk: _qauditOk,
+          err: _err583
+        });
+        return 1;
+      }
+
+      if (_action === "v059_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _orbitalOk = false;
+        let _shieldBatOk = false;
+        let _stipendOk = false;
+        let _healthOk = false;
+        let _err590 = "";
+        try {
+          if (typeof _sb_cmdOrbitalSweep === "function") {
+            let _prevOu = Number(_p.getInt("sb_orbital_sweep_uses"));
+            let _prevOc = Number(_p.getInt("sb_orbital_sweep_cd_tick"));
+            let _resOs = _sb_cmdOrbitalSweep(_srv, _lvl, _p, _pl, "force");
+            _orbitalOk = Boolean(
+              _resOs && _resOs.ok &&
+              Number(_p.getInt("sb_orbital_sweep_uses")) === (_prevOu + 1) &&
+              Number(_p.getInt("sb_orbital_sweep_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_orbital_sweep_uses", _prevOu);
+            _p.putInt("sb_orbital_sweep_cd_tick", _prevOc);
+          }
+
+          if (typeof _sb_cmdShieldBat === "function") {
+            let _prevSu = Number(_p.getInt("sb_shield_bat_uses"));
+            let _prevSc = Number(_p.getInt("sb_shield_bat_cd_tick"));
+            let _resSb = _sb_cmdShieldBat(_srv, _p, _pl, "force");
+            _shieldBatOk = Boolean(
+              _resSb && _resSb.ok &&
+              Number(_p.getInt("sb_shield_bat_uses")) === (_prevSu + 1) &&
+              Number(_p.getInt("sb_shield_bat_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_shield_bat_uses", _prevSu);
+            _p.putInt("sb_shield_bat_cd_tick", _prevSc);
+          }
+
+          if (typeof _sb_cmdStipend === "function") {
+            let _prevSd = Number(_p.getInt("sb_stipend_last_day"));
+            let _prevSt = Number(_p.getInt("sb_stipend_total"));
+            _p.putInt("sb_stipend_last_day", -1);
+            let _st1 = _sb_cmdStipend(_srv, _lvl, _p, _pl, "claim");
+            let _st2 = _sb_cmdStipend(_srv, _lvl, _p, _pl, "claim");
+            _stipendOk = Boolean(
+              _st1 && _st1.ok && _st1.payout >= 20 &&
+              _st2 && (_st2.ok === false) &&
+              Number(_p.getInt("sb_stipend_total")) === (_prevSt + _st1.payout)
+            );
+            _p.putInt("sb_stipend_last_day", _prevSd);
+            _p.putInt("sb_stipend_total", _prevSt);
+          }
+
+          if (typeof _sb_cmdHealthCheck === "function") {
+            let _prevHl = String(_p.getString("sb_health_last"));
+            let _prevHc = Number(_p.getInt("sb_health_checks"));
+            let _resHh = _sb_cmdHealthCheck(_srv, _p, _pl);
+            _healthOk = Boolean(
+              _resHh && _resHh.ok &&
+              _resHh.avg >= 0 && _resHh.avg <= 100 &&
+              Number(_p.getInt("sb_health_checks")) === (_prevHc + 1)
+            );
+            _p.putString("sb_health_last", _prevHl);
+            _p.putInt("sb_health_checks", _prevHc);
+          }
+        } catch (_e590) {
+          _err590 = String(_e590);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_orbitalOk && _shieldBatOk && _stipendOk && _healthOk),
+          orbitalOk: _orbitalOk,
+          shieldBatOk: _shieldBatOk,
+          stipendOk: _stipendOk,
+          healthOk: _healthOk,
+          err: _err590
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

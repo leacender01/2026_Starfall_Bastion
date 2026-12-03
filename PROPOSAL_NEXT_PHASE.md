@@ -1,10 +1,61 @@
-# Starfall Bastion v0.58.0 階段成果報告與下階段提案
+# Starfall Bastion v0.59.0 階段成果報告與下階段提案
 
-> 更新時間：2026-12-03｜建置版本：**`v0.58.0`**（Minor Milestone — 124-Case Full E2E + RTX 4090 1080p Visual QA 全過，依新規發布 GitHub Release / Packwiz Pages 並同步升級＋啟動 `D:\server`）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+> 更新時間：2026-12-03｜建置版本：**`v0.59.0`**（Minor Milestone — 124-Case Full E2E + RTX 4090 1080p Visual QA 全過並發布 GitHub Release / Packwiz Pages；下一步進入 `v0.59.1 -> v0.59.2 -> v0.59.3` 本機快驗）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 零、v0.58.0 創意發想、複雜度評估與實作明細（Minor Milestone — Full E2E + Release + Live Deploy）
+## 零、v0.59.0 創意發想、複雜度評估與實作明細（Minor Milestone — Full E2E + Release）
+
+- **本版 5 項提案與複雜度評估**：
+  1. **軌道掃射雷射 `/bastion orbital_sweep [status|fire|force]`**（中複雜度 → **本版實作**）：花費 65 銅幣（150s 冷卻）掃描核心 44 格內敵軍，造成 8 點魔傷並標記發光 5 秒，同步全隊廣播。
+  2. **小隊護盾電池 `/bastion shield_bat [status|charge|force]`**（中低複雜度 → **本版實作**）：花費 45 銅幣（120s 冷卻）為線上全員賦予 25 秒傷害吸收 III 與抗性 I。
+  3. **每日軍餉津貼 `/bastion stipend [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每人每日一次，按星殞核心等級（`20 + min(5, coreLv) × 10`）發放每日軍餉。
+  4. **系統綜合健檢 `/bastion health_check`**（低複雜度 → **本版實作**）：計算核心、電廠與四門平均血量（`GREEN/AMBER/RED` 燈號）並附帶現行版號。
+  5. **Client Holo Alert Widget（Java Sidecar 重編譯）**（高複雜度／需重編譯 JAR → **延後至 `v0.60.0` 評估**）。
+- **完整驗證結果（`v0.58.1 ~ v0.59.0` 累積一次全檢）**：
+  - 靜態＋冒煙：`build_pack.py` (`overrides=555`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`id_refs_checked=3724`, `js_no_undef_checked=41`, `soft_locks=0`)、`--mode fast` (`v058_3_verify.ok=True`, `v059_0_verify.ok=True`)。
+  - **`run_e2e.py --mode full`**：`PASS=122/124`, `FAIL_REGRESSION=0`, `FAIL_HARNESS=0`, `FAIL_BASELINE_V0220=2`（`T1-F4` 守衛開門基線時序與 `T1-F6 RuntimeDistCleaner` 警告）, `elapsed=554.29s`, `d_server_ok=True`。
+  - **RTX 4090 1080p Visual QA (`S5`)**：`shots=15/15`, `shots_ok=True`, `gl_65539=0`, `missing_assets=0`, `kubejs_error_count=0`, `guardrail_19.ok=True`；截圖已封存至 `%LOCALAPPDATA%\TaskMonitor\Shared_Data\vqa_archive\v0.59.0\`。
+
+---
+
+## 零之一、v0.58.3 創意發想、複雜度評估與實作明細（Patch #3/3 — Local Fast Cycle）
+
+- **本版 5 項提案與複雜度評估**：
+  1. **核心動能斥力脈衝 `/bastion repulsor [status|pulse|force]`**（中低複雜度 → **本版實作**）：花費 35 銅幣（90s 冷卻）掃描核心 28 格內敵對怪物，施加 6 秒虛弱 II 與緩速 II 並造成 5 點魔法傷害。
+  2. **緊急彈匣快遞 `/bastion mag_rush [status|send|force]`**（中低複雜度 → **本版實作**）：花費 30 銅幣（90s 冷卻）為線上全員直入 `9mm +128` 與 `5.56 +64` 虛擬彈藥。
+  3. **核心穩定維護劑 `/bastion stabilizer [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每日一次免費為星殞核心恢復 `+60 HP` 並為電廠恢復 `+15%`。
+  4. **快速戰備稽核 `/bastion quick_audit`**（低複雜度 → **本版實作**）：單行回報核心／城牆／砲塔等級、四門最低血量、電廠 HP 與戰備金庫餘額。
+  5. **Client 軌道打擊圓環特效（Java Sidecar）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.59.0` 評估**）。
+- **本機驗證結果**（嚴守小版不上傳規則）：`gen_symbol_map.py` (103 lines)、`build_pack.py` (`overrides=554`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`id_refs_checked=3721`, `js_no_undef_checked=40`, `soft_locks=0`)、`--mode static` (`errors=0`)、`--mode fast --probes state,v058_2_verify,v058_3_verify` (`PASS=1`, `elapsed=46.82s`, `v058_2_verify.ok=True`, `v058_3_verify.ok=True`, `d_server_ok=True`)。
+
+---
+
+## 零之一、v0.58.2 階段成果報告與下階段提案
+
+- **本版 5 項提案與複雜度評估**：
+  1. **狙擊觀測光學 `/bastion optics [status|engage|force]`**（中低複雜度 → **本版實作**）：花費 25 銅幣（90s 冷卻）給予全隊 30 秒夜視與急迫，並鎖定核心 56 格內最多 8 名敵軍發光 15 秒。
+  2. **城門搶修班 `/bastion gate_crew [status|deploy|force]`**（中低複雜度 → **本版實作**）：花費 40 銅幣（120s 冷卻）自動排序四門血量並對最受損的 2 座城門各自優先搶修 `+40 HP`（上限 `120`）。
+  3. **戰備金庫孳息 `/bastion vault_div [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每日一次結算金庫 10% 孳息（保底 15、上限 100）直接滾入 `sb_warchest_copper`。
+  4. **前線推進勢能檢查 `/bastion momentum`**（低複雜度 → **本版實作**）：即時統計我方／敵方據點比例與推進百分比。
+  5. **彈道拋物線 HUD 渲染（Client Java Sidecar）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.59.0` 評估**）。
+- **本機驗證結果**（嚴守小版不上傳規則）：`gen_symbol_map.py` (102 lines)、`build_pack.py` (`overrides=553`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`id_refs_checked=3717`, `js_no_undef_checked=39`, `soft_locks=0`)、`--mode static` (`errors=0`)、`--mode fast --probes state,v058_1_verify,v058_2_verify` (`PASS=1`, `elapsed=45.11s`, `v058_1_verify.ok=True`, `v058_2_verify.ok=True`, `d_server_ok=True`)。
+
+---
+
+## 零之一、v0.58.1 階段成果報告與下階段提案
+
+- **本版 5 項提案與複雜度評估**：
+  1. **核心緊急奈米修補 `/bastion nanite [status|patch|force]`**（中低複雜度 → **本版實作**）：花費 50 銅幣（120s 冷卻）立即為星殞核心補充 `+150 HP`（不超上限）。
+  2. **戰術煙霧掩護 `/bastion smoke [status|pop|force]`**（中低複雜度 → **本版實作**）：花費 25 銅幣（90s 冷卻）賦予全隊 15 秒迅捷與隱身，並致盲核心 32 格內逼近敵軍 8 秒。
+  3. **每日戰備獎金 `/bastion readiness [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數檢查四門 `>=100 HP` 與電廠 `>=80%` 達標狀況，每日限領一次 `+40 銅幣`。
+  4. **後勤壓力診斷 `/bastion pressure`**（低複雜度 → **本版實作**）：依四門損耗、核心失血、電廠缺口與戰備金庫緩衝計算 `0..100` 壓力指數與 `LOW/MEDIUM/HIGH/CRITICAL` 分級。
+  5. **Holo 全像週界掃描特效（Client Java Sidecar）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.59.0` 評估**）。
+- **本機驗證結果**（嚴守小版不上傳規則）：`gen_symbol_map.py` (101 lines)、`build_pack.py` (`overrides=552`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`id_refs_checked=3714`, `js_no_undef_checked=38`, `soft_locks=0`)、`--mode static` (`errors=0`)、`--mode fast --probes state,v058_0_verify,v058_1_verify` (`PASS=1`, `elapsed=47.16s`, `v058_0_verify.ok=True`, `v058_1_verify.ok=True`, `d_server_ok=True`)。
+
+---
+
+## 零之一、v0.58.0 階段成果報告與下階段提案
 
 - **本版 5 項提案與複雜度評估**：
   1. **全城防空警報與照明彈 `/bastion siren [status|sound|force]`**（中複雜度 → **本版實作**）：花費 25 銅幣（90s 冷卻）全城廣播警報、賦予線上隊員 30 秒夜視並對核心 48 格內敵對怪物施加 15 秒發光標記。
