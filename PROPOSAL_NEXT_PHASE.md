@@ -1,3 +1,9 @@
+# Starfall Bastion v0.70.0 里程碑整併與發佈
+
+> **本次版本定位**：**Minor Milestone（總整併 `v0.69.1` 實測修正與 DTO／配件整合，並執行 124 項全套 E2E ＋ RTX 4090 1080p 視覺驗收、GitHub Release `v0.70.0` 與線上 `D:\server` 原地保留世界升級）**。
+
+---
+
 # Starfall Bastion v0.69.1 階段成果報告與下階段提案
 
 > **本次版本定位**：Mode B 實測 10 項玩家回報問題修復＋DTO（`daffas_arsenal`）槍械與全系列配件補給整合補丁（僅限隔離環境快速驗證與本地提交，不中斷目前連線遊玩的 `D:\server`）。
