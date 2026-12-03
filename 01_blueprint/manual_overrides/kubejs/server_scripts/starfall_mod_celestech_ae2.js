@@ -306,9 +306,9 @@ function _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_ownerPl, _sb
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _hx = _cx + 6;
-  let _hy = _cy + 6;
-  let _hz = _cz - 6;
+  let _hx = _cx - 9;
+  let _hy = _cy + 9;
+  let _hz = _cz - 11;
 
   let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _box = new _AABB(_cx - 96, _cy - 24, _cz - 96, _cx + 96, _cy + 48, _cz + 96);
@@ -331,9 +331,9 @@ function _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_ownerPl, _sb
     let _dr = _sb_lvl.createEntity("celestech:combat_drone");
     if (!_dr) break;
     let _ang = ((_aliveDrones + _si) / Math.max(1, _sb_targetCount)) * Math.PI * 2.0;
-    let _sx = _hx + Math.cos(_ang) * 2.2;
-    let _sy = _hy + 2.5;
-    let _sz = _hz + Math.sin(_ang) * 2.2;
+    let _sx = _hx + Math.cos(_ang) * 1.6;
+    let _sy = _hy + 1.2;
+    let _sz = _hz + Math.sin(_ang) * 1.6;
     _dr.setPos(_sx, _sy, _sz);
     try { _dr.setPersistenceRequired(); } catch (_eP) {}
     _dr.addTag("sb_ct_drone");
@@ -341,7 +341,7 @@ function _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_ownerPl, _sb
     try {
       if (typeof _dr.setPropietario === "function") _dr.setPropietario(_ownerUuid);
       if (typeof _dr.setHangar === "function") _dr.setHangar(new _Pos(_hx, _hy, _hz));
-      if (typeof _dr.setOrigenPatrulla === "function") _dr.setOrigenPatrulla(new _Vec3(_cx + 0.5, _cy + 8.0, _cz + 0.5));
+      if (typeof _dr.setOrigenPatrulla === "function") _dr.setOrigenPatrulla(new _Vec3(_hx + 0.5, _hy + 2.5, _hz + 0.5));
       if (typeof _dr.setDespegueAutomatico === "function") _dr.setDespegueAutomatico(true);
       if (typeof _dr.setIaActiva === "function") _dr.setIaActiva(true);
     } catch (_eDrApi) {}
@@ -368,11 +368,11 @@ function _sb_upgradeCelesTechDroneHangar(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _hx = _cx + 6;
-  let _hy = _cy + 6;
-  let _hz = _cz - 6;
+  let _hx = _cx - 9;
+  let _hy = _cy + 9;
+  let _hz = _cz - 11;
 
-  // Build CelesTech Drone Hangar platform on 2F HQ NE roof
+  // Build CelesTech Drone Hangar platform solidly atop 2F HQ NW armored roof (-15..-5, +8, -15..-7)
   for (let _dx = -1; _dx <= 1; _dx++) {
     for (let _dz = -1; _dz <= 1; _dz++) {
       _sb_safeSetBlock(_sb_lvl, _hx + _dx, _hy - 1, _hz + _dz, "celestech:stellar_casing_2", "minecraft:polished_deepslate");
@@ -387,7 +387,7 @@ function _sb_upgradeCelesTechDroneHangar(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   _sb_p.putInt("sb_ct_drone_lv", _nextLv);
   let _cnt = _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _nextLv * 2);
   _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _hx + " " + _hy + " " + _hz + " 1.0 1.15");
-  _sb_srv.tell("§6§l[CelesTech 無人機機庫 Lv" + _nextLv + " 上線] §f已於司令部東翼架設「§ecelestech:drone_hangar§f」＋出動 §a" + _cnt + " 架戰鬥無人機§f 自動巡航基地制空圈！");
+  _sb_srv.tell("§6§l[CelesTech 無人機機庫 Lv" + _nextLv + " 上線] §f已於司令部二樓屋頂機庫平台架設「§ecelestech:drone_hangar§f」＋出動 §a" + _cnt + " 架戰鬥無人機§f 自動巡航基地制空圈！");
   return true;
 }
 
@@ -403,8 +403,16 @@ function _sb_unlockCelesTechWeatherShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  _sb_safeSetBlock(_sb_lvl, _cx, _cy + 8, _cz + 6, "celestech:chip_bank", "minecraft:beacon");
-  _sb_safeSetBlock(_sb_lvl, _cx, _cy + 9, _cz + 6, "celestech:star_radar", "minecraft:lightning_rod");
+  let _wlvNow = _sb_p.getInt("sb_wall_lv");
+  if (_wlvNow >= 2) {
+    _sb_safeSetBlock(_sb_lvl, _cx - 13, _cy + 8, _cz - 12, "celestech:stellar_casing_2", "minecraft:polished_deepslate");
+    _sb_safeSetBlock(_sb_lvl, _cx - 13, _cy + 9, _cz - 12, "celestech:chip_bank", "minecraft:beacon");
+    _sb_safeSetBlock(_sb_lvl, _cx - 13, _cy + 10, _cz - 12, "celestech:star_radar", "minecraft:lightning_rod");
+  } else {
+    _sb_safeSetBlock(_sb_lvl, _cx - 4, _cy, _cz - 6, "superbwarfare:steel_block", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _cx - 4, _cy + 1, _cz - 6, "celestech:chip_bank", "minecraft:beacon");
+    _sb_safeSetBlock(_sb_lvl, _cx - 4, _cy + 2, _cz - 6, "celestech:star_radar", "minecraft:lightning_rod");
+  }
   _sb_p.putBoolean("sb_ct_weather_shield", true);
   _sb_srv.runCommandSilent("playsound minecraft:block.beacon.power_select master @a " + _cx + " " + _cy + " " + _cz + " 1.0 1.4");
   _sb_srv.tell("§6§l[CelesTech 天氣護盾晶片系統上線！] §f基地 120m 內自動張開末世氣象護盾：只要電網未斷電，全隊將 §a全面免疫「濃霧致盲、旋風捲飛、高壓落雷、酸雨腐蝕」§f！");
@@ -425,9 +433,9 @@ function _sb_buildCelesTechStellarCannon(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _sx = _cx - 6;
-  let _sy = _cy + 6;
-  let _sz = _cz - 6;
+  let _sx = _cx - 13;
+  let _sy = _cy + 9;
+  let _sz = _cz - 9;
 
   for (let _dx = -1; _dx <= 1; _dx++) {
     for (let _dz = -1; _dz <= 1; _dz++) {
@@ -469,9 +477,9 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _sx = _cx - 6;
-  let _sy = _cy + 6;
-  let _sz = _cz - 6;
+  let _sx = _cx - 13;
+  let _sy = _cy + 9;
+  let _sz = _cz - 9;
 
   // Ensure enemy Citadel exists before computing target pylon
   if (!_sb_p.getBoolean("sb_citadel_built") && typeof _sb_ensureCitadel === "function") {
@@ -667,12 +675,16 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (_sb_p.getBoolean("sb_ct_weather_shield") && !_blackout && (_sb_tick % 40 === 0)) {
     let _wSt = String(_sb_p.getString("sb_weather_state") || "calm");
     if (_wSt !== "calm") {
+      let _wsLv = _sb_p.getInt("sb_wall_lv");
+      let _wsX = (_wsLv >= 2) ? (_cx - 12.5) : (_cx - 3.5);
+      let _wsY = (_wsLv >= 2) ? (_cy + 10.2) : (_cy + 2.2);
+      let _wsZ = (_wsLv >= 2) ? (_cz - 11.5) : (_cz - 5.5);
       let _shOk = false;
       try {
-        _shOk = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleRing(_sb_lvl, "minecraft:electric_spark", _cx + 0.5, _cy + 9.2, _cz + 6.5, 1.5, 12));
+        _shOk = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleRing(_sb_lvl, "minecraft:electric_spark", _wsX, _wsY, _wsZ, 1.5, 12));
       } catch (_eShHot) {}
       if (!_shOk) {
-        _sb_srv.runCommandSilent("particle minecraft:electric_spark " + (_cx + 0.5) + " " + (_cy + 9.2) + " " + (_cz + 6.5) + " 1.5 0.6 1.5 0.08 16 force");
+        _sb_srv.runCommandSilent("particle minecraft:electric_spark " + _wsX + " " + _wsY + " " + _wsZ + " 1.5 0.6 1.5 0.08 16 force");
       }
     }
   }

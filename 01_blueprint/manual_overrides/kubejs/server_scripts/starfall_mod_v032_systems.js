@@ -12,8 +12,8 @@ function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _px = _cx + 5;
-  let _pz = _cz - 5;
+  let _px = _cx + 11;
+  let _pz = _cz - 8;
 
   try {
     _sb_srv.runCommandSilent("forceload add " + (_px - 8) + " " + (_pz - 8) + " " + (_px + 8) + " " + (_pz + 8));
@@ -238,7 +238,7 @@ function _sb_buildTempadNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _tx = _cx + 8;
+  let _tx = _cx - 3;
   let _tz = _cz + 8;
 
   try {
@@ -262,7 +262,7 @@ function _sb_buildTempadNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
 
   _sb_srv.runCommandSilent("playsound minecraft:block.portal.trigger master @a " + _tx + " " + _cy + " " + _tz + " 1.0 1.2");
   _sb_srv.runCommandSilent("particle minecraft:portal " + (_tx + 0.5) + " " + (_cy + 1.0) + " " + (_tz + 0.5) + " 1.0 1.0 1.0 0.2 30 force");
-  _sb_srv.tell("§b§l[Tempad 前線時間門網路啟用！] §f已於基地東南平台 (" + _tx + ", " + _cy + ", " + _tz + ") 建立時間門信標！全員可使用 §e/bastion tp <core|outpost|miner|list>§f 瞬間調度！緊急回防 §ecore§f 還會額外治療 2 顆心！");
+  _sb_srv.tell("§b§l[Tempad 前線時間門網路啟用！] §f已於基地西南廣場 (" + _tx + ", " + _cy + ", " + _tz + ") 建立時間門信標！全員可使用 §e/bastion tp <core|outpost|miner|list>§f 瞬間調度！緊急回防 §ecore§f 還會額外治療 2 顆心！");
   _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return true;
 }

@@ -10827,6 +10827,12 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdPolishAudit === "function") _sb_cmdPolishAudit(_s, _w, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("layout_check")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdLayoutCheck === "function") _sb_cmdLayoutCheck(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

@@ -5081,6 +5081,35 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v068_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _layoutOk = false;
+        let _err681 = "";
+        try {
+          let _prevLv = Number(_p.getInt("sb_layout_check_views"));
+          let _prevLl = String(_p.getString("sb_layout_check_last") || "");
+          if (typeof _sb_cmdLayoutCheck === "function") {
+            let _rLc = _sb_cmdLayoutCheck(_srv, _p, _pl);
+            _layoutOk = Boolean(
+              _rLc && _rLc.ok && _rLc.roofOk &&
+              _rLc.tpMedicSep >= 11 && _rLc.mffsQmSep >= 8 &&
+              Number(_p.getInt("sb_layout_check_views")) === (_prevLv + 1) &&
+              String(_p.getString("sb_layout_check_last")).indexOf("roof_grounded=true") >= 0
+            );
+          }
+          _p.putInt("sb_layout_check_views", _prevLv);
+          _p.putString("sb_layout_check_last", _prevLl);
+        } catch (_e681) {
+          _err681 = String(_e681);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_layoutOk),
+          layoutOk: _layoutOk,
+          err: _err681
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
