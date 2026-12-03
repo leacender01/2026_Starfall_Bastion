@@ -10386,6 +10386,48 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdQuestTips === "function") _sb_cmdQuestTips(_s, _p, _pl, "citadel");
             })))
         )
+        .then(
+          _sb_Cmd.literal("hud_card")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdHudCard === "function") _sb_cmdHudCard(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdHudCard === "function") _sb_cmdHudCard(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdHudCard === "function") _sb_cmdHudCard(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("compact").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdHudCard === "function") _sb_cmdHudCard(_s, _w, _p, _pl, "compact");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdHudCard === "function") _sb_cmdHudCard(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("alert_filter")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAlertFilter === "function") _sb_cmdAlertFilter(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAlertFilter === "function") _sb_cmdAlertFilter(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("all").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAlertFilter === "function") _sb_cmdAlertFilter(_s, _p, _pl, "all");
+            })))
+            .then(_sb_Cmd.literal("warn_only").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAlertFilter === "function") _sb_cmdAlertFilter(_s, _p, _pl, "warn_only");
+            })))
+            .then(_sb_Cmd.literal("crit_only").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAlertFilter === "function") _sb_cmdAlertFilter(_s, _p, _pl, "crit_only");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("shortcuts")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShortcutBar === "function") _sb_cmdShortcutBar(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

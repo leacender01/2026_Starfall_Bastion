@@ -4201,6 +4201,64 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v063_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _hcOk = false;
+        let _fltOk = false;
+        let _sbOk = false;
+        let _err633 = "";
+        try {
+          if (typeof _sb_cmdHudCard === "function") {
+            let _prevHv = Number(_p.getInt("sb_hudcard_views"));
+            let _prevHl = String(_p.getString("sb_hudcard_last") || "");
+            let _rHc = _sb_cmdHudCard(_srv, _lvl, _p, _pl, "force");
+            _hcOk = Boolean(
+              _rHc && _rHc.ok &&
+              Number(_p.getInt("sb_hudcard_views")) === (_prevHv + 1) &&
+              String(_p.getString("sb_hudcard_last")).indexOf("core=") >= 0
+            );
+            _p.putInt("sb_hudcard_views", _prevHv);
+            _p.putString("sb_hudcard_last", _prevHl);
+          }
+
+          if (typeof _sb_cmdAlertFilter === "function") {
+            let _prevAf = String(_p.getString("sb_alert_filter") || "");
+            let _prevAc = Number(_p.getInt("sb_alert_filter_changes"));
+            let _rAf = _sb_cmdAlertFilter(_srv, _p, _pl, "warn_only");
+            _fltOk = Boolean(
+              _rAf && _rAf.ok &&
+              String(_p.getString("sb_alert_filter")) === "warn_only" &&
+              Number(_p.getInt("sb_alert_filter_changes")) === (_prevAc + 1)
+            );
+            _p.putString("sb_alert_filter", _prevAf);
+            _p.putInt("sb_alert_filter_changes", _prevAc);
+          }
+
+          if (typeof _sb_cmdShortcutBar === "function") {
+            let _prevSv = Number(_p.getInt("sb_sbar_views"));
+            let _prevSl = String(_p.getString("sb_sbar_last") || "");
+            let _rSb = _sb_cmdShortcutBar(_srv, _p, _pl);
+            _sbOk = Boolean(
+              _rSb && _rSb.ok &&
+              Number(_p.getInt("sb_sbar_views")) === (_prevSv + 1) &&
+              String(_p.getString("sb_sbar_last")).indexOf("bar#") >= 0
+            );
+            _p.putInt("sb_sbar_views", _prevSv);
+            _p.putString("sb_sbar_last", _prevSl);
+          }
+        } catch (_e633) {
+          _err633 = String(_e633);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_hcOk && _fltOk && _sbOk),
+          hcOk: _hcOk,
+          fltOk: _fltOk,
+          sbOk: _sbOk,
+          err: _err633
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
