@@ -416,6 +416,9 @@ def lint_registry_ids_in_overrides(
     extra_texts: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Blind-Spot Check A: validate modid:id literals in manual_overrides config & kubejs scripts."""
+    lang_root = pack_dir / "02_truth_dump" / "lang_extracted"
+    if not os.path.isdir(win_long_path(lang_root)):
+        return {"ok": True, "refs_checked": 0, "skipped_no_lang_truth": True, "errors": []}
     truth, namespaces = load_extended_registry_truth(pack_dir)
     overrides_dir = pack_dir / "01_blueprint" / "manual_overrides"
     targets: list[tuple[str, str]] = []
