@@ -38,12 +38,26 @@ def run_s1_s3_on_server(shared_srv: IsolatedServerManager) -> list[dict[str, Any
     out: list[dict[str, Any]] = []
 
     def s1_full_match() -> tuple[bool, str]:
+        # Wait for any dying Prism #1 disconnect from S5 to flush from playerList before FakePlayer setup
+        disconnect_deadline = time.monotonic() + 15.0
+        while time.monotonic() < disconnect_deadline:
+            st_pre_join = run_probe(shared_srv, "state")
+            if int(st_pre_join.get("playerCount", 0)) == 0:
+                break
+            time.sleep(0.5)
+
         run_probe(shared_srv, f"spawn_fake {TEST_PLAYER_P1}")
         run_probe(shared_srv, f"give_starter {TEST_PLAYER_P1}")
         wait_ticks(16)
 
         st0 = run_probe(shared_srv, "state")
         pl0 = run_probe(shared_srv, f"player {TEST_PLAYER_P1}")
+        if not (pl0.get("hasGlock") and pl0.get("hasComm")):
+            run_probe(shared_srv, f"spawn_fake {TEST_PLAYER_P1}")
+            run_probe(shared_srv, f"give_starter {TEST_PLAYER_P1}")
+            wait_ticks(10)
+            st0 = run_probe(shared_srv, "state")
+            pl0 = run_probe(shared_srv, f"player {TEST_PLAYER_P1}")
         assert st0["sb_core_built"] and pl0["hasGlock"] and pl0["hasComm"], f"T0 boot incomplete: {st0}, {pl0}"
 
         run_probe(shared_srv, f"cmd_as {TEST_PLAYER_P1} bastion~diff~standard")

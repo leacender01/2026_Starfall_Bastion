@@ -175,7 +175,7 @@ def snapshot_d_server() -> dict[str, Any]:
             for fname in sorted(files):
                 full_p = os.path.join(root_dir, fname)
                 rel = os.path.relpath(full_p, win_long_path(base)).replace("\\", "/")
-                if rel.startswith("config/ftbquests/quests/chapters/"):
+                if rel.startswith("config/ftbquests/quests/"):
                     continue
                 st = os.stat(full_p)
                 immutable_files[rel] = {

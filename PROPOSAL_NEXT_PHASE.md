@@ -1,10 +1,46 @@
-# Starfall Bastion v0.59.0 階段成果報告與下階段提案
+# Starfall Bastion v0.59.3 階段成果報告與下階段提案
 
-> 更新時間：2026-12-03｜建置版本：**`v0.59.0`**（Minor Milestone — 124-Case Full E2E + RTX 4090 1080p Visual QA 全過並發布 GitHub Release / Packwiz Pages；下一步進入 `v0.59.1 -> v0.59.2 -> v0.59.3` 本機快驗）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+> 更新時間：2026-12-03｜建置版本：**`v0.59.3`**（Patch #3/3 — 僅本機快驗完成；下一版進入 **`v0.60.0`** Minor 里程碑執行 124-case Full E2E + 4090 Visual QA 後再統一發布 GitHub Release / Packwiz Pages）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 零、v0.59.0 創意發想、複雜度評估與實作明細（Minor Milestone — Full E2E + Release）
+## 零、v0.59.3 創意發想、複雜度評估與實作明細（Patch #3/3 — Local Fast Cycle）
+
+- **本版 5 項提案與複雜度評估**：
+  1. **核心電弧反制網 `/bastion arc_net [status|fire|force]`**（中低複雜度 → **本版實作**）：花費 40 銅幣（90s 冷卻）掃描核心 32 格內敵軍，造成 6 點魔法傷害並附帶 6 秒發光標記。
+  2. **戰地創傷急救包 `/bastion trauma_kit [status|use|force]`**（中低複雜度 → **本版實作**）：花費 35 銅幣（90s 冷卻）為線上全員施放瞬間治療與 15 秒回復 II。
+  3. **每日搶修補貼 `/bastion repair_credit [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每人每日一次，戰備金庫入帳 `+35 銅幣` 且四向城門回復 `+10 HP`。
+  4. **堡壘戰備指數 `/bastion readiness_idx`**（低複雜度 → **本版實作**）：加權核心／電廠／四門完整度、我方據點數與金庫加成輸出 `0..100` 綜合指數。
+  5. **Client 電弧閃電渲染器（Java Sidecar）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.60.0` 評估**）。
+- **本機驗證結果**（嚴守小版不上傳規則）：`gen_symbol_map.py` (107 lines)、`build_pack.py` (`overrides=558`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`id_refs_checked=3735`, `js_no_undef_checked=44`, `soft_locks=0`)、`--mode static` (`errors=0`)、`--mode fast --probes state,v059_2_verify,v059_3_verify` (`PASS=1`, `elapsed=45.56s`, `v059_2_verify.ok=True`, `v059_3_verify.ok=True`, `d_server_ok=True`)。
+
+---
+
+## 零之一、v0.59.2 階段成果報告與下階段提案
+
+- **本版 5 項提案與複雜度評估**：
+  1. **雷區脈衝引信 `/bastion mine_pulse [status|arm|force]`**（中低複雜度 → **本版實作**）：花費 35 銅幣（120s 冷卻）引爆核心 36 格雷區震波，使敵軍緩速 II 8 秒並造成 4 點魔法傷害。
+  2. **野戰工程突擊搶修 `/bastion eng_surge [status|boost|force]`**（中低複雜度 → **本版實作**）：花費 45 銅幣（120s 冷卻）同步為電廠回復 `+25%` 與四向城門回復 `+25 HP`。
+  3. **每日裝甲整補 `/bastion armor_grant [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每人每日一次，四向城門強化 `+15 HP` 並給予線上隊員 60 秒抗性 I。
+  4. **防禦電網總檢 `/bastion grid_report`**（低複雜度 → **本版實作**）：綜合砲塔／城牆等級與電廠血量計算 `0..100` 防禦網格評分。
+  5. **Client 雷區熱感疊層（Java Sidecar）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.60.0` 評估**）。
+- **本機驗證結果**（嚴守小版不上傳規則）：`gen_symbol_map.py` (106 lines)、`build_pack.py` (`overrides=557`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`id_refs_checked=3732`, `js_no_undef_checked=43`, `soft_locks=0`)、`--mode static` (`errors=0`)、`--mode fast --probes state,v059_1_verify,v059_2_verify` (`PASS=1`, `elapsed=44.23s`, `v059_1_verify.ok=True`, `v059_2_verify.ok=True`, `d_server_ok=True`)。
+
+---
+
+## 零之一、v0.59.1 階段成果報告與下階段提案
+
+- **本版 5 項提案與複雜度評估**：
+  1. **核心冷凍排氣 `/bastion cryo_vent [status|vent|force]`**（中低複雜度 → **本版實作**）：花費 35 銅幣（90s 冷卻）使核心 30 格內敵軍獲 10 秒緩速 III 與 6 秒虛弱，並為核心回復 `+50 HP`。
+  2. **小隊腎上腺素 `/bastion adrenaline [status|inject|force]`**（中低複雜度 → **本版實作**）：花費 30 銅幣（90s 冷卻）為線上全員賦予 20 秒迅捷 II 與急迫 II。
+  3. **每日彈藥兌換券 `/bastion ammo_voucher [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每人每日一次，直入 `5.56 x64` 與 `12G x24` 虛擬彈藥。
+  4. **國庫比重檢查 `/bastion treasury_check`**（低複雜度 → **本版實作**）：透過 `StarfallVirtualEconomy.getTeamTotalCopper` 比對玩家銅幣與戰備金庫佔比及累計軍餉。
+  5. **Client 冰霜風暴粒子渲染（Java Sidecar）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.60.0` 評估**）。
+- **本機驗證結果**（嚴守小版不上傳規則）：`gen_symbol_map.py` (105 lines)、`build_pack.py` (`overrides=556`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`id_refs_checked=3730`, `js_no_undef_checked=42`, `soft_locks=0`)、`--mode static` (`errors=0`)、`--mode fast --probes state,v059_0_verify,v059_1_verify` (`PASS=1`, `elapsed=46.22s`, `v059_0_verify.ok=True`, `v059_1_verify.ok=True`, `d_server_ok=True`)。
+
+---
+
+## 零之一、v0.59.0 階段成果報告與下階段提案
 
 - **本版 5 項提案與複雜度評估**：
   1. **軌道掃射雷射 `/bastion orbital_sweep [status|fire|force]`**（中複雜度 → **本版實作**）：花費 65 銅幣（150s 冷卻）掃描核心 44 格內敵軍，造成 8 點魔傷並標記發光 5 秒，同步全隊廣播。

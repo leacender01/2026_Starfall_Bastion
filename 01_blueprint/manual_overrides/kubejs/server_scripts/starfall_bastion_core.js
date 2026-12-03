@@ -9489,6 +9489,210 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdHealthCheck === "function") _sb_cmdHealthCheck(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("cryo_vent")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCryoVent === "function") _sb_cmdCryoVent(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCryoVent === "function") _sb_cmdCryoVent(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("vent").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCryoVent === "function") _sb_cmdCryoVent(_s, _w, _p, _pl, "vent");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCryoVent === "function") _sb_cmdCryoVent(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("adrenaline")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAdrenaline === "function") _sb_cmdAdrenaline(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAdrenaline === "function") _sb_cmdAdrenaline(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("inject").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAdrenaline === "function") _sb_cmdAdrenaline(_s, _p, _pl, "inject");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAdrenaline === "function") _sb_cmdAdrenaline(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("ammo_voucher")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAmmoVoucher === "function") _sb_cmdAmmoVoucher(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAmmoVoucher === "function") _sb_cmdAmmoVoucher(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAmmoVoucher === "function") _sb_cmdAmmoVoucher(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAmmoVoucher === "function") _sb_cmdAmmoVoucher(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("treasury_check")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTreasuryCheck === "function") _sb_cmdTreasuryCheck(_s, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("mine_pulse")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMinePulse === "function") _sb_cmdMinePulse(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMinePulse === "function") _sb_cmdMinePulse(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("arm").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMinePulse === "function") _sb_cmdMinePulse(_s, _w, _p, _pl, "arm");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMinePulse === "function") _sb_cmdMinePulse(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("eng_surge")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdEngSurge === "function") _sb_cmdEngSurge(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdEngSurge === "function") _sb_cmdEngSurge(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("boost").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdEngSurge === "function") _sb_cmdEngSurge(_s, _p, _pl, "boost");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdEngSurge === "function") _sb_cmdEngSurge(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("armor_grant")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdArmorGrant === "function") _sb_cmdArmorGrant(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdArmorGrant === "function") _sb_cmdArmorGrant(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdArmorGrant === "function") _sb_cmdArmorGrant(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdArmorGrant === "function") _sb_cmdArmorGrant(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("grid_report")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdGridReport === "function") _sb_cmdGridReport(_s, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("arc_net")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdArcNet === "function") _sb_cmdArcNet(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdArcNet === "function") _sb_cmdArcNet(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("fire").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdArcNet === "function") _sb_cmdArcNet(_s, _w, _p, _pl, "fire");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdArcNet === "function") _sb_cmdArcNet(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("trauma_kit")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTraumaKit === "function") _sb_cmdTraumaKit(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTraumaKit === "function") _sb_cmdTraumaKit(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("use").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTraumaKit === "function") _sb_cmdTraumaKit(_s, _p, _pl, "use");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTraumaKit === "function") _sb_cmdTraumaKit(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("repair_credit")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdRepairCredit === "function") _sb_cmdRepairCredit(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdRepairCredit === "function") _sb_cmdRepairCredit(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdRepairCredit === "function") _sb_cmdRepairCredit(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdRepairCredit === "function") _sb_cmdRepairCredit(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("readiness_idx")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdReadinessIdx === "function") _sb_cmdReadinessIdx(_s, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("nova_barrage")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdNovaBarrage === "function") _sb_cmdNovaBarrage(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdNovaBarrage === "function") _sb_cmdNovaBarrage(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("fire").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdNovaBarrage === "function") _sb_cmdNovaBarrage(_s, _w, _p, _pl, "fire");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdNovaBarrage === "function") _sb_cmdNovaBarrage(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("aegis_charge")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAegisCharge === "function") _sb_cmdAegisCharge(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAegisCharge === "function") _sb_cmdAegisCharge(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("charge").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAegisCharge === "function") _sb_cmdAegisCharge(_s, _p, _pl, "charge");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAegisCharge === "function") _sb_cmdAegisCharge(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("cmd_crate")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCmdCrate === "function") _sb_cmdCmdCrate(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCmdCrate === "function") _sb_cmdCmdCrate(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCmdCrate === "function") _sb_cmdCmdCrate(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCmdCrate === "function") _sb_cmdCmdCrate(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("brief")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBrief === "function") _sb_cmdBrief(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
