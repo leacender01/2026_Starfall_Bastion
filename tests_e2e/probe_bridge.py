@@ -3298,6 +3298,87 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v060_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _flakOk = false;
+        let _matrixOk = false;
+        let _regenOk = false;
+        let _logOk = false;
+        let _err603 = "";
+        try {
+          if (typeof _sb_cmdFlakScreen === "function") {
+            let _prevFu = Number(_p.getInt("sb_flak_uses"));
+            let _prevFh = Number(_p.getInt("sb_flak_hits"));
+            let _prevFc = Number(_p.getInt("sb_flak_cd_tick"));
+            let _rFl = _sb_cmdFlakScreen(_srv, _lvl, _p, _pl, "force");
+            _flakOk = Boolean(
+              _rFl && _rFl.ok &&
+              Number(_p.getInt("sb_flak_uses")) === (_prevFu + 1) &&
+              Number(_p.getInt("sb_flak_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_flak_uses", _prevFu);
+            _p.putInt("sb_flak_hits", _prevFh);
+            _p.putInt("sb_flak_cd_tick", _prevFc);
+          }
+
+          if (typeof _sb_cmdTurretMatrix === "function") {
+            let _prevMu = Number(_p.getInt("sb_tur_matrix_uses"));
+            let _prevMc = Number(_p.getInt("sb_tur_matrix_cd_tick"));
+            let _rMx = _sb_cmdTurretMatrix(_srv, _p, _pl, "force");
+            _matrixOk = Boolean(
+              _rMx && _rMx.ok &&
+              Number(_p.getInt("sb_tur_matrix_uses")) === (_prevMu + 1) &&
+              Number(_p.getInt("sb_tur_matrix_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_tur_matrix_uses", _prevMu);
+            _p.putInt("sb_tur_matrix_cd_tick", _prevMc);
+          }
+
+          if (typeof _sb_cmdShieldRegen === "function") {
+            let _prevOn = Boolean(_p.getBoolean("sb_shield_regen_on"));
+            let _prevRr = Number(_p.getInt("sb_shield_regen_runs"));
+            let _prevRc = Number(_p.getInt("sb_shield_regen_cd_tick"));
+            let _prevSh = Number(_p.getInt("sb_mffs_shield_hp"));
+            _p.putInt("sb_mffs_shield_hp", 1000);
+            let _rSr = _sb_cmdShieldRegen(_srv, _p, _pl, "force");
+            _regenOk = Boolean(
+              _rSr && _rSr.ok &&
+              Number(_p.getInt("sb_mffs_shield_hp")) === 1180 &&
+              Boolean(_p.getBoolean("sb_shield_regen_on")) === true &&
+              Number(_p.getInt("sb_shield_regen_runs")) === (_prevRr + 1)
+            );
+            _p.putBoolean("sb_shield_regen_on", _prevOn);
+            _p.putInt("sb_shield_regen_runs", _prevRr);
+            _p.putInt("sb_shield_regen_cd_tick", _prevRc);
+            _p.putInt("sb_mffs_shield_hp", _prevSh);
+          }
+
+          if (typeof _sb_cmdShieldLog === "function") {
+            let _prevLv = Number(_p.getInt("sb_shield_log_views"));
+            let _prevLl = String(_p.getString("sb_shield_log_last") || "");
+            let _rSl = _sb_cmdShieldLog(_srv, _p, _pl);
+            _logOk = Boolean(
+              _rSl && _rSl.ok &&
+              Number(_p.getInt("sb_shield_log_views")) === (_prevLv + 1) &&
+              String(_p.getString("sb_shield_log_last")).indexOf("hp=") >= 0
+            );
+            _p.putInt("sb_shield_log_views", _prevLv);
+            _p.putString("sb_shield_log_last", _prevLl);
+          }
+        } catch (_e603) {
+          _err603 = String(_e603);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_flakOk && _matrixOk && _regenOk && _logOk),
+          flakOk: _flakOk,
+          matrixOk: _matrixOk,
+          regenOk: _regenOk,
+          logOk: _logOk,
+          err: _err603
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

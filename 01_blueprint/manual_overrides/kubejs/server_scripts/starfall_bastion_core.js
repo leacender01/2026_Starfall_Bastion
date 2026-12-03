@@ -9810,6 +9810,63 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdTurretAudit === "function") _sb_cmdTurretAudit(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("flak_screen")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFlakScreen === "function") _sb_cmdFlakScreen(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFlakScreen === "function") _sb_cmdFlakScreen(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("fire").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFlakScreen === "function") _sb_cmdFlakScreen(_s, _w, _p, _pl, "fire");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFlakScreen === "function") _sb_cmdFlakScreen(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("turret_matrix")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretMatrix === "function") _sb_cmdTurretMatrix(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretMatrix === "function") _sb_cmdTurretMatrix(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("sync").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretMatrix === "function") _sb_cmdTurretMatrix(_s, _p, _pl, "sync");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretMatrix === "function") _sb_cmdTurretMatrix(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("shield_regen")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldRegen === "function") _sb_cmdShieldRegen(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldRegen === "function") _sb_cmdShieldRegen(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("on").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldRegen === "function") _sb_cmdShieldRegen(_s, _p, _pl, "on");
+            })))
+            .then(_sb_Cmd.literal("off").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldRegen === "function") _sb_cmdShieldRegen(_s, _p, _pl, "off");
+            })))
+            .then(_sb_Cmd.literal("pulse").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldRegen === "function") _sb_cmdShieldRegen(_s, _p, _pl, "pulse");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldRegen === "function") _sb_cmdShieldRegen(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("shield_log")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldLog === "function") _sb_cmdShieldLog(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
