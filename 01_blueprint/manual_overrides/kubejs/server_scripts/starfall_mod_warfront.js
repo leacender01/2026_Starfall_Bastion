@@ -238,6 +238,14 @@ function _sb_buildWarfrontOutpostList(_sb_p) {
   return _list;
 }
 
+function _sb_isOutpostRoadGap(_dx, _dz, _lane) {
+  if (Math.abs(_dx) <= 2 || Math.abs(_dz) <= 2) return true;
+  if (String(_lane || "") === "center") {
+    if (((_dx <= -7 && _dz <= -7) || (_dx >= 7 && _dz >= 7)) && Math.abs(_dx - _dz) <= 3) return true;
+  }
+  return false;
+}
+
 function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
   let _ox = _sb_op.x;
   let _oz = _sb_op.z;
@@ -279,14 +287,15 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
         continue;
       }
       _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, _r >= 11);
-      _sb_lvl.getBlock(_wx, _oy - 1, _wz).set((Math.abs(_dx) <= 1 || Math.abs(_dz) <= 1) ? "minecraft:gray_concrete" : "minecraft:polished_deepslate");
+      let _isRoadStrip = _sb_isOutpostRoadGap(_dx, _dz, _sb_op.lane);
+      _sb_lvl.getBlock(_wx, _oy - 1, _wz).set(_isRoadStrip ? "minecraft:gray_concrete" : "minecraft:polished_deepslate");
       _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 28, _mp);
-      if (_r === 11 && Math.abs(_dx) > 1 && Math.abs(_dz) > 1) {
+      if (_r === 11 && !_isRoadStrip) {
         _sb_safeSetBlock(_sb_lvl, _wx, _oy, _wz, _wallBlk, _wallFb);
         if (_tier >= 4 || ((_dx + _dz) % 2 === 0)) {
           _sb_safeSetBlock(_sb_lvl, _wx, _oy + 1, _wz, (_tier >= 4 && ((_dx + _dz) % 2 !== 0)) ? _wallBlk : _capBlk, "minecraft:deepslate_brick_slab");
         }
-      } else if (_outerDef && _r === 12 && (Math.abs(_dx) > 2 || Math.abs(_dz) > 2) && ((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0)) {
+      } else if (_outerDef && _r === 12 && !_isRoadStrip && Math.abs(_dx) > 2 && Math.abs(_dz) > 2 && ((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0)) {
         _sb_safeSetBlock(_sb_lvl, _wx, _oy, _wz, _outerDef, _outerFb);
       }
     }
@@ -302,7 +311,9 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
       }
     }
   }
-  let _buttressCorners = [[-11, -11], [11, -11], [-11, 11], [11, 11]];
+  let _buttressCorners = (String(_sb_op.lane || "") === "center")
+    ? [[11, -11], [-11, 11]]
+    : [[-11, -11], [11, -11], [-11, 11], [11, 11]];
   for (let _bci = 0; _bci < _buttressCorners.length; _bci++) {
     let _bcx = _ox + _buttressCorners[_bci][0], _bcz = _oz + _buttressCorners[_bci][1];
     _sb_safeSetBlock(_sb_lvl, _bcx, _oy, _bcz, "oritech:machine_frame_block", "minecraft:deepslate_bricks");
@@ -385,27 +396,42 @@ function _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz) {
       let _gy = _sb_findNaturalSurfaceY(_sb_lvl, _cx, _cz, _curY);
       if (isNaN(_gy) || _gy < 40) _gy = _curY;
       _prevCurY = _curY;
-      if (_gy > _curY) _curY++;
-      else if (_gy < _curY) _curY--;
-      _curY = Math.max(52, Math.min(142, _curY));
+      if (_dist % 2 === 0) {
+        if (_gy > _curY) _curY++;
+        else if (_gy < _curY) _curY--;
+      }
+      _curY = Math.max(_prevCurY - 1, Math.min(_prevCurY + 1, Math.max(52, Math.min(142, _curY))));
       let _steppedDown = (_curY < _prevCurY);
+      let _steppedUp = (_curY > _prevCurY);
 
-      for (let _w = -1; _w <= 1; _w++) {
+      if (_steppedUp) {
+        let _pxPrev = _ox + _d.dx * (_dist - 1);
+        let _pzPrev = _oz + _d.dz * (_dist - 1);
+        for (let _ws = -1; _ws <= 1; _ws++) {
+          let _sx = _pxPrev + _d.px * _ws;
+          let _sz = _pzPrev + _d.pz * _ws;
+          try { _sb_lvl.getBlock(_sx, _prevCurY, _sz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSlbU) {}
+          _sb_clearColumnAir(_sb_lvl, _sx, _sz, _prevCurY + 1, _prevCurY + 6, _mp);
+        }
+      }
+
+      for (let _w = -2; _w <= 2; _w++) {
         let _tx = _cx + _d.px * _w;
         let _tz = _cz + _d.pz * _w;
-        _sb_fillFoundationSkirt(_sb_lvl, _tx, _curY, _tz, _w === 0 ? false : true);
+        let _isEdgeR = (Math.abs(_w) === 2);
+        _sb_fillFoundationSkirt(_sb_lvl, _tx, _curY, _tz, _isEdgeR);
         _sb_safeSetBlock(
           _sb_lvl,
           _tx,
           _curY - 1,
           _tz,
-          (_w === 0 && _dist % 2 === 0) ? "factory_blocks:hazard" : "minecraft:gray_concrete",
+          _isEdgeR ? "minecraft:polished_deepslate" : ((_w === 0 && _dist % 2 === 0) ? "factory_blocks:hazard" : "minecraft:gray_concrete"),
           "minecraft:polished_deepslate"
         );
-        if (_steppedDown && _w === 0) {
+        if (_steppedDown && !_isEdgeR) {
           try { _sb_lvl.getBlock(_tx, _curY, _tz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSlb) {}
         }
-        let _airLo = (_steppedDown && _w === 0) ? (_curY + 1) : _curY;
+        let _airLo = (_steppedDown && !_isEdgeR) ? (_curY + 1) : _curY;
         _sb_clearColumnAir(_sb_lvl, _tx, _tz, _airLo, _curY + 6, _mp);
       }
     }
@@ -477,17 +503,17 @@ function _sb_tickOutpostGradualRepair(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
     for (let _dz = -11; _dz <= 11; _dz++) {
       let _wx = _ox + _dx;
       let _wz = _oz + _dz;
-      let _flBlk = (Math.abs(_dx) <= 1 || Math.abs(_dz) <= 1) ? "minecraft:gray_concrete" : "minecraft:polished_deepslate";
+      let _flBlk = _sb_isOutpostRoadGap(_dx, _dz, _sb_op.lane) ? "minecraft:gray_concrete" : "minecraft:polished_deepslate";
       _queue.push({ x: _wx, y: _oy - 2, z: _wz, pref: "minecraft:deepslate_bricks", fb: "minecraft:cobblestone" });
       _queue.push({ x: _wx, y: _oy - 1, z: _wz, pref: _flBlk, fb: "minecraft:polished_deepslate" });
     }
   }
 
-  // 3. Perimeter walls (r === 11)
+  // 3. Perimeter walls (r === 11) with road entrance gaps kept open
   for (let _dx = -11; _dx <= 11; _dx++) {
     for (let _dz = -11; _dz <= 11; _dz++) {
       let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_r === 11 && Math.abs(_dx) > 1 && Math.abs(_dz) > 1) {
+      if (_r === 11 && !_sb_isOutpostRoadGap(_dx, _dz, _sb_op.lane)) {
         let _wx = _ox + _dx;
         let _wz = _oz + _dz;
         _queue.push({ x: _wx, y: _oy, z: _wz, pref: _wallBlk, fb: _wallFb });
@@ -1639,7 +1665,7 @@ function _sb_isProtectedInfraCoord(_sb_p, _sb_wx, _sb_wz, _sb_ops) {
   if (_sb_ops) {
     for (let _oi = 0; _oi < _sb_ops.length; _oi++) {
       let _op = _sb_ops[_oi];
-      if (Math.abs(_sb_wx - _op.x) <= 11 && Math.abs(_sb_wz - _op.z) <= 11) return true;
+      if (Math.abs(_sb_wx - _op.x) <= 10 && Math.abs(_sb_wz - _op.z) <= 10) return true;
     }
   }
   if (_sb_p.contains("sb_citadel_x") && _sb_p.contains("sb_citadel_z")) {
@@ -1717,22 +1743,22 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
   let _n = _sb_nat();
   let _mp = new _n.MBP();
   let _pls = _sb_srv.players;
-  let _budget = 16;
+  let _budget = 48;
   let _lanes = ["center", "east", "south", "north", "west"];
 
   let _isPointNearActive = function (_pt) {
-    if (Math.hypot(_pt.x - _sb_cx, _pt.z - _sb_cz) <= 285.0) return true;
+    if (Math.hypot(_pt.x - _sb_cx, _pt.z - _sb_cz) <= 360.0) return true;
     if (_pls) {
       for (let _pi = 0; _pi < _pls.size(); _pi++) {
         let _pl = _pls.get(_pi);
         if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
         let _d2 = Math.pow(Number(_pl.x) - _pt.x, 2) + Math.pow(Number(_pl.z) - _pt.z, 2);
-        if (_d2 <= (285 * 285)) return true;
+        if (_d2 <= (360 * 360)) return true;
       }
     }
     if (_sb_testPl) {
       let _td2 = Math.pow(Number(_sb_testPl.x) - _pt.x, 2) + Math.pow(Number(_sb_testPl.z) - _pt.z, 2);
-      if (_td2 <= (285 * 285)) return true;
+      if (_td2 <= (360 * 360)) return true;
     }
     return false;
   };
@@ -1780,7 +1806,11 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
 
           let _prof = _sb_sampleTerrainProfile(_sb_lvl, _wx, _wz);
           if (_segState.lastDeckY === null) {
-            _segState.lastDeckY = _prof.isWater ? (_prof.waterY + 2) : Math.max(63, _prof.groundY);
+            if (_A.yHint !== null && _A.yHint !== undefined && _segState.cursor === 0) {
+              _segState.lastDeckY = Math.max(52, Number(_A.yHint));
+            } else {
+              _segState.lastDeckY = _prof.isWater ? (_prof.waterY + 2) : Math.max(63, _prof.groundY);
+            }
           }
           let _prevDeckY = _segState.lastDeckY;
           let _deckY = _prevDeckY;
@@ -1810,23 +1840,36 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
           }
 
           let _remSteps = _steps - _segState.cursor;
-          if (_remSteps <= 26 && _B.yHint !== null && _B.yHint !== undefined) {
+          if (_remSteps <= 36 && _B.yHint !== null && _B.yHint !== undefined) {
             _wantY = _B.yHint;
           }
-          if (_remSteps <= 26 && Math.abs(_wantY - _deckY) >= 2) {
-            if (_wantY > _deckY) _deckY++;
-            else if (_wantY < _deckY) _deckY--;
-          } else if (_segState.cursor % 2 === 0) {
+          let _shouldStep = (_remSteps <= 36 && Math.abs(_wantY - _deckY) >= 2)
+            ? (_segState.cursor % 2 === 0)
+            : (_segState.cursor % 3 === 0);
+          if (_shouldStep) {
             if (_wantY > _deckY) _deckY++;
             else if (_wantY < _deckY) _deckY--;
           }
-          _deckY = Math.max(52, Math.min(_maxRoadY + 2, _deckY));
+          _deckY = Math.max(_prevDeckY - 1, Math.min(_prevDeckY + 1, Math.max(52, Math.min(_maxRoadY + 2, _deckY))));
           let _steppedDown = (_deckY < _prevDeckY);
+          let _steppedUp = (_deckY > _prevDeckY);
           let _isBridgeSpan = _prof.isWater || (_deckY - _prof.groundY >= 3);
           let _inTunnel = (!_prof.isWater && (_prof.groundY - _deckY) >= 5);
           let _skipCenterBuild = _sb_isProtectedInfraCoord(_sb_p, _wx, _wz, _sb_ops);
 
           if (!_skipCenterBuild) {
+            if (_steppedUp && _segState.cursor > 0) {
+              let _tPrevU = (_segState.cursor - 1) / _steps;
+              let _pwxU = Math.round(_A.x + _adx * _tPrevU);
+              let _pwzU = Math.round(_A.z + _adz * _tPrevU);
+              for (let _pu = -1; _pu <= 1; _pu++) {
+                let _sux = Math.round(_pwxU + _nx * _pu);
+                let _suz = Math.round(_pwzU + _nz * _pu);
+                if (_sb_isProtectedInfraCoord(_sb_p, _sux, _suz, _sb_ops)) continue;
+                try { _sb_lvl.getBlock(_sux, _prevDeckY, _suz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSuSl) {}
+                _sb_clearColumnAir(_sb_lvl, _sux, _suz, _prevDeckY + 1, _prevDeckY + 6, _mp);
+              }
+            }
             for (let _perp = -2; _perp <= 2; _perp++) {
               let _bx = Math.round(_wx + _nx * _perp);
               let _bz = Math.round(_wz + _nz * _perp);

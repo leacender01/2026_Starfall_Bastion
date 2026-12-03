@@ -4997,6 +4997,46 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v067_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _roadOk = false;
+        let _gapOk = false;
+        let _err673 = "";
+        try {
+          let _prevRv = Number(_p.getInt("sb_road_status_views"));
+          let _prevRl = String(_p.getString("sb_road_status_last") || "");
+          if (typeof _sb_cmdRoadStatus === "function") {
+            let _rRd = _sb_cmdRoadStatus(_srv, _p, _pl);
+            _roadOk = Boolean(
+              _rRd && _rRd.ok &&
+              Number(_p.getInt("sb_road_status_views")) === (_prevRv + 1) &&
+              String(_p.getString("sb_road_status_last")).indexOf("grade=1:3") >= 0
+            );
+          }
+          if (typeof _sb_isOutpostRoadGap === "function") {
+            _gapOk = Boolean(
+              _sb_isOutpostRoadGap(0, -11, "east") &&
+              _sb_isOutpostRoadGap(2, 11, "south") &&
+              !_sb_isOutpostRoadGap(6, 11, "east") &&
+              _sb_isOutpostRoadGap(-11, -11, "center") &&
+              _sb_isOutpostRoadGap(11, 11, "center") &&
+              !_sb_isOutpostRoadGap(-11, 11, "center")
+            );
+          }
+          _p.putInt("sb_road_status_views", _prevRv);
+          _p.putString("sb_road_status_last", _prevRl);
+        } catch (_e673) {
+          _err673 = String(_e673);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_roadOk && _gapOk),
+          roadOk: _roadOk,
+          gapOk: _gapOk,
+          err: _err673
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

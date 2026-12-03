@@ -10833,6 +10833,12 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdAe2Power === "function") _sb_cmdAe2Power(_s, _w, _p, _pl, "force");
             })))
         )
+        .then(
+          _sb_Cmd.literal("road_status")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdRoadStatus === "function") _sb_cmdRoadStatus(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
