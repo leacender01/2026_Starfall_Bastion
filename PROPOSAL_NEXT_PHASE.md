@@ -1,4 +1,22 @@
-# Starfall Bastion v0.62.3 階段成果報告與下階段提案
+# Starfall Bastion v0.63.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.63.0`**（Mode B 系統整併與實機 UI／方塊互動化 Minor Milestone — 完成 `v0.62.1`–`v0.63.0` 整併並執行 124-case Full E2E + RTX 4090 1080p Visual QA 後發布 Release）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.63.0 創意發想、複雜度評估與實作明細（Minor Milestone）
+
+- **主題方向（Mode B 已核准）**：**系統整併與實機 UI／方塊互動化**
+- **本版 5 項提案與複雜度評估**：
+  1. **總控指揮中心 `/bastion master [status|panel|sync|force]`**（中複雜度 → **本版實作**）：將 `console`、`defense_hub` 與 `strike_hub` 串接為頂層總控入口，支援一鍵同步各中樞狀態與全域戰術面板。
+  2. **自動防禦連動閘 `/bastion auto_defense [status|on|off|test|force]`**（中複雜度 → **本版實作**）：整合城門危機感測與砲塔自動響應開關，並支援 `test`/`force` 確定性驗證自動聯防觸發與冷卻。
+  3. **五合一快捷指令盤 `/bastion quick_menu`**（低複雜度 → **本版實作**）：以精簡 `tellraw` 可點擊按鈕整合總控、防禦、火力、每日補給與整合戰報，大幅減少指令記憶負擔。
+  4. **單頁整合戰情總報 `/bastion unified_report`**（低複雜度 → **本版實作**）：彙整核心、四向城門、砲塔／城牆／部隊等級與關鍵冷卻秒數為單行/精簡整合戰報。
+  5. **Client 原生全息熱鍵設定視窗＋Java Sidecar 動態 HUD 疊層重編譯**（高複雜度／需重編譯 Client JAR 與跨版本回歸 → **延後評估**）。
+
+---
+
+## 零之零、v0.62.3 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.62.3`**（Mode B 系統整併與實機 UI／方塊互動化 Patch #3/3 — 僅本機快驗；下一版進入 **`v0.63.0`** 中版執行 124-case Full E2E + 4090 Visual QA 後發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 

@@ -4004,6 +4004,82 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v063_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _masterOk = false;
+        let _autoDefOk = false;
+        let _qMenuOk = false;
+        let _uniRepOk = false;
+        let _err630 = "";
+        try {
+          if (typeof _sb_cmdMaster === "function") {
+            let _prevMu = Number(_p.getInt("sb_master_uses"));
+            let _prevMc = Number(_p.getInt("sb_master_cd_tick"));
+            let _rMa = _sb_cmdMaster(_srv, _lvl, _p, _pl, "force");
+            _masterOk = Boolean(
+              _rMa && _rMa.ok &&
+              Number(_p.getInt("sb_master_uses")) === (_prevMu + 1) &&
+              Number(_p.getInt("sb_master_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_master_uses", _prevMu);
+            _p.putInt("sb_master_cd_tick", _prevMc);
+          }
+
+          if (typeof _sb_cmdAutoDefense === "function") {
+            let _prevAdOn = Boolean(_p.getBoolean("sb_auto_def_on"));
+            let _prevAdTr = Number(_p.getInt("sb_auto_def_triggers"));
+            let _prevAdCd = Number(_p.getInt("sb_auto_def_cd_tick"));
+            let _rAd = _sb_cmdAutoDefense(_srv, _lvl, _p, _pl, "force");
+            _autoDefOk = Boolean(
+              _rAd && _rAd.ok &&
+              Boolean(_p.getBoolean("sb_auto_def_on")) === true &&
+              Number(_p.getInt("sb_auto_def_triggers")) === (_prevAdTr + 1) &&
+              Number(_p.getInt("sb_auto_def_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putBoolean("sb_auto_def_on", _prevAdOn);
+            _p.putInt("sb_auto_def_triggers", _prevAdTr);
+            _p.putInt("sb_auto_def_cd_tick", _prevAdCd);
+          }
+
+          if (typeof _sb_cmdQuickMenu === "function") {
+            let _prevQv = Number(_p.getInt("sb_qmenu_views"));
+            let _prevQl = String(_p.getString("sb_qmenu_last") || "");
+            let _rQm = _sb_cmdQuickMenu(_srv, _p, _pl);
+            _qMenuOk = Boolean(
+              _rQm && _rQm.ok &&
+              Number(_p.getInt("sb_qmenu_views")) === (_prevQv + 1) &&
+              String(_p.getString("sb_qmenu_last")).indexOf("v0.63|") >= 0
+            );
+            _p.putInt("sb_qmenu_views", _prevQv);
+            _p.putString("sb_qmenu_last", _prevQl);
+          }
+
+          if (typeof _sb_cmdUnifiedReport === "function") {
+            let _prevRv = Number(_p.getInt("sb_uni_rep_views"));
+            let _prevRl = String(_p.getString("sb_uni_rep_last") || "");
+            let _rUr = _sb_cmdUnifiedReport(_srv, _lvl, _p, _pl);
+            _uniRepOk = Boolean(
+              _rUr && _rUr.ok &&
+              Number(_p.getInt("sb_uni_rep_views")) === (_prevRv + 1) &&
+              String(_p.getString("sb_uni_rep_last")).indexOf("core=") >= 0
+            );
+            _p.putInt("sb_uni_rep_views", _prevRv);
+            _p.putString("sb_uni_rep_last", _prevRl);
+          }
+        } catch (_e630) {
+          _err630 = String(_e630);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_masterOk && _autoDefOk && _qMenuOk && _uniRepOk),
+          masterOk: _masterOk,
+          autoDefOk: _autoDefOk,
+          qMenuOk: _qMenuOk,
+          uniRepOk: _uniRepOk,
+          err: _err630
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

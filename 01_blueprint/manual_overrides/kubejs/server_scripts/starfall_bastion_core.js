@@ -10242,6 +10242,57 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdStrikeCd === "function") _sb_cmdStrikeCd(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("master")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMaster === "function") _sb_cmdMaster(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMaster === "function") _sb_cmdMaster(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMaster === "function") _sb_cmdMaster(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("sync").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMaster === "function") _sb_cmdMaster(_s, _w, _p, _pl, "sync");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMaster === "function") _sb_cmdMaster(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("auto_defense")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoDefense === "function") _sb_cmdAutoDefense(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoDefense === "function") _sb_cmdAutoDefense(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("on").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoDefense === "function") _sb_cmdAutoDefense(_s, _w, _p, _pl, "on");
+            })))
+            .then(_sb_Cmd.literal("off").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoDefense === "function") _sb_cmdAutoDefense(_s, _w, _p, _pl, "off");
+            })))
+            .then(_sb_Cmd.literal("test").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoDefense === "function") _sb_cmdAutoDefense(_s, _w, _p, _pl, "test");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAutoDefense === "function") _sb_cmdAutoDefense(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("quick_menu")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdQuickMenu === "function") _sb_cmdQuickMenu(_s, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("unified_report")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUnifiedReport === "function") _sb_cmdUnifiedReport(_s, _w, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
