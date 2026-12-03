@@ -120,7 +120,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"celestech:rocket_part",count:2},sell:{id:"celestech:hyperadvanced_neural_visor",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[軌道研發] 衛隊神經強化 (友兵常駐抗性I+迅捷I・需組件×2)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"res_guard_augments",sb_refund_iron:4,sb_refund_mat:"celestech:rocket_part",sb_refund_mat_cnt:2,sb_refund_mat_label:"火箭組件×2"}}},maxUses:1,xp:0,rewardExp:0b}');
       }
     }
-    return { title: "§6§l[司令官] 核心擴建・CelesTech・AE2", recipes: _r };
+    let _stageCue = (_sb_wallLv === 0) ? " (可建T0急救/雷達・Lv1圍牆)" : ((_sb_wallLv === 1) ? " (可建拒馬/彈藥坊・升Lv2解鎖AE2/軍官)" : "");
+    return { title: "§6§l[司令官] 核心擴建＆設施" + _stageCue, recipes: _r };
   }
 
   if (_sb_key === "core_gates") {
@@ -173,7 +174,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     if (_sb_wallLv >= 4 && !_sb_p.getBoolean("sb_vehicle_unlocked")) {
       _r.push('{buy:{id:"lightmanscurrency:coin_gold",count:1},buyB:{id:"oritech:platinum_ingot",count:8},sell:{id:"minecraft:minecart",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Lv4解鎖] 軍武載具官＆停機坪 (戰車/戰機・鉑錠×8)\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"vehicle",sb_refund_gold:1,sb_refund_mat:"oritech:platinum_ingot",sb_refund_mat_cnt:8,sb_refund_mat_label:"鉑錠×8"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    return { title: "§e§l[司令官] 解鎖駐地軍官＆設施", recipes: _r };
+    let _npcCue = (_sb_wallLv < 2) ? " (Lv2圍牆解鎖工程/醫護/防具/重裝)" : "";
+    return { title: "§e§l[司令官] 解鎖駐地軍官＆設施" + _npcCue, recipes: _r };
   }
 
   if (_sb_key === "core_ops") {

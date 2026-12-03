@@ -1956,9 +1956,17 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
               for (let _pu = -1; _pu <= 1; _pu++) {
                 let _sux = Math.round(_pwxU + _nx * _pu);
                 let _suz = Math.round(_pwzU + _nz * _pu);
-                if (_sb_isProtectedInfraCoord(_sb_p, _sux, _suz, _sb_ops)) continue;
-                try { _sb_lvl.getBlock(_sux, _prevDeckY, _suz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSuSl) {}
-                _sb_clearColumnAir(_sb_lvl, _sux, _suz, _prevDeckY + 1, _prevDeckY + 6, _mp);
+                if (!_sb_isProtectedInfraCoord(_sb_p, _sux, _suz, _sb_ops)) {
+                  try { _sb_lvl.getBlock(_sux, _prevDeckY, _suz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSuSl) {}
+                  _sb_clearColumnAir(_sb_lvl, _sux, _suz, _prevDeckY + 1, _prevDeckY + 7, _mp);
+                }
+                if (_isDiag) {
+                  let _suxD = _sux + (_ux >= 0 ? 1 : -1);
+                  if (!_sb_isProtectedInfraCoord(_sb_p, _suxD, _suz, _sb_ops)) {
+                    try { _sb_lvl.getBlock(_suxD, _prevDeckY, _suz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSuSlD) {}
+                    _sb_clearColumnAir(_sb_lvl, _suxD, _suz, _prevDeckY + 1, _prevDeckY + 7, _mp);
+                  }
+                }
               }
             }
             for (let _perp = -2; _perp <= 2; _perp++) {
@@ -1982,7 +1990,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                   _sb_lvl.getBlock(_tx, _deckY, _tz).set("minecraft:deepslate_tile_slab", { type: "bottom" });
                 }
                 let _airStart = (_steppedDown && !_curbFlag) ? (_deckY + 1) : _deckY;
-                _sb_clearColumnAir(_sb_lvl, _tx, _tz, _airStart, _inTunnel ? (_deckY + 4) : (_deckY + 8), _mp);
+                _sb_clearColumnAir(_sb_lvl, _tx, _tz, _airStart, _inTunnel ? (_deckY + 6) : (_deckY + 10), _mp);
                 if (_inTunnel && _curbFlag && _segState.cursor % 10 === 0 && !_isGapFill) {
                   _sb_safeSetBlock(_sb_lvl, _tx, _deckY, _tz, "minecraft:sea_lantern", "minecraft:glowstone");
                 }
@@ -1995,7 +2003,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                       } else {
                         _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 1, _tz, "minecraft:sea_lantern", "minecraft:sea_lantern");
                       }
-                    } else {
+                    } else if (!_isGapFill) {
                       _sb_safeSetBlock(_sb_lvl, _tx, _deckY, _tz, "minecraft:deepslate_brick_wall", "minecraft:cobblestone_wall");
                     }
                     if (_segState.cursor % 10 === 0 && !_isGapFill) {
@@ -2032,7 +2040,8 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                     _placeDeckCol(_gx, _bz, false, true);
                   } else {
                     let _gCurId = String(_sb_lvl.getBlock(_gx, _deckY - 1, _bz).id);
-                    if (_gCurId !== "minecraft:gray_concrete" && _gCurId !== "factory_blocks:hazard" && _gCurId !== "minecraft:deepslate_tiles") {
+                    let _gTopId = String(_sb_lvl.getBlock(_gx, _deckY, _bz).id);
+                    if (_gCurId !== "minecraft:gray_concrete" && _gCurId !== "factory_blocks:hazard" && _gCurId !== "minecraft:deepslate_tiles" && _gTopId !== "minecraft:deepslate_tile_slab") {
                       _placeDeckCol(_gx, _bz, true, true);
                     }
                   }

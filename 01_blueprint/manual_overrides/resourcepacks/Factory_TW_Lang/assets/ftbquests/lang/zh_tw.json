@@ -1,0 +1,10 @@
+{
+  "block.ftbquests.barrier.invis_when_open": "開啟時隱形",
+  "block.ftbquests.loot_crate_opener": "戰利品箱開啟器",
+  "block.ftbquests.screen.indestructible": "不可破壞",
+  "item.ftbquests.barrier.invis_when_open": "開啟時隱形：%s",
+  "item.ftbquests.barrier.object.quest_barrier": "已配置任務：%s",
+  "item.ftbquests.barrier.object.stage_barrier": "已配置階段：%s",
+  "item.ftbquests.barrier.rightclick": "右鍵點選以配置設定\n中鍵點選獲取一個副本，包括設定",
+  "item.ftbquests.barrier.skin": "顯示為：%s"
+}

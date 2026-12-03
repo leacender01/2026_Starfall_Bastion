@@ -158,6 +158,7 @@
   "tooltip.voltaic.maxpressure": "最大壓力：%s",
   "tooltip.voltaic.maxtemperature": "最高溫度：%s",
   "tooltip.voltaic.radiationshieldingamount": "遮蔽量：%s",
+  "tooltip.voltaic.radiationshieldingblocked": "輻射阻擋： %s",
   "tooltip.voltaic.radiationshieldinglevel": "遮蔽等級：%s",
   "tooltip.voltaic.scannerpattern": "聲吶模式",
   "tooltip.voltaic.tankmaxin": "輸入 %1$s：%2$s",

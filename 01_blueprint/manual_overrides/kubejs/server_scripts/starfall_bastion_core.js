@@ -3501,7 +3501,9 @@ function _sb_sendHelp(_sb_target) {
   _sb_replyTarget(_sb_target, "§a  /bastion selfrevive §7- 單人倒地緊急自救 | §a/bastion ransom <玩家> §7- 20銅救援隊友");
   _sb_replyTarget(_sb_target, "§a  /bastion campaign reset §7- 通關後重置為 Day 1 備戰重玩新一輪戰役");
   _sb_replyTarget(_sb_target, "§a  /bastion brief   §7- 開啟戰備簡報捷徑面板 | §a/bastion tp_panel §7- 開啟 Tempad 可點擊傳送面板");
+  _sb_replyTarget(_sb_target, "§a  /bastion ae2 stock §7- 查詢 B1 AE2 礦錠與晶片餘量 | §a/bastion repair all §7- 一鍵總修復城門＋電網＋防線");
   _sb_replyTarget(_sb_target, "§a  /bastion drone_regroup §7- 召回天台無人機整隊 | §a/bastion airdrop_ping §7- 重發空投信標 | §a/bastion layout_check §7- 檢核設施佈局");
+  _sb_replyTarget(_sb_target, "§a  /bastion bug <描述> §7- 回報 BUG 進開發排程信箱 | §a/bastion idea <描述> §7- 提交遊玩改良建議");
 }
 
 function _sb_sendSupportHelp(_sb_target) {
@@ -11168,6 +11170,54 @@ ServerEvents.commandRegistry(_sb_ev => {
                 .executes(_sb_exec((_s, _w, _p, _pl) => {
                   if (typeof _sb_cmdMobAudit === "function") _sb_cmdMobAudit(_s, _w, _p, _pl, "prune");
                 }))
+            )
+        )
+        .then(
+          _sb_Cmd.literal("bug")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              _sb_replyTarget(_pl, "§e[問題回報] §f用法：§a/bastion bug <問題描述> §7（自動記錄座標、天數與版本並寫入排程信箱，每人冷卻 30 秒）");
+            }))
+            .then(
+              _sb_Cmd.argument("message", _sb_StrArg.greedyString())
+                .executes(_sb_ctx => {
+                  try {
+                    let _s = _sb_ctx.source.server;
+                    let _w = _s.overworld();
+                    let _p = _s.persistentData;
+                    _sb_ensureDefaults(_p);
+                    let _pl = null;
+                    try { _pl = _sb_ctx.source.player; } catch (_e) {}
+                    let _msg = String(_sb_StrArg.getString(_sb_ctx, "message") || "");
+                    if (typeof _sb_cmdSubmitFeedback === "function") _sb_cmdSubmitFeedback(_s, _w, _p, _pl, "bug", _msg, false);
+                    return 1;
+                  } catch (_eBugCmd) {
+                    return 0;
+                  }
+                })
+            )
+        )
+        .then(
+          _sb_Cmd.literal("idea")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              _sb_replyTarget(_pl, "§e[點子建議] §f用法：§a/bastion idea <建議內容> §7（自動寫入排程信箱供批次評估收錄，每人冷卻 30 秒）");
+            }))
+            .then(
+              _sb_Cmd.argument("message", _sb_StrArg.greedyString())
+                .executes(_sb_ctx => {
+                  try {
+                    let _s = _sb_ctx.source.server;
+                    let _w = _s.overworld();
+                    let _p = _s.persistentData;
+                    _sb_ensureDefaults(_p);
+                    let _pl = null;
+                    try { _pl = _sb_ctx.source.player; } catch (_e) {}
+                    let _msg = String(_sb_StrArg.getString(_sb_ctx, "message") || "");
+                    if (typeof _sb_cmdSubmitFeedback === "function") _sb_cmdSubmitFeedback(_s, _w, _p, _pl, "idea", _msg, false);
+                    return 1;
+                  } catch (_eIdeaCmd) {
+                    return 0;
+                  }
+                })
             )
         )
     );

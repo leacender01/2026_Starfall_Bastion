@@ -5854,6 +5854,64 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v070_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _polishSummaryOk = false;
+        let _earlyAndRepairShopOk = false;
+        let _warfrontBuildOk = false;
+        let _feedbackInboxOk = false;
+        let _err703 = "";
+        try {
+          if (typeof _sb_getV0703Summary === "function") {
+            let _sum703 = _sb_getV0703Summary();
+            _polishSummaryOk = Boolean(_sum703 && _sum703.version === "0.70.3" && _sum703.pillars && _sum703.pillars.length === 5);
+            if (!_polishSummaryOk) _err703 += "sum=" + JSON.stringify(_sum703) + " ";
+          }
+
+          if (typeof _sb_getCategoryShop === "function") {
+            let _ceShop = _sb_getCategoryShop(_p, "core_expand", _pl);
+            let _cgShop = _sb_getCategoryShop(_p, "core_gates", _pl);
+            let _ceJoin = (_ceShop && _ceShop.recipes) ? _ceShop.recipes.join("\n") : "";
+            let _cgJoin = (_cgShop && _cgShop.recipes) ? _cgShop.recipes.join("\n") : "";
+            let _hasCleanLabels = (
+              _ceShop && String(_ceShop.title || "").indexOf("核心擴建") >= 0 &&
+              _ceShop.recipes && _ceShop.recipes.length > 0 &&
+              (_p.getInt("sb_wall_lv") < 1 || _cgJoin.indexOf("repair_all_base") >= 0)
+            );
+            _earlyAndRepairShopOk = Boolean(_hasCleanLabels && _ceShop.title.indexOf("celestech:") === -1 && _ceShop.title.indexOf("(可建") >= 0);
+            if (!_earlyAndRepairShopOk) _err703 += "shop=" + String(_ceShop ? _ceShop.title : "") + " n=" + (_ceShop && _ceShop.recipes ? _ceShop.recipes.length : -1) + " cg=" + (_cgJoin.indexOf("repair_all_base") >= 0) + " ";
+          }
+
+          if (typeof _sb_buildWarfrontOutpostList === "function") {
+            let _ops703 = _sb_buildWarfrontOutpostList(_p);
+            _warfrontBuildOk = Boolean(_ops703 && _ops703.length >= 4);
+            if (!_warfrontBuildOk) _err703 += "ops=" + (_ops703 ? _ops703.length : 0) + " ";
+          }
+
+          if (typeof _sb_cmdSubmitFeedback === "function") {
+            let _fbBridge = Java.loadClass("com.starfall.bridge.StarfallFeedbackBridge");
+            let _beforeCnt = Number(_fbBridge.countFeedbackEntries());
+            let _fbRes = _sb_cmdSubmitFeedback(_srv, _lvl, _p, _pl, "bug", "E2E_VERIFY_FEEDBACK_SMOKE", true);
+            let _afterCnt = Number(_fbBridge.countFeedbackEntries());
+            _feedbackInboxOk = Boolean(_fbRes && _fbRes.ok && String(_fbRes.id || "").indexOf("FB-") === 0 && _afterCnt === (_beforeCnt + 1));
+            if (!_feedbackInboxOk) _err703 += "fb=" + JSON.stringify(_fbRes) + " cnt=" + _beforeCnt + "->" + _afterCnt + " ";
+          } else {
+            _err703 += "no_cmdSubmitFeedback ";
+          }
+        } catch (_e703) {
+          _err703 += String(_e703);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_polishSummaryOk && _earlyAndRepairShopOk && _warfrontBuildOk && _feedbackInboxOk),
+          polishSummaryOk: _polishSummaryOk,
+          earlyAndRepairShopOk: _earlyAndRepairShopOk,
+          warfrontBuildOk: _warfrontBuildOk,
+          feedbackInboxOk: _feedbackInboxOk,
+          err: _err703
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

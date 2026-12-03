@@ -1,3 +1,20 @@
+# Starfall Bastion v0.70.3 階段成果報告與下階段提案
+
+> **本次版本定位**：Mode B 體驗打磨補丁 `#3/3`（準備跨入 `v0.71.0` 全套驗收與線上更新；本輪僅本地快速驗證與提交，**不中斷線上 `D:\server`**）。聚焦四大核心體驗支柱：**全核心模組物品大規模繁體中文化 (Wave 1)**、**戰線道路／橋樑／隧道寬敞平滑暢通**、**消除殘留英文代號與過時提示**、**直覺化的階段解鎖與購買引導**。
+
+## 本次提案點子與分級篩選（共 6 項）
+
+| # | 點子 | 複雜度 | 本版狀態 | 說明 |
+|---|---|---|---|---|
+| 1 | **核心模組物品／方塊／實體大規模繁體中文化 Wave 1 (`tools/sync_tw_lang.py` + `Factory_TW_Lang`)** | Med | ✅ 實作 | 以 `opencc (s2twp)`＋台灣 MC 術語表自動轉換 JAR 內含簡中翻譯，並透過本機 RTX 4090 `qwen3-coder:30b` 批次補齊 `tacz` / `fcp` / `ballistix` / `factory_blocks` / `framedblocks` / `adorn` / `structurize` / `oracle_index` 等核心玩法命名空間（排除極龐大純裝飾方塊包至 Wave 2）。 |
+| 2 | **戰線道路、斜坡與隧道載具暢通打磨 (`starfall_mod_warfront.js`)** | Low-Med | ✅ 實作 | 修正對角上坡段半磚接縫、將隧道挑高放寬至 `+6` 格、開放路面淨空放寬至 `+10` 格、路肩擴大清掃垂落樹葉樹幹，並避免對角橋面填補生成阻擋車道的護欄牆。 |
+| 3 | **零英文 ID 洩漏＋過時提示同步 (`starfall_mod_celestech_ae2.js` + `starfall_bastion_core.js`)** | Low | ✅ 實作 | 移除無人機機庫與恆星軌道砲公告中的 `celestech:*` 英文代號、將「戰術手機 2.0」更新為「戰術手機 3.0」，並於 `/bastion help` 補齊 `/bastion ae2 stock` 與 `/bastion repair all`。 |
+| 4 | **商店購買與進階解鎖直覺標題引導 (`starfall_mod_shops.js` + `starfall_mod_v070_3_polish.js`)** | Low | ✅ 實作 | 讓司令官「擴建＆設施」與「駐地軍官」分頁標題直接提示當前解鎖進展與目標條件，所有按鈕名稱純中文且不混入無效假商品。 |
+| 5 | 純裝飾大模組（`chipped` 6,974 項 / `citycraft` 1,285 項）繁體中文化 Wave 2 ＋ Client 3D 著彈著色器 | Med-High | ⏭ 留待 `v0.71.1+` | Wave 1 優先涵蓋全部戰術、工業、建築工具與軍火載具命名空間；純千種裝飾方塊材質變體排入 `v0.71.1` 專章批翻。 |
+| 6 | **正式服玩家即時回報信箱＋批次凍結分流 (`StarfallFeedbackBridge.java` + `/bastion bug` / `idea` + `tools/triage_feedback.py`)** | Low-Med | ✅ 實作 (使用者新增) | 玩家於線上直接輸入 `/bastion bug`／`idea` 寫入 `GAMEDIR/starfall_feedback_inbox.jsonl`（不進 `world/`、30 秒防洗頻、`FB-xxxx` 單號），搭配批次凍結工具限定每輪上限避免無限延期。 |
+
+---
+
 # Starfall Bastion v0.70.2 階段成果報告與下階段提案
 
 > **本次版本定位**：Mode B 快速迭代補丁 `#2/3`（僅限隔離環境快速驗證與本地提交，**完全不中斷線上 `D:\server`**）。聚焦使用者選定的 4 項重點功能：氣象護盾 120m 防雷抗性護持、地面 `/bastion ae2 stock` 庫存查詢、戰後 `/bastion repair all` 統一修復結算，以及為 T0／Lv1 早期基地大幅擴充 4 座可建築與被動加成設施。

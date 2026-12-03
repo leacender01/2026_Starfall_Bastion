@@ -379,7 +379,7 @@ function _sb_upgradeCelesTechDroneHangar(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   _sb_p.putInt("sb_ct_drone_lv", _nextLv);
   let _cnt = _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _nextLv * 2);
   _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _hx + " " + _hy + " " + _hz + " 1.0 1.15");
-  _sb_srv.tell("§6§l[CelesTech 無人機機庫 Lv" + _nextLv + " 上線] §f已於司令部二樓屋頂機庫平台架設「§ecelestech:drone_hangar§f」＋出動 §a" + _cnt + " 架戰鬥無人機§f 自動巡航基地制空圈！");
+  _sb_srv.tell("§6§l[CelesTech 無人機機庫 Lv" + _nextLv + " 上線] §f已於司令部二樓屋頂機庫平台架設「§e無人機機庫§f」＋出動 §a" + _cnt + " 架戰鬥無人機§f 自動巡航基地制空圈！");
   return true;
 }
 
@@ -451,7 +451,7 @@ function _sb_buildCelesTechStellarCannon(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   _sb_p.putBoolean("sb_ct_cannon_built", true);
   _sb_p.putInt("sb_ct_cannon_cd_tick", 0);
   _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _sx + " " + _sy + " " + _sz + " 1.0 0.85");
-  _sb_srv.tell("§6§l[CelesTech 恆星軌道砲落成！] §f已於司令部西翼屋頂建成 §e恆星砲 (celestech:stellar_cannon)§f！隨時可於戰術手機 2.0 按下「§6恆星砲軌道打擊§f」遠距摧毀敵方主堡護盾雷射塔！");
+  _sb_srv.tell("§6§l[CelesTech 恆星軌道砲落成！] §f已於司令部西翼屋頂建成 §e恆星軌道砲§f！隨時可於戰術手機 3.0 按下「§6恆星砲軌道打擊§f」遠距摧毀敵方主堡護盾雷射塔！");
   return true;
 }
 
