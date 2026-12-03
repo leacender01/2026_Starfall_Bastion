@@ -42,6 +42,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.scores.DisplaySlot;
@@ -816,12 +817,23 @@ public final class StarfallServerHotpaths {
 
         List<Mob> guards = new ArrayList<>();
         List<LivingEntity> mobs = new ArrayList<>();
+        LivingEntity nearestCoreThreat = null;
+        double bestCoreD2 = 68.0 * 68.0;
         for (Entity e : unique.values()) {
             String eid = entityIdOf(e);
             if ((eid.startsWith("recruits:") || e.getTags().contains("sb_base_guard")) && e instanceof Mob m) {
                 guards.add(m);
             } else if (!isPaused && isHostileEnemy(e) && !isFriendlyDefender(e) && e instanceof LivingEntity le) {
                 mobs.add(le);
+                if (le.getY() >= (cy - 4.0) && Math.abs(le.getY() - cy) <= 14.0) {
+                    double cdx = le.getX() - (cx + 0.5);
+                    double cdz = le.getZ() - (cz + 0.5);
+                    double cd2 = cdx * cdx + cdz * cdz;
+                    if (cd2 < bestCoreD2) {
+                        bestCoreD2 = cd2;
+                        nearestCoreThreat = le;
+                    }
+                }
             }
         }
 
@@ -870,35 +882,74 @@ public final class StarfallServerHotpaths {
                 }
             }
 
+            Set<String> gTags = g.getTags();
+            boolean isBaseGuard = gTags.contains("sb_base_guard")
+                    && !gTags.contains("sb_hired_guard")
+                    && !gTags.contains("sb_lane_friendly");
+
+            if (!isPaused && isBaseGuard) {
+                double hDist = Math.hypot(g.getX() - (cx + 0.5), g.getZ() - (cz + 0.5));
+                if (hDist > 80.0) {
+                    double rx = cx + ((gi % 2 == 0) ? 14.5 : -14.5);
+                    double rz = cz + (((gi / 2) % 2 == 0) ? 14.5 : -14.5);
+                    g.setTarget(null);
+                    g.getNavigation().stop();
+                    g.setPos(rx, cy + 0.2, rz);
+                    g.resetFallDistance();
+                }
+            }
+
             LivingEntity curTgt = g.getTarget();
             if (curTgt != null) {
-                if (isPaused || (curTgt instanceof ServerPlayer) || isFriendlyDefender(curTgt) || !curTgt.isAlive()) {
+                boolean dropDistant = false;
+                if (isBaseGuard && curTgt.isAlive()) {
+                    double tgtDist = Math.hypot(curTgt.getX() - (cx + 0.5), curTgt.getZ() - (cz + 0.5));
+                    if (tgtDist > 72.0) {
+                        dropDistant = true;
+                    }
+                }
+                if (isPaused || (curTgt instanceof ServerPlayer) || isFriendlyDefender(curTgt) || !curTgt.isAlive() || dropDistant) {
                     g.setTarget(null);
                     g.setLastHurtByMob(null);
                     g.setLastHurtByPlayer(null);
                     curTgt = null;
+                    if (dropDistant) {
+                        g.getNavigation().moveTo(cx + 0.5, cy, cz + 0.5, 1.18);
+                    }
                 }
             }
 
-            if (!isPaused && curTgt == null && !mobs.isEmpty()) {
+            if (!isPaused && curTgt == null) {
                 LivingEntity best = null;
-                double bestD2 = 28.0 * 28.0;
-                double gx = g.getX();
-                double gy = g.getY();
-                double gz = g.getZ();
-                for (int mi = 0; mi < mobs.size(); mi++) {
-                    LivingEntity m = mobs.get(mi);
-                    if (m.getY() < (cy - 3.0) || Math.abs(m.getY() - gy) > 8.0) continue;
-                    double dx = m.getX() - gx;
-                    double dz = m.getZ() - gz;
-                    double d2 = dx * dx + dz * dz;
-                    if (d2 < bestD2) {
-                        bestD2 = d2;
-                        best = m;
+                if (!mobs.isEmpty()) {
+                    double bestD2 = 42.0 * 42.0;
+                    double gx = g.getX();
+                    double gy = g.getY();
+                    double gz = g.getZ();
+                    for (int mi = 0; mi < mobs.size(); mi++) {
+                        LivingEntity m = mobs.get(mi);
+                        if (m.getY() < (cy - 3.0) || Math.abs(m.getY() - gy) > 8.0) continue;
+                        double dx = m.getX() - gx;
+                        double dz = m.getZ() - gz;
+                        double d2 = dx * dx + dz * dz;
+                        if (d2 < bestD2) {
+                            bestD2 = d2;
+                            best = m;
+                        }
                     }
                 }
                 if (best != null) {
                     g.setTarget(best);
+                } else if (isBaseGuard) {
+                    if (nearestCoreThreat != null) {
+                        g.setTarget(nearestCoreThreat);
+                        g.getNavigation().moveTo(nearestCoreThreat, 1.22);
+                    } else {
+                        double hDist = Math.hypot(g.getX() - (cx + 0.5), g.getZ() - (cz + 0.5));
+                        if (hDist > 34.0 && (tickCount % 20 == 0 || !g.getNavigation().isInProgress())) {
+                            g.getNavigation().moveTo(cx + 0.5, cy, cz + 0.5, 1.15);
+                        }
+                    }
                 }
             }
             processed++;
@@ -1156,6 +1207,15 @@ public final class StarfallServerHotpaths {
         return pruned;
     }
 
+    public static boolean isWarfrontOutpostCapturer(Entity e) {
+        if (e == null || !e.isAlive()) return false;
+        Set<String> tags = e.getTags();
+        return tags.contains("sb_lane_enemy")
+                || tags.contains("sb_cap_defender")
+                || tags.contains("sb_citadel_raider")
+                || tags.contains("sb_aa_trooper");
+    }
+
     public static int[] countOutpostEntities(ServerLevel level, int ox, int oy, int oz) {
         if (level == null || !level.isLoaded(new BlockPos(ox, oy, oz))) {
             return new int[]{0, 0, 0};
@@ -1168,13 +1228,13 @@ public final class StarfallServerHotpaths {
         for (int i = 0; i < ents.size(); i++) {
             Entity e = ents.get(i);
             Set<String> tags = e.getTags();
-            boolean isLaneEnemyOrCap = tags.contains("sb_lane_enemy") || tags.contains("sb_cap_defender");
-            if (isLaneEnemyOrCap) {
+            boolean isWarfrontCapturer = isWarfrontOutpostCapturer(e);
+            if (isWarfrontCapturer) {
                 contested++;
             }
             if (tags.contains("sb_lane_friendly") || tags.contains("sb_base_guard") || tags.contains("sb_hired_guard")) {
                 fIn++;
-            } else if (isLaneEnemyOrCap || (isHostileEnemy(e) && !isFriendlyDefender(e))) {
+            } else if (isWarfrontCapturer) {
                 eIn++;
             }
         }
@@ -2389,6 +2449,305 @@ public final class StarfallServerHotpaths {
         }
 
         return new int[]{mask, shotsFired, 1, countCitadelPylonsFromMask(mask), triggerReinforce, artilleryAlert};
+    }
+
+    private static final class OutpostBlockDmg {
+        int dmg;
+        int lastTick;
+        int entityId;
+    }
+
+    private static final ConcurrentHashMap<Long, OutpostBlockDmg> OUTPOST_BLOCK_DAMAGE =
+            new ConcurrentHashMap<>();
+
+    public static int tickOutpostEnemyBlockBreach(
+            ServerLevel level,
+            int ox,
+            int oy,
+            int oz,
+            List<?> targets,
+            String difficulty,
+            int tickCount
+    ) {
+        if (level == null || targets == null || targets.isEmpty()) return 0;
+        double[] coords = new double[targets.size() * 3];
+        int valid = 0;
+        List<ServerPlayer> notifyPlayers = new ArrayList<>();
+        for (int i = 0; i < targets.size(); i++) {
+            Object obj = targets.get(i);
+            if (obj instanceof Entity ent) {
+                coords[valid * 3] = ent.getX();
+                coords[valid * 3 + 1] = ent.getY();
+                coords[valid * 3 + 2] = ent.getZ();
+                valid++;
+                if (ent instanceof ServerPlayer sp) {
+                    notifyPlayers.add(sp);
+                }
+            }
+        }
+        if (valid == 0) return 0;
+        if (valid < targets.size()) {
+            coords = java.util.Arrays.copyOf(coords, valid * 3);
+        }
+        return tickOutpostEnemyBlockBreachCore(level, ox, oy, oz, coords, notifyPlayers, difficulty, tickCount);
+    }
+
+    public static int tickOutpostEnemyBlockBreachPoint(
+            ServerLevel level,
+            int ox,
+            int oy,
+            int oz,
+            double tx,
+            double ty,
+            double tz,
+            String difficulty,
+            int tickCount
+    ) {
+        if (level == null) return 0;
+        return tickOutpostEnemyBlockBreachCore(
+                level,
+                ox,
+                oy,
+                oz,
+                new double[]{tx, ty, tz},
+                Collections.emptyList(),
+                difficulty,
+                tickCount
+        );
+    }
+
+    private static int tickOutpostEnemyBlockBreachCore(
+            ServerLevel level,
+            int ox,
+            int oy,
+            int oz,
+            double[] targetCoords,
+            List<ServerPlayer> notifyPlayers,
+            String difficulty,
+            int tickCount
+    ) {
+        if (level == null || targetCoords == null || targetCoords.length < 3) return 0;
+        if (OUTPOST_BLOCK_DAMAGE.size() > 128) {
+            OUTPOST_BLOCK_DAMAGE.entrySet().removeIf(
+                    entry -> entry.getValue() == null
+                            || (tickCount - entry.getValue().lastTick) > 600
+                            || tickCount < entry.getValue().lastTick
+            );
+        }
+
+        AABB box = new AABB(ox - 20.0, oy - 6.0, oz - 20.0, ox + 20.0, oy + 14.0, oz + 20.0);
+        List<Mob> mobs = level.getEntitiesOfClass(
+                Mob.class,
+                box,
+                m -> m != null && m.isAlive() && isWarfrontOutpostCapturer(m)
+        );
+        if (mobs.isEmpty()) return 0;
+
+        String diff = difficulty != null ? difficulty.toLowerCase() : "standard";
+        double diffFactor = ("hard".equals(diff) || "nightmare".equals(diff) || "apocalypse".equals(diff))
+                ? 1.35
+                : ("easy".equals(diff) || "relaxed".equals(diff) ? 0.85 : 1.0);
+        MinecraftServer srv = level.getServer();
+        int broken = 0;
+        int breachers = 0;
+
+        for (int ei = 0; ei < mobs.size() && breachers < 8; ei++) {
+            Mob mob = mobs.get(ei);
+            String eid = entityIdOf(mob);
+            if (isFlyingMobId(eid)) continue;
+
+            double mx = mob.getX();
+            int my = (int) Math.floor(mob.getY());
+            double mz = mob.getZ();
+
+            int bestIdx = -1;
+            double bestDist = Double.MAX_VALUE;
+            for (int ti = 0; ti + 2 < targetCoords.length; ti += 3) {
+                double dx = targetCoords[ti] - mx;
+                double dz = targetCoords[ti + 2] - mz;
+                double d = Math.hypot(dx, dz);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestIdx = ti;
+                }
+            }
+            if (bestIdx < 0) continue;
+
+            double px = targetCoords[bestIdx];
+            int py = (int) Math.floor(targetCoords[bestIdx + 1]);
+            double pz = targetCoords[bestIdx + 2];
+            double vx = px - mx;
+            double vz = pz - mz;
+            double vlen = Math.hypot(vx, vz);
+            if (vlen < 0.05) continue;
+            double ux = vx / vlen;
+            double uz = vz / vlen;
+
+            List<int[]> cands = new ArrayList<>(18);
+            int bx1 = (int) Math.floor(mx + ux * 1.1);
+            int bz1 = (int) Math.floor(mz + uz * 1.1);
+            cands.add(new int[]{bx1, my + 1, bz1});
+            cands.add(new int[]{bx1, my, bz1});
+            cands.add(new int[]{bx1, my + 2, bz1});
+
+            int bx075 = (int) Math.floor(mx + ux * 0.75);
+            int bz075 = (int) Math.floor(mz + uz * 0.75);
+            cands.add(new int[]{bx075, my + 1, bz075});
+            cands.add(new int[]{bx075, my, bz075});
+
+            if (bestDist <= 4.5) {
+                int exB = (int) Math.floor(px - ux * 0.9);
+                int ezB = (int) Math.floor(pz - uz * 0.9);
+                cands.add(new int[]{exB, py + 1, ezB});
+                cands.add(new int[]{exB, py, ezB});
+                cands.add(new int[]{(int) Math.floor(px), py + 2, (int) Math.floor(pz)});
+            }
+            if (bestDist <= 3.5) {
+                int pBx = (int) Math.floor(px);
+                int pBz = (int) Math.floor(pz);
+                int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+                for (int[] dir : dirs) {
+                    cands.add(new int[]{pBx + dir[0], py + 1, pBz + dir[1]});
+                    cands.add(new int[]{pBx + dir[0], py, pBz + dir[1]});
+                }
+            }
+
+            Set<Long> seenPos = new HashSet<>();
+            BlockPos pickedPos = null;
+            String pickedId = "";
+            float pickedHardness = 1.0f;
+
+            for (int ci = 0; ci < cands.size(); ci++) {
+                int[] c = cands.get(ci);
+                int cxB = c[0];
+                int cyB = c[1];
+                int czB = c[2];
+                long packed = BlockPos.asLong(cxB, cyB, czB);
+                if (!seenPos.add(packed)) continue;
+                if (cxB == ox && czB == oz && (cyB == oy || cyB == oy + 1)) continue;
+
+                BlockPos bp = new BlockPos(cxB, cyB, czB);
+                BlockState st = level.getBlockState(bp);
+                if (st.isAir() || st.canBeReplaced()) continue;
+
+                ResourceLocation key = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+                String bid = key != null ? key.toString() : "";
+                if ("minecraft:chest".equals(bid) || bid.startsWith("lootr:") || "minecraft:bedrock".equals(bid)) {
+                    continue;
+                }
+                float hd = st.getDestroySpeed(level, bp);
+                if (hd < 0.0f) continue;
+
+                boolean isBreachable = "superbwarfare:sandbag".equals(bid)
+                        || "superbwarfare:barbed_wire".equals(bid)
+                        || (srv != null && StarfallPlayerBlocksSavedData.isPlayerPlaced(srv, cxB, cyB, czB));
+                if (!isBreachable) continue;
+
+                pickedPos = bp;
+                pickedId = bid;
+                pickedHardness = hd;
+                break;
+            }
+            if (pickedPos == null) continue;
+
+            breachers++;
+            int maxHp;
+            if ("superbwarfare:sandbag".equals(pickedId)) {
+                maxHp = 40;
+            } else if ("superbwarfare:barbed_wire".equals(pickedId)) {
+                maxHp = 30;
+            } else {
+                maxHp = Math.max(20, Math.min(160, Math.round(Math.max(0.2f, pickedHardness) * 16.0f)));
+            }
+
+            Set<String> mobTags = mob.getTags();
+            int baseDmg = (mob.getMaxHealth() >= 80.0f || (mobTags != null && (mobTags.contains("sb_apex_boss") || mobTags.contains("sb_citadel_boss"))))
+                    ? 20
+                    : (mob.getMaxHealth() >= 40.0f ? 12 : 8);
+            int dmg = Math.max(6, Math.min(40, (int) Math.round(baseDmg * diffFactor)));
+
+            long packedPicked = pickedPos.asLong();
+            OutpostBlockDmg entry = OUTPOST_BLOCK_DAMAGE.get(packedPicked);
+            if (entry == null || (tickCount - entry.lastTick) > 600 || tickCount < entry.lastTick) {
+                entry = new OutpostBlockDmg();
+                entry.entityId = mob.getId();
+            }
+            entry.dmg += dmg;
+            entry.lastTick = tickCount;
+            entry.entityId = mob.getId();
+            OUTPOST_BLOCK_DAMAGE.put(packedPicked, entry);
+
+            try {
+                mob.swing(InteractionHand.MAIN_HAND);
+            } catch (Throwable ignored) {
+            }
+
+            String label = "superbwarfare:sandbag".equals(pickedId)
+                    ? "沙包"
+                    : ("superbwarfare:barbed_wire".equals(pickedId) ? "鐵絲網" : "玩家掩體");
+
+            if (entry.dmg >= maxHp) {
+                level.destroyBlockProgress(mob.getId(), pickedPos, -1);
+                level.destroyBlock(pickedPos, false);
+                OUTPOST_BLOCK_DAMAGE.remove(packedPicked);
+                if (srv != null) {
+                    StarfallPlayerBlocksSavedData.unmarkPlaced(srv, pickedPos.getX(), pickedPos.getY(), pickedPos.getZ());
+                }
+                level.playSound(
+                        null,
+                        pickedPos.getX() + 0.5,
+                        pickedPos.getY() + 0.5,
+                        pickedPos.getZ() + 0.5,
+                        "superbwarfare:sandbag".equals(pickedId) ? SoundEvents.SAND_BREAK : SoundEvents.STONE_BREAK,
+                        SoundSource.HOSTILE,
+                        0.9f,
+                        0.9f
+                );
+                level.sendParticles(
+                        ParticleTypes.CRIT,
+                        pickedPos.getX() + 0.5,
+                        pickedPos.getY() + 0.5,
+                        pickedPos.getZ() + 0.5,
+                        8,
+                        0.35,
+                        0.35,
+                        0.35,
+                        0.08
+                );
+                Component brokenMsg = Component.literal("§4[工事被破！] §f敵軍拆除了哨站內的 §e" + label + "§f！");
+                for (int pi = 0; pi < notifyPlayers.size(); pi++) {
+                    ServerPlayer sp = notifyPlayers.get(pi);
+                    if (sp != null) sp.displayClientMessage(brokenMsg, true);
+                }
+                broken++;
+            } else {
+                int stage = Math.min(9, Math.max(0, (int) Math.floor(((double) entry.dmg / maxHp) * 10.0)));
+                level.destroyBlockProgress(mob.getId(), pickedPos, stage);
+                level.playSound(
+                        null,
+                        pickedPos.getX() + 0.5,
+                        pickedPos.getY() + 0.5,
+                        pickedPos.getZ() + 0.5,
+                        "superbwarfare:sandbag".equals(pickedId) ? SoundEvents.SAND_HIT : SoundEvents.STONE_HIT,
+                        SoundSource.HOSTILE,
+                        0.65f,
+                        0.95f
+                );
+                int remHp = Math.max(1, maxHp - entry.dmg);
+                int filled = Math.max(1, Math.min(10, Math.round(((float) remHp / maxHp) * 10.0f)));
+                StringBuilder bar = new StringBuilder(10);
+                for (int biBar = 0; biBar < 10; biBar++) {
+                    bar.append(biBar < filled ? '█' : '░');
+                }
+                Component hitMsg = Component.literal("§c[敵軍破拆工事] §f" + label + " 耐久 §e" + remHp + "/" + maxHp + " HP §7[" + bar + "]");
+                for (int pi = 0; pi < notifyPlayers.size(); pi++) {
+                    ServerPlayer sp = notifyPlayers.get(pi);
+                    if (sp != null) sp.displayClientMessage(hitMsg, true);
+                }
+            }
+        }
+
+        return broken;
     }
 
     public static int[] tickCitadelBossPhases(

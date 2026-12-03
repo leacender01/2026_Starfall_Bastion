@@ -1,8 +1,8 @@
 # Starfall Bastion v0.69.0 階段成果報告與下階段提案
 
-> **本次版本定位**：**Minor Milestone（總整併 `v0.68.1`–`v0.68.3` 並一次徹底根治實測回報的 14 項痛點）**。本次先於本地完成打包、Sidecar 重編譯、靜態閘門與 `--mode fast` 驗證並本地提交；在獲得使用者確認後，再執行 124-case `--mode full` + RTX 4090 1080p Visual QA、GitHub Release 與 `D:\server` 更新（保護目前連線中的正式服）。
+> **本次版本定位**：**Minor Milestone（總整併 `v0.68.1`–`v0.68.3` 並一次徹底根治實測回報的 17 項痛點）**。本次先於本地完成打包、Sidecar 重編譯、靜態閘門與 `--mode fast` 驗證並本地提交；在獲得使用者確認後，再執行 124-case `--mode full` + RTX 4090 1080p Visual QA、GitHub Release 與 `D:\server` 更新（保護目前連線中的正式服）。
 
-## 本次提案點子與分級篩選（共 15 項）
+## 本次提案點子與分級篩選（共 18 項）
 
 | # | 點子 | 複雜度 | 本版狀態 | 說明 |
 |---|---|---|---|---|
@@ -20,7 +20,10 @@
 | 12 | **AE2 磁碟機原生寫入 4×64k 硬碟＋自動補齊 (`starfall_mod_base_structures.js` + `starfall_mod_v067_2_ae2_power_dir.js`)** | Low-Med | ✅ 實作 | 新增 `_sb_ensureAe2DriveCells`，透過原生物品註冊與 `setItemDirect` + `sendChangeNotification` + `markForUpdate` 確保 B1 AE2 磁碟機確實裝入 `4× 64k` 儲存元件（Tier 2/3 同步升至 8×／10× `256k`），並由每 100 ticks 巡檢自動補滿空磁碟機，解決「有電沒硬碟無法存物」問題。 |
 | 13 | **霰彈槍連續開槍修復：手動拉栓死鎖恢復＋換彈保護延長＋SPAS-12 半自動預設 (`StarfallVirtualAmmo.java` + `starfall_mod_shops.js`)** | Low-Med | ✅ 實作 | 將 SPAS-12 商店出廠開火模式預設為 `BURST`（TaCZ 內建半自動連發無須每發手動拉栓，可按 `B` 切換高傷泵動），延長 `RELOAD_GUARD_TIMEOUT_MS` 至 `12000ms` 避免 6–8s 逐顆裝填中途改寫 `CUSTOM_DATA`，並於每 2 tick 偵測 `Bolt.MANUAL_ACTION` 槍械死鎖自動補栓恢復。 |
 | 14 | **全域種子／花草／非自訂皮革鎖鏈金裝與怪物垃圾掉落過濾 (`StarfallTrashDropFilter.java`)** | Low-Med | ✅ 實作 | 於 Java Sidecar 新增 `StarfallTrashDropFilter`（`LivingDropsEvent` 清除怪物掉落之皮革／鎖鏈／黃金盔甲與木石金工具／弓箭／腐肉等，`EntityJoinLevelEvent` 攔截野外種子、野草花卉、樹苗與未命名低階盔甲），同時嚴格保留自訂名稱／屬性戰術裝備、金幣及玩家主動丟棄物。 |
-| 15 | Client Sidecar 3D 戰線橋樑高程預覽疊圖 | High | ⏭ 延後至 `v0.70.0+` | 需額外編寫客戶端 WorldRenderer 渲染層，依規則延後至後續 Minor Milestone 評估。 |
+| 15 | **禁止野生怪物佔領據點 (`StarfallServerHotpaths.java` + `starfall_mod_warfront.js`)** | Low-Med | ✅ 實作 | 新增 `isWarfrontOutpostCapturer` 嚴格限定僅戰線進攻單位（`sb_lane_enemy`、`sb_cap_defender`、`sb_citadel_raider`、`sb_aa_trooper`）可計入前哨反攻佔領人數與 `contested`，徹底阻止隨機自然生成的野生夜怪靠近就偷佔據點。 |
+| 16 | **基地守衛／戰線村民自動回防與馳援機制 (`StarfallServerHotpaths.java` + `starfall_mod_warfront.js`)** | Med | ✅ 實作 | 擴大基地守衛索敵至 42m、自動放棄追殺 72m 外殘敵改回防基地、城內遭襲時調動閒置守衛馳援（`nearestCoreThreat`），並於離城 >34m／>80m 主動走回或重返崗位；戰線友軍遇我方前哨遭反攻（`sb_wf_ecap_fp > 0`）或城門受襲（`sb_last_gate_bash_alert`）時自動折返優先協防。 |
+| 17 | **敵軍哨站反龜縮破拆＋沙包／玩家掩體血量條 (`starfall_mod_warfront.js`)** | Low-Med | ✅ 實作 | 新增 `_sb_tickOutpostEnemyBlockBreach`：玩家於敵軍哨站內以沙包、鐵絲網或玩家方塊圍築龜縮時，敵軍主動揮手破壞阻擋與頂蓋工事，搭配裂痕與 Actionbar 10 格視覺血量條（`40/40 HP` 沙包、`30/30 HP` 鐵絲網），耐久歸零即碎裂。 |
+| 18 | Client Sidecar 3D 戰線橋樑高程預覽疊圖 | High | ⏭ 延後至 `v0.70.0+` | 需額外編寫客戶端 WorldRenderer 渲染層，依規則延後至後續 Minor Milestone 評估。 |
 
 ---
 

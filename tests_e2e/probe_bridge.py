@@ -5257,6 +5257,9 @@ ServerEvents.commandRegistry(_ev => {
         let _ae2DriveCellsOk = false;
         let _shotgunBoltOk = false;
         let _trashFilterOk = false;
+        let _wildNoCapOk = false;
+        let _guardReturnOk = false;
+        let _outpostBreachOk = false;
         let _err690 = "";
         try {
           let _prevPruned = Number(_p.getInt("sb_chunk_pile_pruned"));
@@ -5400,6 +5403,75 @@ ServerEvents.commandRegistry(_ev => {
             );
           }
 
+          if (_Hot) {
+            let _cx69 = _p.getInt("sb_core_x");
+            let _cy69 = _p.getInt("sb_core_y");
+            let _cz69 = _p.getInt("sb_core_z");
+            let _wildZ = _lvl.createEntity("minecraft:zombie");
+            let _laneZ = _lvl.createEntity("minecraft:zombie");
+            if (_wildZ && _laneZ) {
+              _wildZ.setPos(_cx69 + 5.5, _cy69 + 1.0, _cz69 + 5.5);
+              _wildZ.spawn();
+              _laneZ.setPos(_cx69 + 6.5, _cy69 + 1.0, _cz69 + 5.5);
+              _laneZ.addTag("sb_lane_enemy");
+              _laneZ.spawn();
+              _wildNoCapOk = Boolean(!_Hot.isWarfrontOutpostCapturer(_wildZ) && _Hot.isWarfrontOutpostCapturer(_laneZ));
+              try { _wildZ.discard(); } catch (_eWz) {}
+              try { _laneZ.discard(); } catch (_eLz) {}
+            }
+
+            let _retG = _lvl.createEntity("recruits:recruit_shieldman");
+            if (_retG) {
+              _retG.setPos(_cx69 + 18.5, _cy69 + 1.0, _cz69 + 0.5);
+              _retG.addTag("sb_base_guard");
+              _retG.spawn();
+              _Hot.tickFriendlyGuards(_lvl, _cx69 - 67, _cy69, _cz69, false, Number(_srv.tickCount));
+              _guardReturnOk = (Math.hypot(Number(_retG.x) - (_cx69 - 67), Number(_retG.z) - _cz69) <= 30.0);
+              try { _retG.discard(); } catch (_eRg) {}
+            }
+
+            if (typeof _sb_tickOutpostEnemyBlockBreach === "function") {
+              let _bx = _cx69 + 2;
+              let _by = _cy69 + 1;
+              let _bz = _cz69 + 14;
+              let _origSbId = String(_lvl.getBlock(_bx, _by, _bz).id || "minecraft:air");
+              let _prevPaused69 = Boolean(_p.getBoolean("sb_paused"));
+              _p.putBoolean("sb_paused", false);
+              try {
+                _lvl.getBlock(_bx, _by, _bz).set("superbwarfare:sandbag");
+                let _brMob = _lvl.createEntity("minecraft:zombie");
+                let _brSteps = 0;
+                let _partialIntact = false;
+                if (_brMob) {
+                  _brMob.setPos(_bx - 0.5, _by, _bz + 0.5);
+                  _brMob.addTag("sb_cap_defender");
+                  _brMob.spawn();
+                  for (let _bi = 0; _bi < 6; _bi++) {
+                    _brSteps += Number(_Hot.tickOutpostEnemyBlockBreachPoint(_lvl, _bx + 4, _by - 1, _bz + 4, _bx + 1.5, _by, _bz + 0.5, "standard", Number(_srv.tickCount) + _bi * 20) || 0);
+                    let _midId = String(_lvl.getBlock(_bx, _by, _bz).id || "");
+                    if (_bi === 0 && _midId === "superbwarfare:sandbag") {
+                      _partialIntact = true;
+                    }
+                    if (_midId === "minecraft:air") break;
+                  }
+                  let _afterSbId = String(_lvl.getBlock(_bx, _by, _bz).id || "");
+                  _outpostBreachOk = (_partialIntact && _afterSbId === "minecraft:air" && _brSteps >= 1);
+                  if (!_outpostBreachOk) {
+                    _err690 = "breachFail partial=" + _partialIntact + " post=" + _afterSbId + " steps=" + _brSteps;
+                  }
+                  try { _brMob.discard(); } catch (_eBm) {}
+                }
+              } finally {
+                _p.putBoolean("sb_paused", _prevPaused69);
+                if (_origSbId !== "minecraft:air") {
+                  _lvl.getBlock(_bx, _by, _bz).set(_origSbId);
+                } else {
+                  _lvl.getBlock(_bx, _by, _bz).set("minecraft:air");
+                }
+              }
+            }
+          }
+
           _p.putInt("sb_chunk_pile_pruned", _prevPruned);
           _p.putInt("sb_mob_audit_views", _prevViews);
           _p.putString("sb_playtest_fix_last", _prevLast);
@@ -5407,7 +5479,7 @@ ServerEvents.commandRegistry(_ev => {
           _err690 = String(_e690);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_auditOk && _sanitizerOk && _pruneOk && _towerPresetOk && _doorAndAlertOk && _guardRecallOk && _weatherShieldOk && _oreGuardOk && _ae2DriveCellsOk && _shotgunBoltOk && _trashFilterOk),
+          ok: Boolean(_auditOk && _sanitizerOk && _pruneOk && _towerPresetOk && _doorAndAlertOk && _guardRecallOk && _weatherShieldOk && _oreGuardOk && _ae2DriveCellsOk && _shotgunBoltOk && _trashFilterOk && _wildNoCapOk && _guardReturnOk && _outpostBreachOk),
           auditOk: _auditOk,
           sanitizerOk: _sanitizerOk,
           pruneOk: _pruneOk,
@@ -5419,6 +5491,9 @@ ServerEvents.commandRegistry(_ev => {
           ae2DriveCellsOk: _ae2DriveCellsOk,
           shotgunBoltOk: _shotgunBoltOk,
           trashFilterOk: _trashFilterOk,
+          wildNoCapOk: _wildNoCapOk,
+          guardReturnOk: _guardReturnOk,
+          outpostBreachOk: _outpostBreachOk,
           err: _err690
         });
         return 1;

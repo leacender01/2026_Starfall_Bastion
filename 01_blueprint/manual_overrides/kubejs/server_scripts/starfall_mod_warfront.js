@@ -1414,6 +1414,20 @@ function _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy) {
   _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
 }
 
+function _sb_tickOutpostEnemyBlockBreach(_sb_srv, _sb_lvl, _sb_p, _op, _oy, _inZone, _sb_tick) {
+  if (!_sb_lvl || !_sb_p || !_op || !_inZone || _inZone.length === 0) return 0;
+  let _Hot = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+  if (!_Hot) return 0;
+  let _List = _sb_cls("java.util.ArrayList");
+  let _list = new _List();
+  for (let _pi = 0; _pi < _inZone.length; _pi++) {
+    if (_inZone[_pi]) _list.add(_inZone[_pi]);
+  }
+  if (_list.isEmpty()) return 0;
+  let _diff = String(_sb_p.getString("sb_difficulty") || "standard");
+  return Number(_Hot.tickOutpostEnemyBlockBreach(_sb_lvl, Number(_op.x), Number(_oy), Number(_op.z), _list, _diff, Number(_sb_tick)) || 0);
+}
+
 function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return;
   if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return;
@@ -1492,7 +1506,7 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
           let _tags = _e.tags;
           if (_tags && (_tags.contains("sb_lane_friendly") || _tags.contains("sb_base_guard") || _tags.contains("sb_hired_guard"))) {
             _fIn++;
-          } else if ((_tags && (_tags.contains("sb_lane_enemy") || _tags.contains("sb_cap_defender"))) || (_sb_isHostileEnemy(_e) && !_sb_isFriendlyDefender(_e))) {
+          } else if (_tags && (_tags.contains("sb_lane_enemy") || _tags.contains("sb_cap_defender") || _tags.contains("sb_citadel_raider") || _tags.contains("sb_aa_trooper"))) {
             _eIn++;
           }
         }
@@ -1613,6 +1627,7 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
         _sb_p.putInt(_atkKey, _sb_tick);
         _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _op, _oy, _pct, _stage, _inZone);
       }
+      try { _sb_tickOutpostEnemyBlockBreach(_sb_srv, _sb_lvl, _sb_p, _op, _oy, _inZone, _sb_tick); } catch (_eOb) {}
 
       if (_progFp >= 1000) {
         _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _op, _oy, _sb_testPl);
@@ -2563,7 +2578,7 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
       if (_seen[_u]) continue;
       _seen[_u] = true;
       if (_e.tags.contains("sb_lane_friendly")) _laneF.push(_e);
-      else if (_e.tags.contains("sb_lane_enemy")) _laneE.push(_e);
+      else if (_e.tags.contains("sb_lane_enemy") || _e.tags.contains("sb_cap_defender") || _e.tags.contains("sb_citadel_raider") || _e.tags.contains("sb_aa_trooper")) _laneE.push(_e);
     }
   }
 
@@ -2648,14 +2663,56 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     }
   }
 
+  let _gateAlertRecent = (_sb_tick - Number(_sb_p.getInt("sb_last_gate_bash_alert") || -9999)) <= 200;
+  let _baseThreatNear = false;
+  for (let _bei = 0; _bei < _laneE.length; _bei++) {
+    let _be = _laneE[_bei];
+    if (_be && _be.isAlive() && Math.hypot(Number(_be.x) - _cx, Number(_be.z) - _cz) <= 72.0) {
+      _baseThreatNear = true;
+      break;
+    }
+  }
+  let _baseNeedsDefense = _gateAlertRecent || _baseThreatNear;
+
   let _laneTargetF = {};
   let _laneTargetE = {};
   let _lanes = ["center", "east", "south", "north", "west"];
   for (let _li = 0; _li < _lanes.length; _li++) {
     let _ln = _lanes[_li];
-    let _tF = { x: _rx, z: _rz };
+    let _tF = { x: _rx, z: _rz, defending: false };
+    let _threatOp = null;
+    let _bestEcapFp = 0;
     for (let _oi = 0; _oi < _ops.length; _oi++) {
-      if (_ops[_oi].lane === _ln && _ops[_oi].owner === "enemy") { _tF = _ops[_oi]; break; }
+      let _opT = _ops[_oi];
+      if (_opT.lane === _ln && _opT.owner === "friendly" && _sb_p.getBoolean("sb_wf_built_" + _opT.idx)) {
+        let _ecapFp = Number(_sb_p.getInt("sb_wf_ecap_fp_" + _opT.idx) || 0);
+        if (_ecapFp > _bestEcapFp) {
+          _bestEcapFp = _ecapFp;
+          _threatOp = _opT;
+        }
+      }
+    }
+    if (_threatOp) {
+      let _thY = _sb_p.contains("sb_wf_y_" + _threatOp.idx) ? _sb_p.getInt("sb_wf_y_" + _threatOp.idx) : _cy;
+      _tF = { x: _threatOp.x, y: _thY, z: _threatOp.z, defending: true };
+    } else if (_baseNeedsDefense) {
+      let _hasNearFriendly = false;
+      for (let _nfi = 0; _nfi < _laneF.length; _nfi++) {
+        let _nf = _laneF[_nfi];
+        if (!_nf || !_nf.isAlive() || !_nf.tags || !_nf.tags.contains("sb_lane_id_" + _ln)) continue;
+        if (Math.hypot(Number(_nf.x) - _cx, Number(_nf.z) - _cz) <= 140.0) {
+          _hasNearFriendly = true;
+          break;
+        }
+      }
+      if (_hasNearFriendly) {
+        _tF = { x: _cx, y: _cy, z: _cz, defending: true };
+      }
+    }
+    if (!_tF.defending) {
+      for (let _oi = 0; _oi < _ops.length; _oi++) {
+        if (_ops[_oi].lane === _ln && _ops[_oi].owner === "enemy") { _tF = _ops[_oi]; break; }
+      }
     }
     let _tE = { x: _cx, z: _cz };
     let _bestFDist2 = 1e18;
@@ -2733,7 +2790,8 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
         try {
           let _fGoal = _laneTargetF[_ln] || { x: _rx, z: _rz };
           let _fPt = _pickColTarget(_fCol, _ln, _fGoal);
-          _SwarmWf.steerLaneSquad(_sb_lvl, _fCol, _laneE, "f_" + _ln, _fPt.x, _fPt.y, _fPt.z, 1.15, _sb_tick);
+          let _fSpd = (_fGoal && _fGoal.defending) ? 1.25 : 1.15;
+          _SwarmWf.steerLaneSquad(_sb_lvl, _fCol, _laneE, "f_" + _ln, _fPt.x, _fPt.y, _fPt.z, _fSpd, _sb_tick);
         } catch (_eSwF) {}
       }
       let _eCol = [];
