@@ -571,12 +571,12 @@ def run_tier2_suite(
             return ok, f"night_quota={st['sb_night_quota']}, spawned={st['sb_night_spawned']}, spawnedAtCap={cap_chk['spawnedAtCap']}"
 
         def t2_f2() -> tuple[bool, str]:
-            # Hire 5/5 shieldman -> 6th must reject cleanly
-            for _ in range(5):
+            # Hire 2/2 shieldman -> 3rd must reject cleanly
+            for _ in range(2):
                 run_probe(srv, f"upgrade {TEST_PLAYER_P1} hire_shieldman")
-            sixth = run_probe(srv, f"upgrade {TEST_PLAYER_P1} hire_shieldman")
-            ok = not bool(sixth["ok"])
-            return ok, f"sixth_shieldman_rejected={ok}"
+            third = run_probe(srv, f"upgrade {TEST_PLAYER_P1} hire_shieldman")
+            ok = not bool(third["ok"])
+            return ok, f"third_shieldman_rejected={ok}"
 
         def t2_f3() -> tuple[bool, str]:
             r1 = srv.rcon_command("bastion weather acid")

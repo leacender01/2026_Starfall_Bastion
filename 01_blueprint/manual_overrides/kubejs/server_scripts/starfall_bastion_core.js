@@ -2061,7 +2061,7 @@ function _sb_cmdGuard(_sb_srv, _sb_overworld, _sb_p, _sb_pl) {
   let _ord = _sb_pl.persistentData && _sb_pl.persistentData.contains("sb_squad_order")
     ? String(_sb_pl.persistentData.getString("sb_squad_order") || "hold")
     : "hold";
-  _sb_pl.tell("§b§l[個人衛隊狀態] §f盾衛兵 §e" + _g.counts.shieldman + "/5§f｜連弩兵 §a" + _g.counts.crossbowman + "/5§f｜弓箭手 §6" + _g.counts.bowman + "/5§f（共 " + _g.total + "/15 名）｜防裝 §bLv" + _t.armorLv + "§f・武器 §cLv" + _t.weaponLv + "§f｜戰術指令：§e" + _ord);
+  _sb_pl.tell("§b§l[個人衛隊狀態] §f盾衛兵 §e" + _g.counts.shieldman + "/2§f｜連弩兵 §a" + _g.counts.crossbowman + "/2§f｜弓箭手 §6" + _g.counts.bowman + "/2§f（共 " + _g.total + "/6 名，另留空間給無人機）｜防裝 §bLv" + _t.armorLv + "§f・武器 §cLv" + _t.weaponLv + "§f｜戰術指令：§e" + _ord);
 }
 
 function _sb_cmdGuardOrder(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_order) {
@@ -5869,8 +5869,8 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     };
     let _rMeta = _roleMap[_sb_kind];
     let _curGuards = _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _sb_pl);
-    if (_curGuards.counts[_rMeta.role] >= 5) {
-      _sb_pl.tell("§c[衛隊編制已滿] §f你的「" + _rMeta.zh + "」已達上限 §e5/5 名§f！（每種兵種上限 5 名，共最多 15 名）");
+    if (_curGuards.counts[_rMeta.role] >= 2) {
+      _sb_pl.tell("§c[衛隊編制已滿] §f你的「" + _rMeta.zh + "」已達上限 §e2/2 名§f！（每種兵種上限 2 名，共最多 6 名，保留空間給無人機）");
       return false;
     }
     let _sb_guard = _sb_overworld.createEntity(_rMeta.entId);
@@ -10748,6 +10748,21 @@ ServerEvents.commandRegistry(_sb_ev => {
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdLaneBalance === "function") _sb_cmdLaneBalance(_s, _w, _p, _pl);
             }))
+        )
+        .then(
+          _sb_Cmd.literal("citadel_dispatch")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCitadelDispatch === "function") _sb_cmdCitadelDispatch(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCitadelDispatch === "function") _sb_cmdCitadelDispatch(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("trigger").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCitadelDispatch === "function") _sb_cmdCitadelDispatch(_s, _w, _p, _pl, "trigger");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCitadelDispatch === "function") _sb_cmdCitadelDispatch(_s, _w, _p, _pl, "force");
+            })))
         )
     );
   } catch (_sb_regErr) {

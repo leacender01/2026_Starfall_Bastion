@@ -4769,6 +4769,53 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v066_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _dispOk = false;
+        let _err662 = "";
+        try {
+          if (typeof _sb_cmdCitadelDispatch === "function") {
+            let _prevCd = Number(_p.getInt("sb_cit_dispatches"));
+            let _prevLt = Number(_p.getInt("sb_cit_disp_last_tick"));
+            let _prevLl = String(_p.getString("sb_cit_disp_last") || "");
+            let _rCd = _sb_cmdCitadelDispatch(_srv, _lvl, _p, _pl, "force");
+            _dispOk = Boolean(
+              _rCd && _rCd.ok &&
+              Number(_p.getInt("sb_cit_dispatches")) === (_prevCd + 1) &&
+              String(_p.getString("sb_cit_disp_last")).indexOf("spawn=") >= 0
+            );
+            // Clean up any temporary dispatched test mobs
+            try {
+              let _rx = Number(_p.getInt("sb_citadel_x"));
+              let _rz = Number(_p.getInt("sb_citadel_z"));
+              let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+              let _Monster = _sb_cls("net.minecraft.world.entity.monster.Monster");
+              if (_AABB && _Monster && _lvl) {
+                let _box = new _AABB(_rx - 24, -32, _rz - 24, _rx + 24, 256, _rz + 24);
+                let _ents = _lvl.getEntitiesOfClass(_Monster, _box);
+                for (let _i = 0; _i < _ents.size(); _i++) {
+                  let _e = _ents.get(_i);
+                  if (_e && _e.tags && _e.tags.contains("sb_citadel_dispatch")) {
+                    try { _e.discard(); } catch (_ed) {}
+                  }
+                }
+              }
+            } catch (_eCln) {}
+            _p.putInt("sb_cit_dispatches", _prevCd);
+            _p.putInt("sb_cit_disp_last_tick", _prevLt);
+            _p.putString("sb_cit_disp_last", _prevLl);
+          }
+        } catch (_e662) {
+          _err662 = String(_e662);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_dispOk),
+          dispOk: _dispOk,
+          err: _err662
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
