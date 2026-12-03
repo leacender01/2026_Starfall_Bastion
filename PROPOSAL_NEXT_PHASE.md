@@ -1,4 +1,22 @@
-# Starfall Bastion v0.63.1 階段成果報告與下階段提案
+# Starfall Bastion v0.63.2 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.63.2`**（Mode B 實機方塊互動 / FTB Quests / UI 視覺可讀性 Patch #2/3 — 僅本機快驗；`v0.64.0` 中版再統一執行 124-case Full E2E + 4090 Visual QA 後發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.63.2 創意發想、複雜度評估與實作明細（Patch #2/3 — Local Fast Cycle）
+
+- **主題方向（Mode B 已核准）**：**實機方塊互動 / FTB Quests / UI 視覺可讀性與系統整併**
+- **本版 5 項提案與複雜度評估**：
+  1. **FTB Quests 進度引導卡 `/bastion quest_guide [status|next|panel|force]`**（中複雜度 → **本版實作**）：依據開戰狀態、城牆等級、B1 地堡、AE2 解鎖與主堡存活自動判定當前章節，並輸出可點擊下一步目標卡片。
+  2. **里程碑進度條同步器 `/bastion quest_sync [status|sync|force]`**（中複雜度 → **本版實作**）：以高可讀進度條同步檢視核心階段完成率與待辦項目。
+  3. **分章節戰術提示卡 `/bastion quest_tips [core|defense|economy|citadel]`**（低複雜度 → **本版實作**）：提供四大主題快速提示與對應實機操作指令連結。
+  4. **預設進度導引連動**（低複雜度 → **本版實作**）：與 `v0.63.1` UI 密度設定相容，於 `panel` 模式呈現點擊導引按鈕。
+  5. **Client FTB Quests 任務書側欄常駐 HUD 覆寫（Java Sidecar 重編譯）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.64.0` 評估**）。
+
+---
+
+## 零之零、v0.63.1 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.63.1`**（Mode B 實機方塊互動 / FTB Quests / UI 視覺可讀性 Patch #1/3 — 僅本機快驗；下一輪進入 `v0.63.2`–`v0.63.3` 後於 **`v0.64.0`** 執行 124-case Full E2E + 4090 Visual QA 後發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 

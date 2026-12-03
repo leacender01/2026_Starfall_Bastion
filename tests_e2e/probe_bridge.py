@@ -4141,6 +4141,66 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v063_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _qgOk = false;
+        let _qsOk = false;
+        let _qtOk = false;
+        let _err632 = "";
+        try {
+          if (typeof _sb_cmdQuestGuide === "function") {
+            let _prevGv = Number(_p.getInt("sb_qguide_views"));
+            let _prevGs = String(_p.getString("sb_qguide_stage") || "");
+            let _prevGl = String(_p.getString("sb_qguide_last") || "");
+            let _rQg = _sb_cmdQuestGuide(_srv, _lvl, _p, _pl, "force");
+            _qgOk = Boolean(
+              _rQg && _rQg.ok &&
+              Number(_p.getInt("sb_qguide_views")) === (_prevGv + 1) &&
+              String(_p.getString("sb_qguide_stage")).indexOf("ch") === 0
+            );
+            _p.putInt("sb_qguide_views", _prevGv);
+            _p.putString("sb_qguide_stage", _prevGs);
+            _p.putString("sb_qguide_last", _prevGl);
+          }
+
+          if (typeof _sb_cmdQuestSync === "function") {
+            let _prevSr = Number(_p.getInt("sb_qsync_runs"));
+            let _prevSc = Number(_p.getInt("sb_qsync_cd_tick"));
+            let _rQs = _sb_cmdQuestSync(_srv, _lvl, _p, _pl, "force");
+            _qsOk = Boolean(
+              _rQs && _rQs.ok &&
+              Number(_p.getInt("sb_qsync_runs")) === (_prevSr + 1) &&
+              Number(_p.getInt("sb_qsync_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_qsync_runs", _prevSr);
+            _p.putInt("sb_qsync_cd_tick", _prevSc);
+          }
+
+          if (typeof _sb_cmdQuestTips === "function") {
+            let _prevTv = Number(_p.getInt("sb_qtips_views"));
+            let _prevTl = String(_p.getString("sb_qtips_last") || "");
+            let _rQt = _sb_cmdQuestTips(_srv, _p, _pl, "defense");
+            _qtOk = Boolean(
+              _rQt && _rQt.ok &&
+              Number(_p.getInt("sb_qtips_views")) === (_prevTv + 1) &&
+              String(_p.getString("sb_qtips_last")) === "defense"
+            );
+            _p.putInt("sb_qtips_views", _prevTv);
+            _p.putString("sb_qtips_last", _prevTl);
+          }
+        } catch (_e632) {
+          _err632 = String(_e632);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_qgOk && _qsOk && _qtOk),
+          qgOk: _qgOk,
+          qsOk: _qsOk,
+          qtOk: _qtOk,
+          err: _err632
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
