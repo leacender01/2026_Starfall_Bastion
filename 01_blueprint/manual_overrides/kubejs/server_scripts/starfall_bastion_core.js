@@ -3481,7 +3481,7 @@ function _sb_sendGuide(_sb_target, _sb_p) {
   let _sb_cz = _sb_p.getInt("sb_core_z");
   _sb_replyTarget(_sb_target, "§b§l========== 《星殞堡壘》三軌經濟＆攻略指南 ==========");
   _sb_replyTarget(_sb_target, "§e【1. 三軌經濟：信用幣 + 5 大戰略礦 + 3 突變卡關核心】 §f半徑 12 格硬幣自動磁吸，按 §b[§f 開鐵錢包。§a信用幣§f購彈藥消耗品；§b擴建／合金／載具§f採「§e幣＋戰略礦§f」雙槽；科技商人§c不直賣關鍵礦與核心§f！");
-  _sb_replyTarget(_sb_target, "§e【2. 5 大戰略礦與 3 突變核心來源】 §f近基地 (§b±36,±36§f) 與 §bR1(60-82m)§f 僅產 §f鐵・銅・紅石§f；§eR2(204-252m)§f 出產§e鎳礦§f；§dR3(462-566m)§f 出產§d鉑礦§f。Lv3/Lv4/Lv5 科技核心須擊殺突變體或掃蕩 §eT2(苦力怕碎片)／T3(終界魂手)／T4(突變骷髏頭骨)§f POI！");
+  _sb_replyTarget(_sb_target, "§e【2. 5 大戰略礦與 3 突變核心來源】 §f近基地四角 (§b±36,±36§f) 與 §bR1(60-82m)§f 產 §f鐵・銅・煤・紅石・金§f；§eR2(204-252m)§f 出產§e鎳礦§f；§dR3(462-566m)§f 出產§d鉑礦§f。Lv3/Lv4/Lv5 科技核心須擊殺突變體或掃蕩 §eT2(苦力怕碎片)／T3(終界魂手)／T4(突變骷髏頭骨)§f POI！");
   _sb_replyTarget(_sb_target, "§e【3. 戰術通信機全息建牆 & 補給】 §f手持 §b[戰術通信機]§f 按 §eR§f 開輪盤 → 「§e全息建牆§f」選 Lv1～Lv5 牆型準星預覽、§eR§f 旋轉、§a右鍵§f扣幣秒建（打 §b/bastion wall§f 看教學）；庭院司令官 (" + (_sb_cx - 3) + "," + (_sb_cz + 3) + ") 與軍需官 (" + (_sb_cx + 4) + "," + (_sb_cz - 4) + ") 提供各階補給！");
   _sb_replyTarget(_sb_target, "§e【4. 夜間動態氣象＆自救更新】 §f白天風平浪靜；第 2 晚起隨機出現§7濃霧(護目鏡/夜視鏡免疫)§f、§b旋風(Shift 穩住免吹飛)§f、§e雷暴(向工程師買§a銅避雷針§e保護基地)§f與§2酸雨§f（§a絕不摧毀方塊§f）。打 §b/bastion update§f 可查新版並一鍵確認重啟！ §b/bastion help§f 看所有指令。");
   _sb_replyTarget(_sb_target, "§b====================================================");
@@ -3490,10 +3490,10 @@ function _sb_sendGuide(_sb_target, _sb_p) {
 function _sb_sendHelp(_sb_target) {
   _sb_replyTarget(_sb_target, "§b[星殞指令] §f以下皆支援輸入 §a/bastion §f後按 §eTab §f自動補字：");
   _sb_replyTarget(_sb_target, "§a  /bastion guide   §7- 查看三軌經濟、礦環、夜間災害氣象與夜魅自救");
-  _sb_replyTarget(_sb_target, "§a  /bastion wall    §7- 查看 Structurize 3D 藍圖預覽與扣幣直建教學");
+  _sb_replyTarget(_sb_target, "§a  /bastion wall    §7- 查看戰術通信機「全息建牆」準星預覽與扣幣秒建教學");
   _sb_replyTarget(_sb_target, "§a  /bastion support §7- 查看／呼叫精準空襲、緊急空投與堡壘機甲增援");
   _sb_replyTarget(_sb_target, "§a  /bastion citadel §7- 查看敵方主堡座標並同步 Xaero 小地圖標記");
-  _sb_replyTarget(_sb_target, "§a  /bastion kit     §7- 補領 Glock 17＋99發9mm＋藍圖工具＋全息平板＋50萬電複製器");
+  _sb_replyTarget(_sb_target, "§a  /bastion kit     §7- 補領 Glock 17＋180發9mm（虛擬彈藥庫）＋藍圖工具＋全息平板＋50萬電複製器");
   _sb_replyTarget(_sb_target, "§a  /bastion update  §7- 檢查雲端新版／查看客戶端是否需更新／投票確認自動更新重開");
   _sb_replyTarget(_sb_target, "§a  /bastion diff <relaxed|standard|nightmare|apocalypse> §7- 設定難度");
   _sb_replyTarget(_sb_target, "§a  /bastion start   §7- 解除備戰冒險鎖，切換生存正式啟動 Day 1");
@@ -4274,9 +4274,9 @@ function _sb_cmdStart(_sb_srv, _sb_p) {
   }
   _sb_srv.runCommandSilent("title @a times 10 45 15");
   _sb_srv.runCommandSilent('title @a title {"text":"星殞堡壘 — 防衛戰開始！","color":"gold","bold":true}');
-  _sb_srv.runCommandSilent('title @a subtitle {"text":"已切換生存模式！先探索近基地 (±26, ±26) 與 Ring 1 露天礦點！","color":"white"}');
-  _sb_srv.tell("§a[星殞堡壘] §f防衛協議啟動！時間已解除凍結並切換為§a生存模式§f（難度：" + _sb_p.getString("sb_difficulty") + "）。");
-  _sb_srv.tell("§e[採礦與卡關提示] §f基地內 (±26,±26) 與 R1 僅產 §f鐵/銅/紅石§f；§eR2(204m+)§f 採鎳、§dR3(462m+)§f 採鉑！Lv3/4/5 擴建需 T2/T3/T4 突變核心！");
+  _sb_srv.runCommandSilent('title @a subtitle {"text":"已切換生存模式！先探索基地四角 (±36, ±36) 與 Ring 1 露天礦點！","color":"white"}');
+  _sb_srv.tell("§a[星殞堡壘] §f防衛協議啟動！時間已解除凍結並切換為§a生存模式§f（難度：" + ((typeof _sb_diffZh === "function") ? _sb_diffZh(_sb_p.getString("sb_difficulty")) : _sb_p.getString("sb_difficulty")) + "）。");
+  _sb_srv.tell("§e[採礦與卡關提示] §f基地四角 (±36,±36) 與 R1 產 §f鐵/銅/煤/紅石/金§f；§eR2(204m+)§f 採鎳、§dR3(462m+)§f 採鉑！Lv3/4/5 擴建需 T2/T3/T4 突變核心！");
 }
 
 function _sb_cmdPause(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
@@ -4318,7 +4318,7 @@ function _sb_cmdDiff(_sb_srv, _sb_p, _sb_target, _sb_diffInput) {
       }
       _sb_syncCitadelWaypoint(_sb_srv, _sb_p, null);
     }
-    _sb_srv.tell("§b[星殞核心] §f難度已切換為：" + _sb_diff + "（核心突破傷害=" + _sb_cfg.breachDmg + " | 主宰HP=" + _sb_cfg.bossHp + " | 敵堡距離=" + Math.round(_wfCfg.citadelDist * 1.414) + "m | 友營=" + _wfCfg.friendlyCount + " 敵營=" + _wfCfg.enemyCount + "）");
+    _sb_srv.tell("§b[星殞核心] §f難度已切換為：" + ((typeof _sb_diffZh === "function") ? _sb_diffZh(_sb_diff) : _sb_diff) + "（核心突破傷害=" + _sb_cfg.breachDmg + " | 主宰HP=" + _sb_cfg.bossHp + " | 敵堡距離=" + Math.round(_wfCfg.citadelDist * 1.414) + "m | 友營=" + _wfCfg.friendlyCount + " 敵營=" + _wfCfg.enemyCount + "）");
   } else {
     _sb_replyTarget(_sb_target, "§c可用難度：relaxed / standard / nightmare / apocalypse");
   }

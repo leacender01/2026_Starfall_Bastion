@@ -23,6 +23,20 @@
       "voters": [],
       "ideas": [],
       "decision": "pending_owner_review_no_votes"
+    },
+    {
+      "id": "POLL-002",
+      "title": "現有玩法最想先打磨哪一塊？",
+      "options": [
+        "升級／商店說明更清楚（看得懂下一步要買什麼）",
+        "戰線道路與載具更好開（少卡地形）",
+        "夜戰提示與警報更明確（哪邊被打、還剩幾隻）"
+      ],
+      "started_at": "2026-12-04 00:58:23",
+      "duration_sec": 180,
+      "log_path": "D:\\server\\logs\\latest.log",
+      "log_offset": 259105,
+      "status": "open"
     }
   ]
 }

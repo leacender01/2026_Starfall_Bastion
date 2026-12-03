@@ -5928,7 +5928,8 @@ ServerEvents.commandRegistry(_ev => {
               let _nm = String(_sb_zhItemName(_ids711[_i711]));
               if (!_nm || _nm.indexOf(":") >= 0) _bad711.push(_ids711[_i711] + "=" + _nm);
             }
-            _zhNamesOk = (_bad711.length === 0) && String(_sb_zhItemName("minecraft:raw_iron")) === "粗鐵";
+            _zhNamesOk = (_bad711.length === 0) && String(_sb_zhItemName("minecraft:raw_iron")) === "粗鐵"
+              && (typeof _sb_diffZh === "function") && String(_sb_diffZh("apocalypse")).indexOf("末日") === 0;
             if (!_zhNamesOk) _err711 += "bad=" + _bad711.join(",") + " ";
           } else {
             _err711 += "no_zhItemName ";

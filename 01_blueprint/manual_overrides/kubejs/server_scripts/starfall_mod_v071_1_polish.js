@@ -37,12 +37,20 @@ function _sb_zhItemName(_id) {
   return _path.replace(/_/g, " ").toUpperCase();
 }
 
+/** Traditional Chinese label for a difficulty key (relaxed/standard/nightmare/apocalypse). */
+function _sb_diffZh(_d) {
+  let _k = String(_d || "standard").toLowerCase();
+  let _m = { relaxed: "休閒", standard: "標準", nightmare: "惡夢", apocalypse: "末日" };
+  return _m[_k] ? (_m[_k] + "（" + _k + "）") : _k;
+}
+
 function _sb_getV0711Summary() {
   return {
     version: "0.71.1",
     pillars: [
       "tw_lang_wave2",
-      "zero_raw_id_messages"
+      "zero_raw_id_messages",
+      "accurate_hints"
     ]
   };
 }
