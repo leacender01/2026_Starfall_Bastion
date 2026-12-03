@@ -4412,6 +4412,75 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v064_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _bpOk = false;
+        let _srOk = false;
+        let _blOk = false;
+        let _err643 = "";
+        try {
+          if (typeof _sb_cmdBuildPlanner === "function") {
+            let _prevBc = Number(_p.getInt("sb_bplan_checks"));
+            let _prevBl = String(_p.getString("sb_bplan_last") || "");
+            let _prevBcd = Number(_p.getInt("sb_bplan_cd_tick"));
+            let _rBp = _sb_cmdBuildPlanner(_srv, _lvl, _p, _pl, "force");
+            _bpOk = Boolean(
+              _rBp && _rBp.ok &&
+              Number(_p.getInt("sb_bplan_checks")) === (_prevBc + 1) &&
+              String(_p.getString("sb_bplan_last")).indexOf("next=") >= 0 &&
+              Number(_p.getInt("sb_bplan_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_bplan_checks", _prevBc);
+            _p.putString("sb_bplan_last", _prevBl);
+            _p.putInt("sb_bplan_cd_tick", _prevBcd);
+          }
+
+          if (typeof _sb_cmdSiteRepair === "function") {
+            let _prevSu = Number(_p.getInt("sb_srep_uses"));
+            let _prevSc = Number(_p.getInt("sb_srep_cd_tick"));
+            let _prevGn = Number(_p.getInt("sb_gate_hp_north"));
+            let _prevGs = Number(_p.getInt("sb_gate_hp_south"));
+            let _prevGe = Number(_p.getInt("sb_gate_hp_east"));
+            let _prevGw = Number(_p.getInt("sb_gate_hp_west"));
+            let _rSr = _sb_cmdSiteRepair(_srv, _lvl, _p, _pl, "force");
+            _srOk = Boolean(
+              _rSr && _rSr.ok &&
+              Number(_p.getInt("sb_srep_uses")) === (_prevSu + 1) &&
+              Number(_p.getInt("sb_srep_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_srep_uses", _prevSu);
+            _p.putInt("sb_srep_cd_tick", _prevSc);
+            _p.putInt("sb_gate_hp_north", _prevGn);
+            _p.putInt("sb_gate_hp_south", _prevGs);
+            _p.putInt("sb_gate_hp_east", _prevGe);
+            _p.putInt("sb_gate_hp_west", _prevGw);
+          }
+
+          if (typeof _sb_cmdBuildLog === "function") {
+            let _prevLv = Number(_p.getInt("sb_blog_views"));
+            let _prevLl = String(_p.getString("sb_blog_last") || "");
+            let _rBl = _sb_cmdBuildLog(_srv, _p, _pl);
+            _blOk = Boolean(
+              _rBl && _rBl.ok &&
+              Number(_p.getInt("sb_blog_views")) === (_prevLv + 1) &&
+              String(_p.getString("sb_blog_last")).indexOf("ae2=") >= 0
+            );
+            _p.putInt("sb_blog_views", _prevLv);
+            _p.putString("sb_blog_last", _prevLl);
+          }
+        } catch (_e643) {
+          _err643 = String(_e643);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_bpOk && _srOk && _blOk),
+          bpOk: _bpOk,
+          srOk: _srOk,
+          blOk: _blOk,
+          err: _err643
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
