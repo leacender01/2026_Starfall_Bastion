@@ -4634,6 +4634,66 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v065_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _vehOk = false;
+        let _docOk = false;
+        let _cnvOk = false;
+        let _err653 = "";
+        try {
+          if (typeof _sb_cmdVehHub === "function") {
+            let _prevVu = Number(_p.getInt("sb_vehhub_uses"));
+            let _prevVc = Number(_p.getInt("sb_vehhub_cd_tick"));
+            let _prevVl = String(_p.getString("sb_vehhub_last") || "");
+            let _rVh = _sb_cmdVehHub(_srv, _lvl, _p, _pl, "force");
+            _vehOk = Boolean(
+              _rVh && _rVh.ok &&
+              Number(_p.getInt("sb_vehhub_uses")) === (_prevVu + 1) &&
+              Number(_p.getInt("sb_vehhub_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_vehhub_uses", _prevVu);
+            _p.putInt("sb_vehhub_cd_tick", _prevVc);
+            _p.putString("sb_vehhub_last", _prevVl);
+          }
+
+          if (typeof _sb_cmdVehDoctrine === "function") {
+            let _prevVd = String(_p.getString("sb_veh_doc") || "");
+            let _prevVc = Number(_p.getInt("sb_veh_doc_changes"));
+            let _rVd = _sb_cmdVehDoctrine(_srv, _p, _pl, "escort");
+            _docOk = Boolean(
+              _rVd && _rVd.ok &&
+              String(_p.getString("sb_veh_doc")) === "escort" &&
+              Number(_p.getInt("sb_veh_doc_changes")) === (_prevVc + 1)
+            );
+            _p.putString("sb_veh_doc", _prevVd);
+            _p.putInt("sb_veh_doc_changes", _prevVc);
+          }
+
+          if (typeof _sb_cmdConvoyLog === "function") {
+            let _prevCv = Number(_p.getInt("sb_convoy_views"));
+            let _prevCl = String(_p.getString("sb_convoy_last") || "");
+            let _rCl = _sb_cmdConvoyLog(_srv, _p, _pl);
+            _cnvOk = Boolean(
+              _rCl && _rCl.ok &&
+              Number(_p.getInt("sb_convoy_views")) === (_prevCv + 1) &&
+              String(_p.getString("sb_convoy_last")).indexOf("veh=") >= 0
+            );
+            _p.putInt("sb_convoy_views", _prevCv);
+            _p.putString("sb_convoy_last", _prevCl);
+          }
+        } catch (_e653) {
+          _err653 = String(_e653);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_vehOk && _docOk && _cnvOk),
+          vehOk: _vehOk,
+          docOk: _docOk,
+          cnvOk: _cnvOk,
+          err: _err653
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
