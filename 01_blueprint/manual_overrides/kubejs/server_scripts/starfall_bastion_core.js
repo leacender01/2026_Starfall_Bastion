@@ -10569,6 +10569,30 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdBuildLog === "function") _sb_cmdBuildLog(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("factory_master")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFactoryMaster === "function") _sb_cmdFactoryMaster(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFactoryMaster === "function") _sb_cmdFactoryMaster(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFactoryMaster === "function") _sb_cmdFactoryMaster(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("sync").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFactoryMaster === "function") _sb_cmdFactoryMaster(_s, _w, _p, _pl, "sync");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFactoryMaster === "function") _sb_cmdFactoryMaster(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("factory_audit")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdFactoryAudit === "function") _sb_cmdFactoryAudit(_s, _w, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
