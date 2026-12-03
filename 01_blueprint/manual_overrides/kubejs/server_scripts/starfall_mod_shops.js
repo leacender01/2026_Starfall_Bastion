@@ -846,7 +846,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         let _clr = _equipped ? "green" : (_locked ? "red" : "aqua");
         _rTG.push('{buy:{id:"lightmanscurrency:coin_copper",count:' + (_equipped ? 0 : _gs.cost) + '},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[砲塔配槍] ' + _gs.name + _tagTxt + '\\",\\"color\\":\\"' + _clr + '\\"}","minecraft:custom_data":{GunId:"' + _gs.gunId + '",sb_upgrade:"tur:' + _turEntId + ':gun:' + _gs.gunId + ':' + _gs.reqWall + '"}}},maxUses:9999,xp:0,rewardExp:0b}');
       }
-      return { title: "§b§l[" + _tType.toUpperCase() + " 砲塔] 選配無限彈藥主砲｜電網:" + (_pOn ? "§a供電中" : "§c斷電停機"), recipes: _rTG };
+      return { title: "§b§l[" + ((typeof _sb_turTypeZh === "function") ? _sb_turTypeZh(_tType) : _tType.toUpperCase()) + " 砲塔] 選配無限彈藥主砲｜電網:" + (_pOn ? "§a供電中" : "§c斷電停機"), recipes: _rTG };
     }
 
     if (_turSub === "stats") {
@@ -870,14 +870,14 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         _outS.push('{buy:{id:"lightmanscurrency:coin_copper",count:55},sell:{id:"tacz_turrets:industrial_turret",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[座架改裝] 制式→重火力機槍砲塔 (需基地Lv2)\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':chassis:industrial:2"}}},maxUses:1,xp:0,rewardExp:0b}');
         _outS.push('{buy:{id:"lightmanscurrency:coin_copper",count:65},sell:{id:"tacz_turrets:tactical_turret",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[座架改裝] 制式→精準戰術狙擊塔 (需基地Lv2)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':chassis:tactical:2"}}},maxUses:1,xp:0,rewardExp:0b}');
       }
-      return { title: "§6§l[" + _tType.toUpperCase() + " 砲塔] 火力・準度・瞄速・射速＆座架升級", recipes: _outS };
+      return { title: "§6§l[" + ((typeof _sb_turTypeZh === "function") ? _sb_turTypeZh(_tType) : _tType.toUpperCase()) + " 砲塔] 火力・準度・瞄速・射速＆座架升級", recipes: _outS };
     }
 
     // tur_ctrl
     let _eStored = 0;
     try { _eStored = Number(_turEnt.getEnergyStored()); } catch (_eEs) {}
     return {
-      title: "§e§l[" + _tType.toUpperCase() + " 砲塔] 電量 " + _eStored + " FE｜" + (_standby ? "§e待機省電" : "§a自動警戒"),
+      title: "§e§l[" + ((typeof _sb_turTypeZh === "function") ? _sb_turTypeZh(_tType) : _tType.toUpperCase()) + " 砲塔] 電量 " + _eStored + " FE｜" + (_standby ? "§e待機省電" : "§a自動警戒"),
       recipes: [
         '{buy:{id:"lightmanscurrency:coin_copper",count:0},sell:{id:"minecraft:lever",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[切換模式] 當前：' + (_standby ? "待機省電" : "自動開火") + '（點擊切換）\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':toggle"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"minecraft:iron_bars",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[工程修復] 立即恢復砲塔 100% 耐久\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{sb_upgrade:"tur:' + _turEntId + ':repair"}}},maxUses:9999,xp:0,rewardExp:0b}',
@@ -1345,7 +1345,11 @@ function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _s
     return false;
   }
   if (_catalog.offers.length === 0) {
-    _sb_pl.tell("§e[商店] §f「" + _catalog.title + "§f」目前項目已全數解鎖或需更高基地／防具商階級！");
+    if (typeof _sb_emptyShopHint === "function") {
+      _sb_pl.tell("§e[商店] §f「" + _catalog.title + "§f」目前沒有可買項目。" + _sb_emptyShopHint(_catKey, _sb_p));
+    } else {
+      _sb_pl.tell("§e[商店] §f「" + _catalog.title + "§f」目前項目已全數解鎖或需更高基地／防具商階級！");
+    }
     return false;
   }
   try {

@@ -44,6 +44,29 @@ function _sb_diffZh(_d) {
   return _m[_k] ? (_m[_k] + "（" + _k + "）") : _k;
 }
 
+/** Traditional Chinese label for tacz_turrets turret type ids. */
+function _sb_turTypeZh(_t) {
+  let _k = String(_t || "scrap").toLowerCase();
+  let _m = { scrap: "廢鐵", modern: "現代", industrial: "工業", tactical: "戰術" };
+  return _m[_k] || _k.toUpperCase();
+}
+
+/** Clear, category-specific explanation when a shop tab currently has zero offers. */
+function _sb_emptyShopHint(_catKey, _p) {
+  let _k = String(_catKey || "");
+  let _wallLv = (_p && typeof _p.getInt === "function") ? Number(_p.getInt("sb_wall_lv")) : 0;
+  let _gateLv = (_p && typeof _p.getInt === "function") ? Number(_p.getInt("sb_gate_lv")) : 0;
+  if (_k === "core_gates") {
+    if (_wallLv < 1) return "§f城門升級與修門要先有圍牆：請到司令官「§e核心擴建§f」分頁購買 §aLv1 戰術圍牆§f，這裡就會開放。";
+    if (_gateLv >= 4) return "§f城門已升到最高 §aLv4§f；城門受損時這裡會出現修門選項。";
+    return "§f下一階城門需要圍牆等級跟上：請先到「§e核心擴建§f」把圍牆升到 §aLv" + (_gateLv + 1) + "§f。";
+  }
+  if (_k === "core_expand") {
+    return "§f核心與圍牆已全部升滿，或需要先升另一邊：§e核心等級不能超過圍牆、圍牆也要核心與城門跟上§f。";
+  }
+  return "§f這個分頁目前沒有可買項目：可能已全部解鎖，或需要更高的基地／商人等級。輸入 §b/bastion guide§f 查看解鎖條件。";
+}
+
 function _sb_getV0711Summary() {
   return {
     version: "0.71.1",

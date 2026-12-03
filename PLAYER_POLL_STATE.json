@@ -36,7 +36,16 @@
       "duration_sec": 180,
       "log_path": "D:\\server\\logs\\latest.log",
       "log_offset": 259105,
-      "status": "open"
+      "status": "closed",
+      "closed_at": "2026-12-04 01:01:41",
+      "counts": [
+        0,
+        0,
+        0
+      ],
+      "voters": [],
+      "ideas": [],
+      "decision": "pending_owner_review_no_votes"
     }
   ]
 }
