@@ -5110,6 +5110,64 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v068_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _tpPanelOk = false;
+        let _droneRegroupOk = false;
+        let _protectMapOk = false;
+        let _err682 = "";
+        try {
+          let _prevBuilt = Number(_p.getInt("sb_tempad_built"));
+          let _prevOpens = Number(_p.getInt("sb_tp_panel_opens"));
+          let _prevRegroups = Number(_p.getInt("sb_drone_regroups"));
+          let _prevCd = Number(_p.getInt("sb_drone_regroup_cd"));
+          let _prevLast = String(_p.getString("sb_facility_ux_last") || "");
+
+          if (typeof _sb_cmdTpPanel === "function") {
+            _p.putInt("sb_tempad_built", 1);
+            let _rTp = _sb_cmdTpPanel(_srv, _lvl, _p, _pl);
+            _tpPanelOk = Boolean(
+              _rTp && _rTp.ok && _rTp.built &&
+              Number(_p.getInt("sb_tp_panel_opens")) === (_prevOpens + 1) &&
+              String(_p.getString("sb_facility_ux_last")).indexOf("tp_panel|") === 0
+            );
+          }
+
+          if (typeof _sb_cmdDroneRegroup === "function") {
+            let _rDr = _sb_cmdDroneRegroup(_srv, _lvl, _p, _pl, "force");
+            _droneRegroupOk = Boolean(
+              _rDr && _rDr.ok &&
+              Number(_p.getInt("sb_drone_regroups")) === (_prevRegroups + 1) &&
+              String(_p.getString("sb_facility_ux_last")).indexOf("drone_regroup|") === 0
+            );
+          }
+
+          _protectMapOk = Boolean(
+            typeof _SB_V068_2_PROTECTED_BLOCKS === "object" &&
+            _SB_V068_2_PROTECTED_BLOCKS["tempad:timedoor_projector"] &&
+            _SB_V068_2_PROTECTED_BLOCKS["celestech:drone_hangar"] &&
+            _SB_V068_2_PROTECTED_BLOCKS["celestech:stellar_cannon"] &&
+            _SB_V068_2_PROTECTED_BLOCKS["celestech:chip_bank"]
+          );
+
+          _p.putInt("sb_tempad_built", _prevBuilt);
+          _p.putInt("sb_tp_panel_opens", _prevOpens);
+          _p.putInt("sb_drone_regroups", _prevRegroups);
+          _p.putInt("sb_drone_regroup_cd", _prevCd);
+          _p.putString("sb_facility_ux_last", _prevLast);
+        } catch (_e682) {
+          _err682 = String(_e682);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_tpPanelOk && _droneRegroupOk && _protectMapOk),
+          tpPanelOk: _tpPanelOk,
+          droneRegroupOk: _droneRegroupOk,
+          protectMapOk: _protectMapOk,
+          err: _err682
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

@@ -312,7 +312,11 @@ function _sb_cmdTempadTp(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_targetAr
   if (_mode === "" || _mode === "list" || _mode === "status") {
     let _oNames = [];
     for (let _i = 0; _i < _friendlyOutposts.length; _i++) {
-      _oNames.push((_i + 1) + ":" + _friendlyOutposts[_i].code);
+      let _fo = _friendlyOutposts[_i];
+      let _dirTag = (typeof _sb_formatDirFromCore === "function")
+        ? ("[" + _sb_formatDirFromCore(_sb_p, _fo.x, _fo.z, _fo.lane || "") + "]")
+        : "";
+      _oNames.push((_i + 1) + ":" + _fo.code + _dirTag);
     }
     let _mNames = [];
     for (let _j = 0; _j < _deployedMiners.length; _j++) {
@@ -323,7 +327,8 @@ function _sb_cmdTempadTp(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_targetAr
       "§b[Tempad 前線傳送節點] §f累計傳送 §e" + _sb_p.getInt("sb_tempad_uses") + "§f 次 | " +
       "§a/bastion tp core§f (回核心) | " +
       "§a/bastion tp outpost [編號]§f (友軍前哨: " + (_oNames.length > 0 ? _oNames.join(", ") : "無") + ") | " +
-      "§a/bastion tp miner [礦點ID]§f (已架礦機: " + (_mNames.length > 0 ? _mNames.join(", ") : "無") + ")"
+      "§a/bastion tp miner [礦點ID]§f (已架礦機: " + (_mNames.length > 0 ? _mNames.join(", ") : "無") + ") | " +
+      "§a/bastion tp_panel§f (可點擊傳送面板)"
     );
     return true;
   }

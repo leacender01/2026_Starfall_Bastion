@@ -10833,6 +10833,37 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdLayoutCheck === "function") _sb_cmdLayoutCheck(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("tp_panel")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTpPanel === "function") _sb_cmdTpPanel(_s, _w, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("drone_regroup")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDroneRegroup === "function") _sb_cmdDroneRegroup(_s, _w, _p, _pl, "status");
+            }))
+            .then(
+              _sb_Cmd.literal("status")
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdDroneRegroup === "function") _sb_cmdDroneRegroup(_s, _w, _p, _pl, "status");
+                }))
+            )
+            .then(
+              _sb_Cmd.literal("regroup")
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdDroneRegroup === "function") _sb_cmdDroneRegroup(_s, _w, _p, _pl, "regroup");
+                }))
+            )
+            .then(
+              _sb_Cmd.literal("force")
+                .requires(_s => _s.hasPermission(2))
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdDroneRegroup === "function") _sb_cmdDroneRegroup(_s, _w, _p, _pl, "force");
+                }))
+            )
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

@@ -1,3 +1,19 @@
+# Starfall Bastion v0.68.2 階段成果報告與下階段提案
+
+> **本次版本定位**：Mode B 連續迭代本地補丁（Patch #2/3，**僅限本地驗證與提交，不觸發遠端推播與 live `D:\server` 更新**），承接 `v0.68.1` 基地設施分離與天台落地修正，進一步強化「基地設施互動體驗（Base Facility Interactive UX）」。
+
+## 本次提案點子與分級篩選（共 5 項）
+
+| # | 點子 | 複雜度 | 本版狀態 | 說明 |
+|---|---|---|---|---|
+| 1 | **Tempad 可點擊傳送面板（右鍵投影儀 / `/bastion tp_panel`）** | Low-Med | ✅ 實作 | 右鍵基地 `tempad:timedoor_projector` 或執行 `/bastion tp_panel` 時顯示含 8 方位＋距離之 `tellraw` 可點擊傳送清單，點擊直接執行 `/bastion tp core/outpost/miner`。 |
+| 2 | **天台無人機召回整隊指令（`/bastion drone_regroup`）** | Low-Med | ✅ 實作 | 支援 `status` / `regroup`（600 tick 冷卻）/ `force`，將所有 `sb_ct_drone` 巡邏無人機重新綁定並召回至 2F 裝甲天台停機坪 `(_cx - 9, _cy + 10.2, _cz - 11)`。 |
+| 3 | **基地關鍵設施非創造模式防誤拆保護** | Low | ✅ 實作 | 透過 `BlockEvents.broken` 保護基地 24 格內之 `tempad:timedoor_projector`、`celestech:drone_hangar`、`celestech:stellar_cannon`、`celestech:chip_bank`，非創造模式玩家無法誤拆。 |
+| 4 | **`/bastion tp list` 補齊 8 方位與距離標籤** | Low | ✅ 實作 | 沿用 `_sb_formatDirFromCore`，在 `/bastion tp list` 的友軍前哨清單中直接標示距離與 8 方位羅盤標籤。 |
+| 5 | 自訂原版 Tempad Screen/Button Client Mixin GUI | High | ⏭ 延後至 `v0.69.0+` | 需額外編寫客戶端 Screen Mixin 與封包同步，依 Mode B 分級延後至下一 Minor Milestone 評估。 |
+
+---
+
 # Starfall Bastion v0.68.1 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.68.1`**（Mode B 基地佈局與懸空結構修復 Patch #1/3 — 僅本機快驗；後續 `v0.68.2`–`v0.68.3` 後於 **`v0.69.0`** 執行 124-case Full E2E + 4090 Visual QA 後發布並更新正式服）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
