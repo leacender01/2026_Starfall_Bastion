@@ -10488,6 +10488,48 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdAutoStock === "function") _sb_cmdAutoStock(_s, _p, _pl, "build_first");
             })))
         )
+        .then(
+          _sb_Cmd.literal("miner_hub")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMinerHub === "function") _sb_cmdMinerHub(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMinerHub === "function") _sb_cmdMinerHub(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMinerHub === "function") _sb_cmdMinerHub(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("boost").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMinerHub === "function") _sb_cmdMinerHub(_s, _w, _p, _pl, "boost");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMinerHub === "function") _sb_cmdMinerHub(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("power_balance")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPowerBalance === "function") _sb_cmdPowerBalance(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPowerBalance === "function") _sb_cmdPowerBalance(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("defense").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPowerBalance === "function") _sb_cmdPowerBalance(_s, _p, _pl, "defense");
+            })))
+            .then(_sb_Cmd.literal("industry").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPowerBalance === "function") _sb_cmdPowerBalance(_s, _p, _pl, "industry");
+            })))
+            .then(_sb_Cmd.literal("balanced").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPowerBalance === "function") _sb_cmdPowerBalance(_s, _p, _pl, "balanced");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("prod_summary")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdProdSummary === "function") _sb_cmdProdSummary(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
