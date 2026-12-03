@@ -9759,6 +9759,57 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdDefenseDiag === "function") _sb_cmdDefenseDiag(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("turret_cooling")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretCooling === "function") _sb_cmdTurretCooling(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretCooling === "function") _sb_cmdTurretCooling(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("flush").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretCooling === "function") _sb_cmdTurretCooling(_s, _p, _pl, "flush");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretCooling === "function") _sb_cmdTurretCooling(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("shield_cap")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldCap === "function") _sb_cmdShieldCap(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldCap === "function") _sb_cmdShieldCap(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("boost").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldCap === "function") _sb_cmdShieldCap(_s, _p, _pl, "boost");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldCap === "function") _sb_cmdShieldCap(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("perimeter_lock")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPerimeterLock === "function") _sb_cmdPerimeterLock(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPerimeterLock === "function") _sb_cmdPerimeterLock(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("seal").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPerimeterLock === "function") _sb_cmdPerimeterLock(_s, _p, _pl, "seal");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPerimeterLock === "function") _sb_cmdPerimeterLock(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("turret_audit")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretAudit === "function") _sb_cmdTurretAudit(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

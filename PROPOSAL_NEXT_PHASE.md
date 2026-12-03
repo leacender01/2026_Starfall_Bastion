@@ -1,4 +1,22 @@
-# Starfall Bastion v0.60.1 階段成果報告與下階段提案
+# Starfall Bastion v0.60.2 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.60.2`**（Mode B 戰術防禦與自動化砲塔強化 Patch #2/3 — 僅本機快驗；`v0.61.0` 中版再統一跑 124-case Full E2E + 4090 Visual QA 後發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.60.2 創意發想、複雜度評估與實作明細（Patch #2/3 — Local Fast Cycle）
+
+- **主題方向（Mode B 已核准）**：**戰術防禦與自動化砲塔強化**
+- **本版 5 項提案與複雜度評估**：
+  1. **砲塔液冷清膛 `/bastion turret_cooling [status|flush|force]`**（低複雜度 → **本版實作**）：花費 `40` 銅幣（`120s` 冷卻）解除砲塔待機（`sb_tur_standby = 0`），並賦予全隊 20 秒急迫 I。
+  2. **MFFS 護盾電容擴容 `/bastion shield_cap [status|boost|force]`**（中低複雜度 → **本版實作**）：花費 `55` 銅幣（`150s` 冷卻）提升 `sb_mffs_shield_max_hp` `+200`（上限 `4000`）並同步充能護盾 `+200 HP`。
+  3. **外牆門禁緊急鎖固 `/bastion perimeter_lock [status|seal|force]`**（低複雜度 → **本版實作**）：花費 `45` 銅幣（`120s` 冷卻）一次補強四向城門（`N/S/E/W`）各 `+30 HP`（上限 `1400`）。
+  4. **砲塔戰損與彈耗稽核 `/bastion turret_audit`**（低複雜度 → **本版實作**）：輸出砲塔等級、累計擊殺、彈藥消耗、目標優先權、自動補彈與冷卻次數總表。
+  5. **Client 動態 MFFS 能量波紋著色器（Java Sidecar + Iris Shader Hook）**（高複雜度／需重編譯 JAR 與視覺驗收 → **延後至 `v0.61.0` 評估**）。
+
+---
+
+## 零之零、v0.60.1 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.60.1`**（Mode B 戰術防禦與自動化砲塔強化 Patch #1/3 — 僅本機快驗；`v0.61.0` 中版再統一跑 124-case Full E2E + 4090 Visual QA 後發布 GitHub Release 與更新正式服）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 

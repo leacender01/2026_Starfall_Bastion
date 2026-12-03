@@ -3202,6 +3202,102 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v060_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _coolOk = false;
+        let _capOk = false;
+        let _lockOk = false;
+        let _auditOk = false;
+        let _err602 = "";
+        try {
+          if (typeof _sb_cmdTurretCooling === "function") {
+            let _prevCu = Number(_p.getInt("sb_tur_cool_uses"));
+            let _prevCc = Number(_p.getInt("sb_tur_cool_cd_tick"));
+            let _prevSb = Number(_p.getInt("sb_tur_standby"));
+            _p.putInt("sb_tur_standby", 2);
+            let _rCo = _sb_cmdTurretCooling(_srv, _p, _pl, "force");
+            _coolOk = Boolean(
+              _rCo && _rCo.ok &&
+              Number(_p.getInt("sb_tur_standby")) === 0 &&
+              Number(_p.getInt("sb_tur_cool_uses")) === (_prevCu + 1)
+            );
+            _p.putInt("sb_tur_cool_uses", _prevCu);
+            _p.putInt("sb_tur_cool_cd_tick", _prevCc);
+            _p.putInt("sb_tur_standby", _prevSb);
+          }
+
+          if (typeof _sb_cmdShieldCap === "function") {
+            let _prevScu = Number(_p.getInt("sb_shield_cap_uses"));
+            let _prevScc = Number(_p.getInt("sb_shield_cap_cd_tick"));
+            let _prevSh = Number(_p.getInt("sb_mffs_shield_hp"));
+            let _prevSm = Number(_p.getInt("sb_mffs_shield_max_hp"));
+            _p.putInt("sb_mffs_shield_max_hp", 2000);
+            _p.putInt("sb_mffs_shield_hp", 1000);
+            let _rSc = _sb_cmdShieldCap(_srv, _p, _pl, "force");
+            _capOk = Boolean(
+              _rSc && _rSc.ok &&
+              Number(_p.getInt("sb_mffs_shield_max_hp")) === 2200 &&
+              Number(_p.getInt("sb_mffs_shield_hp")) === 1200 &&
+              Number(_p.getInt("sb_shield_cap_uses")) === (_prevScu + 1)
+            );
+            _p.putInt("sb_shield_cap_uses", _prevScu);
+            _p.putInt("sb_shield_cap_cd_tick", _prevScc);
+            _p.putInt("sb_mffs_shield_hp", _prevSh);
+            _p.putInt("sb_mffs_shield_max_hp", _prevSm);
+          }
+
+          if (typeof _sb_cmdPerimeterLock === "function") {
+            let _prevPu = Number(_p.getInt("sb_perim_lock_uses"));
+            let _prevPc = Number(_p.getInt("sb_perim_lock_cd_tick"));
+            let _pN = Number(_p.getInt("sb_gate_hp_north"));
+            let _pS = Number(_p.getInt("sb_gate_hp_south"));
+            let _pE = Number(_p.getInt("sb_gate_hp_east"));
+            let _pW = Number(_p.getInt("sb_gate_hp_west"));
+            _p.putInt("sb_gate_hp_north", 100);
+            _p.putInt("sb_gate_hp_south", 100);
+            _p.putInt("sb_gate_hp_east", 100);
+            _p.putInt("sb_gate_hp_west", 100);
+            let _rPl = _sb_cmdPerimeterLock(_srv, _p, _pl, "force");
+            _lockOk = Boolean(
+              _rPl && _rPl.ok &&
+              Number(_p.getInt("sb_gate_hp_north")) === 130 &&
+              Number(_p.getInt("sb_gate_hp_west")) === 130 &&
+              Number(_p.getInt("sb_perim_lock_uses")) === (_prevPu + 1)
+            );
+            _p.putInt("sb_perim_lock_uses", _prevPu);
+            _p.putInt("sb_perim_lock_cd_tick", _prevPc);
+            _p.putInt("sb_gate_hp_north", _pN);
+            _p.putInt("sb_gate_hp_south", _pS);
+            _p.putInt("sb_gate_hp_east", _pE);
+            _p.putInt("sb_gate_hp_west", _pW);
+          }
+
+          if (typeof _sb_cmdTurretAudit === "function") {
+            let _prevAc = Number(_p.getInt("sb_tur_audit_checks"));
+            let _prevAl = String(_p.getString("sb_tur_audit_last") || "");
+            let _rAu = _sb_cmdTurretAudit(_srv, _p, _pl);
+            _auditOk = Boolean(
+              _rAu && _rAu.ok &&
+              Number(_p.getInt("sb_tur_audit_checks")) === (_prevAc + 1) &&
+              String(_p.getString("sb_tur_audit_last")).indexOf("lv=") >= 0
+            );
+            _p.putInt("sb_tur_audit_checks", _prevAc);
+            _p.putString("sb_tur_audit_last", _prevAl);
+          }
+        } catch (_e602) {
+          _err602 = String(_e602);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_coolOk && _capOk && _lockOk && _auditOk),
+          coolOk: _coolOk,
+          capOk: _capOk,
+          lockOk: _lockOk,
+          auditOk: _auditOk,
+          err: _err602
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
