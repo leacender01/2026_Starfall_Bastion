@@ -159,9 +159,9 @@ function _sb_tickMorningReport(_srv, _p, _dayNum, _tod, _isNight) {
       _pct +
       "% §7| §f零破防夜 §b" +
       _p.getInt("sb_zero_breach_nights") +
-      " §7| §f協同 Tier " +
+      " §7| §f協同第 " +
       _p.getInt("sb_synergy_tier") +
-      " §7| §f鑄造彈藥 " +
+      " 階 §7| §f鑄造彈藥 " +
       _p.getInt("sb_foundry_9mm") +
       " §7| §f王牌 §e" +
       _ace

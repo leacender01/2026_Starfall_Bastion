@@ -134,7 +134,7 @@ function _sb_cmdAe2Stock(_srv, _lvl, _p, _pl, _quiet) {
   }
 
   if (!_quiet && _pl) {
-    _pl.tell("§d§l[AE2 核心倉儲庫存 Tier " + _ae2Lv + " #" + _queries + "] §f" + _line1.join(" | "));
+    _pl.tell("§d§l[AE2 核心倉儲庫存・第 " + _ae2Lv + " 階 #" + _queries + "] §f" + _line1.join(" | "));
     _pl.tell("§d[稀有＆軌道物資] §f" + _line2.join(" | "));
   }
   return { ok: true, unlocked: true, ae2Lv: _ae2Lv, counts: _counts, queries: _queries };

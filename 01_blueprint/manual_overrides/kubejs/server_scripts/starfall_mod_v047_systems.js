@@ -259,7 +259,7 @@ function _sb_tickOutpostSynergy(_srv, _lvl, _p, _dayNum, _tod) {
   if (_grantDawn) {
     _p.putInt("sb_synergy_bonus_day", _dayNum);
     if (_paidAny) {
-      _srv.tell("§a§l[前哨補給線協同 Tier " + _syn.tier + "] §f控制 §b" + _syn.owned + " 座§f友軍前哨！全隊獲發黎明後勤紅利 §e+" + _syn.dawnBonus + " 銅幣§f！");
+      _srv.tell("§a§l[前哨補給線協同・第 " + _syn.tier + " 階] §f控制 §b" + _syn.owned + " 座§f友軍前哨！全隊獲發黎明後勤紅利 §e+" + _syn.dawnBonus + " 銅幣§f！");
     }
   }
 }
@@ -267,6 +267,6 @@ function _sb_tickOutpostSynergy(_srv, _lvl, _p, _dayNum, _tod) {
 function _sb_cmdSynergy(_srv, _lvl, _p, _pl) {
   let _syn = _sb_computeOutpostSynergy(_p);
   let _buffTxt = _syn.tier === 0 ? "無" : (_syn.tier === 1 ? "速度 I" : (_syn.tier === 2 ? "速度 I＋急迫 I" : "速度 I＋急迫 I＋抗性 I"));
-  _sb_replyTarget(_pl || _srv, "§a[前哨補給線協同] §f控制友軍前哨：§b" + _syn.owned + " 座 §7| §f協同階級：§eTier " + _syn.tier + "/3 §7| §f基地光環：§b" + _buffTxt + " §7| §f黎明紅利：§e+" + _syn.dawnBonus + " 銅幣");
+  _sb_replyTarget(_pl || _srv, "§a[前哨補給線協同] §f控制友軍前哨：§b" + _syn.owned + " 座 §7| §f協同階級：§e第 " + _syn.tier + "/3 階 §7| §f基地光環：§b" + _buffTxt + " §7| §f黎明紅利：§e+" + _syn.dawnBonus + " 銅幣");
   return _syn;
 }

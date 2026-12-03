@@ -234,11 +234,11 @@ function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
 
   if (_sb_targetTier === 2) {
     if (_curLv < 1) {
-      if (_sb_pl) _sb_pl.tell("§c[AE2 階級] §f需先解鎖「B1 AE2 本地終端機房 (Tier 1)」！");
+      if (_sb_pl) _sb_pl.tell("§c[AE2 階級] §f需先解鎖「B1 AE2 本地終端機房 （第 1 階）」！");
       return false;
     }
     if (_curLv >= 2) {
-      if (_sb_pl) _sb_pl.tell("§e[AE2 階級] §f已啟用 AE2 Tier 2（礦機量子匯流傳輸）。");
+      if (_sb_pl) _sb_pl.tell("§e[AE2 階級] §f已啟用 AE2 第 2 階（礦機量子匯流傳輸）。");
       return false;
     }
     // Mount Quantum Ring & Link above B1 AE2 Controller + fill primary Drive slots 4..7 with 256k cells
@@ -253,17 +253,17 @@ function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
     _sb_p.putInt("sb_ae2_lv", 2);
     _sb_p.putBoolean("sb_ae2_unlocked", true);
     _sb_srv.runCommandSilent("playsound minecraft:block.beacon.power_select master @a " + _cx + " " + _by + " " + _bz + " 1.0 1.25");
-    _sb_srv.tell("§d§l[AE2 量子網路 Tier 2 上線！] §f已擴充 4 顆 256k 晶元並打通「§b野外礦機量子傳輸匯流§f」！此後所有礦機產物將直接量子傳送進 B1 AE2 核心（停電時自動退回礦桶）；CS 商店升級亦可直接扣除倉庫內材料！");
+    _sb_srv.tell("§d§l[AE2 量子網路・第 2 階上線！] §f已擴充 4 顆 256k 晶元並打通「§b野外礦機量子傳輸匯流§f」！此後所有礦機產物將直接量子傳送進 B1 AE2 核心（停電時自動退回礦桶）；CS 商店升級亦可直接扣除倉庫內材料！");
     return true;
   }
 
   if (_sb_targetTier === 3) {
     if (_curLv < 2) {
-      if (_sb_pl) _sb_pl.tell("§c[AE2 階級] §f需先解鎖「AE2 量子匯流網路 (Tier 2)」！");
+      if (_sb_pl) _sb_pl.tell("§c[AE2 階級] §f需先解鎖「AE2 量子匯流網路 （第 2 階）」！");
       return false;
     }
     if (_curLv >= 3) {
-      if (_sb_pl) _sb_pl.tell("§e[AE2 階級] §f已達最終階 AE2 Tier 3（無限量子倉儲＋無線存取）。");
+      if (_sb_pl) _sb_pl.tell("§e[AE2 階級] §f已達最終階 AE2 第 3 階（無限量子倉儲＋無線存取）。");
       return false;
     }
     // Second ME Drive + Creative Energy Cell + Wireless Access Point + grant Wireless Crafting Terminal
@@ -288,7 +288,7 @@ function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
     }
     _sb_p.putInt("sb_ae2_lv", 3);
     _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _cx + " " + _by + " " + _bz + " 1.0 1.25");
-    _sb_srv.tell("§d§l[AE2 無限量子倉儲 Tier 3 落成！] §fB1 第二組海量驅動器（10×256k）＋無線存取點已上線，全隊均獲發 §b[無線合成終端]§f！基地所有擴建與礦脈實現全自動無痛互聯！");
+    _sb_srv.tell("§d§l[AE2 無限量子倉儲・第 3 階落成！] §fB1 第二組海量驅動器（10×256k）＋無線存取點已上線，全隊均獲發 §b[無線合成終端]§f！基地所有擴建與礦脈實現全自動無痛互聯！");
     return true;
   }
   return false;

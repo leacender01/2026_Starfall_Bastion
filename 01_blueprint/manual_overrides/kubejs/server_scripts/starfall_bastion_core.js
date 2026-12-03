@@ -5997,7 +5997,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     if (!_aeOk) return false;
     _sb_p.putInt("sb_ae2_lv", Math.max(1, _sb_p.getInt("sb_ae2_lv")));
     _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _sb_cx + " " + (_sb_cy - 6) + " " + (_sb_cz - 6) + " 1.0 1.1");
-    _sb_srv.tell("§d§l[AE2 終端機房落成 Tier 1] §f" + _sb_pname + " 已在 §eB1 地下室北牆玻璃機房 (" + (_sb_cx - 2) + ", " + (_sb_cy - 5) + ", " + (_sb_cz - 6) + ") §f架設完畢！CS 商店購買升級時將自動協助扣除倉庫內材料！");
+    _sb_srv.tell("§d§l[AE2 終端機房落成・第 1 階] §f" + _sb_pname + " 已在 §eB1 地下室北牆玻璃機房 (" + (_sb_cx - 2) + ", " + (_sb_cy - 5) + ", " + (_sb_cz - 6) + ") §f架設完畢！CS 商店購買升級時將自動協助扣除倉庫內材料！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
     return true;
   }
@@ -8640,12 +8640,12 @@ ServerEvents.commandRegistry(_sb_ev => {
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               let _lvA = (typeof _sb_getAe2Level === "function") ? _sb_getAe2Level(_p) : (_p.getBoolean("sb_ae2_unlocked") ? 1 : 0);
               let _qt = _p.getInt("sb_ae2_quantum_transferred");
-              if (_pl) _pl.tell("§d[AE2 網路] §f當前階級：§bTier " + _lvA + "/3§f｜礦機量子累計入庫：§e" + _qt + " 個");
+              if (_pl) _pl.tell("§d[AE2 網路] §f當前階級：§b第 " + _lvA + "/3 階§f｜礦機量子累計入庫：§e" + _qt + " 個");
             }))
             .then(_sb_Cmd.literal("terminal").executes(_sb_exec((_s, _w, _p, _pl) => {
               let _lvT = (typeof _sb_getAe2Level === "function") ? _sb_getAe2Level(_p) : 0;
               if (_lvT < 3) {
-                if (_pl) _pl.tell("§e[AE2 無線終端] §fTier 1~2 請至 §bB1 地下室北牆§f 操作本地終端（商店已支援自動扣料）；升至 §bTier 3§f 即可領取無線合成終端！");
+                if (_pl) _pl.tell("§e[AE2 無線終端] §f第 1～2 階請至 §bB1 地下室北牆§f 操作本地終端（商店已支援自動扣料）；升至 §b第 3 階§f 即可領取無線合成終端！");
               } else if (_pl && _pl.inventory && _pl.inventory.find("ae2:wireless_crafting_terminal") === -1) {
                 _pl.give(Item.of("ae2:wireless_crafting_terminal", 1));
                 _pl.tell("§a[AE2] §f已補發 [無線合成終端]。");
