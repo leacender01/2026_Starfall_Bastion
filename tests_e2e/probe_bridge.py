@@ -4864,6 +4864,37 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v067_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _bhOk = false;
+        let _err670 = "";
+        try {
+          if (typeof _sb_cmdBalanceHub === "function") {
+            let _prevBu = Number(_p.getInt("sb_balhub_uses"));
+            let _prevBl = String(_p.getString("sb_balhub_last") || "");
+            let _prevBc = Number(_p.getInt("sb_balhub_cd_tick"));
+            let _rBh = _sb_cmdBalanceHub(_srv, _lvl, _p, _pl, "force");
+            _bhOk = Boolean(
+              _rBh && _rBh.ok &&
+              Number(_p.getInt("sb_balhub_uses")) === (_prevBu + 1) &&
+              String(_p.getString("sb_balhub_last")).indexOf("cap=6") >= 0 &&
+              Number(_p.getInt("sb_balhub_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_balhub_uses", _prevBu);
+            _p.putString("sb_balhub_last", _prevBl);
+            _p.putInt("sb_balhub_cd_tick", _prevBc);
+          }
+        } catch (_e670) {
+          _err670 = String(_e670);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_bhOk),
+          bhOk: _bhOk,
+          err: _err670
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

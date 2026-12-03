@@ -10791,6 +10791,24 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdCoreRegen === "function") _sb_cmdCoreRegen(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("balance_hub")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBalanceHub === "function") _sb_cmdBalanceHub(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBalanceHub === "function") _sb_cmdBalanceHub(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBalanceHub === "function") _sb_cmdBalanceHub(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("audit").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBalanceHub === "function") _sb_cmdBalanceHub(_s, _w, _p, _pl, "audit");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBalanceHub === "function") _sb_cmdBalanceHub(_s, _w, _p, _pl, "force");
+            })))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
