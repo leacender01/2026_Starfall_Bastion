@@ -1,19 +1,26 @@
 # Starfall Bastion v0.69.0 階段成果報告與下階段提案
 
-> **本次版本定位**：**Minor Milestone（總整併 `v0.68.1`–`v0.68.3` 並一次徹底根治實測回報的 4 項痛點）**。本次先於本地完成打包、Sidecar 重編譯、靜態閘門與 `--mode fast` 驗證並本地提交；在獲得使用者確認後，再執行 124-case `--mode full` + RTX 4090 1080p Visual QA、GitHub Release 與 `D:\server` 更新（保護目前連線中的正式服）。
+> **本次版本定位**：**Minor Milestone（總整併 `v0.68.1`–`v0.68.3` 並一次徹底根治實測回報的 14 項痛點）**。本次先於本地完成打包、Sidecar 重編譯、靜態閘門與 `--mode fast` 驗證並本地提交；在獲得使用者確認後，再執行 124-case `--mode full` + RTX 4090 1080p Visual QA、GitHub Release 與 `D:\server` 更新（保護目前連線中的正式服）。
 
-## 本次提案點子與分級篩選（共 5 項）
+## 本次提案點子與分級篩選（共 15 項）
 
 | # | 點子 | 複雜度 | 本版狀態 | 說明 |
 |---|---|---|---|---|
 | 1 | **移除 EnhancedAI Angry Creeper 的 John Cena 爆音音效 (`config/enhancedai/server.toml`)** | Low | ✅ 實作 | 將 `[Creepers."Creeper swell".Angry]` 下方的 `Sounds = "CENA"` 改為 `Sounds = "NONE"`，徹底停止「將C那」突兀音效。 |
-| 2 | **修正菁英怪頭頂血條名稱遞迴堆疊異常 (`StarfallServerHotpaths.java`)** | Med | ✅ 實作 | 補齊 `undead_revamp2` 全菁英中文名稱表、實作 `sanitizeEliteBaseLabel`＋`sb_base_title` NBT 慢取與舊髒名字自動淨化，徹底消除 `特感・特感・... [hp/max] [hp/max]` 無限疊字。 |
+| 2 | **修正菁英怪頭頂血條名稱遞迴堆疊異常 (`StarfallServerHotpaths.java`)** | Med | ✅ 實作 | 補齊 `undead_revamp2` 全菁英中文名稱表、實作 `sanitizeEliteBaseLabel`＋`ELITE_BASE_TITLE_CACHE` 與舊髒名字自動淨化，徹底消除 `特感・特感・... [hp/max] [hp/max]` 無限疊字。 |
 | 3 | **根治區塊載入／卸載造成的戰線怪物大量堆積 (`StarfallServerHotpaths.java` + `starfall_mod_warfront.js`)** | Med | ✅ 實作 | 移除拋棄式敵軍 `setPersistenceRequired()`、新增單哨站 36 格內局部上限 (`<= 8`)，並在 Java 端實作 `pruneChunkLoadedMobPiles`（每 100 ticks 自動清理遠離玩家 `>115m` 之停滯戰線敵軍、單區塊上限 `<= 10` 與全域載入上限 `<= 42`）。 |
 | 4 | **消除戰線哨站高地差過大導致橋樑斷層 (`starfall_mod_warfront.js`)** | Med | ✅ 實作 | 限制哨站實體化高度與前一個戰線錨點間平均坡度（最大 `1:5`）、在起訖哨站高度已知前暫停末端橋段鋪設，並依剩餘距離自適應切換 `1:3 / 1:2 / 1:1` 半磚過渡坡道＋`dist=12` 平齊門檻確保 `deckY === _B.yHint` 零斷層。 |
 | 5 | **5×5 碉堡塔可手動開關鐵門＋直上 2F 爬梯 (`StarfallWallPresets.java` + `starfall_bastion_core.js`)** | Med | ✅ 實作 | 開放 `mcwdoors:metal_reinforced_door` / `metal_warning_door` 右鍵雙半格開關＋門內側石質壓力板，建造時清空 3×3×3 室內並於北牆中軸加設 4 階 `minecraft:ladder` 與 2F 頂蓋開口直上射擊平台。 |
 | 6 | **城門被進攻 3D 聲源警鐘＋方位 Actionbar 提示 (`starfall_bastion_core.js`)** | Low | ✅ 實作 | `_sb_damageBaseGate` 受擊與 MFFS 擋傷時於精確城門 3D 座標播放高音量警鐘 (`bell.use` vol 3.5)＋鐵砧聲 (`anvil.land`) 與火焰信號煙柱，並於每位玩家 Actionbar 顯示相對 8 方位羅盤與距離。 |
 | 7 | **建築蓋在同一個地方防重複扣錢 (`StarfallWallPresets.java` + `StarfallStructurizeHandlers.java`)** | Low-Med | ✅ 實作 | 全息建牆與 Structurize 藍圖兩條建置路徑扣款前皆先比對世界既有結構（≥90% 相同方塊直接擋下）＋同座標連點防抖（全息 20 ticks／藍圖 200 ticks），杜絕同位置重複建造被連扣硬幣。 |
-| 8 | Client Sidecar 3D 戰線橋樑高程預覽疊圖 | High | ⏭ 延後至 `v0.70.0+` | 需額外編寫客戶端 WorldRenderer 渲染層，依規則延後至後續 Minor Milestone 評估。 |
+| 8 | **修復 Iris 光影包選擇介面損壞／無法顯示 (`config/immediatelyfast.json`)** | Low | ✅ 實作 | 停用 `ImmediatelyFast` 預設 `hud_batching: true`（改為 `false`），解決 1.21.1 NeoForge 下在遊戲內開啟 Iris 1.8.12 `ShaderPackScreen` 時按鈕與文字被隱藏或畫面失真的衝突。 |
+| 9 | **戰術手機一鍵「召喚衛隊」＋走失衛隊重召不重複 (`StarfallBastionControlScreen.java` + `starfall_bastion_core.js`)** | Low-Med | ✅ 實作 | 於戰術手機 3.0 小隊列新增「召喚衛隊」按鈕（`/bastion guard recall`），除即時將現場已載入個人衛隊傳送回身邊並切為「跟隨護衛」外，亦偵測卡在未載入區塊的失聯衛隊 UUID 就地重召，並由 100-tick 排程自動回收遲到出現的舊實體，同時修正手機介面原 `各上限5` 過時文字。 |
+| 10 | **天氣立場氣象護盾生效消雨＋防重疊遷移 (`starfall_mod_celestech_ae2.js` + `starfall_mod_weather_waves.js`)** | Low-Med | ✅ 實作 | 將 Lv1 氣象盾從 NW 司令部淨空區 `(-4,0,-6)` 遷至北側空曠廣場 `(-1,0,-11)`、Lv2+ 遷至 2F 裝甲屋頂東北角 `(-7,+9,-13)` 避免與雷達柱／機庫重疊；解鎖與運作期間強制 `setWeatherParameters(24000,0,false,false)` 消散風雨與災害並清除玩家闇黑／中毒負面狀態。 |
+| 11 | **近基地 4 座礦點升級基地不覆蓋保護 (`starfall_mod_miners_worldgen.js` + `starfall_mod_base_structures.js`)** | Low-Med | ✅ 實作 | 將 `INNER_NW/NE/SW/SE` 礦點外擴至 `(±36, ±36)`（完全閃過 Lv3 圍牆與鐵刺區並穩坐 Lv4 廣場內），`_sb_isInnerOrePad` 擴大保護 7×7 礦區並於 Lv3／Lv4／Lv5 擴建迴圈跳過礦盤與已架設礦機網格，擴建收尾自動呼叫 `_sb_restoreProtectedInnerRigs` 確保採礦塔零損毀。 |
+| 12 | **AE2 磁碟機原生寫入 4×64k 硬碟＋自動補齊 (`starfall_mod_base_structures.js` + `starfall_mod_v067_2_ae2_power_dir.js`)** | Low-Med | ✅ 實作 | 新增 `_sb_ensureAe2DriveCells`，透過原生物品註冊與 `setItemDirect` + `sendChangeNotification` + `markForUpdate` 確保 B1 AE2 磁碟機確實裝入 `4× 64k` 儲存元件（Tier 2/3 同步升至 8×／10× `256k`），並由每 100 ticks 巡檢自動補滿空磁碟機，解決「有電沒硬碟無法存物」問題。 |
+| 13 | **霰彈槍連續開槍修復：手動拉栓死鎖恢復＋換彈保護延長＋SPAS-12 半自動預設 (`StarfallVirtualAmmo.java` + `starfall_mod_shops.js`)** | Low-Med | ✅ 實作 | 將 SPAS-12 商店出廠開火模式預設為 `BURST`（TaCZ 內建半自動連發無須每發手動拉栓，可按 `B` 切換高傷泵動），延長 `RELOAD_GUARD_TIMEOUT_MS` 至 `12000ms` 避免 6–8s 逐顆裝填中途改寫 `CUSTOM_DATA`，並於每 2 tick 偵測 `Bolt.MANUAL_ACTION` 槍械死鎖自動補栓恢復。 |
+| 14 | **全域種子／花草／非自訂皮革鎖鏈金裝與怪物垃圾掉落過濾 (`StarfallTrashDropFilter.java`)** | Low-Med | ✅ 實作 | 於 Java Sidecar 新增 `StarfallTrashDropFilter`（`LivingDropsEvent` 清除怪物掉落之皮革／鎖鏈／黃金盔甲與木石金工具／弓箭／腐肉等，`EntityJoinLevelEvent` 攔截野外種子、野草花卉、樹苗與未命名低階盔甲），同時嚴格保留自訂名稱／屬性戰術裝備、金幣及玩家主動丟棄物。 |
+| 15 | Client Sidecar 3D 戰線橋樑高程預覽疊圖 | High | ⏭ 延後至 `v0.70.0+` | 需額外編寫客戶端 WorldRenderer 渲染層，依規則延後至後續 Minor Milestone 評估。 |
 
 ---
 

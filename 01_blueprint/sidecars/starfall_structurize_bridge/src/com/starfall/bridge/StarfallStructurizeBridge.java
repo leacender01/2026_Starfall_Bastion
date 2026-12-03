@@ -163,6 +163,7 @@ public class StarfallStructurizeBridge {
         StarfallVirtualAmmo.init();
         StarfallVirtualEconomy.init();
         StarfallHordeSwarm.init();
+        StarfallTrashDropFilter.init();
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();

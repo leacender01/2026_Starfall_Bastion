@@ -82,4 +82,17 @@ ServerEvents.tick(_ev => {
       _p.putString("sb_playtest_fix_last", "tick_prune|pruned=" + _pruned + "|total=" + (_prev + _pruned));
     }
   } catch (_eTickPr) {}
+  try {
+    if (typeof _ow.getAllEntities === "function") {
+      let _itG = _ow.getAllEntities().iterator();
+      while (_itG.hasNext()) {
+        let _entG = _itG.next();
+        if (!_entG || !_entG.isAlive() || !_entG.tags || !_entG.tags.contains("sb_hired_guard")) continue;
+        let _uNoDash = String(_entG.uuid || "").replace(/-/g, "");
+        if (_uNoDash && _p.getBoolean("sb_hired_dead_" + _uNoDash)) {
+          _entG.discard();
+        }
+      }
+    }
+  } catch (_eRetG) {}
 });

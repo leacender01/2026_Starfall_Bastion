@@ -75,11 +75,11 @@ function _sb_spawnFeatureGuards(_sb_lvl, _sb_p, _sb_fx, _sb_fy, _sb_fz, _sb_guar
 
 function _sb_buildBaseMarkersAndStarterOres(_sb_lvl, _sb_cx, _sb_cz, _sb_p) {
   let _sb_cy = _sb_p ? _sb_p.getInt("sb_core_y") : _sb_findSurfaceY(_sb_lvl, _sb_cx, _sb_cz);
-  // 4 inner diagonal 3x3 Deep-Drill pads at (+-32, +-32) — Tier-1 starter ores only (Nickel=R2, Platinum=R3)
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx - 32, _sb_cz - 32, "oritech:resource_node_iron", "oritech:resource_node_coal", "minecraft:iron_ore", "minecraft:coal_ore", 3, _sb_cy);
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx + 32, _sb_cz - 32, "oritech:resource_node_copper", "oritech:resource_node_coal", "minecraft:copper_ore", "minecraft:coal_ore", 3, _sb_cy);
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx - 32, _sb_cz + 32, "oritech:resource_node_redstone", "oritech:resource_node_gold", "minecraft:redstone_ore", "minecraft:gold_ore", 3, _sb_cy);
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx + 32, _sb_cz + 32, "oritech:resource_node_iron", "oritech:resource_node_redstone", "minecraft:iron_ore", "minecraft:redstone_ore", 3, _sb_cy);
+  // 4 inner diagonal 3x3 Deep-Drill pads at (+-36, +-36) — outside Lv3 (r=30) spikes & safely inside Lv4 (r=42)
+  _sb_placeSurfaceVein(_sb_lvl, _sb_cx - 36, _sb_cz - 36, "oritech:resource_node_iron", "oritech:resource_node_coal", "minecraft:iron_ore", "minecraft:coal_ore", 3, _sb_cy);
+  _sb_placeSurfaceVein(_sb_lvl, _sb_cx + 36, _sb_cz - 36, "oritech:resource_node_copper", "oritech:resource_node_coal", "minecraft:copper_ore", "minecraft:coal_ore", 3, _sb_cy);
+  _sb_placeSurfaceVein(_sb_lvl, _sb_cx - 36, _sb_cz + 36, "oritech:resource_node_redstone", "oritech:resource_node_gold", "minecraft:redstone_ore", "minecraft:gold_ore", 3, _sb_cy);
+  _sb_placeSurfaceVein(_sb_lvl, _sb_cx + 36, _sb_cz + 36, "oritech:resource_node_iron", "oritech:resource_node_redstone", "minecraft:iron_ore", "minecraft:redstone_ore", 3, _sb_cy);
 
   // Ring 1: 8 Safe Outer Starter Clusters (60-82m) built immediately at world boot
   for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
@@ -114,10 +114,10 @@ function _sb_getAllOreNodes(_sb_p) {
   let _cy = _sb_p ? _sb_p.getInt("sb_core_y") : 64;
   let _cz = _sb_p ? _sb_p.getInt("sb_core_z") : 0;
   let _nodes = [
-    { id: "INNER_NW", x: _cx - 32, z: _cz - 32, name: "基地西北 鐵煤礦點", tier: "inner", outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _cy, feature: null },
-    { id: "INNER_NE", x: _cx + 32, z: _cz - 32, name: "基地東北 銅煤礦點", tier: "inner", outputs: ["minecraft:raw_copper", "minecraft:coal"], defaultY: _cy, feature: null },
-    { id: "INNER_SW", x: _cx - 32, z: _cz + 32, name: "基地西南 紅石金礦點", tier: "inner", outputs: ["minecraft:redstone", "minecraft:raw_gold"], defaultY: _cy, feature: null },
-    { id: "INNER_SE", x: _cx + 32, z: _cz + 32, name: "基地東南 鐵紅石礦點", tier: "inner", outputs: ["minecraft:raw_iron", "minecraft:redstone"], defaultY: _cy, feature: null }
+    { id: "INNER_NW", x: _cx - 36, z: _cz - 36, name: "基地西北 鐵煤礦點", tier: "inner", outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _cy, feature: null },
+    { id: "INNER_NE", x: _cx + 36, z: _cz - 36, name: "基地東北 銅煤礦點", tier: "inner", outputs: ["minecraft:raw_copper", "minecraft:coal"], defaultY: _cy, feature: null },
+    { id: "INNER_SW", x: _cx - 36, z: _cz + 36, name: "基地西南 紅石金礦點", tier: "inner", outputs: ["minecraft:redstone", "minecraft:raw_gold"], defaultY: _cy, feature: null },
+    { id: "INNER_SE", x: _cx + 36, z: _cz + 36, name: "基地東南 鐵紅石礦點", tier: "inner", outputs: ["minecraft:raw_iron", "minecraft:redstone"], defaultY: _cy, feature: null }
   ];
   for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
     let _f = _SB_WORLD_FEATURES[_i];

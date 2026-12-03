@@ -1112,13 +1112,7 @@ function _sb_buildB1AE2Room(_sb_srv, _sb_lvl, _sb_p) {
     let _AEParts = _sb_cls("appeng.core.definitions.AEParts");
     let _AEColor = _sb_cls("appeng.api.util.AEColor");
 
-    let _driveBe = _sb_lvl.getBlockEntity(new _Pos(_sb_cx - 1, _by, _bz));
-    if (_driveBe && typeof _driveBe.getInternalInventory === "function") {
-      let _inv = _driveBe.getInternalInventory();
-      for (let _slot = 0; _slot < 4; _slot++) {
-        _inv.insertItem(_slot, Item.of("ae2:item_storage_cell_64k"), false);
-      }
-    }
+    _sb_ensureAe2DriveCells(_sb_lvl, _sb_cx - 1, _by, _bz, "ae2:item_storage_cell_64k", 4);
 
     let _cableItem = _AEParts.GLASS_CABLE.item(_AEColor.TRANSPARENT);
     let _termItem = _AEParts.CRAFTING_TERMINAL.asItem();
@@ -1133,8 +1127,72 @@ function _sb_buildB1AE2Room(_sb_srv, _sb_lvl, _sb_p) {
   return true;
 }
 
+function _sb_ensureAe2DriveCells(_sb_lvl, _dx, _dy, _dz, _cellId, _minCells) {
+  if (!_sb_lvl) return 0;
+  try {
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _ItemStack = _sb_cls("net.minecraft.world.item.ItemStack");
+    let _Reg = _sb_cls("net.minecraft.core.registries.BuiltInRegistries");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+    let _driveBe = _sb_lvl.getBlockEntity(new _Pos(_dx, _dy, _dz));
+    if (!_driveBe || typeof _driveBe.getInternalInventory !== "function") return 0;
+    let _inv = _driveBe.getInternalInventory();
+    let _size = Number(_inv.size());
+    let _filled = 0;
+    for (let _s0 = 0; _s0 < _size; _s0++) {
+      let _cur = _inv.getStackInSlot(_s0);
+      if (_cur && !_cur.isEmpty()) _filled++;
+    }
+    let _want = Math.min(_size, Math.max(1, Number(_minCells || 4)));
+    let _rl = _RL.tryParse(String(_cellId || "ae2:item_storage_cell_64k"));
+    let _item = (_rl && _Reg.ITEM.containsKey(_rl)) ? _Reg.ITEM.get(_rl) : null;
+    for (let _s = 0; _s < _size && _filled < _want; _s++) {
+      let _ex = _inv.getStackInSlot(_s);
+      if (_ex && !_ex.isEmpty()) continue;
+      let _stk = _item ? (new _ItemStack(_item, 1)) : Item.of(String(_cellId || "ae2:item_storage_cell_64k"), 1);
+      if (typeof _inv.setItemDirect === "function") {
+        _inv.setItemDirect(_s, _stk);
+      } else {
+        _inv.insertItem(_s, _stk, false);
+      }
+      if (typeof _inv.sendChangeNotification === "function") {
+        _inv.sendChangeNotification(_s);
+      }
+      _filled++;
+    }
+    if (typeof _driveBe.setChanged === "function") _driveBe.setChanged();
+    if (typeof _driveBe.markForUpdate === "function") _driveBe.markForUpdate();
+    let _verified = 0;
+    for (let _sv = 0; _sv < _size; _sv++) {
+      let _cv = _inv.getStackInSlot(_sv);
+      if (_cv && !_cv.isEmpty()) _verified++;
+    }
+    return _verified;
+  } catch (_eDc) {
+    return 0;
+  }
+}
+
+function _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p) {
+  if (!_sb_lvl || !_sb_p || typeof _sb_getAllOreNodes !== "function" || typeof _sb_buildMiningRigStructure !== "function") return;
+  try {
+    let _nodes = _sb_getAllOreNodes(_sb_p);
+    for (let _i = 0; _i < _nodes.length; _i++) {
+      let _nd = _nodes[_i];
+      if (!_nd || _nd.tier !== "inner") continue;
+      let _lv = _sb_p.getInt("sb_rig_lv_" + _nd.id);
+      if (_lv <= 0) continue;
+      let _rx = _sb_p.getInt("sb_rig_x_" + _nd.id);
+      let _ry = _sb_p.getInt("sb_rig_y_" + _nd.id);
+      let _rz = _sb_p.getInt("sb_rig_z_" + _nd.id);
+      _sb_buildMiningRigStructure(_sb_srv, _sb_lvl, _nd, _rx, _ry, _rz, _lv, true);
+    }
+  } catch (_eRir) {}
+}
+
 function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_gateLv) {
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
+  let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
   _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 22);
   let _r3 = 30;
   for (let _dx = -_r3; _dx <= _r3; _dx++) {
@@ -1143,6 +1201,10 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       if (_ring < 23) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
+      if (_sb_isInnerOrePad(_dx, _dz) || _sb_isProtectedMinerRigCoord(_sb_p, _wx, _wz)) {
+        _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_cy + 8, _sb_cy + 28);
+        continue;
+      }
       let _isEdge = (_ring === _r3);
       _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_cy, _wz, _isEdge);
       let _isHighway = (Math.abs(_dx) <= 1 || Math.abs(_dz) <= 1);
@@ -1190,6 +1252,7 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       if (Math.abs(_dx2) <= 2 || Math.abs(_dz2) <= 2) continue;
       let _sx2 = _sb_cx + _dx2;
       let _sz2 = _sb_cz + _dz2;
+      if (_sb_isInnerOrePad(_dx2, _dz2) || _sb_isProtectedMinerRigCoord(_sb_p, _sx2, _sz2)) continue;
       _sb_fillFoundationSkirt(_sb_lvl, _sx2, _sb_cy, _sz2, true);
       if (_sb_isReplaceable(String(_sb_lvl.getBlock(_sx2, _sb_cy - 1, _sz2).id))) {
         _sb_lvl.getBlock(_sx2, _sb_cy - 1, _sz2).set("minecraft:polished_deepslate");
@@ -1200,6 +1263,7 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       }
     }
   }
+  _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
 }
 
 function _sb_buildHelipad13x13(_sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
@@ -1223,6 +1287,7 @@ function _sb_buildHelipad13x13(_sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
 
 function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_gateLv) {
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
+  let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
   _sb_srv.runCommandSilent("forceload add " + (_sb_cx - 56) + " " + (_sb_cz - 56) + " " + (_sb_cx + 56) + " " + (_sb_cz + 56));
   _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 30);
   let _r4 = 42;
@@ -1232,8 +1297,8 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       if (_ring < 31) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
-      if (_sb_isInnerOrePad(_dx, _dz)) {
-        _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_cy + 4, _sb_cy + 28);
+      if (_sb_isInnerOrePad(_dx, _dz) || _sb_isProtectedMinerRigCoord(_sb_p, _wx, _wz)) {
+        _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_cy + 8, _sb_cy + 28);
         continue;
       }
       let _isEdge = (_ring === _r4);
@@ -1296,6 +1361,7 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       if (_dz2 === _sr4 && _dx2 >= 11 && _dx2 <= 17) continue;
       let _sx2 = _sb_cx + _dx2;
       let _sz2 = _sb_cz + _dz2;
+      if (_sb_isInnerOrePad(_dx2, _dz2) || _sb_isProtectedMinerRigCoord(_sb_p, _sx2, _sz2)) continue;
       _sb_fillFoundationSkirt(_sb_lvl, _sx2, _sb_cy, _sz2, true);
       if (_sb_isReplaceable(String(_sb_lvl.getBlock(_sx2, _sb_cy - 1, _sz2).id))) {
         _sb_lvl.getBlock(_sx2, _sb_cy - 1, _sz2).set("minecraft:polished_blackstone_bricks");
@@ -1306,10 +1372,12 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       }
     }
   }
+  _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
 }
 
 function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_gateLv) {
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
+  let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
   _sb_srv.runCommandSilent("forceload add " + (_sb_cx - 64) + " " + (_sb_cz - 64) + " " + (_sb_cx + 64) + " " + (_sb_cz + 64));
   _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 42);
   let _r5 = 54;
@@ -1319,6 +1387,10 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       if (_ring < 43) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
+      if (_sb_isInnerOrePad(_dx, _dz) || _sb_isProtectedMinerRigCoord(_sb_p, _wx, _wz)) {
+        _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_cy + 8, _sb_cy + 28);
+        continue;
+      }
       let _isEdge = (_ring === _r5);
       _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_cy, _wz, _isEdge);
       let _isHighway = (Math.abs(_dx) <= 1 || Math.abs(_dz) <= 1);
@@ -1395,6 +1467,7 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       if (_dz2 === _sr5 && _dx2 >= 11 && _dx2 <= 17) continue;
       let _sx2 = _sb_cx + _dx2;
       let _sz2 = _sb_cz + _dz2;
+      if (_sb_isInnerOrePad(_dx2, _dz2) || _sb_isProtectedMinerRigCoord(_sb_p, _sx2, _sz2)) continue;
       _sb_fillFoundationSkirt(_sb_lvl, _sx2, _sb_cy, _sz2, true);
       if (_sb_isReplaceable(String(_sb_lvl.getBlock(_sx2, _sb_cy - 1, _sz2).id))) {
         _sb_lvl.getBlock(_sx2, _sb_cy - 1, _sz2).set("minecraft:polished_blackstone_bricks");
@@ -1405,5 +1478,6 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       }
     }
   }
+  _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
 }
 

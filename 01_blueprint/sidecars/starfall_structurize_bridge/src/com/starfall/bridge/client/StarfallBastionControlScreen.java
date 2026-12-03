@@ -46,7 +46,7 @@ public final class StarfallBastionControlScreen extends Screen {
             new ControlCard("[1]", "基地戰報", "推送最新戰況至上方跑馬燈", "天數・核心・電網・據點", 0x38BDF8, "bastion status"),
             new ControlCard("[2]", "立即開戰 / 繼續", "解除備戰鎖・啟動晝夜屍潮", "戰情終端一鍵啟動", 0x4ADE80, "bastion start"),
             new ControlCard("[3]", "基地暫停備戰", "白天非交戰期鎖時間整備", "戰情終端一鍵暫停", 0xFBBF24, "bastion pause"),
-            new ControlCard("[4]", "個人衛隊總覽", "盾衛/連弩/弓手編制 (各上限5)", "查詢個人防裝與武器等級", 0xA78BFA, "bastion guard status"),
+            new ControlCard("[4]", "個人衛隊總覽", "盾衛/連弩/弓手編制 (各上限2)", "查詢個人防裝與武器等級", 0xA78BFA, "bastion guard status"),
             new ControlCard("[5]", "挖礦機總覽", "全圖已架設挖機與獨立等級", "即時顯示礦點產能與等級", 0xFB923C, "bastion miner list"),
             new ControlCard("[6]", "敵堡偵察座標", "同步敵方主堡 Xaero 路徑點", "護盾塔・砲塔・守軍現況", 0xF87171, "bastion citadel")
     };
@@ -54,7 +54,8 @@ public final class StarfallBastionControlScreen extends Screen {
     private static final ActionPill[] SQUAD_ORDERS = new ActionPill[] {
             new ActionPill("hold", "固守城門", 0x38BDF8, "bastion guard order hold"),
             new ActionPill("follow", "跟隨護衛", 0x4ADE80, "bastion guard order follow"),
-            new ActionPill("outpost", "支援前哨", 0xFB923C, "bastion guard order outpost")
+            new ActionPill("outpost", "支援前哨", 0xFB923C, "bastion guard order outpost"),
+            new ActionPill("recall", "召喚衛隊", 0xA78BFA, "bastion guard recall")
     };
 
     private static final ActionPill[] REPAIR_ACTIONS = new ActionPill[] {
@@ -269,8 +270,8 @@ public final class StarfallBastionControlScreen extends Screen {
         hoveredSquad = -1;
         String activeOrder = (tel != null && tel.squadOrder() != null) ? tel.squadOrder() : "hold";
         int sqX = left + 46;
-        int sqW = 54;
-        int sqGap = 4;
+        int sqW = 48;
+        int sqGap = 3;
         for (int i = 0; i < SQUAD_ORDERS.length; i++) {
             ActionPill p = SQUAD_ORDERS[i];
             int px0 = sqX + i * (sqW + sqGap);
@@ -284,7 +285,7 @@ public final class StarfallBastionControlScreen extends Screen {
         }
 
         hoveredRepair = -1;
-        int repX = sqX + SQUAD_ORDERS.length * (sqW + sqGap) + 12;
+        int repX = sqX + SQUAD_ORDERS.length * (sqW + sqGap) + 8;
         int repW = Math.max(68, (left + panelW - 10 - repX - 4) / 2);
         for (int i = 0; i < REPAIR_ACTIONS.length; i++) {
             ActionPill p = REPAIR_ACTIONS[i];
@@ -666,7 +667,7 @@ public final class StarfallBastionControlScreen extends Screen {
 
     private void dispatchCommand(String command) {
         Minecraft mc = this.minecraft;
-        if (command != null && (command.contains("upgrade") || command.contains("contract accept") || command.contains("repair confirm"))) {
+        if (command != null && (command.contains("upgrade") || command.contains("contract accept") || command.contains("repair confirm") || command.contains("recall"))) {
             playSuccess(mc);
         } else {
             playClick(mc);

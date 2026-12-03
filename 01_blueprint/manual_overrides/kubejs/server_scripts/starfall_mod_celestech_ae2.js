@@ -246,12 +246,8 @@ function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
     _sb_safeSetBlock(_sb_lvl, _cx - 2, _by + 2, _bz, "ae2:quantum_link", "ae2:controller");
     _sb_safeSetBlock(_sb_lvl, _cx - 1, _by + 1, _bz, "ae2:quantum_ring", "ae2:fluix_block");
     try {
-      let _driveBe = _sb_lvl.getBlockEntity(new _Pos(_cx - 1, _by, _bz));
-      if (_driveBe && typeof _driveBe.getInternalInventory === "function") {
-        let _inv = _driveBe.getInternalInventory();
-        for (let _s = 4; _s < 8; _s++) {
-          _inv.insertItem(_s, Item.of("ae2:item_storage_cell_256k"), false);
-        }
+      if (typeof _sb_ensureAe2DriveCells === "function") {
+        _sb_ensureAe2DriveCells(_sb_lvl, _cx - 1, _by, _bz, "ae2:item_storage_cell_256k", 8);
       }
     } catch (_eAe2Up) {}
     _sb_p.putInt("sb_ae2_lv", 2);
@@ -275,12 +271,8 @@ function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
     _sb_safeSetBlock(_sb_lvl, _cx - 3, _by + 1, _bz, "ae2:creative_energy_cell", "ae2:dense_energy_cell");
     _sb_safeSetBlock(_sb_lvl, _cx - 4, _by + 1, _bz, "ae2:wireless_access_point", "ae2:controller");
     try {
-      let _d2 = _sb_lvl.getBlockEntity(new _Pos(_cx, _by + 1, _bz));
-      if (_d2 && typeof _d2.getInternalInventory === "function") {
-        let _inv2 = _d2.getInternalInventory();
-        for (let _s2 = 0; _s2 < 10; _s2++) {
-          _inv2.insertItem(_s2, Item.of("ae2:item_storage_cell_256k"), false);
-        }
+      if (typeof _sb_ensureAe2DriveCells === "function") {
+        _sb_ensureAe2DriveCells(_sb_lvl, _cx, _by + 1, _bz, "ae2:item_storage_cell_256k", 10);
       }
       let _wap = _sb_lvl.getBlockEntity(new _Pos(_cx - 4, _by + 1, _bz));
       if (_wap && typeof _wap.getInternalInventory === "function") {
@@ -405,17 +397,27 @@ function _sb_unlockCelesTechWeatherShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cz = _sb_p.getInt("sb_core_z");
   let _wlvNow = _sb_p.getInt("sb_wall_lv");
   if (_wlvNow >= 2) {
-    _sb_safeSetBlock(_sb_lvl, _cx - 13, _cy + 8, _cz - 12, "celestech:stellar_casing_2", "minecraft:polished_deepslate");
-    _sb_safeSetBlock(_sb_lvl, _cx - 13, _cy + 9, _cz - 12, "celestech:chip_bank", "minecraft:beacon");
-    _sb_safeSetBlock(_sb_lvl, _cx - 13, _cy + 10, _cz - 12, "celestech:star_radar", "minecraft:lightning_rod");
+    for (let _cyAir = 9; _cyAir <= 12; _cyAir++) {
+      _sb_lvl.getBlock(_cx - 7, _cy + _cyAir, _cz - 13).set("minecraft:air");
+    }
+    _sb_safeSetBlock(_sb_lvl, _cx - 7, _cy + 8, _cz - 13, "celestech:stellar_casing_2", "minecraft:polished_deepslate");
+    _sb_safeSetBlock(_sb_lvl, _cx - 7, _cy + 9, _cz - 13, "celestech:chip_bank", "minecraft:beacon");
+    _sb_safeSetBlock(_sb_lvl, _cx - 7, _cy + 10, _cz - 13, "celestech:star_radar", "minecraft:lightning_rod");
   } else {
-    _sb_safeSetBlock(_sb_lvl, _cx - 4, _cy, _cz - 6, "superbwarfare:steel_block", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _cx - 4, _cy + 1, _cz - 6, "celestech:chip_bank", "minecraft:beacon");
-    _sb_safeSetBlock(_sb_lvl, _cx - 4, _cy + 2, _cz - 6, "celestech:star_radar", "minecraft:lightning_rod");
+    for (let _cyAir1 = 0; _cyAir1 <= 4; _cyAir1++) {
+      _sb_lvl.getBlock(_cx - 1, _cy + _cyAir1, _cz - 11).set("minecraft:air");
+    }
+    _sb_safeSetBlock(_sb_lvl, _cx - 1, _cy, _cz - 11, "superbwarfare:steel_block", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _cx - 1, _cy + 1, _cz - 11, "celestech:chip_bank", "minecraft:beacon");
+    _sb_safeSetBlock(_sb_lvl, _cx - 1, _cy + 2, _cz - 11, "celestech:star_radar", "minecraft:lightning_rod");
   }
   _sb_p.putBoolean("sb_ct_weather_shield", true);
+  try { _sb_lvl.setWeatherParameters(24000, 0, false, false); } catch (_eWsClr) {}
+  _sb_p.putString("sb_weather_state", "calm");
+  _sb_p.putInt("sb_weather_end_tick", 0);
+  _sb_p.putString("sb_weather_plan_kind", "");
   _sb_srv.runCommandSilent("playsound minecraft:block.beacon.power_select master @a " + _cx + " " + _cy + " " + _cz + " 1.0 1.4");
-  _sb_srv.tell("§6§l[CelesTech 天氣護盾晶片系統上線！] §f基地 120m 內自動張開末世氣象護盾：只要電網未斷電，全隊將 §a全面免疫「濃霧致盲、旋風捲飛、高壓落雷、酸雨腐蝕」§f！");
+  _sb_srv.tell("§6§l[CelesTech 天氣護盾晶片系統上線！] §f基地 120m 內自動張開末世氣象護盾：只要電網未斷電，將自動消散風雨並讓全隊 §a全面免疫「濃霧致盲、旋風捲飛、高壓落雷、酸雨腐蝕」§f！");
   return true;
 }
 
@@ -671,14 +673,14 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     }
   }
 
-  // 3. Weather Shield emitter visual shimmer during active weather
+  // 3. Weather Shield emitter visual shimmer (idle pulse + storm interception spark)
   if (_sb_p.getBoolean("sb_ct_weather_shield") && !_blackout && (_sb_tick % 40 === 0)) {
     let _wSt = String(_sb_p.getString("sb_weather_state") || "calm");
+    let _wsLv = _sb_p.getInt("sb_wall_lv");
+    let _wsX = (_wsLv >= 2) ? (_cx - 6.5) : (_cx - 0.5);
+    let _wsY = (_wsLv >= 2) ? (_cy + 10.2) : (_cy + 2.2);
+    let _wsZ = (_wsLv >= 2) ? (_cz - 12.5) : (_cz - 10.5);
     if (_wSt !== "calm") {
-      let _wsLv = _sb_p.getInt("sb_wall_lv");
-      let _wsX = (_wsLv >= 2) ? (_cx - 12.5) : (_cx - 3.5);
-      let _wsY = (_wsLv >= 2) ? (_cy + 10.2) : (_cy + 2.2);
-      let _wsZ = (_wsLv >= 2) ? (_cz - 11.5) : (_cz - 5.5);
       let _shOk = false;
       try {
         _shOk = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleRing(_sb_lvl, "minecraft:electric_spark", _wsX, _wsY, _wsZ, 1.5, 12));
@@ -686,6 +688,8 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       if (!_shOk) {
         _sb_srv.runCommandSilent("particle minecraft:electric_spark " + _wsX + " " + _wsY + " " + _wsZ + " 1.5 0.6 1.5 0.08 16 force");
       }
+    } else if (_sb_tick % 80 === 0) {
+      _sb_srv.runCommandSilent("particle minecraft:end_rod " + _wsX + " " + _wsY + " " + _wsZ + " 0.35 0.45 0.35 0.02 4 force");
     }
   }
 

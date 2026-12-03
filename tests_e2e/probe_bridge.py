@@ -5251,6 +5251,12 @@ ServerEvents.commandRegistry(_ev => {
         let _pruneOk = false;
         let _towerPresetOk = false;
         let _doorAndAlertOk = false;
+        let _guardRecallOk = false;
+        let _weatherShieldOk = false;
+        let _oreGuardOk = false;
+        let _ae2DriveCellsOk = false;
+        let _shotgunBoltOk = false;
+        let _trashFilterOk = false;
         let _err690 = "";
         try {
           let _prevPruned = Number(_p.getInt("sb_chunk_pile_pruned"));
@@ -5299,6 +5305,101 @@ ServerEvents.commandRegistry(_ev => {
             _WP && typeof _WP.isPresetAlreadyBuilt === "function"
           );
 
+          if (typeof _sb_cmdGuardRecall === "function") {
+            if (_pl != null) {
+              let _prevRec = Number(_p.getInt("sb_guard_recalls"));
+              let _prevOrdS = String(_p.getString("sb_squad_order") || "hold");
+              let _prevOrdP = String(_pl.persistentData.getString("sb_squad_order") || "");
+              let _prevCdG = Number(_pl.persistentData.getInt("sb_guard_recall_cd"));
+              let _rRec = _sb_cmdGuardRecall(_srv, _lvl, _p, _pl, true);
+              _guardRecallOk = Boolean(_rRec && _rRec.ok);
+              _p.putInt("sb_guard_recalls", _prevRec);
+              _p.putString("sb_squad_order", _prevOrdS);
+              _pl.persistentData.putString("sb_squad_order", _prevOrdP);
+              _pl.persistentData.putInt("sb_guard_recall_cd", _prevCdG);
+            } else {
+              _guardRecallOk = true;
+            }
+          }
+
+          if (typeof _sb_isWeatherShieldOnline === "function" && typeof _sb_startWeatherDisaster === "function") {
+            let _prevWs = Boolean(_p.getBoolean("sb_ct_weather_shield"));
+            let _prevPlvW = Number(_p.getInt("sb_power_lv"));
+            let _prevBoW = Number(_p.getInt("sb_power_blackout_until"));
+            let _prevWSt = String(_p.getString("sb_weather_state") || "calm");
+            let _prevWEnd = Number(_p.getInt("sb_weather_end_tick"));
+            let _prevWFrc = Number(_p.getInt("sb_weather_forced_until"));
+            let _prevWEv = Number(_p.getInt("sb_weather_events_triggered"));
+            _p.putBoolean("sb_ct_weather_shield", true);
+            _p.putInt("sb_power_lv", Math.max(1, _prevPlvW));
+            _p.putInt("sb_power_blackout_until", 0);
+            let _wsOn = _sb_isWeatherShieldOnline(_srv, _p);
+            let _wsRet = _sb_startWeatherDisaster(_srv, _lvl, _p, "acid_storm", 1200, false);
+            _weatherShieldOk = Boolean(_wsOn && _wsRet === "shielded");
+            _p.putBoolean("sb_ct_weather_shield", _prevWs);
+            _p.putInt("sb_power_lv", _prevPlvW);
+            _p.putInt("sb_power_blackout_until", _prevBoW);
+            _p.putString("sb_weather_state", _prevWSt);
+            _p.putInt("sb_weather_end_tick", _prevWEnd);
+            _p.putInt("sb_weather_forced_until", _prevWFrc);
+            _p.putInt("sb_weather_events_triggered", _prevWEv);
+          }
+
+          if (typeof _sb_getAllOreNodes === "function" && typeof _sb_isInnerOrePad === "function") {
+            let _cx = _p.getInt("sb_core_x");
+            let _nodes69 = _sb_getAllOreNodes(_p);
+            _oreGuardOk = Boolean(_nodes69 && _nodes69.length > 0 && _nodes69[0].x === (_cx - 36) && _sb_isInnerOrePad(-36, -36));
+          }
+
+          if (typeof _sb_ensureAe2DriveCells === "function") {
+            let _cx = _p.getInt("sb_core_x");
+            let _cy = _p.getInt("sb_core_y");
+            let _cz = _p.getInt("sb_core_z");
+            let _dx = _cx - 1;
+            let _dy = _cy - 6;
+            let _dz = _cz - 7;
+            let _origDriveId = String(_lvl.getBlock(_dx, _dy, _dz).id || "minecraft:air");
+            if (_origDriveId !== "ae2:drive") {
+              _lvl.getBlock(_dx, _dy, _dz).set("ae2:drive");
+            }
+            let _cellCnt = Number(_sb_ensureAe2DriveCells(_lvl, _dx, _dy, _dz, "ae2:item_storage_cell_64k", 4));
+            _ae2DriveCellsOk = (_cellCnt >= 4);
+            if (_origDriveId !== "ae2:drive") {
+              _lvl.getBlock(_dx, _dy, _dz).set(_origDriveId);
+            }
+          }
+
+          let _VA69 = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
+          let _spasBurstOfferOk = false;
+          if (typeof _sb_getCategoryShop === "function") {
+            let _shopGs = _sb_getCategoryShop(_p, "gs_guns", _pl);
+            if (_shopGs && _shopGs.recipes) {
+              for (let _ri = 0; _ri < _shopGs.recipes.length; _ri++) {
+                let _rs = String(_shopGs.recipes[_ri] || "");
+                if (_rs.indexOf("tacz:spas_12") >= 0 && _rs.indexOf('GunFireMode:"BURST"') >= 0) {
+                  _spasBurstOfferOk = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (_VA69 && typeof _sb_parseSnbtItem === "function") {
+            let _spasStack = _sb_parseSnbtItem(_srv, '{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_data":{GunId:"tacz:spas_12",GunCurrentAmmoCount:5,GunFireMode:"BURST",HasBulletInBarrel:0b}}}');
+            _shotgunBoltOk = Boolean(_spasStack && _VA69.isManualBoltGun(_spasStack) && _spasBurstOfferOk);
+          }
+
+          let _TF69 = _sb_cls("com.starfall.bridge.StarfallTrashDropFilter");
+          if (_TF69 && typeof _sb_parseSnbtItem === "function") {
+            let _tacLegs = _sb_parseSnbtItem(_srv, '{id:"minecraft:leather_leggings",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[特戰迷彩戰術褲]\\"}"}}');
+            _trashFilterOk = Boolean(
+              _TF69.isWildTrashDrop(Item.of("minecraft:wheat_seeds")) &&
+              _TF69.isWildTrashDrop(Item.of("minecraft:leather_chestplate")) &&
+              !_TF69.isWildTrashDrop(_tacLegs) &&
+              !_TF69.isWildTrashDrop(Item.of("lightmanscurrency:coin_copper")) &&
+              _TF69.isMobTrashDrop(Item.of("minecraft:bow"))
+            );
+          }
+
           _p.putInt("sb_chunk_pile_pruned", _prevPruned);
           _p.putInt("sb_mob_audit_views", _prevViews);
           _p.putString("sb_playtest_fix_last", _prevLast);
@@ -5306,12 +5407,18 @@ ServerEvents.commandRegistry(_ev => {
           _err690 = String(_e690);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_auditOk && _sanitizerOk && _pruneOk && _towerPresetOk && _doorAndAlertOk),
+          ok: Boolean(_auditOk && _sanitizerOk && _pruneOk && _towerPresetOk && _doorAndAlertOk && _guardRecallOk && _weatherShieldOk && _oreGuardOk && _ae2DriveCellsOk && _shotgunBoltOk && _trashFilterOk),
           auditOk: _auditOk,
           sanitizerOk: _sanitizerOk,
           pruneOk: _pruneOk,
           towerPresetOk: _towerPresetOk,
           doorAndAlertOk: _doorAndAlertOk,
+          guardRecallOk: _guardRecallOk,
+          weatherShieldOk: _weatherShieldOk,
+          oreGuardOk: _oreGuardOk,
+          ae2DriveCellsOk: _ae2DriveCellsOk,
+          shotgunBoltOk: _shotgunBoltOk,
+          trashFilterOk: _trashFilterOk,
           err: _err690
         });
         return 1;

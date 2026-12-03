@@ -1,11 +1,14 @@
 package com.starfall.bridge;
 
 import com.tacz.guns.api.TimelessAPI;
+import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.event.common.GunFinishReloadEvent;
 import com.tacz.guns.api.event.common.GunReloadEvent;
+import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.api.item.IAmmo;
 import com.tacz.guns.api.item.IAmmoBox;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.resource.pojo.data.gun.Bolt;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -43,7 +46,10 @@ public final class StarfallVirtualAmmo {
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
     private static final Map<UUID, Long> RELOAD_GUARD_UNTIL_MS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> DUP_GUN_WARN_AT_MS = new ConcurrentHashMap<>();
-    private static final long RELOAD_GUARD_TIMEOUT_MS = 4500L;
+    private static final Map<UUID, Long> LAST_SHOT_AT_MS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_AUTO_BOLT_MS = new ConcurrentHashMap<>();
+    private static final java.util.concurrent.atomic.AtomicInteger AUTO_BOLT_RECOVERIES = new java.util.concurrent.atomic.AtomicInteger(0);
+    private static final long RELOAD_GUARD_TIMEOUT_MS = 12000L;
     private static final int[] INVENTORY_SLOTS;
 
     static {
@@ -60,6 +66,7 @@ public final class StarfallVirtualAmmo {
     public static void init() {
         if (!INITIALIZED.compareAndSet(false, true)) return;
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallVirtualAmmo::onServerTick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarfallVirtualAmmo::onGunShoot);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onGunReload);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarfallVirtualAmmo::onGunFinishReload);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallVirtualAmmo::onItemToss);
@@ -355,9 +362,16 @@ public final class StarfallVirtualAmmo {
 
     private static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer srv = event.getServer();
-        if (srv == null || (srv.getTickCount() % 5) != 0) return;
-        boolean fullSync = (srv.getTickCount() % 10) == 0;
-        boolean checkDupGuns = (srv.getTickCount() % 20) == 0;
+        if (srv == null) return;
+        int tick = srv.getTickCount();
+        if ((tick % 2) == 0) {
+            for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
+                recoverStuckManualBolt(sp);
+            }
+        }
+        if ((tick % 5) != 0) return;
+        boolean fullSync = (tick % 10) == 0;
+        boolean checkDupGuns = (tick % 20) == 0;
         for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
             if (checkDupGuns) {
                 enforceUniqueGuns(sp);
@@ -367,6 +381,60 @@ public final class StarfallVirtualAmmo {
             } else {
                 syncHeldOnly(sp);
             }
+        }
+    }
+
+    private static void onGunShoot(GunShootEvent event) {
+        if (event == null || event.getLogicalSide().isClient() || event.isCanceled()) return;
+        if (event.getShooter() instanceof ServerPlayer sp) {
+            LAST_SHOT_AT_MS.put(sp.getUUID(), System.currentTimeMillis());
+        }
+    }
+
+    public static boolean isManualBoltGun(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof IGun iGun)) return false;
+        try {
+            ResourceLocation gunId = iGun.getGunId(stack);
+            if (gunId == null) return false;
+            return TimelessAPI.getCommonGunIndex(gunId)
+                    .map(idx -> idx.getGunData() != null && idx.getGunData().getBolt() == Bolt.MANUAL_ACTION)
+                    .orElse(false);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static int getAutoBoltRecoveries() {
+        return AUTO_BOLT_RECOVERIES.get();
+    }
+
+    public static boolean recoverStuckManualBolt(ServerPlayer player) {
+        if (player == null || player.isRemoved() || player.level().isClientSide()) return false;
+        try {
+            ItemStack main = player.getMainHandItem();
+            if (main == null || main.isEmpty() || !(main.getItem() instanceof IGun iGun)) return false;
+            if (!isManualBoltGun(main)) return false;
+            if (iGun.hasBulletInBarrel(main)) return false;
+            if (iGun.getCurrentAmmoCount(main) <= 0) return false;
+            IGunOperator op = IGunOperator.fromLivingEntity(player);
+            if (op == null) return false;
+            if (op.getSynIsBolting()
+                    || op.getSynReloadState().getStateType().isReloading()
+                    || op.getSynShootCoolDown() > 0L
+                    || op.getSynDrawCoolDown() > 0L) {
+                return false;
+            }
+            long now = System.currentTimeMillis();
+            Long lastShot = LAST_SHOT_AT_MS.get(player.getUUID());
+            if (lastShot != null && (now - lastShot) < 120L) return false;
+            Long lastBolt = LAST_AUTO_BOLT_MS.get(player.getUUID());
+            if (lastBolt != null && (now - lastBolt) < 250L) return false;
+            op.bolt();
+            LAST_AUTO_BOLT_MS.put(player.getUUID(), now);
+            AUTO_BOLT_RECOVERIES.incrementAndGet();
+            return true;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 

@@ -51,6 +51,12 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
     _changed = true;
   }
 
+  let _driveCells = 0;
+  let _driveBlkId = String(_lvl.getBlock(_cx - 1, _by, _bz).id || "");
+  if (_driveBlkId === "ae2:drive" && typeof _sb_ensureAe2DriveCells === "function") {
+    _driveCells = _sb_ensureAe2DriveCells(_lvl, _cx - 1, _by, _bz, "ae2:item_storage_cell_64k", 4);
+  }
+
   let _prevSyncLv = Number(_p.getInt("sb_ae2_power_synced_lv"));
   if (_changed || _force || _prevSyncLv !== _plv) {
     _p.putInt("sb_ae2_power_synced_lv", _plv);
@@ -63,6 +69,7 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
     blackout: _blackout,
     sourceBlock: String(_lvl.getBlock(_cx - 4, _by, _bz).id || ""),
     cellBlock: String(_lvl.getBlock(_cx, _by, _bz).id || ""),
+    driveCells: _driveCells,
     changed: _changed,
     syncs: Number(_p.getInt("sb_ae2_power_syncs")),
     syncedLv: Number(_p.getInt("sb_ae2_power_synced_lv"))

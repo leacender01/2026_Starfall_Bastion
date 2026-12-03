@@ -20,7 +20,7 @@ function _sb_getFacilityLayoutCoords() {
     shipyard: { x: -8, y: 0, z: 8 },
     droneHangar: { x: -9, y: 9, z: -11 },
     stellarCannon: { x: -13, y: 9, z: -9 },
-    weatherShield: { x: -13, y: 9, z: -12 }
+    weatherShield: { x: -7, y: 9, z: -13 }
   };
 }
 
@@ -59,7 +59,7 @@ function _sb_cmdLayoutCheck(_srv, _p, _pl) {
     "§b[基地設施防重疊與著陸稽核 #" + _views + "] §f" +
     "Tempad(-3,+8)⇄醫護官(+8,+8) 距=§a" + _tpMedicSep + "格§f｜" +
     "MFFS(+11,-8)⇄軍需官(+4,-4) 距=§a" + _mffsQmSep + "格§f｜" +
-    "無人機機庫(-9,+9,-11)／恆星砲(-13,+9,-9)／氣象盾(-13,+9,-12) 實心2F屋頂支撐=§a" + (_roofOk ? "已貼合" : "懸空") + "§f" +
+    "無人機機庫(-9,+9,-11)／恆星砲(-13,+9,-9)／氣象盾(-7,+9,-13) 實心2F屋頂支撐=§a" + (_roofOk ? "已貼合" : "懸空") + "§f" +
     (_prev.length < 0 ? _prev : "")
   );
 

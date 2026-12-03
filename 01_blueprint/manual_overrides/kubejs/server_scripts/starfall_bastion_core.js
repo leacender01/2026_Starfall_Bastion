@@ -1612,8 +1612,24 @@ function _sb_fillFoundationSkirt(_sb_lvl, _sb_wx, _sb_cy, _sb_wz, _sb_isButtress
 function _sb_isInnerOrePad(_sb_dx, _sb_dz) {
   let _ax = Math.abs(_sb_dx);
   let _az = Math.abs(_sb_dz);
+  // Protect canonical (±36, ±36) 7x7 sanctuary pads (and legacy ±32 pads)
+  if (_ax >= 33 && _ax <= 39 && _az >= 33 && _az <= 39) return true;
   if (_ax >= 30 && _ax <= 34 && _az >= 30 && _az <= 34) return true;
   if ((_sb_dx === -29 || _sb_dx === -28 || _sb_dx === 35 || _sb_dx === 36) && _az >= 31 && _az <= 33) return true;
+  return false;
+}
+
+function _sb_isProtectedMinerRigCoord(_sb_p, _sb_wx, _sb_wz) {
+  if (!_sb_p) return false;
+  let _rigIds = ["INNER_NW", "INNER_NE", "INNER_SW", "INNER_SE"];
+  for (let _ri = 0; _ri < _rigIds.length; _ri++) {
+    let _rk = _rigIds[_ri];
+    if (_sb_p.getInt("sb_rig_lv_" + _rk) > 0) {
+      let _rx = _sb_p.getInt("sb_rig_x_" + _rk);
+      let _rz = _sb_p.getInt("sb_rig_z_" + _rk);
+      if (Math.abs(_sb_wx - _rx) <= 3 && Math.abs(_sb_wz - _rz) <= 3) return true;
+    }
+  }
   return false;
 }
 
@@ -2113,6 +2129,133 @@ function _sb_cmdGuardOrder(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_order) {
   _sb_p.putString("sb_squad_order", _ord);
   _sb_replyTarget(_sb_pl || _sb_srv, "§b§l[小隊戰術切換] §f已下達全體個人衛隊執行「§e" + _zh + "§f」戰術動作！");
   _sb_pushTelemetryAll(_sb_srv, _sb_overworld, _sb_p);
+}
+
+function _sb_cmdGuardRecall(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_force) {
+  if (!_sb_pl || !_sb_overworld) {
+    if (_sb_srv) _sb_srv.tell("§c[個人衛隊召喚] 此指令需由玩家於遊戲內執行。");
+    return { ok: false, err: "no_player" };
+  }
+  if (String(_sb_pl.level.dimension) !== "minecraft:overworld") {
+    _sb_pl.tell("§c[個人衛隊召喚] §f僅限於主世界使用戰術手機召喚個人衛隊！");
+    return { ok: false, err: "wrong_dimension" };
+  }
+
+  let _tick = _sb_srv ? Number(_sb_srv.tickCount || 0) : 0;
+  let _prevRecalls = Number(_sb_p.getInt("sb_guard_recalls"));
+  let _cdUntil = Number(_sb_pl.persistentData.getInt("sb_guard_recall_cd"));
+  if (!_sb_force && _tick < _cdUntil) {
+    let _waitSec = Math.max(1, Math.ceil((_cdUntil - _tick) / 20));
+    _sb_pl.tell("§e[個人衛隊召喚] §f傳送冷卻中，請於 §c" + _waitSec + " 秒§f 後再試。");
+    return { ok: false, cooldown: true, waitSec: _waitSec, recalls: _prevRecalls };
+  }
+
+  let _guards = _sb_getPlayerHiredGuards(_sb_srv, _sb_overworld, _sb_pl);
+  let _loadedSet = {};
+  for (let _li = 0; _li < _guards.list.length; _li++) {
+    let _uL = String(_guards.list[_li].uuid || "");
+    if (_uL) _loadedSet[_uL] = true;
+  }
+
+  let _roleSpecs = {
+    shieldman: { entId: "recruits:recruit_shieldman", zh: "盾衛兵" },
+    crossbowman: { entId: "recruits:crossbowman", zh: "連弩兵" },
+    bowman: { entId: "recruits:bowman", zh: "弓箭手" }
+  };
+  let _roles = ["shieldman", "crossbowman", "bowman"];
+  let _ownerKey = String(_sb_pl.uuid).replace(/-/g, "");
+  let _pname = String(_sb_pl.scoreboardName || "Player");
+  let _pgTiers = _sb_getPersonalGuardTiers(_sb_pl);
+  let _allGuards = _guards.list.slice(0);
+  let _recovered = 0;
+
+  for (let _ri = 0; _ri < _roles.length; _ri++) {
+    let _role = _roles[_ri];
+    let _csv = String(_sb_pl.persistentData.getString("sb_hired_uuids_" + _role) || "");
+    if (!_csv) continue;
+    let _parts = _csv.split(",");
+    let _keptUuids = [];
+    for (let _pi = 0; _pi < _parts.length; _pi++) {
+      let _uStr = String(_parts[_pi] || "").trim();
+      if (!_uStr) continue;
+      let _uNoDash = _uStr.replace(/-/g, "");
+      if (_sb_p.getBoolean("sb_hired_dead_" + _uNoDash)) continue;
+      if (_loadedSet[_uStr]) {
+        _keptUuids.push(_uStr);
+      } else {
+        // Guard is stuck in an unloaded chunk: retire old UUID & respawn fresh at player's side
+        _sb_p.putBoolean("sb_hired_dead_" + _uNoDash, true);
+        let _specR = _roleSpecs[_role];
+        let _newG = _sb_overworld.createEntity(_specR.entId);
+        if (_newG) {
+          _newG.setPosition(Number(_sb_pl.x) + 0.5, Number(_sb_pl.y), Number(_sb_pl.z) + 0.5);
+          if (typeof _newG.setPersistenceRequired === "function") _newG.setPersistenceRequired();
+          _newG.addTag("sb_hired_guard");
+          _newG.addTag("sb_hired_owner_" + _ownerKey);
+          _newG.addTag("sb_hired_type_" + _role);
+          _sb_equipPersonalGuard(_sb_srv, _newG, _pgTiers.armorLv, _pgTiers.weaponLv, _sb_pl.uuid, _pname, _role);
+          try { if (typeof _newG.setFollowState === "function") _newG.setFollowState(1); } catch (_eFlR) {}
+          _newG.spawn();
+          _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_newG));
+          let _newU = String(_newG.uuid || "");
+          if (_newU) _keptUuids.push(_newU);
+          _allGuards.push(_newG);
+          _recovered++;
+        }
+      }
+    }
+    _sb_pl.persistentData.putString("sb_hired_uuids_" + _role, _keptUuids.join(","));
+  }
+
+  let _recalled = _guards.list.length;
+  let _total = _allGuards.length;
+  if (_total === 0) {
+    _sb_pl.tell("§e[個人衛隊召喚] §f你目前尚未招募個人衛隊（請至基地司令官招募盾衛兵／連弩兵／弓箭手）。");
+    return { ok: true, recalled: 0, recovered: 0, total: 0, recalls: _prevRecalls };
+  }
+
+  let _px = Number(_sb_pl.x);
+  let _py = Number(_sb_pl.y);
+  let _pz = Number(_sb_pl.z);
+  for (let _gi = 0; _gi < _total; _gi++) {
+    let _g = _allGuards[_gi];
+    let _ang = (_gi / Math.max(1, _total)) * Math.PI * 2.0;
+    let _tx = Math.floor(_px + Math.cos(_ang) * 2.2) + 0.5;
+    let _tz = Math.floor(_pz + Math.sin(_ang) * 2.2) + 0.5;
+    let _ty = _py;
+    try {
+      if (typeof _sb_findSurfaceY === "function") {
+        let _sy = _sb_findSurfaceY(_sb_overworld, Math.floor(_tx), Math.floor(_tz));
+        if (Math.abs(_sy - _py) <= 4) _ty = _sy;
+      }
+    } catch (_eSyR) {}
+    try { _g.getNavigation().stop(); } catch (_eNavR) {}
+    try { _g.setPosition(_tx, _ty + 0.2, _tz); } catch (_ePosR) {}
+    try { if (typeof _g.resetFallDistance === "function") _g.resetFallDistance(); } catch (_eRfR) {}
+    try { if (typeof _g.setFollowState === "function") _g.setFollowState(1); } catch (_eFsR) {}
+  }
+
+  _sb_pl.persistentData.putString("sb_squad_order", "follow");
+  _sb_p.putString("sb_squad_order", "follow");
+  _sb_p.putInt("sb_guard_recalls", _prevRecalls + 1);
+  if (!_sb_force) _sb_pl.persistentData.putInt("sb_guard_recall_cd", _tick + 100);
+
+  if (_sb_srv) {
+    _sb_srv.runCommandSilent("playsound minecraft:entity.enderman.teleport master @a " + _px.toFixed(1) + " " + _py.toFixed(1) + " " + _pz.toFixed(1) + " 1.0 1.1");
+    _sb_srv.runCommandSilent("particle minecraft:portal " + _px.toFixed(1) + " " + (_py + 1.0).toFixed(1) + " " + _pz.toFixed(1) + " 1.0 0.6 1.0 0.2 28");
+  }
+  _sb_pushTelemetryAll(_sb_srv, _sb_overworld, _sb_p);
+  _sb_pl.tell(
+    "§a§l[個人衛隊已集結] §f已召喚 §e" + _total + " 名§f 個人衛隊至你身邊（現場傳送 §b" + _recalled +
+    "§f｜遠距走失重召 §d" + _recovered + "§f），並同步切換為【跟隨護衛】！"
+  );
+  return {
+    ok: true,
+    recalled: _recalled,
+    recovered: _recovered,
+    total: _total,
+    recalls: _prevRecalls + 1
+  };
 }
 
 function _sb_safeSetBlock(_sb_lvl, _sb_x, _sb_y, _sb_z, _sb_prefId, _sb_fallbackId) {
@@ -3338,7 +3481,7 @@ function _sb_sendGuide(_sb_target, _sb_p) {
   let _sb_cz = _sb_p.getInt("sb_core_z");
   _sb_replyTarget(_sb_target, "§b§l========== 《星殞堡壘》三軌經濟＆攻略指南 ==========");
   _sb_replyTarget(_sb_target, "§e【1. 三軌經濟：信用幣 + 5 大戰略礦 + 3 突變卡關核心】 §f半徑 12 格硬幣自動磁吸，按 §b[§f 開鐵錢包。§a信用幣§f購彈藥消耗品；§b擴建／合金／載具§f採「§e幣＋戰略礦§f」雙槽；科技商人§c不直賣關鍵礦與核心§f！");
-  _sb_replyTarget(_sb_target, "§e【2. 5 大戰略礦與 3 突變核心來源】 §f近基地 (§b±26,±26§f) 與 §bR1(60-82m)§f 僅產 §f鐵・銅・紅石§f；§eR2(204-252m)§f 出產§e鎳礦§f；§dR3(462-566m)§f 出產§d鉑礦§f。Lv3/Lv4/Lv5 科技核心須擊殺突變體或掃蕩 §eT2(苦力怕碎片)／T3(終界魂手)／T4(突變骷髏頭骨)§f POI！");
+  _sb_replyTarget(_sb_target, "§e【2. 5 大戰略礦與 3 突變核心來源】 §f近基地 (§b±36,±36§f) 與 §bR1(60-82m)§f 僅產 §f鐵・銅・紅石§f；§eR2(204-252m)§f 出產§e鎳礦§f；§dR3(462-566m)§f 出產§d鉑礦§f。Lv3/Lv4/Lv5 科技核心須擊殺突變體或掃蕩 §eT2(苦力怕碎片)／T3(終界魂手)／T4(突變骷髏頭骨)§f POI！");
   _sb_replyTarget(_sb_target, "§e【3. 戰術通信機全息建牆 & 補給】 §f手持 §b[戰術通信機]§f 按 §eR§f 開輪盤 → 「§e全息建牆§f」選 Lv1～Lv5 牆型準星預覽、§eR§f 旋轉、§a右鍵§f扣幣秒建（打 §b/bastion wall§f 看教學）；庭院司令官 (" + (_sb_cx - 3) + "," + (_sb_cz + 3) + ") 與軍需官 (" + (_sb_cx + 4) + "," + (_sb_cz - 4) + ") 提供各階補給！");
   _sb_replyTarget(_sb_target, "§e【4. 夜間動態氣象＆自救更新】 §f白天風平浪靜；第 2 晚起隨機出現§7濃霧(護目鏡/夜視鏡免疫)§f、§b旋風(Shift 穩住免吹飛)§f、§e雷暴(向工程師買§a銅避雷針§e保護基地)§f與§2酸雨§f（§a絕不摧毀方塊§f）。打 §b/bastion update§f 可查新版並一鍵確認重啟！ §b/bastion help§f 看所有指令。");
   _sb_replyTarget(_sb_target, "§b====================================================");
@@ -7984,6 +8127,11 @@ ServerEvents.commandRegistry(_sb_ev => {
                 .then(_sb_Cmd.literal("hold").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdGuardOrder(_s, _w, _p, _pl, "hold"))))
                 .then(_sb_Cmd.literal("follow").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdGuardOrder(_s, _w, _p, _pl, "follow"))))
                 .then(_sb_Cmd.literal("outpost").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdGuardOrder(_s, _w, _p, _pl, "outpost"))))
+            )
+            .then(
+              _sb_Cmd.literal("recall")
+                .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdGuardRecall(_s, _w, _p, _pl, false)))
+                .then(_sb_Cmd.literal("force").requires(_src => _src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdGuardRecall(_s, _w, _p, _pl, true))))
             )
         )
         .then(

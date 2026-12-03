@@ -32,6 +32,13 @@ function _sb_playerHasVisionGear(_sb_pl) {
   return false;
 }
 
+function _sb_isWeatherShieldOnline(_sb_srv, _sb_p) {
+  if (!_sb_p || !_sb_p.getBoolean("sb_ct_weather_shield")) return false;
+  if (_sb_p.getInt("sb_power_lv") < 1) return false;
+  let _now = _sb_srv ? Number(_sb_srv.tickCount || 0) : 0;
+  return _sb_p.getInt("sb_power_blackout_until") <= _now;
+}
+
 function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_durTicks, _sb_isManual) {
   let _sb_nowT = Number(_sb_srv.tickCount);
   let _k = String(_sb_kind || "calm").toLowerCase();
@@ -44,6 +51,26 @@ function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_d
       _sb_p.putInt("sb_weather_events_triggered", _sb_p.getInt("sb_weather_events_triggered") + 1);
     }
     return "calm";
+  }
+
+  if (!_sb_isManual && _sb_isWeatherShieldOnline(_sb_srv, _sb_p)) {
+    _sb_overworld.setWeatherParameters(24000, 0, false, false);
+    _sb_p.putString("sb_weather_state", "calm");
+    _sb_p.putInt("sb_weather_end_tick", 0);
+    _sb_p.putInt("sb_weather_forced_until", 0);
+    _sb_p.putInt("sb_weather_events_triggered", _sb_p.getInt("sb_weather_events_triggered") + 1);
+    let _kZh = ({
+      dense_fog: "濃霧沙塵暴",
+      cyclone_wind: "旋風氣旋",
+      thunder_strike: "高壓雷暴",
+      acid_storm: "末日酸雨"
+    })[_k] || "氣象災害";
+    let _cxS = _sb_p.getInt("sb_core_x");
+    let _cyS = _sb_p.getInt("sb_core_y");
+    let _czS = _sb_p.getInt("sb_core_z");
+    _sb_srv.runCommandSilent("playsound minecraft:block.beacon.power_select master @a " + _cxS + " " + _cyS + " " + _czS + " 1.0 1.45");
+    _sb_srv.tell("§b§l[CelesTech 氣象護盾攔截成功！] §f已於基地 120m 力場外消散「§e" + _kZh + "§f」，天空維持晴朗無雨！");
+    return "shielded";
   }
 
   let _dur = Math.max(400, Number(_sb_durTicks || 1800));
@@ -133,6 +160,17 @@ function _sb_weatherTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
     return;
   }
 
+  // Active CelesTech Weather Shield automatically dissipates vanilla rain/thunder & scheduled disasters
+  if (!_sb_forced && _sb_isWeatherShieldOnline(_sb_srv, _sb_p)) {
+    if (_sb_overworld.isRaining() || _sb_overworld.isThundering() || _sb_state !== "calm") {
+      _sb_overworld.setWeatherParameters(24000, 0, false, false);
+      _sb_p.putString("sb_weather_state", "calm");
+      _sb_p.putInt("sb_weather_end_tick", 0);
+      _sb_p.putString("sb_weather_plan_kind", "");
+    }
+    return;
+  }
+
   // Expire active disaster when duration elapses
   let _sb_endTick = _sb_p.getInt("sb_weather_end_tick");
   if (_sb_state !== "calm" && _sb_endTick > 0 && _sb_tick >= _sb_endTick) {
@@ -176,14 +214,21 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   let _players = _sb_srv.players;
   let _cx = _sb_p.getInt("sb_core_x");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _nowWT = _sb_srv ? Number(_sb_srv.tickCount) : 0;
-  if (_sb_p.getBoolean("sb_ct_weather_shield") && _sb_p.getInt("sb_power_blackout_until") <= _nowWT) {
-    if (_sb_tick % 100 === 0 && _players) {
+  if (_sb_isWeatherShieldOnline(_sb_srv, _sb_p)) {
+    if (_sb_overworld.isRaining() || _sb_overworld.isThundering()) {
+      _sb_overworld.setWeatherParameters(24000, 0, false, false);
+    }
+    if (_sb_tick % 40 === 0 && _players) {
       for (let _wi = 0; _wi < _players.size(); _wi++) {
         let _wpl = _players.get(_wi);
         if (!_wpl || _wpl.isSpectator()) continue;
         if (Math.hypot(Number(_wpl.x) - _cx, Number(_wpl.z) - _cz) <= 120.0) {
-          _sb_srv.runCommandSilent('title ' + String(_wpl.scoreboardName) + ' actionbar {"text":"【CelesTech 氣象護盾生效中】已攔截本波氣候災害","color":"gold"}');
+          let _wpn = String(_wpl.scoreboardName);
+          _sb_srv.runCommandSilent("effect clear " + _wpn + " minecraft:darkness");
+          _sb_srv.runCommandSilent("effect clear " + _wpn + " minecraft:poison");
+          if (_sb_tick % 120 === 0) {
+            _sb_srv.runCommandSilent('title ' + _wpn + ' actionbar {"text":"【CelesTech 氣象護盾運作中】已消散風雨並攔截全部災害","color":"gold"}');
+          }
         }
       }
     }
