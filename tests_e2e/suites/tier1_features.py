@@ -30,6 +30,7 @@ from config import (
     TMP_SERVER_DIR,
     TOOLS_DIR,
     VLM_MODEL,
+    get_next_patch_version,
 )
 from mock_update_server import MockUpdateServer
 from probe_bridge import (
@@ -41,36 +42,27 @@ from probe_bridge import (
 )
 from safety import is_file, read_text_utf8, win_long_path
 from server_manager import IsolatedServerManager
-from suites import execute_test_case, wait_server_ticks, wait_ticks
+from suites import execute_test_case, get_cached_ci_check_result, wait_server_ticks, wait_ticks
 from visual_qa import check_ollama_available, scan_client_log_gl_and_assets, scan_missing_texture_magenta_black
 
 
 def _run_ci_check_subprocess() -> tuple[bool, str]:
-    ci_script = TOOLS_DIR / "ci_check.py"
-    if not is_file(ci_script):
-        return False, f"Missing ci_check.py at {ci_script}"
-    proc = subprocess.run(
-        [sys.executable, str(ci_script)],
-        cwd=str(PACK_DIR),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=120,
-    )
-    ok = proc.returncode == 0 and "[OK] ci_check passed" in proc.stdout
-    return ok, (proc.stdout + "\n" + proc.stderr).strip()[-300:]
+    return get_cached_ci_check_result()
 
 
 def run_tier1_suite(
     *,
     server: IsolatedServerManager | None = None,
+    client: PrismClientRunner | None = None,
+    mock_update_srv: MockUpdateServer | None = None,
     use_real_client: bool = True,
     client_log_text: str = "",
     sample_png_path: Path | None = None,
     server_port: int = TEST_SERVER_PORT,
     rcon_port: int = TEST_RCON_PORT,
     tmp_dir: Path | None = None,
+    defer_t1_i5: bool = False,
+    deferred_out: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Run all 55 Tier 1 feature cases across Areas A-J."""
     results: list[dict[str, Any]] = []
@@ -80,12 +72,14 @@ def run_tier1_suite(
         server_port=server_port,
         rcon_port=rcon_port,
     )
-    client: PrismClientRunner | None = None
-    mock_update_srv: MockUpdateServer | None = None
+    owns_client = client is None
+    owns_mock = mock_update_srv is None
 
-    if owns_server:
+    if owns_mock:
         mock_update_srv = MockUpdateServer(version="0.22.0")
         mock_update_srv.start()
+    if owns_server:
+        assert mock_update_srv is not None
         srv.stage_clone(
             clean_world=True,
             build_meta_override={"manifest_url": mock_update_srv.manifest_url},
@@ -99,7 +93,7 @@ def run_tier1_suite(
             raise RuntimeError("Requires real PrismClientRunner connection (omit --no-real-client)")
 
     try:
-        if use_real_client and owns_server:
+        if use_real_client and owns_client:
             client = PrismClientRunner(
                 server_addr=f"{TEST_SERVER_HOST}:{srv.server_port}",
                 run_id=f"cli_{srv.run_id}",
@@ -114,7 +108,7 @@ def run_tier1_suite(
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
             wait_ticks(18)
-        else:
+        elif not use_real_client and owns_client:
             run_probe(srv, f"spawn_fake {TEST_PLAYER_P1}")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
             wait_ticks(18)
@@ -264,6 +258,7 @@ def run_tier1_suite(
             v42_pf = run_probe(srv, f"v042_verify {TEST_PLAYER_P1}")
             v43_pf = run_probe(srv, f"v043_verify {TEST_PLAYER_P1}")
             v44_pf = run_probe(srv, f"v044_verify {TEST_PLAYER_P1}")
+            v45_pf = run_probe(srv, f"v045_verify {TEST_PLAYER_P1}")
             tacz_txt = read_text_utf8(srv.tmp_dir / "config" / "tacz-server.toml")
             za_txt = read_text_utf8(srv.tmp_dir / "config" / "zombieawareness" / "Features.toml")
             za_gen_txt = read_text_utf8(srv.tmp_dir / "config" / "zombieawareness" / "General.toml")
@@ -378,9 +373,10 @@ def run_tier1_suite(
                 and bool(v42_pf["ok"])
                 and bool(v43_pf["ok"])
                 and bool(v44_pf["ok"])
+                and bool(v45_pf["ok"])
                 and cfg_ok
             )
-            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}, v32_mf={v32_mf}, v32_tp={v32_tp}, v32_hr={v32_hr}, v32_prep={v32_prep}, v32_spg={v32_spg}, v32_pf={v32_pf}, v33_pf={v33_pf}, v34_pf={v34_pf}, v35_pf={v35_pf}, v36_pf={v36_pf}, v37_pf={v37_pf}, v38_pf={v38_pf}, v39_pf={v39_pf}, v40_pf={v40_pf}, v41_pf={v41_pf}, v42_pf={v42_pf}, v43_pf={v43_pf}, v44_pf={v44_pf}, cfg_ok={cfg_ok}"
+            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}, v32_mf={v32_mf}, v32_tp={v32_tp}, v32_hr={v32_hr}, v32_prep={v32_prep}, v32_spg={v32_spg}, v32_pf={v32_pf}, v33_pf={v33_pf}, v34_pf={v34_pf}, v35_pf={v35_pf}, v36_pf={v36_pf}, v37_pf={v37_pf}, v38_pf={v38_pf}, v39_pf={v39_pf}, v40_pf={v40_pf}, v41_pf={v41_pf}, v42_pf={v42_pf}, v43_pf={v43_pf}, v44_pf={v44_pf}, v45_pf={v45_pf}, cfg_ok={cfg_ok}"
 
         def t1_b6() -> tuple[bool, str]:
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
@@ -863,7 +859,7 @@ def run_tier1_suite(
             results.append(execute_test_case(tid, feature_ids=["F5", "F12", "F14", "F15"], tier="T1", area="J", description=desc, fn=fn))
 
         # Disconnect real client cleanly before T1-I4 / T1-I5 (T1-I5 stops the server via /bastion update now)
-        if client is not None:
+        if not defer_t1_i5 and owns_client and client is not None:
             client.cleanup()
             client = None
 
@@ -879,7 +875,8 @@ def run_tier1_suite(
 
         def t1_i3() -> tuple[bool, str]:
             wait_until_update_idle(srv)
-            with MockUpdateServer(version="0.44.1") as mock_srv:
+            next_ver = get_next_patch_version()
+            with MockUpdateServer(version=next_ver) as mock_srv:
                 cursor = srv.log_cursor()
                 r = run_probe(srv, f"update_url_test {mock_srv.manifest_url}")
                 if not r["started"]:
@@ -892,23 +889,25 @@ def run_tier1_suite(
 
         def t1_i4() -> tuple[bool, str]:
             assert mock_update_srv is not None
+            next_ver = get_next_patch_version()
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.44.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version=next_ver, status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
             wait_until_update_idle(srv)
             ust = run_probe(srv, "update_state")
-            ok = bool(ust["hasUpdate"]) and ust["announcedVersion"] == "0.44.1"
+            ok = bool(ust["hasUpdate"]) and ust["announcedVersion"] == next_ver
             return ok, f"hasUpdate={ust['hasUpdate']}, announcedVersion={ust['announcedVersion']}, remote={ust['remoteVersion']}"
 
         def t1_i5() -> tuple[bool, str]:
             assert mock_update_srv is not None
+            next_ver = get_next_patch_version()
             d_pending = is_file(PROTECTED_LIVE_SERVER_DIR / ".sb_pending_update")
             if d_pending:
                 return False, "D:\\server unexpectedly contains .sb_pending_update"
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.44.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version=next_ver, status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
@@ -920,7 +919,7 @@ def run_tier1_suite(
             rc = srv.wait_for_clean_exit(timeout_sec=35.0)
             markers = srv.read_pending_update_marker()
             d_after = is_file(PROTECTED_LIVE_SERVER_DIR / ".sb_pending_update")
-            ok = (rc == 0) and (markers["update"] == "v0.44.1") and (not d_after)
+            ok = (rc == 0) and (markers["update"] == f"v{next_ver}") and (not d_after)
             return ok, f"rc={rc}, markers={markers}, d_server_clean={not d_after}"
 
         for tid, desc, fn in [
@@ -930,14 +929,18 @@ def run_tier1_suite(
             ("T1-I4", "R3 update banner broadcast on newer version", t1_i4),
             ("T1-I5", "R3 confirm writes isolated .sb_pending_update without touching D:\\server", t1_i5),
         ]:
+            if tid == "T1-I5" and defer_t1_i5:
+                if deferred_out is not None:
+                    deferred_out["t1_i5_spec"] = (tid, ["F1", "F2", "F9", "F15"], "T1", "I", desc, fn)
+                continue
             results.append(execute_test_case(tid, feature_ids=["F1", "F2", "F9", "F15"], tier="T1", area="I", description=desc, fn=fn))
 
     finally:
-        if client is not None:
+        if owns_client and client is not None:
             client.cleanup()
         if owns_server:
             srv.stop()
-        if mock_update_srv is not None:
+        if owns_mock and mock_update_srv is not None:
             mock_update_srv.stop()
 
     return results

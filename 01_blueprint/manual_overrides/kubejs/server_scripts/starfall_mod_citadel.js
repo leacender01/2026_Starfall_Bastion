@@ -311,6 +311,8 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   _sb_p.putInt("sb_citadel_last_reinforce_tick", 0);
   _sb_p.putInt("sb_citadel_last_shield_msg", 0);
   _sb_p.putBoolean("sb_citadel_aa_offline_msg", false);
+  _sb_p.putInt("sb_citadel_boss_phase", 1);
+  _sb_p.putInt("sb_citadel_last_emp_tick", 0);
   if (_sb_srv) {
     _sb_srv.runCommandSilent("forceload add " + (_sb_rx - 40) + " " + (_sb_rz - 40) + " " + (_sb_rx + 40) + " " + (_sb_rz + 40));
     _sb_syncCitadelWaypoint(_sb_srv, _sb_p, null);
@@ -423,6 +425,8 @@ function _sb_spawnCitadelMob(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, 
 function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
   if (!_sb_lvl || !_sb_p || _sb_p.getBoolean("sb_citadel_garrison_spawned")) return 0;
   _sb_p.putBoolean("sb_citadel_garrison_spawned", true);
+  _sb_p.putInt("sb_citadel_boss_phase", 1);
+  _sb_p.putInt("sb_citadel_last_emp_tick", 0);
   let _rx = _sb_p.getInt("sb_citadel_x");
   let _ry = _sb_p.getInt("sb_citadel_y");
   let _rz = _sb_p.getInt("sb_citadel_z");
@@ -570,13 +574,15 @@ function _sb_updateCitadelBossbar(_sb_srv, _sb_lvl, _sb_p) {
     let _pylons = _sb_countIntactShieldPylons(_sb_p, _sb_lvl);
     let _turrets = _sb_countActiveCitadelTurrets(_sb_p);
     let _guards = _sb_countAliveCitadelGuards(_sb_lvl, _rx, _ry, _rz);
+    let _bPhase = Math.max(1, _sb_p.getInt("sb_citadel_boss_phase") || 1);
+    let _phaseTag = (_bPhase >= 3) ? "P3 狂暴" : ((_bPhase === 2) ? "P2 EMP" : "P1 護盾");
     let _cbe = _sb_srv.getCustomBossEvents();
     let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
     let _Comp = _sb_cls("net.minecraft.network.chat.Component");
     let _Color = _sb_cls("net.minecraft.world.BossEvent$BossBarColor");
     let _Overlay = _sb_cls("net.minecraft.world.BossEvent$BossBarOverlay");
     let _rl = _RL.parse("starfall:citadel_assault");
-    let _title = _Comp.literal("§4§l敵方異變主堡 §f| 護盾塔: §e" + _pylons + "/4 §f| 砲塔: §c" + _turrets + "/10 §f| 特感守軍: §d" + _guards);
+    let _title = _Comp.literal("§4§l敵方異變主堡 §f| 統領: §6" + _phaseTag + " §f| 護盾塔: §e" + _pylons + "/4 §f| 砲塔: §c" + _turrets + "/10 §f| 守軍: §d" + _guards);
     let _bar = _cbe.get(_rl);
     if (!_bar) _bar = _cbe.create(_rl, _title);
     else _bar.setName(_title);
@@ -602,6 +608,37 @@ function _sb_citadelDealDamage(_sb_lvl, _sb_ent, _sb_dmg) {
   return false;
 }
 
+function _sb_spawnCitadelAirdropWave(_sb_srv, _sb_lvl, _sb_rx, _sb_ry, _sb_rz, _sb_phase, _sb_mult) {
+  if (!_sb_srv || !_sb_lvl) return 0;
+  let _waveTypes = (_sb_phase >= 3)
+    ? ["undead_revamp2:theheavy", "undead_revamp2:theheavy", "undead_revamp2:thehunter", "undead_revamp2:thespectre"]
+    : ["undead_revamp2:theheavy", "undead_revamp2:thehunter", "undead_revamp2:thespitter"];
+  let _HPd = null;
+  try { _HPd = _sb_cls("com.starfall.bridge.StarfallServerHotpaths"); } catch (_eHpd) {}
+  let _dropped = 0;
+  for (let _wi = 0; _wi < _waveTypes.length; _wi++) {
+    let _ang = (_wi * Math.PI * 2.0) / _waveTypes.length + (_sb_phase * 0.4);
+    let _rad = 9 + (_wi % 3);
+    let _dx = Math.round(Math.cos(_ang) * _rad);
+    let _dz = Math.round(Math.sin(_ang) * _rad);
+    let _dy = (_waveTypes[_wi] === "undead_revamp2:thespectre") ? 4 : 1;
+    let _hp = (_waveTypes[_wi] === "undead_revamp2:theheavy") ? 170 : 115;
+    let _arm = (_waveTypes[_wi] === "undead_revamp2:theheavy") ? 10 : 5;
+    let _name = (_sb_phase >= 3) ? "§4[毀滅空降] 精銳特感" : "§6[主堡空降] 突擊護衛";
+    if (_HPd) {
+      try {
+        _HPd.spawnBeamParticles(_sb_lvl, _sb_rx + _dx + 0.5, _sb_ry + 24.0, _sb_rz + _dz + 0.5, _sb_rx + _dx + 0.5, _sb_ry + _dy, _sb_rz + _dz + 0.5, "minecraft:flame", 10);
+        _HPd.spawnParticleCloud(_sb_lvl, "minecraft:explosion", _sb_rx + _dx + 0.5, _sb_ry + _dy + 0.5, _sb_rz + _dz + 0.5, 0.4, 0.4, 0.4, 0.05, 3);
+      } catch (_eFx) {}
+    }
+    if (_sb_spawnCitadelMob(_sb_srv, _sb_lvl, _waveTypes[_wi], _sb_rx + _dx, _sb_ry + _dy, _sb_rz + _dz, _hp, _arm, 12, _name, null, _sb_mult)) {
+      _dropped++;
+    }
+  }
+  _sb_playRadioAlert(_sb_srv, "night_surge");
+  return _dropped;
+}
+
 function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_testPl) {
   if (!_sb_srv || !_sb_overworld || !_sb_p) return;
   if (!_sb_p.getBoolean("sb_citadel_alive") || _sb_p.getBoolean("sb_victory") || _sb_p.getBoolean("sb_paused")) return;
@@ -610,6 +647,66 @@ function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_tes
   let _rx = _sb_p.getInt("sb_citadel_x");
   let _ry = _sb_p.getInt("sb_citadel_y");
   let _rz = _sb_p.getInt("sb_citadel_z");
+
+  try {
+    let _HPc = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+    if (_HPc) {
+      let _mask0 = _sb_p.getInt("sb_citadel_turret_dead_mask");
+      let _dMultJ = _sb_getCitadelDiffMult(_sb_p);
+      let _waves0 = _sb_p.getInt("sb_citadel_reinforce_waves");
+      let _res = _HPc.tickCitadelDefense(_sb_srv, _sb_overworld, _rx, _ry, _rz, _sb_tick, _mask0, _dMultJ, _waves0, _sb_testPl || null);
+      if (_res && _res.length >= 6) {
+        let _newMask = Number(_res[0]);
+        let _shots = Number(_res[1]);
+        let _inRange = Number(_res[2]);
+        let _pylons = Number(_res[3]);
+        let _trigReinf = Number(_res[4]);
+        let _artAlert = Number(_res[5]);
+        if (_newMask !== _mask0) {
+          _sb_p.putInt("sb_citadel_turret_dead_mask", _newMask);
+        }
+        if (_inRange === 0) return;
+        if (!_sb_p.getBoolean("sb_citadel_garrison_spawned")) {
+          _sb_spawnCitadelGarrison(_sb_srv, _sb_overworld, _sb_p);
+        }
+        if (_shots > 0) {
+          _sb_p.putInt("sb_citadel_turret_shots", _sb_p.getInt("sb_citadel_turret_shots") + _shots);
+        }
+        if (_artAlert > 0) {
+          _sb_playRadioAlert(_sb_srv, "aa_lock");
+        }
+        if (_trigReinf > 0) {
+          let _rTypesJ = ["undead_revamp2:theheavy", "undead_revamp2:thehunter", (_waves0 % 2 === 0) ? "undead_revamp2:thespitter" : "undead_revamp2:bomber"];
+          for (let _kj = 0; _kj < _rTypesJ.length; _kj++) {
+            _sb_spawnCitadelMob(_sb_srv, _sb_overworld, _rTypesJ[_kj], _rx - 18 + (_kj - 1) * 2, _ry + 1, _rz - 18 + (_kj % 2) * 2, 130, 8, 12, "§c[培育增援] 異變特感", null, _dMultJ);
+          }
+          _waves0++;
+          _sb_p.putInt("sb_citadel_reinforce_waves", _waves0);
+          _sb_p.putInt("sb_citadel_last_reinforce_tick", _sb_tick);
+          _sb_srv.tell("§c[主堡增援] 西北異變培育槽釋放出增援特感小隊！(第 " + _waves0 + "/12 波 — 摧毀培育槽可中斷增援)");
+        }
+        let _curBossPh = Math.max(1, _sb_p.getInt("sb_citadel_boss_phase") || 1);
+        let _lastEmp = _sb_p.getInt("sb_citadel_last_emp_tick");
+        let _bRes = _HPc.tickCitadelBossPhases(_sb_srv, _sb_overworld, _rx, _ry, _rz, _sb_tick, _curBossPh, _pylons, _dMultJ, _lastEmp);
+        if (_bRes && _bRes.length >= 5) {
+          let _nextPh = Number(_bRes[0]);
+          let _empFired = Number(_bRes[2]);
+          let _airWave = Number(_bRes[3]);
+          if (_nextPh !== _curBossPh) {
+            _sb_p.putInt("sb_citadel_boss_phase", _nextPh);
+          }
+          if (_empFired > 0) {
+            _sb_p.putInt("sb_citadel_last_emp_tick", _sb_tick);
+          }
+          if (_airWave >= 2) {
+            _sb_spawnCitadelAirdropWave(_sb_srv, _sb_overworld, _rx, _ry, _rz, _airWave, _dMultJ);
+            _sb_playRadioAlert(_sb_srv, "core_hit");
+          }
+        }
+        return;
+      }
+    }
+  } catch (_eJavaCitDef) {}
 
   // Fast player distance check (<0.1ms)
   let _players = _sb_srv.players;
@@ -932,11 +1029,13 @@ function _sb_cmdCitadel(_sb_srv, _sb_lvl, _sb_p, _sb_target, _sb_sub) {
   let _turrets = _sb_countActiveCitadelTurrets(_sb_p);
   let _bioIntact = (_sb_p.getInt("sb_citadel_turret_dead_mask") & (1 << _SB_CITADEL_BIOVAT.bit)) === 0;
   let _guards = _sb_p.getBoolean("sb_citadel_garrison_spawned") ? _sb_countAliveCitadelGuards(_sb_lvl, _sb_p.getInt("sb_citadel_x"), _sb_p.getInt("sb_citadel_y"), _sb_p.getInt("sb_citadel_z")) : 35;
+  let _bPh = Math.max(1, _sb_p.getInt("sb_citadel_boss_phase") || 1);
   _sb_replyTarget(_sb_target,
     "§d[偵察座標] §f敵方異變主堡位於 (" +
     _sb_p.getInt("sb_citadel_x") + ", " +
     _sb_p.getInt("sb_citadel_y") + ", " +
     _sb_p.getInt("sb_citadel_z") + ") | 存活=" + _sb_p.getBoolean("sb_citadel_alive") +
+    " | 統領階段=P" + _bPh +
     " | 護盾塔=" + _pylons + "/4 | 砲塔=" + _turrets + "/10 | 培育槽=" + (_bioIntact ? "運作中" : "已毀") +
     " | 特感守軍=" + _guards + " §7(已同步至 Xaero 地圖)"
   );

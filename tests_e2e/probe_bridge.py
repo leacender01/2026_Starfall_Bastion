@@ -913,6 +913,1408 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v046_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE46 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _ksOk = false;
+        let _hvtOk = false;
+        let _odOk = false;
+        let _dawnOk = false;
+        let _hvtFound = false;
+        let _spawnedHvt = false;
+        let _err46 = "";
+        try {
+          // 1. Killstreak 10 milestone
+          if (typeof _sb_onV046HostileDeath === "function" && typeof _sb_v46PlayerKey === "function" && _pl) {
+            let _uk46 = _sb_v46PlayerKey(_pl);
+            _p.putInt("sb_ks_count_" + _uk46, 0);
+            _p.putInt("sb_ks_last_" + _uk46, 0);
+            let _balBeforeKs = Number(_VE46.getBalance(_pl));
+            let _ksMob = _lvl.createEntity("minecraft:zombie");
+            if (_ksMob) {
+              _ksMob.setPos(Number(_pl.x) + 2, Number(_pl.y), Number(_pl.z) + 2);
+              for (let _ki = 0; _ki < 10; _ki++) {
+                _sb_onV046HostileDeath(_srv, _lvl, _p, _ksMob, _pl);
+              }
+              try { _ksMob.discard(); } catch (_eKsD) {}
+            }
+            let _balAfterKs = Number(_VE46.getBalance(_pl));
+            _ksOk = (_p.getInt("sb_ks_count_" + _uk46) === 10 && _p.getInt("sb_ks_peak") >= 10 && (_balAfterKs - _balBeforeKs) >= 15);
+          }
+
+          // 2. HVT spawn & bounty claim
+          if (typeof _sb_spawnOrMarkHvt === "function" && typeof _sb_onV046HostileDeath === "function" && _pl) {
+            let _hkBefore = _p.getInt("sb_hvt_kills");
+            let _balBeforeHvt = Number(_VE46.getBalance(_pl));
+            _spawnedHvt = _sb_spawnOrMarkHvt(_srv, _lvl, _p, true, 2);
+            let _AABB46 = Java.loadClass("net.minecraft.world.phys.AABB");
+            let _cx46 = _p.getInt("sb_core_x");
+            let _cy46 = _p.getInt("sb_core_y");
+            let _cz46 = _p.getInt("sb_core_z");
+            let _hvtEnt = null;
+            let _ents46 = _lvl.getEntitiesWithin(new _AABB46(_cx46 - 110, _cy46 - 30, _cz46 - 110, _cx46 + 110, _cy46 + 50, _cz46 + 110));
+            for (let _hi = 0; _hi < _ents46.size(); _hi++) {
+              let _cand = _ents46.get(_hi);
+              if (_cand && _cand.tags && _cand.tags.contains("sb_hvt_target")) {
+                _hvtEnt = _cand;
+                break;
+              }
+            }
+            _hvtFound = Boolean(_hvtEnt);
+            if (_spawnedHvt && _hvtEnt) {
+              _sb_onV046HostileDeath(_srv, _lvl, _p, _hvtEnt, _pl);
+              try { _hvtEnt.discard(); } catch (_eHd) {}
+            }
+            let _balAfterHvt = Number(_VE46.getBalance(_pl));
+            _hvtOk = (_spawnedHvt && _hvtFound && _p.getInt("sb_hvt_kills") === _hkBefore + 1 && !_p.getBoolean("sb_hvt_active") && (_balAfterHvt - _balBeforeHvt) >= 80);
+          }
+
+          // 3. Emergency Perimeter Overdrive (/bastion overdrive)
+          if (typeof _sb_cmdOverdrive === "function" && _pl) {
+            let _prevWall = _p.getInt("sb_wall_lv");
+            let _prevNorth = _p.getInt("sb_gate_hp_north");
+            if (_prevWall <= 0) _p.putInt("sb_wall_lv", 1);
+            _p.putInt("sb_gate_hp_north", 50);
+            _p.putInt("sb_overdrive_cd_tick", 0);
+            _VE46.addBalance(_pl, 60);
+            let _balBeforeOd = Number(_VE46.getBalance(_pl));
+            let _odRes = _sb_cmdOverdrive(_srv, _lvl, _p, _pl, false);
+            let _balAfterOd = Number(_VE46.getBalance(_pl));
+            let _northAfter = _p.getInt("sb_gate_hp_north");
+            _odOk = Boolean(_odRes && _odRes.ok && _northAfter > 50 && (_balBeforeOd - _balAfterOd) === 60 && _p.getInt("sb_overdrive_until") > Number(_srv.tickCount));
+            _p.putInt("sb_wall_lv", _prevWall);
+            _p.putInt("sb_gate_hp_north", _prevNorth);
+          }
+
+          // 4. Dawn Zero-Breach Defense Bonus
+          if (typeof _sb_tickDawnDefenseBonus === "function") {
+            let _prevBudgetD = _p.getInt("sb_night_budget_day");
+            let _prevSp = _p.getInt("sb_night_spawned");
+            let _prevDawnD = _p.getInt("sb_dawn_bonus_day");
+            let _zbnBefore = _p.getInt("sb_zero_breach_nights");
+            _p.putInt("sb_night_budget_day", 1);
+            _p.putInt("sb_night_spawned", 5);
+            _p.putBoolean("sb_night_core_damaged", false);
+            _p.putBoolean("sb_night_gate_breached", false);
+            _p.putInt("sb_dawn_bonus_day", 0);
+            _sb_tickDawnDefenseBonus(_srv, _lvl, _p, 2, 100, false);
+            _dawnOk = (_p.getInt("sb_zero_breach_nights") === _zbnBefore + 1 && _p.getInt("sb_dawn_bonus_day") === 2);
+            _p.putInt("sb_night_budget_day", _prevBudgetD);
+            _p.putInt("sb_night_spawned", _prevSp);
+            _p.putInt("sb_dawn_bonus_day", _prevDawnD);
+          }
+        } catch (_e46) {
+          _err46 = String(_e46);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_ksOk && _hvtOk && _odOk && _dawnOk),
+          ksOk: _ksOk,
+          hvtOk: _hvtOk,
+          odOk: _odOk,
+          dawnOk: _dawnOk,
+          spawnedHvt: Boolean(_spawnedHvt),
+          hvtFound: Boolean(_hvtFound),
+          err: _err46
+        });
+        return 1;
+      }
+
+      if (_action === "v047_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE47 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _droneOk = false;
+        let _resupplyOk = false;
+        let _flareOk = false;
+        let _synergyOk = false;
+        let _err47 = "";
+        try {
+          // 1. CelesTech Autonomous Patrol Wing
+          if (typeof _sb_cmdDrone === "function" && typeof _sb_tickDroneWing === "function") {
+            let _prevStance = _p.contains("sb_drone_stance") ? String(_p.getString("sb_drone_stance")) : "guard";
+            let _prevOrders = _p.getInt("sb_drone_orders");
+            let _dRes = _sb_cmdDrone(_srv, _lvl, _p, _pl, "hunter");
+            _sb_tickDroneWing(_srv, _lvl, _p, Number(_srv.tickCount));
+            _droneOk = Boolean(_dRes && _dRes.ok && String(_p.getString("sb_drone_stance")) === "hunter" && _p.getInt("sb_drone_orders") === _prevOrders + 1);
+            _p.putString("sb_drone_stance", _prevStance);
+            _p.putInt("sb_drone_orders", _prevOrders);
+          }
+
+          // 2. One-Click Turret Ammo & Power Resupply
+          if (typeof _sb_cmdTurretResupply === "function" && _pl) {
+            let _prevCd = _p.getInt("sb_turret_resupply_cd");
+            let _prevCnt = _p.getInt("sb_turret_resupplies");
+            _p.putInt("sb_turret_resupply_cd", 0);
+            _VE47.addBalance(_pl, 35);
+            let _balBeforeR = Number(_VE47.getBalance(_pl));
+            let _rRes = _sb_cmdTurretResupply(_srv, _lvl, _p, _pl, false);
+            let _balAfterR = Number(_VE47.getBalance(_pl));
+            _resupplyOk = Boolean(_rRes && _rRes.ok && (_balBeforeR - _balAfterR) === 35 && _p.getInt("sb_turret_resupply_cd") > Number(_srv.tickCount) && _p.getInt("sb_turret_resupplies") === _prevCnt + 1);
+            _p.putInt("sb_turret_resupply_cd", _prevCd);
+            _p.putInt("sb_turret_resupplies", _prevCnt);
+          }
+
+          // 3. Tactical Flare Beacon
+          if (typeof _sb_cmdFlare === "function" && _pl) {
+            let _prevFlCd = _p.getInt("sb_flare_cd_tick");
+            let _prevFlUses = _p.getInt("sb_flare_uses");
+            _p.putInt("sb_flare_cd_tick", 0);
+            _VE47.addBalance(_pl, 40);
+            let _balBeforeF = Number(_VE47.getBalance(_pl));
+            let _fRally = _sb_cmdFlare(_srv, _lvl, _p, _pl, "rally", false);
+            let _balAfterF = Number(_VE47.getBalance(_pl));
+            let _fStrike = _sb_cmdFlare(_srv, _lvl, _p, _pl, "strike", true);
+            _flareOk = Boolean(_fRally && _fRally.ok && (_balBeforeF - _balAfterF) === 40 && _p.getInt("sb_flare_cd_tick") > Number(_srv.tickCount) && _fStrike && _fStrike.ok && _p.getInt("sb_flare_uses") === _prevFlUses + 2);
+            _p.putInt("sb_flare_cd_tick", _prevFlCd);
+            _p.putInt("sb_flare_uses", _prevFlUses);
+          }
+
+          // 4. Outpost Supply Line Synergy
+          if (typeof _sb_computeOutpostSynergy === "function") {
+            let _savedOwners = [];
+            for (let _oi = 0; _oi < 5; _oi++) {
+              let _okKey = "sb_wf_owner_" + _oi;
+              _savedOwners.push({ k: _okKey, has: _p.contains(_okKey), v: _p.contains(_okKey) ? String(_p.getString(_okKey)) : "" });
+              _p.putString(_okKey, _oi < 4 ? "friendly" : "enemy");
+            }
+            let _synRes = _sb_computeOutpostSynergy(_p);
+            _synergyOk = Boolean(_synRes && _synRes.owned >= 3 && _synRes.tier === 2 && _synRes.dawnBonus === 35 && _p.getInt("sb_synergy_tier") === 2);
+            for (let _si = 0; _si < _savedOwners.length; _si++) {
+              let _sItem = _savedOwners[_si];
+              if (_sItem.has) _p.putString(_sItem.k, _sItem.v);
+              else _p.remove(_sItem.k);
+            }
+            _sb_computeOutpostSynergy(_p);
+          }
+        } catch (_e47) {
+          _err47 = String(_e47);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_droneOk && _resupplyOk && _flareOk && _synergyOk),
+          droneOk: _droneOk,
+          resupplyOk: _resupplyOk,
+          flareOk: _flareOk,
+          synergyOk: _synergyOk,
+          err: _err47
+        });
+        return 1;
+      }
+
+      if (_action === "v048_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE48 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _endlessOk = false;
+        let _ejectOk = false;
+        let _barrageOk = false;
+        let _digestOk = false;
+        let _err48 = "";
+        try {
+          // 1. Endless Blood Moon & Overlord Overdrive
+          if (typeof _sb_cmdEndless === "function") {
+            let _prevEm = _p.getBoolean("sb_endless_mode");
+            let _prevBm = _p.getBoolean("sb_bloodmoon_force");
+            let _prevEw = _p.getInt("sb_endless_wave");
+            let _prevEbw = _p.getInt("sb_endless_best_wave");
+            let _enOn = _sb_cmdEndless(_srv, _lvl, _p, _pl, "enable");
+            let _enOff = _sb_cmdEndless(_srv, _lvl, _p, _pl, "disable");
+            _endlessOk = Boolean(_enOn && _enOn.ok && _enOn.enabled && _enOn.wave >= 1 && _enOff && _enOff.ok && !_enOff.enabled && !_p.getBoolean("sb_endless_mode"));
+            _p.putBoolean("sb_endless_mode", _prevEm);
+            _p.putBoolean("sb_bloodmoon_force", _prevBm);
+            _p.putInt("sb_endless_wave", _prevEw);
+            _p.putInt("sb_endless_best_wave", _prevEbw);
+          }
+
+          // 2. Vehicle Emergency Eject Seat & Auto-Parachute
+          if (typeof _sb_tryVehicleEject === "function" && _pl) {
+            let _prevEjUses = _p.getInt("sb_eject_uses");
+            let _ejRes = _sb_tryVehicleEject(_srv, _lvl, _p, _pl, true);
+            _ejectOk = Boolean(_ejRes && _ejRes.ok && _p.getInt("sb_eject_uses") === _prevEjUses + 1);
+            _p.putInt("sb_eject_uses", _prevEjUses);
+          }
+
+          // 3. Tactical Precision Barrage
+          if (typeof _sb_cmdBarrage === "function" && _pl) {
+            let _prevBarCd = _p.getInt("sb_barrage_cd_tick");
+            let _prevBarUses = _p.getInt("sb_barrage_uses");
+            let _prevBarHits = _p.getInt("sb_barrage_hits");
+            _p.putInt("sb_barrage_cd_tick", 0);
+            _VE48.addBalance(_pl, 95);
+            let _balBeforeB = Number(_VE48.getBalance(_pl));
+            let _barRes = _sb_cmdBarrage(_srv, _lvl, _p, _pl, false);
+            let _balAfterB = Number(_VE48.getBalance(_pl));
+            _barrageOk = Boolean(_barRes && _barRes.ok && (_balBeforeB - _balAfterB) === 95 && _p.getInt("sb_barrage_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_barrage_uses") === _prevBarUses + 1);
+            _p.putInt("sb_barrage_cd_tick", _prevBarCd);
+            _p.putInt("sb_barrage_uses", _prevBarUses);
+            _p.putInt("sb_barrage_hits", _prevBarHits);
+          }
+
+          // 4. Bastion Combat Digest & Commander Rank
+          if (typeof _sb_computeCommanderDigest === "function") {
+            let _dRes = _sb_computeCommanderDigest(_p);
+            let _rk = String(_p.getString("sb_commander_rank") || "");
+            _digestOk = Boolean(_dRes && typeof _dRes.score === "number" && _dRes.score >= 0 && _rk.length > 0 && _rk === _dRes.rank);
+          }
+        } catch (_e48) {
+          _err48 = String(_e48);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_endlessOk && _ejectOk && _barrageOk && _digestOk),
+          endlessOk: _endlessOk,
+          ejectOk: _ejectOk,
+          barrageOk: _barrageOk,
+          digestOk: _digestOk,
+          err: _err48
+        });
+        return 1;
+      }
+
+      if (_action === "v049_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE49 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _VA49 = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+        let _shuttleOk = false;
+        let _comebackOk = false;
+        let _radarOk = false;
+        let _aegisOk = false;
+        let _err49 = "";
+        try {
+          // 1. Outpost Logistics Shuttle
+          if (typeof _sb_cmdShuttle === "function") {
+            let _prevShCd = _p.getInt("sb_shuttle_cd_tick");
+            let _prevShRuns = _p.getInt("sb_shuttle_runs");
+            let _prevShCop = _p.getInt("sb_shuttle_copper_total");
+            _p.putInt("sb_shuttle_cd_tick", 0);
+            let _shRes = _sb_cmdShuttle(_srv, _lvl, _p, _pl, "dispatch");
+            _shuttleOk = Boolean(_shRes && _shRes.ok && _shRes.copperPaid >= 12 && _p.getInt("sb_shuttle_runs") === _prevShRuns + 1);
+            _p.putInt("sb_shuttle_cd_tick", _prevShCd);
+            _p.putInt("sb_shuttle_runs", _prevShRuns);
+            _p.putInt("sb_shuttle_copper_total", _prevShCop);
+          }
+
+          // 2. Adaptive Comeback Supply Drop
+          if (typeof _sb_cmdComeback === "function" && _pl) {
+            let _prevCbReady = _p.getBoolean("sb_comeback_ready");
+            let _prevCbCd = _p.getInt("sb_comeback_cd_tick");
+            let _prevCbClaims = _p.getInt("sb_comeback_claims");
+            _p.putBoolean("sb_comeback_ready", true);
+            _p.putInt("sb_comeback_cd_tick", 0);
+            let _balBeforeCb = Number(_VE49.getBalance(_pl));
+            let _ammoBeforeCb = Number(_VA49.getAmmo(_pl, "tacz:9mm"));
+            let _cbRes = _sb_cmdComeback(_srv, _lvl, _p, _pl, "claim");
+            let _balAfterCb = Number(_VE49.getBalance(_pl));
+            let _ammoAfterCb = Number(_VA49.getAmmo(_pl, "tacz:9mm"));
+            _comebackOk = Boolean(
+              _cbRes &&
+                _cbRes.ok &&
+                !_p.getBoolean("sb_comeback_ready") &&
+                (_balAfterCb - _balBeforeCb) >= 75 &&
+                (_ammoAfterCb - _ammoBeforeCb) >= 96 &&
+                _p.getInt("sb_comeback_claims") === _prevCbClaims + 1
+            );
+            _p.putBoolean("sb_comeback_ready", _prevCbReady);
+            _p.putInt("sb_comeback_cd_tick", _prevCbCd);
+            _p.putInt("sb_comeback_claims", _prevCbClaims);
+          }
+
+          // 3. Tactical Radar Recon Pulse
+          if (typeof _sb_cmdRadar === "function" && _pl) {
+            let _prevRdCd = _p.getInt("sb_radar_cd_tick");
+            let _prevRdScans = _p.getInt("sb_radar_scans");
+            _p.putInt("sb_radar_cd_tick", 0);
+            _VE49.addBalance(_pl, 25);
+            let _balBeforeRd = Number(_VE49.getBalance(_pl));
+            let _rdRes = _sb_cmdRadar(_srv, _lvl, _p, _pl, false);
+            let _balAfterRd = Number(_VE49.getBalance(_pl));
+            _radarOk = Boolean(_rdRes && _rdRes.ok && (_balBeforeRd - _balAfterRd) === 25 && _p.getInt("sb_radar_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_radar_scans") === _prevRdScans + 1);
+            _p.putInt("sb_radar_cd_tick", _prevRdCd);
+            _p.putInt("sb_radar_scans", _prevRdScans);
+          }
+
+          // 4. Core Emergency Aegis Overcharge
+          if (typeof _sb_cmdAegis === "function" && _pl) {
+            let _prevHp = _p.getInt("sb_core_hp");
+            let _prevMaxHp = _p.getInt("sb_core_max_hp");
+            let _prevAeCd = _p.getInt("sb_aegis_cd_tick");
+            let _prevAeUntil = _p.getInt("sb_aegis_until");
+            let _prevAeUses = _p.getInt("sb_aegis_uses");
+            let _lowHp = Math.max(100, Math.min(_prevHp, Math.max(200, _prevMaxHp - 200)));
+            _p.putInt("sb_core_hp", _lowHp);
+            _p.putInt("sb_aegis_cd_tick", 0);
+            _VE49.addBalance(_pl, 80);
+            let _balBeforeAe = Number(_VE49.getBalance(_pl));
+            let _aeRes = _sb_cmdAegis(_srv, _lvl, _p, _pl, false);
+            let _balAfterAe = Number(_VE49.getBalance(_pl));
+            _aegisOk = Boolean(
+              _aeRes &&
+                _aeRes.ok &&
+                (_balBeforeAe - _balAfterAe) === 80 &&
+                _p.getInt("sb_core_hp") > _lowHp &&
+                _p.getInt("sb_aegis_until") > Number(_srv.tickCount) &&
+                _p.getInt("sb_aegis_uses") === _prevAeUses + 1
+            );
+            _p.putInt("sb_core_hp", _prevHp);
+            _p.putInt("sb_aegis_cd_tick", _prevAeCd);
+            _p.putInt("sb_aegis_until", _prevAeUntil);
+            _p.putInt("sb_aegis_uses", _prevAeUses);
+          }
+        } catch (_e49) {
+          _err49 = String(_e49);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_shuttleOk && _comebackOk && _radarOk && _aegisOk),
+          shuttleOk: _shuttleOk,
+          comebackOk: _comebackOk,
+          radarOk: _radarOk,
+          aegisOk: _aegisOk,
+          err: _err49
+        });
+        return 1;
+      }
+
+      if (_action === "v050_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE50 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _redirectorOk = false;
+        let _medevacOk = false;
+        let _dividendOk = false;
+        let _mineRearmOk = false;
+        let _err50 = "";
+        try {
+          // 1. Weather Shield Lightning Redirector
+          if (typeof _sb_cmdRedirector === "function") {
+            let _prevRedCd = _p.getInt("sb_redirector_cd_tick");
+            let _prevRedPulses = _p.getInt("sb_redirector_pulses");
+            let _prevRedHits = _p.getInt("sb_redirector_hits");
+            _p.putInt("sb_redirector_cd_tick", 0);
+            let _redRes = _sb_cmdRedirector(_srv, _lvl, _p, _pl, "force");
+            _redirectorOk = Boolean(_redRes && _redRes.ok && _p.getInt("sb_redirector_pulses") === _prevRedPulses + 1);
+            _p.putInt("sb_redirector_cd_tick", _prevRedCd);
+            _p.putInt("sb_redirector_pulses", _prevRedPulses);
+            _p.putInt("sb_redirector_hits", _prevRedHits);
+          }
+
+          // 2. Field Medevac Drone
+          if (typeof _sb_cmdMedevac === "function" && _pl) {
+            let _prevMedCd = _p.getInt("sb_medevac_cd_tick");
+            let _prevMedUses = _p.getInt("sb_medevac_uses");
+            _p.putInt("sb_medevac_cd_tick", 0);
+            _VE50.addBalance(_pl, 45);
+            let _balBeforeMed = Number(_VE50.getBalance(_pl));
+            let _medRes = _sb_cmdMedevac(_srv, _lvl, _p, _pl, false);
+            let _balAfterMed = Number(_VE50.getBalance(_pl));
+            _medevacOk = Boolean(
+              _medRes &&
+                _medRes.ok &&
+                (_balBeforeMed - _balAfterMed) === 45 &&
+                _p.getInt("sb_medevac_cd_tick") > Number(_srv.tickCount) &&
+                _p.getInt("sb_medevac_uses") === _prevMedUses + 1
+            );
+            _p.putInt("sb_medevac_cd_tick", _prevMedCd);
+            _p.putInt("sb_medevac_uses", _prevMedUses);
+          }
+
+          // 3. Squad Bounty Dividend Pool
+          if (typeof _sb_onV050HostileDeath === "function" && typeof _sb_cmdDividend === "function" && _pl) {
+            let _prevPool = _p.getInt("sb_dividend_pool");
+            let _prevDivCd = _p.getInt("sb_dividend_cd_tick");
+            let _prevDivPays = _p.getInt("sb_dividend_payouts");
+            _p.putInt("sb_dividend_cd_tick", 0);
+            for (let _di = 0; _di < 4; _di++) _sb_onV050HostileDeath(_p);
+            let _balBeforeDiv = Number(_VE50.getBalance(_pl));
+            let _divRes = _sb_cmdDividend(_srv, _lvl, _p, _pl, "payout");
+            let _balAfterDiv = Number(_VE50.getBalance(_pl));
+            _dividendOk = Boolean(
+              _divRes &&
+                _divRes.ok &&
+                (_balAfterDiv - _balBeforeDiv) >= 20 &&
+                _p.getInt("sb_dividend_pool") === 0 &&
+                _p.getInt("sb_dividend_payouts") === _prevDivPays + 1
+            );
+            _p.putInt("sb_dividend_pool", _prevPool);
+            _p.putInt("sb_dividend_cd_tick", _prevDivCd);
+            _p.putInt("sb_dividend_payouts", _prevDivPays);
+          }
+
+          // 4. Smart Minefield Instant Rearm
+          if (typeof _sb_cmdMinefieldRearm === "function" && _pl) {
+            let _prevMfBuilt = _p.getBoolean("sb_minefield_built");
+            let _prevMfJson = _p.contains("sb_minefield_json") ? String(_p.getString("sb_minefield_json")) : "[]";
+            let _prevMfCd = _p.getInt("sb_mf_rearm_cd_tick");
+            let _prevMfRearms = _p.getInt("sb_mf_rearms");
+            _p.putBoolean("sb_minefield_built", true);
+            _p.putInt("sb_mf_rearm_cd_tick", 0);
+            _VE50.addBalance(_pl, 50);
+            let _balBeforeMf = Number(_VE50.getBalance(_pl));
+            let _mfRes = _sb_cmdMinefieldRearm(_srv, _lvl, _p, _pl, false);
+            let _balAfterMf = Number(_VE50.getBalance(_pl));
+            _mineRearmOk = Boolean(
+              _mfRes &&
+                _mfRes.ok &&
+                (_balBeforeMf - _balAfterMf) === 50 &&
+                _p.getInt("sb_mf_rearm_cd_tick") > Number(_srv.tickCount) &&
+                _p.getInt("sb_mf_rearms") === _prevMfRearms + 1
+            );
+            _p.putBoolean("sb_minefield_built", _prevMfBuilt);
+            _p.putString("sb_minefield_json", _prevMfJson);
+            _p.putInt("sb_mf_rearm_cd_tick", _prevMfCd);
+            _p.putInt("sb_mf_rearms", _prevMfRearms);
+          }
+        } catch (_e50) {
+          _err50 = String(_e50);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_redirectorOk && _medevacOk && _dividendOk && _mineRearmOk),
+          redirectorOk: _redirectorOk,
+          medevacOk: _medevacOk,
+          dividendOk: _dividendOk,
+          mineRearmOk: _mineRearmOk,
+          err: _err50
+        });
+        return 1;
+      }
+
+      if (_action === "v051_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE51 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _VA51 = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+        let _convoyOk = false;
+        let _aaGridOk = false;
+        let _ammoDropOk = false;
+        let _threatOk = false;
+        let _err51 = "";
+        try {
+          // 1. Armored Supply Convoy Escort v2
+          if (typeof _sb_cmdConvoy === "function" && _pl) {
+            let _prevCvAct = _p.getBoolean("sb_convoy_active");
+            let _prevCvSt = _p.getInt("sb_convoy_stage");
+            let _prevCvCd = _p.getInt("sb_convoy_cd_tick");
+            let _prevCvComp = _p.getInt("sb_convoy_completed");
+            _p.putBoolean("sb_convoy_active", false);
+            _p.putInt("sb_convoy_cd_tick", 0);
+            let _balBeforeCv = Number(_VE51.getBalance(_pl));
+            let _ammoBeforeCv = Number(_VA51.getAmmo(_pl, "tacz:9mm"));
+            let _cvStart = _sb_cmdConvoy(_srv, _lvl, _p, _pl, "start");
+            let _cvComp = _sb_cmdConvoy(_srv, _lvl, _p, _pl, "complete");
+            let _balAfterCv = Number(_VE51.getBalance(_pl));
+            let _ammoAfterCv = Number(_VA51.getAmmo(_pl, "tacz:9mm"));
+            _convoyOk = Boolean(
+              _cvStart &&
+                _cvStart.ok &&
+                _cvComp &&
+                _cvComp.ok &&
+                !_p.getBoolean("sb_convoy_active") &&
+                _p.getInt("sb_convoy_completed") === _prevCvComp + 1 &&
+                (_balAfterCv - _balBeforeCv) >= 140 &&
+                (_ammoAfterCv - _ammoBeforeCv) >= 128
+            );
+            _p.putBoolean("sb_convoy_active", _prevCvAct);
+            _p.putInt("sb_convoy_stage", _prevCvSt);
+            _p.putInt("sb_convoy_cd_tick", _prevCvCd);
+            _p.putInt("sb_convoy_completed", _prevCvComp);
+          }
+
+          // 2. Orbital Laser Anti-Air Grid
+          if (typeof _sb_cmdAaGrid === "function" && _pl) {
+            let _prevAaCd = _p.getInt("sb_aagrid_cd_tick");
+            let _prevAaSw = _p.getInt("sb_aagrid_sweeps");
+            let _prevAaHits = _p.getInt("sb_aagrid_hits");
+            _p.putInt("sb_aagrid_cd_tick", 0);
+            _VE51.addBalance(_pl, 40);
+            let _balBeforeAa = Number(_VE51.getBalance(_pl));
+            let _aaRes = _sb_cmdAaGrid(_srv, _lvl, _p, _pl, "sweep");
+            let _balAfterAa = Number(_VE51.getBalance(_pl));
+            _aaGridOk = Boolean(
+              _aaRes &&
+                _aaRes.ok &&
+                (_balBeforeAa - _balAfterAa) === 40 &&
+                _p.getInt("sb_aagrid_cd_tick") > Number(_srv.tickCount) &&
+                _p.getInt("sb_aagrid_sweeps") === _prevAaSw + 1
+            );
+            _p.putInt("sb_aagrid_cd_tick", _prevAaCd);
+            _p.putInt("sb_aagrid_sweeps", _prevAaSw);
+            _p.putInt("sb_aagrid_hits", _prevAaHits);
+          }
+
+          // 3. Emergency Squad Ammo Resupply Drop
+          if (typeof _sb_cmdAmmoDrop === "function" && _pl) {
+            let _prevAdCd = _p.getInt("sb_ammodrop_cd_tick");
+            let _prevAdUses = _p.getInt("sb_ammodrop_uses");
+            _p.putInt("sb_ammodrop_cd_tick", 0);
+            _VE51.addBalance(_pl, 55);
+            let _balBeforeAd = Number(_VE51.getBalance(_pl));
+            let _ammoBeforeAd = Number(_VA51.getAmmo(_pl, "tacz:9mm"));
+            let _adRes = _sb_cmdAmmoDrop(_srv, _lvl, _p, _pl, false);
+            let _balAfterAd = Number(_VE51.getBalance(_pl));
+            let _ammoAfterAd = Number(_VA51.getAmmo(_pl, "tacz:9mm"));
+            _ammoDropOk = Boolean(
+              _adRes &&
+                _adRes.ok &&
+                (_balBeforeAd - _balAfterAd) === 55 &&
+                (_ammoAfterAd - _ammoBeforeAd) >= 120 &&
+                _p.getInt("sb_ammodrop_cd_tick") > Number(_srv.tickCount) &&
+                _p.getInt("sb_ammodrop_uses") === _prevAdUses + 1
+            );
+            _p.putInt("sb_ammodrop_cd_tick", _prevAdCd);
+            _p.putInt("sb_ammodrop_uses", _prevAdUses);
+          }
+
+          // 4. Perimeter DEFCON Threat Assessment
+          if (typeof _sb_computeThreatDefcon === "function") {
+            let _tRes = _sb_computeThreatDefcon(_lvl, _p);
+            _threatOk = Boolean(_tRes && _tRes.defcon >= 1 && _tRes.defcon <= 5 && _p.getInt("sb_threat_defcon") === _tRes.defcon);
+          }
+        } catch (_e51) {
+          _err51 = String(_e51);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_convoyOk && _aaGridOk && _ammoDropOk && _threatOk),
+          convoyOk: _convoyOk,
+          aaGridOk: _aaGridOk,
+          ammoDropOk: _ammoDropOk,
+          threatOk: _threatOk,
+          err: _err51
+        });
+        return 1;
+      }
+
+      if (_action === "v052_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE52 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _relayOk = false;
+        let _overclockOk = false;
+        let _bunkerOk = false;
+        let _logisticsOk = false;
+        let _err52 = "";
+        try {
+          // 1. Outpost Automated Defense Turret Relay
+          if (typeof _sb_cmdTurretRelay === "function" && _pl) {
+            let _prevRlCd = _p.getInt("sb_relay_cd_tick");
+            let _prevRlVol = _p.getInt("sb_relay_volleys");
+            let _prevRlHits = _p.getInt("sb_relay_hits");
+            _p.putInt("sb_relay_cd_tick", 0);
+            _VE52.addBalance(_pl, 30);
+            let _balBeforeRl = Number(_VE52.getBalance(_pl));
+            let _rlRes = _sb_cmdTurretRelay(_srv, _lvl, _p, _pl, "fire");
+            let _balAfterRl = Number(_VE52.getBalance(_pl));
+            _relayOk = Boolean(_rlRes && _rlRes.ok && (_balBeforeRl - _balAfterRl) === 30 && _p.getInt("sb_relay_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_relay_volleys") === _prevRlVol + 1);
+            _p.putInt("sb_relay_cd_tick", _prevRlCd);
+            _p.putInt("sb_relay_volleys", _prevRlVol);
+            _p.putInt("sb_relay_hits", _prevRlHits);
+          }
+
+          // 2. Cybernetic Implant Overclock Burst
+          if (typeof _sb_cmdOverclock === "function" && _pl) {
+            let _prevOcCd = _p.getInt("sb_overclock_cd_tick");
+            let _prevOcUses = _p.getInt("sb_overclock_uses");
+            _p.putInt("sb_overclock_cd_tick", 0);
+            _VE52.addBalance(_pl, 65);
+            let _balBeforeOc = Number(_VE52.getBalance(_pl));
+            let _ocRes = _sb_cmdOverclock(_srv, _lvl, _p, _pl, false);
+            let _balAfterOc = Number(_VE52.getBalance(_pl));
+            _overclockOk = Boolean(_ocRes && _ocRes.ok && (_balBeforeOc - _balAfterOc) === 65 && _p.getInt("sb_overclock_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_overclock_uses") === _prevOcUses + 1);
+            _p.putInt("sb_overclock_cd_tick", _prevOcCd);
+            _p.putInt("sb_overclock_uses", _prevOcUses);
+          }
+
+          // 3. Field Engineer Instant Fortify
+          if (typeof _sb_cmdBunkerDrop === "function" && _pl) {
+            let _prevBdCd = _p.getInt("sb_bunker_drop_cd_tick");
+            let _prevBdUses = _p.getInt("sb_bunker_drops");
+            let _prevWall = _p.getInt("sb_wall_lv");
+            let _prevSouth = _p.getInt("sb_gate_hp_south");
+            _p.putInt("sb_wall_lv", Math.max(1, _prevWall));
+            _p.putInt("sb_gate_hp_south", 50);
+            _p.putInt("sb_bunker_drop_cd_tick", 0);
+            _VE52.addBalance(_pl, 45);
+            let _balBeforeBd = Number(_VE52.getBalance(_pl));
+            let _bdRes = _sb_cmdBunkerDrop(_srv, _lvl, _p, _pl, false);
+            let _balAfterBd = Number(_VE52.getBalance(_pl));
+            _bunkerOk = Boolean(_bdRes && _bdRes.ok && (_balBeforeBd - _balAfterBd) === 45 && _p.getInt("sb_gate_hp_south") > 50 && _p.getInt("sb_bunker_drop_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_bunker_drops") === _prevBdUses + 1);
+            _p.putInt("sb_wall_lv", _prevWall);
+            _p.putInt("sb_gate_hp_south", _prevSouth);
+            _p.putInt("sb_bunker_drop_cd_tick", _prevBdCd);
+            _p.putInt("sb_bunker_drops", _prevBdUses);
+          }
+
+          // 4. Base Logistics & Economy Snapshot
+          if (typeof _sb_cmdLogistics === "function") {
+            let _prevLg = _p.getInt("sb_logistics_checks");
+            let _lgRes = _sb_cmdLogistics(_srv, _lvl, _p, _pl);
+            _logisticsOk = Boolean(_lgRes && _lgRes.ok && _p.getInt("sb_logistics_checks") === _prevLg + 1);
+            _p.putInt("sb_logistics_checks", _prevLg);
+          }
+        } catch (_e52) {
+          _err52 = String(_e52);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_relayOk && _overclockOk && _bunkerOk && _logisticsOk),
+          relayOk: _relayOk,
+          overclockOk: _overclockOk,
+          bunkerOk: _bunkerOk,
+          logisticsOk: _logisticsOk,
+          err: _err52
+        });
+        return 1;
+      }
+
+      if (_action === "v053_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE53 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _decoyOk = false;
+        let _gridSurgeOk = false;
+        let _armorDropOk = false;
+        let _auditOk = false;
+        let _err53 = "";
+        try {
+          // 1. Acoustic Decoy Beacon
+          if (typeof _sb_cmdDecoy === "function" && _pl) {
+            let _prevDcCd = _p.getInt("sb_decoy_cd_tick");
+            let _prevDcUntil = _p.getInt("sb_decoy_until");
+            let _prevDcUses = _p.getInt("sb_decoy_uses");
+            _p.putInt("sb_decoy_cd_tick", 0);
+            _VE53.addBalance(_pl, 35);
+            let _balBeforeDc = Number(_VE53.getBalance(_pl));
+            let _dcRes = _sb_cmdDecoy(_srv, _lvl, _p, _pl, false);
+            let _balAfterDc = Number(_VE53.getBalance(_pl));
+            _decoyOk = Boolean(_dcRes && _dcRes.ok && (_balBeforeDc - _balAfterDc) === 35 && _p.getInt("sb_decoy_until") > Number(_srv.tickCount) && _p.getInt("sb_decoy_uses") === _prevDcUses + 1);
+            _p.putInt("sb_decoy_cd_tick", _prevDcCd);
+            _p.putInt("sb_decoy_until", _prevDcUntil);
+            _p.putInt("sb_decoy_uses", _prevDcUses);
+          }
+
+          // 2. Power Plant Emergency Surge
+          if (typeof _sb_cmdGridSurge === "function" && _pl) {
+            let _prevGsCd = _p.getInt("sb_gridsurge_cd_tick");
+            let _prevGsUses = _p.getInt("sb_gridsurge_uses");
+            let _prevBo = _p.getInt("sb_power_blackout_until");
+            let _prevBak = _p.getInt("sb_battery_backup_until");
+            let _prevPhp = _p.getInt("sb_power_hp");
+            _p.putInt("sb_power_blackout_until", Number(_srv.tickCount) + 500);
+            _p.putInt("sb_power_hp", 60);
+            _p.putInt("sb_gridsurge_cd_tick", 0);
+            _VE53.addBalance(_pl, 50);
+            let _balBeforeGs = Number(_VE53.getBalance(_pl));
+            let _gsRes = _sb_cmdGridSurge(_srv, _lvl, _p, _pl, false);
+            let _balAfterGs = Number(_VE53.getBalance(_pl));
+            _gridSurgeOk = Boolean(
+              _gsRes &&
+                _gsRes.ok &&
+                (_balBeforeGs - _balAfterGs) === 50 &&
+                _p.getInt("sb_power_blackout_until") === 0 &&
+                _p.getInt("sb_battery_backup_until") > Number(_srv.tickCount) &&
+                _p.getInt("sb_power_hp") === 85 &&
+                _p.getInt("sb_gridsurge_uses") === _prevGsUses + 1
+            );
+            _p.putInt("sb_gridsurge_cd_tick", _prevGsCd);
+            _p.putInt("sb_gridsurge_uses", _prevGsUses);
+            _p.putInt("sb_power_blackout_until", _prevBo);
+            _p.putInt("sb_battery_backup_until", _prevBak);
+            _p.putInt("sb_power_hp", _prevPhp);
+          }
+
+          // 3. Tactical Armor Plate Surge
+          if (typeof _sb_cmdArmorDrop === "function" && _pl) {
+            let _prevAdCd = _p.getInt("sb_armordrop_cd_tick");
+            let _prevAdUses = _p.getInt("sb_armordrop_uses");
+            _p.putInt("sb_armordrop_cd_tick", 0);
+            _VE53.addBalance(_pl, 40);
+            let _balBeforeAd = Number(_VE53.getBalance(_pl));
+            let _adRes = _sb_cmdArmorDrop(_srv, _lvl, _p, _pl, false);
+            let _balAfterAd = Number(_VE53.getBalance(_pl));
+            _armorDropOk = Boolean(_adRes && _adRes.ok && (_balBeforeAd - _balAfterAd) === 40 && _p.getInt("sb_armordrop_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_armordrop_uses") === _prevAdUses + 1);
+            _p.putInt("sb_armordrop_cd_tick", _prevAdCd);
+            _p.putInt("sb_armordrop_uses", _prevAdUses);
+          }
+
+          // 4. Perimeter Readiness Audit
+          if (typeof _sb_cmdAudit === "function") {
+            let _prevAuChk = _p.getInt("sb_audit_checks");
+            let _auRes = _sb_cmdAudit(_srv, _lvl, _p, _pl);
+            _auditOk = Boolean(_auRes && _auRes.ok && _auRes.score >= 0 && _auRes.score <= 100 && _p.getInt("sb_audit_score") === _auRes.score && _p.getInt("sb_audit_checks") === _prevAuChk + 1);
+            _p.putInt("sb_audit_checks", _prevAuChk);
+          }
+        } catch (_e53) {
+          _err53 = String(_e53);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_decoyOk && _gridSurgeOk && _armorDropOk && _auditOk),
+          decoyOk: _decoyOk,
+          gridSurgeOk: _gridSurgeOk,
+          armorDropOk: _armorDropOk,
+          auditOk: _auditOk,
+          err: _err53
+        });
+        return 1;
+      }
+
+      if (_action === "v054_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE54 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _salvoOk = false;
+        let _airliftOk = false;
+        let _illumOk = false;
+        let _hubOk = false;
+        let _err54 = "";
+        try {
+          // 1. Citadel Siege Orbital Salvo
+          if (typeof _sb_cmdSalvo === "function" && _pl) {
+            let _prevSvCd = _p.getInt("sb_salvo_cd_tick");
+            let _prevSvUses = _p.getInt("sb_salvo_uses");
+            let _prevSvHits = _p.getInt("sb_salvo_hits");
+            _p.putInt("sb_salvo_cd_tick", 0);
+            _VE54.addBalance(_pl, 120);
+            let _balBeforeSv = Number(_VE54.getBalance(_pl));
+            let _svRes = _sb_cmdSalvo(_srv, _lvl, _p, _pl, false);
+            let _balAfterSv = Number(_VE54.getBalance(_pl));
+            _salvoOk = Boolean(_svRes && _svRes.ok && (_balBeforeSv - _balAfterSv) === 120 && _p.getInt("sb_salvo_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_salvo_uses") === _prevSvUses + 1);
+            _p.putInt("sb_salvo_cd_tick", _prevSvCd);
+            _p.putInt("sb_salvo_uses", _prevSvUses);
+            _p.putInt("sb_salvo_hits", _prevSvHits);
+          }
+
+          // 2. Emergency Field Vehicle Airlift
+          if (typeof _sb_cmdAirlift === "function" && _pl) {
+            let _prevAlCd = _p.getInt("sb_airlift_cd_tick");
+            let _prevAlUses = _p.getInt("sb_airlift_uses");
+            let _prevAlVeh = _p.getInt("sb_airlift_vehicles");
+            _p.putInt("sb_airlift_cd_tick", 0);
+            _VE54.addBalance(_pl, 45);
+            let _balBeforeAl = Number(_VE54.getBalance(_pl));
+            let _alRes = _sb_cmdAirlift(_srv, _lvl, _p, _pl, false);
+            let _balAfterAl = Number(_VE54.getBalance(_pl));
+            _airliftOk = Boolean(_alRes && _alRes.ok && (_balBeforeAl - _balAfterAl) === 45 && _p.getInt("sb_airlift_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_airlift_uses") === _prevAlUses + 1);
+            _p.putInt("sb_airlift_cd_tick", _prevAlCd);
+            _p.putInt("sb_airlift_uses", _prevAlUses);
+            _p.putInt("sb_airlift_vehicles", _prevAlVeh);
+          }
+
+          // 3. Night Illumination Flare Grid
+          if (typeof _sb_cmdIllum === "function" && _pl) {
+            let _prevIlCd = _p.getInt("sb_illum_cd_tick");
+            let _prevIlUses = _p.getInt("sb_illum_uses");
+            _p.putInt("sb_illum_cd_tick", 0);
+            _VE54.addBalance(_pl, 20);
+            let _balBeforeIl = Number(_VE54.getBalance(_pl));
+            let _ilRes = _sb_cmdIllum(_srv, _lvl, _p, _pl, false);
+            let _balAfterIl = Number(_VE54.getBalance(_pl));
+            _illumOk = Boolean(_ilRes && _ilRes.ok && (_balBeforeIl - _balAfterIl) === 20 && _p.getInt("sb_illum_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_illum_uses") === _prevIlUses + 1);
+            _p.putInt("sb_illum_cd_tick", _prevIlCd);
+            _p.putInt("sb_illum_uses", _prevIlUses);
+          }
+
+          // 4. Bastion Command Hub Index
+          if (typeof _sb_cmdHub === "function") {
+            let _prevHv = _p.getInt("sb_hub_views");
+            let _hvRes = _sb_cmdHub(_srv, _lvl, _p, _pl);
+            _hubOk = Boolean(_hvRes && _hvRes.ok && _p.getInt("sb_hub_views") === _prevHv + 1);
+            _p.putInt("sb_hub_views", _prevHv);
+          }
+        } catch (_e54) {
+          _err54 = String(_e54);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_salvoOk && _airliftOk && _illumOk && _hubOk),
+          salvoOk: _salvoOk,
+          airliftOk: _airliftOk,
+          illumOk: _illumOk,
+          hubOk: _hubOk,
+          err: _err54
+        });
+        return 1;
+      }
+
+      if (_action === "v055_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VE55 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
+        let _masonryOk = false;
+        let _empDomeOk = false;
+        let _hasteCmdOk = false;
+        let _alertOk = false;
+        let _err55 = "";
+        try {
+          // 1. Outpost Auto-Masonry Drone
+          if (typeof _sb_cmdMasonry === "function" && _pl) {
+            let _prevMsCd = _p.getInt("sb_masonry_cd_tick");
+            let _prevMsRuns = _p.getInt("sb_masonry_runs");
+            let _prevMsBlk = _p.getInt("sb_masonry_blocks");
+            _p.putInt("sb_masonry_cd_tick", 0);
+            _VE55.addBalance(_pl, 40);
+            let _balBeforeMs = Number(_VE55.getBalance(_pl));
+            let _msRes = _sb_cmdMasonry(_srv, _lvl, _p, _pl, false);
+            let _balAfterMs = Number(_VE55.getBalance(_pl));
+            _masonryOk = Boolean(_msRes && _msRes.ok && (_balBeforeMs - _balAfterMs) === 40 && _p.getInt("sb_masonry_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_masonry_runs") === _prevMsRuns + 1);
+            _p.putInt("sb_masonry_cd_tick", _prevMsCd);
+            _p.putInt("sb_masonry_runs", _prevMsRuns);
+            _p.putInt("sb_masonry_blocks", _prevMsBlk);
+          }
+
+          // 2. EMP Shockwave Dome
+          if (typeof _sb_cmdEmpDome === "function" && _pl) {
+            let _prevEmCd = _p.getInt("sb_empdome_cd_tick");
+            let _prevEmUses = _p.getInt("sb_empdome_uses");
+            let _prevEmSt = _p.getInt("sb_empdome_stunned");
+            _p.putInt("sb_empdome_cd_tick", 0);
+            _VE55.addBalance(_pl, 70);
+            let _balBeforeEm = Number(_VE55.getBalance(_pl));
+            let _emRes = _sb_cmdEmpDome(_srv, _lvl, _p, _pl, false);
+            let _balAfterEm = Number(_VE55.getBalance(_pl));
+            _empDomeOk = Boolean(_emRes && _emRes.ok && (_balBeforeEm - _balAfterEm) === 70 && _p.getInt("sb_empdome_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_empdome_uses") === _prevEmUses + 1);
+            _p.putInt("sb_empdome_cd_tick", _prevEmCd);
+            _p.putInt("sb_empdome_uses", _prevEmUses);
+            _p.putInt("sb_empdome_stunned", _prevEmSt);
+          }
+
+          // 3. Tactical Cooldown Accelerator
+          if (typeof _sb_cmdHasteCmd === "function" && _pl) {
+            let _prevHcCd = _p.getInt("sb_hastecmd_cd_tick");
+            let _prevHcUses = _p.getInt("sb_hastecmd_uses");
+            let _prevOdCd = _p.getInt("sb_overdrive_cd_tick");
+            let _futureOd = Number(_srv.tickCount) + 1000;
+            _p.putInt("sb_overdrive_cd_tick", _futureOd);
+            _p.putInt("sb_hastecmd_cd_tick", 0);
+            _VE55.addBalance(_pl, 60);
+            let _balBeforeHc = Number(_VE55.getBalance(_pl));
+            let _hcRes = _sb_cmdHasteCmd(_srv, _lvl, _p, _pl, false);
+            let _balAfterHc = Number(_VE55.getBalance(_pl));
+            _hasteCmdOk = Boolean(
+              _hcRes &&
+                _hcRes.ok &&
+                _hcRes.trimmedCount >= 1 &&
+                (_balBeforeHc - _balAfterHc) === 60 &&
+                _p.getInt("sb_overdrive_cd_tick") === _futureOd - 400 &&
+                _p.getInt("sb_hastecmd_cd_tick") > Number(_srv.tickCount) &&
+                _p.getInt("sb_hastecmd_uses") === _prevHcUses + 1
+            );
+            _p.putInt("sb_overdrive_cd_tick", _prevOdCd);
+            _p.putInt("sb_hastecmd_cd_tick", _prevHcCd);
+            _p.putInt("sb_hastecmd_uses", _prevHcUses);
+          }
+
+          // 4. Perimeter Low-Supply Alert Check
+          if (typeof _sb_cmdAlertCheck === "function") {
+            let _prevAlChk = _p.getInt("sb_alert_checks");
+            let _prevFlagsCnt = _p.getInt("sb_alert_flags_count");
+            let _alRes = _sb_cmdAlertCheck(_srv, _lvl, _p, _pl);
+            _alertOk = Boolean(_alRes && _alRes.ok && Array.isArray(_alRes.flags) && _p.getInt("sb_alert_flags_count") === _alRes.flags.length && _p.getInt("sb_alert_checks") === _prevAlChk + 1);
+            _p.putInt("sb_alert_checks", _prevAlChk);
+            _p.putInt("sb_alert_flags_count", _prevFlagsCnt);
+          }
+        } catch (_e55) {
+          _err55 = String(_e55);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_masonryOk && _empDomeOk && _hasteCmdOk && _alertOk),
+          masonryOk: _masonryOk,
+          empDomeOk: _empDomeOk,
+          hasteCmdOk: _hasteCmdOk,
+          alertOk: _alertOk,
+          err: _err55
+        });
+        return 1;
+      }
+
+      if (_action === "v056_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _VA56 = Java.loadClass("com.starfall.bridge.StarfallVirtualAmmo");
+        let _foundryOk = false;
+        let _nightModOk = false;
+        let _aegisReflectOk = false;
+        let _aceOk = false;
+        let _err56 = "";
+        try {
+          // 1. Outpost Munitions Foundry
+          if (typeof _sb_cmdFoundry === "function" && _pl) {
+            let _prevF9 = _p.getInt("sb_foundry_9mm");
+            let _prevF5 = _p.getInt("sb_foundry_556");
+            let _prevFCols = _p.getInt("sb_foundry_collections");
+            _p.putInt("sb_foundry_9mm", 24);
+            _p.putInt("sb_foundry_556", 12);
+            let _ammoBeforeF = Number(_VA56.getAmmo(_pl, "tacz:9mm"));
+            let _fnRes = _sb_cmdFoundry(_srv, _lvl, _p, _pl, "collect");
+            let _ammoAfterF = Number(_VA56.getAmmo(_pl, "tacz:9mm"));
+            _foundryOk = Boolean(
+              _fnRes &&
+                _fnRes.ok &&
+                _p.getInt("sb_foundry_9mm") === 0 &&
+                (_ammoAfterF - _ammoBeforeF) >= 24 &&
+                _p.getInt("sb_foundry_collections") === _prevFCols + 1
+            );
+            _p.putInt("sb_foundry_9mm", _prevF9);
+            _p.putInt("sb_foundry_556", _prevF5);
+            _p.putInt("sb_foundry_collections", _prevFCols);
+          }
+
+          // 2. Dynamic Night Battlefield Modifiers
+          if (typeof _sb_rollNightModifier === "function") {
+            let _prevNmKind = _p.contains("sb_night_mod_kind") ? String(_p.getString("sb_night_mod_kind")) : "";
+            let _prevNmDay = _p.getInt("sb_night_mod_day");
+            let _prevNmCnt = _p.getInt("sb_night_mod_count");
+            let _nmRes = _sb_rollNightModifier(_srv, _p, 3, true);
+            _nightModOk = Boolean(_nmRes && _nmRes.ok && String(_p.getString("sb_night_mod_kind")).length > 0 && _p.getInt("sb_night_mod_day") === 3 && _p.getInt("sb_night_mod_count") === _prevNmCnt + 1);
+            _p.putString("sb_night_mod_kind", _prevNmKind);
+            _p.putInt("sb_night_mod_day", _prevNmDay);
+            _p.putInt("sb_night_mod_count", _prevNmCnt);
+          }
+
+          // 3. Core Aegis Reactive Shockwave
+          if (typeof _sb_onV056CoreDamaged === "function") {
+            let _prevAeU = _p.getInt("sb_aegis_until");
+            let _prevRefCd = _p.getInt("sb_aegis_reflect_cd");
+            let _prevRefs = _p.getInt("sb_aegis_reflects");
+            _p.putInt("sb_aegis_until", Number(_srv.tickCount) + 200);
+            _p.putInt("sb_aegis_reflect_cd", 0);
+            let _refRes = _sb_onV056CoreDamaged(_srv, _lvl, _p);
+            _aegisReflectOk = Boolean(_refRes && _refRes.triggered && _p.getInt("sb_aegis_reflect_cd") > Number(_srv.tickCount) && _p.getInt("sb_aegis_reflects") === _prevRefs + 1);
+            _p.putInt("sb_aegis_until", _prevAeU);
+            _p.putInt("sb_aegis_reflect_cd", _prevRefCd);
+            _p.putInt("sb_aegis_reflects", _prevRefs);
+          }
+
+          // 4. Live Nightly Battlefield Ace
+          if (typeof _sb_onV056PlayerKill === "function" && typeof _sb_cmdAce === "function" && _pl) {
+            let _uk56 = String(_pl.uuid || "").replace(/-/g, "");
+            let _prevPk = _p.getInt("sb_ace_pl_" + _uk56);
+            let _prevAk = _p.getInt("sb_ace_kills");
+            let _prevAn = _p.contains("sb_ace_name") ? String(_p.getString("sb_ace_name")) : "";
+            _p.putInt("sb_ace_pl_" + _uk56, 100);
+            _p.putInt("sb_ace_kills", 100);
+            _sb_onV056PlayerKill(_srv, _p, _pl);
+            let _aceRes = _sb_cmdAce(_srv, _lvl, _p, _pl);
+            _aceOk = Boolean(_aceRes && _aceRes.ok && _p.getInt("sb_ace_kills") === 101 && _aceRes.aceKills === 101);
+            _p.putInt("sb_ace_pl_" + _uk56, _prevPk);
+            _p.putInt("sb_ace_kills", _prevAk);
+            _p.putString("sb_ace_name", _prevAn);
+          }
+        } catch (_e56) {
+          _err56 = String(_e56);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_foundryOk && _nightModOk && _aegisReflectOk && _aceOk),
+          foundryOk: _foundryOk,
+          nightModOk: _nightModOk,
+          aegisReflectOk: _aegisReflectOk,
+          aceOk: _aceOk,
+          err: _err56
+        });
+        return 1;
+      }
+
+      if (_action === "v057_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _lastStandOk = false;
+        let _macroOk = false;
+        let _morningOk = false;
+        let _autoAegisOk = false;
+        let _err57 = "";
+        try {
+          // 1. Core Last-Stand Overcharge Cannon
+          if (typeof _sb_cmdLastStand === "function") {
+            let _prevHp = _p.getInt("sb_core_hp");
+            let _prevMax = _p.getInt("sb_core_max_hp");
+            let _prevLsCd = _p.getInt("sb_laststand_cd_tick");
+            let _prevLsUses = _p.getInt("sb_laststand_uses");
+            let _prevLsHits = _p.getInt("sb_laststand_hits");
+            let _lowCore = Math.max(50, Math.floor(Math.max(100, _prevMax) * 0.25));
+            _p.putInt("sb_core_hp", _lowCore);
+            _p.putInt("sb_laststand_cd_tick", 0);
+            let _lsRes = _sb_cmdLastStand(_srv, _lvl, _p, _pl, "fire");
+            _lastStandOk = Boolean(_lsRes && _lsRes.ok && _p.getInt("sb_core_hp") > _lowCore && _p.getInt("sb_laststand_cd_tick") > Number(_srv.tickCount) && _p.getInt("sb_laststand_uses") === _prevLsUses + 1);
+            _p.putInt("sb_core_hp", _prevHp);
+            _p.putInt("sb_laststand_cd_tick", _prevLsCd);
+            _p.putInt("sb_laststand_uses", _prevLsUses);
+            _p.putInt("sb_laststand_hits", _prevLsHits);
+          }
+
+          // 2. One-Click Tactical Macro Presets
+          if (typeof _sb_cmdMacro === "function") {
+            let _prevMcLast = _p.contains("sb_macro_last") ? String(_p.getString("sb_macro_last")) : "";
+            let _prevMcUses = _p.getInt("sb_macro_uses");
+            let _mcRes = _sb_cmdMacro(_srv, _lvl, _p, _pl, "defense", true);
+            _macroOk = Boolean(_mcRes && _mcRes.ok && _mcRes.executedCount >= 2 && String(_p.getString("sb_macro_last")) === "defense" && _p.getInt("sb_macro_uses") === _prevMcUses + 1);
+            _p.putString("sb_macro_last", _prevMcLast);
+            _p.putInt("sb_macro_uses", _prevMcUses);
+          }
+
+          // 3. Auto-Broadcast Morning Battle Report
+          if (typeof _sb_tickMorningReport === "function") {
+            let _prevSt = _p.getBoolean("sb_started");
+            let _prevPa = _p.getBoolean("sb_paused");
+            let _prevMrD = _p.getInt("sb_morning_report_day");
+            let _prevMrC = _p.getInt("sb_morning_reports");
+            _p.putBoolean("sb_started", true);
+            _p.putBoolean("sb_paused", false);
+            _p.putInt("sb_morning_report_day", 0);
+            let _mrOk = _sb_tickMorningReport(_srv, _p, 3, 200, false);
+            _morningOk = Boolean(_mrOk && _p.getInt("sb_morning_report_day") === 3 && _p.getInt("sb_morning_reports") === _prevMrC + 1);
+            _p.putBoolean("sb_started", _prevSt);
+            _p.putBoolean("sb_paused", _prevPa);
+            _p.putInt("sb_morning_report_day", _prevMrD);
+            _p.putInt("sb_morning_reports", _prevMrC);
+          }
+
+          // 4. Auto-Emergency Core Aegis Valve
+          if (typeof _sb_cmdAutoAegis === "function" && typeof _sb_tickAutoAegis === "function") {
+            let _prevHpA = _p.getInt("sb_core_hp");
+            let _prevMaxA = _p.getInt("sb_core_max_hp");
+            let _prevPaA = _p.getBoolean("sb_paused");
+            let _prevEnA = _p.getBoolean("sb_auto_aegis_enabled");
+            let _prevTrA = _p.getInt("sb_auto_aegis_triggers");
+            let _prevCdA = _p.getInt("sb_aegis_cd_tick");
+            let _prevUnA = _p.getInt("sb_aegis_until");
+            let _prevUsA = _p.getInt("sb_aegis_uses");
+            _sb_cmdAutoAegis(_srv, _p, _pl, "on");
+            _p.putBoolean("sb_paused", false);
+            _p.putInt("sb_core_hp", Math.max(50, Math.floor(Math.max(100, _prevMaxA) * 0.20)));
+            _p.putInt("sb_aegis_cd_tick", 0);
+            let _trig = _sb_tickAutoAegis(_srv, _lvl, _p, Number(_srv.tickCount));
+            _autoAegisOk = Boolean(_trig && _p.getBoolean("sb_auto_aegis_enabled") && _p.getInt("sb_auto_aegis_triggers") === _prevTrA + 1 && _p.getInt("sb_aegis_until") > Number(_srv.tickCount));
+            _p.putInt("sb_core_hp", _prevHpA);
+            _p.putBoolean("sb_paused", _prevPaA);
+            _p.putBoolean("sb_auto_aegis_enabled", _prevEnA);
+            _p.putInt("sb_auto_aegis_triggers", _prevTrA);
+            _p.putInt("sb_aegis_cd_tick", _prevCdA);
+            _p.putInt("sb_aegis_until", _prevUnA);
+            _p.putInt("sb_aegis_uses", _prevUsA);
+          }
+        } catch (_e57) {
+          _err57 = String(_e57);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_lastStandOk && _macroOk && _morningOk && _autoAegisOk),
+          lastStandOk: _lastStandOk,
+          macroOk: _macroOk,
+          morningOk: _morningOk,
+          autoAegisOk: _autoAegisOk,
+          err: _err57
+        });
+        return 1;
+      }
+
+      if (_action === "v056_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _upkeepOk = false;
+        let _beaconOk = false;
+        let _warchestOk = false;
+        let _weakpointOk = false;
+        let _err562 = "";
+        try {
+          if (typeof _sb_cmdUpkeep === "function") {
+            let _prevEn = Boolean(_p.getBoolean("sb_upkeep_enabled"));
+            let _prevRuns = Number(_p.getInt("sb_upkeep_runs"));
+            let _prevSpent = Number(_p.getInt("sb_upkeep_spent"));
+            let _prevLt = Number(_p.getInt("sb_upkeep_last_tick"));
+            let _prevGn = Number(_p.getInt("sb_gate_hp_north"));
+            let _prevPw = Number(_p.getInt("sb_power_hp"));
+
+            _p.putInt("sb_gate_hp_north", 40);
+            _p.putInt("sb_power_hp", 50);
+            let _rOn = _sb_cmdUpkeep(_srv, _p, _pl, "on");
+            let _rForce = _sb_cmdUpkeep(_srv, _p, _pl, "force");
+            _upkeepOk = Boolean(
+              _rOn && _rOn.enabled &&
+              _rForce && _rForce.ok &&
+              Number(_p.getInt("sb_gate_hp_north")) === 120 &&
+              Number(_p.getInt("sb_power_hp")) === 100 &&
+              Number(_p.getInt("sb_upkeep_runs")) === (_prevRuns + 1)
+            );
+
+            _p.putBoolean("sb_upkeep_enabled", _prevEn);
+            _p.putInt("sb_upkeep_runs", _prevRuns);
+            _p.putInt("sb_upkeep_spent", _prevSpent);
+            _p.putInt("sb_upkeep_last_tick", _prevLt);
+            _p.putInt("sb_gate_hp_north", _prevGn);
+            _p.putInt("sb_power_hp", _prevPw);
+          }
+
+          if (typeof _sb_cmdBeacon === "function") {
+            let _prevBu = Number(_p.getInt("sb_beacon_uses"));
+            let _prevBc = Number(_p.getInt("sb_beacon_cd_tick"));
+            let _resB = _sb_cmdBeacon(_srv, _lvl, _p, _pl, "force");
+            _beaconOk = Boolean(
+              _resB && _resB.ok &&
+              Number(_p.getInt("sb_beacon_uses")) === (_prevBu + 1) &&
+              Number(_p.getInt("sb_beacon_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_beacon_uses", _prevBu);
+            _p.putInt("sb_beacon_cd_tick", _prevBc);
+          }
+
+          if (typeof _sb_cmdWarchest === "function") {
+            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWo = Number(_p.getInt("sb_warchest_ops"));
+            let _rDep = _sb_cmdWarchest(_srv, _p, _pl, "force", 150);
+            let _rWdr = _sb_cmdWarchest(_srv, _p, _pl, "withdraw", 50);
+            _warchestOk = Boolean(
+              _rDep && _rDep.ok &&
+              _rWdr && _rWdr.ok &&
+              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 100) &&
+              Number(_p.getInt("sb_warchest_ops")) === (_prevWo + 2)
+            );
+            _p.putInt("sb_warchest_copper", _prevWc);
+            _p.putInt("sb_warchest_ops", _prevWo);
+          }
+
+          if (typeof _sb_cmdWeakpoint === "function") {
+            let _prevWl = String(_p.getString("sb_weakpoint_last"));
+            let _prevWs = Number(_p.getInt("sb_weakpoint_scans"));
+            let _prevGe = Number(_p.getInt("sb_gate_hp_east"));
+            _p.putInt("sb_gate_hp_east", 12);
+            let _rWp = _sb_cmdWeakpoint(_srv, _p, _pl);
+            _weakpointOk = Boolean(
+              _rWp && _rWp.ok &&
+              _rWp.target === "gate_east" &&
+              Number(_p.getInt("sb_weakpoint_scans")) === (_prevWs + 1)
+            );
+            _p.putString("sb_weakpoint_last", _prevWl);
+            _p.putInt("sb_weakpoint_scans", _prevWs);
+            _p.putInt("sb_gate_hp_east", _prevGe);
+          }
+        } catch (_e562) {
+          _err562 = String(_e562);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_upkeepOk && _beaconOk && _warchestOk && _weakpointOk),
+          upkeepOk: _upkeepOk,
+          beaconOk: _beaconOk,
+          warchestOk: _warchestOk,
+          weakpointOk: _weakpointOk,
+          err: _err562
+        });
+        return 1;
+      }
+
+      if (_action === "v056_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _volleyOk = false;
+        let _rallyOk = false;
+        let _rationOk = false;
+        let _ratingOk = false;
+        let _err563 = "";
+        try {
+          if (typeof _sb_cmdVolley === "function") {
+            let _prevVu = Number(_p.getInt("sb_volley_uses"));
+            let _prevVc = Number(_p.getInt("sb_volley_cd_tick"));
+            let _prevVh = Number(_p.getInt("sb_volley_hits"));
+            let _resV = _sb_cmdVolley(_srv, _lvl, _p, _pl, "force");
+            _volleyOk = Boolean(
+              _resV && _resV.ok &&
+              Number(_p.getInt("sb_volley_uses")) === (_prevVu + 1) &&
+              Number(_p.getInt("sb_volley_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_volley_uses", _prevVu);
+            _p.putInt("sb_volley_cd_tick", _prevVc);
+            _p.putInt("sb_volley_hits", _prevVh);
+          }
+
+          if (typeof _sb_cmdRally === "function") {
+            let _prevRu = Number(_p.getInt("sb_rally_uses"));
+            let _prevRc = Number(_p.getInt("sb_rally_cd_tick"));
+            let _resR = _sb_cmdRally(_srv, _lvl, _p, _pl, "force");
+            _rallyOk = Boolean(
+              _resR && _resR.ok &&
+              Number(_p.getInt("sb_rally_uses")) === (_prevRu + 1) &&
+              Number(_p.getInt("sb_rally_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_rally_uses", _prevRu);
+            _p.putInt("sb_rally_cd_tick", _prevRc);
+          }
+
+          if (typeof _sb_cmdRation === "function") {
+            let _prevRd = Number(_p.getInt("sb_ration_last_day"));
+            let _prevRcl = Number(_p.getInt("sb_ration_claims"));
+            _p.putInt("sb_ration_last_day", -1);
+            let _r1 = _sb_cmdRation(_srv, _lvl, _p, _pl, "claim");
+            let _r2 = _sb_cmdRation(_srv, _lvl, _p, _pl, "claim");
+            _rationOk = Boolean(
+              _r1 && _r1.ok &&
+              _r2 && (_r2.ok === false) &&
+              Number(_p.getInt("sb_ration_claims")) === (_prevRcl + 1)
+            );
+            _p.putInt("sb_ration_last_day", _prevRd);
+            _p.putInt("sb_ration_claims", _prevRcl);
+          }
+
+          if (typeof _sb_cmdRating === "function") {
+            let _prevRs = Number(_p.getInt("sb_rating_last_score"));
+            let _prevRch = Number(_p.getInt("sb_rating_checks"));
+            let _rRt = _sb_cmdRating(_srv, _p, _pl);
+            _ratingOk = Boolean(
+              _rRt && _rRt.ok &&
+              _rRt.score >= 0 && _rRt.score <= 100 &&
+              Number(_p.getInt("sb_rating_checks")) === (_prevRch + 1)
+            );
+            _p.putInt("sb_rating_last_score", _prevRs);
+            _p.putInt("sb_rating_checks", _prevRch);
+          }
+        } catch (_e563) {
+          _err563 = String(_e563);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_volleyOk && _rallyOk && _rationOk && _ratingOk),
+          volleyOk: _volleyOk,
+          rallyOk: _rallyOk,
+          rationOk: _rationOk,
+          ratingOk: _ratingOk,
+          err: _err563
+        });
+        return 1;
+      }
+
+      if (_action === "v057_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _bossCueOk = false;
+        let _dispatchOk = false;
+        let _warroomOk = false;
+        let _overpulseOk = false;
+        let _err570 = "";
+        try {
+          if (typeof _sb_cmdBossCue === "function") {
+            let _prevSt = Number(_p.getInt("sb_boss_cue_stage"));
+            let _prevCt = Number(_p.getInt("sb_boss_cue_count"));
+            let _resBc = _sb_cmdBossCue(_srv, _lvl, _p, _pl, "force");
+            _bossCueOk = Boolean(
+              _resBc && _resBc.ok &&
+              Number(_p.getInt("sb_boss_cue_count")) === (_prevCt + 1) &&
+              Number(_p.getInt("sb_boss_cue_stage")) >= 1
+            );
+            _p.putInt("sb_boss_cue_stage", _prevSt);
+            _p.putInt("sb_boss_cue_count", _prevCt);
+          }
+
+          if (typeof _sb_cmdDispatch === "function") {
+            let _prevDr = Number(_p.getInt("sb_dispatch_runs"));
+            let _prevDc = Number(_p.getInt("sb_dispatch_cd_tick"));
+            let _prevCh = Number(_p.getInt("sb_core_hp"));
+            let _prevGs = Number(_p.getInt("sb_gate_hp_south"));
+            _p.putInt("sb_core_hp", 800);
+            _p.putInt("sb_gate_hp_south", 80);
+            let _resDp = _sb_cmdDispatch(_srv, _p, _pl, "force");
+            _dispatchOk = Boolean(
+              _resDp && _resDp.ok &&
+              Number(_p.getInt("sb_core_hp")) > 800 &&
+              Number(_p.getInt("sb_gate_hp_south")) === 100 &&
+              Number(_p.getInt("sb_dispatch_runs")) === (_prevDr + 1)
+            );
+            _p.putInt("sb_dispatch_runs", _prevDr);
+            _p.putInt("sb_dispatch_cd_tick", _prevDc);
+            _p.putInt("sb_core_hp", _prevCh);
+            _p.putInt("sb_gate_hp_south", _prevGs);
+          }
+
+          if (typeof _sb_cmdWarroom === "function") {
+            let _prevWv = Number(_p.getInt("sb_warroom_views"));
+            let _resWr = _sb_cmdWarroom(_srv, _p, _pl);
+            _warroomOk = Boolean(
+              _resWr && _resWr.ok &&
+              Number(_p.getInt("sb_warroom_views")) === (_prevWv + 1)
+            );
+            _p.putInt("sb_warroom_views", _prevWv);
+          }
+
+          if (typeof _sb_cmdOverpulse === "function") {
+            let _prevOu = Number(_p.getInt("sb_overpulse_uses"));
+            let _prevOc = Number(_p.getInt("sb_overpulse_cd_tick"));
+            let _resOp = _sb_cmdOverpulse(_srv, _lvl, _p, _pl, "force");
+            _overpulseOk = Boolean(
+              _resOp && _resOp.ok &&
+              Number(_p.getInt("sb_overpulse_uses")) === (_prevOu + 1) &&
+              Number(_p.getInt("sb_overpulse_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_overpulse_uses", _prevOu);
+            _p.putInt("sb_overpulse_cd_tick", _prevOc);
+          }
+        } catch (_e570) {
+          _err570 = String(_e570);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_bossCueOk && _dispatchOk && _warroomOk && _overpulseOk),
+          bossCueOk: _bossCueOk,
+          dispatchOk: _dispatchOk,
+          warroomOk: _warroomOk,
+          overpulseOk: _overpulseOk,
+          err: _err570
+        });
+        return 1;
+      }
+
+      if (_action === "v057_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _markOk = false;
+        let _bulkheadOk = false;
+        let _salvageOk = false;
+        let _forecastOk = false;
+        let _err571 = "";
+        try {
+          if (typeof _sb_cmdMarkTarget === "function") {
+            let _prevMu = Number(_p.getInt("sb_mark_uses"));
+            let _prevMc = Number(_p.getInt("sb_mark_cd_tick"));
+            let _resM = _sb_cmdMarkTarget(_srv, _lvl, _p, _pl, "force");
+            _markOk = Boolean(
+              _resM && _resM.ok &&
+              Number(_p.getInt("sb_mark_uses")) === (_prevMu + 1) &&
+              Number(_p.getInt("sb_mark_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_mark_uses", _prevMu);
+            _p.putInt("sb_mark_cd_tick", _prevMc);
+          }
+
+          if (typeof _sb_cmdBulkhead === "function") {
+            let _prevBu = Number(_p.getInt("sb_bulkhead_uses"));
+            let _prevBn = Number(_p.getInt("sb_bulkhead_until"));
+            let _prevBc = Number(_p.getInt("sb_bulkhead_cd_tick"));
+            let _prevGw = Number(_p.getInt("sb_gate_hp_west"));
+            _p.putInt("sb_gate_hp_west", 30);
+            let _resBh = _sb_cmdBulkhead(_srv, _p, _pl, "force");
+            _bulkheadOk = Boolean(
+              _resBh && _resBh.ok &&
+              Number(_p.getInt("sb_gate_hp_west")) === 120 &&
+              Number(_p.getInt("sb_bulkhead_until")) > Number(_srv.tickCount) &&
+              Number(_p.getInt("sb_bulkhead_uses")) === (_prevBu + 1)
+            );
+            _p.putInt("sb_bulkhead_uses", _prevBu);
+            _p.putInt("sb_bulkhead_until", _prevBn);
+            _p.putInt("sb_bulkhead_cd_tick", _prevBc);
+            _p.putInt("sb_gate_hp_west", _prevGw);
+          }
+
+          if (typeof _sb_cmdSalvage === "function") {
+            let _prevSc = Number(_p.getInt("sb_salvage_claimed_kills"));
+            let _prevSt = Number(_p.getInt("sb_salvage_total_copper"));
+            let _resSv = _sb_cmdSalvage(_srv, _p, _pl, "force");
+            _salvageOk = Boolean(
+              _resSv && _resSv.ok &&
+              _resSv.payout > 0 &&
+              Number(_p.getInt("sb_salvage_total_copper")) === (_prevSt + _resSv.payout)
+            );
+            _p.putInt("sb_salvage_claimed_kills", _prevSc);
+            _p.putInt("sb_salvage_total_copper", _prevSt);
+          }
+
+          if (typeof _sb_cmdForecast === "function") {
+            let _prevFc = Number(_p.getInt("sb_forecast_checks"));
+            let _prevFl = String(_p.getString("sb_forecast_last"));
+            let _resFc = _sb_cmdForecast(_srv, _lvl, _p, _pl);
+            _forecastOk = Boolean(
+              _resFc && _resFc.ok &&
+              _resFc.secToTransition >= 0 &&
+              Number(_p.getInt("sb_forecast_checks")) === (_prevFc + 1)
+            );
+            _p.putInt("sb_forecast_checks", _prevFc);
+            _p.putString("sb_forecast_last", _prevFl);
+          }
+        } catch (_e571) {
+          _err571 = String(_e571);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_markOk && _bulkheadOk && _salvageOk && _forecastOk),
+          markOk: _markOk,
+          bulkheadOk: _bulkheadOk,
+          salvageOk: _salvageOk,
+          forecastOk: _forecastOk,
+          err: _err571
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
@@ -1341,7 +2743,7 @@ ServerEvents.commandRegistry(_ev => {
           }
           for (let _le = 0; _le < 5; _le++) {
             let _ex = _cx39s - 26;
-            let _ez = _cz39s + 22 + _le;
+            let _ez = _cz39s + 30 + _le;
             let _ey = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _ex, _ez) : _cy39s;
             let _ee = _lvl.createEntity("minecraft:zombie");
             if (_ee) {
@@ -1678,6 +3080,78 @@ ServerEvents.commandRegistry(_ev => {
           powerGridResOk: _powerGridResOk44,
           hot44Ms: _hot44Ms,
           err: _err44
+        });
+        return 1;
+      }
+
+      if (_action === "v045_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _crx = _p.getInt("sb_citadel_x");
+        let _cry = _p.getInt("sb_citadel_y");
+        let _crz = _p.getInt("sb_citadel_z");
+
+        let _hot45Ok = false;
+        let _defOk45 = false;
+        let _p2Ok45 = false;
+        let _p3Ok45 = false;
+        let _loaded45 = false;
+        let _hot45Ms = 9999;
+        let _err45 = "";
+        let _tmpBoss = null;
+        try {
+          let _HP45 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _Pos45 = _sb_cls("net.minecraft.core.BlockPos");
+          let _PosChk = new _Pos45(_crx, _cry, _crz);
+          if (!_lvl.isLoaded(_PosChk)) {
+            _srv.runCommandSilent("forceload add " + (_crx - 32) + " " + (_crz - 32) + " " + (_crx + 32) + " " + (_crz + 32));
+            _lvl.getChunkAt(_PosChk);
+          }
+          _loaded45 = Boolean(_lvl.isLoaded(_PosChk));
+
+          let _t0_45 = Date.now();
+          let _defRes = _HP45.tickCitadelDefense(_srv, _lvl, _crx, _cry, _crz, Number(_srv.tickCount), _p.getInt("sb_citadel_turret_dead_mask"), 1.0, 0, _pl || null);
+          _defOk45 = Boolean(_defRes && _defRes.length === 6 && Number(_defRes[3]) >= 0);
+
+          // Spawn temporary tagged sb_citadel_boss to deterministically test Phase 1 -> Phase 2 -> Phase 3 transitions
+          let _bEnt = _lvl.createEntity("mutantmonsters:mutant_zombie");
+          if (_bEnt) {
+            _bEnt.setPosition(_crx + 0.5, _cry + 1.0, _crz + 4.5);
+            _bEnt.addTag("sb_citadel_boss");
+            let _Attrs45 = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
+            let _hpAttr45 = _bEnt.getAttribute(_Attrs45.MAX_HEALTH);
+            if (_hpAttr45) _hpAttr45.setBaseValue(200);
+            _bEnt.spawn();
+            _tmpBoss = _bEnt;
+            let _maxH45 = Math.max(20, Number(_bEnt.getMaxHealth()));
+            _bEnt.setHealth(Math.floor(_maxH45 * 0.65)); // 65% HP -> triggers Phase 2 (EMP + airdrop wave 2)
+
+            let _bRes2 = _HP45.tickCitadelBossPhases(_srv, _lvl, _crx, _cry, _crz, Number(_srv.tickCount), 1, 4, 1.0, 0);
+            _p2Ok45 = Boolean(_bRes2 && _bRes2.length === 5 && Number(_bRes2[0]) === 2 && Number(_bRes2[1]) === 1 && Number(_bRes2[2]) === 1 && Number(_bRes2[3]) === 2);
+
+            _bEnt.setHealth(Math.floor(_maxH45 * 0.30)); // 30% HP -> triggers Phase 3 (Rage + airdrop wave 3)
+            let _bRes3 = _HP45.tickCitadelBossPhases(_srv, _lvl, _crx, _cry, _crz, Number(_srv.tickCount) + 10, 2, 0, 1.0, 0);
+            _p3Ok45 = Boolean(_bRes3 && _bRes3.length === 5 && Number(_bRes3[0]) === 3 && Number(_bRes3[1]) === 1 && Number(_bRes3[2]) === 1 && Number(_bRes3[3]) === 3);
+          }
+
+          _hot45Ms = Date.now() - _t0_45;
+          _hot45Ok = Boolean(_loaded45 && _defOk45 && _p2Ok45 && _p3Ok45 && _hot45Ms < 100);
+        } catch (_eHp45) {
+          _hot45Ok = false;
+          _err45 = String(_eHp45);
+        } finally {
+          if (_tmpBoss) {
+            try { _tmpBoss.discard(); } catch (_eDisc45) {}
+          }
+        }
+
+        _e2e_reply(_ctx, {
+          ok: Boolean(_hot45Ok),
+          loaded: _loaded45,
+          defOk: _defOk45,
+          p2Ok: _p2Ok45,
+          p3Ok: _p3Ok45,
+          hot45Ms: _hot45Ms,
+          err: _err45
         });
         return 1;
       }
@@ -2723,29 +4197,47 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "set_update_meta_url") {
         let _newUrl = String(_a1 || "");
         let _resetFlag = String(_a2 || "");
-        let _Files = Java.loadClass("java.nio.file.Files");
-        let _Paths = Java.loadClass("java.nio.file.Paths");
-        let _SC = Java.loadClass("java.nio.charset.StandardCharsets");
-        let _metaP = _Paths.get("config", "starfall_build_meta.json");
         let _curMeta = {};
-        if (_Files.exists(_metaP)) {
-          _curMeta = JSON.parse(String(_Files.readString(_metaP, _SC.UTF_8)));
-        }
+        try {
+          let _rawMeta = String(_UB.readBuildMetaJson() || "");
+          if (_rawMeta) _curMeta = JSON.parse(_rawMeta);
+        } catch (_eRdM) {}
         _curMeta.manifest_url = _newUrl;
-        _Files.writeString(_metaP, JSON.stringify(_curMeta, null, 2) + "\n", _SC.UTF_8);
-        if (_sb_cachedBuildMeta) {
-          _sb_cachedBuildMeta.manifest_url = _newUrl;
-        }
-        _sb_cachedBuildMeta = null;
+        try {
+          JsonIO.write("config/starfall_build_meta.json", _curMeta);
+        } catch (_eWrM) {}
+        _sb_cachedBuildMeta = _curMeta;
         if (_resetFlag === "reset") {
           _sb_updateState.checking = false;
           _sb_updateState.announcedVersion = "";
           _sb_updateState.hasUpdate = false;
           _sb_updateState.remoteVersion = "";
+          _sb_updateState.clientNeed = "none";
+          _sb_updateState.clientDesc = "";
           _sb_updateState.countdownSec = -1;
+          _sb_updateState.voteMode = "";
           _sb_updateState.votes = {};
+          _sb_updateState.lastCheckTick = Number(_srv.tickCount);
         }
         _e2e_reply(_ctx, { ok: true, manifest_url: String(_sb_getBuildMeta().manifest_url) });
+        return 1;
+      }
+
+      if (_action === "reset_player_cds") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        if (_pl && _pl.persistentData) {
+          let _pd = _pl.persistentData;
+          _pd.putInt("sb_cd_airstrike", 0);
+          _pd.putInt("sb_cd_supply", 0);
+          _pd.putInt("sb_cd_reinforce", 0);
+          _pd.putBoolean("sb_downed_notified", false);
+          _pd.putInt("sb_bleed_shift_ticks", 0);
+          _pd.putBoolean("sb_pending_core_respawn", false);
+          _pd.putBoolean("sb_pending_medical_settle", false);
+        }
+        _p.putInt("sb_power_blackout_until", 0);
+        _p.putInt("sb_party_wipe_ticks", 0);
+        _e2e_reply(_ctx, { ok: true, player: _pl ? String(_pl.scoreboardName) : String(_a1 || "") });
         return 1;
       }
 

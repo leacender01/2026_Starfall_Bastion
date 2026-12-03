@@ -95,7 +95,7 @@ function _sb_syncAllPlacedTurretsPowerAndStats(_sb_srv, _sb_lvl, _sb_p, _sb_tick
   if (!_sb_lvl || !_sb_p) return;
   let _cx = _sb_p.getInt("sb_core_x"), _cy = _sb_p.getInt("sb_core_y"), _cz = _sb_p.getInt("sb_core_z");
   let _pLv = Math.max(0, _sb_p.getInt("sb_power_lv"));
-  let _powerHealthy = (_pLv > 0 && !_sb_p.getBoolean("sb_blackout_active") && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
+  let _powerHealthy = (_pLv > 0 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
   let _brownout = Boolean(_sb_p.getBoolean("sb_ion_brownout") && _sb_p.getInt("sb_battery_backup_until") <= _sb_tick && !(_sb_p.getBoolean("sb_ct_weather_shield") && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick));
   try {
     let _HP = typeof _sb_cls === "function" ? _sb_cls("com.starfall.bridge.StarfallServerHotpaths") : _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
@@ -133,7 +133,7 @@ function _sb_tickBaseTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _mode = String(_sb_p.getString("sb_turret_mode") || "balanced");
   let _powered = (_sb_p.getInt("sb_power_lv") > 0 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
   let _overclock = _sb_p.getBoolean("sb_res_turret_overclock");
-  let _ae2Link = (typeof _sb_getAe2Level === "function" && _sb_getAe2Level(_sb_p) >= 2 && !_sb_p.getBoolean("sb_blackout_active"));
+  let _ae2Link = (typeof _sb_getAe2Level === "function" && _sb_getAe2Level(_sb_p) >= 2 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
   let _dmg = (2.5 + _lv * 2.5 + (_mode === "ap" ? 2.5 : 0)) * (_overclock ? 1.35 : 1.0) * (_ae2Link ? 1.25 : 1.0);
   let _maxShots = _lv + (_overclock ? 1 : 0) + (_ae2Link ? 1 : 0);
 
@@ -189,7 +189,7 @@ function _sb_tickBaseTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     _targets.sort(function(a, b) { return b.score - a.score; });
 
     let _overclock = _sb_p.getBoolean("sb_res_turret_overclock");
-    let _ae2Link = (typeof _sb_getAe2Level === "function" && _sb_getAe2Level(_sb_p) >= 2 && !_sb_p.getBoolean("sb_blackout_active"));
+    let _ae2Link = (typeof _sb_getAe2Level === "function" && _sb_getAe2Level(_sb_p) >= 2 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
     let _dmg = (2.5 + _lv * 2.5 + (_mode === "ap" ? 2.5 : 0)) * (_overclock ? 1.35 : 1.0) * (_ae2Link ? 1.25 : 1.0);
     let _shots = Math.min(_lv + (_overclock ? 1 : 0) + (_ae2Link ? 1 : 0), _targets.length);
     for (let _si = 0; _si < _shots; _si++) {

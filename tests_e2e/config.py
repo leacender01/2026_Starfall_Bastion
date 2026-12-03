@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,35 @@ TEST_LEVEL_SEED: str = "20260101"
 TEST_PLAYER_P1: str = "leacender"
 TEST_PLAYER_P2: str = "_E2E_P2"
 TEST_JVM_MARKER: str = "-Dstarfall.tests_e2e=1"
+
+FAST_SERVER_PORT: int = 25578
+FAST_RCON_PORT: int = 25588
+FAST_TMP_DIR: Path = TESTS_E2E_DIR / "_tmp_fast_server"
+FAST_STATE_PATH: Path = ARTIFACTS_DIR / "fast_daemon_state.json"
+FAST_MAX_RELOADS: int = 10
+HOT_RELOAD_DISALLOWED_SERVER_SCRIPTS: frozenset[str] = frozenset(
+    {
+        "starfall_mod_base_structures.js",
+        "starfall_mod_warfront.js",
+        "starfall_mod_citadel.js",
+        "starfall_mod_miners_worldgen.js",
+    }
+)
+
+
+def get_next_patch_version() -> str:
+    """Return a bump version strictly greater than current 00_pack_charter.json version."""
+    charter_p = PACK_DIR / "00_pack_charter.json"
+    ver = "0.45.0"
+    try:
+        data = json.loads(charter_p.read_text(encoding="utf-8"))
+        ver = str(data.get("version") or "0.45.0").strip()
+    except Exception:
+        pass
+    parts = ver.lstrip("vV").split(".")
+    if len(parts) == 3 and all(p.isdigit() for p in parts):
+        return f"{parts[0]}.{parts[1]}.{int(parts[2]) + 1}"
+    return "0.99.1"
 
 OLLAMA_CHAT_URL: str = "http://127.0.0.1:11434/api/chat"
 OLLAMA_TAGS_URL: str = "http://127.0.0.1:11434/api/tags"

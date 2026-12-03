@@ -20,6 +20,7 @@ from config import (
     TEST_SERVER_PORT,
     TMP_SERVER_DIR,
     TOOLS_DIR,
+    get_next_patch_version,
 )
 from mock_update_server import MockUpdateServer
 from probe_bridge import (
@@ -32,12 +33,14 @@ from probe_bridge import (
 )
 from safety import is_file, run_static_gate, snapshot_d_server, verify_d_server_untouched
 from server_manager import IsolatedServerManager
-from suites import execute_test_case, wait_server_ticks, wait_ticks
+from suites import execute_test_case, get_cached_ci_check_result, wait_server_ticks, wait_ticks
 
 
 def run_tier3_suite(
     *,
     server: IsolatedServerManager | None = None,
+    client: PrismClientRunner | None = None,
+    mock_update_srv: MockUpdateServer | None = None,
     use_real_client: bool = True,
     server_port: int = TEST_SERVER_PORT,
     rcon_port: int = TEST_RCON_PORT,
@@ -51,12 +54,14 @@ def run_tier3_suite(
         server_port=server_port,
         rcon_port=rcon_port,
     )
-    client: PrismClientRunner | None = None
-    mock_update_srv: MockUpdateServer | None = None
+    owns_client = client is None
+    owns_mock = mock_update_srv is None
 
-    if owns_server:
+    if owns_mock:
         mock_update_srv = MockUpdateServer(version="0.22.0")
         mock_update_srv.start()
+    if owns_server:
+        assert mock_update_srv is not None
         srv.stage_clone(
             clean_world=True,
             build_meta_override={"manifest_url": mock_update_srv.manifest_url},
@@ -71,7 +76,7 @@ def run_tier3_suite(
 
     try:
         wait_ticks(22)
-        if use_real_client and owns_server:
+        if use_real_client and owns_client:
             client = PrismClientRunner(
                 server_addr=f"{TEST_SERVER_HOST}:{srv.server_port}",
                 run_id=f"cli_{srv.run_id}",
@@ -86,7 +91,7 @@ def run_tier3_suite(
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
             wait_ticks(12)
-        else:
+        elif not use_real_client and owns_client:
             run_probe(srv, f"spawn_fake {TEST_PLAYER_P1}")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
             wait_ticks(8)
@@ -135,8 +140,9 @@ def run_tier3_suite(
             _require_real_client()
             assert client is not None
             assert mock_update_srv is not None
+            next_ver = get_next_patch_version()
             wait_until_update_idle(srv)
-            mock_update_srv.configure(version="0.44.1", status_code=200, clear_raw_body=True)
+            mock_update_srv.configure(version=next_ver, status_code=200, clear_raw_body=True)
             srv.rcon_command("bastion update check")
             time.sleep(1.5)
             wait_server_ticks(srv, 45)
@@ -164,7 +170,7 @@ def run_tier3_suite(
             tether_ok = abs(pl["x"] - cx) < 15
             ok = (
                 bool(ust["hasUpdate"])
-                and ust["announcedVersion"] == "0.44.1"
+                and ust["announcedVersion"] == next_ver
                 and rules_ok
                 and rt["pauseRadius"] == 112
                 and bool(st_empty["sb_empty_paused"])
@@ -209,7 +215,7 @@ def run_tier3_suite(
             p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             _killed_retry = False
             for _step_i in range(20):
-                if p1.get("alive", True) is True and not p1.get("dead", False):
+                if p1.get("alive", False) is True and not p1.get("dead", False):
                     break
                 if _step_i == 8 and not _killed_retry:
                     _killed_retry = True
@@ -361,14 +367,10 @@ def run_tier3_suite(
         def t3_p12() -> tuple[bool, str]:
             snap = snapshot_d_server()
             sg = run_static_gate()
-            ci_proc = subprocess.run(
-                [sys.executable, str(TOOLS_DIR / "ci_check.py")],
-                cwd=str(PACK_DIR),
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120
-            )
+            ci_ok, _ci_tail = get_cached_ci_check_result()
             d_check = verify_d_server_untouched(snap)
-            ok = bool(sg["ok"]) and ci_proc.returncode == 0 and bool(d_check["ok"])
-            return ok, f"static_ok={sg['ok']}, ci_rc={ci_proc.returncode}, d_server_ok={d_check['ok']}"
+            ok = bool(sg["ok"]) and ci_ok and bool(d_check["ok"])
+            return ok, f"static_ok={sg['ok']}, ci_cached_ok={ci_ok}, d_server_ok={d_check['ok']}"
 
         cases = [
             ("T3-P1", ["F8", "F10"], "Friendly Guards x Auto-Gates x Warfront Bridges", t3_p1),
@@ -388,11 +390,11 @@ def run_tier3_suite(
             results.append(execute_test_case(tid, feature_ids=fids, tier="T3", area="Pairwise", description=desc, fn=fn))
 
     finally:
-        if client is not None:
+        if owns_client and client is not None:
             client.cleanup()
         if owns_server:
             srv.stop()
-        if mock_update_srv is not None:
+        if owns_mock and mock_update_srv is not None:
             mock_update_srv.stop()
 
     return results

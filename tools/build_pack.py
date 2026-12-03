@@ -18,7 +18,7 @@ for _p in (str(ENGINE_DIR), str(COMPILERS_DIR)):
         sys.path.insert(0, _p)
 
 from gen_symbol_map import generate_symbol_map  # noqa: E402
-from preflight_lint import lint_directory, lint_single_file  # noqa: E402
+from preflight_lint import lint_directory, lint_single_file, run_blueprint_static_blindspot_gates  # noqa: E402
 from truth_dump import compute_registry_diff, parse_symbol_map  # noqa: E402
 from utils import (
     resolve_pack_dir,  # noqa: E402
@@ -538,11 +538,12 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
     # 7c. Auto-regenerate concise code SYMBOL_MAP.md (Global Rule 1)
     symbol_map_out = generate_symbol_map(pack_dir)
 
-    # 8. Guardrail #6: Pre-flight static lint on compiled server + client outputs
+    # 8. Guardrail #6: Pre-flight static lint on compiled server + client outputs + blueprint blind-spot checks
     server_lint = _lint_compiled_outputs(server_dir, bp)
     client_lint = _lint_compiled_outputs(client_dir, bp)
-    if not server_lint["ok"] or not client_lint["ok"]:
-        all_errs = server_lint["errors"] + client_lint["errors"]
+    bp_gates = run_blueprint_static_blindspot_gates(pack_dir)
+    if not server_lint["ok"] or not client_lint["ok"] or not bp_gates["ok"]:
+        all_errs = server_lint["errors"] + client_lint["errors"] + bp_gates["errors"]
         raise RuntimeError(f"Guardrail #6 pre-flight lint failed: {all_errs[:10]}")
 
     return {
@@ -554,6 +555,11 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
         "keybind_conflicts_resolved": len(key_conflicts),
         "server_lint": server_lint["checked"],
         "client_lint": client_lint["checked"],
+        "bp_gates": {
+            "id_refs_checked": bp_gates["id_refs_checked"],
+            "sb_keys_checked": bp_gates["sb_keys_checked"],
+            "js_no_undef_checked": bp_gates["js_no_undef_checked"],
+        },
     }
 
 

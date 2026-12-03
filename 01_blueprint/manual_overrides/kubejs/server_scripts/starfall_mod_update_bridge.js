@@ -90,9 +90,11 @@ function _sb_broadcastUpdateBanner(_sb_srv, _sb_targetPlayer) {
     { "text": "v" + _meta.version + " -> v" + _sb_updateState.remoteVersion + "\n", "color": "gold", "bold": true },
     { "text": "客戶端狀態：", "color": "gray" },
     { "text": _sb_updateState.clientDesc + "\n", "color": _clientColor, "bold": true },
-    { "text": "[同意更新並重啟(保留存檔)]", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion update confirm" }, "hoverEvent": { "action": "show_text", "contents": "全體線上玩家確認後，伺服器將存檔關閉並自動下載更新後重開" } },
+    { "text": "[同意更新並重啟(保留存檔)]", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion update confirm" }, "hoverEvent": { "action": "show_text", "contents": "全體線上玩家確認後，伺服器將存檔關閉並自動下載更新後重開；請同時同步更新客戶端！" } },
     { "text": "  " },
-    { "text": "[同意更新＋重洗地圖]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion update confirm_wipe" }, "hoverEvent": { "action": "show_text", "contents": "更新後清空 world/ 重新生成地圖再重開" } },
+    { "text": "[同意更新＋重洗地圖]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion update confirm_wipe" }, "hoverEvent": { "action": "show_text", "contents": "更新後清空 world/ 重新生成地圖再重開；請同時同步更新客戶端！" } },
+    { "text": "  " },
+    { "text": "[查看更新內容/同步客戶端]", "color": "aqua", "bold": true, "clickEvent": { "action": "open_url", "value": "https://github.com/" + _meta.github_repo + "/releases/latest" }, "hoverEvent": { "action": "show_text", "contents": "開啟最新 Release 說明，並可重開 Prism 自動同步或執行 Starfall_Bastion_Updater.zip 對齊客戶端至 v" + _sb_updateState.remoteVersion } },
     { "text": "  " },
     { "text": "[取消]", "color": "gray", "clickEvent": { "action": "run_command", "value": "/bastion update cancel" } }
   ];
@@ -144,15 +146,11 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
     } else if (_sb_compareSemver(_meta.version, _res.version) < 0) {
       _sb_updateState.hasUpdate = true;
       _sb_updateState.remoteVersion = _res.version;
+      _sb_updateState.clientNeed = "required";
       if (_res.clientModsFp && _meta.client_mods_fingerprint && _res.clientModsFp !== _meta.client_mods_fingerprint) {
-        _sb_updateState.clientNeed = "required";
-        _sb_updateState.clientDesc = "必須更新客戶端（模組有變動，重開後請先跑一鍵更新器或重開 Prism 再連入！）";
-      } else if (_res.clientFp && _meta.client_fingerprint && _res.clientFp !== _meta.client_fingerprint) {
-        _sb_updateState.clientNeed = "recommended";
-        _sb_updateState.clientDesc = "建議更新客戶端（任務書／設定檔有更新，舊客戶端可連線但建議更新同步）";
+        _sb_updateState.clientDesc = "必須同步客戶端至 v" + _res.version + "（模組有變動，請重開 Prism 自動同步或執行客戶端更新器以維持一致版本！）";
       } else {
-        _sb_updateState.clientNeed = "none";
-        _sb_updateState.clientDesc = "免更新客戶端（純伺服器腳本優化，重開後可直接連回！）";
+        _sb_updateState.clientDesc = "必須同步客戶端至 v" + _res.version + "（請重開 Prism 自動同步或執行客戶端更新器，確保與伺服器版本完全一致！）";
       }
       if (_sb_updateState.announcedVersion !== _res.version || _reqName) {
         _sb_updateState.announcedVersion = _res.version;
@@ -160,6 +158,10 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
       }
     } else {
       _sb_updateState.hasUpdate = false;
+      _sb_updateState.remoteVersion = String(_res.version || _meta.version || "");
+      _sb_updateState.announcedVersion = "";
+      _sb_updateState.clientNeed = "none";
+      _sb_updateState.clientDesc = "";
       if (_reqName) {
         _sb_replyTarget(_reqPl, "§a[雲端更新] §f伺服器目前已是最新版 §ev" + _meta.version + "§f（雲端最新：v" + (_res.version || _meta.version) + "）。");
       }
@@ -177,7 +179,7 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
       }
       _sb_updateState.countdownSec = -1;
       _sb_srv.runCommandSilent("save-all");
-      _sb_srv.tell("§a§l[伺服器自動更新] §f已存檔並關閉伺服器進行更新（若使用自動重開啟動器，約 15～30 秒後即可重新連線）！");
+      _sb_srv.tell("§a§l[伺服器自動更新] §f已存檔並關閉伺服器升級至 §ev" + (_sb_updateState.remoteVersion || "latest") + "§f！重啟期間請同步更新客戶端（重開 Prism 或執行更新器）以維持版本一致！");
       _sb_srv.runCommandSilent("stop");
     } else {
       if (_sb_updateState.countdownSec === 10 || _sb_updateState.countdownSec === 5 || _sb_updateState.countdownSec <= 3) {

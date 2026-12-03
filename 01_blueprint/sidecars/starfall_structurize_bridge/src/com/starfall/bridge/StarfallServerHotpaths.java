@@ -3,6 +3,7 @@ package com.starfall.bridge;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -39,6 +40,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -49,6 +51,7 @@ import net.minecraft.world.scores.ScoreAccess;
 import net.minecraft.world.scores.ScoreHolder;
 import net.minecraft.world.scores.Team;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
+import org.joml.Vector3f;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -1880,5 +1883,486 @@ public final class StarfallServerHotpaths {
             }
         }
         return new int[]{buffed, zapped};
+    }
+
+    private static final class CitadelTurretDef {
+        final int bit;
+        final int kind; // 0 = ciws, 1 = artillery, 2 = laser_pylon
+        final int dx;
+        final int dy;
+        final int dz;
+        final int range;
+        final int minRange;
+        final int interval;
+        final String name;
+
+        CitadelTurretDef(int bit, int kind, int dx, int dy, int dz, int range, int minRange, int interval, String name) {
+            this.bit = bit;
+            this.kind = kind;
+            this.dx = dx;
+            this.dy = dy;
+            this.dz = dz;
+            this.range = range;
+            this.minRange = minRange;
+            this.interval = interval;
+            this.name = name;
+        }
+    }
+
+    private static final class PendingCitadelArtillery {
+        final ServerLevel level;
+        final int impactTick;
+        final double ix;
+        final double iy;
+        final double iz;
+        final float dmg;
+        boolean ring8Done;
+        boolean ring16Done;
+
+        PendingCitadelArtillery(ServerLevel level, int impactTick, double ix, double iy, double iz, float dmg) {
+            this.level = level;
+            this.impactTick = impactTick;
+            this.ix = ix;
+            this.iy = iy;
+            this.iz = iz;
+            this.dmg = dmg;
+        }
+    }
+
+    private static final int CITADEL_BIOVAT_BIT = 10;
+    private static final int CITADEL_BIOVAT_DX = -18;
+    private static final int CITADEL_BIOVAT_DY = 1;
+    private static final int CITADEL_BIOVAT_DZ = -18;
+
+    private static final CitadelTurretDef[] CITADEL_TURRETS = new CitadelTurretDef[]{
+            new CitadelTurretDef(0, 0, -26, 11, -26, 64, 0, 15, "外城角樓 CIWS 機砲塔 (西北)"),
+            new CitadelTurretDef(1, 0, 26, 11, -26, 64, 0, 15, "外城角樓 CIWS 機砲塔 (東北)"),
+            new CitadelTurretDef(2, 0, -26, 11, 26, 64, 0, 15, "外城角樓 CIWS 機砲塔 (西南)"),
+            new CitadelTurretDef(3, 0, 26, 11, 26, 64, 0, 15, "外城角樓 CIWS 機砲塔 (東南)"),
+            new CitadelTurretDef(4, 1, 18, 3, -18, 96, 16, 60, "中城重型迫擊砲陣地 (東北)"),
+            new CitadelTurretDef(5, 1, -18, 3, 18, 96, 16, 60, "中城重型迫擊砲陣地 (西南)"),
+            new CitadelTurretDef(6, 2, -11, 10, -11, 52, 0, 25, "內城護盾雷射塔 (西北)"),
+            new CitadelTurretDef(7, 2, 11, 10, -11, 52, 0, 25, "內城護盾雷射塔 (東北)"),
+            new CitadelTurretDef(8, 2, -11, 10, 11, 52, 0, 25, "內城護盾雷射塔 (西南)"),
+            new CitadelTurretDef(9, 2, 11, 10, 11, 52, 0, 25, "內城護盾雷射塔 (東南)")
+    };
+
+    private static final List<PendingCitadelArtillery> PENDING_CITADEL_ARTILLERY = new ArrayList<>();
+
+    private static void spawnDustBeam(
+            ServerLevel level,
+            double x1, double y1, double z1,
+            double x2, double y2, double z2,
+            float r, float g, float b, float scale, int steps
+    ) {
+        if (level == null || steps <= 0) return;
+        DustParticleOptions opts = new DustParticleOptions(new Vector3f(r, g, b), scale);
+        for (int s = 1; s <= steps; s++) {
+            double t = (double) s / (steps + 1);
+            double px = x1 + (x2 - x1) * t;
+            double py = y1 + (y2 - y1) * t;
+            double pz = z1 + (z2 - z1) * t;
+            level.sendParticles(opts, px, py, pz, 1, 0.0, 0.0, 0.0, 0.0);
+        }
+    }
+
+    private static void spawnDustRing(
+            ServerLevel level,
+            double cx, double cy, double cz,
+            double radius, int points,
+            float r, float g, float b, float scale
+    ) {
+        if (level == null || points <= 0) return;
+        DustParticleOptions opts = new DustParticleOptions(new Vector3f(r, g, b), scale);
+        for (int i = 0; i < points; i++) {
+            double ang = (i * Math.PI * 2.0) / points;
+            double px = cx + Math.cos(ang) * radius;
+            double pz = cz + Math.sin(ang) * radius;
+            level.sendParticles(opts, px, cy, pz, 1, 0.0, 0.0, 0.0, 0.0);
+        }
+    }
+
+    private static int countCitadelPylonsFromMask(int mask) {
+        int intact = 0;
+        for (int i = 0; i < CITADEL_TURRETS.length; i++) {
+            CitadelTurretDef t = CITADEL_TURRETS[i];
+            if (t.kind == 2 && (mask & (1 << t.bit)) == 0) {
+                intact++;
+            }
+        }
+        return intact;
+    }
+
+    private static boolean isCitadelDefenseTarget(Entity e) {
+        if (e == null || !e.isAlive()) return false;
+        Set<String> tags = e.getTags();
+        if (tags.contains("sb_citadel_guard") || tags.contains("sb_citadel_boss") || tags.contains("sb_citadel_aa")) {
+            return false;
+        }
+        if (e instanceof ServerPlayer sp) {
+            return !sp.isSpectator() && !sp.isCreative();
+        }
+        if (tags.contains("sb_base_guard") || tags.contains("sb_hired_guard") || tags.contains("sb_support_mech")) {
+            return true;
+        }
+        String eid = entityIdOf(e);
+        return (eid.startsWith("superbwarfare:") || eid.startsWith("fcp:"))
+                && (e instanceof LivingEntity || lookupMethod(ENTITY_GET_MAX_HEALTH, e.getClass(), "getMaxHealth") != null);
+    }
+
+    public static int[] tickCitadelDefense(
+            MinecraftServer srv,
+            ServerLevel level,
+            int rx,
+            int ry,
+            int rz,
+            int tick,
+            int deadMask,
+            double diffMult,
+            int reinforceWaves,
+            Entity testPlayer
+    ) {
+        if (srv == null || level == null) {
+            return new int[]{deadMask, 0, 0, countCitadelPylonsFromMask(deadMask), 0, 0};
+        }
+
+        synchronized (PENDING_CITADEL_ARTILLERY) {
+            for (int i = PENDING_CITADEL_ARTILLERY.size() - 1; i >= 0; i--) {
+                PendingCitadelArtillery p = PENDING_CITADEL_ARTILLERY.get(i);
+                if (p.level != level || (p.impactTick - tick) > 200 || (tick - p.impactTick) > 100) {
+                    PENDING_CITADEL_ARTILLERY.remove(i);
+                    continue;
+                }
+                int rem = p.impactTick - tick;
+                if (rem <= 16 && !p.ring8Done) {
+                    p.ring8Done = true;
+                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 2.0, 8, 1.0f, 0.08f, 0.08f, 1.7f);
+                }
+                if (rem <= 8 && !p.ring16Done) {
+                    p.ring16Done = true;
+                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 1.2, 8, 1.0f, 0.08f, 0.08f, 1.7f);
+                }
+                if (tick >= p.impactTick) {
+                    PENDING_CITADEL_ARTILLERY.remove(i);
+                    try {
+                        level.explode(null, p.ix, p.iy + 0.5, p.iz, 3.0f, Level.ExplosionInteraction.NONE);
+                    } catch (Throwable ignored) {
+                    }
+                    AABB bBox = new AABB(p.ix - 4.5, p.iy - 2.5, p.iz - 4.5, p.ix + 4.5, p.iy + 4.5, p.iz + 4.5);
+                    List<Entity> hits = level.getEntitiesOfClass(Entity.class, bBox, Entity::isAlive);
+                    for (int hi = 0; hi < hits.size(); hi++) {
+                        Entity he = hits.get(hi);
+                        Set<String> hTags = he.getTags();
+                        if (hTags.contains("sb_citadel_guard") || hTags.contains("sb_citadel_boss") || hTags.contains("sb_citadel_aa")) {
+                            continue;
+                        }
+                        try {
+                            he.hurt(level.damageSources().generic(), p.dmg);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+        }
+
+        List<ServerPlayer> pls = srv.getPlayerList().getPlayers();
+        double minPlDistSq = Double.MAX_VALUE;
+        for (int pi = 0; pi < pls.size(); pi++) {
+            ServerPlayer pl = pls.get(pi);
+            if (pl == null || pl.isSpectator() || pl.level() != level) continue;
+            double dx = pl.getX() - rx;
+            double dz = pl.getZ() - rz;
+            double d2 = dx * dx + dz * dz;
+            if (d2 < minPlDistSq) minPlDistSq = d2;
+        }
+        if (testPlayer != null && testPlayer.isAlive()) {
+            double tdx = testPlayer.getX() - rx;
+            double tdz = testPlayer.getZ() - rz;
+            double td2 = tdx * tdx + tdz * tdz;
+            if (td2 < minPlDistSq) minPlDistSq = td2;
+        }
+        if (minPlDistSq > (160.0 * 160.0)) {
+            return new int[]{deadMask, 0, 0, countCitadelPylonsFromMask(deadMask), 0, 0};
+        }
+        if (!level.isLoaded(new BlockPos(rx, ry, rz))) {
+            return new int[]{deadMask, 0, 1, countCitadelPylonsFromMask(deadMask), 0, 0};
+        }
+
+        int mask = deadMask;
+        if ((tick % 20) == 0) {
+            for (int piL = 0; piL < CITADEL_TURRETS.length; piL++) {
+                CitadelTurretDef pt = CITADEL_TURRETS[piL];
+                if (pt.kind != 2 || (mask & (1 << pt.bit)) != 0) continue;
+                spawnDustBeam(level,
+                        rx + pt.dx + 0.5, ry + pt.dy + 1.0, rz + pt.dz + 0.5,
+                        rx + 0.5, ry + 2.5, rz + 0.5,
+                        0.85f, 0.2f, 1.0f, 1.2f, 6);
+            }
+        }
+
+        if ((tick % 10) == 0) {
+            Item coinGold = BuiltInRegistries.ITEM.get(ResourceLocation.parse("lightmanscurrency:coin_gold"));
+            Item coinIron = BuiltInRegistries.ITEM.get(ResourceLocation.parse("lightmanscurrency:coin_iron"));
+            for (int ti = 0; ti < CITADEL_TURRETS.length; ti++) {
+                CitadelTurretDef t = CITADEL_TURRETS[ti];
+                if ((mask & (1 << t.bit)) != 0) continue;
+                BlockPos tPos = new BlockPos(rx + t.dx, ry + t.dy, rz + t.dz);
+                if (level.getBlockState(tPos).isAir()) {
+                    mask |= (1 << t.bit);
+                    double tx = tPos.getX() + 0.5;
+                    double ty = tPos.getY() + 0.5;
+                    double tz = tPos.getZ() + 0.5;
+                    try {
+                        level.explode(null, tx, ty, tz, 2.0f, Level.ExplosionInteraction.NONE);
+                    } catch (Throwable ignored) {
+                    }
+                    Item rw = (t.kind == 2) ? coinGold : coinIron;
+                    if (rw != Items.AIR) {
+                        int cnt = (t.kind == 2) ? 1 : 4;
+                        ItemEntity drop = new ItemEntity(level, tx, ty + 0.3, tz, new ItemStack(rw, cnt));
+                        level.addFreshEntity(drop);
+                    }
+                    int pylonsLeft = countCitadelPylonsFromMask(mask);
+                    Component msg = (t.kind == 2)
+                            ? Component.literal("§e[護盾雷射塔摧毀] §f已破壞「§c" + t.name + "§f」！剩餘護盾塔：§e" + pylonsLeft + "/4")
+                            : Component.literal("§6[要塞砲塔摧毀] §f已破壞「§e" + t.name + "§f」！");
+                    for (int pi = 0; pi < pls.size(); pi++) {
+                        ServerPlayer sp = pls.get(pi);
+                        if (sp != null) sp.sendSystemMessage(msg);
+                    }
+                    if (t.kind == 2 && pylonsLeft == 0) {
+                        Component unshield = Component.literal("§a§l[護盾解除] 敵方主堡 4 座內城護盾雷射塔全數摧毀！中央主堡核心信標已暴露，立即摧毀或核平！");
+                        for (int pi = 0; pi < pls.size(); pi++) {
+                            ServerPlayer sp = pls.get(pi);
+                            if (sp != null) sp.sendSystemMessage(unshield);
+                        }
+                    }
+                }
+            }
+
+            if ((mask & (1 << CITADEL_BIOVAT_BIT)) == 0) {
+                BlockPos bPos = new BlockPos(rx + CITADEL_BIOVAT_DX, ry + CITADEL_BIOVAT_DY, rz + CITADEL_BIOVAT_DZ);
+                if (level.getBlockState(bPos).isAir()) {
+                    mask |= (1 << CITADEL_BIOVAT_BIT);
+                    try {
+                        level.explode(null, bPos.getX() + 0.5, bPos.getY() + 0.5, bPos.getZ() + 0.5, 2.5f, Level.ExplosionInteraction.NONE);
+                    } catch (Throwable ignored) {
+                    }
+                    Component bioMsg = Component.literal("§a[異變培育槽摧毀] §f已破壞西北異變培育槽！敵方主堡特感增援已永久切斷！");
+                    for (int pi = 0; pi < pls.size(); pi++) {
+                        ServerPlayer sp = pls.get(pi);
+                        if (sp != null) sp.sendSystemMessage(bioMsg);
+                    }
+                }
+            }
+        }
+
+        AABB tgtBox = new AABB(rx - 104.0, ry - 24.0, rz - 104.0, rx + 104.0, ry + 64.0, rz + 104.0);
+        List<Entity> rawEnts = level.getEntitiesOfClass(Entity.class, tgtBox, Entity::isAlive);
+        List<Entity> targets = new ArrayList<>();
+        for (int ei = 0; ei < rawEnts.size(); ei++) {
+            Entity cand = rawEnts.get(ei);
+            if (isCitadelDefenseTarget(cand)) {
+                targets.add(cand);
+            }
+        }
+
+        int shotsFired = 0;
+        int artilleryAlert = 0;
+        if (!targets.isEmpty()) {
+            for (int ti = 0; ti < CITADEL_TURRETS.length; ti++) {
+                CitadelTurretDef t = CITADEL_TURRETS[ti];
+                if ((mask & (1 << t.bit)) != 0 || (tick % t.interval) != 0) continue;
+
+                double tx = rx + t.dx + 0.5;
+                double ty = ry + t.dy + 0.8;
+                double tz = rz + t.dz + 0.5;
+                Entity best = null;
+                double bestD2 = (double) t.range * t.range;
+                double minD2 = (double) t.minRange * t.minRange;
+
+                for (int j = 0; j < targets.size(); j++) {
+                    Entity cand = targets.get(j);
+                    double dx = cand.getX() - tx;
+                    double dy = (cand.getY() + 1.0) - ty;
+                    double dz = cand.getZ() - tz;
+                    double d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 <= bestD2 && d2 >= minD2) {
+                        bestD2 = d2;
+                        best = cand;
+                    }
+                }
+                if (best == null) continue;
+
+                double bx = best.getX();
+                double by = best.getY() + 1.0;
+                double bz = best.getZ();
+                if (t.kind == 0) {
+                    spawnBeamParticles(level, tx, ty, tz, bx, by, bz, "minecraft:flame", 8);
+                    level.playSound(null, tx, ty, tz, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.HOSTILE, 1.2f, 1.4f);
+                    best.hurt(level.damageSources().generic(), (float) (8.0 * diffMult));
+                } else if (t.kind == 2) {
+                    spawnDustBeam(level, tx, ty, tz, bx, by, bz, 1.0f, 0.1f, 0.2f, 1.4f, 12);
+                    level.playSound(null, tx, ty, tz, SoundEvents.GUARDIAN_ATTACK, SoundSource.HOSTILE, 1.0f, 0.8f);
+                    best.hurt(level.damageSources().generic(), (float) (12.0 * diffMult));
+                    if (best instanceof LivingEntity le) {
+                        le.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 60, 0, false, true));
+                    }
+                } else if (t.kind == 1) {
+                    double iy = best.getY();
+                    spawnDustRing(level, bx, iy + 0.35, bz, 2.6, 8, 1.0f, 0.08f, 0.08f, 1.7f);
+                    level.playSound(null, bx, iy, bz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.4f, 0.8f);
+                    synchronized (PENDING_CITADEL_ARTILLERY) {
+                        PENDING_CITADEL_ARTILLERY.add(new PendingCitadelArtillery(
+                                level, tick + 24, bx, iy, bz, (float) (16.0 * diffMult)
+                        ));
+                    }
+                    artilleryAlert = 1;
+                }
+                shotsFired++;
+            }
+        }
+
+        int triggerReinforce = 0;
+        if ((tick % 300) == 0 && minPlDistSq <= (112.0 * 112.0)
+                && (mask & (1 << CITADEL_BIOVAT_BIT)) == 0 && reinforceWaves < 12) {
+            if (countAliveCitadelGuards(level, rx, ry, rz) < 18) {
+                triggerReinforce = 1;
+            }
+        }
+
+        return new int[]{mask, shotsFired, 1, countCitadelPylonsFromMask(mask), triggerReinforce, artilleryAlert};
+    }
+
+    public static int[] tickCitadelBossPhases(
+            MinecraftServer srv,
+            ServerLevel level,
+            int rx,
+            int ry,
+            int rz,
+            int tick,
+            int curPhase,
+            int pylonsIntact,
+            double diffMult,
+            int lastEmpTick
+    ) {
+        int basePhase = Math.max(1, curPhase);
+        if (srv == null || level == null || !level.isLoaded(new BlockPos(rx, ry, rz))) {
+            return new int[]{basePhase, 0, 0, 0, 100};
+        }
+
+        AABB box = new AABB(rx - 96.0, ry - 24.0, rz - 96.0, rx + 96.0, ry + 48.0, rz + 96.0);
+        LivingEntity boss = null;
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive)) {
+            if (e.getTags().contains("sb_citadel_boss")) {
+                boss = e;
+                break;
+            }
+        }
+        if (boss == null) {
+            return new int[]{basePhase, 0, 0, 0, 0};
+        }
+
+        int hpPct = (int) Math.round(100.0 * boss.getHealth() / Math.max(1.0, boss.getMaxHealth()));
+        int targetPhase = basePhase;
+        if (basePhase < 2 && (hpPct <= 70 || pylonsIntact <= 2)) {
+            targetPhase = 2;
+        }
+        if (basePhase < 3 && (hpPct <= 35 || pylonsIntact <= 0)) {
+            targetPhase = 3;
+        }
+
+        double bx = boss.getX();
+        double by = boss.getY();
+        double bz = boss.getZ();
+
+        if (pylonsIntact > 0 && (tick % 20) == 0) {
+            spawnDustBeam(level, rx + 0.5, ry + 2.5, rz + 0.5, bx, by + 1.8, bz, 0.95f, 0.35f, 1.0f, 1.3f, 8);
+            int resAmp = pylonsIntact >= 3 ? 2 : 1;
+            boss.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 80, resAmp, true, false));
+        }
+
+        List<ServerPlayer> pls = srv.getPlayerList().getPlayers();
+        boolean transitioned = targetPhase > basePhase;
+        int airdropWave = 0;
+        boolean doEmp = false;
+
+        if (transitioned) {
+            if (targetPhase == 2) {
+                Component msg = Component.literal("§4§l[主堡統領・第二階段：EMP 脈衝過載] §f異變要塞指揮官釋放高壓電磁脈衝，並呼叫空降突擊護衛！");
+                for (int pi = 0; pi < pls.size(); pi++) {
+                    ServerPlayer sp = pls.get(pi);
+                    if (sp != null) sp.sendSystemMessage(msg);
+                }
+                level.playSound(null, bx, by, bz, SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 1.5f, 0.7f);
+                spawnDustRing(level, bx, by + 0.8, bz, 8.0, 16, 0.15f, 0.85f, 1.0f, 1.8f);
+                spawnDustRing(level, bx, by + 1.2, bz, 14.0, 20, 0.15f, 0.85f, 1.0f, 1.8f);
+                boss.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 0, false, true));
+                airdropWave = 2;
+                doEmp = true;
+            } else if (targetPhase == 3) {
+                Component msg = Component.literal("§4§l[主堡統領・最終階段：毀滅協議] §f護盾崩潰！指揮官進入終極狂暴，移速與攻擊飆升並啟動最終空降總攻！");
+                for (int pi = 0; pi < pls.size(); pi++) {
+                    ServerPlayer sp = pls.get(pi);
+                    if (sp != null) sp.sendSystemMessage(msg);
+                }
+                level.playSound(null, bx, by, bz, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.5f, 0.85f);
+                spawnDustRing(level, bx, by + 0.8, bz, 10.0, 18, 1.0f, 0.12f, 0.12f, 2.0f);
+                spawnDustRing(level, bx, by + 1.4, bz, 18.0, 24, 1.0f, 0.12f, 0.12f, 2.0f);
+                boss.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 1200, 1, false, true));
+                boss.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 1200, 0, false, true));
+                airdropWave = 3;
+                doEmp = true;
+            }
+        }
+
+        int empFired = 0;
+        if (targetPhase >= 2 && (doEmp || (tick - lastEmpTick) >= 260)) {
+            empFired = 1;
+            spawnDustRing(level, bx, by + 0.6, bz, 6.0, 14, 0.15f, 0.85f, 1.0f, 1.6f);
+            spawnDustRing(level, bx, by + 0.6, bz, 12.0, 20, 0.15f, 0.85f, 1.0f, 1.6f);
+            spawnParticleCloud(level, "minecraft:electric_spark", bx, by + 1.5, bz, 3.0, 1.5, 3.0, 0.12, 28);
+            level.playSound(null, bx, by, bz, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 1.2f, 1.15f);
+
+            for (int pi = 0; pi < pls.size(); pi++) {
+                ServerPlayer sp = pls.get(pi);
+                if (sp == null || sp.isSpectator() || sp.isCreative() || sp.level() != level) continue;
+                double dx = sp.getX() - bx;
+                double dz = sp.getZ() - bz;
+                double dist = Math.hypot(dx, dz);
+                if (dist <= 16.0) {
+                    if (dist > 0.1) {
+                        sp.push((dx / dist) * 0.85, 0.35, (dz / dist) * 0.85);
+                        sp.hurtMarked = true;
+                    }
+                    sp.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 0, false, true));
+                    sp.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 80, 0, false, true));
+                    sp.hurt(level.damageSources().magic(), (float) (5.0 * diffMult));
+                }
+            }
+
+            AABB empBox = new AABB(bx - 16.0, by - 8.0, bz - 16.0, bx + 16.0, by + 12.0, bz + 16.0);
+            for (Entity ve : level.getEntitiesOfClass(Entity.class, empBox, Entity::isAlive)) {
+                if (!entityIdOf(ve).startsWith("superbwarfare:")) continue;
+                Class<?> vCls = ve.getClass();
+                Method mHasEn = lookupMethod(ENTITY_HAS_ENERGY, vCls, "hasEnergyStorage");
+                Method mGetEn = lookupMethod(ENTITY_GET_ENERGY, vCls, "getEnergy");
+                Method mSetEn = lookupMethod(ENTITY_SET_ENERGY, vCls, "setEnergy", int.class);
+                if (mHasEn != null && mGetEn != null && mSetEn != null) {
+                    try {
+                        if (Boolean.TRUE.equals(mHasEn.invoke(ve))) {
+                            int curE = ((Number) mGetEn.invoke(ve)).intValue();
+                            if (curE > 0) {
+                                int drain = Math.max(1, (int) Math.round(curE * 0.15));
+                                mSetEn.invoke(ve, Math.max(0, curE - drain));
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
+
+        return new int[]{targetPhase, transitioned ? 1 : 0, empFired, airdropWave, hpPct};
     }
 }

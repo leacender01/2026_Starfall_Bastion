@@ -406,7 +406,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         f"[OK] ci_check passed: ast_checked={len(py_targets)}, mods={len(mods)}, "
         f"sidecar_sha1={dist_sha1[:12]}, server_lint={build_res['server_lint']}, "
-        f"client_lint={build_res['client_lint']}, soft_locks={len(econ_res.get('soft_locks', []))}"
+        f"client_lint={build_res['client_lint']}, bp_gates={build_res.get('bp_gates')}, "
+        f"soft_locks={len(econ_res.get('soft_locks', []))}"
     )
     return 0
 

@@ -54,6 +54,18 @@ from safety import (
 
 _CREATE_NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
+WORLDGEN_SNAPSHOT_SERVER_SCRIPTS: tuple[str, ...] = (
+    "starfall_mod_base_structures.js",
+    "starfall_mod_warfront.js",
+    "starfall_mod_citadel.js",
+    "starfall_mod_miners_worldgen.js",
+)
+
+WORLDGEN_SNAPSHOT_SIDECAR_SOURCES: tuple[str, ...] = (
+    "StarfallWallPresets.java",
+    "StarfallStructurizeHandlers.java",
+)
+
 
 def _create_ntfs_junction(link_path: Path, target_path: Path) -> None:
     assert_not_protected_target(link_path)
@@ -103,21 +115,42 @@ def _copy_tree_long(src_dir: Path, dst_dir: Path, *, exclude_names: frozenset[st
 
 
 def compute_world_snapshot_fingerprint(level_seed: str = TEST_LEVEL_SEED) -> str:
-    """Hash charter version, seed, server_scripts/*.js, and sidecar jar for snapshot invalidation."""
+    """Hash ONLY worldgen/structure-affecting inputs (seed, ores/structures, datapacks, initial build JS, structure Java).
+
+    Pure combat, shop, UI, HUD, and hotpath changes reuse the cached clean .mca snapshot cleanly.
+    """
     h = hashlib.sha1()
     h.update(f"seed={level_seed}\n".encode("utf-8"))
-    charter_p = PACK_DIR / "00_pack_charter.json"
-    if is_file(charter_p):
-        h.update(read_text_utf8(charter_p).encode("utf-8", errors="replace"))
+
+    for bp_name in ("ores.json", "structures.json"):
+        bp_file = PACK_DIR / "01_blueprint" / bp_name
+        if is_file(bp_file):
+            h.update(bp_name.encode("utf-8"))
+            h.update(read_text_utf8(bp_file).encode("utf-8", errors="replace"))
+
+    datapacks_dir = SOURCE_SERVER_DIR / "datapacks"
+    if is_dir(datapacks_dir):
+        for dp_file in sorted(datapacks_dir.rglob("*")):
+            if is_file(dp_file):
+                rel = dp_file.relative_to(datapacks_dir).as_posix()
+                h.update(rel.encode("utf-8"))
+                with open(win_long_path(dp_file), "rb") as fh:
+                    h.update(hashlib.sha1(fh.read()).digest())
+
     scripts_dir = SOURCE_SERVER_DIR / "kubejs" / "server_scripts"
-    if is_dir(scripts_dir):
-        for jp in sorted(scripts_dir.glob("*.js")):
-            h.update(jp.name.encode("utf-8"))
+    for js_name in WORLDGEN_SNAPSHOT_SERVER_SCRIPTS:
+        jp = scripts_dir / js_name
+        if is_file(jp):
+            h.update(js_name.encode("utf-8"))
             h.update(read_text_utf8(jp).encode("utf-8", errors="replace"))
-    sidecar_p = SOURCE_SERVER_DIR / "mods" / "starfall_structurize_bridge-1.0.0.jar"
-    if is_file(sidecar_p):
-        with open(win_long_path(sidecar_p), "rb") as fh:
-            h.update(hashlib.sha1(fh.read()).digest())
+
+    sidecar_src_dir = PACK_DIR / "01_blueprint" / "sidecars" / "starfall_structurize_bridge" / "src" / "com" / "starfall" / "bridge"
+    for java_name in WORLDGEN_SNAPSHOT_SIDECAR_SOURCES:
+        jvp = sidecar_src_dir / java_name
+        if is_file(jvp):
+            h.update(java_name.encode("utf-8"))
+            h.update(read_text_utf8(jvp).encode("utf-8", errors="replace"))
+
     return h.hexdigest()[:12]
 
 

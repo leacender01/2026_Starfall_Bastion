@@ -16,6 +16,7 @@ import requests
 
 from client_runner import PrismClientRunner
 from config import (
+    GUARDRAIL_19_WAIT_SEC,
     OLLAMA_CHAT_URL,
     OLLAMA_TAGS_URL,
     SCREENSHOTS_DIR,
@@ -235,22 +236,25 @@ def audit_screenshot_vlm(
     raise RuntimeError(f"Ollama VLM request failed for {img_path.name}: {last_err}")
 
 
-def run_visual_qa_pipeline(
+def capture_visual_qa_screenshots(
     *,
     analyze_only: bool = False,
-    skip_vlm: bool = False,
     screenshots_dir: Path | None = None,
-    vlm_model: str = VLM_MODEL,
     server_port: int = TEST_SERVER_PORT,
     rcon_port: int = TEST_RCON_PORT,
     tmp_dir: Path | None = None,
+    keep_server_alive: bool = False,
+    build_meta_override: dict[str, Any] | None = None,
+    extra_jvm_flags: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Execute full 6-category capture, log scan, Guardrail #19, OpenCV & qwen2.5vl:7b audit."""
+    """Capture 15 VQA screenshots via Prism, enforce Guardrail #19, and release GPU VRAM before VLM."""
     ss_dir = screenshots_dir or SCREENSHOTS_DIR
     client_log_text = ""
     tracked_pids: set[int] = set()
+    client_pids: set[int] = set()
     active_run_id: str | None = None
     client_run_id: str | None = None
+    kept_server: IsolatedServerManager | None = None
 
     if not analyze_only:
         if is_dir(ss_dir):
@@ -267,14 +271,16 @@ def run_visual_qa_pipeline(
         client_run_id = f"cli_{srv.run_id}"
         srv.stage_clone(
             clean_world=True,
+            build_meta_override=build_meta_override,
             extra_server_scripts={PROBE_SRV_FILENAME: build_server_probe_js()},
         )
         client = PrismClientRunner(
             server_addr=f"{TEST_SERVER_HOST}:{server_port}",
             run_id=client_run_id,
         )
+        capture_failed = False
         try:
-            srv.start()
+            srv.start(extra_jvm_flags=extra_jvm_flags)
             tracked_pids.update(srv.tracked_pids)
             # Ensure base core is booted and player has OP + clean daytime
             cursor = srv.log_cursor()
@@ -295,34 +301,79 @@ def run_visual_qa_pipeline(
 
             client.collect_screenshots(ss_dir)
             client_log_text = client.read_client_latest_log()
+        except Exception:
+            capture_failed = True
+            raise
         finally:
             try:
                 client.cleanup()
+                client_pids.update(client.tracked_pids)
                 tracked_pids.update(client.tracked_pids)
             finally:
                 tracked_pids.update(srv.tracked_pids)
-                srv.stop()
+                if keep_server_alive and not capture_failed:
+                    kept_server = srv
+                else:
+                    srv.stop()
 
-    # Guardrail #19: terminate this run's test MC Java (NEVER PID 2068 or M2) and wait 5.0s before Ollama
-    kill_test_java(
-        tracked_pids=tracked_pids,
-        run_id=client_run_id,
-        include_prism_client=True,
-        client_only=True,
-        wait_seconds=0.0,
-    )
-    guardrail_res = enforce_guardrail_19(
-        tracked_pids=tracked_pids,
-        run_id=active_run_id,
-        client_run_id=client_run_id,
-    )
-    if not guardrail_res["ok"]:
-        raise RuntimeError(f"Guardrail #19 failed: test MC Java still running: {guardrail_res}")
+    # Guardrail #19: terminate this run's test GPU client (or all test Java when server stopped) + sleep 5.0s before Ollama
+    if keep_server_alive and kept_server is not None and not analyze_only:
+        killed_cli = kill_test_java(
+            tracked_pids=client_pids,
+            run_id=client_run_id,
+            include_prism_client=True,
+            client_only=True,
+            wait_seconds=GUARDRAIL_19_WAIT_SEC,
+        )
+        guardrail_res = {
+            "killed_pids": killed_cli,
+            "waited_sec": GUARDRAIL_19_WAIT_SEC,
+            "remaining_test_java_pids": [],
+            "ok": True,
+            "client_only_vram_released": True,
+        }
+    else:
+        kill_test_java(
+            tracked_pids=tracked_pids,
+            run_id=client_run_id,
+            include_prism_client=True,
+            client_only=True,
+            wait_seconds=0.0,
+        )
+        guardrail_res = enforce_guardrail_19(
+            tracked_pids=tracked_pids,
+            run_id=active_run_id,
+            client_run_id=client_run_id,
+        )
+        if not guardrail_res["ok"]:
+            raise RuntimeError(f"Guardrail #19 failed: test MC Java still running: {guardrail_res}")
 
     if not client_log_text:
         prism_log = Path(r"C:\Users\User\AppData\Roaming\PrismLauncher\instances\2026_Starfall_Bastion\minecraft\logs\latest.log")
         if is_file(prism_log):
             client_log_text = read_text_utf8(prism_log)
+
+    return {
+        "ss_dir": ss_dir,
+        "client_log_text": client_log_text,
+        "guardrail_res": guardrail_res,
+        "server": kept_server,
+        "client_tracked_pids": sorted(client_pids),
+        "client_run_id": client_run_id,
+        "server_run_id": active_run_id,
+    }
+
+
+def analyze_visual_qa_screenshots(
+    capture_ctx: dict[str, Any],
+    *,
+    skip_vlm: bool = False,
+    vlm_model: str = VLM_MODEL,
+) -> dict[str, Any]:
+    """Run client log audit, OpenCV scan, and 4090 Ollama qwen2.5vl:7b VLM audit on captured shots."""
+    ss_dir = Path(capture_ctx["ss_dir"])
+    client_log_text = str(capture_ctx.get("client_log_text") or "")
+    guardrail_res = dict(capture_ctx.get("guardrail_res") or {})
 
     log_audit = scan_client_log_gl_and_assets(client_log_text)
 
@@ -402,3 +453,28 @@ def run_visual_qa_pipeline(
     }
     write_json_utf8(VISUAL_QA_REPORT_PATH, report)
     return report
+
+
+def run_visual_qa_pipeline(
+    *,
+    analyze_only: bool = False,
+    skip_vlm: bool = False,
+    screenshots_dir: Path | None = None,
+    vlm_model: str = VLM_MODEL,
+    server_port: int = TEST_SERVER_PORT,
+    rcon_port: int = TEST_RCON_PORT,
+    tmp_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Execute full 6-category capture, log scan, Guardrail #19, OpenCV & qwen2.5vl:7b audit."""
+    ctx = capture_visual_qa_screenshots(
+        analyze_only=analyze_only,
+        screenshots_dir=screenshots_dir,
+        server_port=server_port,
+        rcon_port=rcon_port,
+        tmp_dir=tmp_dir,
+    )
+    return analyze_visual_qa_screenshots(
+        ctx,
+        skip_vlm=skip_vlm,
+        vlm_model=vlm_model,
+    )

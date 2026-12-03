@@ -325,7 +325,7 @@ function _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_ownerPl, _sb
 
   let _Pos = _sb_cls("net.minecraft.core.BlockPos");
   let _Vec3 = _sb_cls("net.minecraft.world.phys.Vec3");
-  let _ownerUuid = (_sb_ownerPl && _sb_ownerPl.uuid) ? _sb_ownerPl.uuid : _sb_cls("java.util.UUID").nameUUIDFromBytes("starfall_bastion_drones".getBytes());
+  let _ownerUuid = (_sb_ownerPl && _sb_ownerPl.uuid) ? _sb_ownerPl.uuid : _sb_cls("java.util.UUID").fromString("8d7a9c10-5b4e-4f20-9a11-57a4fa110001");
 
   for (let _si = 0; _si < _toSpawn; _si++) {
     let _dr = _sb_lvl.createEntity("celestech:combat_drone");
@@ -734,7 +734,8 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
 
   // 5. Proposal B: Auto Orbital Ore Export every 3600t (3 min) when Shipyard + AE2 Lv2+ holds >=32 ingots
   let _ae2LvTick = _sb_getAe2Level(_sb_p);
-  if (_sb_p.getBoolean("sb_ct_shipyard_built") && _ae2LvTick >= 2 && !_sb_p.getBoolean("sb_blackout_active") && (_sb_tick % 3600 === 0)) {
+  let _ctBlackout = (_sb_p.getInt("sb_power_lv") > 0 && _sb_p.getInt("sb_power_blackout_until") > Number(_sb_srv.tickCount));
+  if (_sb_p.getBoolean("sb_ct_shipyard_built") && _ae2LvTick >= 2 && !_ctBlackout && (_sb_tick % 3600 === 0)) {
     try {
       let _autoCands = ["minecraft:raw_iron", "minecraft:iron_ingot", "minecraft:raw_copper", "minecraft:raw_gold"];
       for (let _aci = 0; _aci < _autoCands.length; _aci++) {
@@ -748,7 +749,7 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   }
 
   // 6. Proposal B: AE2 Lv2+ Quantum Perimeter Virtual Ammo Auto-Topup (within 64m of base every 120t)
-  if (_ae2LvTick >= 2 && !_sb_p.getBoolean("sb_blackout_active") && (_sb_tick % 120 === 0) && _sb_srv.players) {
+  if (_ae2LvTick >= 2 && !_ctBlackout && (_sb_tick % 120 === 0) && _sb_srv.players) {
     try {
       let _VA_Q = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
       let _qPls = _sb_srv.players;
@@ -816,7 +817,7 @@ function _sb_ae2FrontlineResupply(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _bypassCd) {
     _sb_pl.tell(_msgLv);
     return { ok: false, error: "ae2_lv2_required", message: _msgLv };
   }
-  if (_sb_p.getBoolean("sb_blackout_active")) {
+  if (_sb_p.getInt("sb_power_lv") > 0 && _sb_p.getInt("sb_power_blackout_until") > Number(_sb_srv.tickCount)) {
     let _msgBo = "§c[AE2 量子補給] §f基地目前停電中，無法啟動 AE2 物質重組陣列！";
     _sb_pl.tell(_msgBo);
     return { ok: false, error: "blackout", message: _msgBo };

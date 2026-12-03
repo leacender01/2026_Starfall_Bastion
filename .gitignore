@@ -51,5 +51,7 @@ Thumbs.db
 
 # E2E temporary runtime & caches
 tests_e2e/_tmp_server/
+tests_e2e/_tmp_server_s5/
+tests_e2e/_tmp_fast_server/
 tests_e2e/_world_snapshot_cache/
 tests_e2e/artifacts/

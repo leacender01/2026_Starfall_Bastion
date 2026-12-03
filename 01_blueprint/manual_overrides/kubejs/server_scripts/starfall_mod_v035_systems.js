@@ -20,7 +20,7 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
     if (_sb_pl) _sb_pl.tell(_msgNo);
     return { ok: false, error: "shipyard_required", message: _msgNo };
   }
-  if (!_force && _sb_p.getBoolean("sb_blackout_active")) {
+  if (!_force && _sb_p.getInt("sb_power_blackout_until") > Number(_sb_srv.tickCount)) {
     let _msgBo = "§c[軌道空降倉] §f基地目前處於停電狀態，無法發射軌道定位信標！";
     if (_sb_pl) _sb_pl.tell(_msgBo);
     return { ok: false, error: "blackout", message: _msgBo };
@@ -464,7 +464,7 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
         _BridgeT.configureTurretGun(_tur, _gunId, 1);
         _BridgeT.setEntityBool(_tur, "sb_tur_standby", false);
         _BridgeT.setEntityInt(_tur, "sb_tur_dmg_lv", 1);
-        let _pOnB = (_sb_p.getInt("sb_power_lv") > 0 && !_sb_p.getBoolean("sb_blackout_active"));
+        let _pOnB = (_sb_p.getInt("sb_power_lv") > 0 && _sb_p.getInt("sb_power_blackout_until") <= Number(_sb_srv.tickCount));
         _BridgeT.applyTurretUpgrades(_tur, 1, 1, _pOnB ? 2000 : 0, !_pOnB, false);
       }
     } catch (_eBnkTur) {}

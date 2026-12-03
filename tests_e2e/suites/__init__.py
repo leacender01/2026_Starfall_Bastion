@@ -3,11 +3,84 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 import time
 import traceback
 from typing import Any, Callable
 
-from config import KNOWN_BASELINE_V0220
+from config import KNOWN_BASELINE_V0220, PACK_DIR, TOOLS_DIR
+
+_CI_CHECK_CACHE: tuple[bool, str] | None = None
+
+
+def get_cached_ci_check_result(force_refresh: bool = False) -> tuple[bool, str]:
+    """Run tools/ci_check.py once per process and cache result across T1-I1 and T3-P12."""
+    global _CI_CHECK_CACHE
+    if _CI_CHECK_CACHE is not None and not force_refresh:
+        return _CI_CHECK_CACHE
+    ci_script = TOOLS_DIR / "ci_check.py"
+    if not ci_script.is_file():
+        res = (False, f"Missing ci_check.py at {ci_script}")
+        _CI_CHECK_CACHE = res
+        return res
+    proc = subprocess.run(
+        [sys.executable, str(ci_script)],
+        cwd=str(PACK_DIR),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+    ok = proc.returncode == 0 and "[OK] ci_check passed" in proc.stdout
+    res = (ok, (proc.stdout + "\n" + proc.stderr).strip()[-300:])
+    _CI_CHECK_CACHE = res
+    return res
+
+
+def reset_shared_server_state(
+    server: Any,
+    player_name: str,
+    mock_update_url: str | None = None,
+    mock_update_srv: Any = None,
+) -> None:
+    """Cleanly isolate shared server state between merged T1 -> T2 -> T3 -> S2 suites."""
+    from probe_bridge import run_probe, wait_until_update_idle
+
+    wait_until_update_idle(server, timeout_sec=12.0)
+    if mock_update_srv is not None:
+        try:
+            mock_update_srv.configure(version="0.22.0", status_code=200)
+            mock_update_srv.requests.clear()
+        except Exception:
+            pass
+    if mock_update_url:
+        try:
+            run_probe(server, f"set_update_meta_url {mock_update_url} reset")
+        except Exception:
+            pass
+    try:
+        server.rcon_command("bastion campaign reset")
+    except Exception:
+        pass
+    wait_server_ticks(server, 6)
+    try:
+        server.rcon_command(f"effect clear {player_name}")
+        server.rcon_command(f"effect give {player_name} minecraft:resistance 1200 4 true")
+    except Exception:
+        pass
+    try:
+        run_probe(server, f"reset_player_cds {player_name}")
+    except Exception:
+        pass
+    run_probe(server, f"clear_inv {player_name}")
+    run_probe(server, f"give_starter {player_name}")
+    run_probe(server, f"set_gamemode {player_name} survival")
+    run_probe(server, "set_daytime 4000")
+    run_probe(server, "set_test_players 0")
+    run_probe(server, f"tp_rel {player_name} 0 1 0 180 0")
+    wait_ticks(4)
 
 
 def classify_result(

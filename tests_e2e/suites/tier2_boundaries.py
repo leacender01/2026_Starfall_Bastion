@@ -51,13 +51,44 @@ def _parse_options_txt(text: str) -> dict[str, str]:
     return opts
 
 
+def run_t2_a4_case(srv: IsolatedServerManager) -> dict[str, Any]:
+    """Execute T2-A4 while playerCount == 0 (before real client joins)."""
+    def _t2_a4() -> tuple[bool, str]:
+        run_probe(srv, f"spawn_fake {TEST_PLAYER_P1}")
+        st0 = run_probe(srv, "state")
+        if st0["playerCount"] != 0:
+            return False, f"Expected playerCount=0 before client launch, got {st0['playerCount']}"
+        run_probe(srv, "set_test_players 0")
+        run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+        wait_server_ticks(srv, 45)
+        st1 = run_probe(srv, "state")
+        wait_server_ticks(srv, 15)
+        st2 = run_probe(srv, "state")
+        run_probe(srv, "set_test_players 1")
+        ok = bool(st1["sb_empty_paused"]) and abs(st2["dayTime"] - st1["dayTime"]) <= 1
+        return ok, f"playerCount=0, empty_paused={st1['sb_empty_paused']}, dt={st1['dayTime']}->{st2['dayTime']}"
+
+    return execute_test_case(
+        "T2-A4",
+        feature_ids=["F4", "F6"],
+        tier="T2",
+        area="A",
+        description="Empty-server auto-pause with 0 players online",
+        fn=_t2_a4,
+    )
+
+
 def run_tier2_suite(
     *,
     server: IsolatedServerManager | None = None,
+    client: PrismClientRunner | None = None,
+    mock_update_srv: MockUpdateServer | None = None,
     use_real_client: bool = True,
     server_port: int = TEST_SERVER_PORT,
     rcon_port: int = TEST_RCON_PORT,
     tmp_dir: Path | None = None,
+    precomputed_t2_a4: dict[str, Any] | None = None,
+    defer_t2_j5: bool = False,
 ) -> list[dict[str, Any]]:
     """Run all 52 Tier 2 boundary & corner-case tests across Areas A-J."""
     results: list[dict[str, Any]] = []
@@ -68,12 +99,14 @@ def run_tier2_suite(
         rcon_port=rcon_port,
         view_distance=6,
     )
-    client: PrismClientRunner | None = None
-    mock_update_srv: MockUpdateServer | None = None
+    owns_client = client is None
+    owns_mock = mock_update_srv is None
 
-    if owns_server:
+    if owns_mock:
         mock_update_srv = MockUpdateServer(version="0.22.0")
         mock_update_srv.start()
+    if owns_server:
+        assert mock_update_srv is not None
         srv.stage_clone(
             clean_world=True,
             build_meta_override={"manifest_url": mock_update_srv.manifest_url},
@@ -87,32 +120,9 @@ def run_tier2_suite(
             raise RuntimeError("Requires real PrismClientRunner connection (omit --no-real-client)")
 
     try:
-        # Run T2-A4 BEFORE launching PrismClientRunner while playerCount == 0!
-        def t2_a4() -> tuple[bool, str]:
-            run_probe(srv, f"spawn_fake {TEST_PLAYER_P1}")
-            st0 = run_probe(srv, "state")
-            if st0["playerCount"] != 0:
-                return False, f"Expected playerCount=0 before client launch, got {st0['playerCount']}"
-            run_probe(srv, "set_test_players 0")
-            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
-            wait_server_ticks(srv, 45)
-            st1 = run_probe(srv, "state")
-            wait_server_ticks(srv, 15)
-            st2 = run_probe(srv, "state")
-            run_probe(srv, "set_test_players 1")
-            ok = bool(st1["sb_empty_paused"]) and abs(st2["dayTime"] - st1["dayTime"]) <= 1
-            return ok, f"playerCount=0, empty_paused={st1['sb_empty_paused']}, dt={st1['dayTime']}->{st2['dayTime']}"
+        t2_a4_rec = precomputed_t2_a4 if precomputed_t2_a4 is not None else run_t2_a4_case(srv)
 
-        t2_a4_rec = execute_test_case(
-            "T2-A4",
-            feature_ids=["F4", "F6"],
-            tier="T2",
-            area="A",
-            description="Empty-server auto-pause with 0 players online",
-            fn=t2_a4,
-        )
-
-        if use_real_client and owns_server:
+        if use_real_client and owns_client:
             client = PrismClientRunner(
                 server_addr=f"{TEST_SERVER_HOST}:{srv.server_port}",
                 run_id=f"cli_{srv.run_id}",
@@ -127,7 +137,7 @@ def run_tier2_suite(
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
             wait_ticks(16)
-        else:
+        elif not use_real_client and owns_client:
             run_probe(srv, f"spawn_fake {TEST_PLAYER_P1}")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
             wait_ticks(16)
@@ -956,7 +966,7 @@ def run_tier2_suite(
             ("T2-J5", "Guardrail #19 kills only test Java + sleeps 5s while preserving live D:\\server", t2_j5),
         ]:
             if tid == "T2-J5":
-                if owns_server:
+                if owns_server or defer_t2_j5:
                     continue
                 def t2_j5_shared() -> tuple[bool, str]:
                     from config import PROTECTED_PIDS
@@ -972,11 +982,11 @@ def run_tier2_suite(
             results.append(execute_test_case(tid, feature_ids=["F5", "F14"], tier="T2", area="J", description=desc, fn=fn))
 
     finally:
-        if client is not None:
+        if owns_client and client is not None:
             client.cleanup()
         if owns_server:
             srv.stop()
-        if mock_update_srv is not None:
+        if owns_mock and mock_update_srv is not None:
             mock_update_srv.stop()
 
     if owns_server:

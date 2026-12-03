@@ -1,10 +1,396 @@
-# Starfall Bastion v0.44.0 階段成果報告與 v0.45.0 下階段提案
+# Starfall Bastion v0.57.2 階段成果報告與下階段提案
 
-> 更新時間：2026-12-03｜建置版本：**`v0.44.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+> 更新時間：2026-12-03｜建置版本：**`v0.57.2`**（正式發版＋GitHub Release＋Packwiz Pages＋同步升級 `D:\server`）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 一、v0.44.0 已實作項目（Phase 7 EntityCulling 客戶端調優 / 40-Tick 分相平衡＋4 項基地設施與主堡防空原生 Java 熱路徑）
+## 零、v0.57.2 更新公告與雙端版本一致化明細
+
+- **雲端更新公告強化**（[starfall_mod_update_bridge.js](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_update_bridge.js)）：
+  - 當偵測到新版時，於伺服器廣播含 4 顆可點擊按鈕之公告：`[同意更新並重啟(保留存檔)]`、 `[同意更新＋重洗地圖]`、`[查看更新內容/同步客戶端]`（開啟 `https://github.com/leacender01/2026_Starfall_Bastion/releases/latest`）與 `[取消]`。
+  - 統一設定 `_sb_updateState.clientNeed = "required"`，無論模組或腳本／設定檔更新皆明確提示客戶端同步至與伺服器完全一致之版本（重開 Prism 自動同步或執行 `Starfall_Bastion_Updater.zip`）。
+  - 玩家登入時顯示伺服器現行版號與客戶端對齊提示，伺服器關機重啟倒數歸零時亦再次提醒同步客戶端。
+- **發行驗證**：`gen_symbol_map.py` (98 lines)、`build_pack.py` (`overrides=549`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`soft_locks=0`)、`--mode static` (`errors=0`) 與 `--mode fast --probes state,v057_1_verify` (`PASS=1`, `elapsed=45.02s`) 全數通過。
+
+---
+
+## 零之一、v0.57.1 創意發想、複雜度評估與實作明細（Patch #1/3 — Fast Verification Cycle）
+
+- **本版 5 項提案與複雜度評估**：
+  1. **戰術目標標記 `/bastion mark_target [status|scan|force]`**（中低複雜度 → **本版實作**）：花費 20 銅幣（45s 冷卻）掃描核心 48 格內最高 HP 敵對怪物並賦予 20 秒發光與虛弱標記。
+  2. **城門艙壁強化 `/bastion bulkhead [status|boost|force]`**（中低複雜度 → **本版實作**）：花費 45 銅幣（120s 冷卻）立即將四向城門補滿至 `120/120` 並開啟 60 秒結構穩固期。
+  3. **戰場殘骸回收兌換 `/bastion salvage [status|convert|force]`**（低複雜度 → **本版實作**）：追蹤 `sb_night_spawned` 尚未結算波次敵軍，按比例兌換軍費入帳虛擬銅幣。
+  4. **氣象與夜襲預報 `/bastion forecast`**（低複雜度 → **本版實作**）：精準呼叫 `_lvl.dayTime()` 推算日夜換班剩餘秒數，彙整天候、血月階段與夜襲生成量。
+  5. **Client Java Mini-Radar HUD（Sidecar 重編譯）**（高複雜度／需重編譯 JAR 並跑 1080p Visual QA → **延後至 `v0.58.0` 完整版里程碑**）。
+- **Guardrail #6 攔截紀錄**：靜態檢查即時攔截 `sb_night_kills` 為未寫入鍵名，改用核心既有寫入鍵 `sb_night_spawned` 後全數通過。
+- **驗證結果**：`gen_symbol_map.py` (`SYMBOL_MAP.md` 98 lines)、`build_pack.py` (`overrides=549`)、`ci_check.py` (`ast_checked=9`, `js_no_undef_checked=35`, `soft_locks=0`)、`run_e2e.py --mode static` (`ok=True`, `errors=0`)、`run_e2e.py --mode fast --probes state,v057_0_verify,v057_1_verify` (`PASS=1`, `elapsed=46.13s`, `v057_0_verify.ok=True`, `v057_1_verify.ok=True`, `d_server_ok=True`)；fast daemon 已停止。
+
+---
+
+## 零之一、v0.57.0 創意發想、複雜度評估與實作明細（Minor Milestone — Full E2E + 4090 Visual QA）
+
+- **本版 5 項提案與複雜度評估**：
+  1. **血月首領預警與演出階段 `/bastion boss_cue [status|trigger|force]`**（中複雜度／承接自 `v0.56.3` → **本版實作**）：推進 1～3 階段高空掃描、重砲蓄能與核能脈衝廣播預警並記錄累計觸發數。
+  2. **前線據點補給車隊調度 `/bastion dispatch [status|send|force]`**（中複雜度／承接自 `v0.56.1` → **本版實作**）：花費 60 銅幣（150s 冷卻），依我方前線據點數修復星殞核心（`+15 × max(1, 據點數)`）與四向城門（`+20`，上限 `120`）。
+  3. **戰情室綜合摘要 `/bastion warroom`**（中低複雜度 → **本版實作**）：整合神盾自動閥、後勤維護、戰備金庫餘額、防禦評級與最近掃描弱點輸出單行高資訊摘要。
+  4. **神盾超脈衝震波 `/bastion overpulse [status|fire|force]`**（中低複雜度 → **本版實作**）：於 Aegis 護盾啟動期間（90s 冷卻）掃描核心 24 格內敵軍，施加 8 秒緩速 III 與 4 點魔法傷害。
+  5. **戰線實時戰術疊層 HUD（Client Java Sidecar 重編譯）**（高複雜度／需重編譯 `starfall_structurize_bridge-1.0.0.jar` → **延後至 `v0.58.0` 評估**）。
+- **完整驗證結果（`v0.56.1 ~ v0.57.0` 累積一次全檢）**：
+  - 四道靜態閘門 + `--mode fast` 冒煙：`errors=0`, `soft_locks=0`, `v056_3_verify.ok=True`, `v057_0_verify.ok=True`。
+  - **`run_e2e.py --mode full`**：`PASS=123/124`, `FAIL_REGRESSION=0`, `FAIL_HARNESS=0`, `FAIL_BASELINE_V0220=1`（既有關卡前 `RuntimeDistCleaner` 模組相容性紀錄）, `elapsed=555.17s`, `d_server_ok=True`。
+  - **RTX 4090 1080p Visual QA (`S5`)**：`shots=15/15`, `shots_ok=True`, `gl_65539=0`, `missing_assets=0`, `kubejs_error_count=0`, `guardrail_19.ok=True`。已歸檔 `17` 張 PNG 與 `visual_qa_report.json` 至 `%LOCALAPPDATA%\TaskMonitor\Shared_Data\vqa_archive\v0.57.0\`。
+
+---
+
+## 零之一、v0.56.3 創意發想、複雜度評估與實作明細（Patch #3/3 — Fast Verification Cycle）
+
+- **本版 5 項提案與複雜度評估**：
+  1. **砲塔超載齊射 `/bastion volley [status|fire|force]`**（中低複雜度 → **本版實作**）：花費 50 銅幣（90s 冷卻），以星殞核心為中心 40 格掃描敵對怪物並依砲塔等級造成魔傷齊射。
+  2. **小隊集結回防 `/bastion rally [status|call|force]`**（中低複雜度 → **本版實作**）：花費 30 銅幣（120s 冷卻），將線上隊員安全傳送回星殞核心並給予 10 秒抗性 II。
+  3. **每日配給券 `/bastion ration [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每人每日限領一次 `+30 銅幣` 與 `9mm x64 / 5.56 x32` 虛擬彈藥，擋同日重複領取。
+  4. **防禦綜合評級 `/bastion rating`**（低複雜度 → **本版實作**）：綜合核心／城牆／砲塔等級、電廠／四向城門血量與前線我方據點數計算 `0..100` 戰備分數與 `S/A/B/C/D` 評級。
+  5. **血月 Boss 視覺預告與演出編排**（高複雜度／需 1080p Visual QA 實機檢查 → **延後至 `v0.57.0` 完整版里程碑**）。
+- **實作修正紀錄**：實機快驗一度攔截到 `_lvl.dayTime` 為函式需改 `_lvl.dayTime()` 的 `NaN` 轉型錯誤，已修正並重驗通過。
+- **驗證結果**：`gen_symbol_map.py` (`SYMBOL_MAP.md` 96 lines)、`build_pack.py` (`overrides=547`)、`ci_check.py` (`ast_checked=9`, `js_no_undef_checked=33`, `soft_locks=0`)、`run_e2e.py --mode static` (`ok=True`, `errors=0`)、`run_e2e.py --mode fast --probes state,v056_2_verify,v056_3_verify` (`PASS=1`, `elapsed=43.66s`, `v056_2_verify.ok=True`, `v056_3_verify.ok=True`, `d_server_ok=True`)；fast daemon 已停止。
+
+---
+
+## 零之一、v0.56.2 創意發想、複雜度評估與實作明細（Patch #2/3 — Fast Verification Cycle）
+
+- **本版 5 項提案與複雜度評估**：
+  1. **後勤自動維護基金 `/bastion upkeep [status|on|off|run|force]`**（中低複雜度 → **本版實作**）：定時或手動檢查四向城門（`<96/120`）與電廠（`<80/100`），消耗團隊成員銅幣（25 銅/目標）自動修復並記錄支出／次數。
+  2. **戰術補給信標 `/bastion beacon [status|deploy|force]`**（中低複雜度 → **本版實作**）：花費 40 銅幣（120s 冷卻）於 48 格半徑賦予線上玩家 45 秒速度、抗性與夜視增益。
+  3. **緊急戰備金庫 `/bastion warchest [status|deposit|withdraw|force]`**（低複雜度 → **本版實作**）：將個人銅幣存入共用戰備池或自金庫提領應急，與 `StarfallVirtualEconomy` HUD 同步。
+  4. **弱點診斷雷達 `/bastion weakpoint`**（低複雜度 → **本版實作**）：比對核心、電廠與四向城門血量百分比並統計我方前線據點數，鎖定最脆弱防線回報。
+  5. **戰線實時戰術疊層 HUD（Client Java HUD）**（高複雜度／需 1080p Visual QA 驗證排版 → **延後至 `v0.57.0` 完整版里程碑**）。
+- **驗證結果**：`gen_symbol_map.py` (`SYMBOL_MAP.md` 95 lines)、`build_pack.py` (`overrides=546`)、`ci_check.py` (`ast_checked=9`, `js_no_undef_checked=32`, `soft_locks=0`)、`run_e2e.py --mode static` (`ok=True`, `errors=0`)、`run_e2e.py --mode fast --probes state,v057_verify,v056_2_verify` (`PASS=1`, `elapsed=44.98s`, `v057_verify.ok=True`, `v056_2_verify.ok=True`, `d_server_ok=True`)；fast daemon 已停止。
+
+---
+
+## 零之一、v0.56.1 創意發想、複雜度評估與實作明細（Patch #1/3 — Fast Verification Cycle）
+
+- **SemVer 節奏調整確認**：自 `v0.56.1` 起改採「小版號快驗（`.1 / .2 / .3` 僅跑靜態閘門 + `--mode fast`）、滿 3 批進入次版號大里程碑（`v0.57.0` 執行 124-case `--mode full` + RTX 4090 1080p Visual QA 與截圖封存）」。
+- **本版 5 項提案與複雜度評估**：
+  1. **核心背水過載砲 `/bastion last_stand`**（中低複雜度 → **本版實作**）：當核心 HP 低於門檻（或指定 `force` 測試），消耗團隊銅幣發射過載衝擊波清除周遭敵軍並暫停攻勢壓迫。
+  2. **一鍵戰術巨集 `/bastion macro <defense|assault|recovery>`**（中低複雜度 → **本版實作**）：單一指令連動既有防禦修復、前線補給／彈藥補充與醫療撤離流程，降低團戰操作負擔。
+  3. **黎明戰報自動廣播 `_sb_tickMorningReport`**（低複雜度 → **本版實作**）：每日清晨固定刻點彙整昨夜擊殺數、破城警戒與經濟概況並廣播給線上玩家。
+  4. **核心自動神盾閥 `/bastion auto_aegis`**（中低複雜度 → **本版實作**）：核心 HP 跌破保護線且團隊銅幣足夠時自動開啟 Aegis 護盾防暴斃。
+  5. **跨據點動態補給車隊 3D 實體護送事件**（高複雜度／涉及實體 AI 與路徑 Visual QA → **延後至 `v0.57.0` 完整版里程碑**）。
+- **驗證結果**：`gen_symbol_map.py` (`SYMBOL_MAP.md` 94 lines)、`build_pack.py`、`ci_check.py` (`ast_checked=9`, `soft_locks=0`)、`run_e2e.py --mode static` (`ok=True`, `errors=0`)、`run_e2e.py --mode fast --probes state,v056_verify,v057_verify` (`PASS=1`, `elapsed=44.12s`, `v056_verify.ok=True`, `v057_verify.ok=True`, `d_server_ok=True`)；fast daemon 已停止。
+
+---
+
+## 零之二、v0.56.0 創意發想、複雜度評估與實作明細（Fast Verification Cycle）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **前哨彈藥鑄造廠（Outpost Munitions Foundry）** | 中 | **本版實作 (`v0.56.0`)** | `/bastion foundry [status\|collect\|force]`：開戰期間自動依友軍前哨數積累 9mm 與 5.56 虛擬彈藥庫存（最高 600 / 300），一鍵直入彈藥庫。 |
+| 2 | **動態夜間戰場詞條（Dynamic Night Battlefield Modifiers）** | 中–高 | **本版實作 (`v0.56.0`)** | `/bastion night_mod [status\|roll]`：每晚自動輪替「電網過載護盾 / 戰地懸賞狂熱 / 濃霧突擊警戒 / 快速後勤週期」並真實驅動護盾回充或冷卻縮減。 |
+| 3 | **核心神盾受擊反彈衝擊波（Core Aegis Reactive Shockwave）** | 中 | **本版實作 (`v0.56.0`)** | 核心開啟神盾（`sb_aegis_until`）期間遭到敵軍貼臉攻擊時自動觸發 14m 震退衝擊波與 8 魔傷。 |
+| 4 | **夜戰王牌統計與破曉表揚（Nightly Battlefield Ace）** | 低–中 | **本版實作 (`v0.56.0`)** | `/bastion ace`：追蹤最高夜間擊殺領先者並於破曉自動廣播授勳表揚。 |
+| 5 | **核心決戰過載砲（Core Last-Stand Overcharge Cannon）** | 高 | **延後至 `v0.57.0`** | 納入下一第 3 版（`v0.57.0`）隨完整 124 測項＋RTX 4090 視覺驗收進行整合。 |
+| 6 | **Bastion 控制面板戰術能力整合（Bastion Control GUI Tactical Integration）** | 高 | **延後至 `v0.57.0`** | 將高頻戰術功能整合至可視化面板與 4090 視覺截圖驗收。 |
+
+### 2. `v0.56.0` 新增檔案與驗證結果
+- **實作檔**：[`starfall_mod_v056_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v056_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（擊殺王牌／核心受擊反射／`_sb_p40 === 36` 與指令註冊）及 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v056_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=544`）、`ci_check.py`（`id_refs_checked=3693, sb_keys_checked=333, js_no_undef_checked=30, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速實機驗證（`--mode fast --probes state,v055_verify,v056_verify`）**：`ok=True`（`cold_boot` 43.547s），`v055_verify` 與 `v056_verify`（`foundryOk=True, nightModOk=True, aegisReflectOk=True, aceOk=True`）皆為 `ok=True`，`D:\server` 完整性檢查 `ok=True`（`immutable_checked=461`）。
+
+---
+
+# Starfall Bastion v0.55.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.55.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.55.0 創意發想、複雜度評估與實作明細（Fast Verification Cycle）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **前哨自動砌牆修繕無人機（Outpost Auto-Masonry Drone）** | 中 | **本版實作 (`v0.55.0`)** | `/bastion masonry [force]`：消耗 `40` 銅幣（冷卻 90 秒）自動復原至多 24 格受損建築方塊（`_sb_loadDamagedBlocks`）並補強四門 `+10%`。 |
+| 2 | **全防線 EMP 衝擊力場（EMP Shockwave Dome）** | 中–高 | **本版實作 (`v0.55.0`)** | `/bastion emp_dome [force]`：消耗 `70` 銅幣（冷卻 120 秒）於核心 36m 內放射 EMP 震退並施加緩速 III＋虛弱 II＋高光與 6 魔傷。 |
+| 3 | **戰術冷卻加速器（Tactical Cooldown Accelerator）** | 低–中 | **本版實作 (`v0.55.0`)** | `/bastion haste_cmd [force]`：消耗 `60` 銅幣（冷卻 180 秒）將超頻／砲塔補給／信號彈／轟炸／神盾等進行中冷卻統一縮減 20 秒。 |
+| 4 | **防線低補給與損壞預警檢查（Perimeter Low-Supply Alert Check）** | 低 | **本版實作 (`v0.55.0`)** | `/bastion alert_check`：彙檢核心 <70%、城門 <50%、電網停電中與團隊銅幣 <100 等風險指標。 |
+| 5 | **前哨彈藥鑄造廠（Outpost Munitions Foundry）** | 中 | **延後至 `v0.56.0`** | 連動前哨數定期鑄造步槍／狙擊步槍虛擬彈藥。 |
+| 6 | **核心決戰過載砲（Core Last-Stand Overcharge Cannon）** | 高 | **延後至 `v0.57.0`** | 核心生命危險時解鎖的全防線終極反擊砲，留待下第 3 版完整 124 測項＋4090 視覺驗收。 |
+
+### 2. `v0.55.0` 新增檔案與驗證結果
+- **實作檔**：[`starfall_mod_v055_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v055_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（指令註冊）及 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v055_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=543`）、`ci_check.py`（`id_refs_checked=3690, sb_keys_checked=320, js_no_undef_checked=29, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速實機驗證（`--mode fast --probes state,v054_verify,v055_verify`）**：`ok=True`（`cold_boot` 43.687s），`v054_verify` 與 `v055_verify`（`masonryOk=True, empDomeOk=True, hasteCmdOk=True, alertOk=True`）皆為 `ok=True`，`D:\server` 完整性檢查 `ok=True`（`immutable_checked=461`）。
+
+---
+
+# Starfall Bastion v0.54.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.54.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.54.0 創意發想、複雜度評估與實作明細（Full 124-Case + 4090 Visual QA Milestone）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **敵方主堡軌道齊射支援（Citadel Siege Orbital Salvo）** | 高 | **本版實作 (`v0.54.0`)** | `/bastion salvo [force]`：消耗 `120` 銅幣（冷卻 4 分鐘），鎖定已載入主堡（或周邊座標）48m 內最多 12 名敵軍發射軌道重力砲覆蓋打擊（18 魔傷＋零方塊破壞）。 |
+| 2 | **載具緊急空運吊掛救援（Emergency Field Vehicle Airlift）** | 中–高 | **本版實作 (`v0.54.0`)** | `/bastion airlift [force]`：消耗 `45` 銅幣（冷卻 90 秒），將 160m 內最多 2 輛 `superbwarfare:*` 載具空運吊回基地停機坪並滿血修復。 |
+| 3 | **夜間照明彈矩陣（Night Illumination Flare Grid）** | 低 | **本版實作 (`v0.54.0`)** | `/bastion illum [force]`：消耗 `20` 銅幣（冷卻 60 秒）為全隊提供 60 秒夜視並高光標記基地 96m 內存活敵軍 20 秒。 |
+| 4 | **Bastion 指令中樞索引（Bastion Command Hub Index）** | 低 | **本版實作 (`v0.54.0`)** | `/bastion hub`：依戰鬥／防禦／後勤／偵察分類回傳精簡高頻 `/bastion` 指令速查面板。 |
+| 5 | **前哨自動砌牆修繕無人機（Outpost Auto-Masonry Drone）** | 中 | **延後至 `v0.55.0`** | 連動前哨修復與基地結構維護排程。 |
+| 6 | **全防線 EMP 衝擊力場（EMP Shockwave Dome）** | 中–高 | **延後至 `v0.55.0`** | 核心周邊短時間癱瘓並擊退高速突進敵軍與轟炸工兵。 |
+
+### 2. `v0.54.0` 新增檔案、驗證修正與完整驗收結果
+- **實作檔**：[`starfall_mod_v054_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v054_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（指令註冊）及 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v054_verify` ＋ 同步修正 `v039_spawn` 敵軍戰線距友軍從剛好 `44.0m` 臨界距放寬至 `52m`，消除 `laneFollowersSteered=3` 邊界抖動）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=542`）、`ci_check.py`（`id_refs_checked=3688, sb_keys_checked=311, js_no_undef_checked=28, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速探針預檢（`--mode fast --probes state,v052_verify,v053_verify,v054_verify`）**：`ok=True`（`cold_boot` 41.781s），四組探針皆為 `ok=True`。
+- **完整 124 測項 E2E ＋ RTX 4090 1080p 視覺 QA（`--mode full`）**：
+  - 總耗時 **`556.81s`（9 分 17 秒）**，`ok=True`，**`PASS=123/124`**、`FAIL_BASELINE_V0220=1`、`FAIL_HARNESS=0`、`FAIL_REGRESSION=0`（`v39_pf.laneFollowersSteered=4, stressOk=True`）。
+  - **S5 4090 視覺 QA**：`15/15` 截圖全數通過 OpenCV 缺貼圖檢查＋`qwen2.5vl:7b` VLM 審查（`gl_65539=0, missing_assets=0, kubejs_error_count=0, vlm_overlap_sec=26.77, guardrail_19.ok=True`），新鮮截圖（`17` 張＋報告共 `18` 檔）已歸檔至 `%LOCALAPPDATA%\TaskMonitor\Shared_Data\vqa_archive\v0.54.0\`。
+  - **`D:\server` 完整性檢查**：`ok=True`（`immutable_checked=461, region_count=29->29, diffs=[]`）。
+
+---
+
+# Starfall Bastion v0.53.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.53.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.53.0 創意發想、複雜度評估與實作明細（Fast Verification Cycle）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **聲學誘餌信標（Acoustic Decoy Beacon）** | 中–高 | **本版實作 (`v0.53.0`)** | `/bastion decoy [force]`：消耗 `35` 銅幣（冷卻 60 秒）架設 20 秒低頻聲波信標，將 32m 內敵軍推向熱點並高光標記。 |
+| 2 | **發電廠緊急併聯過載（Power Plant Emergency Surge）** | 低–中 | **本版實作 (`v0.53.0`)** | `/bastion grid_surge [force]`：消耗 `50` 銅幣（冷卻 120 秒）立即清除停電狀態、啟動 60 秒備用電池並搶修發電廠耐久 `+25%`（上限 100%）。 |
+| 3 | **戰術裝甲板空投（Tactical Armor Plate Surge）** | 低 | **本版實作 (`v0.53.0`)** | `/bastion armor_drop [force]`：消耗 `40` 銅幣（冷卻 90 秒）為全隊提供 30 秒 傷害吸收 II＋抗性＋抗火 防護。 |
+| 4 | **防線戰備稽核評分（Perimeter Readiness Audit）** | 低 | **本版實作 (`v0.53.0`)** | `/bastion audit`：依核心耐久、四門耐久、MFFS 建造、電網未停電與前哨協同計算 0–100 戰備評分（`sb_audit_score`）。 |
+| 5 | **敵方主堡軌道齊射支援（Citadel Siege Orbital Salvo）** | 高 | **延後至 `v0.54.0`** | 納入下一第 3 版隨完整 124 測項＋RTX 4090 視覺驗收進行整合。 |
+| 6 | **載具緊急空運吊掛救援（Emergency Field Vehicle Airlift）** | 中–高 | **延後至 `v0.54.0`** | 將基地周邊受困載具緊急空運回停機坪整補，排入 `v0.54.0` Full QA。 |
+
+### 2. `v0.53.0` 新增檔案與驗證結果
+- **實作檔**：[`starfall_mod_v053_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v053_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（`_sb_p40 === 36` 誘餌吸引與指令註冊）及 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v053_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=541`）、`ci_check.py`（`id_refs_checked=3688, sb_keys_checked=302, js_no_undef_checked=27, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速實機驗證（`--mode fast --probes state,v052_verify,v053_verify`）**：`ok=True`（`cold_boot` 43.234s），`v052_verify` 與 `v053_verify`（`decoyOk=True, gridSurgeOk=True, armorDropOk=True, auditOk=True`）皆為 `ok=True`，`D:\server` 完整性檢查 `ok=True`（`immutable_checked=461`）。
+
+---
+
+# Starfall Bastion v0.52.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.52.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.52.0 創意發想、複雜度評估與實作明細（Fast Verification Cycle）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **前哨自動防禦砲塔中繼（Outpost Automated Defense Turret Relay）** | 中–高 | **本版實作 (`v0.52.0`)** | `/bastion turret_relay [status\|fire\|force]`：花費 `30` 銅幣（冷卻 40 秒）聯動至多 4 座已載入友軍前哨的防禦火網，對前哨 32m 內敵軍實施電弧齊射。 |
+| 2 | **義體超頻爆發模組（Cybernetic Implant Overclock Burst）** | 中 | **本版實作 (`v0.52.0`)** | `/bastion overclock [force]`：消耗 `65` 銅幣（冷卻 120 秒）為全隊施加 25 秒 速度 II / 急迫 II / 力量 I / 夜視 戰鬥超頻。 |
+| 3 | **戰地工程搶修空投（Field Engineer Instant Fortify）** | 低–中 | **本版實作 (`v0.52.0`)** | `/bastion bunker_drop [force]`：消耗 `45` 銅幣（冷卻 90 秒）為四門緊急搶修 `+15%` HP、MFFS 回充 `+200 HP` 並強化 48m 內友軍守衛抗性。 |
+| 4 | **基地後勤與經濟即時總覽（Base Logistics Snapshot）** | 低 | **本版實作 (`v0.52.0`)** | `/bastion logistics`：彙總團隊總銅幣、友軍前哨數、運輸班次、分紅獎金池與 AE2 / 砲塔網路階級。 |
+| 5 | **聲學誘餌信標（Acoustic Decoy Beacon）** | 中–高 | **延後至 `v0.53.0`** | 吸引防線外敵軍聚集指定熱點，搭配砲塔或轟炸集中清理。 |
+| 6 | **敵方主堡軌道齊射支援（Citadel Siege Orbital Salvo）** | 高 | **延後至 `v0.54.0`** | 排入第 3 版（`v0.54.0`）隨完整 124 測項＋RTX 4090 視覺驗收里程碑一併實測。 |
+
+### 2. `v0.52.0` 新增檔案與驗證結果
+- **實作檔**：[`starfall_mod_v052_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v052_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（指令註冊）及 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v052_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=540`）、`ci_check.py`（`id_refs_checked=3688, sb_keys_checked=291, js_no_undef_checked=26, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速實機驗證（`--mode fast --probes state,v051_verify,v052_verify`）**：`ok=True`（`cold_boot` 43.36s），`v051_verify` 與 `v052_verify`（`relayOk=True, overclockOk=True, bunkerOk=True, logisticsOk=True`）皆為 `ok=True`，`D:\server` 完整性檢查 `ok=True`（`immutable_checked=461`）。
+
+---
+
+# Starfall Bastion v0.51.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.51.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.51.0 創意發想、複雜度評估與實作明細（Full 124-Case + 4090 Visual QA Milestone）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **裝甲補給護航車隊 v2（Armored Supply Convoy Escort v2）** | 高 | **本版實作 (`v0.51.0`)** | `/bastion convoy [status\|start\|complete\|force]`：三段式路線推進（每 400 tick 前進一段），完成護航後發放 `+140` 銅幣＋`+128` 9mm 虛擬彈藥。 |
+| 2 | **軌道雷射防空網（Orbital Laser Anti-Air Grid）** | 中–高 | **本版實作 (`v0.51.0`)** | `/bastion aa_grid [status\|sweep\|force]`：消耗 `40` 銅幣（冷卻 30 秒）掃描 140m 高空／飛行敵軍，發射光束並造成 16 魔法傷害。 |
+| 3 | **全隊緊急彈藥空投（Emergency Squad Ammo Resupply Drop）** | 低–中 | **本版實作 (`v0.51.0`)** | `/bastion ammo_drop [force]`：消耗 `55` 銅幣（冷卻 90 秒）為全隊直接補充 `+120` 9mm、`+60` 5.56、`+32` 7.62 虛擬彈藥。 |
+| 4 | **防線 DEFCON 威脅評估（Perimeter DEFCON Threat Assessment）** | 低 | **本版實作 (`v0.51.0`)** | `/bastion threat`：依核心血量比、血月／無盡模式與核心 96m 內存活敵軍數計算 DEFCON 1–5 警戒等級（`sb_threat_defcon`）。 |
+| 5 | **前哨自動防禦砲塔中繼（Outpost Automated Defense Turret Relay）** | 中–高 | **延後至 `v0.52.0`** | 連動友軍前哨與砲塔防空火網，支援 `/bastion turret_relay`。 |
+| 6 | **義體超頻爆發模組（Cybernetic Implant Overclock Burst）** | 中 | **延後至 `v0.52.0`** | 消耗銅幣於短時間內倍增已裝配義體戰鬥屬性。 |
+
+### 2. `v0.51.0` 新增檔案與完整驗收結果
+- **實作檔**：[`starfall_mod_v051_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v051_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（`_sb_p40 === 36` 護航推進與指令註冊）及 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v051_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=539`）、`ci_check.py`（`id_refs_checked=3688, sb_keys_checked=282, js_no_undef_checked=25, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速探針預檢（`--mode fast --probes state,v049_verify,v050_verify,v051_verify`）**：`ok=True`（`cold_boot` 42.234s），四組探針皆為 `ok=True`。
+- **完整 124 測項 E2E ＋ RTX 4090 1080p 視覺 QA（`--mode full`）**：
+  - 總耗時 **`556.44s`（9 分 16 秒）**，`ok=True`，**`PASS=123/124`**、`FAIL_BASELINE_V0220=1`、`FAIL_HARNESS=0`、`FAIL_REGRESSION=0`。
+  - **S5 4090 視覺 QA**：`15/15` 截圖全數通過 OpenCV 缺貼圖檢查＋`qwen2.5vl:7b` VLM 審查（`gl_65539=0, missing_assets=0, kubejs_error_count=0, vlm_overlap_sec=26.58, guardrail_19.ok=True`），新鮮截圖（`17` 張＋報告共 `18` 檔）已歸檔至 `%LOCALAPPDATA%\TaskMonitor\Shared_Data\vqa_archive\v0.51.0\`。
+  - **`D:\server` 完整性檢查**：`ok=True`（`immutable_checked=461, region_count=29->29, diffs=[]`）。
+
+---
+
+# Starfall Bastion v0.50.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.50.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.50.0 創意發想、複雜度評估與實作明細（Fast Verification Cycle）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **天候護盾引雷轉能器（Weather Shield Lightning Redirector）** | 中–高 | **本版實作 (`v0.50.0`)** | `/bastion redirector [status\|pulse\|force]`：在天候護盾上線且非晴朗天候時自動每 10 秒將雷電導向敵軍（最多 6 隻、12 魔傷），並為 MFFS 護盾回充 `+150 HP`。 |
+| 2 | **戰地醫療無人機（Field Medevac Drone）** | 低–中 | **本版實作 (`v0.50.0`)** | `/bastion medevac [force]`：花費 `45` 銅幣（冷卻 90 秒）為全隊恢復滿血、透過 Java 熱路徑清除毒素／凋零／虛弱／緩速／黑暗負面狀態並施加 12 秒再生＋傷害吸收。 |
+| 3 | **戰線分紅獎金池（Squad Bounty Dividend Pool）** | 低 | **本版實作 (`v0.50.0`)** | `/bastion dividend [status\|payout\|force]`：每次擊殺敵軍自動累積 `+5` 銅幣進公共獎金池（上限 `2000`），執行發放後均分全隊（`_sb_onV050HostileDeath`）。 |
+| 4 | **智慧雷區即時重裝（Smart Minefield Instant Rearm）** | 低–中 | **本版實作 (`v0.50.0`)** | `/bastion minefield_rearm [force]`：花費 `50` 銅幣（冷卻 120 秒）一鍵重置所有地雷冷卻與方塊並保留既有 `sb_minefield_kills` 紀錄。 |
+| 5 | **裝甲補給護航車隊 v2（Armored Supply Convoy Escort v2）** | 高 | **延後至 `v0.51.0`** | 納入下一第 3 版隨完整 124 測項＋RTX 4090 視覺驗收進行總整合與 1080p 實機檢視。 |
+| 6 | **軌道雷射防空網（Orbital Laser Anti-Air Grid）** | 中–高 | **延後至 `v0.51.0`** | 鎖定高空飛行襲擊單位（幻翼／飛行特感），排入 `v0.51.0` 完整驗收週期。 |
+
+### 2. `v0.50.0` 新增檔案與驗證結果
+- **實作檔**：[`starfall_mod_v050_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v050_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（擊殺獎金池 Hook、`_sb_p40 === 36` 與指令註冊）及 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v050_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=538`）、`ci_check.py`（`id_refs_checked=3684, sb_keys_checked=272, js_no_undef_checked=24, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速實機驗證（`--mode fast --probes state,v049_verify,v050_verify`）**：`ok=True`（`cold_boot` 42.563s），`v049_verify` 與 `v050_verify`（`redirectorOk=True, medevacOk=True, dividendOk=True, mineRearmOk=True`）皆為 `ok=True`，`D:\server` 完整性檢查 `ok=True`（`immutable_checked=461`）。
+
+---
+
+# Starfall Bastion v0.49.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.49.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.49.0 創意發想、複雜度評估與實作明細（Fast Verification Cycle）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **前哨後勤運輸機自動調撥（Outpost Logistics Shuttle）** | 中 | **本版實作 (`v0.49.0`)** | `/bastion shuttle [status\|dispatch\|force]`：依控制友軍前哨數發放 `owned*12` 銅幣，若已解鎖 B1 AE2 同步注入 `owned*4` 鐵錠（冷卻 120 秒）。 |
+| 2 | **防線士氣逆境空投補給（Adaptive Comeback Supply Drop）** | 中 | **本版實作 (`v0.49.0`)** | `/bastion comeback [status\|claim\|force]`：核心低於 50% 或城門破防時解鎖領取，全隊獲得 `+75` 銅幣、`+96` 9mm 虛擬彈藥與 20 秒抗性／再生。 |
+| 3 | **戰術雷達全向掃描（Tactical Radar Recon Pulse）** | 低 | **本版實作 (`v0.49.0`)** | `/bastion radar [force]`：消耗 `25` 銅幣掃描方圓 128m 敵軍數量、空中單位與東西南北方位分布，並施加 16 秒高光標記。 |
+| 4 | **核心緊急神盾過載（Core Emergency Aegis Overcharge）** | 低–中 | **本版實作 (`v0.49.0`)** | `/bastion aegis [force]`：消耗 `80` 銅幣（冷卻 4 分鐘）緊急修復核心 `+15%` 生命並展開 30 秒神盾防護場，同步刷新核心 BossBar。 |
+| 5 | **天候護盾引雷轉能器（Weather Shield Lightning Redirector）** | 中–高 | **延後至 `v0.50.0`** | 連動 `sb_ct_weather_shield` 與 `sb_weather_state`，於惡劣天候下轉化為基地防護與資源紅利。 |
+| 6 | **裝甲補給護航車隊 v2（Armored Supply Convoy Escort v2）** | 高 | **延後至 `v0.51.0`** | 複雜的多波護航路徑＋敵軍伏擊邏輯，排入下一版完整 124 測項＋4090 視覺驗收里程碑。 |
+
+### 2. `v0.49.0` 新增檔案與驗證結果
+- **實作檔**：[`starfall_mod_v049_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v049_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（城門破防 Hook、`_sb_p40 === 36` 與指令註冊）及 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v049_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=537`）、`ci_check.py`（`id_refs_checked=3682, sb_keys_checked=262, js_no_undef_checked=23, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速實機驗證（`--mode fast --probes state,v048_verify,v049_verify`）**：`ok=True`（`cold_boot` 42.875s），`v048_verify` 與 `v049_verify`（`shuttleOk=True, comebackOk=True, radarOk=True, aegisOk=True`）皆為 `ok=True`，`D:\server` 完整性檢查 `ok=True`（`immutable_checked=461`）。
+
+---
+
+# Starfall Bastion v0.48.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.48.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.48.0 創意發想、複雜度評估與實作明細（Full 124-Case + 4090 Visual QA Milestone）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **無盡血月模式與主堡多階段首領（Endless Blood Moon）** | 高 | **本版實作 (`v0.48.0`)** | `/bastion endless <status\|enable\|disable>`：夜間強制血月並強化主堡首領（抗性＋力量），破曉累計波次與紀錄並發放 `120 + 25*wave` 銅幣紅利（Day > 120 亦自動啟動）。 |
+| 2 | **載具緊急彈射座椅與自動降落傘（Vehicle Eject Seat）** | 中–高 | **本版實作 (`v0.48.0`)** | `/bastion eject [force]` ＋ `EntityEvents.beforeHurt` 致死自動彈射：搭乘 `superbwarfare:*` 載具瀕死或手動觸發時脫離載具上拋並附加緩降（16s）、抗性與傷害吸收。 |
+| 3 | **戰術精準轟炸（Tactical Precision Barrage）** | 中 | **本版實作 (`v0.48.0`)** | `/bastion barrage [force]`：花費 `95` 銅幣（冷卻 3 分鐘）呼叫三波 22m 精準覆蓋打擊（高光＋14 魔法傷害，零方塊破壞、不傷友軍）。 |
+| 4 | **指揮官戰報總覽與軍階（Bastion Combat Digest）** | 低 | **本版實作 (`v0.48.0`)** | `/bastion digest`：整合連殺峰值、HVT 擊破、零破防夜、無人機指令、補給與無盡波次計算戰功分與軍階（新兵／士官長／戰術指揮官／星墜元帥）。 |
+| 5 | **前哨後勤運輸機自動調撥（Outpost Logistics Shuttle）** | 中 | **延後至 `v0.49.0`** | 與前哨協同 Tier 2+ 串接，定期把前哨產出直轉 B1 基地金庫或 AE2。 |
+| 6 | **防線士氣逆境空投補給（Adaptive Comeback Drop）** | 中 | **延後至 `v0.49.0`** | 核心或城門危急損血時自動觸發低冷卻緊急物資支援。 |
+
+### 2. `v0.48.0` 新增檔案與完整驗收結果
+- **實作檔**：[`starfall_mod_v048_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v048_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（`beforeHurt` 瀕死彈射、`_sb_p40 === 36`、指令註冊）與 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v048_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=536`）、`ci_check.py`（`id_refs_checked=3680, sb_keys_checked=252, js_no_undef_checked=22, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速探針預檢（`--mode fast --probes state,v046_verify,v047_verify,v048_verify`）**：`ok=True`（`cold_boot` 42.0s），三版探針皆為 `ok=True`。
+- **完整 124 測項 E2E ＋ RTX 4090 1080p 視覺 QA（`--mode full`）**：
+  - 總耗時 **`553.94s`（9 分 14 秒）**，`ok=True`，`PASS=122/124`、`FAIL_BASELINE_V0220=2`、`FAIL_HARNESS=0`、`FAIL_REGRESSION=0`。
+  - **S5 4090 視覺 QA**：`15/15` 截圖全數通過 OpenCV 缺貼圖檢查＋`qwen2.5vl:7b` VLM 審查（`gl_65539=0, missing_assets=0, kubejs_error_count=0, vlm_overlap_sec=26.94, guardrail_19.ok=True`），新鮮截圖（`17` 張＋報告共 `18` 檔）已歸檔至 `%LOCALAPPDATA%\TaskMonitor\Shared_Data\vqa_archive\v0.48.0\`。
+  - **`D:\server` 完整性檢查**：`ok=True`（`immutable_checked=461, region_count=29->29, diffs=[]`）。
+
+---
+
+# Starfall Bastion v0.47.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.47.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.47.0 創意發想、複雜度評估與實作明細（Fast Verification Cycle）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **CelesTech 自主巡邏無人機編隊（Autonomous Patrol Wing）** | 中 | **本版實作 (`v0.47.0`)** | `/bastion drone <status\|guard\|patrol\|hunter>` 切換巡邏姿態（抗性／速度／力量＋加速），由 `_sb_tickDroneWing` 於基地 110m 內自動增益 `sb_ct_drone`。 |
+| 2 | **砲塔一鍵彈藥與電力補給（Turret Ammo & Power Resupply）** | 低 | **本版實作 (`v0.47.0`)** | `/bastion turret resupply [force]`：消耗 `35` 銅幣（冷卻 60 秒）一次搶修全基地 140m 內玩家砲塔血量、補滿 `4000` FE 並解除待機模式。 |
+| 3 | **戰術信號彈（Tactical Flare Beacon）** | 中 | **本版實作 (`v0.47.0`)** | `/bastion flare <rally\|strike> [force]`：`rally`（`40` 銅幣）治療並增益 24m 友軍與玩家；`strike`（`75` 銅幣）高光虛弱並以魔法衝擊波打擊 20m 敵軍。 |
+| 4 | **前哨補給線協同（Outpost Supply Line Synergy）** | 低–中 | **本版實作 (`v0.47.0`)** | `/bastion synergy` 依控制友軍前哨數量（Tier 1: 1–2、Tier 2: 3–4、Tier 3: 5+）提供基地光環增益與每日黎明後勤紅利（`+15/+35/+60` 銅幣）。 |
+| 5 | **無盡血月模式與主堡多階段首領** | 高 | **延後至 `v0.48.0`** | 併入第 3 版隨完整 124 測項＋4090 1080p 視覺驗收進行總測試。 |
+| 6 | **載具緊急彈射座椅與自動降落傘** | 中–高 | **延後至 `v0.48.0`** | 涉及載具卸離與緩降觸發整合，留待第 3 版整合驗收。 |
+
+### 2. `v0.47.0` 新增檔案與驗證結果
+- **實作檔**：[`starfall_mod_v047_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v047_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（`_sb_p40 === 36` 與指令註冊）及 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v047_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=535`）、`ci_check.py`（`id_refs_checked=3679, sb_keys_checked=243, js_no_undef_checked=21, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速實機驗證（`--mode fast --probes state,v046_verify,v047_verify`）**：`ok=True`（`cold_boot` 40.766s），`v046_verify` 與 `v047_verify`（`droneOk=True, resupplyOk=True, flareOk=True, synergyOk=True`）皆為 `ok=True`，`D:\server` 完整性檢查 `ok=True`（`immutable_checked=461`）。
+
+---
+
+# Starfall Bastion v0.46.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.46.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.46.0 創意發想、複雜度評估與實作明細（Fast Verification Cycle）
+
+### 1. 本版 6 項點子與複雜度決策表
+
+| # | 點子與機制 | 實作複雜度 | 決策 | 說明 / 模組歸屬 |
+| --- | --- | --- | --- | --- |
+| 1 | **連殺激勵與戰術狂潮（Killstreak Momentum）** | 低 | **本版實作 (`v0.46.0`)** | 12 秒窗口累積擊殺，於 `10 / 25 / 50` 連殺發放速度/挖掘/再生/吸收增益與 `15 / 40 / 100` 銅幣。 |
+| 2 | **動態高價值目標懸賞（Dynamic HVT Bounty）** | 低–中 | **本版實作 (`v0.46.0`)** | Day 2+ 夜晚自動於防線外標記發光 `[通緝 HVT] 敵軍高價值目標`（`sb_hvt_target`），擊破賞 `80` 銅幣；附 `/bastion hvt [status\|spawn]`。 |
+| 3 | **防線緊急超頻（Emergency Perimeter Overdrive）** | 中 | **本版實作 (`v0.46.0`)** | `/bastion overdrive [force]`：花費 `60` 銅幣（冷卻 5 分鐘），立即搶修四門 `+25%` 生命、對門前 10m 敵軍施放電磁擊退並持續 45 秒強化友軍守衛。 |
+| 4 | **黎明零破防獎勵（Dawn Zero-Breach Bonus）** | 低 | **本版實作 (`v0.46.0`)** | 夜間核心與四門未曾破防/受損時，於破曉自動發放 `50` 銅幣防守紅利、修復四門微損 `+15%` 並累計 `sb_zero_breach_nights`。 |
+| 5 | **CelesTech 自主巡邏無人機編隊（Autonomous Patrol Wing）** | 中 | **延後至 `v0.47.0`** | 整合 `/bastion drone <guard\|patrol\|hunter>` 與編隊 AI 巡邏排程。 |
+| 6 | **無盡血月模式與主堡多階段首領** | 高 | **延後至 `v0.48.0`** | 涉及第 120 天後無限波次與 Boss 階段切換，留待第 3 版隨完整 124 測項 + 4090 視覺驗收一併推進。 |
+
+### 2. `v0.46.0` 新增檔案與驗證結果
+- **實作檔**：[`starfall_mod_v046_systems.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_v046_systems.js)、[`starfall_bastion_core.js`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js)（含 `sb_hvt_target` 生成標籤豁免）與 [`probe_bridge.py`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/tests_e2e/probe_bridge.py)（`v046_verify`）。
+- **三道靜態閘門**：`build_pack.py`（`overrides=534`）、`ci_check.py`（`id_refs_checked=3676, sb_keys_checked=236, js_no_undef_checked=20, soft_locks=0`）、`run_e2e.py --mode static`（`ok=True, files=16, errors=0`）。
+- **快速實機驗證（`--mode fast --daemon-serve --probes state,v046_verify`）**：`ok=True`（`cold_boot` 41.516s），`v046_verify` 四項子驗證全數通過（`ksOk=True, hvtOk=True, odOk=True, dawnOk=True, spawnedHvt=True, hvtFound=True`），`D:\server` 完整性檢查 `ok=True`（`immutable_checked=461`）。
+
+---
+
+# Starfall Bastion v0.45.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.45.0`**（MC 1.21.1 / NeoForge 21.1.268）｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 一、v0.45.0 已實作項目（自動化驗收兩階段大提速 Phase 1–2 ＋ 熱修復）
+
+### 1. Phase 1：全量 E2E 瘦身與 3 道靜態盲區閘門（19m → 9m56s）
+- **世界快照雜湊解耦**（`tests_e2e/server_manager.py`）：僅對種子、礦物／結構定義、datapacks 與世界生成 JS/Java 雜湊，純戰鬥／UI／商店腳本異動 100% 重用既有 `.mca` 快照。
+- **3 道靜態盲區閘門**（`tools/preflight_lint.py`）：`modid:id` 註冊存在性（`3,673` 處）、`sb_*` 跨檔讀寫一致性（`222` 鍵）與 KubeJS 零未定義變數掃描（`19` 支腳本）。
+- **S5 4090 VLM 平行重疊 ＋ 雙伺服器合併拓樸**（`tests_e2e/run_e2e.py`、`visual_qa.py`）：`--mode full` 壓縮至 **`596.36s`（9m 56s）**，`PASS=122/124`、`FAIL_REGRESSION=0`。
+
+### 2. Phase 2：`--mode fast` 常駐熱重載開發通道（`10.9s` 熱驗證）
+- **`tests_e2e/run_e2e.py --mode fast`**（Port `25578` / RCON `25588`）：純 reload-safe `server_scripts/*.js` 變更走 RCON `kubejs reload server_scripts`（實測 **`10.906s`**），其餘設定／世界生成腳本／Java 變更自動退回 `cold_boot`，滿 10 次或腳本報錯觸發斷路器自動重啟測試 JVM；同步升級 `_engine/qa_pipeline/headless_runner.py --mode reload` 為常駐 daemon 管理。
+
+---
+
+## 二、v0.44.0 前期重點回顧（Phase 7 EntityCulling 客戶端調優 / 40-Tick 分相平衡＋4 項基地設施與主堡防空原生 Java 熱路徑）
 
 ### 1. `EntityCulling` 客戶端異步遮擋剔除調優
 - 新增 [`config/entityculling.json`](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/config/entityculling.json)：關閉穿牆名條算繪（`renderNametagsThroughWalls: false`）、追蹤距離調至 `96`，並將防禦塔、戰鬥無人機、空中／地面載具與全息展示實體納入 `entityWhitelist` / `tickCullingWhitelist`，在不影響視覺與戰鬥判定的前提下顯著減輕客戶端渲染壓力。
