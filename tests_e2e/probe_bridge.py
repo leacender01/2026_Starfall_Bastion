@@ -4259,6 +4259,53 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v064_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _uxHubOk = false;
+        let _uxAuditOk = false;
+        let _err640 = "";
+        try {
+          if (typeof _sb_cmdUxHub === "function") {
+            let _prevUu = Number(_p.getInt("sb_uxhub_uses"));
+            let _prevUc = Number(_p.getInt("sb_uxhub_cd_tick"));
+            let _prevSv = Number(_p.getInt("sb_sbar_views"));
+            let _prevSl = String(_p.getString("sb_sbar_last") || "");
+            let _rUh = _sb_cmdUxHub(_srv, _lvl, _p, _pl, "force");
+            _uxHubOk = Boolean(
+              _rUh && _rUh.ok &&
+              Number(_p.getInt("sb_uxhub_uses")) === (_prevUu + 1) &&
+              Number(_p.getInt("sb_uxhub_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_uxhub_uses", _prevUu);
+            _p.putInt("sb_uxhub_cd_tick", _prevUc);
+            _p.putInt("sb_sbar_views", _prevSv);
+            _p.putString("sb_sbar_last", _prevSl);
+          }
+
+          if (typeof _sb_cmdUxAudit === "function") {
+            let _prevAv = Number(_p.getInt("sb_uxaudit_views"));
+            let _prevAl = String(_p.getString("sb_uxaudit_last") || "");
+            let _rUa = _sb_cmdUxAudit(_srv, _lvl, _p, _pl);
+            _uxAuditOk = Boolean(
+              _rUa && _rUa.ok &&
+              Number(_p.getInt("sb_uxaudit_views")) === (_prevAv + 1) &&
+              String(_p.getString("sb_uxaudit_last")).indexOf("clicks=") >= 0
+            );
+            _p.putInt("sb_uxaudit_views", _prevAv);
+            _p.putString("sb_uxaudit_last", _prevAl);
+          }
+        } catch (_e640) {
+          _err640 = String(_e640);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_uxHubOk && _uxAuditOk),
+          uxHubOk: _uxHubOk,
+          uxAuditOk: _uxAuditOk,
+          err: _err640
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

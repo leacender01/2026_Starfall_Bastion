@@ -1,4 +1,22 @@
-# Starfall Bastion v0.63.3 階段成果報告與下階段提案
+# Starfall Bastion v0.64.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.64.0`**（Mode B 實機方塊互動 / FTB Quests / UI 視覺可讀性與系統整併 Minor Milestone — 完成 `v0.63.1`–`v0.64.0` 整併並執行 124-case Full E2E + RTX 4090 1080p Visual QA 後發布 Release）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.64.0 創意發想、複雜度評估與實作明細（Minor Milestone）
+
+- **主題方向（Mode B 已核准）**：**實機方塊互動 / FTB Quests / UI 視覺可讀性與系統整併**
+- **本版 5 項提案與複雜度評估**：
+  1. **UX 總成中樞 `/bastion ux_hub [status|panel|apply|force]`**（中複雜度 → **本版實作**）：把 `ui_mode`、`alert_filter`、`quest_guide` 與實機方塊互動入口整合為單一操作面板，並支援一鍵套用清晰精簡高對比組態。
+  2. **UX 可讀性與互動體檢 `/bastion ux_audit`**（低複雜度 → **本版實作**）：彙整當前顯示密度、警報過濾等級、章節階段與實機互動總數為精簡體檢摘要。
+  3. **高對比狀態卡＋捷徑列聯動強化**（低複雜度 → **本版實作**）：於 `ux_hub panel` 串接 `hud_card`、`shortcuts`、`block_ux` 與 `quest_guide`。
+  4. **無冷卻測試介面整合 (`force`)**（低複雜度 → **本版實作**）：支援管理權限 `force` 確定性驗收並保留玩家原有設定。
+  5. **Client 全新原生側邊設定面板＋即時字體縮放（Java Sidecar 重編譯）**（高複雜度／需重編譯 JAR 與跨版本回歸 → **延後評估**）。
+
+---
+
+## 零之零、v0.63.3 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.63.3`**（Mode B 實機方塊互動 / FTB Quests / UI 視覺可讀性 Patch #3/3 — 僅本機快驗；下一版進入 **`v0.64.0`** 中版執行 124-case Full E2E + 4090 Visual QA 後發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 

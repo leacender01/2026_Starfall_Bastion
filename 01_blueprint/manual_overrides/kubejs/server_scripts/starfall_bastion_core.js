@@ -10428,6 +10428,30 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdShortcutBar === "function") _sb_cmdShortcutBar(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("ux_hub")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUxHub === "function") _sb_cmdUxHub(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUxHub === "function") _sb_cmdUxHub(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUxHub === "function") _sb_cmdUxHub(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("apply").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUxHub === "function") _sb_cmdUxHub(_s, _w, _p, _pl, "apply");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUxHub === "function") _sb_cmdUxHub(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("ux_audit")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUxAudit === "function") _sb_cmdUxAudit(_s, _w, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
