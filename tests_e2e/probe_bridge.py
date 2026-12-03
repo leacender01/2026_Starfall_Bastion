@@ -5943,6 +5943,64 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v071_5_verify") {
+        let _auditOk = false;
+        let _fixOk = false;
+        let _keepPlayerOk = false;
+        let _statusOk = false;
+        let _err715 = "";
+        let _savedLanes = null;
+        try {
+          let _cx5 = _p.getInt("sb_core_x");
+          let _cz5 = _p.getInt("sb_core_z");
+          let _ops5 = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+          let _tx = 0, _tz = 0, _found = false;
+          let _offs = [[170, 40], [-170, 40], [40, 170], [40, -170], [210, 210], [-210, -210]];
+          for (let _oi5 = 0; _oi5 < _offs.length && !_found; _oi5++) {
+            let _ax = _cx5 + _offs[_oi5][0], _az = _cz5 + _offs[_oi5][1];
+            let _clear = true;
+            for (let _dd = -2; _dd <= 12 && _clear; _dd++) {
+              if (_sb_isProtectedInfraCoord(_p, _ax + _dd, _az, _ops5) || _sb_isProtectedInfraCoord(_p, _ax + _dd, _az + 1, _ops5) || _sb_isProtectedInfraCoord(_p, _ax + _dd, _az - 1, _ops5)) _clear = false;
+            }
+            if (_clear) { _tx = _ax; _tz = _az; _found = true; }
+          }
+          if (!_found) throw "no_free_test_area";
+          _srv.runCommandSilent("forceload add " + _tx + " " + _tz + " " + (_tx + 10) + " " + _tz);
+          let _ty = 230;
+          _savedLanes = _sb_wfSegmentCache.waypointsByLane;
+          _sb_wfSegmentCache.waypointsByLane = { e2e_lane: [{ x: _tx, y: _ty, z: _tz }, { x: _tx + 8, y: _ty, z: _tz }] };
+          for (let _cl = -1; _cl <= 1; _cl++) for (let _cy2 = 0; _cy2 <= 2; _cy2++) { _lvl.getBlock(_tx, _ty + _cy2, _tz + _cl).set("minecraft:air"); _lvl.getBlock(_tx + 8, _ty + _cy2, _tz + _cl).set("minecraft:air"); }
+          // natural obstruction at first waypoint, player-placed obstruction at second waypoint
+          _lvl.getBlock(_tx, _ty + 1, _tz).set("minecraft:oak_log");
+          _lvl.getBlock(_tx + 8, _ty + 1, _tz).set("minecraft:sandstone");
+          _sb_markPlayerPlacedBlock(_p, _tx + 8, _ty + 1, _tz, _srv);
+
+          let _a1 = _sb_auditRoadClearance(_srv, _lvl, _p, false, 0);
+          _auditOk = Boolean(_a1 && _a1.blocked === 2 && _a1.fixed === 0);
+          if (!_auditOk) _err715 += "audit=" + JSON.stringify(_a1) + " ";
+
+          let _a2 = _sb_auditRoadClearance(_srv, _lvl, _p, true, 50);
+          let _logGone = String(_lvl.getBlock(_tx, _ty + 1, _tz).id).indexOf("air") >= 0;
+          let _sandKept = String(_lvl.getBlock(_tx + 8, _ty + 1, _tz).id) === "minecraft:sandstone";
+          _fixOk = Boolean(_a2 && _a2.fixed === 1 && _logGone);
+          _keepPlayerOk = Boolean(_a2 && _a2.skippedPlayer === 1 && _sandKept);
+          if (!_fixOk || !_keepPlayerOk) _err715 += "fix=" + JSON.stringify(_a2) + " logGone=" + _logGone + " sandKept=" + _sandKept + " ";
+
+          let _st = _sb_cmdRoadStatus(_srv, _p, null);
+          _statusOk = Boolean(_st && _st.audit && _st.audit.blocked === 1 && String(_st.snap).indexOf("grade=1:3") >= 0);
+          if (!_statusOk) _err715 += "status=" + JSON.stringify(_st) + " ";
+
+          _lvl.getBlock(_tx + 8, _ty + 1, _tz).set("minecraft:air");
+          _sb_unmarkPlayerPlacedBlock(_p, _tx + 8, _ty + 1, _tz, _srv);
+          _srv.runCommandSilent("forceload remove " + _tx + " " + _tz + " " + (_tx + 10) + " " + _tz);
+        } catch (_e715) {
+          _err715 += String(_e715);
+        }
+        if (_savedLanes !== null) _sb_wfSegmentCache.waypointsByLane = _savedLanes;
+        _e2e_reply(_ctx, { ok: Boolean(_auditOk && _fixOk && _keepPlayerOk && _statusOk), auditOk: _auditOk, fixOk: _fixOk, keepPlayerOk: _keepPlayerOk, statusOk: _statusOk, err: _err715 });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

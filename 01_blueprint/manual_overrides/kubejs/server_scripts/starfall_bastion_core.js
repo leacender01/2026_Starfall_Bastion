@@ -3504,6 +3504,7 @@ function _sb_sendHelp(_sb_target) {
   _sb_replyTarget(_sb_target, "§a  /bastion ae2 stock §7- 查詢 B1 AE2 礦錠與晶片餘量 | §a/bastion repair all §7- 一鍵總修復城門＋電網＋防線");
   _sb_replyTarget(_sb_target, "§a  /bastion drone_regroup §7- 召回天台無人機整隊 | §a/bastion airdrop_ping §7- 重發空投信標 | §a/bastion layout_check §7- 檢核設施佈局");
   _sb_replyTarget(_sb_target, "§a  /bastion bug <描述> §7- 回報 BUG 進開發排程信箱 | §a/bastion idea <描述> §7- 提交遊玩改良建議");
+  _sb_replyTarget(_sb_target, "§a  /bastion road_status §7- 檢查戰線道路是否有阻擋 | §a/bastion road_status fix §7- 一鍵清除路上的樹木土石（不動玩家方塊）");
 }
 
 function _sb_sendSupportHelp(_sb_target) {
@@ -11054,6 +11055,9 @@ ServerEvents.commandRegistry(_sb_ev => {
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdRoadStatus === "function") _sb_cmdRoadStatus(_s, _p, _pl);
             }))
+            .then(_sb_Cmd.literal("fix").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdRoadClearanceFix === "function") _sb_cmdRoadClearanceFix(_s, _w, _p, _pl);
+            })))
         )
         .then(
           _sb_Cmd.literal("polish_audit")
