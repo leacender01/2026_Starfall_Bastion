@@ -10719,6 +10719,30 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdConvoyLog === "function") _sb_cmdConvoyLog(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("warfront_master")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarfrontMaster === "function") _sb_cmdWarfrontMaster(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarfrontMaster === "function") _sb_cmdWarfrontMaster(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarfrontMaster === "function") _sb_cmdWarfrontMaster(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("deploy").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarfrontMaster === "function") _sb_cmdWarfrontMaster(_s, _w, _p, _pl, "deploy");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarfrontMaster === "function") _sb_cmdWarfrontMaster(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("warfront_audit")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarfrontAudit === "function") _sb_cmdWarfrontAudit(_s, _w, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
