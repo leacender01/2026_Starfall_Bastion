@@ -9693,6 +9693,72 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdBrief === "function") _sb_cmdBrief(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("turret_prio")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretPrio === "function") _sb_cmdTurretPrio(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretPrio === "function") _sb_cmdTurretPrio(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("boss").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretPrio === "function") _sb_cmdTurretPrio(_s, _p, _pl, "boss");
+            })))
+            .then(_sb_Cmd.literal("air").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretPrio === "function") _sb_cmdTurretPrio(_s, _p, _pl, "air");
+            })))
+            .then(_sb_Cmd.literal("closest").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretPrio === "function") _sb_cmdTurretPrio(_s, _p, _pl, "closest");
+            })))
+            .then(_sb_Cmd.literal("swarm").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretPrio === "function") _sb_cmdTurretPrio(_s, _p, _pl, "swarm");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("turret_autoammo")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretAutoAmmo === "function") _sb_cmdTurretAutoAmmo(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretAutoAmmo === "function") _sb_cmdTurretAutoAmmo(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("on").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretAutoAmmo === "function") _sb_cmdTurretAutoAmmo(_s, _p, _pl, "on");
+            })))
+            .then(_sb_Cmd.literal("off").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretAutoAmmo === "function") _sb_cmdTurretAutoAmmo(_s, _p, _pl, "off");
+            })))
+            .then(_sb_Cmd.literal("refill").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretAutoAmmo === "function") _sb_cmdTurretAutoAmmo(_s, _p, _pl, "refill");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTurretAutoAmmo === "function") _sb_cmdTurretAutoAmmo(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("shield_warn")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldWarn === "function") _sb_cmdShieldWarn(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldWarn === "function") _sb_cmdShieldWarn(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("arm").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldWarn === "function") _sb_cmdShieldWarn(_s, _p, _pl, "arm");
+            })))
+            .then(_sb_Cmd.literal("test").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldWarn === "function") _sb_cmdShieldWarn(_s, _p, _pl, "test");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdShieldWarn === "function") _sb_cmdShieldWarn(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("defense_diag")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDefenseDiag === "function") _sb_cmdDefenseDiag(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

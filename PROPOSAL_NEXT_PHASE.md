@@ -1,4 +1,22 @@
-# Starfall Bastion v0.59.3 階段成果報告與下階段提案
+# Starfall Bastion v0.60.1 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.60.1`**（Mode B 戰術防禦與自動化砲塔強化 Patch #1/3 — 僅本機快驗；`v0.61.0` 中版再統一跑 124-case Full E2E + 4090 Visual QA 後發布 GitHub Release 與更新正式服）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+
+---
+
+## 零、v0.60.1 創意發想、複雜度評估與實作明細（Patch #1/3 — Local Fast Cycle）
+
+- **主題方向（Mode B 已核准）**：**戰術防禦與自動化砲塔強化**
+- **本版 5 項提案與複雜度評估**：
+  1. **砲塔目標優先權切換 `/bastion turret_prio [status|boss|air|closest|swarm]`**（低複雜度 → **本版實作**）：切換全基地砲塔目標模式（`boss` / `air` / `closest` / `swarm`），持久化寫入 `sb_turret_priority` 並累計切換次數。
+  2. **砲塔自動補彈調度 `/bastion turret_autoammo [status|on|off|refill|force]`**（低複雜度 → **本版實作**）：開關自動補彈狀態，或花費 `40` 銅幣（`120s` 冷卻）透過 `StarfallVirtualAmmo` 為玩家／彈藥庫補充 `9mm +120` 與 `5.56 +60`。
+  3. **MFFS 護盾過載預警與緊急緩衝 `/bastion shield_warn [status|arm|test|force]`**（中複雜度 → **本版實作**）：開關護盾低電量預警武裝；觸發緊急緩衝（花費 `45` 銅幣或 `force`）可回充 MFFS 護盾 `+250 HP`（上限 `max(2000, max_hp)`）並向線上隊員廣播防線與四門預警。
+  4. **防線總覽診斷儀表板 `/bastion defense_diag`**（低複雜度 → **本版實作**）：一次輸出砲塔等級／目標優先權／自動補彈、MFFS 護盾百分比與預警狀態、四向城門、電廠與星殞核心綜合戰備讀數。
+  5. **Client 3D 全息砲塔射界網格渲染（Java Sidecar）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.61.0` 評估**）。
+
+---
+
+## 零之零、v0.59.3 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.59.3`**（Patch #3/3 — 僅本機快驗完成；下一版進入 **`v0.60.0`** Minor 里程碑執行 124-case Full E2E + 4090 Visual QA 後再統一發布 GitHub Release / Packwiz Pages）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 

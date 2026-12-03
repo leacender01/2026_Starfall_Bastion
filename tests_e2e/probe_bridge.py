@@ -3120,6 +3120,88 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v060_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _prioOk = false;
+        let _autoAmmoOk = false;
+        let _shieldWarnOk = false;
+        let _diagOk = false;
+        let _err601 = "";
+        try {
+          if (typeof _sb_cmdTurretPrio === "function") {
+            let _prevPr = String(_p.getString("sb_turret_priority") || "");
+            let _prevSw = Number(_p.getInt("sb_turret_prio_switches"));
+            let _rPr = _sb_cmdTurretPrio(_srv, _p, _pl, "boss");
+            _prioOk = Boolean(
+              _rPr && _rPr.ok &&
+              String(_p.getString("sb_turret_priority")) === "boss" &&
+              Number(_p.getInt("sb_turret_prio_switches")) === (_prevSw + 1)
+            );
+            _p.putString("sb_turret_priority", _prevPr);
+            _p.putInt("sb_turret_prio_switches", _prevSw);
+          }
+
+          if (typeof _sb_cmdTurretAutoAmmo === "function") {
+            let _prevAaOn = Boolean(_p.getBoolean("sb_turret_autoammo_on"));
+            let _prevAaRuns = Number(_p.getInt("sb_turret_autoammo_runs"));
+            let _prevAaCd = Number(_p.getInt("sb_turret_autoammo_cd_tick"));
+            let _rAa = _sb_cmdTurretAutoAmmo(_srv, _p, _pl, "force");
+            _autoAmmoOk = Boolean(
+              _rAa && _rAa.ok &&
+              Boolean(_p.getBoolean("sb_turret_autoammo_on")) === true &&
+              Number(_p.getInt("sb_turret_autoammo_runs")) === (_prevAaRuns + 1) &&
+              Number(_p.getInt("sb_turret_autoammo_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putBoolean("sb_turret_autoammo_on", _prevAaOn);
+            _p.putInt("sb_turret_autoammo_runs", _prevAaRuns);
+            _p.putInt("sb_turret_autoammo_cd_tick", _prevAaCd);
+          }
+
+          if (typeof _sb_cmdShieldWarn === "function") {
+            let _prevArm = Boolean(_p.getBoolean("sb_shield_warn_armed"));
+            let _prevTr = Number(_p.getInt("sb_shield_warn_triggers"));
+            let _prevWcd = Number(_p.getInt("sb_shield_warn_cd_tick"));
+            let _prevSh = Number(_p.getInt("sb_mffs_shield_hp"));
+            _p.putInt("sb_mffs_shield_hp", 1000);
+            let _rSw = _sb_cmdShieldWarn(_srv, _p, _pl, "force");
+            _shieldWarnOk = Boolean(
+              _rSw && _rSw.ok &&
+              Number(_p.getInt("sb_mffs_shield_hp")) === 1250 &&
+              Boolean(_p.getBoolean("sb_shield_warn_armed")) === true &&
+              Number(_p.getInt("sb_shield_warn_triggers")) === (_prevTr + 1)
+            );
+            _p.putBoolean("sb_shield_warn_armed", _prevArm);
+            _p.putInt("sb_shield_warn_triggers", _prevTr);
+            _p.putInt("sb_shield_warn_cd_tick", _prevWcd);
+            _p.putInt("sb_mffs_shield_hp", _prevSh);
+          }
+
+          if (typeof _sb_cmdDefenseDiag === "function") {
+            let _prevDc = Number(_p.getInt("sb_def_diag_checks"));
+            let _prevDl = String(_p.getString("sb_def_diag_last") || "");
+            let _rDd = _sb_cmdDefenseDiag(_srv, _p, _pl);
+            _diagOk = Boolean(
+              _rDd && _rDd.ok &&
+              Number(_p.getInt("sb_def_diag_checks")) === (_prevDc + 1) &&
+              String(_p.getString("sb_def_diag_last")).indexOf("turretLv=") >= 0
+            );
+            _p.putInt("sb_def_diag_checks", _prevDc);
+            _p.putString("sb_def_diag_last", _prevDl);
+          }
+        } catch (_e601) {
+          _err601 = String(_e601);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_prioOk && _autoAmmoOk && _shieldWarnOk && _diagOk),
+          prioOk: _prioOk,
+          autoAmmoOk: _autoAmmoOk,
+          shieldWarnOk: _shieldWarnOk,
+          diagOk: _diagOk,
+          err: _err601
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
