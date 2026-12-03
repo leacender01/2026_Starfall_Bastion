@@ -661,7 +661,6 @@ function _sb_spawnAntiArmorTrooper(_sb_lvl, _sb_x, _sb_y, _sb_z, _sb_cx, _sb_cy,
     if (!_sb_safeSetEntityPos(_m, _sb_x + 0.5, _sb_y, _sb_z + 0.5)) return null;
     _m.addTag("sb_anti_armor");
     _m.addTag("sb_lane_enemy");
-    if (typeof _m.setPersistenceRequired === "function") _m.setPersistenceRequired();
     let _Comp = _sb_cls("net.minecraft.network.chat.Component");
     _m.setCustomName(_Comp.literal("§4§l[反裝甲火箭兵]"));
     _m.setCustomNameVisible(true);

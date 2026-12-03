@@ -313,6 +313,10 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   _sb_p.putBoolean("sb_citadel_aa_offline_msg", false);
   _sb_p.putInt("sb_citadel_boss_phase", 1);
   _sb_p.putInt("sb_citadel_last_emp_tick", 0);
+  try {
+    let _BrCit = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_BrCit) _BrCit.setCitadelAnchor(true, _sb_rx, _sb_ry, _sb_rz);
+  } catch (_eCitAnch) {}
   if (_sb_srv) {
     _sb_srv.runCommandSilent("forceload add " + (_sb_rx - 40) + " " + (_sb_rz - 40) + " " + (_sb_rx + 40) + " " + (_sb_rz + 40));
     _sb_syncCitadelWaypoint(_sb_srv, _sb_p, null);
@@ -430,6 +434,10 @@ function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
   let _rx = _sb_p.getInt("sb_citadel_x");
   let _ry = _sb_p.getInt("sb_citadel_y");
   let _rz = _sb_p.getInt("sb_citadel_z");
+  try {
+    let _BrCit2 = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_BrCit2) _BrCit2.setCitadelAnchor(true, _rx, _ry, _rz);
+  } catch (_eCitAnch2) {}
   let _mult = _sb_getCitadelDiffMult(_sb_p);
   let _sc = _sb_getPlayerMobScale(_sb_srv, _sb_p);
   let _cnt = 0;
@@ -672,9 +680,6 @@ function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_tes
         if (_shots > 0) {
           _sb_p.putInt("sb_citadel_turret_shots", _sb_p.getInt("sb_citadel_turret_shots") + _shots);
         }
-        if (_artAlert > 0) {
-          _sb_playRadioAlert(_sb_srv, "aa_lock");
-        }
         if (_trigReinf > 0) {
           let _rTypesJ = ["undead_revamp2:theheavy", "undead_revamp2:thehunter", (_waves0 % 2 === 0) ? "undead_revamp2:thespitter" : "undead_revamp2:bomber"];
           for (let _kj = 0; _kj < _rTypesJ.length; _kj++) {
@@ -861,8 +866,7 @@ function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_tes
           }
         };
         _ringCmd(2.6);
-        _sb_srv.runCommandSilent("playsound minecraft:entity.tnt.primed hostile @a " + _ix.toFixed(1) + " " + _iy.toFixed(1) + " " + _iz.toFixed(1) + " 1.4 0.8");
-        _sb_playRadioAlert(_sb_srv, "aa_lock");
+        _sb_srv.runCommandSilent("playsound minecraft:entity.tnt.primed hostile @a " + _ix.toFixed(1) + " " + _iy.toFixed(1) + " " + _iz.toFixed(1) + " 1.1 0.8");
         _sb_srv.scheduleInTicks(8, () => { try { _ringCmd(2.0); } catch (_eR8) {} });
         _sb_srv.scheduleInTicks(16, () => { try { _ringCmd(1.2); } catch (_eR16) {} });
         let _artDmg = 16.0 * _dMult;

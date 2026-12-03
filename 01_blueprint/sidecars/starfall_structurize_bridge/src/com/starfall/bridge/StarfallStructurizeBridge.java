@@ -10,12 +10,16 @@ import io.github.lightman314.lightmanscurrency.api.money.value.builtin.CoinValue
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -35,6 +39,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -164,6 +169,7 @@ public class StarfallStructurizeBridge {
         StarfallVirtualEconomy.init();
         StarfallHordeSwarm.init();
         StarfallTrashDropFilter.init();
+        StarfallBackpackBridge.init();
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();
@@ -666,6 +672,198 @@ public class StarfallStructurizeBridge {
         }
     }
 
+    private static boolean isCitadelArmoredBlock(String bid) {
+        return "minecraft:obsidian".equals(bid)
+                || "minecraft:crying_obsidian".equals(bid)
+                || "superbwarfare:cemented_carbide_block".equals(bid)
+                || "superbwarfare:tungsten_block".equals(bid)
+                || "superbwarfare:steel_block".equals(bid)
+                || "oritech:carbon_plating_block".equals(bid)
+                || "oritech:iron_plating_block".equals(bid)
+                || "minecraft:polished_blackstone_bricks".equals(bid)
+                || "minecraft:polished_deepslate".equals(bid)
+                || "fcp:hesco_dirt".equals(bid)
+                || "superbwarfare:sandbag".equals(bid)
+                || "minecraft:red_stained_glass".equals(bid);
+    }
+
+    private static boolean isC4OrHeavyExplosive(ExplosionEvent.Detonate event) {
+        if (event == null || event.getExplosion() == null) return false;
+        Entity direct = event.getExplosion().getDirectSourceEntity();
+        Entity indirect = event.getExplosion().getIndirectSourceEntity();
+        if (direct != null) {
+            ResourceLocation k = BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType());
+            if (k != null && (k.toString().contains("c4") || k.toString().contains("bomb") || k.toString().contains("missile") || "minecraft:tnt".equals(k.toString()))) {
+                return true;
+            }
+        }
+        if (indirect instanceof LivingEntity le) {
+            for (ItemStack hand : new ItemStack[]{le.getMainHandItem(), le.getOffhandItem()}) {
+                if (hand == null || hand.isEmpty()) continue;
+                ResourceLocation ik = BuiltInRegistries.ITEM.getKey(hand.getItem());
+                if (ik != null && (ik.toString().contains("c4") || ik.toString().contains("detonator") || ik.toString().contains("rpg"))) {
+                    return true;
+                }
+            }
+        }
+        return event.getExplosion().radius() >= 3.0f;
+    }
+
+    private static volatile boolean citadelAliveCache = false;
+    private static volatile int citadelXCache = 0;
+    private static volatile int citadelYCache = 64;
+    private static volatile int citadelZCache = 0;
+
+    public static void setCitadelAnchor(boolean alive, int rx, int ry, int rz) {
+        citadelAliveCache = alive;
+        citadelXCache = rx;
+        citadelYCache = ry;
+        citadelZCache = rz;
+    }
+
+    /**
+     * Allows C4 and siege explosives to breach reinforced Enemy Citadel blocks,
+     * destroy turrets/shield pylons within 5.5m, and shatter the central beacon once shields drop.
+     */
+    public static int applyCitadelExplosionDamage(
+            ServerLevel level,
+            double ex,
+            double ey,
+            double ez,
+            float radius,
+            boolean isC4,
+            List<BlockPos> affectedBlocks
+    ) {
+        return applyCitadelExplosionDamageAt(
+                level,
+                citadelXCache,
+                citadelYCache,
+                citadelZCache,
+                citadelAliveCache,
+                ex,
+                ey,
+                ez,
+                radius,
+                isC4,
+                affectedBlocks
+        );
+    }
+
+    public static int applyCitadelExplosionDamageSimple(
+            ServerLevel level,
+            int rx,
+            int ry,
+            int rz,
+            boolean citadelAlive,
+            double ex,
+            double ey,
+            double ez,
+            double radius,
+            boolean isC4
+    ) {
+        try {
+            return applyCitadelExplosionDamageAt(
+                    level, rx, ry, rz, citadelAlive, ex, ey, ez, (float) radius, isC4, null
+            );
+        } catch (Throwable t) {
+            LOGGER.error("[StarfallStructurizeBridge] applyCitadelExplosionDamageSimple failed", t);
+            return -1;
+        }
+    }
+
+    public static int applyCitadelExplosionDamageAt(
+            ServerLevel level,
+            int rx,
+            int ry,
+            int rz,
+            boolean citadelAlive,
+            double ex,
+            double ey,
+            double ez,
+            float radius,
+            boolean isC4,
+            List<BlockPos> affectedBlocks
+    ) {
+        if (!citadelAlive || level == null || !Level.OVERWORLD.equals(level.dimension())) return 0;
+        double dxC = ex - rx;
+        double dzC = ez - rz;
+        if ((dxC * dxC + dzC * dzC) > (56.0 * 56.0)) return 0;
+
+        int broken = 0;
+        int[][] turretOffs = StarfallServerHotpaths.getCitadelTurretOffsets();
+        for (int[] off : turretOffs) {
+            int tx = rx + off[0];
+            int ty = ry + off[1];
+            int tz = rz + off[2];
+            double dx = (tx + 0.5) - ex;
+            double dy = (ty + 0.5) - ey;
+            double dz = (tz + 0.5) - ez;
+            if ((dx * dx + dy * dy + dz * dz) <= 30.25) {
+                BlockPos tp = new BlockPos(tx, ty, tz);
+                if (!level.getBlockState(tp).isAir()) {
+                    level.setBlock(tp, Blocks.AIR.defaultBlockState(), 3);
+                    level.sendParticles(ParticleTypes.EXPLOSION, tx + 0.5, ty + 0.5, tz + 0.5, 4, 0.3, 0.3, 0.3, 0.05);
+                    broken++;
+                }
+            }
+        }
+
+        if (isC4 || radius >= 3.0f) {
+            int cx = (int) Math.floor(ex);
+            int cy = (int) Math.floor(ey);
+            int cz = (int) Math.floor(ez);
+            BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+            for (int bx = cx - 3; bx <= cx + 3; bx++) {
+                for (int by = cy - 2; by <= cy + 3; by++) {
+                    for (int bz = cz - 3; bz <= cz + 3; bz++) {
+                        double dx = (bx + 0.5) - ex;
+                        double dy = (by + 0.5) - ey;
+                        double dz = (bz + 0.5) - ez;
+                        if ((dx * dx + dy * dy + dz * dz) > 12.25) continue;
+                        if (bx == rx && by == ry && bz == rz) continue;
+                        mpos.set(bx, by, bz);
+                        BlockState st = level.getBlockState(mpos);
+                        if (st.isAir()) continue;
+                        ResourceLocation bk = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+                        String bid = bk != null ? bk.toString() : "";
+                        if (isCitadelArmoredBlock(bid)) {
+                            level.setBlock(mpos, Blocks.AIR.defaultBlockState(), 3);
+                            broken++;
+                        }
+                    }
+                }
+            }
+        }
+
+        BlockPos corePos = new BlockPos(rx, ry, rz);
+        double cdx = (rx + 0.5) - ex;
+        double cdy = (ry + 0.5) - ey;
+        double cdz = (rz + 0.5) - ez;
+        if ((cdx * cdx + cdy * cdy + cdz * cdz) <= 30.25) {
+            int intactPylons = StarfallServerHotpaths.countIntactCitadelPylons(level, rx, ry, rz);
+            if (intactPylons > 0) {
+                if (affectedBlocks != null) {
+                    affectedBlocks.remove(corePos);
+                }
+                Component shieldMsg = Component.literal("§c§l[主堡護盾防護] 仍有 §e" + intactPylons + "/4 §c座內城護盾雷射塔運作中！請先用 C4 炸毀四角護盾塔再爆破核心！");
+                for (ServerPlayer sp : level.players()) {
+                    if (sp != null && sp.isAlive()) {
+                        double pdx = sp.getX() - ex;
+                        double pdz = sp.getZ() - ez;
+                        if ((pdx * pdx + pdz * pdz) <= (48.0 * 48.0)) {
+                            sp.displayClientMessage(shieldMsg, true);
+                        }
+                    }
+                }
+            } else if (!level.getBlockState(corePos).isAir()) {
+                level.setBlock(corePos, Blocks.AIR.defaultBlockState(), 3);
+                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, rx + 0.5, ry + 1.0, rz + 0.5, 2, 0.5, 0.5, 0.5, 0.0);
+                broken++;
+            }
+        }
+        return broken;
+    }
+
     private static void onExplosionDetonate(ExplosionEvent.Detonate event) {
         if (event.getLevel() == null || event.getLevel().isClientSide() || event.getExplosion() == null) return;
         boolean fromShard = false;
@@ -695,6 +893,19 @@ public class StarfallStructurizeBridge {
         }
         if (fromShard) {
             event.getAffectedBlocks().clear();
+            return;
+        }
+        if (event.getLevel() instanceof ServerLevel srvLevel) {
+            Vec3 c = event.getExplosion().center();
+            applyCitadelExplosionDamage(
+                    srvLevel,
+                    c.x,
+                    c.y,
+                    c.z,
+                    event.getExplosion().radius(),
+                    isC4OrHeavyExplosive(event),
+                    event.getAffectedBlocks()
+            );
         }
     }
 

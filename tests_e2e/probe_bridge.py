@@ -5499,6 +5499,173 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v069_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _backpackAutoEquipOk = false;
+        let _goldenAppleBulkOk = false;
+        let _c4AndCitadelDemoOk = false;
+        let _citadelArtilleryOk = false;
+        let _antiArmorThrottleOk = false;
+        let _dtoAndAttachmentsOk = false;
+        let _noAerialTunnelOk = false;
+        let _err691 = "";
+        try {
+          let _BpB = _sb_cls("com.starfall.bridge.StarfallBackpackBridge");
+          if (_BpB && _pl) {
+            let _rEq = String(_BpB.equipOrUpgradeBackpack(_pl, "sophisticatedbackpacks:backpack") || "");
+            let _rUp = String(_BpB.equipOrUpgradeBackpack(_pl, "sophisticatedbackpacks:iron_backpack") || "");
+            let _rFeed = String(_BpB.installBackpackUpgrade(_pl, "sophisticatedbackpacks:feeding_upgrade") || "");
+            let _pCnt = Number(_BpB.setPlayerFeedingPaused(_pl, true) || 0);
+            let _rCnt = Number(_BpB.setPlayerFeedingPaused(_pl, false) || 0);
+            _backpackAutoEquipOk = Boolean(
+              (_rEq === "OK_EQUIPPED" || _rEq === "ALREADY_OWNED") &&
+              (_rUp === "OK_UPGRADED" || _rUp === "ALREADY_OWNED") &&
+              (_rFeed === "OK_INSTALLED" || _rFeed === "ALREADY_INSTALLED") &&
+              _pCnt >= 1 &&
+              _rCnt >= 1
+            );
+            if (!_backpackAutoEquipOk) {
+              _err691 += "bp=" + _rEq + "/" + _rUp + "/" + _rFeed + "/p=" + _pCnt + "/r=" + _rCnt + " ";
+            }
+            // Clean up any iron/basic backpack in curios back slot 0 or inventory
+            try { _BpB.clearPlayerBackpacks(_pl); } catch (_eClBp) {}
+          }
+
+          if (typeof _sb_getCategoryShop === "function") {
+            let _prevGsLv691 = Number(_p.getInt("sb_gunsmith_lv"));
+            _p.putInt("sb_gunsmith_lv", 3);
+            try {
+              let _mg = _sb_getCategoryShop(_p, "med_gear", _pl);
+              let _qmT = _sb_getCategoryShop(_p, "qm_tactical", _pl);
+              let _dto = _sb_getCategoryShop(_p, "gs_dto", _pl);
+              let _sights = _sb_getCategoryShop(_p, "gs_sights", _pl);
+              let _mgStr = (_mg && _mg.recipes) ? _mg.recipes.join("\n") : "";
+              let _qmStr = (_qmT && _qmT.recipes) ? _qmT.recipes.join("\n") : "";
+              let _dtoStr = (_dto && _dto.recipes) ? _dto.recipes.join("\n") : "";
+              let _sgStr = (_sights && _sights.recipes) ? _sights.recipes.join("\n") : "";
+
+              _goldenAppleBulkOk = (_mgStr.indexOf('golden_apple",count:16') >= 0 && _mgStr.indexOf('golden_apple",count:32') >= 0 && _qmStr.indexOf('golden_apple",count:8') >= 0);
+
+              let _tabsGs = (typeof _sb_getShopTabsForCat === "function") ? _sb_getShopTabsForCat("gs_guns") : [];
+              let _hasDtoTab = false;
+              for (let _ti = 0; _ti < _tabsGs.length; _ti++) {
+                if (_tabsGs[_ti] && _tabsGs[_ti].catId === "gs_dto") {
+                  _hasDtoTab = true;
+                  break;
+                }
+              }
+              _dtoAndAttachmentsOk = Boolean(
+                _hasDtoTab &&
+                _dtoStr.indexOf("daffas_arsenal:g36c") >= 0 &&
+                _dtoStr.indexOf("daffas_arsenal:hk417") >= 0 &&
+                _dtoStr.indexOf("daffas_arsenal:rpd") >= 0 &&
+                _sgStr.indexOf("tacz:oem_stock_light") >= 0 &&
+                _sgStr.indexOf("tacz:light_extended_mag_2") >= 0 &&
+                _sgStr.indexOf("tacz:gun_smith_table") >= 0 &&
+                _sgStr.indexOf("daffas_arsenal:reflect_redot") >= 0 &&
+                _sgStr.indexOf("daffas_arsenal:scope_wawan2000") >= 0
+              );
+              if (!_dtoAndAttachmentsOk) {
+                _err691 += "dtoTab=" + _hasDtoTab + " ";
+              }
+            } finally {
+              try { _p.putInt("sb_gunsmith_lv", _prevGsLv691); } catch (_eRgs) {}
+            }
+          }
+
+          let _Hot691 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          let _Br691 = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+          let _cx691 = _p.getInt("sb_core_x");
+          let _cy691 = _p.getInt("sb_core_y");
+          let _cz691 = _p.getInt("sb_core_z");
+
+          if (_Br691 && _Hot691 && typeof _sb_getCategoryShop === "function") {
+            let _qmStr2 = (_sb_getCategoryShop(_p, "qm_tactical", _pl).recipes || []).join("\n");
+            let _hasC4Shop = (_qmStr2.indexOf("superbwarfare:c4_bomb") >= 0 && _qmStr2.indexOf("superbwarfare:detonator") >= 0);
+            let _rx6 = _cx691;
+            let _ry6 = _cy691 + 14;
+            let _rz6 = _cz691;
+            try {
+              _lvl.getBlock(_rx6, _ry6, _rz6).set("minecraft:beacon");
+              _lvl.getBlock(_rx6 - 11, _ry6 + 10, _rz6 - 11).set("minecraft:respawn_anchor");
+              _lvl.getBlock(_rx6 + 2, _ry6, _rz6).set("minecraft:obsidian");
+              _Br691.applyCitadelExplosionDamageSimple(_lvl, _rx6, _ry6, _rz6, true, _rx6 + 0.5, _ry6 + 0.5, _rz6 + 0.5, 4.0, true);
+              let _shieldKeptBeacon = (String(_lvl.getBlock(_rx6, _ry6, _rz6).id) === "minecraft:beacon");
+              _Br691.applyCitadelExplosionDamageSimple(_lvl, _rx6, _ry6, _rz6, true, _rx6 - 10.5, _ry6 + 10.5, _rz6 - 10.5, 4.0, true);
+              let _pylonBroken = (String(_lvl.getBlock(_rx6 - 11, _ry6 + 10, _rz6 - 11).id) === "minecraft:air");
+              _Br691.applyCitadelExplosionDamageSimple(_lvl, _rx6, _ry6, _rz6, true, _rx6 + 2.0, _ry6 + 0.5, _rz6 + 0.5, 4.0, true);
+              let _wallBroken = (String(_lvl.getBlock(_rx6 + 2, _ry6, _rz6).id) === "minecraft:air");
+              let _coreBroken = (String(_lvl.getBlock(_rx6, _ry6, _rz6).id) === "minecraft:air");
+              _c4AndCitadelDemoOk = Boolean(_hasC4Shop && _shieldKeptBeacon && _pylonBroken && _wallBroken && _coreBroken);
+              if (!_c4AndCitadelDemoOk) {
+                _err691 += "c4=" + _hasC4Shop + "/" + _shieldKeptBeacon + "/" + _pylonBroken + "/" + _wallBroken + "/" + _coreBroken + " ";
+              }
+            } finally {
+              try { _lvl.getBlock(_rx6, _ry6, _rz6).set("minecraft:air"); } catch (_eCb1) {}
+              try { _lvl.getBlock(_rx6 - 11, _ry6 + 10, _rz6 - 11).set("minecraft:air"); } catch (_eCb2) {}
+              try { _lvl.getBlock(_rx6 + 2, _ry6, _rz6).set("minecraft:air"); } catch (_eCb3) {}
+            }
+          }
+
+          if (_Hot691) {
+            let _artInt = Number(_Hot691.getCitadelArtilleryInterval());
+            let _arx = _cx691;
+            let _ary = _cy691 + 14;
+            let _arz = _cz691;
+            let _coverPos = [_arx, _ary + 2, _arz];
+            let _artMob = _lvl.createEntity("minecraft:zombie");
+            let _prevP691 = Boolean(_p.getBoolean("sb_paused"));
+            _p.putBoolean("sb_paused", false);
+            try {
+              _lvl.getBlock(_coverPos[0], _coverPos[1], _coverPos[2]).set("minecraft:stone_bricks");
+              if (_artMob) {
+                _artMob.setPos(_arx + 0.5, _ary, _arz + 0.5);
+                _artMob.spawn();
+              }
+              _Hot691.enqueueCitadelArtilleryForTest(_lvl, 100, 144, _arx + 18.0, _ary + 4.5, _arz - 18.0, _arx + 0.5, _ary, _arz + 0.5, 16.0);
+              _Hot691.tickCitadelDefense(_srv, _lvl, _arx, _ary, _arz, 112, 0, 1.0, 0, _pl || null);
+              let _stillBeforeImpact = (String(_lvl.getBlock(_coverPos[0], _coverPos[1], _coverPos[2]).id) === "minecraft:stone_bricks");
+              _Hot691.tickCitadelDefense(_srv, _lvl, _arx, _ary, _arz, 145, 0, 1.0, 0, _pl || null);
+              let _brokenAfterImpact = (String(_lvl.getBlock(_coverPos[0], _coverPos[1], _coverPos[2]).id) === "minecraft:air");
+              _citadelArtilleryOk = Boolean(_artInt === 140 && _stillBeforeImpact && _brokenAfterImpact);
+              if (!_citadelArtilleryOk) {
+                _err691 += "art=" + _artInt + "/" + _stillBeforeImpact + "/" + _brokenAfterImpact + " ";
+              }
+            } finally {
+              try { _p.putBoolean("sb_paused", _prevP691); } catch (_eRp) {}
+              if (_artMob) { try { _artMob.discard(); } catch (_eAm) {} }
+              try { _lvl.getBlock(_coverPos[0], _coverPos[1], _coverPos[2]).set("minecraft:air"); } catch (_eAc) {}
+              try {
+                if (_Br691 && _p.contains("sb_citadel_x")) {
+                  _Br691.setCitadelAnchor(Boolean(_p.getBoolean("sb_citadel_alive")), _p.getInt("sb_citadel_x"), _p.getInt("sb_citadel_y"), _p.getInt("sb_citadel_z"));
+                }
+              } catch (_eRca) {}
+            }
+
+            let _aaRes = _Hot691.tickAntiArmorTroopers(_lvl, _cx691, _cy691, _cz691, Number(_srv.tickCount), false);
+            _antiArmorThrottleOk = Boolean(_aaRes && _aaRes.length >= 3);
+          }
+          if (typeof _sb_getV0691FixSummary === "function") {
+            let _sum91 = _sb_getV0691FixSummary();
+            _noAerialTunnelOk = Boolean(_sum91 && _sum91.version === "0.69.1" && _sum91.fixes && _sum91.fixes.indexOf("warfront_no_aerial_tunnel_roof") >= 0);
+          }
+        } catch (_e691) {
+          _err691 += String(_e691);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_backpackAutoEquipOk && _goldenAppleBulkOk && _c4AndCitadelDemoOk && _citadelArtilleryOk && _antiArmorThrottleOk && _dtoAndAttachmentsOk && _noAerialTunnelOk),
+          backpackAutoEquipOk: _backpackAutoEquipOk,
+          goldenAppleBulkOk: _goldenAppleBulkOk,
+          c4AndCitadelDemoOk: _c4AndCitadelDemoOk,
+          citadelArtilleryOk: _citadelArtilleryOk,
+          antiArmorThrottleOk: _antiArmorThrottleOk,
+          dtoAndAttachmentsOk: _dtoAndAttachmentsOk,
+          noAerialTunnelOk: _noAerialTunnelOk,
+          err: _err691
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

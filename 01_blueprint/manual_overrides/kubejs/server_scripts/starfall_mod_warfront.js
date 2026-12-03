@@ -1930,7 +1930,22 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
           let _steppedDown = (_deckY < _prevDeckY);
           let _steppedUp = (_deckY > _prevDeckY);
           let _isBridgeSpan = _prof.isWater || (_deckY - _prof.groundY >= 3);
-          let _inTunnel = (!_prof.isWater && (_prof.groundY - _deckY) >= 5);
+          let _inTunnel = false;
+          if (!_prof.isWater && (_prof.groundY - _deckY) >= 7) {
+            try {
+              let _ovCnt = 0;
+              for (let _oyCk = _deckY + 6; _oyCk <= _deckY + 8; _oyCk++) {
+                _mp.set(_wx, _oyCk, _wz);
+                let _ovId = String(_n.Reg.BLOCK.getKey(_sb_lvl.getBlockState(_mp).getBlock()).toString());
+                if (!_sb_isReplaceable(_ovId) && _ovId.indexOf("leaves") === -1 && _ovId.indexOf("log") === -1 && _ovId.indexOf("wood") === -1) {
+                  _ovCnt++;
+                }
+              }
+              _inTunnel = (_ovCnt >= 2);
+            } catch (_eTunCk) {
+              _inTunnel = false;
+            }
+          }
           let _skipCenterBuild = _sb_isProtectedInfraCoord(_sb_p, _wx, _wz, _sb_ops);
 
           if (!_skipCenterBuild) {
@@ -1968,17 +1983,8 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                 }
                 let _airStart = (_steppedDown && !_curbFlag) ? (_deckY + 1) : _deckY;
                 _sb_clearColumnAir(_sb_lvl, _tx, _tz, _airStart, _inTunnel ? (_deckY + 4) : (_deckY + 8), _mp);
-                if (_inTunnel) {
-                  if (_curbFlag) {
-                    for (let _tyW = _deckY; _tyW <= _deckY + 4; _tyW++) {
-                      _sb_safeSetBlock(_sb_lvl, _tx, _tyW, _tz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
-                    }
-                  }
-                  if (_perp === 0 && (_segState.cursor % 8 === 0) && !_isGapFill) {
-                    _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 5, _tz, "minecraft:sea_lantern", "minecraft:glowstone");
-                  } else {
-                    _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 5, _tz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
-                  }
+                if (_inTunnel && _curbFlag && _segState.cursor % 10 === 0 && !_isGapFill) {
+                  _sb_safeSetBlock(_sb_lvl, _tx, _deckY, _tz, "minecraft:sea_lantern", "minecraft:glowstone");
                 }
                 if (_isBridgeSpan) {
                   if (_curbFlag) {

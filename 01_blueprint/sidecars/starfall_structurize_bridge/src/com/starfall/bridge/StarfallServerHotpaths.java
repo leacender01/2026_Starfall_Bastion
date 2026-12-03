@@ -1673,6 +1673,8 @@ public final class StarfallServerHotpaths {
         return new int[]{raiders.size(), relocated, highlighted, sampleDirCode, sampleDist};
     }
 
+    private static final ConcurrentHashMap<UUID, Integer> AA_WARN_LAST_TICK = new ConcurrentHashMap<>();
+
     public static int[] tickAntiArmorTroopers(
             ServerLevel level,
             int cx,
@@ -1714,15 +1716,18 @@ public final class StarfallServerHotpaths {
             if (!force && StarfallStructurizeBridge.getEntityInt(tr, "sb_aa_cd_tick") > tick) continue;
 
             Entity target = null;
+            boolean targetIsVehicle = false;
             double bestD2 = 28.0 * 28.0;
             AABB scanBox = new AABB(tx - 28.0, ty - 12.0, tz - 28.0, tx + 28.0, ty + 16.0, tz + 28.0);
             for (Entity cand : level.getEntitiesOfClass(Entity.class, scanBox, Entity::isAlive)) {
                 if (entityIdOf(cand).startsWith("superbwarfare:")
                         && (cand instanceof LivingEntity || lookupMethod(ENTITY_GET_MAX_HEALTH, cand.getClass(), "getMaxHealth") != null)) {
+                    if (!force && !tr.hasLineOfSight(cand)) continue;
                     double d2 = (cand.getX() - tx) * (cand.getX() - tx) + (cand.getZ() - tz) * (cand.getZ() - tz);
                     if (d2 <= bestD2) {
                         bestD2 = d2;
                         target = cand;
+                        targetIsVehicle = true;
                     }
                 }
             }
@@ -1730,7 +1735,8 @@ public final class StarfallServerHotpaths {
                 double bestP2 = 24.0 * 24.0;
                 for (int pi = 0; pi < pls.size(); pi++) {
                     ServerPlayer pl = pls.get(pi);
-                    if (pl == null || !pl.isAlive() || pl.isSpectator()) continue;
+                    if (pl == null || !pl.isAlive() || pl.isSpectator() || pl.isCreative()) continue;
+                    if (!force && !tr.hasLineOfSight(pl)) continue;
                     double d2 = (pl.getX() - tx) * (pl.getX() - tx) + (pl.getZ() - tz) * (pl.getZ() - tz);
                     if (d2 <= bestP2) {
                         bestP2 = d2;
@@ -1751,15 +1757,21 @@ public final class StarfallServerHotpaths {
                 StarfallStructurizeBridge.setEntityInt(tr, "sb_aa_lock_tick", tick + 40);
                 locks++;
                 spawnBeamParticles(level, tx, ty + 1.4, tz, kx, ky, kz, "minecraft:flame", 6);
-                level.playSound(null, tx, ty, tz, SoundEvents.NOTE_BLOCK_PLING, SoundSource.MASTER, 1.0f, 1.8f);
-                Component warnMsg = Component.literal("§c[反裝甲警報] §f敵方火箭兵已鎖定載具／防線（2 秒後發射）！");
+                level.playSound(null, tx, ty, tz, SoundEvents.NOTE_BLOCK_PLING, SoundSource.HOSTILE, 0.85f, 1.8f);
+                Component warnMsg = Component.literal(targetIsVehicle
+                        ? "§c[反裝甲警報] §f火箭兵已鎖定你的載具（2 秒後發射）！"
+                        : "§c[火箭兵鎖定] §f敵方火箭兵正瞄準你，請閃避！");
                 for (int pi = 0; pi < pls.size(); pi++) {
                     ServerPlayer pl = pls.get(pi);
-                    if (pl != null && pl.isAlive()) {
+                    if (pl != null && pl.isAlive() && !pl.isSpectator()) {
                         double dxp = pl.getX() - tx;
                         double dzp = pl.getZ() - tz;
                         if ((dxp * dxp + dzp * dzp) <= 576.0) {
-                            pl.sendSystemMessage(warnMsg);
+                            Integer lastW = AA_WARN_LAST_TICK.get(pl.getUUID());
+                            if (lastW == null || (tick - lastW) >= 300 || tick < lastW) {
+                                AA_WARN_LAST_TICK.put(pl.getUUID(), tick);
+                                pl.displayClientMessage(warnMsg, true);
+                            }
                         }
                     }
                 }
@@ -1768,7 +1780,7 @@ public final class StarfallServerHotpaths {
 
             if (force || tick >= lockUntil) {
                 StarfallStructurizeBridge.setEntityInt(tr, "sb_aa_lock_tick", 0);
-                StarfallStructurizeBridge.setEntityInt(tr, "sb_aa_cd_tick", tick + 120);
+                StarfallStructurizeBridge.setEntityInt(tr, "sb_aa_cd_tick", tick + 200);
                 shots++;
                 spawnBeamParticles(level, tx, ty + 1.4, tz, kx, ky, kz, "minecraft:large_smoke", 8);
                 spawnBeamParticles(level, tx, ty + 1.4, tz, kx, ky, kz, "minecraft:flame", 8);
@@ -2128,7 +2140,11 @@ public final class StarfallServerHotpaths {
 
     private static final class PendingCitadelArtillery {
         final ServerLevel level;
+        final int launchTick;
         final int impactTick;
+        final double sx;
+        final double sy;
+        final double sz;
         final double ix;
         final double iy;
         final double iz;
@@ -2136,9 +2152,24 @@ public final class StarfallServerHotpaths {
         boolean ring8Done;
         boolean ring16Done;
 
-        PendingCitadelArtillery(ServerLevel level, int impactTick, double ix, double iy, double iz, float dmg) {
+        PendingCitadelArtillery(
+                ServerLevel level,
+                int launchTick,
+                int impactTick,
+                double sx,
+                double sy,
+                double sz,
+                double ix,
+                double iy,
+                double iz,
+                float dmg
+        ) {
             this.level = level;
+            this.launchTick = launchTick;
             this.impactTick = impactTick;
+            this.sx = sx;
+            this.sy = sy;
+            this.sz = sz;
             this.ix = ix;
             this.iy = iy;
             this.iz = iz;
@@ -2156,13 +2187,74 @@ public final class StarfallServerHotpaths {
             new CitadelTurretDef(1, 0, 26, 11, -26, 64, 0, 15, "外城角樓 CIWS 機砲塔 (東北)"),
             new CitadelTurretDef(2, 0, -26, 11, 26, 64, 0, 15, "外城角樓 CIWS 機砲塔 (西南)"),
             new CitadelTurretDef(3, 0, 26, 11, 26, 64, 0, 15, "外城角樓 CIWS 機砲塔 (東南)"),
-            new CitadelTurretDef(4, 1, 18, 3, -18, 96, 16, 60, "中城重型迫擊砲陣地 (東北)"),
-            new CitadelTurretDef(5, 1, -18, 3, 18, 96, 16, 60, "中城重型迫擊砲陣地 (西南)"),
+            new CitadelTurretDef(4, 1, 18, 3, -18, 96, 16, 140, "中城重型迫擊砲陣地 (東北)"),
+            new CitadelTurretDef(5, 1, -18, 3, 18, 96, 16, 140, "中城重型迫擊砲陣地 (西南)"),
             new CitadelTurretDef(6, 2, -11, 10, -11, 52, 0, 25, "內城護盾雷射塔 (西北)"),
             new CitadelTurretDef(7, 2, 11, 10, -11, 52, 0, 25, "內城護盾雷射塔 (東北)"),
             new CitadelTurretDef(8, 2, -11, 10, 11, 52, 0, 25, "內城護盾雷射塔 (西南)"),
             new CitadelTurretDef(9, 2, 11, 10, 11, 52, 0, 25, "內城護盾雷射塔 (東南)")
     };
+
+    public static int getCitadelArtilleryInterval() {
+        return 140;
+    }
+
+    public static int countIntactCitadelPylons(ServerLevel level, int rx, int ry, int rz) {
+        if (level == null) return 0;
+        int intact = 0;
+        for (CitadelTurretDef t : CITADEL_TURRETS) {
+            if (t.kind != 2) continue;
+            BlockPos bp = new BlockPos(rx + t.dx, ry + t.dy, rz + t.dz);
+            if (!level.getBlockState(bp).isAir()) {
+                intact++;
+            }
+        }
+        return intact;
+    }
+
+    public static int[][] getCitadelTurretOffsets() {
+        int[][] out = new int[CITADEL_TURRETS.length + 1][3];
+        for (int i = 0; i < CITADEL_TURRETS.length; i++) {
+            out[i][0] = CITADEL_TURRETS[i].dx;
+            out[i][1] = CITADEL_TURRETS[i].dy;
+            out[i][2] = CITADEL_TURRETS[i].dz;
+        }
+        out[CITADEL_TURRETS.length][0] = CITADEL_BIOVAT_DX;
+        out[CITADEL_TURRETS.length][1] = CITADEL_BIOVAT_DY;
+        out[CITADEL_TURRETS.length][2] = CITADEL_BIOVAT_DZ;
+        return out;
+    }
+
+    private static boolean isBreakableArtilleryCover(ServerLevel level, BlockPos bp) {
+        BlockState st = level.getBlockState(bp);
+        if (st.isAir() || st.canBeReplaced()) return false;
+        ResourceLocation key = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+        String bid = key != null ? key.toString() : "";
+        if ("minecraft:bedrock".equals(bid) || "minecraft:beacon".equals(bid)
+                || "minecraft:chest".equals(bid) || bid.startsWith("lootr:") || bid.startsWith("ballistix:")) {
+            return false;
+        }
+        return st.getDestroySpeed(level, bp) >= 0.0f;
+    }
+
+    public static int enqueueCitadelArtilleryForTest(
+            ServerLevel level,
+            int launchTick,
+            int impactTick,
+            double sx,
+            double sy,
+            double sz,
+            double ix,
+            double iy,
+            double iz,
+            float dmg
+    ) {
+        if (level == null) return 0;
+        synchronized (PENDING_CITADEL_ARTILLERY) {
+            PENDING_CITADEL_ARTILLERY.add(new PendingCitadelArtillery(level, launchTick, impactTick, sx, sy, sz, ix, iy, iz, dmg));
+            return PENDING_CITADEL_ARTILLERY.size();
+        }
+    }
 
     private static final List<PendingCitadelArtillery> PENDING_CITADEL_ARTILLERY = new ArrayList<>();
 
@@ -2243,6 +2335,7 @@ public final class StarfallServerHotpaths {
             return new int[]{deadMask, 0, 0, countCitadelPylonsFromMask(deadMask), 0, 0};
         }
 
+        StarfallStructurizeBridge.setCitadelAnchor(true, rx, ry, rz);
         synchronized (PENDING_CITADEL_ARTILLERY) {
             for (int i = PENDING_CITADEL_ARTILLERY.size() - 1; i >= 0; i--) {
                 PendingCitadelArtillery p = PENDING_CITADEL_ARTILLERY.get(i);
@@ -2251,30 +2344,71 @@ public final class StarfallServerHotpaths {
                     continue;
                 }
                 int rem = p.impactTick - tick;
-                if (rem <= 16 && !p.ring8Done) {
-                    p.ring8Done = true;
-                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 2.0, 8, 1.0f, 0.08f, 0.08f, 1.7f);
+                if (rem > 0 && (tick % 2) == 0) {
+                    double span = Math.max(1.0, (double) (p.impactTick - p.launchTick));
+                    double u = Math.max(0.0, Math.min(1.0, (tick - p.launchTick) / span));
+                    double ax = p.sx + (p.ix - p.sx) * u;
+                    double az = p.sz + (p.iz - p.sz) * u;
+                    double ay = p.sy + (p.iy - p.sy) * u + 16.0 * 4.0 * u * (1.0 - u);
+                    level.sendParticles(ParticleTypes.FLAME, ax, ay, az, 2, 0.08, 0.08, 0.08, 0.01);
+                    level.sendParticles(ParticleTypes.LARGE_SMOKE, ax, ay, az, 2, 0.12, 0.12, 0.12, 0.01);
                 }
-                if (rem <= 8 && !p.ring16Done) {
+                if (rem <= 24 && !p.ring8Done) {
+                    p.ring8Done = true;
+                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 2.2, 10, 1.0f, 0.08f, 0.08f, 1.7f);
+                }
+                if (rem <= 10 && !p.ring16Done) {
                     p.ring16Done = true;
-                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 1.2, 8, 1.0f, 0.08f, 0.08f, 1.7f);
+                    spawnDustRing(level, p.ix, p.iy + 0.35, p.iz, 1.3, 10, 1.0f, 0.08f, 0.08f, 1.7f);
                 }
                 if (tick >= p.impactTick) {
                     PENDING_CITADEL_ARTILLERY.remove(i);
+                    int iBx = (int) Math.floor(p.ix);
+                    int iBy = (int) Math.floor(p.iy);
+                    int iBz = (int) Math.floor(p.iz);
+                    int coverBroken = 0;
+                    boolean overheadCover = false;
+                    BlockPos.MutableBlockPos cPos = new BlockPos.MutableBlockPos();
+                    for (int cyCheck = iBy + 6; cyCheck >= iBy + 2 && coverBroken < 12; cyCheck--) {
+                        cPos.set(iBx, cyCheck, iBz);
+                        if (isBreakableArtilleryCover(level, cPos)) {
+                            level.destroyBlock(cPos, false);
+                            overheadCover = true;
+                            coverBroken++;
+                        }
+                    }
+                    for (int dxC = -2; dxC <= 2 && coverBroken < 12; dxC++) {
+                        for (int dyC = 0; dyC <= 3 && coverBroken < 12; dyC++) {
+                            for (int dzC = -2; dzC <= 2 && coverBroken < 12; dzC++) {
+                                if ((dxC * dxC + dyC * dyC + dzC * dzC) > 6) continue;
+                                cPos.set(iBx + dxC, iBy + dyC, iBz + dzC);
+                                if (isBreakableArtilleryCover(level, cPos)) {
+                                    if (dyC >= 2) overheadCover = true;
+                                    level.destroyBlock(cPos, false);
+                                    coverBroken++;
+                                }
+                            }
+                        }
+                    }
+
                     try {
-                        level.explode(null, p.ix, p.iy + 0.5, p.iz, 3.0f, Level.ExplosionInteraction.NONE);
+                        level.explode(null, p.ix, p.iy + 0.5, p.iz, 2.8f, Level.ExplosionInteraction.NONE);
                     } catch (Throwable ignored) {
                     }
-                    AABB bBox = new AABB(p.ix - 4.5, p.iy - 2.5, p.iz - 4.5, p.ix + 4.5, p.iy + 4.5, p.iz + 4.5);
+                    AABB bBox = new AABB(p.ix - 4.2, p.iy - 2.5, p.iz - 4.2, p.ix + 4.2, p.iy + 4.2, p.iz + 4.2);
                     List<Entity> hits = level.getEntitiesOfClass(Entity.class, bBox, Entity::isAlive);
+                    float effDmg = overheadCover ? Math.min(3.0f, p.dmg * 0.25f) : Math.min(12.0f, p.dmg);
                     for (int hi = 0; hi < hits.size(); hi++) {
                         Entity he = hits.get(hi);
+                        double heDx = he.getX() - rx;
+                        double heDz = he.getZ() - rz;
+                        if ((heDx * heDx + heDz * heDz) > (112.0 * 112.0)) continue;
                         Set<String> hTags = he.getTags();
                         if (hTags.contains("sb_citadel_guard") || hTags.contains("sb_citadel_boss") || hTags.contains("sb_citadel_aa")) {
                             continue;
                         }
                         try {
-                            he.hurt(level.damageSources().generic(), p.dmg);
+                            he.hurt(level.damageSources().explosion(null, null), effDmg);
                         } catch (Throwable ignored) {
                         }
                     }
@@ -2427,11 +2561,24 @@ public final class StarfallServerHotpaths {
                     }
                 } else if (t.kind == 1) {
                     double iy = best.getY();
-                    spawnDustRing(level, bx, iy + 0.35, bz, 2.6, 8, 1.0f, 0.08f, 0.08f, 1.7f);
-                    level.playSound(null, bx, iy, bz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.4f, 0.8f);
+                    spawnDustRing(level, bx, iy + 0.35, bz, 2.6, 10, 1.0f, 0.08f, 0.08f, 1.7f);
+                    level.playSound(null, tx, ty + 1.0, tz, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 1.1f, 0.65f);
+                    level.playSound(null, bx, iy, bz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.1f, 0.8f);
+                    spawnParticleCloud(level, "minecraft:large_smoke", tx, ty + 1.5, tz, 0.4, 0.4, 0.4, 0.04, 6);
+                    Component artMsg = Component.literal("§c[主堡迫擊砲來襲] §f砲彈飛來！快找掩體或閃避紅圈！");
+                    for (int pi = 0; pi < pls.size(); pi++) {
+                        ServerPlayer pl = pls.get(pi);
+                        if (pl != null && pl.isAlive()) {
+                            double dxA = pl.getX() - rx;
+                            double dzA = pl.getZ() - rz;
+                            if ((dxA * dxA + dzA * dzA) <= (120.0 * 120.0)) {
+                                pl.displayClientMessage(artMsg, true);
+                            }
+                        }
+                    }
                     synchronized (PENDING_CITADEL_ARTILLERY) {
                         PENDING_CITADEL_ARTILLERY.add(new PendingCitadelArtillery(
-                                level, tick + 24, bx, iy, bz, (float) (16.0 * diffMult)
+                                level, tick, tick + 44, tx, ty + 1.5, tz, bx, iy, bz, (float) (12.0 * diffMult)
                         ));
                     }
                     artilleryAlert = 1;

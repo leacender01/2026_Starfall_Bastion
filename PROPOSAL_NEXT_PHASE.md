@@ -1,3 +1,23 @@
+# Starfall Bastion v0.69.1 階段成果報告與下階段提案
+
+> **本次版本定位**：Mode B 實測 10 項玩家回報問題修復＋DTO（`daffas_arsenal`）槍械與全系列配件補給整合補丁（僅限隔離環境快速驗證與本地提交，不中斷目前連線遊玩的 `D:\server`）。
+
+## 本次提案點子與分級篩選（共 11 項）
+
+| # | 點子 | 複雜度 | 本版狀態 | 說明 |
+|---|---|---|---|---|
+| 1 | **倒地暫停背包自動餵食 (`StarfallBackpackBridge.java`)** | Low-Med | ✅ 實作 | 透過反射串接 `PlayerReviveServer.isBleeding` 與 `FeedingUpgradeWrapper.setEnabled`，玩家倒地期間自動暫停背包餵食升級，復活後自動恢復，徹底停止倒地狂吃食物。 |
+| 2 | **背包＆升級改為個人自動裝備與整合 (`StarfallBackpackBridge.java` + `starfall_mod_shops.js`)** | Med | ✅ 實作 | 醫護官「圖騰背包」改為個人化立即升級：購買精巧／鐵／鑽石／地獄合金背包自動保留舊包內容升級並裝入 Curios 背部槽；購買磁鐵／餵食升級自動嵌入現有背包升級槽。 |
+| 3 | **金蘋果大包裝購買 (`starfall_mod_shops.js`)** | Low | ✅ 實作 | 戰地醫護新增 `4 鐵幣 → 金蘋果 ×16`、`7 鐵幣 → 金蘋果 ×32` 組合，軍需官同步新增 `2 鐵幣 → 金蘋果 ×8`。 |
+| 4 | **敵方主堡迫擊砲砲擊重製＋彈道軌跡＋先破掩體再傷人＋範圍隔音 (`StarfallServerHotpaths.java` + `starfall_mod_citadel.js`)** | Med | ✅ 實作 | 迫擊砲冷卻放慢為 `140` ticks（7 秒）、飛行 `44` ticks 且每 2 tick 噴射真實拋物線火焰煙霧彈道軌跡；落地先破壞頭頂掩體方塊並按掩體吸傷減免玩家傷害（`25%`）；取消全服廣播改為僅通知主堡 120 格內玩家，杜絕多人千里砲擊感。 |
+| 5 | **修正「反裝甲警報」無限跳訊 (`StarfallServerHotpaths.java` + `starfall_mod_v035_systems.js`)** | Low | ✅ 實作 | 要求反裝甲火箭兵須具實際視線（`hasLineOfSight`）、冷卻拉長至 `200` ticks、移除永久保留標記並為每名玩家加上 `300` ticks Actionbar 節流提示（區分載具與步兵鎖定）。 |
+| 6 | **消除戰線空中懸浮隧道與多餘人工屋頂 (`starfall_mod_warfront.js`)** | Low-Med | ✅ 實作 | 僅在上方確實有實心山體覆蓋時保留路面以上 4 格挖空與邊緣矮柱光源，徹底移除懸空石牆與人工隧道屋頂結構。 |
+| 7 | **上架 C4／引爆器＋C4 高效爆破敵方主堡牆體、砲塔、護盾塔與核心 (`StarfallStructurizeBridge.java` + `starfall_mod_shops.js`)** | Med | ✅ 實作 | 軍需官／重裝軍火上架 `superbwarfare:c4_bomb` 與 `detonator`；於 `ExplosionEvent.Detonate` 新增主堡專屬爆破穿透，C4 可在無鎬情況下直接炸毀黑曜石／鎢鋼堡壘牆與 10 座砲塔／護盾塔（1～2 顆即毀，護盾全破後可直接炸毀核心信標通關）。 |
+| 8 | **上架 DTO（`daffas_arsenal`）槍械分頁＋完整槍托／彈匣／消音／改槍台 (`starfall_mod_shops.js`)** | Low-Med | ✅ 實作 | 戰術槍匠官新增「DTO軍火」分頁（15 把分級 DTO 名槍）與全系列輕型/霰彈擴容彈匣、槍托、消音器、DTO 瞄具、TACZ 改槍台；同步擴充一鍵補彈口徑映射。 |
+| 9 | Client 敵方主堡砲彈來襲地面動態 3D 著彈倒數光環著色器 | High | ⏭ 延後至 `v0.70.0+` | 需額外撰寫 Client 端渲染層與封包同步，延後至大版本評估。 |
+
+---
+
 # Starfall Bastion v0.69.0 階段成果報告與下階段提案
 
 > **本次版本定位**：**Minor Milestone（總整併 `v0.68.1`–`v0.68.3` 並一次徹底根治實測回報的 17 項痛點）**。本次先於本地完成打包、Sidecar 重編譯、靜態閘門與 `--mode fast` 驗證並本地提交；在獲得使用者確認後，再執行 124-case `--mode full` + RTX 4090 1080p Visual QA、GitHub Release 與 `D:\server` 更新（保護目前連線中的正式服）。
