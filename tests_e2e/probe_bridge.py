@@ -3626,6 +3626,93 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v061_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _bhOk = false;
+        let _fortOk = false;
+        let _telOk = false;
+        let _kitOk = false;
+        let _err613 = "";
+        try {
+          if (typeof _sb_cmdBlackholePulse === "function") {
+            let _prevBu = Number(_p.getInt("sb_bh_pulse_uses"));
+            let _prevBh = Number(_p.getInt("sb_bh_pulse_hits"));
+            let _prevBc = Number(_p.getInt("sb_bh_pulse_cd_tick"));
+            let _rBh = _sb_cmdBlackholePulse(_srv, _lvl, _p, _pl, "force");
+            _bhOk = Boolean(
+              _rBh && _rBh.ok &&
+              Number(_p.getInt("sb_bh_pulse_uses")) === (_prevBu + 1) &&
+              Number(_p.getInt("sb_bh_pulse_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_bh_pulse_uses", _prevBu);
+            _p.putInt("sb_bh_pulse_hits", _prevBh);
+            _p.putInt("sb_bh_pulse_cd_tick", _prevBc);
+          }
+
+          if (typeof _sb_cmdBastionFortitude === "function") {
+            let _prevFu = Number(_p.getInt("sb_fortitude_uses"));
+            let _prevFc = Number(_p.getInt("sb_fortitude_cd_tick"));
+            let _prevCh = Number(_p.getInt("sb_core_hp"));
+            let _prevSh = Number(_p.getInt("sb_mffs_shield_hp"));
+            _p.putInt("sb_core_hp", 600);
+            _p.putInt("sb_mffs_shield_hp", 1000);
+            let _rFt = _sb_cmdBastionFortitude(_srv, _p, _pl, "force");
+            _fortOk = Boolean(
+              _rFt && _rFt.ok &&
+              Number(_p.getInt("sb_core_hp")) === 690 &&
+              Number(_p.getInt("sb_mffs_shield_hp")) === 1220 &&
+              Number(_p.getInt("sb_fortitude_uses")) === (_prevFu + 1)
+            );
+            _p.putInt("sb_fortitude_uses", _prevFu);
+            _p.putInt("sb_fortitude_cd_tick", _prevFc);
+            _p.putInt("sb_core_hp", _prevCh);
+            _p.putInt("sb_mffs_shield_hp", _prevSh);
+          }
+
+          if (typeof _sb_cmdApexTelemetry === "function") {
+            let _prevTc = Number(_p.getInt("sb_apex_tel_checks"));
+            let _prevTl = String(_p.getString("sb_apex_tel_last") || "");
+            let _rAt = _sb_cmdApexTelemetry(_srv, _p, _pl);
+            _telOk = Boolean(
+              _rAt && _rAt.ok &&
+              Number(_p.getInt("sb_apex_tel_checks")) === (_prevTc + 1) &&
+              String(_p.getString("sb_apex_tel_last")).indexOf("phase=") >= 0
+            );
+            _p.putInt("sb_apex_tel_checks", _prevTc);
+            _p.putString("sb_apex_tel_last", _prevTl);
+          }
+
+          if (typeof _sb_cmdEndgameKit === "function") {
+            let _prevKd = Number(_p.getInt("sb_endgame_kit_last_day"));
+            let _prevKc = Number(_p.getInt("sb_endgame_kit_claims"));
+            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            _p.putInt("sb_endgame_kit_last_day", -1);
+            let _ek1 = _sb_cmdEndgameKit(_srv, _lvl, _p, _pl, "claim");
+            let _ek2 = _sb_cmdEndgameKit(_srv, _lvl, _p, _pl, "claim");
+            _kitOk = Boolean(
+              _ek1 && _ek1.ok &&
+              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 30) &&
+              _ek2 && (_ek2.ok === false) &&
+              Number(_p.getInt("sb_endgame_kit_claims")) === (_prevKc + 1)
+            );
+            _p.putInt("sb_endgame_kit_last_day", _prevKd);
+            _p.putInt("sb_endgame_kit_claims", _prevKc);
+            _p.putInt("sb_warchest_copper", _prevWc);
+          }
+        } catch (_e613) {
+          _err613 = String(_e613);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_bhOk && _fortOk && _telOk && _kitOk),
+          bhOk: _bhOk,
+          fortOk: _fortOk,
+          telOk: _telOk,
+          kitOk: _kitOk,
+          err: _err613
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

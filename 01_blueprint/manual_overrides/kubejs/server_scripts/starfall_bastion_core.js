@@ -10020,6 +10020,57 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdWarChestGrant === "function") _sb_cmdWarChestGrant(_s, _w, _p, _pl, "force");
             })))
         )
+        .then(
+          _sb_Cmd.literal("blackhole_pulse")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBlackholePulse === "function") _sb_cmdBlackholePulse(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBlackholePulse === "function") _sb_cmdBlackholePulse(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("fire").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBlackholePulse === "function") _sb_cmdBlackholePulse(_s, _w, _p, _pl, "fire");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBlackholePulse === "function") _sb_cmdBlackholePulse(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("bastion_fortitude")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBastionFortitude === "function") _sb_cmdBastionFortitude(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBastionFortitude === "function") _sb_cmdBastionFortitude(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("activate").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBastionFortitude === "function") _sb_cmdBastionFortitude(_s, _p, _pl, "activate");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBastionFortitude === "function") _sb_cmdBastionFortitude(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("apex_telemetry")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdApexTelemetry === "function") _sb_cmdApexTelemetry(_s, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("endgame_kit")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdEndgameKit === "function") _sb_cmdEndgameKit(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdEndgameKit === "function") _sb_cmdEndgameKit(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdEndgameKit === "function") _sb_cmdEndgameKit(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdEndgameKit === "function") _sb_cmdEndgameKit(_s, _w, _p, _pl, "force");
+            })))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
