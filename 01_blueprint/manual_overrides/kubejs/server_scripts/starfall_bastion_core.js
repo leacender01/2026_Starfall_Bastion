@@ -9183,6 +9183,108 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdForecast === "function") _sb_cmdForecast(_s, _w, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("power_boost")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPowerBoost === "function") _sb_cmdPowerBoost(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPowerBoost === "function") _sb_cmdPowerBoost(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("ignite").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPowerBoost === "function") _sb_cmdPowerBoost(_s, _p, _pl, "ignite");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdPowerBoost === "function") _sb_cmdPowerBoost(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("crate_drop")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCrateDrop === "function") _sb_cmdCrateDrop(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCrateDrop === "function") _sb_cmdCrateDrop(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("drop").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCrateDrop === "function") _sb_cmdCrateDrop(_s, _p, _pl, "drop");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCrateDrop === "function") _sb_cmdCrateDrop(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("warhorn")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarhorn === "function") _sb_cmdWarhorn(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarhorn === "function") _sb_cmdWarhorn(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("blow").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarhorn === "function") _sb_cmdWarhorn(_s, _p, _pl, "blow");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdWarhorn === "function") _sb_cmdWarhorn(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("gate_report")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdGateReport === "function") _sb_cmdGateReport(_s, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("siren")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSiren === "function") _sb_cmdSiren(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSiren === "function") _sb_cmdSiren(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("sound").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSiren === "function") _sb_cmdSiren(_s, _w, _p, _pl, "sound");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSiren === "function") _sb_cmdSiren(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("medtent")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMedtent === "function") _sb_cmdMedtent(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMedtent === "function") _sb_cmdMedtent(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("deploy").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMedtent === "function") _sb_cmdMedtent(_s, _p, _pl, "deploy");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMedtent === "function") _sb_cmdMedtent(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("tax")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTax === "function") _sb_cmdTax(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTax === "function") _sb_cmdTax(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("collect").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTax === "function") _sb_cmdTax(_s, _w, _p, _pl, "collect");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTax === "function") _sb_cmdTax(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("sitrep")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSitrep === "function") _sb_cmdSitrep(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

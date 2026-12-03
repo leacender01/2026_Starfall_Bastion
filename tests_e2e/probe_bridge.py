@@ -2315,6 +2315,162 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v057_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _powerBoostOk = false;
+        let _crateDropOk = false;
+        let _warhornOk = false;
+        let _gateReportOk = false;
+        let _err573 = "";
+        try {
+          if (typeof _sb_cmdPowerBoost === "function") {
+            let _prevPu = Number(_p.getInt("sb_power_boost_uses"));
+            let _prevPn = Number(_p.getInt("sb_power_boost_until"));
+            let _prevPc = Number(_p.getInt("sb_power_boost_cd_tick"));
+            let _prevPhp = Number(_p.getInt("sb_power_hp"));
+            _p.putInt("sb_power_hp", 45);
+            let _resPb = _sb_cmdPowerBoost(_srv, _p, _pl, "force");
+            _powerBoostOk = Boolean(
+              _resPb && _resPb.ok &&
+              Number(_p.getInt("sb_power_hp")) === 100 &&
+              Number(_p.getInt("sb_power_boost_until")) > Number(_srv.tickCount) &&
+              Number(_p.getInt("sb_power_boost_uses")) === (_prevPu + 1)
+            );
+            _p.putInt("sb_power_boost_uses", _prevPu);
+            _p.putInt("sb_power_boost_until", _prevPn);
+            _p.putInt("sb_power_boost_cd_tick", _prevPc);
+            _p.putInt("sb_power_hp", _prevPhp);
+          }
+
+          if (typeof _sb_cmdCrateDrop === "function") {
+            let _prevCu = Number(_p.getInt("sb_crate_drop_uses"));
+            let _prevCc = Number(_p.getInt("sb_crate_drop_cd_tick"));
+            let _resCd = _sb_cmdCrateDrop(_srv, _p, _pl, "force");
+            _crateDropOk = Boolean(
+              _resCd && _resCd.ok &&
+              Number(_p.getInt("sb_crate_drop_uses")) === (_prevCu + 1) &&
+              Number(_p.getInt("sb_crate_drop_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_crate_drop_uses", _prevCu);
+            _p.putInt("sb_crate_drop_cd_tick", _prevCc);
+          }
+
+          if (typeof _sb_cmdWarhorn === "function") {
+            let _prevWu = Number(_p.getInt("sb_warhorn_uses"));
+            let _prevWc = Number(_p.getInt("sb_warhorn_cd_tick"));
+            let _resWh = _sb_cmdWarhorn(_srv, _p, _pl, "force");
+            _warhornOk = Boolean(
+              _resWh && _resWh.ok &&
+              Number(_p.getInt("sb_warhorn_uses")) === (_prevWu + 1) &&
+              Number(_p.getInt("sb_warhorn_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_warhorn_uses", _prevWu);
+            _p.putInt("sb_warhorn_cd_tick", _prevWc);
+          }
+
+          if (typeof _sb_cmdGateReport === "function") {
+            let _prevGc = Number(_p.getInt("sb_gate_report_checks"));
+            let _prevGl = String(_p.getString("sb_gate_report_last"));
+            let _prevGn = Number(_p.getInt("sb_gate_hp_north"));
+            _p.putInt("sb_gate_hp_north", 60);
+            let _resGr = _sb_cmdGateReport(_srv, _p, _pl);
+            _gateReportOk = Boolean(
+              _resGr && _resGr.ok &&
+              _resGr.damagedCount >= 1 &&
+              Number(_p.getInt("sb_gate_report_checks")) === (_prevGc + 1)
+            );
+            _p.putInt("sb_gate_report_checks", _prevGc);
+            _p.putString("sb_gate_report_last", _prevGl);
+            _p.putInt("sb_gate_hp_north", _prevGn);
+          }
+        } catch (_e573) {
+          _err573 = String(_e573);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_powerBoostOk && _crateDropOk && _warhornOk && _gateReportOk),
+          powerBoostOk: _powerBoostOk,
+          crateDropOk: _crateDropOk,
+          warhornOk: _warhornOk,
+          gateReportOk: _gateReportOk,
+          err: _err573
+        });
+        return 1;
+      }
+
+      if (_action === "v058_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _sirenOk = false;
+        let _medtentOk = false;
+        let _taxOk = false;
+        let _sitrepOk = false;
+        let _err580 = "";
+        try {
+          if (typeof _sb_cmdSiren === "function") {
+            let _prevSu = Number(_p.getInt("sb_siren_uses"));
+            let _prevSc = Number(_p.getInt("sb_siren_cd_tick"));
+            let _resSr = _sb_cmdSiren(_srv, _lvl, _p, _pl, "force");
+            _sirenOk = Boolean(
+              _resSr && _resSr.ok &&
+              Number(_p.getInt("sb_siren_uses")) === (_prevSu + 1) &&
+              Number(_p.getInt("sb_siren_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_siren_uses", _prevSu);
+            _p.putInt("sb_siren_cd_tick", _prevSc);
+          }
+
+          if (typeof _sb_cmdMedtent === "function") {
+            let _prevMu = Number(_p.getInt("sb_medtent_uses"));
+            let _prevMc = Number(_p.getInt("sb_medtent_cd_tick"));
+            let _resMt = _sb_cmdMedtent(_srv, _p, _pl, "force");
+            _medtentOk = Boolean(
+              _resMt && _resMt.ok &&
+              Number(_p.getInt("sb_medtent_uses")) === (_prevMu + 1) &&
+              Number(_p.getInt("sb_medtent_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_medtent_uses", _prevMu);
+            _p.putInt("sb_medtent_cd_tick", _prevMc);
+          }
+
+          if (typeof _sb_cmdTax === "function") {
+            let _prevTd = Number(_p.getInt("sb_tax_last_day"));
+            let _prevTt = Number(_p.getInt("sb_tax_total_copper"));
+            _p.putInt("sb_tax_last_day", -1);
+            let _t1 = _sb_cmdTax(_srv, _lvl, _p, _pl, "collect");
+            let _t2 = _sb_cmdTax(_srv, _lvl, _p, _pl, "collect");
+            _taxOk = Boolean(
+              _t1 && _t1.ok && _t1.payout > 0 &&
+              _t2 && (_t2.ok === false) &&
+              Number(_p.getInt("sb_tax_total_copper")) === (_prevTt + _t1.payout)
+            );
+            _p.putInt("sb_tax_last_day", _prevTd);
+            _p.putInt("sb_tax_total_copper", _prevTt);
+          }
+
+          if (typeof _sb_cmdSitrep === "function") {
+            let _prevSv = Number(_p.getInt("sb_sitrep_views"));
+            let _prevSl = String(_p.getString("sb_sitrep_last"));
+            let _resSt = _sb_cmdSitrep(_srv, _p, _pl);
+            _sitrepOk = Boolean(
+              _resSt && _resSt.ok &&
+              Number(_p.getInt("sb_sitrep_views")) === (_prevSv + 1)
+            );
+            _p.putInt("sb_sitrep_views", _prevSv);
+            _p.putString("sb_sitrep_last", _prevSl);
+          }
+        } catch (_e580) {
+          _err580 = String(_e580);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_sirenOk && _medtentOk && _taxOk && _sitrepOk),
+          sirenOk: _sirenOk,
+          medtentOk: _medtentOk,
+          taxOk: _taxOk,
+          sitrepOk: _sitrepOk,
+          err: _err580
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

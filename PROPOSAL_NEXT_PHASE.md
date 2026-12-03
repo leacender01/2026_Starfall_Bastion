@@ -1,10 +1,37 @@
-# Starfall Bastion v0.57.2 階段成果報告與下階段提案
+# Starfall Bastion v0.58.0 階段成果報告與下階段提案
 
-> 更新時間：2026-12-03｜建置版本：**`v0.57.2`**（正式發版＋GitHub Release＋Packwiz Pages＋同步升級 `D:\server`）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
+> 更新時間：2026-12-03｜建置版本：**`v0.58.0`**（Minor Milestone — 124-Case Full E2E + RTX 4090 1080p Visual QA 全過，依新規發布 GitHub Release / Packwiz Pages 並同步升級＋啟動 `D:\server`）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**｜側掛 `starfall_structurize_bridge-1.0.0.jar`
 
 ---
 
-## 零、v0.57.2 更新公告與雙端版本一致化明細
+## 零、v0.58.0 創意發想、複雜度評估與實作明細（Minor Milestone — Full E2E + Release + Live Deploy）
+
+- **本版 5 項提案與複雜度評估**：
+  1. **全城防空警報與照明彈 `/bastion siren [status|sound|force]`**（中複雜度 → **本版實作**）：花費 25 銅幣（90s 冷卻）全城廣播警報、賦予線上隊員 30 秒夜視並對核心 48 格內敵對怪物施加 15 秒發光標記。
+  2. **野戰醫療帳篷脈衝 `/bastion medtent [status|deploy|force]`**（中低複雜度 → **本版實作**）：花費 40 銅幣（120s 冷卻）為全隊施放即時治療與 20 秒傷害吸收 II。
+  3. **前線據點稅收徵收 `/bastion tax [status|collect|force]`**（中低複雜度 → **本版實作**）：依世界日數每人每日一次，按我方據點數（`20 × max(1, 據點數)`）發放前線稅收銅幣並同步 HUD。
+  4. **星殞總戰報 `/bastion sitrep`**（低複雜度 → **本版實作**）：彙整當前發版號、核心／電廠 HP、戰備金庫與最近防禦評級。
+  5. **Client 3D 軌道光束渲染（Java Client Sidecar 重編譯）**（高複雜度／需重編譯 `starfall_structurize_bridge-1.0.0.jar` → **延後至 `v0.59.0` 評估**）。
+- **完整驗證結果（`v0.57.1 ~ v0.58.0` 累積一次全檢）**：
+  - 靜態＋冒煙：`build_pack.py` (`overrides=551`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`id_refs_checked=3711`, `js_no_undef_checked=37`, `soft_locks=0`)、`--mode fast` (`v057_3_verify.ok=True`, `v058_0_verify.ok=True`)。
+  - **`run_e2e.py --mode full`**：`PASS=123/124`, `FAIL_REGRESSION=0`, `FAIL_HARNESS=0`, `FAIL_BASELINE_V0220=1`（既有關卡前 `T1-F6 RuntimeDistCleaner` 警告）, `elapsed=559.74s`, `d_server_ok=True`。
+  - **RTX 4090 1080p Visual QA (`S5`)**：`shots=15/15`, `shots_ok=True`, `gl_65539=0`, `missing_assets=0`, `kubejs_error_count=0`, `guardrail_19.ok=True`；截圖已封存至 `%LOCALAPPDATA%\TaskMonitor\Shared_Data\vqa_archive\v0.58.0\`。
+
+---
+
+## 零之一、v0.57.3 創意發想、複雜度評估與實作明細（Patch #3/3 — Local Fast Cycle）
+
+- **本版 5 項提案與複雜度評估**：
+  1. **電網緊急超頻 `/bastion power_boost [status|ignite|force]`**（中低複雜度 → **本版實作**）：花費 35 銅幣（90s 冷卻）立即將發電廠恢復至 `100/100` HP 並開啟 60 秒超頻運轉。
+  2. **小隊彈藥空投 `/bastion crate_drop [status|drop|force]`**（中低複雜度 → **本版實作**）：花費 55 銅幣（120s 冷卻）透過 `StarfallVirtualAmmo` 為全隊成員直入虛擬彈藥（`9mm +96` / `5.56 +48` / `12G +24`）。
+  3. **堡壘戰吼號角 `/bastion warhorn [status|blow|force]`**（中低複雜度 → **本版實作**）：花費 30 銅幣（90s 冷卻）賦予全體線上成員 30 秒力量 I 與回復 I。
+  4. **四向城門健檢報告 `/bastion gate_report`**（低複雜度 → **本版實作**）：即時計算東南西北四門完整度平均百分比與受損門數。
+  5. **血月天空染色與警報視覺特效（Client Sidecar）**（高複雜度／需重編譯 `starfall_structurize_bridge-1.0.0.jar` 並進 4090 Visual QA → **延後至 `v0.58.0` 評估**）。
+- **本機驗證結果**（嚴守小版不上傳規則）：`gen_symbol_map.py` (99 lines)、`build_pack.py` (`overrides=550`)、`economy_sim.py` (`PASS`)、`ci_check.py` (`id_refs_checked=3707`, `js_no_undef_checked=36`, `soft_locks=0`)、`--mode static` (`errors=0`)、`--mode fast --probes state,v057_1_verify,v057_3_verify` (`PASS=1`, `elapsed=44.22s`, `v057_1_verify.ok=True`, `v057_3_verify.ok=True`, `d_server_ok=True`)。
+
+---
+
+## 零之一、v0.57.2 階段成果報告與下階段提案
 
 - **雲端更新公告強化**（[starfall_mod_update_bridge.js](file:///f:/MC_Modpack_Factory/packs/2026_Starfall_Bastion/01_blueprint/manual_overrides/kubejs/server_scripts/starfall_mod_update_bridge.js)）：
   - 當偵測到新版時，於伺服器廣播含 4 顆可點擊按鈕之公告：`[同意更新並重啟(保留存檔)]`、 `[同意更新＋重洗地圖]`、`[查看更新內容/同步客戶端]`（開啟 `https://github.com/leacender01/2026_Starfall_Bastion/releases/latest`）與 `[取消]`。
