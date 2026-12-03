@@ -10203,6 +10203,45 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdDefenseAlerts === "function") _sb_cmdDefenseAlerts(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("strike_hub")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdStrikeHub === "function") _sb_cmdStrikeHub(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdStrikeHub === "function") _sb_cmdStrikeHub(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdStrikeHub === "function") _sb_cmdStrikeHub(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("auto").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdStrikeHub === "function") _sb_cmdStrikeHub(_s, _w, _p, _pl, "auto");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdStrikeHub === "function") _sb_cmdStrikeHub(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("squad_buff")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadBuff === "function") _sb_cmdSquadBuff(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadBuff === "function") _sb_cmdSquadBuff(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("boost").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadBuff === "function") _sb_cmdSquadBuff(_s, _p, _pl, "boost");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSquadBuff === "function") _sb_cmdSquadBuff(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("strike_cd")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdStrikeCd === "function") _sb_cmdStrikeCd(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
