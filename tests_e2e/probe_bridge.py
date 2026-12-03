@@ -5912,6 +5912,34 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v071_1_verify") {
+        let _sumOk711 = false;
+        let _zhNamesOk = false;
+        let _err711 = "";
+        try {
+          if (typeof _sb_getV0711Summary === "function") {
+            let _s711 = _sb_getV0711Summary();
+            _sumOk711 = Boolean(_s711 && _s711.version === "0.71.1" && _s711.pillars && _s711.pillars.length >= 2);
+          }
+          if (typeof _sb_zhItemName === "function") {
+            let _ids711 = ["minecraft:raw_iron", "oritech:raw_platinum", "tacz:glock_17", "tacz:m107", "unknown_mod:some_item"];
+            let _bad711 = [];
+            for (let _i711 = 0; _i711 < _ids711.length; _i711++) {
+              let _nm = String(_sb_zhItemName(_ids711[_i711]));
+              if (!_nm || _nm.indexOf(":") >= 0) _bad711.push(_ids711[_i711] + "=" + _nm);
+            }
+            _zhNamesOk = (_bad711.length === 0) && String(_sb_zhItemName("minecraft:raw_iron")) === "粗鐵";
+            if (!_zhNamesOk) _err711 += "bad=" + _bad711.join(",") + " ";
+          } else {
+            _err711 += "no_zhItemName ";
+          }
+        } catch (_e711) {
+          _err711 += String(_e711);
+        }
+        _e2e_reply(_ctx, { ok: Boolean(_sumOk711 && _zhNamesOk), summaryOk: _sumOk711, zhNamesOk: _zhNamesOk, err: _err711 });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

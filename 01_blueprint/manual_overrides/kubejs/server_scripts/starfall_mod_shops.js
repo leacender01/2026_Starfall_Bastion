@@ -1874,7 +1874,7 @@ function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
         let _nowTickSh = (_sb_pl && _sb_pl.server) ? Number(_sb_pl.server.tickCount) : 0;
     let _pOn = (_sb_p.getInt("sb_power_lv") > 0 && _sb_p.getInt("sb_power_blackout_until") <= _nowTickSh);
         _Bridge.applyTurretUpgrades(_tur, _aimLv, _rofLv, _pOn ? 2000 : 0, !_pOn, Boolean(_Bridge.getEntityBool(_tur, "sb_tur_standby")));
-        return { ok: true, message: "§a✔ 已為砲塔換裝「§b" + _gunNs + "§a」（無限彈藥已就緒）！" };
+        return { ok: true, message: "§a✔ 已為砲塔換裝「§b" + ((typeof _sb_zhItemName === "function") ? _sb_zhItemName(_gunNs) : _gunNs) + "§a」（無限彈藥已就緒）！" };
       }
       return { ok: false, message: "§c砲塔裝配槍械失敗" };
     }

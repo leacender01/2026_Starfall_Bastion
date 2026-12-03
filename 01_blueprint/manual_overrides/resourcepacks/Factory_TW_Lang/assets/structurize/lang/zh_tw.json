@@ -19,7 +19,7 @@
   "item.sceptersteel.point2": "第二點已儲存：%d %d %d。",
   "item.sceptersteel.samepoint": "這是同一個點！",
   "item.sceptersteel.scanfailure": "掃描未能儲存",
-  "item.sceptersteel.scanformat": "SCAN_%s",
+  "item.sceptersteel.scanformat": "掃描_%s",
   "item.sceptersteel.scansuccess": "掃描成功儲存為 %s",
   "item.sceptersteel.toobig": "結構圖太大，最大允許體積為 %d 方塊",
   "item.structurize.caliper": "卡尺",
@@ -27,5 +27,5 @@
   "item.structurize.sceptersteel": "掃描工具",
   "item.structurize.sceptertag": "標籤工具",
   "item.structurize.shapetool": "形狀工具",
-  "itemGroup.structurize": "Structurize"
+  "itemGroup.structurize": "建築結構"
 }

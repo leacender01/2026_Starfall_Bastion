@@ -1028,7 +1028,7 @@ function _sb_launchOrbitalOreExport(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) 
     }
   } catch (_eObRew) {}
 
-  let _msgOk = "§b§l[CelesTech 軌道礦運升空！] §f第 §e#" + _exports + "§f 次發射滿載 §a" + _pickedId + "×32§f，入帳軍費 §6+" + _reward + " 銅§f ＋ §b遙測晶片×1" + (_chipAe2 ? "(入AE2)" : "") + "§f" + ((_exports % 2 === 0) ? (" ＋ §d火箭模組×1" + (_partAe2 ? "(入AE2)" : "") + "§f！") : "！");
+  let _msgOk = "§b§l[CelesTech 軌道礦運升空！] §f第 §e#" + _exports + "§f 次發射滿載 §a" + ((typeof _sb_zhItemName === "function") ? _sb_zhItemName(_pickedId) : _pickedId) + "×32§f，入帳軍費 §6+" + _reward + " 銅§f ＋ §b遙測晶片×1" + (_chipAe2 ? "(入AE2)" : "") + "§f" + ((_exports % 2 === 0) ? (" ＋ §d火箭模組×1" + (_partAe2 ? "(入AE2)" : "") + "§f！") : "！");
   _sb_srv.tell(_msgOk);
   if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return { ok: true, exported: 32, oreId: _pickedId, rewardCopper: _reward, totalExports: _exports, bonusChipAe2Inserted: _chipAe2, bonusPartAe2Inserted: _partAe2, message: _msgOk };
