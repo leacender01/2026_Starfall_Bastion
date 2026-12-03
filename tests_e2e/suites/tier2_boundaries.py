@@ -669,6 +669,9 @@ def run_tier2_suite(
                     break
             wait_ticks(8)
             st1 = run_probe(srv, "state")
+            if not bool(st1.get("sb_victory")):
+                wait_server_ticks(srv, 45)
+                st1 = run_probe(srv, "state")
             resp = srv.rcon_command("bastion nuke")
             cmd_ok = ("unknown" not in resp.lower()) and ("incorrect" not in resp.lower())
             ok = bool(st1["sb_victory"]) and (not bool(st1["sb_nuke_active"])) and cmd_ok

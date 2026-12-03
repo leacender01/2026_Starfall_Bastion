@@ -10071,6 +10071,57 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdEndgameKit === "function") _sb_cmdEndgameKit(_s, _w, _p, _pl, "force");
             })))
         )
+        .then(
+          _sb_Cmd.literal("doomsday_salvo")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDoomsdaySalvo === "function") _sb_cmdDoomsdaySalvo(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDoomsdaySalvo === "function") _sb_cmdDoomsdaySalvo(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("fire").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDoomsdaySalvo === "function") _sb_cmdDoomsdaySalvo(_s, _w, _p, _pl, "fire");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDoomsdaySalvo === "function") _sb_cmdDoomsdaySalvo(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("zenith_aegis")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdZenithAegis === "function") _sb_cmdZenithAegis(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdZenithAegis === "function") _sb_cmdZenithAegis(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("engage").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdZenithAegis === "function") _sb_cmdZenithAegis(_s, _p, _pl, "engage");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdZenithAegis === "function") _sb_cmdZenithAegis(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("victory_stipend")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdVictoryStipend === "function") _sb_cmdVictoryStipend(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdVictoryStipend === "function") _sb_cmdVictoryStipend(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdVictoryStipend === "function") _sb_cmdVictoryStipend(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdVictoryStipend === "function") _sb_cmdVictoryStipend(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("endgame_brief")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdEndgameBrief === "function") _sb_cmdEndgameBrief(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);

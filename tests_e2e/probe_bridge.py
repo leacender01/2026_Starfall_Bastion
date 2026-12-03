@@ -3713,6 +3713,93 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v062_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _ddOk = false;
+        let _zenOk = false;
+        let _vicOk = false;
+        let _briefOk = false;
+        let _err620 = "";
+        try {
+          if (typeof _sb_cmdDoomsdaySalvo === "function") {
+            let _prevDu = Number(_p.getInt("sb_doomsday_uses"));
+            let _prevDh = Number(_p.getInt("sb_doomsday_hits"));
+            let _prevDc = Number(_p.getInt("sb_doomsday_cd_tick"));
+            let _rDd = _sb_cmdDoomsdaySalvo(_srv, _lvl, _p, _pl, "force");
+            _ddOk = Boolean(
+              _rDd && _rDd.ok &&
+              Number(_p.getInt("sb_doomsday_uses")) === (_prevDu + 1) &&
+              Number(_p.getInt("sb_doomsday_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_doomsday_uses", _prevDu);
+            _p.putInt("sb_doomsday_hits", _prevDh);
+            _p.putInt("sb_doomsday_cd_tick", _prevDc);
+          }
+
+          if (typeof _sb_cmdZenithAegis === "function") {
+            let _prevZu = Number(_p.getInt("sb_zenith_uses"));
+            let _prevZc = Number(_p.getInt("sb_zenith_cd_tick"));
+            let _prevCh = Number(_p.getInt("sb_core_hp"));
+            let _prevSh = Number(_p.getInt("sb_mffs_shield_hp"));
+            _p.putInt("sb_core_hp", 600);
+            _p.putInt("sb_mffs_shield_hp", 1000);
+            let _rZn = _sb_cmdZenithAegis(_srv, _p, _pl, "force");
+            _zenOk = Boolean(
+              _rZn && _rZn.ok &&
+              Number(_p.getInt("sb_core_hp")) === 740 &&
+              Number(_p.getInt("sb_mffs_shield_hp")) === 1350 &&
+              Number(_p.getInt("sb_zenith_uses")) === (_prevZu + 1)
+            );
+            _p.putInt("sb_zenith_uses", _prevZu);
+            _p.putInt("sb_zenith_cd_tick", _prevZc);
+            _p.putInt("sb_core_hp", _prevCh);
+            _p.putInt("sb_mffs_shield_hp", _prevSh);
+          }
+
+          if (typeof _sb_cmdVictoryStipend === "function") {
+            let _prevVd = Number(_p.getInt("sb_vic_stipend_last_day"));
+            let _prevVc = Number(_p.getInt("sb_vic_stipend_claims"));
+            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            _p.putInt("sb_vic_stipend_last_day", -1);
+            let _vs1 = _sb_cmdVictoryStipend(_srv, _lvl, _p, _pl, "claim");
+            let _vs2 = _sb_cmdVictoryStipend(_srv, _lvl, _p, _pl, "claim");
+            _vicOk = Boolean(
+              _vs1 && _vs1.ok &&
+              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 35) &&
+              _vs2 && (_vs2.ok === false) &&
+              Number(_p.getInt("sb_vic_stipend_claims")) === (_prevVc + 1)
+            );
+            _p.putInt("sb_vic_stipend_last_day", _prevVd);
+            _p.putInt("sb_vic_stipend_claims", _prevVc);
+            _p.putInt("sb_warchest_copper", _prevWc);
+          }
+
+          if (typeof _sb_cmdEndgameBrief === "function") {
+            let _prevEv = Number(_p.getInt("sb_endgame_brief_views"));
+            let _prevEl = String(_p.getString("sb_endgame_brief_last") || "");
+            let _rEb = _sb_cmdEndgameBrief(_srv, _p, _pl);
+            _briefOk = Boolean(
+              _rEb && _rEb.ok &&
+              _rEb.readiness >= 0 && _rEb.readiness <= 100 &&
+              Number(_p.getInt("sb_endgame_brief_views")) === (_prevEv + 1)
+            );
+            _p.putInt("sb_endgame_brief_views", _prevEv);
+            _p.putString("sb_endgame_brief_last", _prevEl);
+          }
+        } catch (_e620) {
+          _err620 = String(_e620);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_ddOk && _zenOk && _vicOk && _briefOk),
+          ddOk: _ddOk,
+          zenOk: _zenOk,
+          vicOk: _vicOk,
+          briefOk: _briefOk,
+          err: _err620
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator
@@ -5005,9 +5092,9 @@ ServerEvents.commandRegistry(_ev => {
         let _lenAxis = Math.max(0.01, Math.hypot(Number(_pick.dx || 1), Number(_pick.dz || 1)));
         let _ux = Number(_pick.dx || 1) / _lenAxis;
         let _uz = Number(_pick.dz || 1) / _lenAxis;
-        let _tx = _pick.x - _ux * 9.0 + 0.5;
-        let _tz = _pick.z - _uz * 9.0 + 0.5;
-        let _ty = _pick.y + 8.0;
+        let _tx = _pick.x - _ux * 5.0 + 0.5;
+        let _tz = _pick.z - _uz * 5.0 + 0.5;
+        let _ty = _pick.y + 4.5;
         let _yaw = 0;
         if (_mode === "deck") {
           _tx = _pick.x + 0.5;

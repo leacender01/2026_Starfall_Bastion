@@ -1,4 +1,22 @@
-# Starfall Bastion v0.61.3 階段成果報告與下階段提案
+# Starfall Bastion v0.62.0 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.62.0`**（Mode B Boss／終局戰役與主堡攻防強化 Milestone — 累計 `v0.61.1 ~ v0.62.0` 後執行 124-case Full E2E + 4090 Visual QA 並發布 GitHub Release / Packwiz Pages）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.62.0 創意發想、複雜度評估與實作明細（Minor Milestone）
+
+- **主題方向（Mode B 已核准）**：**Boss／終局戰役與主堡攻防強化（收官里程碑）**
+- **本版 5 項提案與複雜度評估**：
+  1. **末日軌道齊射 `/bastion doomsday_salvo [status|fire|force]`**（中複雜度 → **本版實作**）：花費 `80` 銅幣（`180s` 冷卻）掃描核心 `60` 格範圍內敵軍，造成 `15` 點終局魔傷並施加 `10` 秒緩速 III＋發光標記。
+  2. **至高核心天盾 `/bastion zenith_aegis [status|engage|force]`**（中複雜度 → **本版實作**）：花費 `65` 銅幣（`150s` 冷卻）同步回復核心 `+140 HP`、MFFS 護盾 `+350 HP`，並賦予全隊 `30` 秒傷害吸收 III＋抗性 II。
+  3. **每日決戰勝利津貼 `/bastion victory_stipend [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每人每日一次，發放個人 `30 + min(5, powerLv) × 6` 銅幣並撥入戰備金庫 `+35` 銅幣。
+  4. **終局戰役總結戰報 `/bastion endgame_brief`**（低複雜度 → **本版實作**）：整合 APEX 階段、末日齊射／天盾紀錄、核武備戰與核心血量輸出 `v0.62.0` 終局戰報。
+  5. **Client 終局勝利過場動畫 HUD（Java Sidecar 重編譯）**（高複雜度／需重編譯 JAR → **保留至 `v0.63.0+` 視需求啟動**）。
+
+---
+
+## 零之零、v0.61.3 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.61.3`**（Mode B Boss／終局戰役與主堡攻防強化 Patch #3/3 — 僅本機快驗；下一版進入 **`v0.62.0`** 中版執行 124-case Full E2E + 4090 Visual QA 後發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 
