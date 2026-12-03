@@ -4574,6 +4574,66 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v065_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _opSupOk = false;
+        let _routeOk = false;
+        let _boardOk = false;
+        let _err652 = "";
+        try {
+          if (typeof _sb_cmdOutpostSupply === "function") {
+            let _prevOd = Number(_p.getInt("sb_opsup_drops"));
+            let _prevOc = Number(_p.getInt("sb_opsup_cd_tick"));
+            let _prevOl = String(_p.getString("sb_opsup_last") || "");
+            let _rOs = _sb_cmdOutpostSupply(_srv, _lvl, _p, _pl, "force");
+            _opSupOk = Boolean(
+              _rOs && _rOs.ok &&
+              Number(_p.getInt("sb_opsup_drops")) === (_prevOd + 1) &&
+              Number(_p.getInt("sb_opsup_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_opsup_drops", _prevOd);
+            _p.putInt("sb_opsup_cd_tick", _prevOc);
+            _p.putString("sb_opsup_last", _prevOl);
+          }
+
+          if (typeof _sb_cmdSupplyRoute === "function") {
+            let _prevSd = String(_p.getString("sb_sroute_dir") || "");
+            let _prevSc = Number(_p.getInt("sb_sroute_changes"));
+            let _rSr = _sb_cmdSupplyRoute(_srv, _p, _pl, "south");
+            _routeOk = Boolean(
+              _rSr && _rSr.ok &&
+              String(_p.getString("sb_sroute_dir")) === "south" &&
+              Number(_p.getInt("sb_sroute_changes")) === (_prevSc + 1)
+            );
+            _p.putString("sb_sroute_dir", _prevSd);
+            _p.putInt("sb_sroute_changes", _prevSc);
+          }
+
+          if (typeof _sb_cmdOutpostBoard === "function") {
+            let _prevBv = Number(_p.getInt("sb_opboard_views"));
+            let _prevBl = String(_p.getString("sb_opboard_last") || "");
+            let _rOb = _sb_cmdOutpostBoard(_srv, _p, _pl);
+            _boardOk = Boolean(
+              _rOb && _rOb.ok &&
+              Number(_p.getInt("sb_opboard_views")) === (_prevBv + 1) &&
+              String(_p.getString("sb_opboard_last")).indexOf("dir=") >= 0
+            );
+            _p.putInt("sb_opboard_views", _prevBv);
+            _p.putString("sb_opboard_last", _prevBl);
+          }
+        } catch (_e652) {
+          _err652 = String(_e652);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_opSupOk && _routeOk && _boardOk),
+          opSupOk: _opSupOk,
+          routeOk: _routeOk,
+          boardOk: _boardOk,
+          err: _err652
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

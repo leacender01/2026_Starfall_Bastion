@@ -10632,6 +10632,51 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdSquadRole === "function") _sb_cmdSquadRole(_s, _p, _pl, "driver");
             })))
         )
+        .then(
+          _sb_Cmd.literal("outpost_supply")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOutpostSupply === "function") _sb_cmdOutpostSupply(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOutpostSupply === "function") _sb_cmdOutpostSupply(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("panel").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOutpostSupply === "function") _sb_cmdOutpostSupply(_s, _w, _p, _pl, "panel");
+            })))
+            .then(_sb_Cmd.literal("drop").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOutpostSupply === "function") _sb_cmdOutpostSupply(_s, _w, _p, _pl, "drop");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOutpostSupply === "function") _sb_cmdOutpostSupply(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("supply_route")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSupplyRoute === "function") _sb_cmdSupplyRoute(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSupplyRoute === "function") _sb_cmdSupplyRoute(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("north").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSupplyRoute === "function") _sb_cmdSupplyRoute(_s, _p, _pl, "north");
+            })))
+            .then(_sb_Cmd.literal("south").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSupplyRoute === "function") _sb_cmdSupplyRoute(_s, _p, _pl, "south");
+            })))
+            .then(_sb_Cmd.literal("east").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSupplyRoute === "function") _sb_cmdSupplyRoute(_s, _p, _pl, "east");
+            })))
+            .then(_sb_Cmd.literal("west").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdSupplyRoute === "function") _sb_cmdSupplyRoute(_s, _p, _pl, "west");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("outpost_board")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOutpostBoard === "function") _sb_cmdOutpostBoard(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
