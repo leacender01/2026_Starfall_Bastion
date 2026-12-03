@@ -5244,6 +5244,79 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v069_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _auditOk = false;
+        let _sanitizerOk = false;
+        let _pruneOk = false;
+        let _towerPresetOk = false;
+        let _doorAndAlertOk = false;
+        let _err690 = "";
+        try {
+          let _prevPruned = Number(_p.getInt("sb_chunk_pile_pruned"));
+          let _prevViews = Number(_p.getInt("sb_mob_audit_views"));
+          let _prevLast = String(_p.getString("sb_playtest_fix_last") || "");
+
+          if (typeof _sb_cmdMobAudit === "function") {
+            let _rAud = _sb_cmdMobAudit(_srv, _lvl, _p, _pl, "prune");
+            _auditOk = Boolean(
+              _rAud && _rAud.ok && _rAud.sanitizerOk &&
+              Number(_p.getInt("sb_mob_audit_views")) === (_prevViews + 1) &&
+              String(_p.getString("sb_playtest_fix_last")).indexOf("v069_0|") === 0
+            );
+          }
+
+          let _Hot = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+          if (_Hot) {
+            let _cleanName = String(_Hot.sanitizeEliteBaseLabel("§c§l特感・§c§l特感・巨屍 §f[120/120] §f[120/120]", "巨屍"));
+            _sanitizerOk = (_cleanName === "巨屍");
+            let _prCnt = Number(_Hot.pruneChunkLoadedMobPiles(_lvl, 10, 42, 42));
+            _pruneOk = (_prCnt >= 0);
+          }
+
+          let _WP = _sb_cls("com.starfall.bridge.StarfallWallPresets");
+          if (_WP) {
+            let _tPreset = _WP.getById("lv1_tower_5");
+            if (_tPreset && _tPreset.blocks) {
+              let _ladCnt = 0;
+              let _ppCnt = 0;
+              for (let _bi = 0; _bi < _tPreset.blocks.size(); _bi++) {
+                let _blk = _tPreset.blocks.get(_bi);
+                let _bid = String(_blk.blockId || "");
+                if (_bid === "minecraft:ladder") _ladCnt++;
+                if (_bid === "minecraft:stone_pressure_plate") _ppCnt++;
+              }
+              _towerPresetOk = (_ladCnt >= 4 && _ppCnt >= 1);
+            }
+          }
+
+          _doorAndAlertOk = Boolean(
+            typeof _sb_isHandMetalDoorId === "function" &&
+            _sb_isHandMetalDoorId("mcwdoors:metal_reinforced_door") &&
+            _sb_isHandMetalDoorId("mcwdoors:metal_warning_door") &&
+            _sb_isHandMetalDoorId("minecraft:iron_door") &&
+            typeof _sb_notifyGateUnderAttack === "function" &&
+            _WP && typeof _WP.isPresetAlreadyBuilt === "function"
+          );
+
+          _p.putInt("sb_chunk_pile_pruned", _prevPruned);
+          _p.putInt("sb_mob_audit_views", _prevViews);
+          _p.putString("sb_playtest_fix_last", _prevLast);
+        } catch (_e690) {
+          _err690 = String(_e690);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_auditOk && _sanitizerOk && _pruneOk && _towerPresetOk && _doorAndAlertOk),
+          auditOk: _auditOk,
+          sanitizerOk: _sanitizerOk,
+          pruneOk: _pruneOk,
+          towerPresetOk: _towerPresetOk,
+          doorAndAlertOk: _doorAndAlertOk,
+          err: _err690
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

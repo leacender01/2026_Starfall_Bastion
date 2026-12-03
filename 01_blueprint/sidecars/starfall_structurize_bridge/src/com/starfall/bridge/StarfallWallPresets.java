@@ -138,6 +138,7 @@ public final class StarfallWallPresets {
 
     private static final List<WallPreset> ALL_PRESETS = new ArrayList<>();
     private static final Map<String, WallPreset> BY_ID = new LinkedHashMap<>();
+    private static final Map<String, Long> RECENT_PRESET_PLACEMENTS = new java.util.concurrent.ConcurrentHashMap<>();
 
     static {
         TierStyle[] styles = new TierStyle[] {
@@ -319,7 +320,7 @@ public final class StarfallWallPresets {
                         list.add(new BlockPlacement(dx, 2, dz, s.pillar, "minecraft:polished_deepslate", ROLE_FRAME));
                     } else {
                         for (int dy = 0; dy < deckY; dy++) {
-                            boolean isSlit = (dy == 1 && !isCorner);
+                            boolean isSlit = (dy == 1 && !isCorner && !(dx == 0 && dz == -2));
                             String blk = isCorner ? s.pillar : (isSlit ? s.window : s.wallBody);
                             int role = isCorner ? ROLE_FRAME : (isSlit ? ROLE_ACCESS : ROLE_BODY);
                             list.add(new BlockPlacement(dx, dy, dz, blk, isSlit ? "minecraft:tinted_glass" : "minecraft:deepslate_bricks", role));
@@ -327,8 +328,10 @@ public final class StarfallWallPresets {
                     }
                 }
 
-                // Elevated firing deck at deckY
-                list.add(new BlockPlacement(dx, deckY, dz, isEdge ? s.pillar : s.footing, "minecraft:polished_deepslate", ROLE_FRAME));
+                // Elevated firing deck at deckY (leave hatch above interior ladder open)
+                if (!(dx == 0 && dz == -1)) {
+                    list.add(new BlockPlacement(dx, deckY, dz, isEdge ? s.pillar : s.footing, "minecraft:polished_deepslate", ROLE_FRAME));
+                }
 
                 // Parapet + corner floodlights above deckY
                 if (isEdge) {
@@ -345,6 +348,11 @@ public final class StarfallWallPresets {
                 }
             }
         }
+        // Interior ladder up to 2F firing deck + interior pressure plate for exiting doorway
+        for (int dy = 0; dy <= deckY; dy++) {
+            list.add(new BlockPlacement(0, dy, -1, "minecraft:ladder", "minecraft:ladder", ROLE_ACCESS));
+        }
+        list.add(new BlockPlacement(0, 0, 1, "minecraft:stone_pressure_plate", "minecraft:stone_pressure_plate", ROLE_ACCESS));
         return new WallPreset(
                 "lv" + s.tier + "_tower_5",
                 s.tier,
@@ -848,6 +856,28 @@ public final class StarfallWallPresets {
         return st;
     }
 
+    public static boolean isPresetAlreadyBuilt(ServerLevel level, BlockPos origin, WallPreset preset, int rotSteps) {
+        if (level == null || origin == null || preset == null) return false;
+        List<BlockPlacement> rotBlocks = preset.getRotatedBlocks(rotSteps);
+        if (rotBlocks.isEmpty()) return false;
+        Rotation rot = rotationFromSteps(rotSteps);
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        long total = 0L;
+        long matching = 0L;
+        for (int i = 0; i < rotBlocks.size(); i++) {
+            BlockPlacement b = rotBlocks.get(i);
+            mpos.set(origin.getX() + b.dx, origin.getY() + b.dy, origin.getZ() + b.dz);
+            boolean isUpperDoor = (b.role == ROLE_ACCESS && b.dy == 1);
+            int doorIdx = (b.dx + b.dz);
+            BlockState targetSt = resolveBlockState(b.blockId, b.fallbackId, rot, isUpperDoor, doorIdx);
+            total++;
+            if (level.getBlockState(mpos).getBlock() == targetSt.getBlock()) {
+                matching++;
+            }
+        }
+        return total > 0L && (matching * 100L >= total * 90L);
+    }
+
     public static boolean placeOnServer(ServerLevel level, ServerPlayer player, String presetId, BlockPos origin, int rotSteps) {
         if (level == null || player == null || !player.isAlive() || player.isSpectator()) return false;
         if (!Level.OVERWORLD.equals(level.dimension())) {
@@ -883,15 +913,45 @@ public final class StarfallWallPresets {
             return false;
         }
 
+        String dedupeKey = player.getUUID() + ":" + presetId + ":" + origin.asLong() + ":" + (rotSteps & 3);
+        long nowTick = level.getGameTime();
+        Long prevTick = RECENT_PRESET_PLACEMENTS.get(dedupeKey);
+        if (prevTick != null && (nowTick - prevTick) < 20L) {
+            player.displayClientMessage(Component.literal("§e[全息建牆] 剛於此位置建造過相同結構，已阻擋重複扣款！"), true);
+            return false;
+        }
+        if (isPresetAlreadyBuilt(level, origin, preset, rotSteps)) {
+            player.displayClientMessage(Component.literal("§e[全息建牆] 該位置已有相同建築結構，已自動阻擋重複扣款！"), true);
+            return false;
+        }
+
         if (!StarfallStructurizeBridge.chargePlayerCopper(player, preset.copperCost)) {
             long held = StarfallStructurizeBridge.queryPlayerCopper(player);
             player.displayClientMessage(Component.literal(
                     "§c[全息建牆] 資金不足！需要 §e" + formatCoins(preset.copperCost) + "§c，目前持有 §7" + formatCoins(held)), true);
             return false;
         }
+        if (RECENT_PRESET_PLACEMENTS.size() > 256) {
+            RECENT_PRESET_PLACEMENTS.clear();
+        }
+        RECENT_PRESET_PLACEMENTS.put(dedupeKey, nowTick);
 
         Rotation rot = rotationFromSteps(rotSteps);
         BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        if ("tower_5".equals(preset.archetype)) {
+            for (int ix = -1; ix <= 1; ix++) {
+                for (int iz = -1; iz <= 1; iz++) {
+                    for (int iy = 0; iy <= 2; iy++) {
+                        mpos.set(origin.getX() + ix, origin.getY() + iy, origin.getZ() + iz);
+                        BlockState curSt = level.getBlockState(mpos);
+                        if (!curSt.isAir() && !isProtectedBlockState(curSt)) {
+                            level.setBlock(mpos, Blocks.AIR.defaultBlockState(), 2 | 16);
+                            StarfallPlayerBlocksSavedData.unmarkPlaced(level, mpos);
+                        }
+                    }
+                }
+            }
+        }
         for (int i = 0; i < rotBlocks.size(); i++) {
             BlockPlacement b = rotBlocks.get(i);
             mpos.set(origin.getX() + b.dx, origin.getY() + b.dy, origin.getZ() + b.dz);

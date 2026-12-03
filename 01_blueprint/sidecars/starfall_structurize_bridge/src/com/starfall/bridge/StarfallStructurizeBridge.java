@@ -979,6 +979,40 @@ public class StarfallStructurizeBridge {
         return out;
     }
 
+    static boolean isBlueprintAlreadyBuilt(Blueprint bp, BlockPos pos, RotationMirror rotMir, Level level) {
+        if (bp == null || pos == null || level == null) return false;
+        try {
+            bp.setRotationMirror(rotMir, level);
+            BlockPos base = pos.subtract(bp.getPrimaryBlockOffset());
+            List<BlockInfo> list = bp.getBlockInfoAsList();
+            long total = 0L;
+            long matching = 0L;
+            for (int i = 0; i < list.size(); i++) {
+                BlockInfo bi = list.get(i);
+                if (bi == null || bi.getPos() == null) continue;
+                BlockState st = bi.getState();
+                if (st == null || st.isAir()) continue;
+                ResourceLocation key = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+                String bid = key.toString();
+                if (bid.startsWith("structurize:blocksubstitution")
+                        || bid.startsWith("structurize:blocksolidsubstitution")
+                        || bid.startsWith("structurize:blockfluidsubstitution")
+                        || bid.startsWith("structurize:blocktagsubstitution")
+                        || "minecraft:structure_void".equals(bid)) {
+                    continue;
+                }
+                total++;
+                BlockPos wpos = base.offset(bi.getPos());
+                if (level.getBlockState(wpos).getBlock() == st.getBlock()) {
+                    matching++;
+                }
+            }
+            return total > 0L && (matching * 100L >= total * 90L);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /** Guard server entities against non-finite coordinates that hang AI line-of-sight raycasts. */
     private static void onEntityTickPre(EntityTickEvent.Pre event) {
         if (event == null) return;

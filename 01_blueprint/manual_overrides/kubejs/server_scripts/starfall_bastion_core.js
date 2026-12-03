@@ -1864,6 +1864,50 @@ function _sb_resetAllGateHp(_sb_srv, _sb_lvl, _sb_p) {
   _sb_syncAllGateHolograms(_sb_srv, _sb_lvl, _sb_p);
 }
 
+var _sb_gateAlertTickByDir = {};
+
+function _sb_notifyGateUnderAttack(_sb_srv, _sb_p, _spec, _cy, _newHp, _maxHp, _sb_tick, _isMffsAbsorb) {
+  if (!_sb_srv || !_spec) return;
+  let _gx = _spec.gx + 0.5;
+  let _gy = _cy + 2.5;
+  let _gz = _spec.gz + 0.5;
+  if (_isMffsAbsorb) {
+    _sb_srv.runCommandSilent("playsound minecraft:block.amethyst_block.chime hostile @a " + _gx + " " + _gy + " " + _gz + " 2.2 1.15");
+  } else {
+    _sb_srv.runCommandSilent("playsound minecraft:entity.iron_golem.hurt hostile @a " + _gx + " " + _gy + " " + _gz + " 2.5 0.9");
+  }
+  let _lastDirTick = Number(_sb_gateAlertTickByDir[_spec.dir] || 0);
+  if (_lastDirTick > 0 && (_sb_tick - _lastDirTick) < 100) return;
+
+  _sb_gateAlertTickByDir[_spec.dir] = _sb_tick;
+  if (_sb_p) _sb_p.putInt("sb_last_gate_bash_alert", _sb_tick);
+
+  // 3D spatial alarm bell + heavy anvil impact directly at the attacked gate coordinates (56m audible range)
+  _sb_srv.runCommandSilent("playsound minecraft:block.bell.use hostile @a " + _gx + " " + (_cy + 3.0) + " " + _gz + " 3.5 0.75");
+  _sb_srv.runCommandSilent("playsound minecraft:block.anvil.land hostile @a " + _gx + " " + (_cy + 2.0) + " " + _gz + " 2.0 0.85");
+  _sb_srv.runCommandSilent("particle minecraft:flame " + _gx + " " + (_cy + 5.0) + " " + _gz + " 0.45 2.0 0.45 0.03 24 force");
+  _sb_srv.runCommandSilent("particle minecraft:campfire_signal_smoke " + _gx + " " + (_cy + 6.5) + " " + _gz + " 0.35 1.8 0.35 0.01 8 force");
+
+  let _hpTxt = _isMffsAbsorb ? "MFFS 護盾擋下" : ("剩餘耐久 " + _newHp + "/" + _maxHp + " HP");
+  let _cNames = ["東方", "東南方", "南方", "西南方", "西方", "西北方", "北方", "東北方"];
+  let _pls = _sb_srv.players;
+  if (_pls) {
+    let _pLen = (typeof _pls.size === "function") ? _pls.size() : Number(_pls.length || 0);
+    for (let _pi = 0; _pi < _pLen; _pi++) {
+      let _pl = (typeof _pls.get === "function") ? _pls.get(_pi) : _pls[_pi];
+      if (!_pl || _pl.isSpectator()) continue;
+      let _dx = _gx - Number(_pl.x);
+      let _dz = _gz - Number(_pl.z);
+      let _dist = Math.round(Math.hypot(_dx, _dz));
+      let _relDir = _cNames[Math.round(Math.atan2(_dz, _dx) / (Math.PI / 4)) & 7] || _spec.zh;
+      let _pn = String(_pl.scoreboardName);
+      let _barTxt = "⚠ 【" + _spec.zh + "】正遭強攻！請往【" + _relDir + " " + _dist + "m】支援 (" + _hpTxt + ")";
+      _sb_srv.runCommandSilent("title " + _pn + " actionbar " + JSON.stringify({ text: _barTxt, color: "red", bold: true }));
+    }
+  }
+  _sb_srv.tell("§c⚠ [" + _spec.zh + "受擊聲源警報] §f敵軍正在強攻" + _spec.zh + " [" + _spec.gx + ", " + _spec.gz + "]（" + _hpTxt + "），請循警鐘方向支援！");
+}
+
 function _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _sb_dir, _sb_dmg, _sb_tick) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
   let _wlv = _sb_p.getInt("sb_wall_lv");
@@ -1888,6 +1932,7 @@ function _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _sb_dir, _sb_dmg, _sb_tick)
     let _abs = _sb_absorbGateDamageWithMffs(_sb_srv, _sb_lvl, _sb_p, _spec, _rawDmg, _sb_tick);
     _rawDmg = Math.max(0, Number(_abs.remainingDmg || 0));
     if (_rawDmg <= 0) {
+      _sb_notifyGateUnderAttack(_sb_srv, _sb_p, _spec, _cy, _curHp, _maxHp, _sb_tick, true);
       _sb_syncGateHologram(_sb_srv, _sb_lvl, _sb_p, _sb_dir);
       return true;
     }
@@ -1896,8 +1941,6 @@ function _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _sb_dir, _sb_dmg, _sb_tick)
   let _newHp = Math.max(0, _curHp - _rawDmg);
   _sb_p.putInt(_hpKey, _newHp);
 
-  let _hitSnd = "minecraft:entity.iron_golem.hurt";
-  _sb_srv.runCommandSilent("playsound " + _hitSnd + " hostile @a " + _spec.gx + " " + (_cy + 1) + " " + _spec.gz + " 0.9 " + (_glv >= 2 ? "0.9" : "1.05"));
   _sb_srv.runCommandSilent("particle minecraft:crit " + (_spec.gx + 0.5) + " " + (_cy + 1.2) + " " + (_spec.gz + 0.5) + " 0.7 0.5 0.7 0.08 8");
 
   if (_newHp <= 0) {
@@ -1914,18 +1957,14 @@ function _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _sb_dir, _sb_dmg, _sb_tick)
     delete _sb_gateOpenMap[_sb_getWallRadius(_wlv) + "_" + _sb_dir];
     _sb_playRadioAlert(_sb_srv, "core_hit");
     let _brkSnd = "minecraft:entity.iron_golem.death";
-    _sb_srv.runCommandSilent("playsound " + _brkSnd + " hostile @a " + _spec.gx + " " + (_cy + 1) + " " + _spec.gz + " 1.4 0.85");
+    _sb_srv.runCommandSilent("playsound " + _brkSnd + " hostile @a " + _spec.gx + " " + (_cy + 1) + " " + _spec.gz + " 3.2 0.85");
     _sb_srv.runCommandSilent("particle minecraft:explosion " + (_spec.gx + 0.5) + " " + (_cy + 1.2) + " " + (_spec.gz + 0.5) + " 0.8 0.5 0.8 0.05 4");
     _sb_srv.runCommandSilent("title @a times 10 55 15");
     _sb_srv.runCommandSilent('title @a subtitle {"text":"' + _spec.zh + ' 耐久歸 0 已被徹底摧毀，敵軍湧入基地！","color":"red"}');
     _sb_srv.runCommandSilent('title @a title {"text":"⚠ 城門遭攻破消失！ ⚠","color":"dark_red","bold":true}');
     _sb_srv.tell("§4§l[" + _spec.zh + "已被攻破摧毀！] §f" + _spec.zh + "耐久歸 0 完全消失 (" + _spec.gx + ", " + _spec.gz + ")，敵軍正衝向堡壘核心！請至司令官使用[工程緊急修復]重建城門！");
   } else {
-    let _lastBash = _sb_p.getInt("sb_last_gate_bash_alert");
-    if (_lastBash === 0 || (_sb_tick - _lastBash) >= 160) {
-      _sb_p.putInt("sb_last_gate_bash_alert", _sb_tick);
-      _sb_srv.tell("§c[" + _spec.zh + "受擊警訊] §f敵軍正在強攻" + _spec.zh + "！剩餘耐久 §e" + _newHp + " / " + _maxHp + " HP§f！");
-    }
+    _sb_notifyGateUnderAttack(_sb_srv, _sb_p, _spec, _cy, _newHp, _maxHp, _sb_tick, false);
   }
   _sb_syncGateHologram(_sb_srv, _sb_lvl, _sb_p, _sb_dir);
   return true;
@@ -4942,6 +4981,14 @@ function _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _sb_wx, _sb_cy, _sb_wz, _sb_fac
   }
 }
 
+function _sb_isHandMetalDoorId(_id) {
+  return _id === "minecraft:iron_door" ||
+    _id === "mcwdoors:metal_reinforced_door" ||
+    _id === "mcwdoors:metal_warning_door" ||
+    _id === "mcwdoors:metal_hospital_door" ||
+    _id === "mcwdoors:metal_door";
+}
+
 function _sb_setIronDoorPanelOpen(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_openBool) {
   try {
     let _sb_Pos = _sb_cls("net.minecraft.core.BlockPos");
@@ -4949,8 +4996,9 @@ function _sb_setIronDoorPanelOpen(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_openBool)
     let _sb_Bool = _sb_cls("java.lang.Boolean");
     let _sb_pos = new _sb_Pos(_sb_bx, _sb_by, _sb_bz);
     let _sb_upPos = _sb_pos.above();
-    if (String(_sb_lvl.getBlock(_sb_bx, _sb_by, _sb_bz).id) !== "minecraft:iron_door") return false;
-    if (String(_sb_lvl.getBlock(_sb_bx, _sb_by + 1, _sb_bz).id) !== "minecraft:iron_door") return false;
+    let _sb_lowId = String(_sb_lvl.getBlock(_sb_bx, _sb_by, _sb_bz).id);
+    let _sb_upId = String(_sb_lvl.getBlock(_sb_bx, _sb_by + 1, _sb_bz).id);
+    if (!_sb_isHandMetalDoorId(_sb_lowId) || _sb_upId !== _sb_lowId) return false;
     let _sb_st = _sb_lvl.getBlockState(_sb_pos);
     let _sb_upSt = _sb_lvl.getBlockState(_sb_upPos);
     if (!_sb_st.hasProperty(_sb_DoorBlock.OPEN) || !_sb_upSt.hasProperty(_sb_DoorBlock.OPEN)) return false;
@@ -4968,7 +5016,7 @@ function _sb_setIronDoorPanelOpen(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_openBool)
 function _sb_setTechDoorPanelOpen(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_openBool) {
   try {
     let _sb_bid = String(_sb_lvl.getBlock(_sb_bx, _sb_by, _sb_bz).id);
-    if (_sb_bid === "minecraft:iron_door") {
+    if (_sb_isHandMetalDoorId(_sb_bid)) {
       return _sb_setIronDoorPanelOpen(_sb_lvl, _sb_bx, _sb_by, _sb_bz, _sb_openBool);
     }
     let _sb_Pos = _sb_cls("net.minecraft.core.BlockPos");
@@ -5001,12 +5049,13 @@ function _sb_handleOritechDoorClick(_sb_ev) {
     if (!_sb_lvl || _sb_lvl.isClientSide()) return false;
     if (String(_sb_ev.hand) !== "MAIN_HAND") return false;
     let _sb_bid = String(_sb_ev.block.id);
+    let _sb_isMetalHandDoor = _sb_isHandMetalDoorId(_sb_bid);
     if (
       _sb_bid !== "oritech:tech_door" &&
       _sb_bid !== "oritech:tech_door_hinge" &&
       _sb_bid !== "oritech:hangar_door" &&
       _sb_bid !== "oritech:hangar_door_helper" &&
-      _sb_bid !== "minecraft:iron_door"
+      !_sb_isMetalHandDoor
     ) {
       return false;
     }
@@ -5018,14 +5067,14 @@ function _sb_handleOritechDoorClick(_sb_ev) {
     let _sb_by = Math.floor(Number(_sb_ev.block.y));
     let _sb_bz = Math.floor(Number(_sb_ev.block.z));
 
-    if (_sb_bid === "minecraft:iron_door") {
+    if (_sb_isMetalHandDoor) {
       let _sb_DoorBlock = _sb_cls("net.minecraft.world.level.block.DoorBlock");
       let _sb_Props = _sb_cls("net.minecraft.world.level.block.state.properties.BlockStateProperties");
       let _sb_stClick = _sb_lvl.getBlockState(new _sb_Pos(_sb_bx, _sb_by, _sb_bz));
       if (!_sb_stClick.hasProperty(_sb_DoorBlock.OPEN)) return false;
       let _sb_half = _sb_stClick.hasProperty(_sb_Props.DOUBLE_BLOCK_HALF) ? String(_sb_stClick.getValue(_sb_Props.DOUBLE_BLOCK_HALF)).toLowerCase() : "lower";
       let _sb_baseY = (_sb_half === "upper") ? (_sb_by - 1) : _sb_by;
-      if (String(_sb_lvl.getBlock(_sb_bx, _sb_baseY, _sb_bz).id) !== "minecraft:iron_door") return false;
+      if (String(_sb_lvl.getBlock(_sb_bx, _sb_baseY, _sb_bz).id) !== _sb_bid) return false;
       let _sb_baseSt = _sb_lvl.getBlockState(new _sb_Pos(_sb_bx, _sb_baseY, _sb_bz));
       let _sb_nextOpen = !(String(_sb_baseSt.getValue(_sb_DoorBlock.OPEN)).toLowerCase() === "true");
       let _sb_face = _sb_baseSt.hasProperty(_sb_Props.HORIZONTAL_FACING) ? String(_sb_baseSt.getValue(_sb_Props.HORIZONTAL_FACING)).toLowerCase() : "";
@@ -5037,7 +5086,7 @@ function _sb_handleOritechDoorClick(_sb_ev) {
         let _ck = _cur.x + "," + _cur.z;
         if (_sb_iSeen[_ck]) continue;
         _sb_iSeen[_ck] = true;
-        if (String(_sb_lvl.getBlock(_cur.x, _sb_baseY, _cur.z).id) !== "minecraft:iron_door") continue;
+        if (String(_sb_lvl.getBlock(_cur.x, _sb_baseY, _cur.z).id) !== _sb_bid) continue;
         let _cst = _sb_lvl.getBlockState(new _sb_Pos(_cur.x, _sb_baseY, _cur.z));
         let _cface = _cst.hasProperty(_sb_Props.HORIZONTAL_FACING) ? String(_cst.getValue(_sb_Props.HORIZONTAL_FACING)).toLowerCase() : "";
         if (_sb_face && _cface && _cface !== _sb_face) continue;
@@ -10918,6 +10967,25 @@ ServerEvents.commandRegistry(_sb_ev => {
                 .requires(_s => _s.hasPermission(2))
                 .executes(_sb_exec((_s, _w, _p, _pl) => {
                   if (typeof _sb_cmdAirdropPing === "function") _sb_cmdAirdropPing(_s, _w, _p, _pl, "force");
+                }))
+            )
+        )
+        .then(
+          _sb_Cmd.literal("mob_audit")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdMobAudit === "function") _sb_cmdMobAudit(_s, _w, _p, _pl, "status");
+            }))
+            .then(
+              _sb_Cmd.literal("status")
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdMobAudit === "function") _sb_cmdMobAudit(_s, _w, _p, _pl, "status");
+                }))
+            )
+            .then(
+              _sb_Cmd.literal("prune")
+                .requires(_s => _s.hasPermission(2))
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdMobAudit === "function") _sb_cmdMobAudit(_s, _w, _p, _pl, "prune");
                 }))
             )
         )

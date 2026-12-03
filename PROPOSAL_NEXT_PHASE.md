@@ -1,3 +1,22 @@
+# Starfall Bastion v0.69.0 階段成果報告與下階段提案
+
+> **本次版本定位**：**Minor Milestone（總整併 `v0.68.1`–`v0.68.3` 並一次徹底根治實測回報的 4 項痛點）**。本次先於本地完成打包、Sidecar 重編譯、靜態閘門與 `--mode fast` 驗證並本地提交；在獲得使用者確認後，再執行 124-case `--mode full` + RTX 4090 1080p Visual QA、GitHub Release 與 `D:\server` 更新（保護目前連線中的正式服）。
+
+## 本次提案點子與分級篩選（共 5 項）
+
+| # | 點子 | 複雜度 | 本版狀態 | 說明 |
+|---|---|---|---|---|
+| 1 | **移除 EnhancedAI Angry Creeper 的 John Cena 爆音音效 (`config/enhancedai/server.toml`)** | Low | ✅ 實作 | 將 `[Creepers."Creeper swell".Angry]` 下方的 `Sounds = "CENA"` 改為 `Sounds = "NONE"`，徹底停止「將C那」突兀音效。 |
+| 2 | **修正菁英怪頭頂血條名稱遞迴堆疊異常 (`StarfallServerHotpaths.java`)** | Med | ✅ 實作 | 補齊 `undead_revamp2` 全菁英中文名稱表、實作 `sanitizeEliteBaseLabel`＋`sb_base_title` NBT 慢取與舊髒名字自動淨化，徹底消除 `特感・特感・... [hp/max] [hp/max]` 無限疊字。 |
+| 3 | **根治區塊載入／卸載造成的戰線怪物大量堆積 (`StarfallServerHotpaths.java` + `starfall_mod_warfront.js`)** | Med | ✅ 實作 | 移除拋棄式敵軍 `setPersistenceRequired()`、新增單哨站 36 格內局部上限 (`<= 8`)，並在 Java 端實作 `pruneChunkLoadedMobPiles`（每 100 ticks 自動清理遠離玩家 `>115m` 之停滯戰線敵軍、單區塊上限 `<= 10` 與全域載入上限 `<= 42`）。 |
+| 4 | **消除戰線哨站高地差過大導致橋樑斷層 (`starfall_mod_warfront.js`)** | Med | ✅ 實作 | 限制哨站實體化高度與前一個戰線錨點間平均坡度（最大 `1:5`）、在起訖哨站高度已知前暫停末端橋段鋪設，並依剩餘距離自適應切換 `1:3 / 1:2 / 1:1` 半磚過渡坡道＋`dist=12` 平齊門檻確保 `deckY === _B.yHint` 零斷層。 |
+| 5 | **5×5 碉堡塔可手動開關鐵門＋直上 2F 爬梯 (`StarfallWallPresets.java` + `starfall_bastion_core.js`)** | Med | ✅ 實作 | 開放 `mcwdoors:metal_reinforced_door` / `metal_warning_door` 右鍵雙半格開關＋門內側石質壓力板，建造時清空 3×3×3 室內並於北牆中軸加設 4 階 `minecraft:ladder` 與 2F 頂蓋開口直上射擊平台。 |
+| 6 | **城門被進攻 3D 聲源警鐘＋方位 Actionbar 提示 (`starfall_bastion_core.js`)** | Low | ✅ 實作 | `_sb_damageBaseGate` 受擊與 MFFS 擋傷時於精確城門 3D 座標播放高音量警鐘 (`bell.use` vol 3.5)＋鐵砧聲 (`anvil.land`) 與火焰信號煙柱，並於每位玩家 Actionbar 顯示相對 8 方位羅盤與距離。 |
+| 7 | **建築蓋在同一個地方防重複扣錢 (`StarfallWallPresets.java` + `StarfallStructurizeHandlers.java`)** | Low-Med | ✅ 實作 | 全息建牆與 Structurize 藍圖兩條建置路徑扣款前皆先比對世界既有結構（≥90% 相同方塊直接擋下）＋同座標連點防抖（全息 20 ticks／藍圖 200 ticks），杜絕同位置重複建造被連扣硬幣。 |
+| 8 | Client Sidecar 3D 戰線橋樑高程預覽疊圖 | High | ⏭ 延後至 `v0.70.0+` | 需額外編寫客戶端 WorldRenderer 渲染層，依規則延後至後續 Minor Milestone 評估。 |
+
+---
+
 # Starfall Bastion v0.68.3 階段成果報告與下階段提案
 
 > **本次版本定位**：Mode B 連續迭代本地補丁（Patch #3/3，**僅限本地驗證與提交，不觸發遠端推播與 live `D:\server` 更新**），承接 `v0.68.1` 基地落地佈局與 `v0.68.2` 設施互動面板後，補齊入夜前「黃昏戰備簡報與空投信標重發指引（Tactical Readiness Brief & Active Airdrop Beacon Ping）」，下一站即可進入 `v0.69.0` Minor Milestone 全套驗收。

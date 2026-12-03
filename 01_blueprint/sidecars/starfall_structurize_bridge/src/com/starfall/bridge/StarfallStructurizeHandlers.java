@@ -27,6 +27,7 @@ import java.util.List;
  */
 public final class StarfallStructurizeHandlers {
     private static volatile String cachedCostLabel = "計算中...";
+    private static final java.util.Map<String, Long> RECENT_BLUEPRINT_BUILDS = new java.util.concurrent.ConcurrentHashMap<>();
 
     private StarfallStructurizeHandlers() {
     }
@@ -90,6 +91,17 @@ public final class StarfallStructurizeHandlers {
                     player.displayClientMessage(Component.literal("§c[星殞工程隊] §f基地外高空超過地表 18 格禁止透過藍圖空中搭橋（防空禁建）！"), false);
                     return;
                 }
+                String bKey = pos.asLong() + ":" + blueprintPath + ":" + (rotMir != null ? rotMir.name() : "NONE");
+                long nowTick = sl.getGameTime();
+                Long prevTick = RECENT_BLUEPRINT_BUILDS.get(bKey);
+                if (prevTick != null && (nowTick - prevTick) < 200L) {
+                    player.displayClientMessage(Component.literal("§e[星殞工程隊] §f該位置正在構築或剛完成相同藍圖，已自動阻擋重複扣款！"), false);
+                    return;
+                }
+                if (StarfallStructurizeBridge.isBlueprintAlreadyBuilt(bp, pos, rotMir, sl)) {
+                    player.displayClientMessage(Component.literal("§e[星殞工程隊] §f該位置已有相同建築結構，已自動阻擋重複扣款！"), false);
+                    return;
+                }
             }
             StarfallStructurizeBridge.CostQuote quote = StarfallStructurizeBridge.calcCost(bp);
             long heldCopper = StarfallStructurizeBridge.queryPlayerCopper(player);
@@ -102,6 +114,13 @@ public final class StarfallStructurizeHandlers {
             if (!StarfallStructurizeBridge.chargePlayerCopper(player, quote.copperCost)) {
                 player.displayClientMessage(Component.literal("§c[星殞工程隊] §f扣款失敗，請確認背包或錢包內的硬幣足夠。"), false);
                 return;
+            }
+            if (level instanceof ServerLevel slRec) {
+                String bKeyRec = pos.asLong() + ":" + blueprintPath + ":" + (rotMir != null ? rotMir.name() : "NONE");
+                if (RECENT_BLUEPRINT_BUILDS.size() > 256) {
+                    RECENT_BLUEPRINT_BUILDS.clear();
+                }
+                RECENT_BLUEPRINT_BUILDS.put(bKeyRec, slRec.getGameTime());
             }
 
             bp.setRotationMirror(rotMir, level);

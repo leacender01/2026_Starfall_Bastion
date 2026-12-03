@@ -170,9 +170,24 @@ public final class StarfallServerHotpaths {
             "sb_contract_convoy"
     );
 
+    private static final Set<String> PILE_EXCLUDED_TAGS = Set.of(
+            "sb_apex_boss",
+            "sb_citadel_boss",
+            "sb_citadel_aa",
+            "sb_citadel_guard",
+            "sb_contract_target",
+            "sb_poi_guard",
+            "sb_base_guard",
+            "sb_hired_guard",
+            "sb_ct_drone",
+            "sb_support_mech"
+    );
+
     private static final Map<MinecraftServer, Map<String, Map<String, String>>> SIDEBAR_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, String[]> ELITE_BAR_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<LivingEntity, String> ELITE_BASE_TITLE_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final boolean[] ACTIVE_ELITE_SLOTS = new boolean[3];
     private static final Map<String, String> ELITE_NAMES_ZH = Map.ofEntries(
@@ -187,7 +202,18 @@ public final class StarfallServerHotpaths {
             Map.entry("undead_revamp2:bigsucker", "特感・巨型吸噬者"),
             Map.entry("undead_revamp2:thebeartamer", "特感・馴獸重屍"),
             Map.entry("undead_revamp2:thehorrors", "特感・極懼異體"),
-            Map.entry("undead_revamp2:theimmortal", "特感・不朽腐屍")
+            Map.entry("undead_revamp2:theimmortal", "特感・不朽腐屍"),
+            Map.entry("undead_revamp2:neocrorines", "特感・死靈行者"),
+            Map.entry("undead_revamp2:thesmoker", "特感・煙霧屍鬼"),
+            Map.entry("undead_revamp2:thepregnant", "特感・孕囊母屍"),
+            Map.entry("undead_revamp2:slaveman", "特感・鎖鏈苦工"),
+            Map.entry("undead_revamp2:thedungeon", "特感・地牢巨怪"),
+            Map.entry("undead_revamp2:lechery", "特感・貪婪腐屍"),
+            Map.entry("undead_revamp2:invisilehcery", "特感・隱形腐屍"),
+            Map.entry("undead_revamp2:thehorrorsdecoys", "特感・幻影誘餌"),
+            Map.entry("undead_revamp2:thespectre", "特感・幽魂襲擊者"),
+            Map.entry("undead_revamp2:thesomnolence", "特感・夢魘飛屍"),
+            Map.entry("undead_revamp2:invisiimmortal", "特感・再生殘靈")
     );
     private static final Set<String> GUARD_AURA_TAGS = Set.of(
             "sb_base_guard",
@@ -896,6 +922,60 @@ public final class StarfallServerHotpaths {
     private record EliteCandidate(LivingEntity entity, double distSq) {
     }
 
+    public static String sanitizeEliteBaseLabel(String raw, String fallback) {
+        String safeFallback = (fallback != null && !fallback.isBlank()) ? fallback.trim() : "Elite";
+        if (raw == null || raw.isBlank()) return safeFallback;
+        String clean = raw
+                .replaceAll("§[0-9a-fk-orA-FK-OR]", "")
+                .replaceAll("(?:\\s*\\[\\d+/\\d+\\])+", "")
+                .replaceAll("^(?:特感・\\s*)+", "")
+                .trim();
+        if (clean.isEmpty() || clean.length() > 40) {
+            return safeFallback;
+        }
+        return clean;
+    }
+
+    private static String resolveCleanEliteLabel(LivingEntity mob, String eid) {
+        String mapped = ELITE_NAMES_ZH.get(eid);
+        if (mapped != null) return mapped;
+        String cached = ELITE_BASE_TITLE_CACHE.get(mob);
+        if (cached != null && !cached.isEmpty()
+                && !cached.contains("特感・特感・")
+                && !cached.matches(".*\\[\\d+/\\d+\\].*")) {
+            return cached;
+        }
+        String typeFallback = mob.getType().getDescription().getString();
+        String raw = (mob.hasCustomName() && mob.getCustomName() != null)
+                ? mob.getCustomName().getString()
+                : typeFallback;
+        String clean = sanitizeEliteBaseLabel(raw, typeFallback);
+        String finalLabel = clean.startsWith("[") ? clean : ("特感・" + clean);
+        ELITE_BASE_TITLE_CACHE.put(mob, finalLabel);
+        return finalLabel;
+    }
+
+    private static void repairCorruptedMobNameIfNeeded(LivingEntity mob) {
+        if (mob == null || !mob.hasCustomName() || mob.getCustomName() == null) return;
+        String nameStr = mob.getCustomName().getString();
+        if (nameStr == null || nameStr.isEmpty()) return;
+        boolean looksCorrupted = nameStr.contains("特感・特感・")
+                || nameStr.matches(".*\\[\\d+/\\d+\\].*\\[\\d+/\\d+\\].*");
+        if (!looksCorrupted) return;
+        String eid = entityIdOf(mob);
+        String label = resolveCleanEliteLabel(mob, eid);
+        float rawHp = mob.getHealth();
+        float rawMax = mob.getMaxHealth();
+        if (!Float.isFinite(rawHp) || !Float.isFinite(rawMax) || rawMax <= 0.0f) {
+            mob.setCustomName(Component.literal(label));
+            return;
+        }
+        int hp = Math.max(0, Math.round(rawHp));
+        int maxHp = Math.max(1, Math.round(rawMax));
+        boolean isRed = mob.getTags().contains("sb_apex_boss") || maxHp >= 120;
+        mob.setCustomName(Component.literal((isRed ? "§c§l" : "§d§l") + label + " §f[" + hp + "/" + maxHp + "]"));
+    }
+
     public static int updateEliteBossbars(MinecraftServer srv, ServerLevel level) {
         if (srv == null || level == null) return 0;
         CustomBossEvents cbe = srv.getCustomBossEvents();
@@ -929,6 +1009,7 @@ public final class StarfallServerHotpaths {
             List<LivingEntity> list = level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive);
             for (int ei = 0; ei < list.size(); ei++) {
                 LivingEntity ent = list.get(ei);
+                repairCorruptedMobNameIfNeeded(ent);
                 if (!isSpecialInfected(ent)) continue;
                 if (seen.putIfAbsent(ent.getUUID(), ent) != null) continue;
                 double dx = ent.getX() - px;
@@ -953,11 +1034,7 @@ public final class StarfallServerHotpaths {
         for (int ci = 0; ci < updatedHeads; ci++) {
             LivingEntity mob = candidates.get(ci).entity();
             String eid = entityIdOf(mob);
-            String label = ELITE_NAMES_ZH.get(eid);
-            if (label == null) {
-                Component dn = mob.getDisplayName();
-                label = "特感・" + (dn != null ? dn.getString() : eid);
-            }
+            String label = resolveCleanEliteLabel(mob, eid);
             float rawHp = mob.getHealth();
             float rawMax = mob.getMaxHealth();
             if (!Float.isFinite(rawHp) || !Float.isFinite(rawMax) || rawMax <= 0.0f) continue;
@@ -965,10 +1042,118 @@ public final class StarfallServerHotpaths {
             int maxHp = Math.max(1, Math.round(rawMax));
             boolean isRed = mob.getTags().contains("sb_apex_boss") || maxHp >= 120;
             String titleText = (isRed ? "§c§l" : "§d§l") + label + " §f[" + hp + "/" + maxHp + "]";
-            mob.setCustomName(Component.literal(titleText));
+            if (!mob.hasCustomName() || mob.getCustomName() == null || !titleText.equals(mob.getCustomName().getString())) {
+                mob.setCustomName(Component.literal(titleText));
+            }
             mob.setCustomNameVisible(true);
         }
         return candidates.size();
+    }
+
+    private record PileEntry(LivingEntity ent, double distSq, float maxHp) {
+    }
+
+    public static int pruneChunkLoadedMobPiles(ServerLevel level, int maxPerChunk, int maxLaneEnemies, int maxLaneFriendlies) {
+        if (level == null) return 0;
+        List<ServerPlayer> players = new ArrayList<>();
+        for (ServerPlayer sp : level.players()) {
+            if (sp != null && sp.isAlive() && !sp.isSpectator()) {
+                players.add(sp);
+            }
+        }
+
+        List<PileEntry> laneEnemies = new ArrayList<>();
+        List<PileEntry> laneFriendlies = new ArrayList<>();
+        Map<Long, List<PileEntry>> byChunk = new HashMap<>();
+        int pruned = 0;
+
+        for (Entity ent : level.getAllEntities()) {
+            if (!(ent instanceof LivingEntity le) || !le.isAlive() || ent instanceof Player) continue;
+            if (hasAnyTag(ent, PILE_EXCLUDED_TAGS)) continue;
+            Set<String> tags = ent.getTags();
+            double ex = ent.getX();
+            double ez = ent.getZ();
+            double minPlDistSq = players.isEmpty() ? 0.0 : Double.MAX_VALUE;
+            for (int pi = 0; pi < players.size(); pi++) {
+                ServerPlayer pl = players.get(pi);
+                double dx = ex - pl.getX();
+                double dz = ez - pl.getZ();
+                double d2 = dx * dx + dz * dz;
+                if (d2 < minPlDistSq) minPlDistSq = d2;
+            }
+            boolean isLaneE = tags != null && (tags.contains("sb_lane_enemy") || tags.contains("sb_cap_defender"));
+            if (isLaneE && !players.isEmpty() && minPlDistSq > (115.0 * 115.0)) {
+                try {
+                    le.discard();
+                    pruned++;
+                } catch (Throwable ignored) {
+                }
+                continue;
+            }
+            float mhp = le.getMaxHealth();
+            PileEntry entry = new PileEntry(le, minPlDistSq, Float.isFinite(mhp) ? mhp : 20.0f);
+            if (isLaneE) {
+                laneEnemies.add(entry);
+            } else if (tags != null && tags.contains("sb_lane_friendly")) {
+                laneFriendlies.add(entry);
+            }
+            if (isHostileEnemy(ent)) {
+                long cKey = (((long) (ent.getBlockX() >> 4)) << 32) ^ ((ent.getBlockZ() >> 4) & 0xffffffffL);
+                byChunk.computeIfAbsent(cKey, k -> new ArrayList<>()).add(entry);
+            }
+        }
+
+        Comparator<PileEntry> evictOrder = Comparator
+                .comparingDouble((PileEntry p) -> -p.distSq())
+                .thenComparingDouble(PileEntry::maxHp);
+
+        int chunkCap = Math.max(4, maxPerChunk);
+        for (List<PileEntry> chunkList : byChunk.values()) {
+            if (chunkList.size() <= chunkCap) continue;
+            chunkList.sort(evictOrder);
+            int excess = chunkList.size() - chunkCap;
+            for (int i = 0; i < excess; i++) {
+                LivingEntity target = chunkList.get(i).ent();
+                if (!target.isAlive()) continue;
+                try {
+                    target.discard();
+                    pruned++;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        int enemyCap = Math.max(12, maxLaneEnemies);
+        if (laneEnemies.size() > enemyCap) {
+            laneEnemies.sort(evictOrder);
+            int excessE = laneEnemies.size() - enemyCap;
+            for (int i = 0; i < excessE; i++) {
+                LivingEntity target = laneEnemies.get(i).ent();
+                if (!target.isAlive()) continue;
+                try {
+                    target.discard();
+                    pruned++;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        int friendlyCap = Math.max(12, maxLaneFriendlies);
+        if (laneFriendlies.size() > friendlyCap) {
+            laneFriendlies.sort(evictOrder);
+            int excessF = laneFriendlies.size() - friendlyCap;
+            for (int i = 0; i < excessF; i++) {
+                LivingEntity target = laneFriendlies.get(i).ent();
+                if (!target.isAlive()) continue;
+                try {
+                    target.discard();
+                    pruned++;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        return pruned;
     }
 
     public static int[] countOutpostEntities(ServerLevel level, int ox, int oy, int oz) {

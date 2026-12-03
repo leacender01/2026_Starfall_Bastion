@@ -249,7 +249,22 @@ function _sb_isOutpostRoadGap(_dx, _dz, _lane) {
 function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
   let _ox = _sb_op.x;
   let _oz = _sb_op.z;
-  let _oy = _sb_findSafeBuildY(_sb_lvl, _ox, _oz).y;
+  let _rawOy = _sb_findSafeBuildY(_sb_lvl, _ox, _oz).y;
+  let _refX = _sb_p.getInt("sb_core_x");
+  let _refY = _sb_p.getInt("sb_core_y");
+  let _refZ = _sb_p.getInt("sb_core_z");
+  let _allOps = _sb_buildWarfrontOutpostList(_sb_p);
+  for (let _oiPrev = 0; _oiPrev < _allOps.length; _oiPrev++) {
+    let _oPrev = _allOps[_oiPrev];
+    if (_oPrev.lane === _sb_op.lane && _oPrev.idx < _sb_op.idx && _sb_p.contains("sb_wf_y_" + _oPrev.idx)) {
+      _refX = _oPrev.x;
+      _refY = _sb_p.getInt("sb_wf_y_" + _oPrev.idx);
+      _refZ = _oPrev.z;
+    }
+  }
+  let _refDist = Math.max(40, Math.hypot(_ox - _refX, _oz - _refZ) - 24);
+  let _maxDeltaY = Math.max(8, Math.min(24, Math.floor(_refDist / 5)));
+  let _oy = Math.max(63, Math.max(_refY - _maxDeltaY, Math.min(_refY + _maxDeltaY, _rawOy)));
   let _isF = (_sb_op.owner === "friendly");
   let _tier = Math.max(1, Math.min(5, Number(_sb_op.tier || 1)));
   let _n = _sb_nat();
@@ -396,7 +411,7 @@ function _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz) {
       let _gy = _sb_findNaturalSurfaceY(_sb_lvl, _cx, _cz, _curY);
       if (isNaN(_gy) || _gy < 40) _gy = _curY;
       _prevCurY = _curY;
-      if (_dist % 2 === 0) {
+      if (_dist >= 14 && (_dist % 2 === 0)) {
         if (_gy > _curY) _curY++;
         else if (_gy < _curY) _curY--;
       }
@@ -1016,7 +1031,7 @@ function _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _sb_typeId, _sb_x, _sb_y, _sb_z, _s
     _e.setPosition(_sb_x + 0.5, _sb_y, _sb_z + 0.5);
     _e.addTag(_sb_isFriendly ? "sb_lane_friendly" : "sb_lane_enemy");
     if (_sb_lane) _e.addTag("sb_lane_id_" + _sb_lane);
-    if (typeof _e.setPersistenceRequired === "function") _e.setPersistenceRequired();
+    if (_sb_isFriendly && typeof _e.setPersistenceRequired === "function") _e.setPersistenceRequired();
     if (_sb_name) {
       let _Comp = _sb_cls("net.minecraft.network.chat.Component");
       _e.setCustomName(_Comp.literal(_sb_name));
@@ -1179,7 +1194,6 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
       _m.addTag("sb_cap_defender");
       _m.addTag("sb_lane_enemy");
       _m.addTag("sb_lane_id_" + _sb_op.lane);
-      if (typeof _m.setPersistenceRequired === "function") _m.setPersistenceRequired();
       _m.setCustomName(_Comp.literal(_spec.elite ? ("§4[Lv" + _tier + " 據點反擊精銳]") : ("§c[Lv" + _tier + " 據點反擊軍]")));
       _m.setCustomNameVisible(true);
       try {
@@ -1793,8 +1807,42 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
       let _nz = _ux;
       let _isDiag = (Math.abs(_ux) > 0.35 && Math.abs(_uz) > 0.35);
 
+      let _findOpByIdx = function (_oIdx) {
+        if (_oIdx < 0 || !_sb_ops) return null;
+        for (let _oiL = 0; _oiL < _sb_ops.length; _oiL++) {
+          if (_sb_ops[_oiL].idx === _oIdx) return _sb_ops[_oiL];
+        }
+        return null;
+      };
+      if (_A.opIdx >= 0 && (_A.yHint === null || _A.yHint === undefined)) {
+        let _opA = _findOpByIdx(_A.opIdx);
+        if (_opA) {
+          if (_sb_p.contains("sb_wf_y_" + _opA.idx)) {
+            _A.yHint = _sb_p.getInt("sb_wf_y_" + _opA.idx);
+          } else if (_sb_lvl.isLoaded(new _Pos(_A.x, 64, _A.z))) {
+            _A.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opA);
+          } else {
+            continue;
+          }
+        }
+      }
+      if (_B.opIdx >= 0 && (_B.yHint === null || _B.yHint === undefined)) {
+        let _opB = _findOpByIdx(_B.opIdx);
+        if (_opB) {
+          if (_sb_p.contains("sb_wf_y_" + _opB.idx)) {
+            _B.yHint = _sb_p.getInt("sb_wf_y_" + _opB.idx);
+          } else if (_sb_lvl.isLoaded(new _Pos(_B.x, 64, _B.z))) {
+            _B.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opB);
+          }
+        }
+      }
+
       if (_segState.cursor <= _steps && _budget > 0 && (_isPointNearActive(_A) || _isPointNearActive(_B))) {
         while (_segState.cursor <= _steps && _budget > 0) {
+          let _remSteps = _steps - _segState.cursor;
+          if (_B.opIdx >= 0 && (_B.yHint === null || _B.yHint === undefined) && _remSteps <= 64) {
+            break;
+          }
           let _t = _segState.cursor / _steps;
           let _wx = Math.round(_A.x + _adx * _t);
           let _wz = Math.round(_A.z + _adz * _t);
@@ -1839,18 +1887,31 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
             if (_spansRavine) _wantY = Math.min(_maxRoadY, _prevDeckY);
           }
 
-          let _remSteps = _steps - _segState.cursor;
-          if (_remSteps <= 36 && _B.yHint !== null && _B.yHint !== undefined) {
-            _wantY = _B.yHint;
+          let _convergeWindow = 36;
+          let _needDy = 0;
+          let _availSteps = Math.max(1, _remSteps - 11);
+          if (_B.yHint !== null && _B.yHint !== undefined) {
+            _needDy = Math.abs(_B.yHint - _deckY);
+            _convergeWindow = Math.max(48, _needDy * 3 + 16);
+            if (_remSteps <= _convergeWindow) {
+              _wantY = _B.yHint;
+            }
           }
-          let _shouldStep = (_remSteps <= 36 && Math.abs(_wantY - _deckY) >= 2)
-            ? (_segState.cursor % 2 === 0)
-            : (_segState.cursor % 3 === 0);
+          let _shouldStep = (_segState.cursor % 3 === 0);
+          if (_B.yHint !== null && _B.yHint !== undefined && _remSteps <= _convergeWindow && _needDy > 0) {
+            if (_availSteps <= (_needDy + 2)) {
+              _shouldStep = true;
+            } else if (_availSteps <= (_needDy * 2 + 4)) {
+              _shouldStep = (_segState.cursor % 2 === 0);
+            }
+          }
           if (_shouldStep) {
             if (_wantY > _deckY) _deckY++;
             else if (_wantY < _deckY) _deckY--;
           }
-          _deckY = Math.max(_prevDeckY - 1, Math.min(_prevDeckY + 1, Math.max(52, Math.min(_maxRoadY + 2, _deckY))));
+          let _hiCap = (_B.yHint !== null && _B.yHint !== undefined) ? Math.max(_maxRoadY + 2, _B.yHint) : (_maxRoadY + 2);
+          let _loCap = (_B.yHint !== null && _B.yHint !== undefined) ? Math.min(52, _B.yHint) : 52;
+          _deckY = Math.max(_prevDeckY - 1, Math.min(_prevDeckY + 1, Math.max(_loCap, Math.min(_hiCap, _deckY))));
           let _steppedDown = (_deckY < _prevDeckY);
           let _steppedUp = (_deckY > _prevDeckY);
           let _isBridgeSpan = _prof.isWater || (_deckY - _prof.groundY >= 3);
@@ -2354,7 +2415,6 @@ function _sb_spawnOutpostGuardRepulse(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
       _m.addTag("sb_cap_defender");
       _m.addTag("sb_elite_repulse");
       _m.addTag("sb_lane_id_" + _sb_op.lane);
-      if (typeof _m.setPersistenceRequired === "function") _m.setPersistenceRequired();
       _m.setCustomName(_Comp.literal("§4[Lv" + _tier + " 敵營反推菁英]"));
       _m.setCustomNameVisible(true);
       if (_spSpec.hp > 0) {
@@ -2543,8 +2603,16 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
           if (_fg) { _laneF.push(_fg); _fGolemCnt++; }
         }
       } else if (!_day1Grace) {
+        let _localE = 0;
+        for (let _lei = 0; _lei < _laneE.length; _lei++) {
+          let _leEnt = _laneE[_lei];
+          if (_leEnt && _leEnt.isAlive() && Math.hypot(Number(_leEnt.x) - _ao.op.x, Number(_leEnt.z) - _ao.op.z) <= 36) {
+            _localE++;
+          }
+        }
+        if (_localE >= 8) continue;
         let _sf = _sb_getOutpostStrengthFactor(_sb_p, _ao.op, _dayNum);
-        let _eWant = Math.min(8, Math.max(2, Math.round(_enemyPerWave * Math.min(2.0, _sf.distMult) * Math.min(1.5, _sf.dayMult))));
+        let _eWant = Math.min(8 - _localE, Math.max(1, Math.round(_enemyPerWave * Math.min(2.0, _sf.distMult) * Math.min(1.5, _sf.dayMult))));
         if (_dayNum <= 2) _eWant = Math.min(2, _eWant);
         let _ePool = (_ao.op.tier >= 3 || _sf.pastHalf || _dayNum >= 12)
           ? [
