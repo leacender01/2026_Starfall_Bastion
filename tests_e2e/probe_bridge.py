@@ -5168,6 +5168,82 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v068_3_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _briefOk = false;
+        let _autoToggleOk = false;
+        let _airdropPingOk = false;
+        let _err683 = "";
+        try {
+          let _prevViews = Number(_p.getInt("sb_brief_views"));
+          let _prevLastDay = Number(_p.getInt("sb_brief_last_day"));
+          let _prevAutoOff = Number(_p.getInt("sb_brief_auto_off"));
+          let _prevPings = Number(_p.getInt("sb_airdrop_pings"));
+          let _prevPingCd = Number(_p.getInt("sb_airdrop_ping_cd"));
+          let _prevBriefLast = String(_p.getString("sb_tactical_brief_last") || "");
+          let _prevAdActive = Boolean(_p.getBoolean("sb_airdrop_active"));
+          let _prevAx = Number(_p.getInt("sb_airdrop_x"));
+          let _prevAy = Number(_p.getInt("sb_airdrop_y"));
+          let _prevAz = Number(_p.getInt("sb_airdrop_z"));
+          let _prevDirsDay = Number(_p.getInt("sb_attack_dirs_day"));
+          let _prevDirs = String(_p.getString("sb_attack_dirs") || "");
+
+          if (typeof _sb_cmdTacticalBrief === "function") {
+            let _rBr = _sb_cmdTacticalBrief(_srv, _lvl, _p, _pl, "panel");
+            _briefOk = Boolean(
+              _rBr && _rBr.ok &&
+              Array.isArray(_rBr.dirs) && _rBr.dirs.length >= 1 &&
+              Number(_p.getInt("sb_brief_views")) === (_prevViews + 1) &&
+              String(_p.getString("sb_tactical_brief_last")).indexOf("brief|") === 0
+            );
+            let _rOff = _sb_cmdTacticalBrief(_srv, _lvl, _p, _pl, "auto_off");
+            let _offVal = Number(_p.getInt("sb_brief_auto_off"));
+            let _rOn = _sb_cmdTacticalBrief(_srv, _lvl, _p, _pl, "auto_on");
+            let _onVal = Number(_p.getInt("sb_brief_auto_off"));
+            _autoToggleOk = Boolean(_rOff && _rOff.ok && _offVal === 1 && _rOn && _rOn.ok && _onVal === 0);
+          }
+
+          if (typeof _sb_cmdAirdropPing === "function") {
+            let _cx = _p.getInt("sb_core_x");
+            let _cy = _p.getInt("sb_core_y");
+            let _cz = _p.getInt("sb_core_z");
+            _p.putBoolean("sb_airdrop_active", true);
+            _p.putInt("sb_airdrop_x", _cx + 60);
+            _p.putInt("sb_airdrop_y", _cy);
+            _p.putInt("sb_airdrop_z", _cz + 60);
+            let _rPing = _sb_cmdAirdropPing(_srv, _lvl, _p, _pl, "force");
+            _airdropPingOk = Boolean(
+              _rPing && _rPing.ok && _rPing.active && _rPing.pinged &&
+              Number(_p.getInt("sb_airdrop_pings")) === (_prevPings + 1) &&
+              String(_p.getString("sb_tactical_brief_last")).indexOf("airdrop_ping|") === 0
+            );
+          }
+
+          _p.putInt("sb_brief_views", _prevViews);
+          _p.putInt("sb_brief_last_day", _prevLastDay);
+          _p.putInt("sb_brief_auto_off", _prevAutoOff);
+          _p.putInt("sb_airdrop_pings", _prevPings);
+          _p.putInt("sb_airdrop_ping_cd", _prevPingCd);
+          _p.putString("sb_tactical_brief_last", _prevBriefLast);
+          _p.putBoolean("sb_airdrop_active", _prevAdActive);
+          _p.putInt("sb_airdrop_x", _prevAx);
+          _p.putInt("sb_airdrop_y", _prevAy);
+          _p.putInt("sb_airdrop_z", _prevAz);
+          _p.putInt("sb_attack_dirs_day", _prevDirsDay);
+          _p.putString("sb_attack_dirs", _prevDirs);
+        } catch (_e683) {
+          _err683 = String(_e683);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_briefOk && _autoToggleOk && _airdropPingOk),
+          briefOk: _briefOk,
+          autoToggleOk: _autoToggleOk,
+          airdropPingOk: _airdropPingOk,
+          err: _err683
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

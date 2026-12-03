@@ -1,3 +1,19 @@
+# Starfall Bastion v0.68.3 階段成果報告與下階段提案
+
+> **本次版本定位**：Mode B 連續迭代本地補丁（Patch #3/3，**僅限本地驗證與提交，不觸發遠端推播與 live `D:\server` 更新**），承接 `v0.68.1` 基地落地佈局與 `v0.68.2` 設施互動面板後，補齊入夜前「黃昏戰備簡報與空投信標重發指引（Tactical Readiness Brief & Active Airdrop Beacon Ping）」，下一站即可進入 `v0.69.0` Minor Milestone 全套驗收。
+
+## 本次提案點子與分級篩選（共 5 項）
+
+| # | 點子 | 複雜度 | 本版狀態 | 說明 |
+|---|---|---|---|---|
+| 1 | **整合式黃昏戰備簡報與快捷面板（`/bastion brief [status\|panel\|auto_on\|auto_off]`）** | Low-Med | ✅ 實作 | 一行整合今夜天數、敵襲方向、電網與 AE2 狀態、空投座標方向、天台無人機數量，並附 `tellraw` 可點擊捷徑按鈕（Tempad 傳送／無人機整隊／重發空投信標／防禦中樞／AE2 供電）。 |
+| 2 | **入夜前自動黃昏戰備播報（`ServerEvents.tick`）** | Low-Med | ✅ 實作 | 每 100 ticks 節流檢查；開戰後每日於 `tod ∈ [11500, 11950]` 自動向線上玩家發送當夜戰備簡報與快捷面板（可用 `/bastion brief auto_off` 關閉）。 |
+| 3 | **進行中空投信標重發指引（`/bastion airdrop_ping [status\|ping\|force]`）** | Low | ✅ 實作 | 查詢目前尚未領取之補給艙 8 方位與距離，並觸發 `_sb_spawnAirdropFlareFx` 煙火/煙柱定位（含 200 tick 冷卻），防止玩家錯過白晝補給。 |
+| 4 | **`/bastion help` 補齊 `v0.68.1`–`v0.68.3` 新指令導覽** | Low | ✅ 實作 | 於 `_sb_sendHelp` 納入 `brief`、`tp_panel`、`drone_regroup`、`airdrop_ping`、`layout_check` 說明。 |
+| 5 | Client Sidecar 3D 黃昏戰備羅盤疊圖 HUD | High | ⏭ 延後至 `v0.69.0+` | 需額外編寫客戶端 RenderGuiLayer 與封包同步，依 Mode B 分級延後至後續 Minor Milestone 評估。 |
+
+---
+
 # Starfall Bastion v0.68.2 階段成果報告與下階段提案
 
 > **本次版本定位**：Mode B 連續迭代本地補丁（Patch #2/3，**僅限本地驗證與提交，不觸發遠端推播與 live `D:\server` 更新**），承接 `v0.68.1` 基地設施分離與天台落地修正，進一步強化「基地設施互動體驗（Base Facility Interactive UX）」。

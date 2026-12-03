@@ -3318,6 +3318,8 @@ function _sb_sendHelp(_sb_target) {
   _sb_replyTarget(_sb_target, "§a  /bastion pause   §7- 白天非交戰期切換暫停等人 | §a/bastion status §7- 查狀態");
   _sb_replyTarget(_sb_target, "§a  /bastion selfrevive §7- 單人倒地緊急自救 | §a/bastion ransom <玩家> §7- 20銅救援隊友");
   _sb_replyTarget(_sb_target, "§a  /bastion campaign reset §7- 通關後重置為 Day 1 備戰重玩新一輪戰役");
+  _sb_replyTarget(_sb_target, "§a  /bastion brief   §7- 開啟戰備簡報捷徑面板 | §a/bastion tp_panel §7- 開啟 Tempad 可點擊傳送面板");
+  _sb_replyTarget(_sb_target, "§a  /bastion drone_regroup §7- 召回天台無人機整隊 | §a/bastion airdrop_ping §7- 重發空投信標 | §a/bastion layout_check §7- 檢核設施佈局");
 }
 
 function _sb_sendSupportHelp(_sb_target) {
@@ -10861,6 +10863,61 @@ ServerEvents.commandRegistry(_sb_ev => {
                 .requires(_s => _s.hasPermission(2))
                 .executes(_sb_exec((_s, _w, _p, _pl) => {
                   if (typeof _sb_cmdDroneRegroup === "function") _sb_cmdDroneRegroup(_s, _w, _p, _pl, "force");
+                }))
+            )
+        )
+        .then(
+          _sb_Cmd.literal("brief")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdTacticalBrief === "function") _sb_cmdTacticalBrief(_s, _w, _p, _pl, "panel");
+            }))
+            .then(
+              _sb_Cmd.literal("status")
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdTacticalBrief === "function") _sb_cmdTacticalBrief(_s, _w, _p, _pl, "status");
+                }))
+            )
+            .then(
+              _sb_Cmd.literal("panel")
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdTacticalBrief === "function") _sb_cmdTacticalBrief(_s, _w, _p, _pl, "panel");
+                }))
+            )
+            .then(
+              _sb_Cmd.literal("auto_on")
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdTacticalBrief === "function") _sb_cmdTacticalBrief(_s, _w, _p, _pl, "auto_on");
+                }))
+            )
+            .then(
+              _sb_Cmd.literal("auto_off")
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdTacticalBrief === "function") _sb_cmdTacticalBrief(_s, _w, _p, _pl, "auto_off");
+                }))
+            )
+        )
+        .then(
+          _sb_Cmd.literal("airdrop_ping")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAirdropPing === "function") _sb_cmdAirdropPing(_s, _w, _p, _pl, "ping");
+            }))
+            .then(
+              _sb_Cmd.literal("status")
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdAirdropPing === "function") _sb_cmdAirdropPing(_s, _w, _p, _pl, "status");
+                }))
+            )
+            .then(
+              _sb_Cmd.literal("ping")
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdAirdropPing === "function") _sb_cmdAirdropPing(_s, _w, _p, _pl, "ping");
+                }))
+            )
+            .then(
+              _sb_Cmd.literal("force")
+                .requires(_s => _s.hasPermission(2))
+                .executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_cmdAirdropPing === "function") _sb_cmdAirdropPing(_s, _w, _p, _pl, "force");
                 }))
             )
         )
