@@ -1,4 +1,22 @@
-# Starfall Bastion v0.67.1 階段成果報告與下階段提案
+# Starfall Bastion v0.67.2 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.67.2`**（Mode B 實測痛點總修復 Patch #2/3 — 僅本機快驗；後續 `v0.67.3` 後於 **`v0.68.0`** 執行 124-case Full E2E + 4090 Visual QA 後發布並重建正式服地圖）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.67.2 創意發想、複雜度評估與實作明細（Patch #2/3 — Local Fast Cycle）
+
+- **主題方向（Mode B 已核准）**：**實測痛點總修復（AE2 基地電網同步供電＋據點失守／奪還 8 方位羅盤與距離通報）**
+- **本版 5 項提案與複雜度評估**：
+  1. **修正 B1 AE2 雙共振發電機互鎖並改為基地電網連動供電 (`starfall_mod_base_structures.js` + `starfall_mod_v067_2_ae2_power_dir.js`)**（中複雜度 → **本版實作**）：移除 `(_sb_cx, _by, _bz)` 第二顆 `ae2:crystal_resonance_generator` 改為 `ae2:dense_energy_cell` 徹底解除 AE2 1.21.1 雙共振機停機問題；升級 `power_grid` 或每 100 ticks 自動同步 `(_sb_cx - 4, _by, _bz)` 為基地電網供電來源（正常供電 `creative_energy_cell`／襲擊停電降為 `energy_cell`／Lv0 單顆 `crystal_resonance_generator`）。
+  2. **據點失守與攻佔 8 方位羅盤＋距離動態播報 (`starfall_mod_warfront.js`)**（低複雜度 → **本版實作**）：實作 `_sb_formatDirFromCore(_p, _tx, _tz, _lane)`，於 Title 副標與全服聊天同步顯示「基地東南方約 240 格（中路） (`x, z`)」，玩家不再只看到冰冷座標。
+  3. **AE2 供電與據點方位診斷指令 `/bastion ae2_power [status|sync|force]`**（低複雜度 → **本版實作**）：可隨時手動檢視或強制同步 B1 AE2 供電方塊與測試 8 方位格式輸出。
+  4. **既有存檔 B1 AE2 自動熱修復保護**（低複雜度 → **本版實作**）：`_sb_syncAe2PowerFeed` 每 100 ticks 自動將舊結構殘留的第二顆共振發電機替換為高密度能量單元，確保載入舊圖也能立即恢復供電。
+  5. **AE2 終端無線顯示當前全基地 kW 負載 HUD 條（Java Client HUD 重繪）**（高複雜度／需重編譯 Client Sidecar → **延後評估**）。
+
+---
+
+## 零之零、v0.67.1 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.67.1`**（Mode B 實測七大痛點總修復 Patch #1/3 — 僅本機快驗；後續 `v0.67.2`–`v0.67.3` 後於 **`v0.68.0`** 執行 124-case Full E2E + 4090 Visual QA 後發布並重建正式服地圖）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 

@@ -1096,11 +1096,14 @@ function _sb_buildB1AE2Room(_sb_srv, _sb_lvl, _sb_p) {
     _sb_lvl.getBlock(_sb_cx + _ax2, _by + 3, _bz + 1).set("ae2:quartz_glass");
   }
 
-  _sb_lvl.getBlock(_sb_cx - 4, _by, _bz).set("ae2:crystal_resonance_generator");
+  let _aeInitFeed = (_sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= Number(_sb_srv.tickCount))
+    ? "ae2:creative_energy_cell"
+    : "ae2:crystal_resonance_generator";
+  _sb_lvl.getBlock(_sb_cx - 4, _by, _bz).set(_aeInitFeed);
   _sb_lvl.getBlock(_sb_cx - 3, _by, _bz).set("ae2:energy_cell");
   _sb_lvl.getBlock(_sb_cx - 2, _by, _bz).set("ae2:controller");
   _sb_lvl.getBlock(_sb_cx - 1, _by, _bz).set("ae2:drive");
-  _sb_lvl.getBlock(_sb_cx, _by, _bz).set("ae2:crystal_resonance_generator");
+  _sb_lvl.getBlock(_sb_cx, _by, _bz).set("ae2:dense_energy_cell");
 
   try {
     let _Pos = _sb_cls("net.minecraft.core.BlockPos");

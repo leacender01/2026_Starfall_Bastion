@@ -5953,6 +5953,9 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     let _pSpecNew = _sb_getPowerSpec(_sb_nextP);
     _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _sb_p.getInt("sb_power_x") + " " + _sb_p.getInt("sb_power_y") + " " + _sb_p.getInt("sb_power_z") + " 1.0 1.2");
     _sb_srv.tell("§e§l[" + (_sb_plv === 0 ? "基地發電廠落成 Lv1" : ("電力系統升級 Lv" + _sb_nextP)) + "] §f" + _sb_pname + " 建成「§b" + _pSpecNew.label + " (" + _pSpecNew.kw + " kW)§f」，" + (_sb_plv === 0 ? "基地正式啟動供電！" : "基地增益與抗襲能力全面提升！"));
+    if (typeof _sb_syncAe2PowerFeed === "function") {
+      try { _sb_syncAe2PowerFeed(_sb_srv, _sb_overworld, _sb_p, true); } catch (_eAeFeed) {}
+    }
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
     return true;
   }
@@ -10814,6 +10817,21 @@ ServerEvents.commandRegistry(_sb_ev => {
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdQolCheck === "function") _sb_cmdQolCheck(_s, _p, _pl);
             }))
+        )
+        .then(
+          _sb_Cmd.literal("ae2_power")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Power === "function") _sb_cmdAe2Power(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Power === "function") _sb_cmdAe2Power(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("sync").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Power === "function") _sb_cmdAe2Power(_s, _w, _p, _pl, "sync");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Power === "function") _sb_cmdAe2Power(_s, _w, _p, _pl, "force");
+            })))
         )
     );
   } catch (_sb_regErr) {

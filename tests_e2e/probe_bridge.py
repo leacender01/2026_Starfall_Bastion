@@ -4939,6 +4939,64 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v067_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _aePowerOk = false;
+        let _dirOk = false;
+        let _err672 = "";
+        try {
+          let _prevSyncs = Number(_p.getInt("sb_ae2_power_syncs"));
+          let _prevSyncLv = Number(_p.getInt("sb_ae2_power_synced_lv"));
+          let _prevDirChecks = Number(_p.getInt("sb_dir_alert_checks"));
+          let _prevAeUnl = Boolean(_p.getBoolean("sb_ae2_unlocked"));
+          let _prevPowLv = Number(_p.getInt("sb_power_lv"));
+          if (!_prevAeUnl && typeof _sb_buildB1AE2Room === "function") {
+            _sb_buildB1AE2Room(_srv, _lvl, _p);
+          }
+          _p.putInt("sb_power_lv", Math.max(1, _prevPowLv));
+          if (typeof _sb_cmdAe2Power === "function") {
+            let _rAe = _sb_cmdAe2Power(_srv, _lvl, _p, _pl, "force");
+            _aePowerOk = Boolean(
+              _rAe && _rAe.ok && _rAe.res && _rAe.res.ok &&
+              _rAe.res.sourceBlock === "ae2:creative_energy_cell" &&
+              _rAe.res.cellBlock === "ae2:dense_energy_cell" &&
+              Number(_p.getInt("sb_ae2_power_syncs")) >= (_prevSyncs + 1)
+            );
+          }
+          if (typeof _sb_formatDirFromCore === "function") {
+            let _cx = Number(_p.getInt("sb_core_x"));
+            let _cz = Number(_p.getInt("sb_core_z"));
+            let _dE = _sb_formatDirFromCore(_p, _cx + 200, _cz, "east");
+            let _dSE = _sb_formatDirFromCore(_p, _cx + 200, _cz + 200, "center");
+            let _dS = _sb_formatDirFromCore(_p, _cx, _cz + 200, "south");
+            let _dNW = _sb_formatDirFromCore(_p, _cx - 200, _cz - 200, "west");
+            _dirOk = Boolean(
+              _dE.indexOf("東方") >= 0 && _dE.indexOf("東路") >= 0 &&
+              _dSE.indexOf("東南方") >= 0 && _dSE.indexOf("中路") >= 0 &&
+              _dS.indexOf("南方") >= 0 && _dS.indexOf("南路") >= 0 &&
+              _dNW.indexOf("西北方") >= 0 && _dNW.indexOf("西路") >= 0
+            );
+          }
+          _p.putInt("sb_ae2_power_syncs", _prevSyncs);
+          _p.putInt("sb_ae2_power_synced_lv", _prevSyncLv);
+          _p.putInt("sb_dir_alert_checks", _prevDirChecks);
+          _p.putInt("sb_power_lv", _prevPowLv);
+          if (!_prevAeUnl) _p.putBoolean("sb_ae2_unlocked", false);
+          if (typeof _sb_syncAe2PowerFeed === "function" && _prevAeUnl) {
+            _sb_syncAe2PowerFeed(_srv, _lvl, _p, true);
+          }
+        } catch (_e672) {
+          _err672 = String(_e672);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_aePowerOk && _dirOk),
+          aePowerOk: _aePowerOk,
+          dirOk: _dirOk,
+          err: _err672
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

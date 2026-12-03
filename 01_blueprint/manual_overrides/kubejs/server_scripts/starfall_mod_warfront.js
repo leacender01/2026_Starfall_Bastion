@@ -1281,11 +1281,14 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
   for (let _ai = 0; _ai < _all.length; _ai++) {
     if (_all[_ai].owner === "friendly") _fCnt++;
   }
+  let _dirTxt = (typeof _sb_formatDirFromCore === "function")
+    ? _sb_formatDirFromCore(_sb_p, _sb_op.x, _sb_op.z, _sb_op.lane)
+    : ("(" + _sb_op.x + ", " + _sb_op.z + ")");
   _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _sb_op.x + " " + _sb_oy + " " + _sb_op.z + " 1.4 1.0");
   _sb_srv.runCommandSilent("title @a times 10 60 15");
-  _sb_srv.runCommandSilent('title @a subtitle {"text":"我方已攻佔前哨「' + _sb_op.code + ' ' + _sb_op.name + '」（防線 ' + _fCnt + '/' + _all.length + '）","color":"green"}');
+  _sb_srv.runCommandSilent('title @a subtitle {"text":"我方已攻佔前哨「' + _sb_op.code + ' ' + _sb_op.name + '」(' + _dirTxt + '，防線 ' + _fCnt + '/' + _all.length + ')","color":"green"}');
   _sb_srv.runCommandSilent('title @a title {"text":"★ 前哨攻佔成功！ ★","color":"gold","bold":true}');
-  _sb_srv.tell("§a§l[戰地據點攻佔！] §f成功奪還「§e" + _sb_op.code + " " + _sb_op.name + "§f」（目前防線控制：§a" + _fCnt + " / " + _all.length + "§f），已派遣我方守軍並開始從此線推進出兵！");
+  _sb_srv.tell("§a§l[戰地據點攻佔！] §f成功奪還「§e" + _sb_op.code + " " + _sb_op.name + "§f」（§b" + _dirTxt + " §7[" + _sb_op.x + ", " + _sb_op.z + "]§f｜防線控制：§a" + _fCnt + " / " + _all.length + "§f），已派遣我方守軍並開始從此線推進出兵！");
   _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
 }
 
@@ -1360,11 +1363,14 @@ function _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy) {
     _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _eTypes[_ei % _eTypes.length], _sb_op.x + ((_ei % 3) - 1) * 2, _sb_oy, _sb_op.z - 2, false, "§c[敵軍佔領部隊]", _sb_op.lane, _sb_p, _sf);
   }
 
+  let _dirLossTxt = (typeof _sb_formatDirFromCore === "function")
+    ? _sb_formatDirFromCore(_sb_p, _sb_op.x, _sb_op.z, _sb_op.lane)
+    : ("(" + _sb_op.x + ", " + _sb_op.z + ")");
   _sb_srv.runCommandSilent("playsound minecraft:entity.wither.spawn hostile @a " + _sb_op.x + " " + _sb_oy + " " + _sb_op.z + " 1.4 0.85");
   _sb_srv.runCommandSilent("title @a times 10 70 15");
-  _sb_srv.runCommandSilent('title @a subtitle {"text":"我方前哨「' + _sb_op.code + ' ' + _sb_op.name + '」已遭敵軍反攻佔領！","color":"red"}');
+  _sb_srv.runCommandSilent('title @a subtitle {"text":"前哨「' + _sb_op.code + ' ' + _sb_op.name + '」(' + _dirLossTxt + ') 已遭敵軍反攻佔領！","color":"red"}');
   _sb_srv.runCommandSilent('title @a title {"text":"⚠ 前哨淪陷警報！ ⚠","color":"dark_red","bold":true}');
-  _sb_srv.tell("§4§l[據點失守！] §f我方據點「§c" + _sb_op.code + " " + _sb_op.name + "§f」遭敵軍反攻佔領！敵群正沿線進逼基地主堡！");
+  _sb_srv.tell("§4§l[據點失守！] §f我方據點「§c" + _sb_op.code + " " + _sb_op.name + "§f」（§e" + _dirLossTxt + " §7[" + _sb_op.x + ", " + _sb_op.z + "]§f）遭敵軍反攻佔領！敵群正沿線進逼基地主堡！");
   _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
 }
 
