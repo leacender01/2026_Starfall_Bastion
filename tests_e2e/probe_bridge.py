@@ -3466,6 +3466,86 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v061_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _apexOk = false;
+        let _lanceOk = false;
+        let _reconOk = false;
+        let _bountyOk = false;
+        let _err611 = "";
+        try {
+          if (typeof _sb_cmdApexCounter === "function") {
+            let _prevAu = Number(_p.getInt("sb_apex_uses"));
+            let _prevAc = Number(_p.getInt("sb_apex_cd_tick"));
+            let _rAp = _sb_cmdApexCounter(_srv, _p, _pl, "force");
+            _apexOk = Boolean(
+              _rAp && _rAp.ok &&
+              Number(_p.getInt("sb_apex_uses")) === (_prevAu + 1) &&
+              Number(_p.getInt("sb_apex_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_apex_uses", _prevAu);
+            _p.putInt("sb_apex_cd_tick", _prevAc);
+          }
+
+          if (typeof _sb_cmdOrbitalLance === "function") {
+            let _prevLu = Number(_p.getInt("sb_lance_uses"));
+            let _prevLh = Number(_p.getInt("sb_lance_hits"));
+            let _prevLc = Number(_p.getInt("sb_lance_cd_tick"));
+            let _rLn = _sb_cmdOrbitalLance(_srv, _lvl, _p, _pl, "force");
+            _lanceOk = Boolean(
+              _rLn && _rLn.ok &&
+              Number(_p.getInt("sb_lance_uses")) === (_prevLu + 1) &&
+              Number(_p.getInt("sb_lance_cd_tick")) > Number(_srv.tickCount)
+            );
+            _p.putInt("sb_lance_uses", _prevLu);
+            _p.putInt("sb_lance_hits", _prevLh);
+            _p.putInt("sb_lance_cd_tick", _prevLc);
+          }
+
+          if (typeof _sb_cmdCitadelRecon === "function") {
+            let _prevRc = Number(_p.getInt("sb_recon_checks"));
+            let _prevRl = String(_p.getString("sb_recon_last") || "");
+            let _rRc = _sb_cmdCitadelRecon(_srv, _p, _pl);
+            _reconOk = Boolean(
+              _rRc && _rRc.ok &&
+              Number(_p.getInt("sb_recon_checks")) === (_prevRc + 1) &&
+              String(_p.getString("sb_recon_last")).indexOf("pos=") >= 0
+            );
+            _p.putInt("sb_recon_checks", _prevRc);
+            _p.putString("sb_recon_last", _prevRl);
+          }
+
+          if (typeof _sb_cmdBossBounty === "function") {
+            let _prevBd = Number(_p.getInt("sb_boss_bounty_last_day"));
+            let _prevBc = Number(_p.getInt("sb_boss_bounty_claims"));
+            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            _p.putInt("sb_boss_bounty_last_day", -1);
+            let _bb1 = _sb_cmdBossBounty(_srv, _lvl, _p, _pl, "claim");
+            let _bb2 = _sb_cmdBossBounty(_srv, _lvl, _p, _pl, "claim");
+            _bountyOk = Boolean(
+              _bb1 && _bb1.ok &&
+              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 30) &&
+              _bb2 && (_bb2.ok === false) &&
+              Number(_p.getInt("sb_boss_bounty_claims")) === (_prevBc + 1)
+            );
+            _p.putInt("sb_boss_bounty_last_day", _prevBd);
+            _p.putInt("sb_boss_bounty_claims", _prevBc);
+            _p.putInt("sb_warchest_copper", _prevWc);
+          }
+        } catch (_e611) {
+          _err611 = String(_e611);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_apexOk && _lanceOk && _reconOk && _bountyOk),
+          apexOk: _apexOk,
+          lanceOk: _lanceOk,
+          reconOk: _reconOk,
+          bountyOk: _bountyOk,
+          err: _err611
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

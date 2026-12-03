@@ -1,4 +1,22 @@
-# Starfall Bastion v0.61.0 階段成果報告與下階段提案
+# Starfall Bastion v0.61.1 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.61.1`**（Mode B Boss／終局戰役與主堡攻防強化 Patch #1/3 — 僅本機快驗；`v0.62.0` 中版再統一跑 124-case Full E2E + 4090 Visual QA 後發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.61.1 創意發想、複雜度評估與實作明細（Patch #1/3 — Local Fast Cycle）
+
+- **主題方向（Mode B 已核准）**：**Boss／終局戰役與主堡攻防強化**
+- **本版 5 項提案與複雜度評估**：
+  1. **APEX 反制矩陣部署 `/bastion apex_counter [status|deploy|force]`**（中複雜度 → **本版實作**）：花費 `60` 銅幣（`150s` 冷卻）強化終局反制力場，給予全隊 30 秒力量 II＋抗性 I，並同步追蹤 `sb_apex_phase`。
+  2. **軌道長矛精準打擊 `/bastion orbital_lance [status|fire|force]`**（中複雜度 → **本版實作**）：花費 `70` 銅幣（`150s` 冷卻）鎖定核心 56 格內高威脅敵軍／Boss，造成 14 點軌道穿透魔傷與發光標記。
+  3. **敵方主堡高空偵察 `/bastion citadel_recon`**（低複雜度 → **本版實作**）：即時回報敵方主堡座標、存活狀態、APEX 階段與距離，寫入戰情紀錄 `sb_recon_last`。
+  4. **每日懸賞獵殺撥款 `/bastion boss_bounty [status|claim|force]`**（低複雜度 → **本版實作**）：依世界日數每人每日一次，發放個人 `35` 銅幣與 `5.56 x32` 彈藥，並撥入戰備金庫 `+30` 銅幣。
+  5. **Client APEX Boss 多階段過場特效（Java Sidecar）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.62.0` 評估**）。
+
+---
+
+## 零之零、v0.61.0 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.61.0`**（Mode B 戰術防禦與自動化砲塔強化 Milestone — 累計 `v0.60.1 ~ v0.61.0` 後執行 124-case Full E2E + 4090 Visual QA 並發布 GitHub Release / Packwiz Pages）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 

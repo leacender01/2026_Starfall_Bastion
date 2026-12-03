@@ -9918,6 +9918,57 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdDefenseMilestone === "function") _sb_cmdDefenseMilestone(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("apex_counter")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdApexCounter === "function") _sb_cmdApexCounter(_s, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdApexCounter === "function") _sb_cmdApexCounter(_s, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("deploy").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdApexCounter === "function") _sb_cmdApexCounter(_s, _p, _pl, "deploy");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdApexCounter === "function") _sb_cmdApexCounter(_s, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("orbital_lance")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOrbitalLance === "function") _sb_cmdOrbitalLance(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOrbitalLance === "function") _sb_cmdOrbitalLance(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("fire").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOrbitalLance === "function") _sb_cmdOrbitalLance(_s, _w, _p, _pl, "fire");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOrbitalLance === "function") _sb_cmdOrbitalLance(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("citadel_recon")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdCitadelRecon === "function") _sb_cmdCitadelRecon(_s, _p, _pl);
+            }))
+        )
+        .then(
+          _sb_Cmd.literal("boss_bounty")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBossBounty === "function") _sb_cmdBossBounty(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBossBounty === "function") _sb_cmdBossBounty(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBossBounty === "function") _sb_cmdBossBounty(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdBossBounty === "function") _sb_cmdBossBounty(_s, _w, _p, _pl, "force");
+            })))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
