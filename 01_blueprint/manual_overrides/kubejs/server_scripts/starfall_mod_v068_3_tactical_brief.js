@@ -100,6 +100,8 @@ function _sb_v068_3_sendPanel(_srv, _pl, _info, _views) {
       { "text": "[召回天台無人機] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion drone_regroup regroup" } },
       { "text": "[重發空投信標] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion airdrop_ping ping" } },
       { "text": "[防禦中樞面板] ", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion defense_hub panel" } },
+      { "text": "[AE2 庫存] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ae2 stock" } },
+      { "text": "[全基地修復] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion repair all" } },
       { "text": "[AE2 供電檢查]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ae2_power" } },
       { "text": "\n==========================================", "color": "gold" }
     ];

@@ -673,8 +673,11 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     }
   }
 
-  // 3. Weather Shield emitter visual shimmer (idle pulse + storm interception spark)
+  // 3. Weather Shield emitter visual shimmer & 120m Fire/Damage Resistance aura
   if (_sb_p.getBoolean("sb_ct_weather_shield") && !_blackout && (_sb_tick % 40 === 0)) {
+    if (typeof _sb_applyWeatherShieldAura === "function") {
+      _sb_applyWeatherShieldAura(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz);
+    }
     let _wSt = String(_sb_p.getString("sb_weather_state") || "calm");
     let _wsLv = _sb_p.getInt("sb_wall_lv");
     let _wsX = (_wsLv >= 2) ? (_cx - 6.5) : (_cx - 0.5);

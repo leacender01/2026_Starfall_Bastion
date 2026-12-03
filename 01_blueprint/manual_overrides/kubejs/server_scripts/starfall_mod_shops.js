@@ -40,6 +40,18 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       }[_sb_wallLv] || { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:iron_ingot", matCnt: 24, matLbl: "鐵錠×24", rTag: "sb_refund_iron", label: "[基地擴建] 擴建要塞" };
       _r.push('{buy:{id:"' + _wSpec.coin + '",count:' + _wSpec.cnt + '},buyB:{id:"' + _wSpec.mat + '",count:' + _wSpec.matCnt + '},sell:{id:"minecraft:deepslate_bricks",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _wSpec.label + '\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"wall_gate",' + _wSpec.rTag + ':' + _wSpec.cnt + ',sb_refund_mat:"' + _wSpec.mat + '",sb_refund_mat_cnt:' + _wSpec.matCnt + ',sb_refund_mat_label:"' + _wSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
+    if (!_sb_p.getBoolean("sb_early_med_tent")) {
+      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:copper_ingot",count:6},sell:{id:"minecraft:brewing_stand",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[T0基地建設] 戰地急救站 (12m自動回血・銅×6)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_med_tent",sb_refund_iron:2,sb_refund_mat:"minecraft:copper_ingot",sb_refund_mat_cnt:6,sb_refund_mat_label:"銅錠×6"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    if (!_sb_p.getBoolean("sb_early_watch_radar")) {
+      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:iron_ingot",count:6},sell:{id:"minecraft:sea_lantern",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[T0基地建設] 前哨探照雷達塔 (48m夜敵標記・鐵×6)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_watch_radar",sb_refund_iron:2,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:6,sb_refund_mat_label:"鐵錠×6"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    if (_sb_wallLv >= 1 && !_sb_p.getBoolean("sb_early_barbed_ring")) {
+      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"minecraft:iron_ingot",count:10},sell:{id:"superbwarfare:barbed_wire",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Lv1防線建設] 鐵絲網外圍拒馬陣 (四門兩翼・鐵×10)\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_barbed_ring",sb_refund_iron:3,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:10,sb_refund_mat_label:"鐵錠×10"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    if (_sb_wallLv >= 1 && !_sb_p.getBoolean("sb_early_ammo_bench")) {
+      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"minecraft:copper_ingot",count:10},sell:{id:"minecraft:smithing_table",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Lv1基地建設] 彈藥整備作坊 (每日免費配彈・銅×10)\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_ammo_bench",sb_refund_iron:3,sb_refund_mat:"minecraft:copper_ingot",sb_refund_mat_cnt:10,sb_refund_mat_label:"銅錠×10"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
     if (_sb_wallLv >= 2 && !_sb_p.getBoolean("sb_ae2_unlocked")) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"minecraft:redstone",count:16},sell:{id:"minecraft:lodestone",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[B1設施 Lv2+] 解鎖預裝自供電 AE2 終端機房 (紅石×16)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"b1_ae2",sb_refund_iron:6,sb_refund_mat:"minecraft:redstone",sb_refund_mat_cnt:16,sb_refund_mat_label:"紅石×16"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
@@ -123,6 +135,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:' + _gSpec.cnt + '},buyB:{id:"' + _gSpec.mat + '",count:' + _gSpec.matCnt + '},sell:{id:"minecraft:iron_door",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _gSpec.label + '\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"gate_upgrade",sb_refund_iron:' + _gSpec.cnt + ',sb_refund_mat:"' + _gSpec.mat + '",sb_refund_mat_cnt:' + _gSpec.matCnt + ',sb_refund_mat_label:"' + _gSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
       }
       _r.push('{buy:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"minecraft:bricks",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[工程緊急修復] 一鍵修復破損城門與外圍城牆\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"repair_gates",sb_refund_copper:5}}},maxUses:9999,xp:0,rewardExp:0b}');
+      _r.push('{buy:{id:"lightmanscurrency:coin_copper",count:1},sell:{id:"minecraft:anvil",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[全基地總修復] 四門＋電網＋破損方塊統一結算搶修\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"repair_all_base",sb_refund_copper:1}}},maxUses:9999,xp:0,rewardExp:0b}');
     }
     return { title: "§6§l[司令官] 城門階級＆緊急修門", recipes: _r };
   }

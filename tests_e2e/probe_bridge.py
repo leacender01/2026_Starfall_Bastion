@@ -5753,6 +5753,107 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v070_2_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _weatherAuraOk = false;
+        let _ae2StockOk = false;
+        let _unifiedRepairOk = false;
+        let _earlyFacilitiesOk = false;
+        let _err702 = "";
+        try {
+          let _cx72 = Number(_p.getInt("sb_core_x"));
+          let _cy72 = Number(_p.getInt("sb_core_y"));
+          let _cz72 = Number(_p.getInt("sb_core_z"));
+          if (typeof _sb_applyWeatherShieldAura === "function") {
+            let _prevAu = Number(_p.getInt("sb_weather_shield_aura_ticks"));
+            let _auRes = _sb_applyWeatherShieldAura(_srv, _lvl, _p, _cx72, _cy72, _cz72);
+            let _hasRealPl = Boolean(_srv.players && _srv.players.size() > 0);
+            let _plAuraOk = (!_hasRealPl || Number(_auRes.buffedPlayers) >= 1);
+            let _anyAuraOk = (Number(_auRes.buffedPlayers) + Number(_auRes.buffedGuards)) >= 1;
+            _weatherAuraOk = Boolean(_auRes && _auRes.ok && _plAuraOk && _anyAuraOk && Number(_p.getInt("sb_weather_shield_aura_ticks")) >= (_prevAu + 1));
+            if (!_weatherAuraOk) _err702 += "aura=" + JSON.stringify(_auRes) + " ";
+          }
+
+          if (typeof _sb_cmdAe2Stock === "function") {
+            let _prevQ = Number(_p.getInt("sb_ae2_stock_queries"));
+            let _stRes = _sb_cmdAe2Stock(_srv, _lvl, _p, _pl, true);
+            _ae2StockOk = Boolean(_stRes && _stRes.ok && Number(_stRes.queries) >= (_prevQ + 1));
+            if (!_ae2StockOk) _err702 += "ae2stock=" + JSON.stringify(_stRes) + " ";
+          }
+
+          if (typeof _sb_cmdUnifiedBaseRepair === "function") {
+            let _prevGateN = Number(_p.getInt("sb_gate_hp_north"));
+            let _prevPwLv = Number(_p.getInt("sb_power_lv"));
+            let _prevPwBuilt = Number(_p.getInt("sb_power_built_lv"));
+            let _prevPwHp = Number(_p.getInt("sb_power_hp"));
+            try {
+              _p.putInt("sb_gate_hp_north", 50);
+              _p.putInt("sb_power_lv", Math.max(1, _prevPwLv));
+              _p.putInt("sb_power_built_lv", Math.max(1, _prevPwBuilt));
+              _p.putInt("sb_power_hp", 40);
+              let _urRes = _sb_cmdUnifiedBaseRepair(_srv, _lvl, _p, null, false);
+              _unifiedRepairOk = Boolean(_urRes && _urRes.ok && _urRes.repaired && Number(_urRes.gatesRepaired) >= 1 && _urRes.powerRepaired && Number(_p.getInt("sb_power_hp")) >= 100);
+              if (!_unifiedRepairOk) _err702 += "repair=" + JSON.stringify(_urRes) + " ";
+            } finally {
+              try { _p.putInt("sb_gate_hp_north", _prevGateN); } catch (_eGn) {}
+              try { _p.putInt("sb_power_lv", _prevPwLv); } catch (_ePl) {}
+              try { _p.putInt("sb_power_built_lv", _prevPwBuilt); } catch (_ePb) {}
+              try { _p.putInt("sb_power_hp", _prevPwHp); } catch (_ePh) {}
+            }
+          }
+
+          if (typeof _sb_getCategoryShop === "function" && typeof _sb_executeV0702Upgrade === "function" && typeof _sb_getV0702Summary === "function") {
+            let _prevWlv = Number(_p.getInt("sb_wall_lv"));
+            let _prevMed = Boolean(_p.getBoolean("sb_early_med_tent"));
+            let _prevRad = Boolean(_p.getBoolean("sb_early_watch_radar"));
+            let _prevWire = Boolean(_p.getBoolean("sb_early_barbed_ring"));
+            let _prevBench = Boolean(_p.getBoolean("sb_early_ammo_bench"));
+            try {
+              _p.putInt("sb_wall_lv", 0);
+              _p.putBoolean("sb_early_med_tent", false);
+              _p.putBoolean("sb_early_watch_radar", false);
+              let _ce0 = (_sb_getCategoryShop(_p, "core_expand", _pl).recipes || []).join("\n");
+              _p.putInt("sb_wall_lv", 1);
+              _p.putBoolean("sb_early_barbed_ring", false);
+              _p.putBoolean("sb_early_ammo_bench", false);
+              let _ce1 = (_sb_getCategoryShop(_p, "core_expand", _pl).recipes || []).join("\n");
+              let _hasShops = (
+                _ce0.indexOf("early_med_tent") >= 0 &&
+                _ce0.indexOf("early_watch_radar") >= 0 &&
+                _ce1.indexOf("early_barbed_ring") >= 0 &&
+                _ce1.indexOf("early_ammo_bench") >= 0
+              );
+              let _builtMed = _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, "early_med_tent");
+              let _builtRad = _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, "early_watch_radar");
+              let _sum702 = _sb_getV0702Summary();
+              _earlyFacilitiesOk = Boolean(
+                _hasShops && _builtMed && _builtRad &&
+                _p.getBoolean("sb_early_med_tent") && _p.getBoolean("sb_early_watch_radar") &&
+                _sum702 && _sum702.version === "0.70.2"
+              );
+              if (!_earlyFacilitiesOk) _err702 += "early=" + _hasShops + "/" + _builtMed + "/" + _builtRad + " ";
+            } finally {
+              try { _p.putInt("sb_wall_lv", _prevWlv); } catch (_eRw) {}
+              try { _p.putBoolean("sb_early_med_tent", _prevMed); } catch (_eRm) {}
+              try { _p.putBoolean("sb_early_watch_radar", _prevRad); } catch (_eRr) {}
+              try { _p.putBoolean("sb_early_barbed_ring", _prevWire); } catch (_eRwr) {}
+              try { _p.putBoolean("sb_early_ammo_bench", _prevBench); } catch (_eRb) {}
+            }
+          }
+        } catch (_e702) {
+          _err702 += String(_e702);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_weatherAuraOk && _ae2StockOk && _unifiedRepairOk && _earlyFacilitiesOk),
+          weatherAuraOk: _weatherAuraOk,
+          ae2StockOk: _ae2StockOk,
+          unifiedRepairOk: _unifiedRepairOk,
+          earlyFacilitiesOk: _earlyFacilitiesOk,
+          err: _err702
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

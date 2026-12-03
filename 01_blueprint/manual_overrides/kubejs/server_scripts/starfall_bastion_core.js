@@ -6033,6 +6033,18 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     return (typeof _sb_buildTempadNetwork === "function") ? Boolean(_sb_buildTempadNetwork(_sb_srv, _sb_overworld, _sb_p, _sb_pl)) : false;
   }
 
+  if (_sb_kind === "repair_all_base") {
+    if (typeof _sb_cmdUnifiedBaseRepair === "function") {
+      let _repAll = _sb_cmdUnifiedBaseRepair(_sb_srv, _sb_overworld, _sb_p, _sb_pl, false);
+      return Boolean(_repAll && _repAll.repaired);
+    }
+    return false;
+  }
+
+  if (_sb_kind === "early_med_tent" || _sb_kind === "early_watch_radar" || _sb_kind === "early_barbed_ring" || _sb_kind === "early_ammo_bench") {
+    return (typeof _sb_executeV0702Upgrade === "function") ? Boolean(_sb_executeV0702Upgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind)) : false;
+  }
+
   if (_sb_kind === "res_miner_yield" || _sb_kind === "res_turret_overclock" || _sb_kind === "res_guard_augments") {
     return (typeof _sb_cmdResearch === "function") ? Boolean(_sb_cmdResearch(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind, true)) : false;
   }
@@ -8148,6 +8160,12 @@ ServerEvents.commandRegistry(_sb_ev => {
           _sb_Cmd.literal("repair")
             .then(_sb_Cmd.literal("scan").executes(_sb_exec((_s, _w, _p, _pl) => _sb_scanAndSyncDamagedGhosts(_s, _w, _p, _pl))))
             .then(_sb_Cmd.literal("confirm").executes(_sb_exec((_s, _w, _p, _pl) => _sb_confirmDroneRepair(_s, _w, _p, _pl))))
+            .then(_sb_Cmd.literal("all").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUnifiedBaseRepair === "function") _sb_cmdUnifiedBaseRepair(_s, _w, _p, _pl, false);
+            })))
+            .then(_sb_Cmd.literal("preview").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdUnifiedBaseRepair === "function") _sb_cmdUnifiedBaseRepair(_s, _w, _p, _pl, true);
+            })))
         )
         .then(
           _sb_Cmd.literal("outpost")
@@ -8641,6 +8659,11 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("fab").executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdAe2Fab === "function") {
                 _sb_cmdAe2Fab(_s, _w, _p, _pl);
+              }
+            })))
+            .then(_sb_Cmd.literal("stock").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdAe2Stock === "function") {
+                _sb_cmdAe2Stock(_s, _w, _p, _pl, false);
               }
             })))
         )
