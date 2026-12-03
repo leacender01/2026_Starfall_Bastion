@@ -1,4 +1,22 @@
-# Starfall Bastion v0.62.0 階段成果報告與下階段提案
+# Starfall Bastion v0.62.1 階段成果報告與下階段提案
+
+> 更新時間：2026-12-03｜建置版本：**`v0.62.1`**（Mode B 系統整併與實機 UI／方塊互動化 Patch #1/3 — 僅本機快驗；`v0.63.0` 中版再統一跑 124-case Full E2E + 4090 Visual QA 後發布）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
+
+---
+
+## 零、v0.62.1 創意發想、複雜度評估與實作明細（Patch #1/3 — Local Fast Cycle）
+
+- **主題方向（Mode B 已核准）**：**系統整併與實機 UI／方塊互動化**
+- **本版 5 項提案與複雜度評估**：
+  1. **統一戰術主控面板 `/bastion console [overview|defense|strike|daily]`**（中複雜度 → **本版實作**）：把龐雜子系統整理成防禦、打擊、每日補給與總覽 4 大分頁的可點擊聊天交互按鈕。
+  2. **每日一鍵合領 `/bastion daily_claim [status|claim|force]`**（低複雜度 → **本版實作**）：整併多種重複每日津貼與補給指令，一次發放個人 `+80` 銅幣、金庫 `+80` 銅幣、`9mm +128`、`5.56 +64` 並補強四門各 `+20 HP`。
+  3. **精簡三行總覽儀表板 `/bastion overview`**（低複雜度 → **本版實作**）：單次列出核心／MFFS／電廠／砲塔／四門／金庫核心指標。
+  4. **星殞核心信標實機互動（`Shift + 右鍵核心信標方塊`）**（中複雜度 → **本版實作**）：透過 `BlockEvents.rightClicked("minecraft:beacon")` 讓玩家蹲下右鍵主核心方塊直接彈出可點擊 `/bastion console` 面板。
+  5. **Client 自訂原創 GUI Screen 重繪（Java Sidecar + Texture）**（高複雜度／需重編譯 JAR 與 1080p Visual QA → **延後至 `v0.63.0` 評估**）。
+
+---
+
+## 零之零、v0.62.0 階段成果報告與下階段提案
 
 > 更新時間：2026-12-03｜建置版本：**`v0.62.0`**（Mode B Boss／終局戰役與主堡攻防強化 Milestone — 累計 `v0.61.1 ~ v0.62.0` 後執行 124-case Full E2E + 4090 Visual QA 並發布 GitHub Release / Packwiz Pages）｜MC 1.21.1 / NeoForge 21.1.268｜模組總數：**`139`**
 

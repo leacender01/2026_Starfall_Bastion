@@ -3800,6 +3800,75 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v062_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _conOk = false;
+        let _dailyOk = false;
+        let _ovOk = false;
+        let _err621 = "";
+        try {
+          if (typeof _sb_cmdConsole === "function") {
+            let _prevCo = Number(_p.getInt("sb_console_opens"));
+            let _rCn = _sb_cmdConsole(_srv, _p, _pl, "defense");
+            _conOk = Boolean(
+              _rCn && _rCn.ok &&
+              _rCn.tab === "defense" &&
+              Number(_p.getInt("sb_console_opens")) === (_prevCo + 1)
+            );
+            _p.putInt("sb_console_opens", _prevCo);
+          }
+
+          if (typeof _sb_cmdDailyClaim === "function") {
+            let _prevDd = Number(_p.getInt("sb_daily_all_last_day"));
+            let _prevDc = Number(_p.getInt("sb_daily_all_claims"));
+            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _pN = Number(_p.getInt("sb_gate_hp_north"));
+            let _pS = Number(_p.getInt("sb_gate_hp_south"));
+            let _pE = Number(_p.getInt("sb_gate_hp_east"));
+            let _pW = Number(_p.getInt("sb_gate_hp_west"));
+            _p.putInt("sb_daily_all_last_day", -1);
+            let _d1 = _sb_cmdDailyClaim(_srv, _lvl, _p, _pl, "claim");
+            let _d2 = _sb_cmdDailyClaim(_srv, _lvl, _p, _pl, "claim");
+            _dailyOk = Boolean(
+              _d1 && _d1.ok &&
+              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 80) &&
+              _d2 && (_d2.ok === false) &&
+              Number(_p.getInt("sb_daily_all_claims")) === (_prevDc + 1)
+            );
+            _p.putInt("sb_daily_all_last_day", _prevDd);
+            _p.putInt("sb_daily_all_claims", _prevDc);
+            _p.putInt("sb_warchest_copper", _prevWc);
+            _p.putInt("sb_gate_hp_north", _pN);
+            _p.putInt("sb_gate_hp_south", _pS);
+            _p.putInt("sb_gate_hp_east", _pE);
+            _p.putInt("sb_gate_hp_west", _pW);
+          }
+
+          if (typeof _sb_cmdOverview === "function") {
+            let _prevOv = Number(_p.getInt("sb_overview_views"));
+            let _prevOl = String(_p.getString("sb_overview_last") || "");
+            let _rOv = _sb_cmdOverview(_srv, _p, _pl);
+            _ovOk = Boolean(
+              _rOv && _rOv.ok &&
+              Number(_p.getInt("sb_overview_views")) === (_prevOv + 1) &&
+              String(_p.getString("sb_overview_last")).indexOf("core=") >= 0
+            );
+            _p.putInt("sb_overview_views", _prevOv);
+            _p.putString("sb_overview_last", _prevOl);
+          }
+        } catch (_e621) {
+          _err621 = String(_e621);
+        }
+        _e2e_reply(_ctx, {
+          ok: Boolean(_conOk && _dailyOk && _ovOk),
+          conOk: _conOk,
+          dailyOk: _dailyOk,
+          ovOk: _ovOk,
+          err: _err621
+        });
+        return 1;
+      }
+
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         // D: Orbital drop pod + AE2 auto fabricator

@@ -10122,6 +10122,45 @@ ServerEvents.commandRegistry(_sb_ev => {
               if (typeof _sb_cmdEndgameBrief === "function") _sb_cmdEndgameBrief(_s, _p, _pl);
             }))
         )
+        .then(
+          _sb_Cmd.literal("console")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdConsole === "function") _sb_cmdConsole(_s, _p, _pl, "overview");
+            }))
+            .then(_sb_Cmd.literal("overview").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdConsole === "function") _sb_cmdConsole(_s, _p, _pl, "overview");
+            })))
+            .then(_sb_Cmd.literal("defense").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdConsole === "function") _sb_cmdConsole(_s, _p, _pl, "defense");
+            })))
+            .then(_sb_Cmd.literal("strike").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdConsole === "function") _sb_cmdConsole(_s, _p, _pl, "strike");
+            })))
+            .then(_sb_Cmd.literal("daily").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdConsole === "function") _sb_cmdConsole(_s, _p, _pl, "daily");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("daily_claim")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDailyClaim === "function") _sb_cmdDailyClaim(_s, _w, _p, _pl, "status");
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDailyClaim === "function") _sb_cmdDailyClaim(_s, _w, _p, _pl, "status");
+            })))
+            .then(_sb_Cmd.literal("claim").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDailyClaim === "function") _sb_cmdDailyClaim(_s, _w, _p, _pl, "claim");
+            })))
+            .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdDailyClaim === "function") _sb_cmdDailyClaim(_s, _w, _p, _pl, "force");
+            })))
+        )
+        .then(
+          _sb_Cmd.literal("overview")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOverview === "function") _sb_cmdOverview(_s, _p, _pl);
+            }))
+        )
     );
   } catch (_sb_regErr) {
     console.error("[StarfallBastion] Command registry error: " + _sb_regErr);
