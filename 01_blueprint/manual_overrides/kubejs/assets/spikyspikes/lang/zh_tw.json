@@ -15,6 +15,5 @@
   "death.attack.spike.player": "%1$s在試圖逃離%2$s時與尖刺來了個親密接觸",
   "item.spikyspikes.spike.tooltip.damage": "傷害：%s",
   "item.spikyspikes.spike.tooltip.hearts": "%s心",
-  "item.spikyspikes.spike.tooltip.more": "按住%s以獲取更多資訊",
-  "item.spikyspikes.spike.tooltip.shift": "Shift"
+  "item.spikyspikes.spike.tooltip.more": "按住%s以獲取更多資訊"
 }

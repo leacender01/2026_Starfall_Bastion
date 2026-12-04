@@ -86,7 +86,7 @@
   "itemGroup.easy_npc.spawn_eggs": "EasyNPC - 生怪蛋",
   "message.easynpc.access.no_permission": "你沒有權限編輯此 NPC。",
   "message.easynpc.access.npc_not_found": "找不到此 NPC 或其已不存在。",
-  "text.easy_npc.armourers_workshop.no_support": "適用於 %2$s 的皮膚模型 %1$s 尚不正式支援 Armourer's Workshop！請改用官方推薦的皮膚模型，例如類人形模型。",
+  "text.easy_npc.armourers_workshop.no_support": "外觀模型 %1$s（用於 %2$s）尚未獲得 Armourer's Workshop 官方支援！請改用官方推薦的外觀模型，例如類人形模型。",
   "text.easy_npc.cancel": "取消",
   "text.easy_npc.copy": "複製",
   "text.easy_npc.copy_uuid": "複製 UUID",

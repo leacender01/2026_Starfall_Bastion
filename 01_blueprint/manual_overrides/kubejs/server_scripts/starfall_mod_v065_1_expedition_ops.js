@@ -10,6 +10,23 @@ function _sb_v651_msg(_pl, _txt) {
   }
 }
 
+function _sb_v651_roleZh(_r) {
+  let _s = String(_r || "vanguard").toLowerCase();
+  if (_s === "vanguard") return "先鋒";
+  if (_s === "medic") return "醫療";
+  if (_s === "engineer") return "工兵";
+  if (_s === "driver") return "駕駛";
+  return _s;
+}
+
+function _sb_v651_lastZh(_raw) {
+  let _s = String(_raw || "");
+  if (!_s) return "尚無紀錄";
+  let _m = /^online=(\d+)\|role=([^|]+)\|r=(\d+)$/.exec(_s);
+  if (_m) return "在線" + _m[1] + "人・" + _sb_v651_roleZh(_m[2]) + " 第" + _m[3] + "次";
+  return _s;
+}
+
 function _sb_cmdExpeditionHub(_srv, _lvl, _p, _pl, _mode) {
   let _m = String(_mode || "status").toLowerCase();
   let _tick = _srv ? Number(_srv.tickCount) : 0;
@@ -24,8 +41,8 @@ function _sb_cmdExpeditionHub(_srv, _lvl, _p, _pl, _mode) {
       let _pname = String(_pl.scoreboardName);
       let _panel = [
         "",
-        { "text": "§b§l[多人遠征集結中樞 v0.65.1] §f在線=" + _online + "人 §f職能=§e" + _role + "\n", "color": "aqua" },
-        { "text": "[發出集結令(rally)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion exp_hub rally" } },
+        { "text": "§b§l[多人遠征集結中樞 v0.65.1] §f在線=" + _online + "人 §f職能=§e" + _sb_v651_roleZh(_role) + "\n", "color": "aqua" },
+        { "text": "[發出集結令] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion exp_hub rally" } },
         { "text": "[切換:先鋒] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion squad_role vanguard" } },
         { "text": "[切換:醫療] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion squad_role medic" } },
         { "text": "[切換:工兵] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion squad_role engineer" } },
@@ -40,8 +57,8 @@ function _sb_cmdExpeditionHub(_srv, _lvl, _p, _pl, _mode) {
     let _cdSec = Math.max(0, Math.ceil((_cdTick - _tick) / 20));
     _sb_v651_msg(
       _pl,
-      "§b[遠征集結中樞] §f集結次數=" + _rallies + "｜冷卻=" + _cdSec + "s｜職能=" + _role +
-      "｜在線=" + _online + "｜最近=" + (_last || "none")
+      "§b[遠征集結中樞] §f集結次數=" + _rallies + "｜冷卻=" + _cdSec + "s｜職能=" + _sb_v651_roleZh(_role) +
+      "｜在線=" + _online + "｜最近=" + _sb_v651_lastZh(_last)
     );
     return { ok: true, rallies: _rallies, cdTick: _cdTick, last: _last, online: _online };
   }
@@ -73,7 +90,7 @@ function _sb_cmdExpeditionHub(_srv, _lvl, _p, _pl, _mode) {
 
   _sb_v651_msg(
     _pl,
-    "§a[遠征集結令 #" + _rallies + "] §f全隊已獲 30 秒移動加速＋夜視｜職能=" + _role + "｜參與=" + _online + " 人。"
+    "§a[遠征集結令 #" + _rallies + "] §f全隊已獲 30 秒移動加速＋夜視｜職能=" + _sb_v651_roleZh(_role) + "｜參與=" + _online + " 人。"
   );
   return { ok: true, rallies: _rallies, cdTick: _newCd, last: _snap, online: _online };
 }
@@ -84,14 +101,14 @@ function _sb_cmdSquadRole(_srv, _p, _pl, _mode) {
   let _m = String(_mode || "status").toLowerCase();
 
   if (_m !== "vanguard" && _m !== "medic" && _m !== "engineer" && _m !== "driver") {
-    _sb_v651_msg(_pl, "§b[遠征職能編組] §f目前=§e" + _cur + "§f｜變更=" + _changes + "（可選 vanguard|medic|engineer|driver）");
+    _sb_v651_msg(_pl, "§b[遠征職能編組] §f目前=§e" + _sb_v651_roleZh(_cur) + "§f｜變更=" + _changes + "（可選：先鋒 vanguard｜醫療 medic｜工兵 engineer｜駕駛 driver）");
     return { ok: true, role: _cur, changes: _changes };
   }
 
   _changes += 1;
   _p.putString("sb_squad_role", _m);
   _p.putInt("sb_squad_role_changes", _changes);
-  _sb_v651_msg(_pl, "§a[遠征職能編組] §f已切換職能為 §e" + _m + "§f（累計變更 #" + _changes + "）。");
+  _sb_v651_msg(_pl, "§a[遠征職能編組] §f已切換職能為 §e" + _sb_v651_roleZh(_m) + "§f（累計變更 #" + _changes + "）。");
   return { ok: true, role: _m, changes: _changes };
 }
 

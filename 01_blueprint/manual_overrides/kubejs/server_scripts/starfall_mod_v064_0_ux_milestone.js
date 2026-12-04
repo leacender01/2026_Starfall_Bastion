@@ -9,6 +9,33 @@ function _sb_v640_msg(_pl, _txt) {
   }
 }
 
+function _sb_v640_uiModeZh(_u) {
+  let _s = String(_u || "compact").toLowerCase();
+  if (_s === "compact") return "精簡";
+  if (_s === "detailed") return "詳細";
+  if (_s === "minimal") return "極簡";
+  return _s;
+}
+
+function _sb_v640_fltZh(_f) {
+  let _s = String(_f || "all").toLowerCase();
+  if (_s === "all") return "全部警報";
+  if (_s === "warn_only") return "僅警告";
+  if (_s === "crit_only") return "僅危急";
+  return _s;
+}
+
+function _sb_v640_stageZh(_st) {
+  let _s = String(_st || "ch1_boot");
+  if (_s === "ch1_boot") return "第一章：基地啟動";
+  if (_s === "ch2_wall1") return "第二章：初建圍牆";
+  if (_s === "ch3_b1") return "第三章：地下指揮室";
+  if (_s === "ch4_ae2") return "第四章：AE2 數位倉儲";
+  if (_s === "ch5_citadel") return "第五章：異星主堡決戰";
+  if (_s === "ch6_complete") return "第六章：星殞凱旋";
+  return _s;
+}
+
 function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
   let _m = String(_mode || "status").toLowerCase();
   let _tick = _srv ? Number(_srv.tickCount) : 0;
@@ -22,7 +49,7 @@ function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
       let _pname = String(_pl.scoreboardName);
       let _panel = [
         "",
-        { "text": "§b§l[星殞 UX 總成中樞 v0.64] §f目前密度=§e" + _uiMode + " §f過濾=§e" + _flt + "\n", "color": "aqua" },
+        { "text": "§b§l[星殞 UX 總成中樞 v0.64] §f目前密度=§e" + _sb_v640_uiModeZh(_uiMode) + " §f過濾=§e" + _sb_v640_fltZh(_flt) + "\n", "color": "aqua" },
         { "text": "[一鍵套用高對比] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ux_hub apply" } },
         { "text": "[實機互動說明] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion block_ux panel" } },
         { "text": "[任務進度導引] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_guide panel" } },
@@ -37,7 +64,7 @@ function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
     let _cdSec = Math.max(0, Math.ceil((_cdTick - _tick) / 20));
     _sb_v640_msg(
       _pl,
-      "§b[星殞 UX 中樞] §f套用次數=" + _uses + "｜冷卻=" + _cdSec + "s｜密度=" + _uiMode + "｜過濾=" + _flt
+      "§b[星殞 UX 中樞] §f套用次數=" + _uses + "｜冷卻=" + _cdSec + "s｜密度=" + _sb_v640_uiModeZh(_uiMode) + "｜過濾=" + _sb_v640_fltZh(_flt)
     );
     return { ok: true, uses: _uses, cdTick: _cdTick, uiMode: _uiMode, filter: _flt };
   }
@@ -60,7 +87,7 @@ function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
 
   _sb_v640_msg(
     _pl,
-    "§a[星殞 UX 中樞 #" + _uses + "] §f已整合捷徑列與高對比版面（密度=" + _uiMode + "｜過濾=" + _flt + "）。"
+    "§a[星殞 UX 中樞 #" + _uses + "] §f已整合捷徑列與高對比版面（密度=" + _sb_v640_uiModeZh(_uiMode) + "｜過濾=" + _sb_v640_fltZh(_flt) + "）。"
   );
   return { ok: true, uses: _uses, cdTick: _newCd, uiMode: _uiMode, filter: _flt };
 }
@@ -83,8 +110,8 @@ function _sb_cmdUxAudit(_srv, _lvl, _p, _pl) {
 
   _sb_v640_msg(
     _pl,
-    "§b[UX 可讀性體檢 #" + _views + "] §f顯示=" + _uiMode + "｜過濾=" + _flt +
-    "｜進度章節=" + _stage + "｜累計實機互動=" + _interacts + (_prev.length < 0 ? _prev : "")
+    "§b[UX 可讀性體檢 #" + _views + "] §f顯示=" + _sb_v640_uiModeZh(_uiMode) + "｜過濾=" + _sb_v640_fltZh(_flt) +
+    "｜進度章節=" + _sb_v640_stageZh(_stage) + "｜累計實機互動=" + _interacts + (_prev.length < 0 ? _prev : "")
   );
   return { ok: true, views: _views, snap: _snap, interacts: _interacts };
 }

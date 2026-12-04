@@ -24,6 +24,24 @@ function _sb_v622_msg(_pl, _txt) {
   }
 }
 
+function _sb_v622_presetZh(_pr) {
+  let _s = String(_pr || "balanced").toLowerCase();
+  if (_s === "balanced") return "均衡防禦";
+  if (_s === "anti_boss") return "反Boss重裝";
+  if (_s === "anti_air") return "防空攔截";
+  if (_s === "swarm_clear") return "群怪清場";
+  return _s;
+}
+
+function _sb_v622_prioZh(_prio) {
+  let _s = String(_prio || "closest").toLowerCase();
+  if (_s === "boss") return "首領優先";
+  if (_s === "air") return "空中優先";
+  if (_s === "swarm") return "群體優先";
+  if (_s === "closest") return "最近目標";
+  return _s;
+}
+
 function _sb_v622_econPay(_pl, _cost) {
   let _econ = _sb_v622_cls("econ", "com.starfall.bridge.StarfallVirtualEconomy");
   if (!_econ || _pl == null) return { ok: false, noEcon: true };
@@ -104,7 +122,7 @@ function _sb_cmdTurretPreset(_srv, _p, _pl, _preset) {
   let _sw = Number(_p.getInt("sb_turret_preset_switches"));
 
   if (_pr !== "anti_boss" && _pr !== "anti_air" && _pr !== "swarm_clear") {
-    _sb_v622_msg(_pl, "§b[砲塔戰術預設] §f當前預設=§e" + _cur + "§f｜切換次數=" + _sw);
+    _sb_v622_msg(_pl, "§b[砲塔戰術預設] §f當前預設=§e" + _sb_v622_presetZh(_cur) + "§f｜切換次數=" + _sw);
     return { ok: true, preset: _cur, switches: _sw };
   }
 
@@ -113,7 +131,7 @@ function _sb_cmdTurretPreset(_srv, _p, _pl, _preset) {
   _p.putString("sb_turret_preset", _pr);
   _p.putInt("sb_turret_preset_switches", _sw);
   _p.putString("sb_turret_priority", _prioMap[_pr] || "closest");
-  _sb_v622_msg(_pl, "§a[砲塔戰術預設] §f已套用 §e" + _pr + "§f（目標優先權=" + _prioMap[_pr] + "，切換 #" + _sw + "）。");
+  _sb_v622_msg(_pl, "§a[砲塔戰術預設] §f已套用 §e" + _sb_v622_presetZh(_pr) + "§f（目標優先權=" + _sb_v622_prioZh(_prioMap[_pr] || "closest") + "，切換 #" + _sw + "）。");
   return { ok: true, preset: _pr, switches: _sw };
 }
 
@@ -159,7 +177,7 @@ BlockEvents.rightClicked("oritech:tech_door_hinge", _sb_ev => {
     let _msg = [
       "",
       {
-        "text": "§b[城門檢修 #" + _clicks + "] §fN/S/E/W=" +
+        "text": "§b[城門檢修 #" + _clicks + "] §f北/南/東/西門=" +
         _p.getInt("sb_gate_hp_north") + "/" + _p.getInt("sb_gate_hp_south") + "/" +
         _p.getInt("sb_gate_hp_east") + "/" + _p.getInt("sb_gate_hp_west") + " ",
         "color": "white"

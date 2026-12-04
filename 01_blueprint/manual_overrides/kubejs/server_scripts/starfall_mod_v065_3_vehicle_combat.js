@@ -23,6 +23,22 @@ function _sb_v653_msg(_pl, _txt) {
   }
 }
 
+function _sb_v653_docZh(_d) {
+  let _s = String(_d || "assault").toLowerCase();
+  if (_s === "assault") return "突擊";
+  if (_s === "escort") return "護航";
+  if (_s === "recon") return "偵察";
+  return _s;
+}
+
+function _sb_v653_lastZh(_raw) {
+  let _s = String(_raw || "");
+  if (!_s) return "尚無紀錄";
+  let _m = /^doc=([^|]+)\|uses=(\d+)$/.exec(_s);
+  if (_m) return _sb_v653_docZh(_m[1]) + " 第" + _m[2] + "次";
+  return _s;
+}
+
 function _sb_v653_econPay(_pl, _cost) {
   let _econ = _sb_v653_cls("econ", "com.starfall.bridge.StarfallVirtualEconomy");
   if (!_econ || _pl == null) return { ok: false, noEcon: true };
@@ -50,7 +66,7 @@ function _sb_cmdVehHub(_srv, _lvl, _p, _pl, _mode) {
       let _pname = String(_pl.scoreboardName);
       let _panel = [
         "",
-        { "text": "§6§l[載具作戰整補中樞 v0.65.3] §f準則=§e" + _doc + " §f整備=" + _uses + "\n", "color": "gold" },
+        { "text": "§6§l[載具作戰整補中樞 v0.65.3] §f準則=§e" + _sb_v653_docZh(_doc) + " §f整備=" + _uses + "\n", "color": "gold" },
         { "text": "[車組抗火夜視(55銅)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion veh_hub tune" } },
         { "text": "[準則:突擊] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion veh_doctrine assault" } },
         { "text": "[準則:護航] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion veh_doctrine escort" } },
@@ -66,7 +82,7 @@ function _sb_cmdVehHub(_srv, _lvl, _p, _pl, _mode) {
     let _cdSec = Math.max(0, Math.ceil((_cdTick - _tick) / 20));
     _sb_v653_msg(
       _pl,
-      "§b[載具作戰中樞] §f準則=" + _doc + "｜整備次數=" + _uses + "｜冷卻=" + _cdSec + "s｜最近=" + (_last || "none")
+      "§b[載具作戰中樞] §f準則=" + _sb_v653_docZh(_doc) + "｜整備次數=" + _uses + "｜冷卻=" + _cdSec + "s｜最近=" + _sb_v653_lastZh(_last)
     );
     return { ok: true, uses: _uses, cdTick: _cdTick, last: _last, doc: _doc };
   }
@@ -105,7 +121,7 @@ function _sb_cmdVehHub(_srv, _lvl, _p, _pl, _mode) {
 
   _sb_v653_msg(
     _pl,
-    "§a[載具作戰整補 #" + _uses + "] §f全車組獲得 45 秒防火＋夜視協同｜準則=" + _doc + "。"
+    "§a[載具作戰整補 #" + _uses + "] §f全車組獲得 45 秒防火＋夜視協同｜準則=" + _sb_v653_docZh(_doc) + "。"
   );
   return { ok: true, uses: _uses, cdTick: _newCd, last: _snap, doc: _doc };
 }
@@ -116,14 +132,14 @@ function _sb_cmdVehDoctrine(_srv, _p, _pl, _mode) {
   let _m = String(_mode || "status").toLowerCase();
 
   if (_m !== "assault" && _m !== "escort" && _m !== "recon") {
-    _sb_v653_msg(_pl, "§b[裝甲車隊準則] §f目前=§e" + _cur + "§f｜切換=" + _changes + "（可選 assault|escort|recon）");
+    _sb_v653_msg(_pl, "§b[裝甲車隊準則] §f目前=§e" + _sb_v653_docZh(_cur) + "§f｜切換=" + _changes + "（可選：突擊 assault｜護航 escort｜偵察 recon）");
     return { ok: true, doc: _cur, changes: _changes };
   }
 
   _changes += 1;
   _p.putString("sb_veh_doc", _m);
   _p.putInt("sb_veh_doc_changes", _changes);
-  _sb_v653_msg(_pl, "§a[裝甲車隊準則] §f已切換為 §e" + _m + "§f（累計變更 #" + _changes + "）。");
+  _sb_v653_msg(_pl, "§a[裝甲車隊準則] §f已切換為 §e" + _sb_v653_docZh(_m) + "§f（累計變更 #" + _changes + "）。");
   return { ok: true, doc: _m, changes: _changes };
 }
 
@@ -141,7 +157,7 @@ function _sb_cmdConvoyLog(_srv, _p, _pl) {
 
   _sb_v653_msg(
     _pl,
-    "§b[車隊與遠征日誌 #" + _views + "] §f準則=" + _doc + "｜載具整備=" + _vehUses +
+    "§b[車隊與遠征日誌 #" + _views + "] §f準則=" + _sb_v653_docZh(_doc) + "｜載具整備=" + _vehUses +
     "｜前線空投=" + _opDrops + "｜遠征集結=" + _rallies + (_prev.length < 0 ? _prev : "")
   );
   return { ok: true, views: _views, snap: _snap };

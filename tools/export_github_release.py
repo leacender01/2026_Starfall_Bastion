@@ -58,6 +58,7 @@ MANAGED_OVERRIDE_TREES: tuple[str, ...] = (
 SERVER_SKIP_PREFIXES: tuple[str, ...] = (
     "kubejs/client_scripts/",
     "config/defaultoptions/",
+    "config/defaultoptions-common.toml",
     "config/fancymenu/",
     "resourcepacks/",
     "shaderpacks/",
@@ -81,7 +82,8 @@ def _is_ignored_override(rel_posix: str, side: str) -> bool:
     low = rel_posix.lower()
     name = os.path.basename(low)
     if (
-        name == "options.txt"
+        (name == "options.txt" and low not in PRESERVE_USER_RELPATHS)
+        or low == "config/defaultoptions/keybinds.txt"
         or name.endswith(".bak")
         or name.endswith(".tmp")
         or name.startswith("_verify_")

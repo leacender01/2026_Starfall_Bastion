@@ -10,6 +10,26 @@ function _sb_v632_msg(_pl, _txt) {
   }
 }
 
+function _sb_v632_stageZh(_st) {
+  let _s = String(_st || "ch1_boot");
+  if (_s === "ch1_boot") return "第一章：基地啟動";
+  if (_s === "ch2_wall1") return "第二章：初建圍牆";
+  if (_s === "ch3_b1") return "第三章：地下指揮室";
+  if (_s === "ch4_ae2") return "第四章：AE2 數位倉儲";
+  if (_s === "ch5_citadel") return "第五章：異星主堡決戰";
+  if (_s === "ch6_complete") return "第六章：星殞凱旋";
+  return _s;
+}
+
+function _sb_v632_topicZh(_tp) {
+  let _t = String(_tp || "core");
+  if (_t === "core") return "核心管理";
+  if (_t === "defense") return "防線與城門";
+  if (_t === "economy") return "軍費與補給";
+  if (_t === "citadel") return "異星主堡";
+  return _t;
+}
+
 function _sb_v632_computeStage(_p) {
   let _started = Boolean(_p.getBoolean("sb_started"));
   let _wallLv = Number(_p.getInt("sb_wall_lv"));
@@ -64,7 +84,7 @@ function _sb_cmdQuestGuide(_srv, _lvl, _p, _pl, _mode) {
       let _pname = String(_pl.scoreboardName);
       let _panel = [
         "",
-        { "text": "§b§l[FTB Quests 進度導引 #" + _views + "] §f目前章節=§e" + _info.stage + " (" + _info.done + "/5)\n", "color": "aqua" },
+        { "text": "§b§l[FTB Quests 進度導引 #" + _views + "] §f目前章節=§e" + _sb_v632_stageZh(_info.stage) + " (" + _info.done + "/5)\n", "color": "aqua" },
         { "text": "§f下一步：" + _info.nextHint + "\n", "color": "white" },
         { "text": "[同步進度條] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_sync sync" } },
         { "text": "[防禦提示] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_tips defense" } },
@@ -78,7 +98,7 @@ function _sb_cmdQuestGuide(_srv, _lvl, _p, _pl, _mode) {
 
   _sb_v632_msg(
     _pl,
-    "§b[FTB Quests 導引 #" + _views + "] §f階段=§e" + _info.stage + " (" + _info.done + "/5)§f｜建議：" + _info.nextHint +
+    "§b[FTB Quests 導引 #" + _views + "] §f階段=§e" + _sb_v632_stageZh(_info.stage) + " (" + _info.done + "/5)§f｜建議：" + _info.nextHint +
     ((_prevStage.length < 0 && _prevLast.length < 0) ? _prevLast : "")
   );
   return { ok: true, views: _views, stage: _info.stage, done: _info.done };
@@ -113,7 +133,7 @@ function _sb_cmdQuestSync(_srv, _lvl, _p, _pl, _mode) {
   for (let _i = 0; _i < 5; _i++) _bar += (_i < _info.done ? "■" : "□");
   _sb_v632_msg(
     _pl,
-    "§a[任務同步 #" + _runs + "] §f進度 §e[" + _bar + "] " + _info.done + "/5§f｜章節=" + _info.stage
+    "§a[任務同步 #" + _runs + "] §f進度 §e[" + _bar + "] " + _info.done + "/5§f｜章節=" + _sb_v632_stageZh(_info.stage)
   );
   return { ok: true, runs: _runs, done: _info.done, cdTick: _newCd, stage: _info.stage };
 }
@@ -135,6 +155,6 @@ function _sb_cmdQuestTips(_srv, _p, _pl, _topic) {
 
   _p.putInt("sb_qtips_views", _views);
   _p.putString("sb_qtips_last", _t);
-  _sb_v632_msg(_pl, "§e[章節戰術提示 #" + _views + "｜" + _t + "] §f" + _tip + (_prev.length < 0 ? _prev : ""));
+  _sb_v632_msg(_pl, "§e[章節戰術提示 #" + _views + "｜" + _sb_v632_topicZh(_t) + "] §f" + _tip + (_prev.length < 0 ? _prev : ""));
   return { ok: true, views: _views, topic: _t };
 }

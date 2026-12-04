@@ -23,6 +23,23 @@ function _sb_v652_msg(_pl, _txt) {
   }
 }
 
+function _sb_v652_dirZh(_d) {
+  let _s = String(_d || "north").toLowerCase();
+  if (_s === "north") return "北線";
+  if (_s === "south") return "南線";
+  if (_s === "east") return "東線";
+  if (_s === "west") return "西線";
+  return _s;
+}
+
+function _sb_v652_lastZh(_raw) {
+  let _s = String(_raw || "");
+  if (!_s) return "尚無紀錄";
+  let _m = /^dir=([^|]+)\|drops=(\d+)$/.exec(_s);
+  if (_m) return _sb_v652_dirZh(_m[1]) + " 第" + _m[2] + "次";
+  return _s;
+}
+
 function _sb_v652_econPay(_pl, _cost) {
   let _econ = _sb_v652_cls("econ", "com.starfall.bridge.StarfallVirtualEconomy");
   if (!_econ || _pl == null) return { ok: false, noEcon: true };
@@ -50,7 +67,7 @@ function _sb_cmdOutpostSupply(_srv, _lvl, _p, _pl, _mode) {
       let _pname = String(_pl.scoreboardName);
       let _panel = [
         "",
-        { "text": "§6§l[前線據點補給線 v0.65.2] §f走廊=§e" + _dir + " §f已投送=" + _drops + "\n", "color": "gold" },
+        { "text": "§6§l[前線據點補給線 v0.65.2] §f走廊=§e" + _sb_v652_dirZh(_dir) + " §f已投送=" + _drops + "\n", "color": "gold" },
         { "text": "[空投前線補彈(60銅)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion outpost_supply drop" } },
         { "text": "[走廊:北] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion supply_route north" } },
         { "text": "[走廊:南] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion supply_route south" } },
@@ -66,7 +83,7 @@ function _sb_cmdOutpostSupply(_srv, _lvl, _p, _pl, _mode) {
     let _cdSec = Math.max(0, Math.ceil((_cdTick - _tick) / 20));
     _sb_v652_msg(
       _pl,
-      "§b[前線據點補給] §f走廊=" + _dir + "｜累計空投=" + _drops + "｜冷卻=" + _cdSec + "s｜最近=" + (_last || "none")
+      "§b[前線據點補給] §f走廊=" + _sb_v652_dirZh(_dir) + "｜累計空投=" + _drops + "｜冷卻=" + _cdSec + "s｜最近=" + _sb_v652_lastZh(_last)
     );
     return { ok: true, drops: _drops, cdTick: _cdTick, last: _last, dir: _dir };
   }
@@ -108,7 +125,7 @@ function _sb_cmdOutpostSupply(_srv, _lvl, _p, _pl, _mode) {
 
   _sb_v652_msg(
     _pl,
-    "§a[前線據點空投 #" + _drops + "] §f已向 " + _dir + " 線補發 9mm+64 / 5.56+32 ＋ 傷害吸收 I（30s）。"
+    "§a[前線據點空投 #" + _drops + "] §f已向" + _sb_v652_dirZh(_dir) + "補發 9mm+64 / 5.56+32 ＋ 傷害吸收 I（30s）。"
   );
   return { ok: true, drops: _drops, cdTick: _newCd, last: _snap, dir: _dir };
 }
@@ -119,14 +136,14 @@ function _sb_cmdSupplyRoute(_srv, _p, _pl, _mode) {
   let _m = String(_mode || "status").toLowerCase();
 
   if (_m !== "north" && _m !== "south" && _m !== "east" && _m !== "west") {
-    _sb_v652_msg(_pl, "§b[前線補給走廊] §f目前方向=§e" + _cur + "§f｜切換=" + _changes + "（可選 north|south|east|west）");
+    _sb_v652_msg(_pl, "§b[前線補給走廊] §f目前方向=§e" + _sb_v652_dirZh(_cur) + "§f｜切換=" + _changes + "（可選：北線 north｜南線 south｜東線 east｜西線 west）");
     return { ok: true, dir: _cur, changes: _changes };
   }
 
   _changes += 1;
   _p.putString("sb_sroute_dir", _m);
   _p.putInt("sb_sroute_changes", _changes);
-  _sb_v652_msg(_pl, "§a[前線補給走廊] §f已指派主動補給方向為 §e" + _m + "§f（累計調整 #" + _changes + "）。");
+  _sb_v652_msg(_pl, "§a[前線補給走廊] §f已指派主動補給方向為 §e" + _sb_v652_dirZh(_m) + "§f（累計調整 #" + _changes + "）。");
   return { ok: true, dir: _m, changes: _changes };
 }
 
@@ -144,7 +161,7 @@ function _sb_cmdOutpostBoard(_srv, _p, _pl) {
 
   _sb_v652_msg(
     _pl,
-    "§b[前線據點簡報 #" + _views + "] §f補給線=" + _dir + "｜空投補給=" + _drops +
+    "§b[前線據點簡報 #" + _views + "] §f補給線=" + _sb_v652_dirZh(_dir) + "｜空投補給=" + _drops +
     "｜奪取空投艙=" + _claims + "｜磁石集結=" + _lode + (_prev.length < 0 ? _prev : "")
   );
   return { ok: true, views: _views, snap: _snap };

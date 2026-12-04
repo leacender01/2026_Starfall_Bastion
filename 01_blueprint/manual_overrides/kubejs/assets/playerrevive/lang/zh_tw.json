@@ -1,10 +1,10 @@
 {
   "playerrevive.chat.bleeding": "%s 正在失血，可能需要你的幫助",
-  "playerrevive.gui.label.time_left": "剩餘救援時間：%s 秒",
-  "playerrevive.gui.hold": "等待幫助或按住「%s」%s 秒放棄",
-  "playerrevive.revive.item": "你需要 %s",
-  "playerrevive.gui.popup.title": "你已倒地瀕死",
-  "playerrevive.gui.popup.help": "呼叫附近隊友急救或花費信用幣贖回！",
   "playerrevive.gui.button.give_up": "放棄救援",
-  "playerrevive.gui.button.revive": "救助隊友"
+  "playerrevive.gui.button.revive": "救助隊友",
+  "playerrevive.gui.hold": "等待幫助或按住「%s」%s 秒放棄",
+  "playerrevive.gui.label.time_left": "剩餘救援時間：%s 秒",
+  "playerrevive.gui.popup.help": "呼叫附近隊友急救或花費信用幣贖回！",
+  "playerrevive.gui.popup.title": "你已倒地瀕死",
+  "playerrevive.revive.item": "你需要 %sx %s"
 }

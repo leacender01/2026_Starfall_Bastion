@@ -244,6 +244,7 @@ def _is_client_only_override(rel: Path) -> bool:
         rel_posix.startswith(("resourcepacks", "shaderpacks"))
         or rel_posix.startswith("kubejs/client_scripts/")
         or rel_posix.startswith("config/defaultoptions/")
+        or rel_posix == "config/defaultoptions-common.toml"
         or rel_posix.startswith("config/fancymenu/")
     )
 
