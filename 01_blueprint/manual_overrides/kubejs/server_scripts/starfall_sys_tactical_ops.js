@@ -3251,7 +3251,6 @@ function _sb_cmdWarroom(_srv, _p, _pl) {
   let _upkeep = Boolean(_p.getBoolean("sb_upkeep_enabled"));
   let _warchest = Number(_p.getInt("sb_warchest_copper"));
   let _weakpoint = String(_p.getString("sb_weakpoint_last") || "unknown");
-  let _ratingScore = Number(_p.getInt("sb_rating_last_score"));
 
   let _views = Number(_p.getInt("sb_warroom_views")) + 1;
   _p.putInt("sb_warroom_views", _views);
@@ -3261,14 +3260,12 @@ function _sb_cmdWarroom(_srv, _p, _pl) {
     "§6§l[戰情室總覽 #" + _views + "] §f神盾閥=" + (_autoAegis ? "§aON" : "§7OFF") +
     "§f｜維護=" + (_upkeep ? "§aON" : "§7OFF") +
     "§f｜金庫=§6" + _warchest +
-    "§f｜評級=§e" + _ratingScore +
     "§f｜弱點=§c" + _weakpoint
   );
   return {
     ok: true,
     views: _views,
     warchest: _warchest,
-    ratingScore: _ratingScore,
     weakpoint: _weakpoint
   };
 }
@@ -5795,10 +5792,9 @@ function _sb_cmdBrief(_srv, _p, _pl) {
   let _gateAvg = Math.round((_gateSum / 480) * 100);
   let _avgPct = Math.max(0, Math.min(100, Math.round((_corePct + _powerPct + _gateAvg) / 3)));
   let _warchest = Number(_p.getInt("sb_warchest_copper"));
-  let _ridx = String(_p.getString("sb_ridx_last") || "n/a");
 
   let _views = Number(_p.getInt("sb_brief_views")) + 1;
-  _p.putString("sb_brief_last", "v" + _ver + "|avg=" + _avgPct + "%|wc=" + _warchest + "|" + _ridx);
+  _p.putString("sb_brief_last", "v" + _ver + "|avg=" + _avgPct + "%|wc=" + _warchest);
   _p.putInt("sb_brief_views", _views);
 
   _sb_v600_msg(

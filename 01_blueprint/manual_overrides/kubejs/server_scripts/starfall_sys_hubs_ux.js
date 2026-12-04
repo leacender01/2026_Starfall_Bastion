@@ -1210,9 +1210,6 @@ function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
   return { ok: true, uses: _uses, cdTick: _newCd, uiMode: _uiMode, filter: _flt };
 }
 
-// ==== from starfall_mod_v068_1_base_layout.js ====
-// Starfall Bastion v0.68.1 Systems (Base Facility Grounding & Non-Overlap Patch #1/3):
-
 // ==== from starfall_mod_v068_2_facility_ux.js ====
 // Starfall Bastion v0.68.2 Systems (Mode B Local Patch #2/3 - Base Facility Interactive UX):
 // 1. Clickable Tempad Warp Panel (right-click tempad:timedoor_projector or /bastion tp_panel)

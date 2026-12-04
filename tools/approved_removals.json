@@ -1,5 +1,5 @@
 {
-  "_doc": "v0.74 P3 approved removals: 30 self-audit/info /bastion subcommands (user-approved 2026-12-04; readiness kept as gameplay reward). Generated from verified diff.",
+  "_doc": "v0.74 P3 approved removals: 30 self-audit/info /bastion subcommands (user-approved 2026-12-04; readiness kept as gameplay reward). Generated from verified diff. Also removes the display-only reads of sb_rating_last_score (warroom) and sb_ridx_last (brief) whose writers were the removed rating/readiness_idx commands.",
   "commands": [
     "audit",
     "quick_audit",
@@ -139,7 +139,9 @@
     "sb_qol_last",
     "sb_qol_views",
     "sb_rating_checks",
+    "sb_rating_last_score",
     "sb_ridx_checks",
+    "sb_ridx_last",
     "sb_shield_log_last",
     "sb_shield_log_views",
     "sb_sitrep_last",

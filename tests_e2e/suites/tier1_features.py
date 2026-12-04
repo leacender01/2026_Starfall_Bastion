@@ -868,6 +868,42 @@ def run_tier1_suite(
         ]:
             results.append(execute_test_case(tid, feature_ids=["F5", "F12", "F14", "F15"], tier="T1", area="J", description=desc, fn=fn))
 
+        # ---- Area K: Feature-module verification (one probe per starfall_sys_*.js module) ----
+        # Every server_scripts module is covered here so the Full E2E is a real regression net
+        # (tests_e2e/coverage_gate.py fails CI if a module has no verify_<module> probe in this list).
+        def _module_prep() -> None:
+            st_k = run_probe(srv, "state")
+            if bool(st_k.get("sb_paused")):
+                run_probe(srv, "set_daytime 4000")
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
+            rv_k = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
+            if bool(rv_k.get("isBleeding")):
+                run_probe(srv, f"add_coins {TEST_PLAYER_P1} 20")
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive")
+                wait_ticks(4)
+            run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
+            run_probe(srv, f"add_coins {TEST_PLAYER_P1} 2000")
+
+        def _make_module_check(probe_name: str):
+            def _fn() -> tuple[bool, str]:
+                _module_prep()
+                res = run_probe(srv, f"{probe_name} {TEST_PLAYER_P1}", log_wait_sec=20.0)
+                failed = res.get("failed") or []
+                detail = {k: v for k, v in (res.get("checks") or {}).items() if v is not True}
+                ok = bool(res.get("ok")) and not failed
+                return ok, f"{probe_name}: {int(res.get('total') or 0) - len(failed)}/{res.get('total')} checks, failed={failed}, detail={json.dumps(detail, ensure_ascii=False)[:600]}"
+            return _fn
+
+        for tid, desc, probe_name in [
+            ("T1-K1", "Base defense module (MFFS gate shield, minefield, Tempad, core heal kit)", "verify_base_defense"),
+            ("T1-K2", "Industry & logistics module (AE2 ops/power, industry grid, build assist, early facilities)", "verify_industry_logistics"),
+            ("T1-K3", "Tactical ops module (turrets, shields, aegis, strikes, drops, stipends)", "verify_tactical_ops"),
+            ("T1-K4", "Hubs & UX module (console, defense/strike hubs, quest/HUD UX, brief, zh-TW names)", "verify_hubs_ux"),
+            ("T1-K5", "Warfront & expedition module (expedition, outpost supply, vehicles, balance, roads)", "verify_warfront_expedition"),
+            ("T1-K6", "Playtest fixes module (downed loadout, revive caps, mob pruner, revive grace, feedback inbox)", "verify_playtest_fixes"),
+        ]:
+            results.append(execute_test_case(tid, feature_ids=["F16"], tier="T1", area="K", description=desc, fn=_make_module_check(probe_name)))
+
         # Disconnect real client cleanly before T1-I4 / T1-I5 (T1-I5 stops the server via /bastion update now)
         if not defer_t1_i5 and owns_client and client is not None:
             client.cleanup()
@@ -878,10 +914,10 @@ def run_tier1_suite(
             return _run_ci_check_subprocess()
 
         def t1_i2() -> tuple[bool, str]:
-            sym_engine = PACK_DIR.parent.parent / "_engine" / "SYMBOL_MAP.md"
-            sym_pack = PACK_DIR / "02_truth_dump" / "SYMBOL_MAP.md"
-            ok = is_file(sym_engine) or is_file(sym_pack)
-            return ok, f"engine_sym={is_file(sym_engine)}, pack_sym={is_file(sym_pack)}"
+            sym_pack = PACK_DIR / "SYMBOL_MAP.md"
+            sym_truth = PACK_DIR / "02_truth_dump" / "SYMBOL_MAP.md"
+            ok = is_file(sym_pack) and is_file(sym_truth)
+            return ok, f"pack_sym={is_file(sym_pack)}, truth_sym={is_file(sym_truth)}"
 
         def t1_i3() -> tuple[bool, str]:
             wait_until_update_idle(srv)

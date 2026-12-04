@@ -403,11 +403,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     assert sym_actual.strip(), f"Empty {sym_path}"
     assert sym_actual == build_symbol_map_markdown(PACK_ROOT), f"Stale {sym_path}"
 
+    # 7. Coverage gate: every starfall_sys_*.js module must be exercised by the Full E2E (Area K)
+    import importlib.util as _ilu
+    _cov_path = PACK_ROOT / "tests_e2e" / "coverage_gate.py"
+    _spec = _ilu.spec_from_file_location("starfall_coverage_gate", str(_cov_path))
+    assert _spec is not None and _spec.loader is not None, f"Missing {_cov_path}"
+    _cov_mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_cov_mod)
+    cov_res = _cov_mod.run_gate()
+    if not cov_res["ok"]:
+        raise RuntimeError(f"Coverage gate failed: {cov_res['errors']}")
+
     print(
         f"[OK] ci_check passed: ast_checked={len(py_targets)}, mods={len(mods)}, "
         f"sidecar_sha1={dist_sha1[:12]}, server_lint={build_res['server_lint']}, "
         f"client_lint={build_res['client_lint']}, bp_gates={build_res.get('bp_gates')}, "
-        f"soft_locks={len(econ_res.get('soft_locks', []))}"
+        f"soft_locks={len(econ_res.get('soft_locks', []))}, "
+        f"coverage={cov_res['modules']} modules/{cov_res['domain_checks']} checks"
     )
     return 0
 
