@@ -2,33 +2,33 @@
 // Loaded alphabetically after starfall_bastion_core.js.
 
 var _SB_WORLD_FEATURES = [
-  // Ring 1: 8 Safe Outer Starter Clusters (72-88m, clear of Lv5 55m walls)
-  { id: "R1_N", kind: "ore_r1", x: 0, z: -76, name: "R1 北區鐵煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_iron", nodeB: "oritech:resource_node_coal", oreA: "minecraft:iron_ore", oreB: "minecraft:coal_ore" },
-  { id: "R1_NE", kind: "ore_r1", x: 74, z: -74, name: "R1 東北銅煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_copper", nodeB: "oritech:resource_node_coal", oreA: "minecraft:copper_ore", oreB: "minecraft:coal_ore" },
-  { id: "R1_E", kind: "ore_r1", x: 82, z: 8, name: "R1 東區鐵銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_iron", nodeB: "oritech:resource_node_copper", oreA: "minecraft:iron_ore", oreB: "minecraft:copper_ore" },
-  { id: "R1_SE", kind: "ore_r1", x: 72, z: 74, name: "R1 東南紅石鐵礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_iron", oreA: "minecraft:redstone_ore", oreB: "minecraft:iron_ore" },
-  { id: "R1_S", kind: "ore_r1", x: -8, z: 82, name: "R1 南區煤銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_coal", nodeB: "oritech:resource_node_copper", oreA: "minecraft:coal_ore", oreB: "minecraft:copper_ore" },
-  { id: "R1_SW", kind: "ore_r1", x: -74, z: 72, name: "R1 西南鐵紅石礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_iron", nodeB: "oritech:resource_node_redstone", oreA: "minecraft:iron_ore", oreB: "minecraft:redstone_ore" },
-  { id: "R1_W", kind: "ore_r1", x: -84, z: -8, name: "R1 西區銅煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_copper", nodeB: "oritech:resource_node_coal", oreA: "minecraft:copper_ore", oreB: "minecraft:coal_ore" },
-  { id: "R1_NW", kind: "ore_r1", x: -72, z: -74, name: "R1 西北紅石鐵礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_iron", oreA: "minecraft:redstone_ore", oreB: "minecraft:iron_ore" },
+  // T1/T2 Ring 1: Safe Outer Starter Clusters (72-105m, clear of Lv5 60m walls)
+  { id: "R1_N", kind: "ore_r1", tierNum: 1, x: 0, z: -76, name: "T1 北區鐵煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_iron", nodeB: "oritech:resource_node_coal", oreA: "minecraft:iron_ore", oreB: "minecraft:coal_ore" },
+  { id: "R1_NE", kind: "ore_r1", tierNum: 1, x: 74, z: -74, name: "T1 東北銅煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_copper", nodeB: "oritech:resource_node_coal", oreA: "minecraft:copper_ore", oreB: "minecraft:coal_ore" },
+  { id: "R1_E", kind: "ore_r1", tierNum: 1, x: 82, z: 8, name: "T1 東區鐵銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_iron", nodeB: "oritech:resource_node_copper", oreA: "minecraft:iron_ore", oreB: "minecraft:copper_ore" },
+  { id: "R1_SE", kind: "ore_r1", tierNum: 2, x: 76, z: 78, name: "T2 東南紅石鐵礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_iron", oreA: "minecraft:redstone_ore", oreB: "minecraft:iron_ore" },
+  { id: "R1_S", kind: "ore_r1", tierNum: 1, x: -8, z: 82, name: "T1 南區煤銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_coal", nodeB: "oritech:resource_node_copper", oreA: "minecraft:coal_ore", oreB: "minecraft:copper_ore" },
+  { id: "R1_SW", kind: "ore_r1", tierNum: 2, x: -78, z: 76, name: "T2 西南青金銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_lapis", nodeB: "oritech:resource_node_copper", oreA: "minecraft:lapis_ore", oreB: "minecraft:copper_ore" },
+  { id: "R1_W", kind: "ore_r1", tierNum: 1, x: -84, z: -8, name: "T1 西區銅煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_copper", nodeB: "oritech:resource_node_coal", oreA: "minecraft:copper_ore", oreB: "minecraft:coal_ore" },
+  { id: "R1_NW", kind: "ore_r1", tierNum: 2, x: -76, z: -78, name: "T2 西北紅石鐵礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_iron", oreA: "minecraft:redstone_ore", oreB: "minecraft:iron_ore" },
 
-  // Ring 2: 8 Nickel & Strategic Alloy Ore Nodes (204-252m)
-  { id: "R2_NNE", kind: "ore_r2", x: 88, z: -184, name: "R2 金鎳合金礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_gold", ores: ["oritech:nickel_ore", "oritech:deepslate_nickel_ore", "minecraft:gold_ore"], guards: ["undead_revamp2:thehunter", "undead_revamp2:thehunter", "undead_revamp2:thespitter"] },
-  { id: "R2_ENE", kind: "ore_r2", x: 208, z: -92, name: "R2 鎳鐵軍工礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_iron", ores: ["oritech:nickel_ore", "oritech:deepslate_nickel_ore", "minecraft:iron_ore"], guards: ["undead_revamp2:bomber", "undead_revamp2:bomber", "undead_revamp2:neocrorines", "undead_revamp2:neocrorines"] },
-  { id: "R2_ESE", kind: "ore_r2", x: 236, z: 76, name: "R2 鑽鎳高能礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_diamond", ores: ["oritech:deepslate_nickel_ore", "minecraft:diamond_ore"], guards: ["undead_revamp2:theheavy", "undead_revamp2:thehunter", "undead_revamp2:thehunter"] },
-  { id: "R2_SSE", kind: "ore_r2", x: 112, z: 218, name: "R2 銅鎳合金礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_copper", ores: ["oritech:nickel_ore", "minecraft:copper_ore"], guards: ["undead_revamp2:thespitter", "undead_revamp2:thespitter", "undead_revamp2:thelurker", "undead_revamp2:thelurker"] },
-  { id: "R2_SSW", kind: "ore_r2", x: -96, z: 204, name: "R2 石英紅石礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_nickel", ores: ["minecraft:nether_quartz_ore", "minecraft:deepslate_redstone_ore", "oritech:nickel_ore"], guards: ["undead_revamp2:thesmoker", "undead_revamp2:thesmoker", "minecraft:skeleton", "minecraft:skeleton"] },
-  { id: "R2_WSW", kind: "ore_r2", x: -224, z: 84, name: "R2 鎳銅電能礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_copper", ores: ["oritech:deepslate_nickel_ore", "minecraft:copper_ore"], guards: ["undead_revamp2:bigsucker", "undead_revamp2:clogger", "undead_revamp2:clogger"] },
-  { id: "R2_WNW", kind: "ore_r2", x: -212, z: -108, name: "R2 鎳鐵裝甲礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_gold", ores: ["oritech:deepslate_nickel_ore", "minecraft:deepslate_gold_ore", "minecraft:iron_ore"], guards: ["undead_revamp2:theheavy", "undead_revamp2:thespitter", "undead_revamp2:thespitter"] },
-  { id: "R2_NNW", kind: "ore_r2", x: -98, z: -232, name: "R2 鈾鎳核能礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_uranium", nodeB: "oritech:resource_node_nickel", ores: ["oritech:deepslate_uranium_ore", "oritech:deepslate_nickel_ore", "minecraft:deepslate_diamond_ore"], guards: ["mutantmonsters:mutant_creeper", "undead_revamp2:thehunter", "undead_revamp2:thehunter"] },
+  // T2-T4 Mid/Outer Ore Nodes (165-395m; T2 Gold/Redstone, T3 Nickel, T4 Diamond/Uranium)
+  { id: "R2_NNE", kind: "ore_r2", tierNum: 2, x: 88, z: -158, name: "T2 金銅近郊礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_gold", nodeB: "oritech:resource_node_copper", ores: ["minecraft:gold_ore", "minecraft:copper_ore", "minecraft:iron_ore"], guards: ["undead_revamp2:thehunter", "undead_revamp2:thespitter", "minecraft:skeleton"] },
+  { id: "R2_SSW", kind: "ore_r2", tierNum: 2, x: -96, z: 162, name: "T2 紅石石英礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_gold", ores: ["minecraft:nether_quartz_ore", "minecraft:deepslate_redstone_ore", "minecraft:gold_ore"], guards: ["undead_revamp2:thesmoker", "minecraft:skeleton", "minecraft:zombie"] },
+  { id: "R2_ENE", kind: "ore_r2", tierNum: 3, x: 208, z: -92, name: "T3 鎳鐵軍工礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_iron", ores: ["oritech:nickel_ore", "oritech:deepslate_nickel_ore", "minecraft:iron_ore"], guards: ["undead_revamp2:bomber", "undead_revamp2:neocrorines", "undead_revamp2:neocrorines"] },
+  { id: "R2_SSE", kind: "ore_r2", tierNum: 3, x: 112, z: 218, name: "T3 銅鎳合金礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_copper", ores: ["oritech:nickel_ore", "minecraft:copper_ore"], guards: ["undead_revamp2:thespitter", "undead_revamp2:thelurker", "undead_revamp2:thelurker"] },
+  { id: "R2_WSW", kind: "ore_r2", tierNum: 3, x: -224, z: 84, name: "T3 鎳銅電能礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_copper", ores: ["oritech:deepslate_nickel_ore", "minecraft:copper_ore"], guards: ["undead_revamp2:bigsucker", "undead_revamp2:clogger", "undead_revamp2:clogger"] },
+  { id: "R2_WNW", kind: "ore_r2", tierNum: 3, x: -212, z: -108, name: "T3 鎳金裝甲礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_nickel", nodeB: "oritech:resource_node_gold", ores: ["oritech:deepslate_nickel_ore", "minecraft:deepslate_gold_ore", "minecraft:iron_ore"], guards: ["undead_revamp2:theheavy", "undead_revamp2:thespitter"] },
+  { id: "R2_ESE", kind: "ore_r2", tierNum: 4, x: 330, z: 120, name: "T4 鑽鎳高能礦場", symbol: "鑽", color: "AQUA", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_diamond", nodeB: "oritech:resource_node_nickel", ores: ["minecraft:deepslate_diamond_ore", "oritech:deepslate_nickel_ore"], guards: ["undead_revamp2:theheavy", "undead_revamp2:thehunter", "undead_revamp2:thehunter"] },
+  { id: "R2_NNW", kind: "ore_r2", tierNum: 4, x: -140, z: -340, name: "T4 鈾鎳核能礦場", symbol: "鈾", color: "AQUA", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_uranium", nodeB: "oritech:resource_node_nickel", ores: ["oritech:deepslate_uranium_ore", "oritech:deepslate_nickel_ore", "minecraft:deepslate_diamond_ore"], guards: ["mutantmonsters:mutant_creeper", "undead_revamp2:thehunter", "undead_revamp2:thehunter"] },
 
-  // Ring 3: 6 Platinum & Rare Resource Craters (462-566m)
-  { id: "R3_N", kind: "ore_r3", x: -42, z: -460, name: "R3 北境賽特斯鉑坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: true, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_diamond", ores: ["oritech:deepslate_platinum_ore", "minecraft:nether_quartz_ore", "minecraft:deepslate_diamond_ore"], guards: ["mutantmonsters:mutant_enderman", "undead_revamp2:theimmortal", "undead_revamp2:theimmortal", "undead_revamp2:thespitter", "undead_revamp2:thespitter"] },
-  { id: "R3_ENE", kind: "ore_r3", x: 435, z: -195, name: "R3 東北核能鈾鉑坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: false, nodeA: "oritech:resource_node_uranium", nodeB: "oritech:resource_node_platinum", ores: ["oritech:deepslate_uranium_ore", "oritech:deepslate_platinum_ore"], guards: ["mutantmonsters:mutant_creeper", "undead_revamp2:theheavy", "undead_revamp2:bomber", "undead_revamp2:bomber", "undead_revamp2:bomber"] },
-  { id: "R3_SE", kind: "ore_r3", x: 395, z: 385, name: "R3 東南遠古鉑金坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: false, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_diamond", ores: ["oritech:deepslate_platinum_ore", "minecraft:ancient_debris", "minecraft:deepslate_diamond_ore"], guards: ["mutantmonsters:mutant_zombie", "undead_revamp2:theheavy", "undead_revamp2:theheavy", "undead_revamp2:thehorrors", "undead_revamp2:thehorrors"] },
-  { id: "R3_S", kind: "ore_r3", x: -65, z: 525, name: "R3 南境鉑鎳戰略坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: false, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_nickel", ores: ["oritech:deepslate_platinum_ore", "oritech:deepslate_nickel_ore", "minecraft:deepslate_redstone_ore"], guards: ["mutantmonsters:mutant_skeleton", "undead_revamp2:thebeartamer", "undead_revamp2:thebeartamer", "undead_revamp2:thehunter", "undead_revamp2:thehunter"] },
-  { id: "R3_WSW", kind: "ore_r3", x: -485, z: 180, name: "R3 西南重裝鉑鐵坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: false, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_iron", ores: ["oritech:deepslate_platinum_ore", "minecraft:deepslate_gold_ore", "minecraft:deepslate_iron_ore"], guards: ["mutantmonsters:mutant_zombie", "undead_revamp2:bigsucker", "undead_revamp2:bigsucker", "undead_revamp2:theheavy", "undead_revamp2:theheavy"] },
-  { id: "R3_NW", kind: "ore_r3", x: -410, z: -390, name: "R3 西北完美鉑金坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: true, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_platinum", ores: ["oritech:deepslate_platinum_ore", "minecraft:ancient_debris"], guards: ["mutantmonsters:mutant_enderman", "mutantmonsters:mutant_skeleton", "undead_revamp2:lechery", "undead_revamp2:lechery"] },
+  // T5 Ring 3: 6 Platinum & Rare Resource Craters (462-566m)
+  { id: "R3_N", kind: "ore_r3", tierNum: 5, x: -42, z: -460, name: "T5 北境賽特斯鉑坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: true, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_diamond", ores: ["oritech:deepslate_platinum_ore", "minecraft:nether_quartz_ore", "minecraft:deepslate_diamond_ore"], guards: ["mutantmonsters:mutant_enderman", "undead_revamp2:theimmortal", "undead_revamp2:theimmortal", "undead_revamp2:thespitter"] },
+  { id: "R3_ENE", kind: "ore_r3", tierNum: 5, x: 435, z: -195, name: "T5 東北核能鈾鉑坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: false, nodeA: "oritech:resource_node_uranium", nodeB: "oritech:resource_node_platinum", ores: ["oritech:deepslate_uranium_ore", "oritech:deepslate_platinum_ore"], guards: ["mutantmonsters:mutant_creeper", "undead_revamp2:theheavy", "undead_revamp2:bomber", "undead_revamp2:bomber"] },
+  { id: "R3_SE", kind: "ore_r3", tierNum: 5, x: 395, z: 385, name: "T5 東南遠古鉑金坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: false, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_diamond", ores: ["oritech:deepslate_platinum_ore", "minecraft:ancient_debris", "minecraft:deepslate_diamond_ore"], guards: ["mutantmonsters:mutant_zombie", "undead_revamp2:theheavy", "undead_revamp2:theheavy", "undead_revamp2:thehorrors"] },
+  { id: "R3_S", kind: "ore_r3", tierNum: 5, x: -65, z: 525, name: "T5 南境鉑鎳戰略坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: false, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_nickel", ores: ["oritech:deepslate_platinum_ore", "oritech:deepslate_nickel_ore", "minecraft:deepslate_redstone_ore"], guards: ["mutantmonsters:mutant_skeleton", "undead_revamp2:thebeartamer", "undead_revamp2:thehunter", "undead_revamp2:thehunter"] },
+  { id: "R3_WSW", kind: "ore_r3", tierNum: 5, x: -485, z: 180, name: "T5 西南重裝鉑鐵坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: false, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_iron", ores: ["oritech:deepslate_platinum_ore", "minecraft:deepslate_gold_ore", "minecraft:deepslate_iron_ore"], guards: ["mutantmonsters:mutant_zombie", "undead_revamp2:bigsucker", "undead_revamp2:theheavy", "undead_revamp2:theheavy"] },
+  { id: "R3_NW", kind: "ore_r3", tierNum: 5, x: -410, z: -390, name: "T5 西北完美鉑金坑", symbol: "稀", color: "PURPLE", vis: "WORLD_MAP_GLOBAL", ae2: true, nodeA: "oritech:resource_node_platinum", nodeB: "oritech:resource_node_platinum", ores: ["oritech:deepslate_platinum_ore", "minecraft:ancient_debris"], guards: ["mutantmonsters:mutant_enderman", "mutantmonsters:mutant_skeleton", "undead_revamp2:lechery", "undead_revamp2:lechery"] },
 
   // 6 High-Value Handcrafted Strategic POIs (298-1058m)
   { id: "POI_1_AIRLIFT", kind: "pois", x: 230, z: -190, name: "空運殘骸 [T2]", clearedName: "✓ 空運殘骸 (已探索)", symbol: "資", color: "GOLD", vis: "GLOBAL", loot: "starfall_bastion:chests/poi_t2_airlift", guards: ["undead_revamp2:thehunter", "undead_revamp2:thehunter", "undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:thespitter", "undead_revamp2:bomber"] },
@@ -75,11 +75,11 @@ function _sb_spawnFeatureGuards(_sb_lvl, _sb_p, _sb_fx, _sb_fy, _sb_fz, _sb_guar
 
 function _sb_buildBaseMarkersAndStarterOres(_sb_lvl, _sb_cx, _sb_cz, _sb_p) {
   let _sb_cy = _sb_p ? _sb_p.getInt("sb_core_y") : _sb_findSurfaceY(_sb_lvl, _sb_cx, _sb_cz);
-  // 4 inner diagonal 3x3 Deep-Drill pads at (+-36, +-36) — outside Lv3 (r=30) spikes & safely inside Lv4 (r=42)
+  // 4 inner diagonal 3x3 T1 basic Deep-Drill pads at (+-36, +-36) — purely Iron/Copper/Coal
   _sb_placeSurfaceVein(_sb_lvl, _sb_cx - 36, _sb_cz - 36, "oritech:resource_node_iron", "oritech:resource_node_coal", "minecraft:iron_ore", "minecraft:coal_ore", 3, _sb_cy);
   _sb_placeSurfaceVein(_sb_lvl, _sb_cx + 36, _sb_cz - 36, "oritech:resource_node_copper", "oritech:resource_node_coal", "minecraft:copper_ore", "minecraft:coal_ore", 3, _sb_cy);
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx - 36, _sb_cz + 36, "oritech:resource_node_redstone", "oritech:resource_node_gold", "minecraft:redstone_ore", "minecraft:gold_ore", 3, _sb_cy);
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx + 36, _sb_cz + 36, "oritech:resource_node_iron", "oritech:resource_node_redstone", "minecraft:iron_ore", "minecraft:redstone_ore", 3, _sb_cy);
+  _sb_placeSurfaceVein(_sb_lvl, _sb_cx - 36, _sb_cz + 36, "oritech:resource_node_copper", "oritech:resource_node_iron", "minecraft:copper_ore", "minecraft:iron_ore", 3, _sb_cy);
+  _sb_placeSurfaceVein(_sb_lvl, _sb_cx + 36, _sb_cz + 36, "oritech:resource_node_iron", "oritech:resource_node_coal", "minecraft:iron_ore", "minecraft:coal_ore", 3, _sb_cy);
 
   // Ring 1: 8 Safe Outer Starter Clusters (60-82m) built immediately at world boot
   for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
@@ -106,6 +106,7 @@ function _sb_mapResourceNodeToItem(_sb_nodeId) {
   if (_id === "oritech:resource_node_nickel") return "oritech:raw_nickel";
   if (_id === "oritech:resource_node_platinum") return "oritech:raw_platinum";
   if (_id === "oritech:resource_node_uranium") return "oritech:raw_uranium";
+  if (_id === "oritech:resource_node_lapis") return "minecraft:lapis_lazuli";
   return "minecraft:raw_iron";
 }
 
@@ -114,10 +115,10 @@ function _sb_getAllOreNodes(_sb_p) {
   let _cy = _sb_p ? _sb_p.getInt("sb_core_y") : 64;
   let _cz = _sb_p ? _sb_p.getInt("sb_core_z") : 0;
   let _nodes = [
-    { id: "INNER_NW", x: _cx - 36, z: _cz - 36, name: "基地西北 鐵煤礦點", tier: "inner", outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _cy, feature: null },
-    { id: "INNER_NE", x: _cx + 36, z: _cz - 36, name: "基地東北 銅煤礦點", tier: "inner", outputs: ["minecraft:raw_copper", "minecraft:coal"], defaultY: _cy, feature: null },
-    { id: "INNER_SW", x: _cx - 36, z: _cz + 36, name: "基地西南 紅石金礦點", tier: "inner", outputs: ["minecraft:redstone", "minecraft:raw_gold"], defaultY: _cy, feature: null },
-    { id: "INNER_SE", x: _cx + 36, z: _cz + 36, name: "基地東南 鐵紅石礦點", tier: "inner", outputs: ["minecraft:raw_iron", "minecraft:redstone"], defaultY: _cy, feature: null }
+    { id: "INNER_NW", x: _cx - 36, z: _cz - 36, name: "T1 基地西北 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _cy, feature: null },
+    { id: "INNER_NE", x: _cx + 36, z: _cz - 36, name: "T1 基地東北 銅煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:coal"], defaultY: _cy, feature: null },
+    { id: "INNER_SW", x: _cx - 36, z: _cz + 36, name: "T1 基地西南 銅鐵礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:raw_iron"], defaultY: _cy, feature: null },
+    { id: "INNER_SE", x: _cx + 36, z: _cz + 36, name: "T1 基地東南 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _cy, feature: null }
   ];
   for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
     let _f = _SB_WORLD_FEATURES[_i];
@@ -134,6 +135,7 @@ function _sb_getAllOreNodes(_sb_p) {
       z: _cz + _f.z,
       name: _f.name,
       tier: _f.kind,
+      tierNum: Number(_f.tierNum || (_f.kind === "ore_r3" ? 5 : (_f.kind === "ore_r2" ? 3 : 1))),
       outputs: _outs,
       defaultY: null,
       feature: _f

@@ -32,11 +32,11 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     }
     if (_sb_wallLv < 5 && (_sb_wallLv <= 1 || (_sb_coreLv >= _sb_wallLv && _sb_gateLv >= _sb_wallLv))) {
       let _wSpec = {
-        0: { coin: "lightmanscurrency:coin_iron", cnt: 2, mat: "minecraft:iron_ingot", matCnt: 8, matLbl: "鐵錠×8", rTag: "sb_refund_iron", label: "[基地建設 Lv1] 45x45戰術圍牆+4角樓+4座可修復城門 (鐵錠×8)" },
-        1: { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:iron_ingot", matCnt: 24, matLbl: "鐵錠×24", rTag: "sb_refund_iron", label: "[基地擴建 Lv2] 25x25深板岩牆+2F司令部+SW宿舍+B1地堡+4衛隊" },
-        2: { coin: "lightmanscurrency:coin_iron", cnt: 12, mat: "mutantmonsters:creeper_shard", matCnt: 1, matLbl: "突變苦力怕碎片×1", rTag: "sb_refund_iron", label: "[基地擴建 Lv3] 39x39外城+尖刺+6衛隊(開重裝軍火・需T2核心)" },
-        3: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "mutantmonsters:endersoul_hand", matCnt: 1, matLbl: "終界魂手×1", rTag: "sb_refund_gold", label: "[基地擴建 Lv4] 69x69重裝要塞+13x13停機坪+8衛隊(需T3核心)" },
-        4: { coin: "lightmanscurrency:coin_gold", cnt: 4, mat: "mutantmonsters:mutant_skeleton_skull", matCnt: 1, matLbl: "突變骷髏頭骨×1", rTag: "sb_refund_gold", label: "[基地擴建 Lv5] 89x89終極要塞(4礦+4發射井+10禁衛・需T4核心)" }
+        0: { coin: "lightmanscurrency:coin_iron", cnt: 2, mat: "minecraft:iron_ingot", matCnt: 8, matLbl: "鐵錠×8", rTag: "sb_refund_iron", label: "[基地建設 Lv1] 53x53戰術圍牆+4角樓+4座可修復城門 (鐵錠×8)" },
+        1: { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:iron_ingot", matCnt: 24, matLbl: "鐵錠×24", rTag: "sb_refund_iron", label: "[基地擴建 Lv2] 53x53深板岩牆+2F司令部+SW宿舍+B1地堡+4衛隊" },
+        2: { coin: "lightmanscurrency:coin_iron", cnt: 12, mat: "mutantmonsters:creeper_shard", matCnt: 1, matLbl: "突變苦力怕碎片×1", rTag: "sb_refund_iron", label: "[基地擴建 Lv3] 61x61外城+尖刺+6衛隊(開重裝軍火・需T2核心)" },
+        3: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "mutantmonsters:endersoul_hand", matCnt: 1, matLbl: "終界魂手×1", rTag: "sb_refund_gold", label: "[基地擴建 Lv4] 93x93重裝要塞+13x13停機坪+8衛隊(需T3核心)" },
+        4: { coin: "lightmanscurrency:coin_gold", cnt: 4, mat: "mutantmonsters:mutant_skeleton_skull", matCnt: 1, matLbl: "突變骷髏頭骨×1", rTag: "sb_refund_gold", label: "[基地擴建 Lv5] 121x121終極要塞(4礦+4發射井+10禁衛・需T4核心)" }
       }[_sb_wallLv] || { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:iron_ingot", matCnt: 24, matLbl: "鐵錠×24", rTag: "sb_refund_iron", label: "[基地擴建] 擴建要塞" };
       _r.push('{buy:{id:"' + _wSpec.coin + '",count:' + _wSpec.cnt + '},buyB:{id:"' + _wSpec.mat + '",count:' + _wSpec.matCnt + '},sell:{id:"minecraft:deepslate_bricks",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _wSpec.label + '\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"wall_gate",' + _wSpec.rTag + ':' + _wSpec.cnt + ',sb_refund_mat:"' + _wSpec.mat + '",sb_refund_mat_cnt:' + _wSpec.matCnt + ',sb_refund_mat_label:"' + _wSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
@@ -265,61 +265,87 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
   if (_sb_key === "gs_guns") {
     let _rg = [
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[配槍] Glock 17\\",\\"color\\":\\"gray\\"}","minecraft:custom_data":{GunId:"tacz:glock_17",GunCurrentAmmoCount:17,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[衝鋒槍] UMP45\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:ump45",GunCurrentAmmoCount:25,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[半自動霰彈] SPAS-12 (B鍵切泵動)\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{GunId:"tacz:spas_12",GunCurrentAmmoCount:5,GunFireMode:"BURST",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[制式步槍] M4A1\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:m4a1",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[突擊步槍] AK-47\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"tacz:ak47",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[精準步槍] M700 狙擊槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:m700",GunCurrentAmmoCount:5,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[衝鋒] UMP45\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:ump45",GunCurrentAmmoCount:25,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
     ];
     if (_gsShopLv >= 2) {
       _rg.push(
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 衝鋒槍] HK MP5A5\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{GunId:"tacz:hk_mp5a5",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 高速衝鋒] Vector .45\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{GunId:"tacz:vector45",GunCurrentAmmoCount:25,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 戰術步槍] HK416D\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:hk416d",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 突擊步槍] SCAR-L\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"tacz:scar_l",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 連發霰彈] AA-12\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{GunId:"tacz:aa12",GunCurrentAmmoCount:8,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 射手步槍] SKS 戰術版\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"tacz:sks_tactical",GunCurrentAmmoCount:10,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[衝鋒 Lv2] HK MP5A5\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{GunId:"tacz:hk_mp5a5",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[衝鋒 Lv2] Vector .45\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{GunId:"tacz:vector45",GunCurrentAmmoCount:25,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
     if (_gsShopLv >= 3) {
       _rg.push(
-        '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 無托步槍] Steyr AUG\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{GunId:"tacz:aug",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 戰鬥步槍] SCAR-H\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{GunId:"tacz:scar_h",GunCurrentAmmoCount:20,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 個人防衛] FN P90\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:p90",GunCurrentAmmoCount:50,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:8},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 精密狙擊] AI AWP\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{GunId:"tacz:ai_awp",GunCurrentAmmoCount:5,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 班用機槍] RPK\\",\\"color\\":\\"red\\"}","minecraft:custom_data":{GunId:"tacz:rpk",GunCurrentAmmoCount:45,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[衝鋒 Lv3] FN P90\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:p90",GunCurrentAmmoCount:50,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
-    return { title: "§e§l[戰術槍匠官 Lv" + _gsShopLv + "] 槍械軍火庫（同型號限持 1 把）", recipes: _rg };
+    _rg.push(
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[霰彈] SPAS-12 (B鍵切泵動)\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{GunId:"tacz:spas_12",GunCurrentAmmoCount:5,GunFireMode:"BURST",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+    );
+    if (_gsShopLv >= 2) {
+      _rg.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[霰彈 Lv2] AA-12 連發霰彈\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{GunId:"tacz:aa12",GunCurrentAmmoCount:8,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+      );
+    }
+    _rg.push(
+      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[步槍] M4A1 制式卡賓\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:m4a1",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[步槍] AK-47 突擊步槍\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"tacz:ak47",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+    );
+    if (_gsShopLv >= 2) {
+      _rg.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[步槍 Lv2] HK416D\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:hk416d",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[步槍 Lv2] SCAR-L\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"tacz:scar_l",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+      );
+    }
+    if (_gsShopLv >= 3) {
+      _rg.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[步槍 Lv3] Steyr AUG\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{GunId:"tacz:aug",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[步槍 Lv3] SCAR-H\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{GunId:"tacz:scar_h",GunCurrentAmmoCount:20,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+      );
+    }
+    _rg.push(
+      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[狙擊] M700 精準步槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:m700",GunCurrentAmmoCount:5,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+    );
+    if (_gsShopLv >= 2) {
+      _rg.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[狙擊 Lv2] SKS 戰術版\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"tacz:sks_tactical",GunCurrentAmmoCount:10,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+      );
+    }
+    if (_gsShopLv >= 3) {
+      _rg.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:8},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[狙擊 Lv3] AI AWP\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{GunId:"tacz:ai_awp",GunCurrentAmmoCount:5,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[機槍 Lv3] RPK 班用機槍\\",\\"color\\":\\"red\\"}","minecraft:custom_data":{GunId:"tacz:rpk",GunCurrentAmmoCount:45,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+      );
+    }
+    return { title: "§e§l[戰術槍匠官 Lv" + _gsShopLv + "] 制式槍械（依槍種分類）", recipes: _rg };
   }
 
   if (_sb_key === "gs_dto") {
     let _rd = [
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 衝鋒] MP5K 緊湊衝鋒槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:mp5k",GunCurrentAmmoCount:15,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 手槍] HK45 消音戰術手槍\\",\\"color\\":\\"gray\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:hk45_sup",GunCurrentAmmoCount:17,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 突擊] G36C 卡賓步槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:g36c",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 突擊] AK SOPMOD 改\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:aksopmod",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 霰彈] SPAS-15 戰術霰彈\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:spasi15",GunCurrentAmmoCount:5,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 衝鋒] MP5K 緊湊衝鋒槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:mp5k",GunCurrentAmmoCount:15,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 霰彈] SPAS-15 戰術霰彈\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:spasi15",GunCurrentAmmoCount:5,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 步槍] G36C 卡賓步槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:g36c",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 步槍] AK SOPMOD 改\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:aksopmod",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
     ];
     if (_gsShopLv >= 2) {
       _rd.push(
-        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv2] HK416 消音特戰版\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:hk416_sup",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv2] G36C 突擊特裝版\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:g36c_commando",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv2] SG552 突擊步槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:sg552",GunCurrentAmmoCount:15,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv2] HK417 重火力戰鬥步槍\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:hk417",GunCurrentAmmoCount:20,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv2] Nova-6 精準步槍\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:nova6",GunCurrentAmmoCount:20,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 步槍 Lv2] G36C 突擊特裝版\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:g36c_commando",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 步槍 Lv2] SG552 突擊步槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:sg552",GunCurrentAmmoCount:15,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 步槍 Lv2] HK416 消音特戰版\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:hk416_sup",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 步槍 Lv2] HK417 重火力戰鬥步槍\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:hk417",GunCurrentAmmoCount:20,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 狙擊 Lv2] Nova-6 精準步槍\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:nova6",GunCurrentAmmoCount:20,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
     if (_gsShopLv >= 3) {
       _rd.push(
-        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv3] MG36 百發班用機槍\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:g36",GunCurrentAmmoCount:100,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv3] RPD 百發輕機槍\\",\\"color\\":\\"red\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:rpd",GunCurrentAmmoCount:100,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:8},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv3] Migraine-3 .308 重機槍\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{GunId:"daffas_arsenal:migraine3",GunCurrentAmmoCount:100,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv3] Pego-762 彈鼓機槍\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:pego762",GunCurrentAmmoCount:75,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:8},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO Lv3] WA2000 戰術狙擊\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{GunId:"daffas_arsenal:wawan2000",GunCurrentAmmoCount:6,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:8},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 狙擊 Lv3] WA2000 戰術狙擊\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{GunId:"daffas_arsenal:wawan2000",GunCurrentAmmoCount:6,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 機槍 Lv3] MG36 百發班用機槍\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:g36",GunCurrentAmmoCount:100,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 機槍 Lv3] RPD 百發輕機槍\\",\\"color\\":\\"red\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:rpd",GunCurrentAmmoCount:100,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 機槍 Lv3] Pego-762 彈鼓機槍\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{GunId:"daffas_arsenal:pego762",GunCurrentAmmoCount:75,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:8},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 機槍 Lv3] Migraine-3 .308 重機槍\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{GunId:"daffas_arsenal:migraine3",GunCurrentAmmoCount:100,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
-    return { title: "§b§l[戰術槍匠官 Lv" + _gsShopLv + "] DTO (Daffa's Arsenal) 特戰軍火庫", recipes: _rd };
+    return { title: "§b§l[戰術槍匠官 Lv" + _gsShopLv + "] DTO 特戰槍械（依槍種分類）", recipes: _rd };
   }
 
   if (_sb_key === "gs_sights" || _sb_key === "qm_sights") {
@@ -331,38 +357,52 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[2× 輕型倍鏡] 復古 2× 倍鏡\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_retro_2x"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},buyB:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[4× 戰術倍鏡] ACOG TA31\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_acog_ta31"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[1-6× 步槍倍鏡] LPVO 可變倍鏡\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_lpvo_1_6"}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[8× 狙擊倍鏡] 標準狙擊鏡\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_standard_8x"}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[8× 狙擊倍鏡] 標準狙擊鏡\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_standard_8x"}}},maxUses:9999,xp:0,rewardExp:0b}'
+    ];
+    if (_gsShopLv >= 2) {
+      _rs.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 DTO倍鏡] G36 戰術倍鏡\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"daffas_arsenal:scope_g36"}}},maxUses:9999,xp:0,rewardExp:0b}'
+      );
+    }
+    if (_gsShopLv >= 3) {
+      _rs.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 熱成像] REAP-IR 熱感瞄具\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_reap_ir"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 DTO狙鏡] WA2000 精密高倍鏡\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"daffas_arsenal:scope_wawan2000"}}},maxUses:9999,xp:0,rewardExp:0b}'
+      );
+    }
+    return { title: "§e§l[戰術槍匠官 Lv" + _gsShopLv + "] 光學瞄具・倍鏡・熱感", recipes: _rs };
+  }
+
+  if (_sb_key === "gs_mods") {
+    let _rm = [
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[輕型擴容] 手槍/衝鋒二階彈匣\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"tacz:light_extended_mag_2"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[霰彈擴容] 二階霰彈加長彈倉\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{AttachmentId:"tacz:shotgun_extended_mag_2"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[輕型槍托] 機動戰術槍托\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"tacz:oem_stock_light"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:gun_smith_table",count:1},maxUses:9999,xp:0,rewardExp:0b}'
     ];
     if (_gsShopLv >= 2) {
-      _rs.push(
+      _rm.push(
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 戰術消音] KAC QD 滅音器\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"tacz:muzzle_silencer_knight_qd"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 衝鋒消音] Phantom S1 滅音器\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"tacz:muzzle_silencer_phantom_s1"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 制退器] 三叉戟補償器\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"tacz:muzzle_compensator_trident"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 霰彈喉縮] 精準集束收口\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{AttachmentId:"tacz:muzzle_choke_sg"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 握把] 軍用垂直握把\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"tacz:grip_vertical_military"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 雷射] PEQ-15 指示器\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"tacz:laser_peq15"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 DTO雷射] 戰術紅外雷射\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"daffas_arsenal:laser_regular"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 彈匣] 二階擴容彈匣\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"tacz:extended_mag_2"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 槍托] 戰術減震槍托\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"tacz:oem_stock_tactical"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 DTO倍鏡] G36 戰術倍鏡\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"daffas_arsenal:scope_g36"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 DTO雷射] 戰術紅外雷射\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"daffas_arsenal:laser_regular"}}},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv2 槍托] 戰術減震槍托\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"tacz:oem_stock_tactical"}}},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
     if (_gsShopLv >= 3) {
-      _rs.push(
+      _rm.push(
         '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 彈匣] 三階頂級擴容彈匣\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{AttachmentId:"tacz:extended_mag_3"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 輕彈匣] 手槍/衝鋒三階擴容\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{AttachmentId:"tacz:light_extended_mag_3"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 霰彈] 霰彈三階加長彈倉\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"tacz:shotgun_extended_mag_3"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 重槍托] 穩控重型槍托\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{AttachmentId:"tacz:oem_stock_heavy"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 熱成像] REAP-IR 熱感瞄具\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_reap_ir"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 狙擊彈匣] 狙擊三階擴容\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"tacz:sniper_extended_mag_3"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 DTO狙鏡] WA2000 精密高倍鏡\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"daffas_arsenal:scope_wawan2000"}}},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[Lv3 重槍托] 穩控重型槍托\\",\\"color\\":\\"light_purple\\"}","minecraft:custom_data":{AttachmentId:"tacz:oem_stock_heavy"}}},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
-    return { title: "§e§l[戰術槍匠官 Lv" + _gsShopLv + "] 瞄具・槍托・彈匣・DTO全配件", recipes: _rs };
+    return { title: "§e§l[戰術槍匠官 Lv" + _gsShopLv + "] 槍口・擴容・握把・工作台", recipes: _rm };
   }
 
   if (_sb_key === "gs_sell") {
@@ -440,6 +480,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"oritech:nickel_ingot",count:2},sell:{id:"mffs:fortron_capacitor",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:5},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"mffs:projector",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"mffs:frequency_card",count:2},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"mffs:cube_mode",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"mffs:sphere_mode",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"mffs:scale_module",count:2},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
@@ -462,9 +504,6 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
 
   if (_sb_key === "ha_weapons") {
     let _r = [
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[制式步槍] M4A1\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:m4a1",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[重砲塔配槍] AK-47\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"tacz:ak47",GunCurrentAmmoCount:30,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[精準配槍] M700 狙擊槍\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{GunId:"tacz:m700",GunCurrentAmmoCount:5,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[重火力] RPG-7 火箭筒\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{GunId:"tacz:rpg7",GunCurrentAmmoCount:1,GunFireMode:"SEMI",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"tacz:modern_kinetic_gun",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[班用機槍] M249 SAW\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{GunId:"tacz:m249",GunCurrentAmmoCount:75,GunFireMode:"AUTO",HasBulletInBarrel:1b}}},maxUses:9999,xp:0,rewardExp:0b}'
     ];
@@ -1040,7 +1079,8 @@ var _SB_SHOP_TAB_GROUPS = {
   gs: [
     { catId: "gs_guns", label: "槍械軍火" },
     { catId: "gs_dto", label: "DTO軍火" },
-    { catId: "gs_sights", label: "瞄具配件" },
+    { catId: "gs_sights", label: "光學瞄具" },
+    { catId: "gs_mods", label: "槍口配件" },
     { catId: "gs_sell", label: "回收賣槍" }
   ],
   eng: [
@@ -1051,7 +1091,6 @@ var _SB_SHOP_TAB_GROUPS = {
   ha: [
     { catId: "ha_weapons", label: "重裝武器" },
     { catId: "ha_ammo", label: "高階彈藥" },
-    { catId: "ha_attachments", label: "槍械配件" },
     { catId: "ha_turrets", label: "自動砲塔" }
   ],
   arm: [
@@ -1114,6 +1153,9 @@ function _sb_countMatchingItem(_sb_pl, _sb_targetStack) {
     if (_srv && typeof _sb_ae2CountItem === "function") {
       _sum += _sb_ae2CountItem(_srv.overworld(), _srv.persistentData, _sb_targetStack);
     }
+    if (_srv && typeof _sb_sharedPoolCount === "function") {
+      _sum += _sb_sharedPoolCount(_srv.overworld(), _srv.persistentData, String(_sb_targetStack.id || ""));
+    }
   } catch (_eAeCntS) {}
   return _sum;
 }
@@ -1145,6 +1187,9 @@ function _sb_consumeMatchingItem(_sb_pl, _sb_targetStack, _sb_needCount) {
       let _srv = _sb_pl.server;
       if (_srv && typeof _sb_ae2ConsumeItem === "function") {
         _rem -= _sb_ae2ConsumeItem(_srv.overworld(), _srv.persistentData, _sb_targetStack, _rem);
+      }
+      if (_rem > 0 && _srv && typeof _sb_sharedPoolConsume === "function") {
+        _rem -= _sb_sharedPoolConsume(_srv.overworld(), _srv.persistentData, String(_sb_targetStack.id || ""), _rem);
       }
     } catch (_eAeConsS) {}
   }
@@ -1469,7 +1514,7 @@ function _sb_resolveOfferGuidance(_catKey, _tpl, _sb_p) {
     }
     return { description: _desc || "爆破／戰術武器補給（C4 可炸穿敵方主堡護盾與牆體）", prereqHint: _prereq || "重火力對主堡與精英敵軍極有效" };
   }
-  if (_cat === "gs_sights" || _cat === "qm_sights" || _cat === "ha_attachments") {
+  if (_cat === "gs_sights" || _cat === "gs_mods" || _cat === "qm_sights" || _cat === "ha_attachments") {
     return { description: _desc || "拿著槍枝按 [Z] 即可裝卸的戰術瞄具、消音器與擴容彈匣", prereqHint: _prereq || "支援 TaCZ / DTO 相容武器槽位" };
   }
   if (_cat.indexOf("arm_") === 0) {

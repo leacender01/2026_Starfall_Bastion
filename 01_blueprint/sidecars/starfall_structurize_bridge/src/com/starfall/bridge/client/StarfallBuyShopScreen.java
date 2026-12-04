@@ -356,6 +356,12 @@ public final class StarfallBuyShopScreen extends Screen {
             String prereq = (o.prereqHint() != null) ? o.prereqHint().trim() : "";
             String desc = (o.description() != null) ? o.description().trim() : "";
             String cueLine = !prereq.isEmpty() ? prereq : desc;
+            if (!cueLine.isEmpty()) {
+                cueLine = cueLine.replace("・同型號限持 1 把", "")
+                        .replace("同型號限持 1 把", "")
+                        .replace("適用口徑 ", "口徑 ")
+                        .trim();
+            }
             if (cardH >= 52 && !cueLine.isEmpty()) {
                 int cueColor = !prereq.isEmpty() ? StarfallCelesTheme.AMBER : 0xFFB0BAC5;
                 gg.drawString(this.font, trimToFit(cueLine, maxTW), tx, cy0 + 31, cueColor);

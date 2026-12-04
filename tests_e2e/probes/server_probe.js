@@ -3099,6 +3099,43 @@ ServerEvents.commandRegistry(_ev => {
             _p.putString("sb_autostock_mode", _prevSm);
             _p.putInt("sb_autostock_changes", _prevSc);
           }
+
+          let _poolAndOresOk = false;
+          if (typeof _sb_sharedPoolInsert === "function" && typeof _sb_sharedPoolCount === "function" && typeof _sb_consumeMatchingItem === "function") {
+            let _prevPoolJson = String(_p.getString("sb_shared_pool_json") || "");
+            let _prevAeUnlPool = Boolean(_p.getBoolean("sb_ae2_unlocked"));
+            try {
+              _p.putBoolean("sb_ae2_unlocked", false);
+              _p.putString("sb_shared_pool_json", "{}");
+              _sb_sharedPoolInsert(_srv, _lvl, _p, "minecraft:iron_ingot", 5);
+              let _cntPool = Number(_sb_sharedPoolCount(_lvl, _p, "minecraft:iron_ingot"));
+              let _consPool = Boolean(_sb_consumeMatchingItem(_pl, Item.of("minecraft:iron_ingot", 1), 5));
+              let _afterPool = Number(_sb_sharedPoolCount(_lvl, _p, "minecraft:iron_ingot"));
+              let _tierCheck = false;
+              if (typeof _SB_WORLD_FEATURES !== "undefined" && Array.isArray(_SB_WORLD_FEATURES)) {
+                let _fNne = null, _fEse = null, _fNnw = null, _fR3n = null, _earlyHigh = false;
+                for (let _fi = 0; _fi < _SB_WORLD_FEATURES.length; _fi++) {
+                  let _wf = _SB_WORLD_FEATURES[_fi];
+                  if (!_wf) continue;
+                  if (_wf.id === "R2_NNE") _fNne = _wf;
+                  if (_wf.id === "R2_ESE") _fEse = _wf;
+                  if (_wf.id === "R2_NNW") _fNnw = _wf;
+                  if (_wf.id === "R3_N") _fR3n = _wf;
+                  let _dist = Math.hypot(Number(_wf.x || 0), Number(_wf.z || 0));
+                  let _nStr = String(_wf.nodeA || "") + "," + String(_wf.nodeB || "");
+                  if (_dist < 250 && (_nStr.indexOf("diamond") >= 0 || _nStr.indexOf("uranium") >= 0 || _nStr.indexOf("platinum") >= 0)) {
+                    _earlyHigh = true;
+                  }
+                }
+                _tierCheck = Boolean(_fNne && _fNne.tierNum === 2 && _fEse && _fEse.tierNum === 4 && _fNnw && _fNnw.tierNum === 4 && _fR3n && _fR3n.tierNum === 5 && !_earlyHigh);
+              }
+              _poolAndOresOk = Boolean(_cntPool >= 5 && _consPool && _afterPool === 0 && _tierCheck);
+            } finally {
+              try { _p.putString("sb_shared_pool_json", _prevPoolJson); } catch (_eRpJ) {}
+              try { _p.putBoolean("sb_ae2_unlocked", _prevAeUnlPool); } catch (_eRpAe) {}
+            }
+          }
+          _stockOk = Boolean(_stockOk && _poolAndOresOk);
         } catch (_e641) {
           _err641 = String(_e641);
         }
@@ -3180,6 +3217,32 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_core_kit_uses", _prevKu);
             _p.putInt("sb_core_kit_cd_tick", _prevKc);
           }
+
+          let _wallRadOk = (typeof _sb_getWallRadius === "function")
+            && Number(_sb_getWallRadius(1)) === 26
+            && Number(_sb_getWallRadius(4)) === 46
+            && Number(_sb_getWallRadius(5)) === 60;
+          let _tpWrapOk = false;
+          if (_pl && _pl.persistentData && typeof _sb_cmdTempadTp === "function") {
+            let _prevTpB = Boolean(_p.getBoolean("sb_tempad_built"));
+            let _prevTpU = Number(_p.getInt("sb_tempad_uses"));
+            let _prevTpCd = Number(_pl.persistentData.getInt("sb_tempad_cd_tick"));
+            let _px0 = Number(_pl.x), _py0 = Number(_pl.y), _pz0 = Number(_pl.z);
+            try {
+              _p.putBoolean("sb_tempad_built", true);
+              _pl.persistentData.putInt("sb_tempad_cd_tick", Number(_srv.tickCount) + 50000);
+              let _tpR = _sb_cmdTempadTp(_srv, _lvl, _p, _pl, "core", "", false);
+              _tpWrapOk = Boolean(_tpR);
+            } finally {
+              try { _pl.teleportTo("minecraft:overworld", _px0, _py0, _pz0, 0, 0); } catch (_eTpR) {}
+              try { _pl.persistentData.putInt("sb_tempad_cd_tick", _prevTpCd); } catch (_eCdR) {}
+              try { _p.putBoolean("sb_tempad_built", _prevTpB); } catch (_eTbR) {}
+              try { _p.putInt("sb_tempad_uses", _prevTpU); } catch (_eTuR) {}
+            }
+          }
+          let _Br663 = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+          let _mffsHelperOk = Boolean(_Br663 && typeof _Br663.configureMffsBlock === "function");
+          _kitOk = Boolean(_kitOk && _wallRadOk && _tpWrapOk && _mffsHelperOk);
 
         } catch (_e663) {
           _err663 = String(_e663);
@@ -3289,12 +3352,23 @@ ServerEvents.commandRegistry(_ev => {
           let _prevRl = String(_p.getString("sb_road_status_last") || "");
           if (typeof _sb_isOutpostRoadGap === "function") {
             _gapOk = Boolean(
-              _sb_isOutpostRoadGap(0, -11, "east") &&
+              _sb_isOutpostRoadGap(11, 0, "east") &&
+              _sb_isOutpostRoadGap(-11, -2, "west") &&
+              !_sb_isOutpostRoadGap(0, -11, "east") &&
               _sb_isOutpostRoadGap(2, 11, "south") &&
               !_sb_isOutpostRoadGap(6, 11, "east") &&
               _sb_isOutpostRoadGap(-11, -11, "center") &&
               _sb_isOutpostRoadGap(11, 11, "center") &&
               !_sb_isOutpostRoadGap(-11, 11, "center")
+            );
+          }
+          if (typeof _sb_isOutpostFootprintLoaded === "function") {
+            let _cx673 = Number(_p.getInt("sb_core_x"));
+            let _cz673 = Number(_p.getInt("sb_core_z"));
+            _gapOk = Boolean(
+              _gapOk &&
+              _sb_isOutpostFootprintLoaded(_lvl, _cx673, _cz673) &&
+              !_sb_isOutpostFootprintLoaded(_lvl, _cx673 + 9000, _cz673 + 9000)
             );
           }
           _p.putInt("sb_road_status_views", _prevRv);
@@ -3332,7 +3406,13 @@ ServerEvents.commandRegistry(_ev => {
           let _cbe = _srv.getCustomBossEvents();
           let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
           let _bar0 = _cbe ? _cbe.get(_RL.parse("starfall:elite_0")) : null;
-          _bossHudOk = (_eRes >= 0 && _bar0 === null);
+          let _mobScaleOk = true;
+          if (typeof _sb_getDayStageConfig === "function" && typeof _sb_getDiffConfig === "function") {
+            let _st5 = _sb_getDayStageConfig(5);
+            let _df = _sb_getDiffConfig(_p);
+            _mobScaleOk = Boolean(_st5 && Number(_st5.mobCap) <= 72 && Number(_st5.nightQuota) <= 210 && _df && Number(_df.mobHpMult) >= 1.0);
+          }
+          _bossHudOk = (_eRes >= 0 && _bar0 === null && _mobScaleOk);
         } catch (_e680) {
           _err680 = String(_e680);
         }
@@ -3350,15 +3430,21 @@ ServerEvents.commandRegistry(_ev => {
         let _protectMapOk = false;
         let _err682 = "";
         try {
-          let _prevBuilt = Number(_p.getInt("sb_tempad_built"));
+          let _prevBuilt = Boolean(_p.getBoolean("sb_tempad_built"));
           let _prevOpens = Number(_p.getInt("sb_tp_panel_opens"));
           let _prevRegroups = Number(_p.getInt("sb_drone_regroups"));
           let _prevCd = Number(_p.getInt("sb_drone_regroup_cd"));
           let _prevLast = String(_p.getString("sb_facility_ux_last") || "");
 
-
+          let _tpPanelOk = true;
+          if (typeof _sb_cmdTpPanel === "function") {
+            _p.putBoolean("sb_tempad_built", true);
+            let _tpRes682 = _sb_cmdTpPanel(_srv, _lvl, _p, _pl);
+            _tpPanelOk = Boolean(_tpRes682 && _tpRes682.ok);
+          }
 
           _protectMapOk = Boolean(
+            _tpPanelOk &&
             typeof _SB_V068_2_PROTECTED_BLOCKS === "object" &&
             _SB_V068_2_PROTECTED_BLOCKS["tempad:timedoor_projector"] &&
             _SB_V068_2_PROTECTED_BLOCKS["celestech:drone_hangar"] &&
@@ -3366,7 +3452,7 @@ ServerEvents.commandRegistry(_ev => {
             _SB_V068_2_PROTECTED_BLOCKS["celestech:chip_bank"]
           );
 
-          _p.putInt("sb_tempad_built", _prevBuilt);
+          _p.putBoolean("sb_tempad_built", _prevBuilt);
           _p.putInt("sb_tp_panel_opens", _prevOpens);
           _p.putInt("sb_drone_regroups", _prevRegroups);
           _p.putInt("sb_drone_regroup_cd", _prevCd);
@@ -3648,34 +3734,39 @@ ServerEvents.commandRegistry(_ev => {
               let _qmT = _sb_getCategoryShop(_p, "qm_tactical", _pl);
               let _dto = _sb_getCategoryShop(_p, "gs_dto", _pl);
               let _sights = _sb_getCategoryShop(_p, "gs_sights", _pl);
+              let _mods = _sb_getCategoryShop(_p, "gs_mods", _pl);
+              let _haW = _sb_getCategoryShop(_p, "ha_weapons", _pl);
               let _mgStr = (_mg && _mg.recipes) ? _mg.recipes.join("\n") : "";
               let _qmStr = (_qmT && _qmT.recipes) ? _qmT.recipes.join("\n") : "";
               let _dtoStr = (_dto && _dto.recipes) ? _dto.recipes.join("\n") : "";
               let _sgStr = (_sights && _sights.recipes) ? _sights.recipes.join("\n") : "";
+              let _modsStr = (_mods && _mods.recipes) ? _mods.recipes.join("\n") : "";
+              let _haWStr = (_haW && _haW.recipes) ? _haW.recipes.join("\n") : "";
 
               _goldenAppleBulkOk = (_mgStr.indexOf('golden_apple",count:16') >= 0 && _mgStr.indexOf('golden_apple",count:32') >= 0 && _qmStr.indexOf('golden_apple",count:8') >= 0);
 
               let _tabsGs = (typeof _sb_getShopTabsForCat === "function") ? _sb_getShopTabsForCat("gs_guns") : [];
               let _hasDtoTab = false;
+              let _hasModsTab = false;
               for (let _ti = 0; _ti < _tabsGs.length; _ti++) {
-                if (_tabsGs[_ti] && _tabsGs[_ti].catId === "gs_dto") {
-                  _hasDtoTab = true;
-                  break;
-                }
+                if (_tabsGs[_ti] && _tabsGs[_ti].catId === "gs_dto") _hasDtoTab = true;
+                if (_tabsGs[_ti] && _tabsGs[_ti].catId === "gs_mods") _hasModsTab = true;
               }
               _dtoAndAttachmentsOk = Boolean(
                 _hasDtoTab &&
+                _hasModsTab &&
                 _dtoStr.indexOf("daffas_arsenal:g36c") >= 0 &&
                 _dtoStr.indexOf("daffas_arsenal:hk417") >= 0 &&
                 _dtoStr.indexOf("daffas_arsenal:rpd") >= 0 &&
-                _sgStr.indexOf("tacz:oem_stock_light") >= 0 &&
-                _sgStr.indexOf("tacz:light_extended_mag_2") >= 0 &&
-                _sgStr.indexOf("tacz:gun_smith_table") >= 0 &&
+                _modsStr.indexOf("tacz:oem_stock_light") >= 0 &&
+                _modsStr.indexOf("tacz:light_extended_mag_2") >= 0 &&
+                _modsStr.indexOf("tacz:gun_smith_table") >= 0 &&
                 _sgStr.indexOf("daffas_arsenal:reflect_redot") >= 0 &&
-                _sgStr.indexOf("daffas_arsenal:scope_wawan2000") >= 0
+                _sgStr.indexOf("daffas_arsenal:scope_wawan2000") >= 0 &&
+                _haWStr.indexOf("tacz:m4a1") === -1
               );
               if (!_dtoAndAttachmentsOk) {
-                _err691 += "dtoTab=" + _hasDtoTab + " ";
+                _err691 += "dtoTab=" + _hasDtoTab + " modsTab=" + _hasModsTab + " ";
               }
             } finally {
               try { _p.putInt("sb_gunsmith_lv", _prevGsLv691); } catch (_eRgs) {}
@@ -3929,6 +4020,11 @@ ServerEvents.commandRegistry(_ev => {
                 _sum702 && _sum702.version === "0.70.2"
               );
               if (!_earlyFacilitiesOk) _err702 += "early=" + _hasShops + "/" + _builtMed + "/" + _builtRad + " ";
+              let _Hot702 = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+              if (_Hot702 && (!_Hot702.isSupportedVehicleId("fcp:ah6") || !_Hot702.isSupportedVehicleId("superbwarfare:ah_6"))) {
+                _earlyFacilitiesOk = false;
+                _err702 += "vehIdFilter ";
+              }
             } finally {
               try { _p.putInt("sb_wall_lv", _prevWlv); } catch (_eRw) {}
               try { _p.putBoolean("sb_early_med_tent", _prevMed); } catch (_eRm) {}
@@ -5164,6 +5260,15 @@ ServerEvents.commandRegistry(_ev => {
           _lvl.setBlock(_bp, _Block.AIR.defaultBlockState(), 3);
           _cleared++;
         }
+        try {
+          let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
+          let _bossBox = new _AABB(_cx - 48, -32, _cz - 48, _cx + 48, 256, _cz + 48);
+          let _bEnts = _lvl.getEntitiesWithin(_bossBox);
+          for (let _bi = 0; _bi < _bEnts.size(); _bi++) {
+            let _be = _bEnts.get(_bi);
+            if (_be && _be.tags && _be.tags.contains("sb_citadel_boss")) _be.discard();
+          }
+        } catch (_eClrBoss) {}
         _e2e_reply(_ctx, { ok: true, cleared: _cleared, intactPylons: Number(_sb_countIntactShieldPylons(_p, _lvl)) });
         return 1;
       }

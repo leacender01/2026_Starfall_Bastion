@@ -109,6 +109,86 @@ function _sb_makeAeItemKey(_sb_stack) {
   }
 }
 
+function _sb_sharedPoolLoad(_sb_p) {
+  if (!_sb_p) return {};
+  try {
+    let _raw = String(_sb_p.getString("sb_shared_pool_json") || "");
+    if (_raw && _raw.charAt(0) === "{") {
+      let _obj = JSON.parse(_raw);
+      if (_obj && typeof _obj === "object") return _obj;
+    }
+  } catch (_eSpl) {}
+  return {};
+}
+
+function _sb_sharedPoolSave(_sb_p, _map) {
+  if (!_sb_p) return;
+  let _clean = {};
+  for (let _k in _map) {
+    let _v = Math.floor(Number(_map[_k] || 0));
+    if (_v > 0) _clean[_k] = _v;
+  }
+  try {
+    _sb_p.putString("sb_shared_pool_json", JSON.stringify(_clean));
+  } catch (_eSps) {}
+}
+
+function _sb_sharedPoolDrainToAe2(_sb_lvl, _sb_p) {
+  if (!_sb_lvl || !_sb_p || !_sb_p.getBoolean("sb_ae2_unlocked")) return 0;
+  let _map = _sb_sharedPoolLoad(_sb_p);
+  let _moved = 0;
+  let _dirty = false;
+  for (let _id in _map) {
+    let _cnt = Math.floor(Number(_map[_id] || 0));
+    if (_cnt <= 0) continue;
+    let _ins = _sb_ae2InsertItem(_sb_lvl, _sb_p, _id, _cnt);
+    if (_ins > 0) {
+      _map[_id] = Math.max(0, _cnt - _ins);
+      _moved += _ins;
+      _dirty = true;
+    }
+  }
+  if (_dirty) _sb_sharedPoolSave(_sb_p, _map);
+  return _moved;
+}
+
+function _sb_sharedPoolInsert(_sb_srv, _sb_lvl, _sb_p, _sb_itemId, _sb_count) {
+  if (!_sb_lvl || !_sb_p || !_sb_itemId || Number(_sb_count || 0) <= 0) return 0;
+  let _cnt = Math.floor(Number(_sb_count));
+  if (_sb_p.getBoolean("sb_ae2_unlocked")) {
+    _sb_sharedPoolDrainToAe2(_sb_lvl, _sb_p);
+    let _insAe = _sb_ae2InsertItem(_sb_lvl, _sb_p, _sb_itemId, _cnt);
+    if (_insAe >= _cnt) return _insAe;
+    let _rem = _cnt - _insAe;
+    let _map0 = _sb_sharedPoolLoad(_sb_p);
+    _map0[_sb_itemId] = Math.floor(Number(_map0[_sb_itemId] || 0)) + _rem;
+    _sb_sharedPoolSave(_sb_p, _map0);
+    return _cnt;
+  }
+  let _map = _sb_sharedPoolLoad(_sb_p);
+  _map[_sb_itemId] = Math.floor(Number(_map[_sb_itemId] || 0)) + _cnt;
+  _sb_sharedPoolSave(_sb_p, _map);
+  return _cnt;
+}
+
+function _sb_sharedPoolCount(_sb_lvl, _sb_p, _sb_itemId) {
+  if (!_sb_p || !_sb_itemId) return 0;
+  let _map = _sb_sharedPoolLoad(_sb_p);
+  return Math.max(0, Math.floor(Number(_map[_sb_itemId] || 0)));
+}
+
+function _sb_sharedPoolConsume(_sb_lvl, _sb_p, _sb_itemId, _sb_need) {
+  if (!_sb_p || !_sb_itemId || Number(_sb_need || 0) <= 0) return 0;
+  let _need = Math.floor(Number(_sb_need));
+  let _map = _sb_sharedPoolLoad(_sb_p);
+  let _have = Math.max(0, Math.floor(Number(_map[_sb_itemId] || 0)));
+  if (_have <= 0) return 0;
+  let _take = Math.min(_have, _need);
+  _map[_sb_itemId] = _have - _take;
+  _sb_sharedPoolSave(_sb_p, _map);
+  return _take;
+}
+
 function _sb_ae2InsertItem(_sb_lvl, _sb_p, _sb_itemId, _sb_count) {
   if (!_sb_lvl || !_sb_p || !_sb_itemId || Number(_sb_count || 0) <= 0) return 0;
   let _storages = _sb_getB1MeStorages(_sb_lvl, _sb_p);
@@ -405,11 +485,11 @@ function _sb_unlockCelesTechWeatherShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
     _sb_safeSetBlock(_sb_lvl, _cx - 7, _cy + 10, _cz - 13, "celestech:star_radar", "minecraft:lightning_rod");
   } else {
     for (let _cyAir1 = 0; _cyAir1 <= 4; _cyAir1++) {
-      _sb_lvl.getBlock(_cx - 1, _cy + _cyAir1, _cz - 11).set("minecraft:air");
+      _sb_lvl.getBlock(_cx - 5, _cy + _cyAir1, _cz - 18).set("minecraft:air");
     }
-    _sb_safeSetBlock(_sb_lvl, _cx - 1, _cy, _cz - 11, "superbwarfare:steel_block", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _cx - 1, _cy + 1, _cz - 11, "celestech:chip_bank", "minecraft:beacon");
-    _sb_safeSetBlock(_sb_lvl, _cx - 1, _cy + 2, _cz - 11, "celestech:star_radar", "minecraft:lightning_rod");
+    _sb_safeSetBlock(_sb_lvl, _cx - 5, _cy, _cz - 18, "superbwarfare:steel_block", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _cx - 5, _cy + 1, _cz - 18, "celestech:chip_bank", "minecraft:beacon");
+    _sb_safeSetBlock(_sb_lvl, _cx - 5, _cy + 2, _cz - 18, "celestech:star_radar", "minecraft:lightning_rod");
   }
   _sb_p.putBoolean("sb_ct_weather_shield", true);
   try { _sb_lvl.setWeatherParameters(24000, 0, false, false); } catch (_eWsClr) {}
@@ -476,6 +556,47 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
     return { ok: false, message: _msgCd };
   }
 
+  // Firing cost: require 1 celestech:rocket_part OR 200 copper (2 gold coins) unless test bypass
+  let _overcharged = false;
+  let _paidCost = false;
+  try {
+    let _rpSt = Item.of("celestech:rocket_part", 1);
+    if (_rpSt && !_rpSt.isEmpty()) {
+      if (_sb_ae2ConsumeItem(_sb_lvl, _sb_p, _rpSt, 1) > 0) {
+        _overcharged = true;
+        _paidCost = true;
+      } else if (_sb_pl && _sb_pl.inventory) {
+        let _invRp = _sb_pl.inventory;
+        for (let _ri = 0; _ri < _invRp.getContainerSize(); _ri++) {
+          let _rSt = _invRp.getItem(_ri);
+          if (_rSt && !_rSt.isEmpty() && String(_rSt.id || "") === "celestech:rocket_part") {
+            _rSt.shrink(1);
+            try { _sb_pl.inventoryMenu.broadcastChanges(); } catch (_eRpBc) {}
+            _overcharged = true;
+            _paidCost = true;
+            break;
+          }
+        }
+      }
+    }
+  } catch (_eOcRp) {}
+  if (!_paidCost && !_sb_bypassCd) {
+    let _canPay = false;
+    try {
+      let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+      if (_sb_pl && Number(_VE.getTotalBalance(_sb_pl)) >= 200) {
+        _canPay = Boolean(_VE.spend(_sb_pl, 200));
+      } else if (Number(_VE.getTeamTotalCopper(_sb_srv)) >= 200) {
+        _canPay = Boolean(_VE.spendTeam(_sb_srv, 200));
+      }
+    } catch (_eVeSt) {}
+    if (!_canPay) {
+      let _msgNoPay = "§c[恆星軌道砲] §f發射高能軌道光束需消耗 §d火箭零件×1 §f或 §62 金幣§f！";
+      if (_sb_pl) _sb_pl.tell(_msgNoPay);
+      return { ok: false, message: _msgNoPay };
+    }
+  }
+
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
@@ -498,6 +619,15 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
   _sb_srv.runCommandSilent("playsound minecraft:entity.ender_dragon.growl master @a " + _sx + " " + _sy + " " + _sz + " 1.0 1.4");
 
   let _mask = _sb_p.getInt("sb_citadel_turret_dead_mask");
+  let _pylonHp = { "6": 2, "7": 2, "8": 2, "9": 2 };
+  try {
+    let _rawHpJ = String(_sb_p.getString("sb_citadel_pylon_hp_json") || "");
+    if (_rawHpJ && _rawHpJ.charAt(0) === "{") {
+      let _parsedHp = JSON.parse(_rawHpJ);
+      if (_parsedHp) _pylonHp = _parsedHp;
+    }
+  } catch (_ePhp) {}
+
   let _target = null;
   if (typeof _SB_CITADEL_TURRETS !== "undefined") {
     for (let _ti = 0; _ti < _SB_CITADEL_TURRETS.length; _ti++) {
@@ -512,47 +642,36 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
   let _tx = _rx;
   let _ty = _ry + 4;
   let _tz = _rz;
-  let _hitLabel = "敵方主堡中心守軍陣地";
+  let _hitLabel = "敵方主堡中心守軍陣地（信標受核心裝甲保護，需親手突入破壞）";
+  let _pylonBrokenNow = false;
   if (_target) {
     _tx = _rx + _target.dx;
     _ty = _ry + _target.dy;
     _tz = _rz + _target.dz;
-    _hitLabel = _target.name;
+    let _bitKey = String(_target.bit);
+    let _curLayers = Math.max(1, Number(_pylonHp[_bitKey] !== undefined ? _pylonHp[_bitKey] : 2));
+    _curLayers--;
+    _pylonHp[_bitKey] = _curLayers;
+    _sb_p.putString("sb_citadel_pylon_hp_json", JSON.stringify(_pylonHp));
     _sb_srv.runCommandSilent("forceload add " + (_tx - 16) + " " + (_tz - 16) + " " + (_tx + 16) + " " + (_tz + 16));
-    _sb_lvl.getBlock(_tx, _ty, _tz).set("minecraft:air");
-    _mask = _mask | (1 << _target.bit);
-    _sb_p.putInt("sb_citadel_turret_dead_mask", _mask);
+    if (_curLayers <= 0) {
+      _sb_lvl.getBlock(_tx, _ty, _tz).set("minecraft:air");
+      _mask = _mask | (1 << _target.bit);
+      _sb_p.putInt("sb_citadel_turret_dead_mask", _mask);
+      _pylonBrokenNow = true;
+      _hitLabel = _target.name + "（已擊毀）";
+    } else {
+      _hitLabel = _target.name + "（護盾削弱至 " + _curLayers + "/2 層）";
+    }
   } else {
     _sb_srv.runCommandSilent("forceload add " + (_tx - 16) + " " + (_tz - 16) + " " + (_tx + 16) + " " + (_tz + 16));
   }
 
-  // Optional Overcharged Stellar Cannon strike: consume 1 celestech:rocket_part from AE2 or player bag
-  let _overcharged = false;
-  try {
-    let _rpSt = Item.of("celestech:rocket_part", 1);
-    if (_rpSt && !_rpSt.isEmpty()) {
-      if (_sb_ae2ConsumeItem(_sb_lvl, _sb_p, _rpSt, 1) > 0) {
-        _overcharged = true;
-      } else if (_sb_pl && _sb_pl.inventory) {
-        let _invRp = _sb_pl.inventory;
-        for (let _ri = 0; _ri < _invRp.getContainerSize(); _ri++) {
-          let _rSt = _invRp.getItem(_ri);
-          if (_rSt && !_rSt.isEmpty() && String(_rSt.id || "") === "celestech:rocket_part") {
-            _rSt.shrink(1);
-            try { _sb_pl.inventoryMenu.broadcastChanges(); } catch (_eRpBc) {}
-            _overcharged = true;
-            break;
-          }
-        }
-      }
-    }
-  } catch (_eOcRp) {}
-
-  let _blastPow = _overcharged ? 6.0 : 3.0;
+  let _blastPow = _overcharged ? 5.0 : 2.5;
   let _aoeDmg = _overcharged ? 55.0 : 35.0;
   let _cdTicks = _overcharged ? 1440 : 2400;
 
-  // Impact visual & area blast on Citadel target
+  // Impact visual & area blast on Citadel target (never breaks citadel beacon)
   try { _sb_lvl.explode(null, _tx + 0.5, _ty + 0.5, _tz + 0.5, _blastPow, false, "none"); } catch (_eStExp) {}
   try {
     let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
@@ -604,6 +723,11 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
+
+  // 0. Drain pre-AE2 shared pool ingots into ME once AE2 is online
+  if (_sb_p.getBoolean("sb_ae2_unlocked") && (_sb_tick % 100 === 0)) {
+    try { _sb_sharedPoolDrainToAe2(_sb_lvl, _sb_p); } catch (_eDrn) {}
+  }
 
   // 1. Maintain Drone Hangar patrol wing & assign hostile targets within perimeter
   let _droneLv = _sb_p.getInt("sb_ct_drone_lv");
@@ -680,9 +804,9 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     }
     let _wSt = String(_sb_p.getString("sb_weather_state") || "calm");
     let _wsLv = _sb_p.getInt("sb_wall_lv");
-    let _wsX = (_wsLv >= 2) ? (_cx - 6.5) : (_cx - 0.5);
+    let _wsX = (_wsLv >= 2) ? (_cx - 6.5) : (_cx - 4.5);
     let _wsY = (_wsLv >= 2) ? (_cy + 10.2) : (_cy + 2.2);
-    let _wsZ = (_wsLv >= 2) ? (_cz - 12.5) : (_cz - 10.5);
+    let _wsZ = (_wsLv >= 2) ? (_cz - 12.5) : (_cz - 17.5);
     if (_wSt !== "calm") {
       let _shOk = false;
       try {
@@ -897,8 +1021,8 @@ function _sb_buildCelesTechRocketShipyard(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _px = _cx - 8;
-  let _pz = _cz + 8;
+  let _px = _cx - 20;
+  let _pz = _cz + 15;
 
   for (let _dx = -1; _dx <= 1; _dx++) {
     for (let _dz = -1; _dz <= 1; _dz++) {
@@ -989,8 +1113,8 @@ function _sb_launchOrbitalOreExport(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) 
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _px = _cx - 8;
-  let _pz = _cz + 8;
+  let _px = _cx - 20;
+  let _pz = _cz + 15;
   if (typeof _sb_spawnAirdropFlareFx === "function") {
     _sb_spawnAirdropFlareFx(_sb_srv, _px, _cy + 1, _pz);
   }

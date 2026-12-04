@@ -1064,8 +1064,8 @@ function _sb_isProtectedRoadBlock(_p, _bx, _by, _bz, _id, _perp, _dy, _isBridge,
     }
   }
   if (Math.abs(_bx - _cx) <= 2 && Math.abs(_bz - _cz) <= 2) return true;
-  if (Math.abs(_bx - (_cx - 3)) <= 1 && Math.abs(_bz - (_cz + 3)) <= 1) return true; // Commander booth
-  if (Math.abs(_bx - (_cx + 4)) <= 1 && Math.abs(_bz - (_cz - 4)) <= 1) return true; // Quartermaster booth
+  if (Math.abs(_bx - (_cx - 5)) <= 1 && Math.abs(_bz - (_cz + 5)) <= 1) return true; // Commander booth
+  if (Math.abs(_bx - (_cx + 5)) <= 1 && Math.abs(_bz - (_cz - 5)) <= 1) return true; // Quartermaster booth
   if (_bx >= (_cx + 2) && _bx <= (_cx + 4) && _bz >= (_cz + 2) && _bz <= (_cz + 7) && _by >= (_cy - 6) && _by <= (_cy + 3)) return true; // B1 Stairwell Hood
   if (typeof _sb_isVaultProtectedBlock === "function" && _sb_isVaultProtectedBlock(_p, _bx, _by, _bz)) return true;
   if (_p.getInt("sb_power_lv") > 0 && _p.getInt("sb_power_built_lv") > 0) {
@@ -1076,7 +1076,7 @@ function _sb_isProtectedRoadBlock(_p, _bx, _by, _bz, _id, _perp, _dy, _isBridge,
   if (_s === "superbwarfare:barbed_wire" || _s === "spikyspikes:iron_spike") {
     if (Math.abs(_bx - _cx) > 2 && Math.abs(_bz - _cz) > 2) {
       if (Math.abs(Math.abs(_bx - _cx) - _wallR) <= 4 || Math.abs(Math.abs(_bz - _cz) - _wallR) <= 4 ||
-          Math.abs(Math.abs(_bx - _cx) - 22) <= 3 || Math.abs(Math.abs(_bz - _cz) - 22) <= 3) {
+          Math.abs(Math.abs(_bx - _cx) - 26) <= 3 || Math.abs(Math.abs(_bz - _cz) - 26) <= 3) {
         return true;
       }
     }

@@ -260,6 +260,35 @@ public final class StarfallServerHotpaths {
         } catch (Throwable ignored) {
         }
         GRAB_PHANTOM_RELEASE = gr;
+
+        Method vrSvc = null;
+        Method vrFill = null;
+        try {
+            Class<?> vrCls = Class.forName("frontline.combat.fcp.balance.VehicleRearm");
+            Class<?> vehBaseCls = Class.forName("com.atsuishio.superbwarfare.entity.vehicle.base.VehicleEntity");
+            vrSvc = vrCls.getMethod("service", vehBaseCls, int.class);
+            vrFill = vrCls.getMethod("fillCombatLoad", vehBaseCls);
+        } catch (Throwable ignored) {
+        }
+        VEHICLE_REARM_SERVICE = vrSvc;
+        VEHICLE_REARM_FILL = vrFill;
+    }
+
+    private static final Method VEHICLE_REARM_SERVICE;
+    private static final Method VEHICLE_REARM_FILL;
+
+    public static boolean isSupportedVehicleId(String eid) {
+        return eid != null && (eid.startsWith("superbwarfare:") || eid.startsWith("fcp:"));
+    }
+
+    public static boolean rearmVehicleFull(Entity e) {
+        if (e == null || !e.isAlive() || VEHICLE_REARM_FILL == null) return false;
+        try {
+            VEHICLE_REARM_FILL.invoke(null, e);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     @SuppressWarnings("unused")
@@ -1225,13 +1254,14 @@ public final class StarfallServerHotpaths {
         if (level == null || !level.isLoaded(new BlockPos(ox, oy, oz))) {
             return new int[]{0, 0, 0};
         }
-        AABB box = new AABB(ox - 18.0, oy - 8.0, oz - 18.0, ox + 18.0, oy + 14.0, oz + 18.0);
+        AABB box = new AABB(ox - 18.0, oy - 2.0, oz - 18.0, ox + 18.0, oy + 14.0, oz + 18.0);
         List<Entity> ents = level.getEntitiesOfClass(Entity.class, box, Entity::isAlive);
         int fIn = 0;
         int eIn = 0;
         int contested = 0;
         for (int i = 0; i < ents.size(); i++) {
             Entity e = ents.get(i);
+            if (e.getY() < oy - 1.5) continue;
             Set<String> tags = e.getTags();
             boolean isWarfrontCapturer = isWarfrontOutpostCapturer(e);
             if (isWarfrontCapturer) {
@@ -1916,6 +1946,13 @@ public final class StarfallServerHotpaths {
             }
         } catch (Throwable ignored) {
         }
+        if (VEHICLE_REARM_SERVICE != null) {
+            try {
+                VEHICLE_REARM_SERVICE.invoke(null, e, 40);
+                didSvc = true;
+            } catch (Throwable ignored) {
+            }
+        }
         return didSvc;
     }
 
@@ -2016,7 +2053,7 @@ public final class StarfallServerHotpaths {
         for (int i = 0; i < ents.size(); i++) {
             Entity e = ents.get(i);
             String eid = entityIdOf(e);
-            if (eid.startsWith("superbwarfare:") && lookupMethod(ENTITY_GET_MAX_HEALTH, e.getClass(), "getMaxHealth") != null) {
+            if (isSupportedVehicleId(eid) && lookupMethod(ENTITY_GET_MAX_HEALTH, e.getClass(), "getMaxHealth") != null) {
                 if (repairAndChargeVehicle(e, 5.0f, 0.15f, true)) {
                     repairs++;
                     double ex = e.getX(), ey = e.getY() + 1.2, ez = e.getZ();
@@ -2065,7 +2102,7 @@ public final class StarfallServerHotpaths {
                     }
                 }
                 ticks++;
-            } else if (eid.startsWith("superbwarfare:") && lookupMethod(ENTITY_GET_MAX_HEALTH, e.getClass(), "getMaxHealth") != null) {
+            } else if (isSupportedVehicleId(eid) && lookupMethod(ENTITY_GET_MAX_HEALTH, e.getClass(), "getMaxHealth") != null) {
                 if (repairAndChargeVehicle(e, 4.0f, 0.12f, false)) {
                     vehRepairs++;
                     ticks++;
@@ -3029,7 +3066,7 @@ public final class StarfallServerHotpaths {
 
             AABB empBox = new AABB(bx - 16.0, by - 8.0, bz - 16.0, bx + 16.0, by + 12.0, bz + 16.0);
             for (Entity ve : level.getEntitiesOfClass(Entity.class, empBox, Entity::isAlive)) {
-                if (!entityIdOf(ve).startsWith("superbwarfare:")) continue;
+                if (!isSupportedVehicleId(entityIdOf(ve))) continue;
                 Class<?> vCls = ve.getClass();
                 Method mHasEn = lookupMethod(ENTITY_HAS_ENERGY, vCls, "hasEnergyStorage");
                 Method mGetEn = lookupMethod(ENTITY_GET_ENERGY, vCls, "getEnergy");

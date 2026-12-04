@@ -87,7 +87,7 @@ mob-spawning:
       spawn-interval: 2
       despawn-distance: 128
     - category: 'CREATURE'
-      mobcap: 10
+      mobcap: 0
       spawn-interval: 400
       despawn-distance: 128
     - category: 'AMBIENT'
@@ -103,11 +103,11 @@ mob-spawning:
       spawn-interval: 400
       despawn-distance: 128
     - category: 'WATER_CREATURE'
-      mobcap: 2
+      mobcap: 0
       spawn-interval: 200
       despawn-distance: 128
     - category: 'WATER_AMBIENT'
-      mobcap: 4
+      mobcap: 0
       spawn-interval: 200
       despawn-distance: 64
 

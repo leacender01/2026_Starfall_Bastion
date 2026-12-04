@@ -306,8 +306,9 @@ def run_tier1_suite(
                 and "death_waypoints: false" in ftb_cli_txt
                 and "explosion_destroy = false" in sbw_cfg_txt
                 and "smoke_hide_target = true" in sbw_cfg_txt
-                and "self_explosion_damage = 16" in sbw_cfg_txt
-                and "repair_amount = 0.15" in sbw_cfg_txt
+                and "self_explosion_damage = 42" in sbw_cfg_txt
+                and "air_crash_explosion_damage = 48" in sbw_cfg_txt
+                and "repair_amount = 0.06" in sbw_cfg_txt
                 and "sync_entity_interval = 4" in sbw_cfg_txt
                 and "max_projectile_chunks_force_loaded = 64" in sbw_cfg_txt
                 and '"Max visited nodes multiplier" = 1.5' in eai_cfg_txt

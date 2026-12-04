@@ -313,6 +313,7 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   _sb_p.putBoolean("sb_citadel_aa_offline_msg", false);
   _sb_p.putInt("sb_citadel_boss_phase", 1);
   _sb_p.putInt("sb_citadel_last_emp_tick", 0);
+  _sb_p.putString("sb_citadel_pylon_hp_json", JSON.stringify({ "6": 2, "7": 2, "8": 2, "9": 2 }));
   try {
     let _BrCit = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
     if (_BrCit) _BrCit.setCitadelAnchor(true, _sb_rx, _sb_ry, _sb_rz);
@@ -532,6 +533,26 @@ function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
     _sb_srv.tell("§4§l[敵方異變主堡警戒" + _scaleTxt + "] §c突擊小隊已進入主堡要塞射程！10 座武裝砲塔上線、§e" + _cnt + " 隻§c特感守軍與【主堡統領】全面迎戰！（請先摧毀內城 4 座護盾雷射塔解除核心護盾）");
   }
   return _cnt;
+}
+
+function _sb_isCitadelBossAlive(_sb_lvl, _sb_p) {
+  if (!_sb_lvl || !_sb_p) return false;
+  if (!_sb_p.getBoolean("sb_citadel_garrison_spawned")) return true;
+  try {
+    let _rx = _sb_p.getInt("sb_citadel_x");
+    let _ry = _sb_p.getInt("sb_citadel_y");
+    let _rz = _sb_p.getInt("sb_citadel_z");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+    let _box = new _AABB(_rx - 128, _ry - 32, _rz - 128, _rx + 128, _ry + 64, _rz + 128);
+    let _list = _sb_lvl.getEntitiesWithin(_box);
+    for (let _i = 0; _i < _list.size(); _i++) {
+      let _e = _list.get(_i);
+      if (_e && _e.isAlive() && _e.tags && _e.tags.contains("sb_citadel_boss")) {
+        return true;
+      }
+    }
+  } catch (_eCb) {}
+  return false;
 }
 
 function _sb_countAliveCitadelGuards(_sb_lvl, _sb_rx, _sb_ry, _sb_rz) {

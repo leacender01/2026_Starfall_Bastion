@@ -18,8 +18,8 @@ function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _px = _cx + 11;
-  let _pz = _cz - 8;
+  let _px = _cx + 12;
+  let _pz = _cz - 11;
 
   try {
     _sb_srv.runCommandSilent("forceload add " + (_px - 8) + " " + (_pz - 8) + " " + (_px + 8) + " " + (_pz + 8));
@@ -31,10 +31,21 @@ function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
         _sb_lvl.getBlock(_px + _dx, _cy + 2, _pz + _dz).set("minecraft:air");
       }
     }
-    _sb_lvl.getBlock(_px, _cy - 1, _pz).set("minecraft:sea_lantern");
+    _sb_lvl.getBlock(_px, _cy - 1, _pz).set("minecraft:redstone_block");
+    _sb_lvl.getBlock(_px + 1, _cy - 1, _pz).set("minecraft:sea_lantern");
+    _sb_lvl.getBlock(_px, _cy - 1, _pz - 1).set("minecraft:redstone_block");
     _sb_safeSetBlock(_sb_lvl, _px, _cy, _pz, "mffs:projector", "minecraft:beacon");
     _sb_safeSetBlock(_sb_lvl, _px + 1, _cy, _pz, "mffs:fortron_capacitor", "minecraft:iron_block");
     _sb_safeSetBlock(_sb_lvl, _px, _cy, _pz - 1, "mffs:coercion_deriver", "minecraft:copper_block");
+    try {
+      let _BrMffs = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      if (_BrMffs) {
+        _BrMffs.configureMffsBlock(_sb_lvl, _px, _cy, _pz - 1, 1001, false, 0);
+        _BrMffs.configureMffsBlock(_sb_lvl, _px + 1, _cy, _pz, 1001, false, 0);
+        _BrMffs.configureMffsBlock(_sb_lvl, _px, _cy, _pz, 1001, true, 2);
+        _BrMffs.pushEnergyToAdjacent(_sb_lvl, _px, _cy, _pz - 1, 2, 10000);
+      }
+    } catch (_eCfgMffs) {}
   } catch (_eMffsB) {
     console.warn("[StarfallBastion] MFFS shield build error: " + _eMffsB);
   }
@@ -244,8 +255,8 @@ function _sb_buildTempadNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _tx = _cx - 3;
-  let _tz = _cz + 8;
+  let _tx = _cx - 5;
+  let _tz = _cz + 11;
 
   try {
     _sb_srv.runCommandSilent("forceload add " + (_tx - 8) + " " + (_tz - 8) + " " + (_tx + 8) + " " + (_tz + 8));
@@ -259,6 +270,9 @@ function _sb_buildTempadNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
     _sb_safeSetBlock(_sb_lvl, _tx, _cy, _tz, "tempad:timedoor_projector", "minecraft:lodestone");
     _sb_safeSetBlock(_sb_lvl, _tx + 1, _cy, _tz, "tempad:workstation", "minecraft:crafting_table");
     _sb_safeSetBlock(_sb_lvl, _tx, _cy, _tz + 1, "tempad:chronomark", "minecraft:end_rod");
+    if (typeof _sb_placeWallSign === "function") {
+      _sb_placeWallSign(_sb_srv, _sb_lvl, _tx - 1, _cy, _tz, "west", ["§b[星殞傳送網路]", "§f右鍵傳送台開啟", "§e前哨・礦機・核心"]);
+    }
   } catch (_eTmpB) {
     console.warn("[StarfallBastion] Tempad build error: " + _eTmpB);
   }
@@ -356,6 +370,10 @@ function _sb_cmdTempadTp(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_targetAr
 
   if (!_sb_bypassCd && _pl.persistentData) {
     let _lastTp = _pl.persistentData.getInt("sb_tempad_cd_tick");
+    if (_lastTp > _tickNow) {
+      _lastTp = 0;
+      _pl.persistentData.putInt("sb_tempad_cd_tick", 0);
+    }
     if (_lastTp > 0 && (_tickNow - _lastTp) < 200) {
       let _waitSec = Math.max(1, Math.ceil((200 - (_tickNow - _lastTp)) / 20));
       _sb_replyTarget(_pl, "§e[Tempad 冷卻中] §f時間門充能需再等待 §e" + _waitSec + " 秒§f。");
@@ -481,7 +499,7 @@ function _sb_tickHelipadService(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       let _e = _ents.get(_i);
       if (!_e || !_e.isAlive()) continue;
       let _et = String(_e.type || "");
-      if (_et.indexOf("superbwarfare:") === 0 && typeof _e.getMaxHealth === "function") {
+      if ((_et.indexOf("superbwarfare:") === 0 || _et.indexOf("fcp:") === 0) && typeof _e.getMaxHealth === "function") {
         let _didSvc = false;
         try {
           let _curH = Number(_e.getHealth());

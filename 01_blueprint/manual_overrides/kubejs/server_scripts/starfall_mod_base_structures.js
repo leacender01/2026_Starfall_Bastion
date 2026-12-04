@@ -135,6 +135,12 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
       let _pyFe = _sb_p.getInt("sb_power_y");
       let _pzFe = _sb_p.getInt("sb_power_z");
       _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _pxFe, _pyFe, _pzFe, 14, _pSpecFe.kw * 20);
+      if (_sb_p.getBoolean("sb_mffs_shield_built")) {
+        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 12, _cy, _cz - 11, 4, _pSpecFe.kw * 10);
+      }
+      if (_sb_p.getBoolean("sb_vehicle_unlocked")) {
+        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 6, _cy, _cz + 35, 6, _pSpecFe.kw * 10);
+      }
     } catch (_eFePush) {}
   }
 
@@ -215,7 +221,7 @@ function _sb_repairFortressGates(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_wallLv) {
 }
 
 function _sb_buildStarterCampT0(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz) {
-  let _r0 = 22;
+  let _r0 = 26;
   // Clear tall grass & vegetation FIRST (top-down, flag 50) BEFORE replacing floor blocks so 0 stray seeds ever drop
   for (let _sb_dx = -_r0; _sb_dx <= _r0; _sb_dx++) {
     for (let _sb_dz = -_r0; _sb_dz <= _r0; _sb_dz++) {
@@ -308,7 +314,7 @@ function _sb_buildStarterCampT0(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz)
 }
 
 function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz) {
-  let _r0 = 22;
+  let _r0 = 26;
   // Perimeter defensive walls (Modern Hesco + Steel + Sandbag) & 4 N/S/E/W gates
   for (let _sb_dx = -_r0; _sb_dx <= _r0; _sb_dx++) {
     for (let _sb_dz = -_r0; _sb_dz <= _r0; _sb_dz++) {
@@ -388,9 +394,9 @@ function _sb_buildFortressLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
   for (let _sb_c = 0; _sb_c < _sb_corners.length; _sb_c++) {
     let _sb_sx = _sb_corners[_sb_c][0];
     let _sb_sz = _sb_corners[_sb_c][1];
-    let _sb_colX = _sb_cx + _sb_sx * 20;
-    let _sb_ladX = _sb_cx + _sb_sx * 19;
-    let _sb_ladZ = _sb_cz + _sb_sz * 21;
+    let _sb_colX = _sb_cx + _sb_sx * 24;
+    let _sb_ladX = _sb_cx + _sb_sx * 23;
+    let _sb_ladZ = _sb_cz + _sb_sz * 25;
     let _sb_facing = (_sb_sx === 1) ? "west" : "east";
     for (let _sb_dy = 0; _sb_dy <= 2; _sb_dy++) {
       _sb_lvl.getBlock(_sb_colX, _sb_cy + _sb_dy, _sb_ladZ).set("minecraft:polished_basalt");
@@ -427,7 +433,7 @@ function _sb_buildWallCornerLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_wallR, 
 }
 
 function _sb_getWallRadius(_sb_wlv) {
-  return { 0: 22, 1: 22, 2: 22, 3: 30, 4: 42, 5: 54 }[_sb_wlv] || 22;
+  return { 0: 26, 1: 26, 2: 26, 3: 30, 4: 46, 5: 60 }[_sb_wlv] || 26;
 }
 
 function _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_dzWall, _sb_wallId) {
@@ -464,13 +470,14 @@ function _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_
 }
 
 function _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_oldR) {
-  // 1. Clear ALL spikes on superseded ring (oldR + 1 and oldR - 1 flanks)
-  for (let _dx = -(_sb_oldR + 1); _dx <= (_sb_oldR + 1); _dx++) {
-    for (let _dz = -(_sb_oldR + 1); _dz <= (_sb_oldR + 1); _dz++) {
+  // 1. Clear ALL spikes & early barbed wire on superseded ring (oldR +- 1..2)
+  for (let _dx = -(_sb_oldR + 2); _dx <= (_sb_oldR + 2); _dx++) {
+    for (let _dz = -(_sb_oldR + 2); _dz <= (_sb_oldR + 2); _dz++) {
       let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_r !== _sb_oldR + 1 && _r !== _sb_oldR - 1) continue;
+      if (_r !== _sb_oldR + 2 && _r !== _sb_oldR + 1 && _r !== _sb_oldR - 1) continue;
       let _blk = _sb_lvl.getBlock(_sb_cx + _dx, _sb_cy, _sb_cz + _dz);
-      if (String(_blk.id) === "spikyspikes:iron_spike") {
+      let _bid = String(_blk.id);
+      if (_bid === "spikyspikes:iron_spike" || (_r === _sb_oldR + 2 && _bid === "superbwarfare:barbed_wire")) {
         _blk.set("minecraft:air");
       }
     }
@@ -655,10 +662,10 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
     }
   }
 
-  // Auto-open 5-wide SE Hangar Door(s) in Lv4 (dz=+42) and Lv5 (dz=+54)
+  // Auto-open 5-wide SE Hangar Door(s) in Lv4 (dz=+46) and Lv5 (dz=+60)
   if (_sb_wlv >= 4) {
     try {
-      let _dzList = (_sb_wlv >= 5) ? [42, 54] : [42];
+      let _dzList = (_sb_wlv >= 5) ? [46, 60] : [46];
       for (let _hi = 0; _hi < _dzList.length; _hi++) {
         let _hz = _sb_cz + _dzList[_hi];
         let _hxCenter = _sb_cx + 14;
@@ -736,7 +743,7 @@ function _sb_applyGateTierToAllWalls(_sb_srv, _sb_lvl, _sb_p, _preserveBreached)
     }
   }
   if (_sb_wlv >= 4) {
-    let _dzSync = (_sb_wlv >= 5) ? [42, 54] : [42];
+    let _dzSync = (_sb_wlv >= 5) ? [46, 60] : [46];
     for (let _hsi = 0; _hsi < _dzSync.length; _hsi++) {
       _sb_setHangarDoor5WideOpen(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _dzSync[_hsi], false);
     }
@@ -801,7 +808,7 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
     }
   }
   if (_sb_wlv >= 4) {
-    let _dzRep = (_sb_wlv >= 5) ? [42, 54] : [42];
+    let _dzRep = (_sb_wlv >= 5) ? [46, 60] : [46];
     for (let _hri = 0; _hri < _dzRep.length; _hri++) {
       let _hdz = _dzRep[_hri];
       let _hz = _sb_cz + _hdz;
@@ -836,7 +843,7 @@ function _sb_upgradeWallsAndDoors(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_
   let _sb_wallId = (_sb_targetLv >= 3) ? "securitycraft:reinforced_deepslate_bricks" : "minecraft:deepslate_bricks";
   let _sb_slabId = "minecraft:deepslate_brick_slab";
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
-  let _r0 = 22;
+  let _r0 = 26;
   for (let _dx = -_r0; _dx <= _r0; _dx++) {
     for (let _dz = -_r0; _dz <= _r0; _dz++) {
       if (Math.abs(_dx) !== _r0 && Math.abs(_dz) !== _r0) continue;
@@ -1210,12 +1217,12 @@ function _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p) {
 function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_gateLv) {
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
   let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
-  _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 22);
+  _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 26);
   let _r3 = 30;
   for (let _dx = -_r3; _dx <= _r3; _dx++) {
     for (let _dz = -_r3; _dz <= _r3; _dz++) {
       let _ring = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_ring < 23) continue;
+      if (_ring < 27) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
       if (_sb_isInnerOrePad(_dx, _dz) || _sb_isProtectedMinerRigCoord(_sb_p, _wx, _wz)) {
@@ -1305,9 +1312,9 @@ function _sb_buildHelipad13x13(_sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
 function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_gateLv) {
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
   let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
-  _sb_srv.runCommandSilent("forceload add " + (_sb_cx - 56) + " " + (_sb_cz - 56) + " " + (_sb_cx + 56) + " " + (_sb_cz + 56));
+  _sb_srv.runCommandSilent("forceload add " + (_sb_cx - 60) + " " + (_sb_cz - 60) + " " + (_sb_cx + 60) + " " + (_sb_cz + 60));
   _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 30);
-  let _r4 = 42;
+  let _r4 = 46;
   for (let _dx = -_r4; _dx <= _r4; _dx++) {
     for (let _dz = -_r4; _dz <= _r4; _dz++) {
       let _ring = Math.max(Math.abs(_dx), Math.abs(_dz));
@@ -1395,13 +1402,13 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
 function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_gateLv) {
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
   let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
-  _sb_srv.runCommandSilent("forceload add " + (_sb_cx - 64) + " " + (_sb_cz - 64) + " " + (_sb_cx + 64) + " " + (_sb_cz + 64));
-  _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 42);
-  let _r5 = 54;
+  _sb_srv.runCommandSilent("forceload add " + (_sb_cx - 68) + " " + (_sb_cz - 68) + " " + (_sb_cx + 68) + " " + (_sb_cz + 68));
+  _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 46);
+  let _r5 = 60;
   for (let _dx = -_r5; _dx <= _r5; _dx++) {
     for (let _dz = -_r5; _dz <= _r5; _dz++) {
       let _ring = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_ring < 43) continue;
+      if (_ring < 47) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
       if (_sb_isInnerOrePad(_dx, _dz) || _sb_isProtectedMinerRigCoord(_sb_p, _wx, _wz)) {
@@ -1446,7 +1453,7 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     }
   }
   _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r5, "securitycraft:reinforced_deepslate_bricks");
-  let _siloCenters = [[-48, -16], [48, -16], [-48, 16], [48, 16]];
+  let _siloCenters = [[-54, -16], [54, -16], [-54, 16], [54, 16]];
   for (let _si = 0; _si < _siloCenters.length; _si++) {
     let _scx = _sb_cx + _siloCenters[_si][0];
     let _scz = _sb_cz + _siloCenters[_si][1];

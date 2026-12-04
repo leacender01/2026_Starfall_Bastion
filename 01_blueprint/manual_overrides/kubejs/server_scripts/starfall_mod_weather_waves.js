@@ -560,6 +560,29 @@ function _sb_spawnTriMob(_sb_lvl, _sb_entityId, _sb_x, _sb_y, _sb_z, _sb_tags, _
     if (_sb_fr && _sb_fr.getBaseValue() < 64.0) {
       _sb_fr.setBaseValue(64.0);
     }
+    let _srvMob = _sb_lvl.server;
+    let _pMob = _srvMob ? _srvMob.persistentData : null;
+    let _diffId = _pMob ? String(_pMob.getString("sb_difficulty") || "standard") : "standard";
+    let _dCfg = (typeof _sb_getDiffConfig === "function") ? _sb_getDiffConfig(_diffId) : { mobHpMult: 1.0 };
+    let _mobHpMult = Number(_dCfg.mobHpMult || 1.0);
+    let _dayM = Math.max(1, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1);
+    let _dayScale = 1.0 + Math.min(1.4, Math.max(0, _dayM - 1) * 0.06);
+    let _isApex = _sb_tags.indexOf("sb_apex_boss") !== -1 || _sb_tags.indexOf("sb_citadel_boss") !== -1;
+    if (!_isApex && _dayM >= 2) {
+      let _hpAttr = _sb_mob.getAttribute(_sb_attrClass.MAX_HEALTH);
+      if (_hpAttr) {
+        let _newHp = Math.min(1024, Math.max(16, Math.round(_hpAttr.getBaseValue() * _dayScale * _mobHpMult)));
+        _hpAttr.setBaseValue(_newHp);
+        _sb_mob.setHealth(_newHp);
+      }
+      if (_dayM >= 3) {
+        let _armAttr = _sb_mob.getAttribute(_sb_attrClass.ARMOR);
+        if (_armAttr) {
+          let _bonusArm = Math.min(10, Math.floor(_dayM / 3));
+          if (_armAttr.getBaseValue() < _bonusArm) _armAttr.setBaseValue(_bonusArm);
+        }
+      }
+    }
   } catch (_sb_attrErr) {}
   let _sb_spRes = _sb_mob.spawn();
   if (_sb_spRes === false || (_sb_mob.isRemoved && _sb_mob.isRemoved())) return null;
@@ -611,24 +634,24 @@ function _sb_isHostileEnemy(_sb_ent) {
 function _sb_getDayStageConfig(_sb_dayNum) {
   let _sb_d = Math.max(1, Number(_sb_dayNum || 1));
   if (_sb_d === 1) {
-    return { id: 1, name: "初期警戒 (擴編陸行屍潮)", mobCap: 36, waveSize: 12, nightQuota: 42, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
+    return { id: 1, name: "初期警戒 (精銳前哨屍群)", mobCap: 20, waveSize: 8, nightQuota: 24, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
   }
   if (_sb_d <= 3) {
-    return { id: 1, name: "初期警戒 (擴編陸行屍潮)", mobCap: 54, waveSize: 18, nightQuota: 78, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
+    return { id: 1, name: "初期警戒 (精銳前哨屍群)", mobCap: 28, waveSize: 10, nightQuota: 42, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: false, allowHeavyUndead: false };
   }
   if (_sb_d <= 7) {
-    return { id: 2, name: "腐蝕擴散 (大規模特感潮)", mobCap: 80, waveSize: 28, nightQuota: 145, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: false, allowHeavyUndead: false };
+    return { id: 2, name: "腐蝕擴散 (高威脅特感小隊)", mobCap: 38, waveSize: 13, nightQuota: 72, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: false, allowHeavyUndead: false };
   }
   if (_sb_d <= 10) {
-    return { id: 3, name: "特感增援 (重裝集群圍城)", mobCap: 100, waveSize: 38, nightQuota: 230, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: false };
+    return { id: 3, name: "特感增援 (重裝突破陣線)", mobCap: 48, waveSize: 16, nightQuota: 105, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: false };
   }
   if (_sb_d <= 14) {
-    return { id: 4, name: "制空威脅 (立體屍潮壓境)", mobCap: 120, waveSize: 46, nightQuota: 330, allowAir: true, allowSea: true, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: false };
+    return { id: 4, name: "制空威脅 (立體特感壓境)", mobCap: 56, waveSize: 18, nightQuota: 140, allowAir: true, allowSea: true, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
   }
   if (_sb_d <= 24) {
-    return { id: 5, name: "武裝突變 (巨型末日軍團)", mobCap: 140, waveSize: 52, nightQuota: 460, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+    return { id: 5, name: "武裝突變 (重裝異變軍團)", mobCap: 64, waveSize: 20, nightQuota: 175, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
   }
-  return { id: 6, name: "全面末日 (十倍無盡屍海)", mobCap: 160, waveSize: 60, nightQuota: 600, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  return { id: 6, name: "全面末日 (終極重甲軍團)", mobCap: 72, waveSize: 22, nightQuota: 210, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
 }
 
 function _sb_getActivePlayerCount(_sb_srv, _sb_p) {
@@ -651,8 +674,8 @@ function _sb_getActivePlayerCount(_sb_srv, _sb_p) {
 
 function _sb_getPlayerMobScale(_sb_srv, _sb_p, _sb_overrideCount) {
   let _n = Math.max(1, Number(_sb_overrideCount || _sb_getActivePlayerCount(_sb_srv, _sb_p) || 1));
-  let _qMult = (_n <= 1) ? 1.0 : ((_n <= 6) ? (1.0 + (_n - 1) * 0.55) : Math.min(4.5, 3.75 + (_n - 6) * 0.25));
-  let _cMult = Math.min(2.6, 1.0 + (_n - 1) * 0.45);
+  let _qMult = (_n <= 1) ? 1.0 : Math.min(2.5, 1.0 + (_n - 1) * 0.35);
+  let _cMult = Math.min(1.8, 1.0 + (_n - 1) * 0.25);
   let _bMult = 1.0 + Math.min(1.5, (_n - 1) * 0.35);
   return {
     players: _n,
@@ -669,8 +692,8 @@ function _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p, _sb_overrideCount)
     id: _base.id,
     name: _base.name,
     baseMobCap: _base.mobCap,
-    mobCap: Math.min(160, Math.max(_base.mobCap, Math.round(_base.mobCap * _sc.capMult))),
-    waveSize: Math.min(60, Math.max(_base.waveSize, Math.round(_base.waveSize * _sc.quotaMult))),
+    mobCap: Math.min(96, Math.max(_base.mobCap, Math.round(_base.mobCap * _sc.capMult))),
+    waveSize: Math.min(32, Math.max(_base.waveSize, Math.round(_base.waveSize * _sc.quotaMult))),
     nightQuota: Math.max(_base.nightQuota, Math.round(_base.nightQuota * _sc.quotaMult)),
     allowAir: _base.allowAir,
     allowSea: _base.allowSea,
@@ -1038,13 +1061,13 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     }
   }
 
-  // 3. Land Domain (cohesive cluster squads spawned outside base walls on sloped or flat terrain)
+  // 3. Land Domain (cohesive tactical squads: higher elite/special ratio, fewer cannon-fodder zombies)
   let _sb_landPool = ["minecraft:zombie", "minecraft:skeleton", "minecraft:spider"];
   if (_sb_dayNum >= 11) {
-    _sb_landPool = ["minecraft:zombie", "undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber"];
-  } else if (_sb_dayNum >= 8) {
-    _sb_landPool = ["minecraft:zombie", "undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter"];
-  } else if (_sb_dayNum >= 4) {
+    _sb_landPool = ["undead_revamp2:theheavy", "undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "minecraft:zombie"];
+  } else if (_sb_dayNum >= 6) {
+    _sb_landPool = ["undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "undead_revamp2:neocrorines", "minecraft:zombie"];
+  } else if (_sb_dayNum >= 3) {
     _sb_landPool = ["minecraft:zombie", "minecraft:skeleton", "undead_revamp2:neocrorines", "undead_revamp2:thehunter", "undead_revamp2:thespitter"];
   }
 
@@ -1089,10 +1112,14 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
       _sb_spawned++;
     }
   }
-  if (_sb_spawned < _sb_budget && _sb_stage.allowMutant && ((_sb_isBloodMoon && _sb_dayNum >= 15) || _sb_dayNum >= 25 || (_sb_dayNum >= 15 && _sb_diff === "apocalypse"))) {
+  let _eliteSlots = (_sb_dayNum >= 15) ? 3 : ((_sb_dayNum >= 6) ? 2 : ((_sb_dayNum >= 3) ? 1 : 0));
+  for (let _ei = 0; _ei < _eliteSlots && _sb_spawned < _sb_budget; _ei++) {
     let _sb_mp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 4, _sb_dirs);
     let _sb_my = _sb_findSurfaceY(_sb_lvl, _sb_mp.x, _sb_mp.z);
-    let _sb_eliteId = (_sb_dayNum % 2 === 0) ? "mutantmonsters:mutant_zombie" : "undead_revamp2:theheavy";
+    let _elitePool = (_sb_dayNum >= 12 && _sb_stage.allowMutant)
+      ? ["mutantmonsters:mutant_zombie", "mutantmonsters:mutant_skeleton", "undead_revamp2:theheavy", "undead_revamp2:thebeartamer"]
+      : ["undead_revamp2:theheavy", "undead_revamp2:bomber", "undead_revamp2:thespitter"];
+    let _sb_eliteId = _elitePool[(_sb_dayNum + _ei) % _elitePool.length];
     if (_sb_spawnTriMob(_sb_lvl, _sb_eliteId, _sb_mp.x, _sb_my, _sb_mp.z, _sb_tagWithForced(["sb_land_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
       _sb_spawned++;
     }

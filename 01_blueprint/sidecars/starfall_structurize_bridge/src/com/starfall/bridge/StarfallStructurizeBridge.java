@@ -214,6 +214,96 @@ public class StarfallStructurizeBridge {
         return delivered;
     }
 
+    /** Configure an MFFS FortronBlockEntity (CoercionDeriver / FortronCapacitor / Projector) with shared frequency card & modules. */
+    @SuppressWarnings("unchecked")
+    public static boolean configureMffsBlock(ServerLevel level, int x, int y, int z, int frequency, boolean isProjector, int scaleCount) {
+        if (level == null) return false;
+        BlockPos pos = new BlockPos(x, y, z);
+        if (!level.isLoaded(pos)) return false;
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be == null) return false;
+        try {
+            Class<?> fortronBeCls = Class.forName("dev.su5ed.mffs.blockentity.FortronBlockEntity");
+            if (!fortronBeCls.isInstance(be)) return false;
+
+            Object fortronStorage = fortronBeCls.getField("fortronStorage").get(be);
+            if (fortronStorage != null) {
+                fortronStorage.getClass().getMethod("setFrequency", int.class).invoke(fortronStorage, frequency);
+            }
+
+            Item freqItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:frequency_card"));
+            if (freqItem != Items.AIR) {
+                ItemStack card = new ItemStack(freqItem, 1);
+                try {
+                    Class<?> modCapsCls = Class.forName("dev.su5ed.mffs.setup.ModCapabilities");
+                    Object cardCap = modCapsCls.getField("FREQUENCY_CARD").get(null);
+                    if (cardCap != null) {
+                        Method getCap = ItemStack.class.getMethod("getCapability", Class.forName("net.neoforged.neoforge.capabilities.ItemCapability"));
+                        Object capObj = getCap.invoke(card, cardCap);
+                        if (capObj != null) {
+                            capObj.getClass().getMethod("setFrequency", int.class).invoke(capObj, frequency);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                Object freqSlot = fortronBeCls.getField("frequencySlot").get(be);
+                if (freqSlot != null) {
+                    freqSlot.getClass().getMethod("setItem", ItemStack.class).invoke(freqSlot, card);
+                }
+            }
+
+            if (isProjector) {
+                Class<?> projCls = Class.forName("dev.su5ed.mffs.blockentity.ProjectorBlockEntity");
+                if (projCls.isInstance(be)) {
+                    Item modeItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:cube_mode"));
+                    if (modeItem != Items.AIR) {
+                        Object modeSlot = projCls.getField("projectorModeSlot").get(be);
+                        if (modeSlot != null) {
+                            modeSlot.getClass().getMethod("setItem", ItemStack.class).invoke(modeSlot, new ItemStack(modeItem, 1));
+                        }
+                    }
+                    Item scaleItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:scale_module"));
+                    if (scaleItem != Items.AIR && scaleCount > 0) {
+                        ItemStack scaleStack = new ItemStack(scaleItem, Math.min(64, scaleCount));
+                        boolean placed = false;
+                        Object upgradeListObj = projCls.getField("upgradeSlots").get(be);
+                        if (upgradeListObj instanceof java.util.List<?> uList) {
+                            for (Object slot : uList) {
+                                if (slot == null) continue;
+                                boolean accepts = (Boolean) slot.getClass().getMethod("accepts", ItemStack.class).invoke(slot, scaleStack);
+                                if (accepts) {
+                                    slot.getClass().getMethod("setItem", ItemStack.class).invoke(slot, scaleStack);
+                                    placed = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!placed) {
+                            Object fieldMapObj = projCls.getField("fieldModuleSlots").get(be);
+                            if (fieldMapObj != null) {
+                                Object values = fieldMapObj.getClass().getMethod("values").invoke(fieldMapObj);
+                                if (values instanceof java.util.Collection<?> fList) {
+                                    for (Object slot : fList) {
+                                        if (slot == null) continue;
+                                        boolean accepts = (Boolean) slot.getClass().getMethod("accepts", ItemStack.class).invoke(slot, scaleStack);
+                                        if (accepts) {
+                                            slot.getClass().getMethod("setItem", ItemStack.class).invoke(slot, scaleStack);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            be.setChanged();
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static void sanitizeArrow(AbstractArrow arrow) {
         if (arrow == null) return;
         try {

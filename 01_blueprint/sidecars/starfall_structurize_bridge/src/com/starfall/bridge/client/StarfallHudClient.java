@@ -4,15 +4,26 @@ import com.starfall.bridge.StarfallHoloNetwork;
 import com.starfall.bridge.StarfallHoloNetwork.SyncTelemetryPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.toasts.AdvancementToast;
+import net.minecraft.client.gui.components.toasts.RecipeToast;
+import net.minecraft.client.gui.components.toasts.Toast;
+import net.minecraft.client.gui.components.toasts.ToastComponent;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 
+import java.lang.reflect.Field;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class StarfallHudClient {
@@ -26,6 +37,10 @@ public final class StarfallHudClient {
     private static volatile boolean telemetryBloodMoon = false;
     private static volatile int telemetryBatteriesAlive = 0;
     private static boolean initialized = false;
+    private static Field toastVisibleField = null;
+    private static Field toastQueuedField = null;
+    private static Field toastInstanceToastField = null;
+    private static boolean toastFieldsResolved = false;
 
     private StarfallHudClient() {
     }
@@ -38,6 +53,8 @@ public final class StarfallHudClient {
         StarfallHoloNetwork.setClientTelemetryConsumer(StarfallHudClient::applyTelemetry);
         NeoForge.EVENT_BUS.addListener(StarfallHudClient::onRenderGui);
         NeoForge.EVENT_BUS.addListener(StarfallHudClient::onRenderGuiLayerPre);
+        NeoForge.EVENT_BUS.addListener(StarfallHudClient::onScreenRenderPost);
+        NeoForge.EVENT_BUS.addListener(StarfallHudClient::onClientTick);
         NeoForge.EVENT_BUS.addListener(StarfallHudClient::onLogout);
     }
 
@@ -165,6 +182,78 @@ public final class StarfallHudClient {
             gg.fill(0, 6, 6, screenH - 6, inner);
             gg.fill(screenW - 6, 6, screenW, screenH - 6, inner);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
+        ToastComponent tc = mc.getToasts();
+        if (tc == null) return;
+        try {
+            if (!toastFieldsResolved) {
+                toastFieldsResolved = true;
+                for (Field f : ToastComponent.class.getDeclaredFields()) {
+                    if (List.class.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        toastVisibleField = f;
+                    } else if (Deque.class.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        toastQueuedField = f;
+                    }
+                }
+            }
+            if (toastQueuedField != null) {
+                Object qObj = toastQueuedField.get(tc);
+                if (qObj instanceof Deque<?> q && !q.isEmpty()) {
+                    Iterator<?> it = q.iterator();
+                    while (it.hasNext()) {
+                        Object t = it.next();
+                        if (t instanceof AdvancementToast || t instanceof RecipeToast) {
+                            it.remove();
+                        }
+                    }
+                }
+            }
+            if (toastVisibleField != null) {
+                Object vObj = toastVisibleField.get(tc);
+                if (vObj instanceof List<?> vList && !vList.isEmpty()) {
+                    Iterator<?> it = vList.iterator();
+                    while (it.hasNext()) {
+                        Object inst = it.next();
+                        if (inst == null) continue;
+                        if (toastInstanceToastField == null) {
+                            for (Field inf : inst.getClass().getDeclaredFields()) {
+                                if (Toast.class.isAssignableFrom(inf.getType())) {
+                                    inf.setAccessible(true);
+                                    toastInstanceToastField = inf;
+                                    break;
+                                }
+                            }
+                        }
+                        if (toastInstanceToastField != null) {
+                            Object toastObj = toastInstanceToastField.get(inst);
+                            if (toastObj instanceof AdvancementToast || toastObj instanceof RecipeToast) {
+                                it.remove();
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void onScreenRenderPost(ScreenEvent.Render.Post event) {
+        if (!(event.getScreen() instanceof AbstractContainerScreen<?> scr)) return;
+        if (scr instanceof MerchantScreen) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null) return;
+
+        int screenW = scr.width;
+        int screenH = scr.height;
+        GuiGraphics gg = event.getGuiGraphics();
+
         String line1Hud = "§6💰 個人資金：§e" + formatCoins(personalCopper);
         String line2Hud = "§b🏦 團隊金庫：§f" + formatCoins(teamCopper);
         int maxBoxW = Math.min(200, Math.max(126, screenW / 3));
@@ -186,8 +275,10 @@ public final class StarfallHudClient {
         int boxW = Math.min(maxBoxW, Math.max(minBoxW, Math.round(maxTextW * textScale) + 16));
         int boxH = 28;
         int x0 = screenW - boxW - 8;
-        int y0 = screenH - boxH - 46;
+        int y0 = screenH - boxH - 12;
 
+        gg.pose().pushPose();
+        gg.pose().translate(0.0f, 0.0f, 360.0f);
         StarfallCelesTheme.drawHudBox(gg, x0, y0, boxW, boxH, StarfallCelesTheme.ACCENT);
 
         if (textScale < 0.99f) {
@@ -200,5 +291,6 @@ public final class StarfallHudClient {
             gg.drawString(mc.font, line1Hud, x0 + 8, y0 + 4, StarfallCelesTheme.TEXT_BRIGHT, true);
             gg.drawString(mc.font, line2Hud, x0 + 8, y0 + 16, StarfallCelesTheme.TEXT, true);
         }
+        gg.pose().popPose();
     }
 }

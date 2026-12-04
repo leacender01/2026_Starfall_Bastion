@@ -485,8 +485,21 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
         _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy + 3, _oz + _dz, "oritech:iron_plating_slab", "minecraft:polished_deepslate_slab");
       }
     }
+    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy - 1, _oz + 4, "minecraft:redstone_block", "minecraft:polished_deepslate");
+    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy - 1, _oz + 5, "minecraft:redstone_block", "minecraft:polished_deepslate");
     _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy, _oz + 4, "mffs:projector", "minecraft:beacon");
     _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy, _oz + 4, "mffs:fortron_capacitor", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy, _oz + 5, "mffs:coercion_deriver", "minecraft:copper_block");
+    try {
+      let _BrMedMffs = _sb_v35Cls("com.starfall.bridge.StarfallStructurizeBridge");
+      if (_BrMedMffs) {
+        let _freq = 1100 + Number(_op.idx || 0);
+        _BrMedMffs.configureMffsBlock(_sb_lvl, _ox + 4, _oy, _oz + 5, _freq, false, 0);
+        _BrMedMffs.configureMffsBlock(_sb_lvl, _ox + 5, _oy, _oz + 4, _freq, false, 0);
+        _BrMedMffs.configureMffsBlock(_sb_lvl, _ox + 4, _oy, _oz + 4, _freq, true, 1);
+        _BrMedMffs.pushEnergyToAdjacent(_sb_lvl, _ox + 4, _oy, _oz + 5, 2, 5000);
+      }
+    } catch (_eMedMffs) {}
     _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 2, _oz + 5, "minecraft:sea_lantern", "minecraft:glowstone");
     _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 2, _oz + 5, "minecraft:sea_lantern", "minecraft:glowstone");
   } else if (_spec === "ae2_hub") {
@@ -529,6 +542,12 @@ function _sb_tickSpecializedOutposts(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : 64;
 
     if (_spec === "medbay") {
+      if (_powered) {
+        try {
+          let _BrMedFe = _sb_v35Cls("com.starfall.bridge.StarfallStructurizeBridge");
+          if (_BrMedFe) _BrMedFe.pushEnergyToAdjacent(_sb_lvl, _op.x + 4, _oy, _op.z + 5, 2, 2000);
+        } catch (_eMedFe) {}
+      }
       try {
         let _HPm = _sb_v35Cls("com.starfall.bridge.StarfallServerHotpaths");
         let _mRes = _HPm.tickMedbayOutpost(_sb_lvl, _op.x, _oy, _op.z, Number(_sb_tick));
@@ -558,7 +577,7 @@ function _sb_tickSpecializedOutposts(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
             } catch (_eMedPl) {}
           }
           _ticks++;
-        } else if (_et.indexOf("superbwarfare:") === 0 && typeof _e.getMaxHealth === "function") {
+        } else if ((_et.indexOf("superbwarfare:") === 0 || _et.indexOf("fcp:") === 0) && typeof _e.getMaxHealth === "function") {
           let _didV = false;
           try {
             let _ch = Number(_e.getHealth()), _mh = Number(_e.getMaxHealth());
@@ -618,12 +637,12 @@ function _sb_cmdVehicleRearm(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) {
     let _e = _ents.get(_i);
     if (!_e || !_e.isAlive()) continue;
     let _et = String(_e.type || "");
-    if (_et.indexOf("superbwarfare:") === 0 && typeof _e.getMaxHealth === "function") {
+    if ((_et.indexOf("superbwarfare:") === 0 || _et.indexOf("fcp:") === 0) && typeof _e.getMaxHealth === "function") {
       _vehicles.push(_e);
     }
   }
   if (_vehicles.length === 0) {
-    let _msgNone = "§e[載具野戰整補] §f附近 14m 內沒有 Superb Warfare 裝甲載具或砲座。";
+    let _msgNone = "§e[載具野戰整補] §f附近 14m 內沒有武裝載具（Superb Warfare / FCP）或砲座。";
     if (_sb_pl) _sb_pl.tell(_msgNone);
     return { ok: false, error: "no_vehicle_nearby", serviced: 0, message: _msgNone };
   }
@@ -637,6 +656,8 @@ function _sb_cmdVehicleRearm(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) {
   }
 
   let _serviced = 0;
+  let _HotR = null;
+  try { _HotR = _sb_cls("com.starfall.bridge.StarfallServerHotpaths"); } catch (_eHr) {}
   for (let _vi = 0; _vi < _vehicles.length; _vi++) {
     let _v = _vehicles[_vi];
     try {
@@ -646,12 +667,15 @@ function _sb_cmdVehicleRearm(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) {
       if (typeof _v.hasEnergyStorage === "function" && _v.hasEnergyStorage() && typeof _v.setEnergy === "function" && typeof _v.getMaxEnergy === "function") {
         _v.setEnergy(_v.getMaxEnergy());
       }
+      if (_HotR) {
+        try { _HotR.rearmVehicleFull(_v); } catch (_eRvf) {}
+      }
       _serviced++;
     } catch (_eVfx) {}
   }
   _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _sx.toFixed(1) + " " + _sy.toFixed(1) + " " + _sz.toFixed(1) + " 0.8 1.4");
   _sb_srv.runCommandSilent("particle minecraft:electric_spark " + _sx.toFixed(1) + " " + (_sy + 1.0).toFixed(1) + " " + _sz.toFixed(1) + " 1.5 0.6 1.5 0.08 18 force");
-  let _msgOk = "§a[載具野戰整補] §f已完成 §e" + _serviced + " 台載具§f 的裝甲滿血修補與電池滿能充能！";
+  let _msgOk = "§a[載具野戰整補] §f已完成 §e" + _serviced + " 台載具§f 的裝甲滿血修補、電池滿能充能與彈藥熱誘彈補滿！";
   if (_sb_pl) _sb_pl.tell(_msgOk);
   else _sb_srv.tell(_msgOk);
   return { ok: true, serviced: _serviced, message: _msgOk };
@@ -2306,8 +2330,8 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
       if (_pl) _pl.tell("§e[戰地急救站] §f該設施已建置完成。");
       return false;
     }
-    let _mx = _cx + 16;
-    let _mz = _cz + 15;
+    let _mx = _cx + 18;
+    let _mz = _cz + 16;
     for (let _dx = -1; _dx <= 1; _dx++) {
       for (let _dz = -1; _dz <= 1; _dz++) {
         _lvl.getBlock(_mx + _dx, _cy - 1, _mz + _dz).set("minecraft:polished_deepslate");
@@ -2340,8 +2364,8 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
       if (_pl) _pl.tell("§e[前哨探照雷達塔] §f該設施已建置完成。");
       return false;
     }
-    let _rx = _cx + 16;
-    let _rz = _cz - 7;
+    let _rx = _cx + 20;
+    let _rz = _cz - 4;
     for (let _dx = -1; _dx <= 1; _dx++) {
       for (let _dz = -1; _dz <= 1; _dz++) {
         _lvl.getBlock(_rx + _dx, _cy - 1, _rz + _dz).set("minecraft:polished_deepslate");
@@ -2390,10 +2414,10 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
     };
     for (let _oi = 0; _oi < _offsets.length; _oi++) {
       let _d = _offsets[_oi];
-      _placeWire(_cx + _d, _cz - 24);
-      _placeWire(_cx + _d, _cz + 24);
-      _placeWire(_cx - 24, _cz + _d);
-      _placeWire(_cx + 24, _cz + _d);
+      _placeWire(_cx + _d, _cz - 28);
+      _placeWire(_cx + _d, _cz + 28);
+      _placeWire(_cx - 28, _cz + _d);
+      _placeWire(_cx + 28, _cz + _d);
     }
     _p.putBoolean("sb_early_barbed_ring", true);
     _srv.runCommandSilent("playsound minecraft:block.anvil.place master @a " + _cx + " " + _cy + " " + _cz + " 1.0 0.9");
@@ -2410,8 +2434,8 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
       if (_pl) _pl.tell("§c[前置條件] §f需先建設「基地 Lv1 圍牆」才能興建彈藥整備作坊！");
       return false;
     }
-    let _ax = _cx - 15;
-    let _az = _cz + 7;
+    let _ax = _cx - 20;
+    let _az = _cz + 6;
     for (let _dx = -1; _dx <= 1; _dx++) {
       for (let _dz = -1; _dz <= 1; _dz++) {
         _lvl.getBlock(_ax + _dx, _cy - 1, _az + _dz).set("minecraft:polished_deepslate");
@@ -2476,8 +2500,8 @@ ServerEvents.tick(_ev => {
     let _MEI = _sb_v070_2_cls("net.minecraft.world.effect.MobEffectInstance");
     let _ME = _sb_v070_2_cls("net.minecraft.world.effect.MobEffects");
     if (_MEI && _ME) {
-      let _mx = _cx + 16.5;
-      let _mz = _cz + 15.5;
+      let _mx = _cx + 18.5;
+      let _mz = _cz + 16.5;
       for (let _pi = 0; _pi < _srv.players.size(); _pi++) {
         let _pl = _srv.players.get(_pi);
         if (!_pl || !_pl.isAlive() || _pl.isSpectator()) continue;
@@ -2534,6 +2558,71 @@ ServerEvents.tick(_ev => {
         }
       } catch (_eVaDay) {}
     }
+  }
+
+  // 4. Base Furnace Smelted Ingots -> Shared Public Resource Pool (40t)
+  if ((_tick % 40) === 0 && typeof _sb_sharedPoolInsert === "function") {
+    try {
+      let _ingotSet = {
+        "minecraft:iron_ingot": "鐵錠",
+        "minecraft:copper_ingot": "銅錠",
+        "minecraft:gold_ingot": "金錠",
+        "minecraft:netherite_scrap": "獄髓碎片",
+        "minecraft:netherite_ingot": "地獄合金錠",
+        "oritech:nickel_ingot": "鎳錠",
+        "oritech:platinum_ingot": "鉑錠",
+        "oritech:steel_ingot": "鋼錠",
+        "oritech:electrum_ingot": "琥珀金錠",
+        "mffs:steel_ingot": "MFFS 鋼錠"
+      };
+      let _wallR_f = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_p.getInt("sb_wall_lv")) : 26;
+      let _PosF = _sb_v070_2_cls("net.minecraft.core.BlockPos");
+      let _IS_f = _sb_v070_2_cls("net.minecraft.world.item.ItemStack");
+      let _checked = {};
+      let _tryDrainFurnace = function (_fx, _fy, _fz) {
+        let _pk = _fx + "," + _fy + "," + _fz;
+        if (_checked[_pk]) return;
+        _checked[_pk] = true;
+        let _posF = new _PosF(_fx, _fy, _fz);
+        if (!_lvl.isLoaded(_posF)) return;
+        let _bidF = String(_lvl.getBlock(_fx, _fy, _fz).id || "");
+        if (_bidF !== "minecraft:furnace" && _bidF !== "minecraft:blast_furnace") return;
+        let _beF = _lvl.getBlockEntity(_posF);
+        if (!_beF || typeof _beF.getItem !== "function" || typeof _beF.setItem !== "function") return;
+        let _outSt = _beF.getItem(2);
+        if (!_outSt || _outSt.isEmpty()) return;
+        let _itemId = String(_outSt.id || "");
+        let _zhName = _ingotSet[_itemId];
+        if (!_zhName) return;
+        let _cntF = Number(_outSt.count || 0);
+        if (_cntF <= 0) return;
+        _beF.setItem(2, _IS_f.EMPTY);
+        if (typeof _beF.setChanged === "function") _beF.setChanged();
+        _sb_sharedPoolInsert(_srv, _lvl, _p, _itemId, _cntF);
+        _srv.tell("§b[公共資源池] §f熔爐產出 §e" + _zhName + "×" + _cntF + " §f已自動存入基地公共資源池！");
+      };
+      _tryDrainFurnace(_cx - 12, _cy, _cz - 14);
+      _tryDrainFurnace(_cx - 11, _cy, _cz - 14);
+      _tryDrainFurnace(_cx - 21, _cy, _cz + 6);
+      _tryDrainFurnace(_cx - 7, _cy - 6, _cz - 1);
+      if (_srv.players) {
+        for (let _piF = 0; _piF < _srv.players.size(); _piF++) {
+          let _plF = _srv.players.get(_piF);
+          if (!_plF || _plF.isSpectator() || String(_plF.level.dimension) !== "minecraft:overworld") continue;
+          let _pxF = Math.floor(Number(_plF.x));
+          let _pyF = Math.floor(Number(_plF.y));
+          let _pzF = Math.floor(Number(_plF.z));
+          if (Math.abs(_pxF - _cx) > (_wallR_f + 4) || Math.abs(_pzF - _cz) > (_wallR_f + 4)) continue;
+          for (let _dxF = -4; _dxF <= 4; _dxF++) {
+            for (let _dzF = -4; _dzF <= 4; _dzF++) {
+              for (let _dyF = -1; _dyF <= 2; _dyF++) {
+                _tryDrainFurnace(_pxF + _dxF, _pyF + _dyF, _pzF + _dzF);
+              }
+            }
+          }
+        }
+      }
+    } catch (_eFurn) {}
   }
 });
 

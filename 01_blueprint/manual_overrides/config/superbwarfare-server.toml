@@ -202,7 +202,7 @@
 	#载具被击毁时，乘客受到的伤害
 	# Default: 114514
 	# Range: > 0
-	self_explosion_damage = 16
+	self_explosion_damage = 42
 	#The damage count of self explosion when a vehicle is destroyed
 	#载具被击毁时，对乘客造成的伤害次数
 	# Default: 5
@@ -212,7 +212,7 @@
 	#飞行载具坠机时，乘客受到的伤害
 	# Default: 114514
 	# Range: > 0
-	air_crash_explosion_damage = 18
+	air_crash_explosion_damage = 48
 	#The air crash damage count when an aircraft is destroyed
 	#飞行载具坠机时，对乘客造成的伤害次数
 	# Default: 5
@@ -285,7 +285,7 @@
 		#载具每游戏刻自动回血的数值
 		# Default: 0.05
 		# Range: -1.0E8 ~ 1.0E8
-		repair_amount = 0.15
+		repair_amount = 0.06
 
 [misc]
 	#Set true to enable kill feedback sending

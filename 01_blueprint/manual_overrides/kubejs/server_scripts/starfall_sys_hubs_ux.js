@@ -1294,7 +1294,7 @@ function _sb_cmdTpPanel(_srv, _lvl, _p, _pl) {
   _sb_v068_2_ensureKeys(_p);
   let _prevOpens = Number(_p.getInt("sb_tp_panel_opens"));
   let _prevLast = String(_p.getString("sb_facility_ux_last") || "");
-  let _built = Boolean(_p.getInt("sb_tempad_built") > 0);
+  let _built = Boolean(_p.getBoolean("sb_tempad_built"));
   if (!_built) {
     _p.putString("sb_facility_ux_last", "tp_panel_unbuilt");
     _sb_replyTarget(_pl || _srv, "§e[Tempad 傳送面板] §f尚未建置 Tempad 前線傳送儀，請先於科技樹或核心建置解鎖！");
@@ -1499,17 +1499,15 @@ function _sb_cmdDroneRegroup(_srv, _lvl, _p, _pl, _mode) {
 BlockEvents.rightClicked("tempad:timedoor_projector", _ev => {
   let _lvl = _ev.level;
   if (!_lvl || _lvl.isClientSide()) return;
+  if (String(_lvl.dimension) !== "minecraft:overworld") return;
   let _srv = _lvl.server;
   let _p = _srv ? _srv.persistentData : null;
   if (!_p) return;
-  let _pos = _ev.block.pos;
-  let _tx = _p.getInt("sb_core_x") - 3;
-  let _ty = _p.getInt("sb_core_y");
-  let _tz = _p.getInt("sb_core_z") + 8;
-  if (Math.abs(_pos.x - _tx) <= 2 && Math.abs(_pos.y - _ty) <= 3 && Math.abs(_pos.z - _tz) <= 2) {
-    _ev.cancel();
-    _sb_cmdTpPanel(_srv, _lvl, _p, _ev.player);
+  _ev.cancel();
+  if (!_p.getBoolean("sb_tempad_built") && typeof _sb_buildTempadNetwork === "function") {
+    _sb_buildTempadNetwork(_srv, _lvl, _p, _ev.player);
   }
+  _sb_cmdTpPanel(_srv, _lvl, _p, _ev.player);
 });
 
 BlockEvents.broken(_ev => {

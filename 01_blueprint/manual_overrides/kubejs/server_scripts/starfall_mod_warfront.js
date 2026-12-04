@@ -239,16 +239,47 @@ function _sb_buildWarfrontOutpostList(_sb_p) {
 }
 
 function _sb_isOutpostRoadGap(_dx, _dz, _lane) {
-  if (Math.abs(_dx) <= 2 || Math.abs(_dz) <= 2) return true;
-  if (String(_lane || "") === "center") {
+  let _ln = String(_lane || "");
+  if (_ln === "center") {
     if (((_dx <= -7 && _dz <= -7) || (_dx >= 7 && _dz >= 7)) && Math.abs(_dx - _dz) <= 3) return true;
+    return false;
   }
+  if (_ln === "east" || _ln === "west") {
+    return Math.abs(_dz) <= 2;
+  }
+  if (_ln === "north" || _ln === "south") {
+    return Math.abs(_dx) <= 2;
+  }
+  if (Math.abs(_dx) <= 2 || Math.abs(_dz) <= 2) return true;
   return false;
+}
+
+function _sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz) {
+  if (!_sb_lvl) return false;
+  try {
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _pts = [
+      [_ox, _oz],
+      [_ox - 19, _oz - 19],
+      [_ox + 19, _oz - 19],
+      [_ox - 19, _oz + 19],
+      [_ox + 19, _oz + 19]
+    ];
+    for (let _i = 0; _i < _pts.length; _i++) {
+      if (!_sb_lvl.isLoaded(new _Pos(_pts[_i][0], 64, _pts[_i][1]))) return false;
+    }
+    return true;
+  } catch (_eLd) {
+    return false;
+  }
 }
 
 function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
   let _ox = _sb_op.x;
   let _oz = _sb_op.z;
+  if (!_sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz)) {
+    return null;
+  }
   let _rawOy = _sb_findSafeBuildY(_sb_lvl, _ox, _oz).y;
   let _refX = _sb_p.getInt("sb_core_x");
   let _refY = _sb_p.getInt("sb_core_y");
@@ -338,7 +369,7 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
   _sb_safeSetBlock(_sb_lvl, _ox, _oy, _oz, _isF ? "oritech:iron_plating_block" : "minecraft:crying_obsidian", "minecraft:iron_block");
   _sb_lvl.getBlock(_ox, _oy + 1, _oz).set(_isF ? "minecraft:emerald_block" : "minecraft:redstone_block");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _ox + 4, _oy, _oz - 4, "south", _isF ? "starfall_bastion:chests/poi_t2_armory" : "starfall_bastion:chests/poi_t2_airlift");
-  _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz);
+  _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz, _sb_op.lane);
 
   if (_isF) {
     let _tlvF = _sb_getTroopLevel(_sb_p);
@@ -390,16 +421,58 @@ function _sb_isOutpostCoreOrChestBlock(_sb_p, _sb_bx, _sb_by, _sb_bz) {
   return false;
 }
 
-function _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz) {
+function _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz, _lane) {
   if (!_sb_lvl) return;
   let _n = _sb_nat();
   let _mp = new _n.MBP();
-  let _dirs = [
-    { dx: 0, dz: -1, face: "north", px: 1, pz: 0 },
-    { dx: 0, dz: 1,  face: "south", px: 1, pz: 0 },
-    { dx: 1, dz: 0,  face: "east",  px: 0, pz: 1 },
-    { dx: -1, dz: 0, face: "west",  px: 0, pz: 1 }
-  ];
+  let _ln = String(_lane || "");
+  if (_ln === "center") {
+    let _diagDirs = [
+      { dx: -1, dz: -1 },
+      { dx: 1, dz: 1 }
+    ];
+    for (let _di = 0; _di < _diagDirs.length; _di++) {
+      let _d = _diagDirs[_di];
+      let _curY = _oy;
+      for (let _dist = 12; _dist <= 18; _dist++) {
+        let _cx = _ox + _d.dx * _dist;
+        let _cz = _oz + _d.dz * _dist;
+        let _gy = _sb_findNaturalSurfaceY(_sb_lvl, _cx, _cz, _curY);
+        if (isNaN(_gy) || _gy < 40) _gy = _curY;
+        let _prevY = _curY;
+        if (_dist >= 14 && (_dist % 2 === 0)) {
+          if (_gy > _curY) _curY++;
+          else if (_gy < _curY) _curY--;
+        }
+        _curY = Math.max(_prevY - 1, Math.min(_prevY + 1, Math.max(52, Math.min(142, _curY))));
+        for (let _w = -2; _w <= 2; _w++) {
+          let _tx = _cx + _w;
+          let _tz = _cz - _w;
+          let _isEdgeD = (Math.abs(_w) === 2);
+          _sb_fillFoundationSkirt(_sb_lvl, _tx, _curY, _tz, _isEdgeD);
+          _sb_safeSetBlock(_sb_lvl, _tx, _curY - 1, _tz, _isEdgeD ? "minecraft:polished_deepslate" : "minecraft:gray_concrete", "minecraft:polished_deepslate");
+          _sb_clearColumnAir(_sb_lvl, _tx, _tz, _curY, _curY + 6, _mp);
+        }
+      }
+    }
+    return;
+  }
+  let _dirs = (_ln === "east" || _ln === "west")
+    ? [
+        { dx: 1, dz: 0,  face: "east",  px: 0, pz: 1 },
+        { dx: -1, dz: 0, face: "west",  px: 0, pz: 1 }
+      ]
+    : ((_ln === "north" || _ln === "south")
+      ? [
+          { dx: 0, dz: -1, face: "north", px: 1, pz: 0 },
+          { dx: 0, dz: 1,  face: "south", px: 1, pz: 0 }
+        ]
+      : [
+          { dx: 0, dz: -1, face: "north", px: 1, pz: 0 },
+          { dx: 0, dz: 1,  face: "south", px: 1, pz: 0 },
+          { dx: 1, dz: 0,  face: "east",  px: 0, pz: 1 },
+          { dx: -1, dz: 0, face: "west",  px: 0, pz: 1 }
+        ]);
 
   for (let _di = 0; _di < _dirs.length; _di++) {
     let _d = _dirs[_di];
@@ -1186,7 +1259,10 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
     let _sx = Math.round(_sb_op.x + Math.cos(_ang) * _dist);
     let _sz = Math.round(_sb_op.z + Math.sin(_ang) * _dist);
     let _sy = _sb_oy;
-    try { _sy = _sb_findSafeBuildY(_sb_lvl, _sx, _sz).y; } catch (_eSy) {}
+    try {
+      let _candY = _sb_findSafeBuildY(_sb_lvl, _sx, _sz).y;
+      _sy = Math.max(_sb_oy - 2, _candY);
+    } catch (_eSy) {}
     try {
       let _m = _sb_lvl.createEntity(_spec.id);
       if (!_m) continue;
@@ -1254,6 +1330,18 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
   _sb_p.putInt("sb_wf_cap_stage_" + _sb_op.idx, 0);
   _sb_removeOutpostCapBossbar(_sb_srv, _sb_op.idx);
   _sb_p.putInt("sb_wf_grepulse_cd_" + _sb_op.idx, Number(_sb_srv.tickCount) + 1200);
+  _sb_p.putInt("sb_wf_truce_until_" + _sb_op.idx, Number(_sb_srv.tickCount) + 3600);
+  try {
+    let _AABB_clr = _sb_cls("net.minecraft.world.phys.AABB");
+    let _clrBox = new _AABB_clr(_sb_op.x - 26, _sb_oy - 6, _sb_op.z - 26, _sb_op.x + 26, _sb_oy + 18, _sb_op.z + 26);
+    let _clrEnts = _sb_lvl.getEntitiesWithin(_clrBox);
+    for (let _ci = 0; _ci < _clrEnts.size(); _ci++) {
+      let _ce = _clrEnts.get(_ci);
+      if (_ce && _ce.isAlive() && _ce.tags && _ce.tags.contains("sb_cap_defender")) {
+        _ce.discard();
+      }
+    }
+  } catch (_eClrDef) {}
 
   _sb_lvl.getBlock(_sb_op.x, _sb_oy, _sb_op.z).set("minecraft:iron_block");
   _sb_lvl.getBlock(_sb_op.x, _sb_oy + 1, _sb_op.z).set("minecraft:emerald_block");
@@ -1363,6 +1451,7 @@ function _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy) {
   _sb_p.putInt("sb_wf_cap_stage_" + _sb_op.idx, 0);
   _sb_removeOutpostCapBossbar(_sb_srv, _sb_op.idx);
   _sb_p.putInt("sb_wf_grepulse_cd_" + _sb_op.idx, Number(_sb_srv.tickCount) + 1200);
+  _sb_p.putInt("sb_wf_truce_until_" + _sb_op.idx, Number(_sb_srv.tickCount) + 1200);
   try {
     let _AABBf = _sb_cls("net.minecraft.world.phys.AABB");
     let _cxF = Number(_sb_p.getInt("sb_core_x"));
@@ -1466,6 +1555,13 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
       continue;
     }
     let _oy = _sb_p.getInt("sb_wf_y_" + _op.idx);
+    let _truceKey = "sb_wf_truce_until_" + _op.idx;
+    let _truceUntil = _sb_p.getInt(_truceKey);
+    if (_truceUntil > _sb_tick + 7200) {
+      _truceUntil = 0;
+      _sb_p.putInt(_truceKey, 0);
+    }
+    let _inTruce = (_truceUntil > _sb_tick);
 
     if (_op.owner === "friendly") {
       let _eKey = "sb_wf_ecap_fp_" + _op.idx;
@@ -1498,11 +1594,11 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
         }
       } catch (_eCntF) {}
       if (!_countedJavaF) {
-        let _boxF = new _AABB(_op.x - 18, _oy - 8, _op.z - 18, _op.x + 18, _oy + 14, _op.z + 18);
+        let _boxF = new _AABB(_op.x - 18, _oy - 2, _op.z - 18, _op.x + 18, _oy + 14, _op.z + 18);
         let _entsF = _sb_lvl.getEntitiesWithin(_boxF);
         for (let _ei = 0; _ei < _entsF.size(); _ei++) {
           let _e = _entsF.get(_ei);
-          if (!_e || !_e.isAlive()) continue;
+          if (!_e || !_e.isAlive() || Number(_e.y) < (_oy - 1.5)) continue;
           let _tags = _e.tags;
           if (_tags && (_tags.contains("sb_lane_friendly") || _tags.contains("sb_base_guard") || _tags.contains("sb_hired_guard"))) {
             _fIn++;
@@ -1512,9 +1608,18 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
         }
       }
 
-      if (_eIn >= 2 && _eIn > _fIn) {
-        let _sf = _sb_getOutpostStrengthFactor(_sb_p, _op, _dayNum);
-        let _deltaE = Math.max(12, Math.min(95, Math.round((16 + (_eIn - _fIn) * 7) * (_sf.pastHalf ? 1.60 : 1.0) * Math.min(2.0, _sf.dayMult))));
+      if (_inTruce) {
+        if (_eFp > 0) {
+          _eFp = 0;
+          _sb_p.putInt(_eKey, 0);
+        }
+        _sb_removeOutpostCapBossbar(_sb_srv, _op.idx);
+      } else if (_eIn >= 2 && _eIn > _fIn) {
+        let _surplus = Math.min(6, Math.max(0, _eIn - _fIn));
+        let _deltaE = Math.max(8, Math.min(32, Math.round(10 + _surplus * 3.5)));
+        if (_fPlayersInZone.length > 0) {
+          _deltaE = Math.max(4, Math.round(_deltaE * 0.40));
+        }
         _eFp = Math.min(1000, _eFp + _deltaE);
         _sb_p.putInt(_eKey, _eFp);
         let _epct = Math.floor(_eFp / 10);
@@ -1590,7 +1695,7 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
     let _progFp = _sb_p.getInt(_fpKey);
     let _stage = _sb_p.getInt(_stKey);
 
-    if (_inZone.length > 0) {
+    if (_inZone.length > 0 && !_inTruce) {
       let _hostiles = 0;
       let _countedJavaE = false;
       try {
@@ -1601,11 +1706,11 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
         }
       } catch (_eCntE) {}
       if (!_countedJavaE) {
-        let _box = new _AABB(_op.x - 18, _oy - 8, _op.z - 18, _op.x + 18, _oy + 14, _op.z + 18);
+        let _box = new _AABB(_op.x - 18, _oy - 2, _op.z - 18, _op.x + 18, _oy + 14, _op.z + 18);
         let _ents = _sb_lvl.getEntitiesWithin(_box);
         for (let _ei = 0; _ei < _ents.size(); _ei++) {
           let _e = _ents.get(_ei);
-          if (_e && _e.isAlive() && _e.tags && (_e.tags.contains("sb_cap_defender") || _e.tags.contains("sb_lane_enemy"))) {
+          if (_e && _e.isAlive() && Number(_e.y) >= (_oy - 1.5) && _e.tags && (_e.tags.contains("sb_cap_defender") || _e.tags.contains("sb_lane_enemy"))) {
             _hostiles++;
           }
         }
@@ -1694,7 +1799,7 @@ function _sb_isProtectedInfraCoord(_sb_p, _sb_wx, _sb_wz, _sb_ops) {
   if (_sb_ops) {
     for (let _oi = 0; _oi < _sb_ops.length; _oi++) {
       let _op = _sb_ops[_oi];
-      if (Math.abs(_sb_wx - _op.x) <= 10 && Math.abs(_sb_wz - _op.z) <= 10) return true;
+      if (Math.abs(_sb_wx - _op.x) <= 12 && Math.abs(_sb_wz - _op.z) <= 12) return true;
     }
   }
   if (_sb_p.contains("sb_citadel_x") && _sb_p.contains("sb_citadel_z")) {
@@ -1754,12 +1859,13 @@ function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_r
     let _op = _sb_ops[_oi];
     if (_byLane[_op.lane]) _byLane[_op.lane].push(_op);
   }
+  let _yCenter = _sb_findCausewayEndSurfaceY(_sb_lvlOpt, _sb_cx + _wallR + 10, _sb_cz + _wallR + 10, _sb_cy);
   let _yEast = _sb_findCausewayEndSurfaceY(_sb_lvlOpt, _sb_cx + _wallR + 10, _sb_cz, _sb_cy);
   let _ySouth = _sb_findCausewayEndSurfaceY(_sb_lvlOpt, _sb_cx, _sb_cz + _wallR + 10, _sb_cy);
   let _yNorth = _sb_findCausewayEndSurfaceY(_sb_lvlOpt, _sb_cx, _sb_cz - _wallR - 10, _sb_cy);
   let _yWest = _sb_findCausewayEndSurfaceY(_sb_lvlOpt, _sb_cx - _wallR - 10, _sb_cz, _sb_cy);
   let _routes = {
-    center: [{ x: _sb_cx + _wallR + 11, z: _sb_cz + _wallR + 11, yHint: _sb_cy, opIdx: -1 }],
+    center: [{ x: _sb_cx + _wallR + 11, z: _sb_cz + _wallR + 11, yHint: _yCenter, opIdx: -1 }],
     east: [{ x: _sb_cx + _wallR + 11, z: _sb_cz, yHint: _yEast, opIdx: -1 }],
     south: [{ x: _sb_cx, z: _sb_cz + _wallR + 11, yHint: _ySouth, opIdx: -1 }],
     north: [{ x: _sb_cx, z: _sb_cz - _wallR - 10 - 1, yHint: _yNorth, opIdx: -1 }],
@@ -1856,7 +1962,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
         if (_opA) {
           if (_sb_p.contains("sb_wf_y_" + _opA.idx)) {
             _A.yHint = _sb_p.getInt("sb_wf_y_" + _opA.idx);
-          } else if (_sb_lvl.isLoaded(new _Pos(_A.x, 64, _A.z))) {
+          } else if (_sb_isOutpostFootprintLoaded(_sb_lvl, _A.x, _A.z)) {
             _A.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opA);
           } else {
             continue;
@@ -1868,7 +1974,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
         if (_opB) {
           if (_sb_p.contains("sb_wf_y_" + _opB.idx)) {
             _B.yHint = _sb_p.getInt("sb_wf_y_" + _opB.idx);
-          } else if (_sb_lvl.isLoaded(new _Pos(_B.x, 64, _B.z))) {
+          } else if (_sb_isOutpostFootprintLoaded(_sb_lvl, _B.x, _B.z)) {
             _B.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opB);
           }
         }
@@ -2441,6 +2547,14 @@ function _sb_tickAbstractWarfrontPush(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     }
     if (_nearPl) continue;
 
+    let _truceKeyA = "sb_wf_truce_until_" + _frontF.idx;
+    let _truceUntilA = _sb_p.getInt(_truceKeyA);
+    if (_truceUntilA > _sb_tick + 7200) {
+      _truceUntilA = 0;
+      _sb_p.putInt(_truceKeyA, 0);
+    }
+    if (_truceUntilA > _sb_tick) continue;
+
     let _fpKey = "sb_wf_ecap_fp_" + _frontF.idx;
     let _warnKey = "sb_wf_ewarn_" + _frontF.idx;
     let _stepFp = 55 + Math.min(35, _day * 4);
@@ -2646,10 +2760,28 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     if (!_near) continue;
 
     if (!_sb_p.getBoolean("sb_wf_built_" + _op.idx)) {
-      _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _op);
-      _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
+      if (_sb_isOutpostFootprintLoaded(_sb_lvl, _op.x, _op.z)) {
+        let _matY = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _op);
+        if (_matY !== null && _matY !== undefined) {
+          _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
+        } else {
+          continue;
+        }
+      } else {
+        continue;
+      }
     }
     let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : _sb_findSurfaceY(_sb_lvl, _op.x, _op.z);
+    if (_sb_isOutpostFootprintLoaded(_sb_lvl, _op.x, _op.z)) {
+      let _f1 = String(_sb_lvl.getBlock(_op.x + 3, _oy - 1, _op.z + 3).id || "");
+      let _f2 = String(_sb_lvl.getBlock(_op.x - 3, _oy - 1, _op.z - 3).id || "");
+      if (_f1 !== "minecraft:polished_deepslate" && _f1 !== "minecraft:gray_concrete" &&
+          _f2 !== "minecraft:polished_deepslate" && _f2 !== "minecraft:gray_concrete") {
+        _sb_p.putBoolean("sb_wf_built_" + _op.idx, false);
+        let _reY = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _op);
+        if (_reY !== null && _reY !== undefined) _oy = _reY;
+      }
+    }
     if (_sb_p.getBoolean("sb_wf_pending_eflip_" + _op.idx)) {
       _sb_p.putBoolean("sb_wf_pending_eflip_" + _op.idx, false);
       try { _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _op, _oy); } catch (_ePendE) {}

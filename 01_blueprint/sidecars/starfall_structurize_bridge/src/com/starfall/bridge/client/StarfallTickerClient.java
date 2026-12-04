@@ -26,7 +26,9 @@ public final class StarfallTickerClient {
         }
     }
 
-    private static final String[] KEEP_IN_CHAT_ALERT_PREFIXES = {
+    private static final String[] KEEP_IN_CHAT_ALERT_PREFIXES = {};
+
+    private static final String[] MARQUEE_PREFIXES = {
             "[核心受襲警報]",
             "[北門",
             "[南門",
@@ -45,20 +47,19 @@ public final class StarfallTickerClient {
             "[Ballistix 空襲預警！]",
             "[反裝甲警報]",
             "[離子風暴壓降警告！]",
-            "[酸雨腐蝕防線]",
+            "[酸雨腐蝕",
             "[末日酸雨警報]",
             "[高壓雷暴警報]",
-            "[高壓落雷警告]",
+            "[高壓落雷",
             "[旋風氣旋警報]",
             "[濃霧沙塵暴警報]",
             "[進攻方位鎖定]",
-            "[最終警報]"
-    };
-
-    private static final String[] MARQUEE_PREFIXES = {
+            "[最終警報]",
             "[星殞戰報]",
             "[星殞核心]",
             "[星殞堡壘]",
+            "[星殞氣象]",
+            "[星殞警報]",
             "[測試快進]",
             "[戰地據點",
             "[據點",
@@ -68,6 +69,7 @@ public final class StarfallTickerClient {
             "[防衛通知]",
             "[核心升級",
             "[核心防線重整]",
+            "[核心決戰",
             "[自動挖礦機",
             "[挖礦機獨立升級",
             "[第 ",
@@ -75,6 +77,9 @@ public final class StarfallTickerClient {
             "[屍潮",
             "[黎明破曉",
             "[夜間預警]",
+            "[夜間戰場",
+            "[昨日夜戰王牌",
+            "[黃昏戰備提醒",
             "[雷達掃蕩]",
             "[電網",
             "[電廠",
@@ -85,14 +90,35 @@ public final class StarfallTickerClient {
             "[兵營軍備",
             "[基地升級",
             "[基地擴建",
-            "[高壓落雷",
+            "[基地砲塔",
             "[避雷針攔截]",
             "[CelesTech 氣象護盾",
             "[防空系統攔截成功！]",
             "[備用電池組併網穩壓！]",
             "[基地駐軍補充]",
             "[基地金庫]",
-            "[基地建設"
+            "[基地建設",
+            "[防禦工事遭破拆]",
+            "[MFFS",
+            "[軌道掃射]",
+            "[新星齊射]",
+            "[砲塔目標",
+            "[護盾過載",
+            "[裝甲護航",
+            "[全隊彈藥空投",
+            "[軌道雷射",
+            "[遠程戰報]",
+            "[遠程失守]",
+            "[迫擊砲陣地",
+            "[血月反攻",
+            "[主堡增援]",
+            "[NPC 解鎖]",
+            "[新軍需官",
+            "[T0 設施",
+            "[Lv1 防線",
+            "[工程無人機",
+            "[冷戰保護]",
+            "[公共資源池]"
     };
 
     private static final Deque<TickerItem> QUEUE = new ArrayDeque<>();
@@ -111,7 +137,6 @@ public final class StarfallTickerClient {
         if (initialized) return;
         initialized = true;
         NeoForge.EVENT_BUS.addListener(ClientChatReceivedEvent.System.class, StarfallTickerClient::onChatReceived);
-        NeoForge.EVENT_BUS.addListener(ClientChatReceivedEvent.class, StarfallTickerClient::onChatReceived);
         NeoForge.EVENT_BUS.addListener(StarfallTickerClient::onRenderGui);
     }
 
@@ -162,19 +187,13 @@ public final class StarfallTickerClient {
     }
 
     private static boolean isKeepInChatAlert(String plain) {
-        if (plain.contains("防線遭突破") || plain.contains("遭攻破") || plain.contains("城牆遭破壞")) {
-            return true;
-        }
-        String norm = normalizeForPrefix(plain);
-        for (String pfx : KEEP_IN_CHAT_ALERT_PREFIXES) {
-            if (plain.startsWith(pfx) || norm.startsWith(pfx)) {
-                return true;
-            }
-        }
         return false;
     }
 
     private static boolean shouldCapture(String plain) {
+        if (plain.contains("防線遭突破") || plain.contains("遭攻破") || plain.contains("城牆遭破壞")) {
+            return true;
+        }
         String norm = normalizeForPrefix(plain);
         for (String pfx : MARQUEE_PREFIXES) {
             if (plain.startsWith(pfx) || norm.startsWith(pfx)) {
