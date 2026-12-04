@@ -93,12 +93,12 @@ function _sb_damagePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_attackerNam
     _sb_srv.runCommandSilent("playsound minecraft:block.beacon.deactivate hostile @a " + _px + " " + _py + " " + _pz + " 1.0 0.7");
     _sb_srv.runCommandSilent("particle minecraft:large_smoke " + (_px + 0.5) + " " + (_py + 1.2) + " " + (_pz + 0.5) + " 0.9 0.9 0.9 0.05 24 force");
     _sb_playRadioAlert(_sb_srv, "power_blackout");
-    _sb_srv.tell("§c§l[基地發電廠跳電！] §f" + _sb_attackerName + " 破壞了發電機組，全基地供電暫停 40 秒！（右鍵電廠主機或輪盤「搶修」可立即復電）");
+    _sb_emitAlert(_sb_srv, _sb_p, "crit", "§c§l[基地發電廠跳電！] §f" + _sb_attackerName + " 破壞了發電機組，全基地供電暫停 40 秒！（右鍵電廠主機或輪盤「搶修」可立即復電）");
   } else {
     let _lastA = _sb_p.getInt("sb_last_power_hit_alert");
     if (_lastA === 0 || (_sb_tick - _lastA) >= 120) {
       _sb_p.putInt("sb_last_power_hit_alert", _sb_tick);
-      _sb_srv.tell("§e[電廠受襲] §f敵軍正在破壞「" + _spec.label + "」(" + _px + ", " + _pz + ")！電廠剩餘 HP：§c" + _nhp + "/100§f！");
+      _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e[電廠受襲] §f敵軍正在破壞「" + _spec.label + "」(" + _px + ", " + _pz + ")！電廠剩餘 HP：§c" + _nhp + "/100§f！");
     }
   }
 }
@@ -201,7 +201,7 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
         }
       }
       if (_spawnedR > 0) {
-        _sb_srv.tell("§e§l[電網突襲警訊] §f偵測到 §c" + _spawnedR + " 名敵方破壞兵§f企圖摸進基地發電廠（" + _sb_p.getInt("sb_power_x") + ", " + _sb_p.getInt("sb_power_z") + "），請留意防線避免跳電！");
+        _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e§l[電網突襲警訊] §f偵測到 §c" + _spawnedR + " 名敵方破壞兵§f企圖摸進基地發電廠（" + _sb_p.getInt("sb_power_x") + ", " + _sb_p.getInt("sb_power_z") + "），請留意防線避免跳電！");
       }
     }
   }
@@ -251,9 +251,9 @@ function _sb_buildStarterCampT0(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz)
 
   // Asymmetric tactical courtyard lighting & low FOB sandbag barricades (breaks rigid grid monotony)
   let _sb_streetLamps = [
-    [_sb_cx - 2, _sb_cz - 18], [_sb_cx + 2, _sb_cz - 18],
-    [_sb_cx - 2, _sb_cz + 18], [_sb_cx + 2, _sb_cz + 18],
-    [_sb_cx + 17, _sb_cz - 3], [_sb_cx - 17, _sb_cz + 2]
+    [_sb_cx - 3, _sb_cz - 18], [_sb_cx + 3, _sb_cz - 18],
+    [_sb_cx - 3, _sb_cz + 18], [_sb_cx + 3, _sb_cz + 18],
+    [_sb_cx + 17, _sb_cz - 3], [_sb_cx - 17, _sb_cz + 3]
   ];
   for (let _sl = 0; _sl < _sb_streetLamps.length; _sl++) {
     let _slx = _sb_streetLamps[_sl][0];
@@ -315,7 +315,7 @@ function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _s
       if (Math.abs(_sb_dx) !== _r0 && Math.abs(_sb_dz) !== _r0) continue;
       let _sb_wx = _sb_cx + _sb_dx;
       let _sb_wz = _sb_cz + _sb_dz;
-      let _sb_isGate = (Math.abs(_sb_dx) <= 1 && Math.abs(_sb_dz) === _r0) || (Math.abs(_sb_dz) <= 1 && Math.abs(_sb_dx) === _r0);
+      let _sb_isGate = (Math.abs(_sb_dx) <= 2 && Math.abs(_sb_dz) === _r0) || (Math.abs(_sb_dz) <= 2 && Math.abs(_sb_dx) === _r0);
       if (_sb_isGate) {
         let _sb_gFace = (_sb_dz === -_r0) ? "north" : ((_sb_dz === _r0) ? "south" : ((_sb_dx === -_r0) ? "west" : "east"));
         _sb_lvl.getBlock(_sb_wx, _sb_cy, _sb_wz).set("minecraft:iron_door", { facing: _sb_gFace, half: "lower", hinge: "left", open: "false" });
@@ -334,10 +334,10 @@ function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _s
 
   // Gatehouse arch pillars & outer corner buttresses
   let _sb_gateArchPosts = [
-    [_sb_cx - 2, _sb_cz - _r0], [_sb_cx + 2, _sb_cz - _r0],
-    [_sb_cx - 2, _sb_cz + _r0], [_sb_cx + 2, _sb_cz + _r0],
-    [_sb_cx - _r0, _sb_cz - 2], [_sb_cx - _r0, _sb_cz + 2],
-    [_sb_cx + _r0, _sb_cz - 2], [_sb_cx + _r0, _sb_cz + 2]
+    [_sb_cx - 3, _sb_cz - _r0], [_sb_cx + 3, _sb_cz - _r0],
+    [_sb_cx - 3, _sb_cz + _r0], [_sb_cx + 3, _sb_cz + _r0],
+    [_sb_cx - _r0, _sb_cz - 3], [_sb_cx - _r0, _sb_cz + 3],
+    [_sb_cx + _r0, _sb_cz - 3], [_sb_cx + _r0, _sb_cz + 3]
   ];
   for (let _gp = 0; _gp < _sb_gateArchPosts.length; _gp++) {
     _sb_safeSetBlock(_sb_lvl, _sb_gateArchPosts[_gp][0], _sb_cy + 3, _sb_gateArchPosts[_gp][1], "superbwarfare:steel_block", "minecraft:polished_deepslate");
@@ -367,10 +367,10 @@ function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _s
   }
 
   let _sb_wallTorches = [
-    [_sb_cx - 2, _sb_cy + 4, _sb_cz - _r0], [_sb_cx + 2, _sb_cy + 4, _sb_cz - _r0],
-    [_sb_cx - 2, _sb_cy + 4, _sb_cz + _r0], [_sb_cx + 2, _sb_cy + 4, _sb_cz + _r0],
-    [_sb_cx - _r0, _sb_cy + 4, _sb_cz - 2], [_sb_cx - _r0, _sb_cy + 4, _sb_cz + 2],
-    [_sb_cx + _r0, _sb_cy + 4, _sb_cz - 2], [_sb_cx + _r0, _sb_cy + 4, _sb_cz + 2]
+    [_sb_cx - 3, _sb_cy + 4, _sb_cz - _r0], [_sb_cx + 3, _sb_cy + 4, _sb_cz - _r0],
+    [_sb_cx - 3, _sb_cy + 4, _sb_cz + _r0], [_sb_cx + 3, _sb_cy + 4, _sb_cz + _r0],
+    [_sb_cx - _r0, _sb_cy + 4, _sb_cz - 3], [_sb_cx - _r0, _sb_cy + 4, _sb_cz + 3],
+    [_sb_cx + _r0, _sb_cy + 4, _sb_cz - 3], [_sb_cx + _r0, _sb_cy + 4, _sb_cz + 3]
   ];
   for (let _sb_t = 0; _sb_t < _sb_wallTorches.length; _sb_t++) {
     let _sb_tp = _sb_wallTorches[_sb_t];
@@ -567,10 +567,16 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
         let _pl = _sb_players.get(_pi);
         if (!_pl || _pl.isSpectator()) continue;
         if (String(_pl.level.dimension) !== "minecraft:overworld") continue;
-        if (Math.abs(Number(_pl.y) - _sb_cy) > _yTol) continue;
+        let _riding = false;
+        try { _riding = Boolean(_pl.isPassenger && _pl.isPassenger()); } catch (_eRdg) {}
+        let _effYTol = _riding ? (_yTol + 1.5) : _yTol;
+        if (Math.abs(Number(_pl.y) - _sb_cy) > _effYTol) continue;
+        let _effThreshSq = _riding
+          ? Math.max(_threshSq, _threshSq >= 60.0 ? (13.5 * 13.5) : (_threshSq >= 45.0 ? (11.5 * 11.5) : (_threshSq >= 30.0 ? (11.0 * 11.0) : (9.5 * 9.5))))
+          : _threshSq;
         let _dx = Number(_pl.x) - _gxCenter;
         let _dz = Number(_pl.z) - _gzCenter;
-        if ((_dx * _dx + _dz * _dz) <= _threshSq) return true;
+        if ((_dx * _dx + _dz * _dz) <= _effThreshSq) return true;
       }
     }
     try {
@@ -609,7 +615,7 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
         _HP.cleanOrphanGateBlocks(_sb_overworld, _gx, _sb_cy, _gz, _d.axis === "x");
       } catch (_eCln) {}
     } else {
-      for (let _offC = -1; _offC <= 1; _offC++) {
+      for (let _offC = -2; _offC <= 2; _offC++) {
         let _bxC = _gx + (_d.axis === "x" ? _offC : 0);
         let _bzC = _gz + (_d.axis === "z" ? _offC : 0);
         let _botId = String(_sb_overworld.getBlock(_bxC, _sb_cy, _bzC).id);
@@ -629,12 +635,12 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
     if ((_sb_gateManualUntil[_key] || 0) > _sb_nowTick) continue;
 
     let _wasOpen = Boolean(_sb_gateOpenMap[_key]);
-    let _threshSq = _wasOpen ? (4.5 * 4.5) : (3.8 * 3.8);
-    let _shouldOpen = _hasFriendlyNearGate(_gx + 0.5, _gz + 0.5, 3.5, _threshSq, 5);
+    let _threshSq = _wasOpen ? (6.2 * 6.2) : (5.0 * 5.0);
+    let _shouldOpen = _hasFriendlyNearGate(_gx + 0.5, _gz + 0.5, 4.5, _threshSq, 12);
 
     if (_shouldOpen !== _wasOpen) {
       let _changedAny = false;
-      for (let _off = -1; _off <= 1; _off++) {
+      for (let _off = -2; _off <= 2; _off++) {
         let _bx = _gx + (_d.axis === "x" ? _off : 0);
         let _bz = _gz + (_d.axis === "z" ? _off : 0);
         if (_sb_setTechDoorPanelOpen(_sb_overworld, _bx, _sb_cy, _bz, _shouldOpen)) {
@@ -659,8 +665,8 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
         let _hKey = "hangar_" + _dzList[_hi];
         if ((_sb_gateManualUntil[_hKey] || 0) > _sb_nowTick) continue;
         let _wasHOpen = Boolean(_sb_gateOpenMap[_hKey]);
-        let _hThreshSq = _wasHOpen ? (7.5 * 7.5) : (6.0 * 6.0);
-        let _shouldHOpen = _hasFriendlyNearGate(_hxCenter + 0.5, _hz + 0.5, 5.0, _hThreshSq, 8);
+        let _hThreshSq = _wasHOpen ? (8.5 * 8.5) : (7.0 * 7.0);
+        let _shouldHOpen = _hasFriendlyNearGate(_hxCenter + 0.5, _hz + 0.5, 5.5, _hThreshSq, 12);
         if (_shouldHOpen !== _wasHOpen) {
           let _hChanged = _sb_setHangarDoor5WideOpen(_sb_overworld, _sb_cx, _sb_cy, _sb_cz, _dzList[_hi], _shouldHOpen);
           if (_hChanged) {
@@ -674,7 +680,7 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
   }
 }
 
-function _sb_applyGateTierToAllWalls(_sb_srv, _sb_lvl, _sb_p) {
+function _sb_applyGateTierToAllWalls(_sb_srv, _sb_lvl, _sb_p, _preserveBreached) {
   let _sb_wlv = _sb_p.getInt("sb_wall_lv");
   if (_sb_wlv <= 0) return;
   let _sb_cx = _sb_p.getInt("sb_core_x");
@@ -697,10 +703,21 @@ function _sb_applyGateTierToAllWalls(_sb_srv, _sb_lvl, _sb_p) {
     let _d = _sb_dirs[_di];
     let _gx = _sb_cx + _d.dx * _r;
     let _gz = _sb_cz + _d.dz * _r;
-    for (let _off = -1; _off <= 1; _off++) {
+    let _isBreached = Boolean(_preserveBreached) && _sb_p.contains("sb_gate_hp_" + _d.face) && _sb_p.getInt("sb_gate_hp_" + _d.face) <= 0;
+    for (let _off = -2; _off <= 2; _off++) {
       let _bx = _gx + (_d.axis === "x" ? _off : 0);
       let _bz = _gz + (_d.axis === "z" ? _off : 0);
-      _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _bx, _sb_cy, _bz, _d.face, _wallBlk, _topDy, _capBlk, _sb_glv);
+      if (_isBreached) {
+        _sb_lvl.getBlock(_bx, _sb_cy + 1, _bz).set("minecraft:air");
+        _sb_lvl.getBlock(_bx, _sb_cy, _bz).set("minecraft:air");
+        let _lintel = (_sb_glv >= 4) ? "securitycraft:reinforced_deepslate_bricks" : _wallBlk;
+        for (let _dy = 2; _dy <= _topDy; _dy++) {
+          let _blk = (_dy === _topDy && _capBlk) ? _capBlk : _lintel;
+          _sb_lvl.getBlock(_bx, _sb_cy + _dy, _bz).set(_blk);
+        }
+      } else {
+        _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _bx, _sb_cy, _bz, _d.face, _wallBlk, _topDy, _capBlk, _sb_glv);
+      }
     }
     if (_sb_glv >= 4) {
       for (let _sd = -3; _sd <= 3; _sd++) {
@@ -752,7 +769,7 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
       if (_sb_wlv >= 4 && _dz === _r && _dx >= 12 && _dx <= 16) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
-      let _isGate = (Math.abs(_dx) <= 1 && Math.abs(_dz) === _r) || (Math.abs(_dz) <= 1 && Math.abs(_dx) === _r);
+      let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r);
       if (_isGate) {
         let _dFace = (_dz === -_r) ? "north" : ((_dz === _r) ? "south" : ((_dx === -_r) ? "west" : "east"));
         let _b0 = String(_sb_lvl.getBlock(_wx, _sb_cy, _wz).id);
@@ -825,7 +842,7 @@ function _sb_upgradeWallsAndDoors(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_
       if (Math.abs(_dx) !== _r0 && Math.abs(_dz) !== _r0) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
-      let _isGate = (Math.abs(_dx) <= 1 && Math.abs(_dz) === _r0) || (Math.abs(_dz) <= 1 && Math.abs(_dx) === _r0);
+      let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r0) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r0);
       if (_isGate) {
         let _dFace = (_dz === -_r0) ? "north" : ((_dz === _r0) ? "south" : ((_dx === -_r0) ? "west" : "east"));
         _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _wx, _sb_cy, _wz, _dFace, _sb_wallId, 3, null, _glv);
@@ -1220,7 +1237,7 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       if (Math.abs(_dx) !== _r3 && Math.abs(_dz) !== _r3) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
-      let _isGate = (Math.abs(_dx) <= 1 && Math.abs(_dz) === _r3) || (Math.abs(_dz) <= 1 && Math.abs(_dx) === _r3);
+      let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r3) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r3);
       if (_isGate) {
         let _dFace = (_dz === -_r3) ? "north" : ((_dz === _r3) ? "south" : ((_dx === -_r3) ? "west" : "east"));
         _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _wx, _sb_cy, _wz, _dFace, "minecraft:deepslate_bricks", 3, null, _glv);
@@ -1317,7 +1334,7 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       if (_dz === _r4 && _dx >= 12 && _dx <= 16) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
-      let _isGate = (Math.abs(_dx) <= 1 && Math.abs(_dz) === _r4) || (Math.abs(_dz) <= 1 && Math.abs(_dx) === _r4);
+      let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r4) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r4);
       if (_isGate) {
         let _dFace = (_dz === -_r4) ? "north" : ((_dz === _r4) ? "south" : ((_dx === -_r4) ? "west" : "east"));
         _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _wx, _sb_cy, _wz, _dFace, "securitycraft:reinforced_deepslate_bricks", 4, "minecraft:polished_blackstone_bricks", _glv);
@@ -1407,7 +1424,7 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       if (_dz === _r5 && _dx >= 12 && _dx <= 16) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
-      let _isGate = (Math.abs(_dx) <= 1 && Math.abs(_dz) === _r5) || (Math.abs(_dz) <= 1 && Math.abs(_dx) === _r5);
+      let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r5) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r5);
       if (_isGate) {
         let _dFace = (_dz === -_r5) ? "north" : ((_dz === _r5) ? "south" : ((_dx === -_r5) ? "west" : "east"));
         _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _wx, _sb_cy, _wz, _dFace, "securitycraft:reinforced_deepslate_bricks", 4, "minecraft:polished_blackstone_bricks", _glv);

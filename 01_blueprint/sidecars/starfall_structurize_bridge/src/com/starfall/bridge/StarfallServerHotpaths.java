@@ -574,10 +574,15 @@ public final class StarfallServerHotpaths {
         for (int pi = 0; pi < players.size(); pi++) {
             ServerPlayer pl = players.get(pi);
             if (pl == null || pl.isSpectator()) continue;
-            if (Math.abs(pl.getY() - cy) > yTol) continue;
+            boolean riding = pl.isPassenger();
+            double effYTol = riding ? (yTol + 1.5) : yTol;
+            if (Math.abs(pl.getY() - cy) > effYTol) continue;
+            double effThreshSq = riding
+                    ? Math.max(threshSq, threshSq >= 60.0 ? (13.5 * 13.5) : (threshSq >= 45.0 ? (11.5 * 11.5) : (threshSq >= 30.0 ? (11.0 * 11.0) : (9.5 * 9.5))))
+                    : threshSq;
             double dx = pl.getX() - gxCenter;
             double dz = pl.getZ() - gzCenter;
-            if ((dx * dx + dz * dz) <= threshSq) {
+            if ((dx * dx + dz * dz) <= effThreshSq) {
                 return true;
             }
         }
@@ -608,7 +613,7 @@ public final class StarfallServerHotpaths {
         int cleaned = 0;
         BlockPos.MutableBlockPos botPos = new BlockPos.MutableBlockPos();
         BlockPos.MutableBlockPos topPos = new BlockPos.MutableBlockPos();
-        for (int off = -1; off <= 1; off++) {
+        for (int off = -2; off <= 2; off++) {
             int bx = gx + (axisX ? off : 0);
             int bz = gz + (!axisX ? off : 0);
             botPos.set(bx, cy, bz);
@@ -1624,7 +1629,7 @@ public final class StarfallServerHotpaths {
                     }
                 }
             }
-            if ((ey < (cy - 10.0) || distCore > 68.0) && !nearPlayer) {
+            if ((ey < (cy - 10.0) || distCore > Math.max(68.0, wallR + 22.0)) && !nearPlayer) {
                 String d = (dirs != null && dirs.length > 0) ? dirs[rng.nextInt(dirs.length)] : "south";
                 int rMin = wallR + 10;
                 int rMax = wallR + 18;
@@ -1651,6 +1656,7 @@ public final class StarfallServerHotpaths {
         int sampleDirCode = 0;
         int sampleDist = 0;
         if (enableFinalRadar && raiders.size() >= 1 && raiders.size() <= 6) {
+            double bestDist = Double.MAX_VALUE;
             for (int ri = 0; ri < raiders.size(); ri++) {
                 LivingEntity re = raiders.get(ri);
                 try {
@@ -1658,10 +1664,12 @@ public final class StarfallServerHotpaths {
                     highlighted++;
                 } catch (Throwable ignored) {
                 }
-                if (ri == 0) {
-                    double dx = re.getX() - cx;
-                    double dz = re.getZ() - cz;
-                    sampleDist = (int) Math.round(Math.hypot(dx, dz));
+                double dx = re.getX() - cx;
+                double dz = re.getZ() - cz;
+                double dist = Math.hypot(dx, dz);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    sampleDist = (int) Math.round(dist);
                     if (Math.abs(dx) >= Math.abs(dz)) {
                         sampleDirCode = dx >= 0.0 ? 1 : 2;
                     } else {

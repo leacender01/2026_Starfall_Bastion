@@ -108,8 +108,8 @@ function _sb_buildSecurityMinefield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
     let _sp = _specs[_si];
     // Mount SecurityCraft perimeter alarm beacon on gate shoulder (never harmful to players)
     try {
-      let _ax = _sp.gx + (_sp.axis === "x" ? 2 : 0);
-      let _az = _sp.gz + (_sp.axis === "z" ? 2 : 0);
+      let _ax = _sp.gx + (_sp.axis === "x" ? 3 : 0);
+      let _az = _sp.gz + (_sp.axis === "z" ? 3 : 0);
       _sb_safeSetBlock(_sb_lvl, _ax, _cy + 2, _az, "securitycraft:alarm", "minecraft:redstone_lamp");
     } catch (_eAlm) {}
 

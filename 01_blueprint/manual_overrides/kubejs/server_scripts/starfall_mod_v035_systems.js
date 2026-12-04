@@ -788,7 +788,7 @@ function _sb_tickAntiArmorTroopers(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_force)
         for (let _pi = 0; _pi < _pls.size(); _pi++) {
           let _pl = _pls.get(_pi);
           if (_pl && _pl.isAlive() && (Math.pow(Number(_pl.x) - _tx, 2) + Math.pow(Number(_pl.z) - _tz, 2)) <= (24 * 24)) {
-            _pl.tell("§c[反裝甲警報] §f敵方火箭兵已鎖定載具／防線（2 秒後發射）！");
+            _sb_emitAlert(_sb_srv, _sb_p, "warn", "§c[反裝甲警報] §f敵方火箭兵已鎖定載具／防線（2 秒後發射）！", _pl);
           }
         }
       }
@@ -855,7 +855,7 @@ function _sb_launchIncomingMissile(_sb_srv, _sb_lvl, _sb_p, _sb_force) {
 
   _sb_srv.runCommandSilent("playsound minecraft:block.note_block.bell master @a " + _cx + " " + _cy + " " + _cz + " 1.4 0.65");
   let _msg = "§4§l[Ballistix 空襲預警！] §f偵測到敵方戰術導彈鎖定 §e" + _dir.toUpperCase() + " 門防區 (" + _tx + ", " + _tz + ")§f，預計 " + (_sb_force ? 1 : 10) + " 秒後抵達！（MFFS 護盾或砲塔網路 Lv2+ 可自動防空攔截）";
-  _sb_srv.tell(_msg);
+  _sb_emitAlert(_sb_srv, _sb_p, "warn", _msg);
   return { ok: true, dir: _dir, tx: _tx, tz: _tz, etaTick: _sb_p.getInt("sb_missile_eta_tick"), message: _msg };
 }
 
@@ -910,14 +910,14 @@ function _sb_tickIncomingMissiles(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     let _burstY = _ty + 18;
     _sb_srv.runCommandSilent("particle minecraft:firework " + (_tx + 0.5) + " " + _burstY + " " + (_tz + 0.5) + " 2.5 2.5 2.5 0.15 48 force");
     _sb_srv.runCommandSilent("playsound minecraft:entity.firework_rocket.blast master @a " + _tx + " " + _burstY + " " + _tz + " 1.4 0.9");
-    _sb_srv.tell("§b§l[防空系統攔截成功！] §f敵方飛彈在 §e" + _dir.toUpperCase() + " 門上空§f被 " + (_hasMffs ? "MFFS 防護盾" : "砲塔防空網") + " 擊落（累計攔截 §a" + _ic + " 發§f）！");
+    _sb_emitAlert(_sb_srv, _sb_p, "info", "§b§l[防空系統攔截成功！] §f敵方飛彈在 §e" + _dir.toUpperCase() + " 門上空§f被 " + (_hasMffs ? "MFFS 防護盾" : "砲塔防空網") + " 擊落（累計攔截 §a" + _ic + " 發§f）！");
   } else {
     _sb_srv.runCommandSilent("particle minecraft:explosion_emitter " + (_tx + 0.5) + " " + (_ty + 1) + " " + (_tz + 0.5) + " 1 1 1 0.1 2 force");
     _sb_srv.runCommandSilent("playsound minecraft:entity.generic.explode master @a " + _tx + " " + _ty + " " + _tz + " 1.4 0.7");
     if (_sb_p.getInt("sb_wall_lv") >= 1 && typeof _sb_damageBaseGate === "function") {
       _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _dir, 140, _sb_tick);
     }
-    _sb_srv.tell("§c§l[飛彈命中防線！] §f因缺乏在線防空電力／護盾，§e" + _dir.toUpperCase() + " 城門§f遭受飛彈衝擊受損！");
+    _sb_emitAlert(_sb_srv, _sb_p, "crit", "§c§l[飛彈命中防線！] §f因缺乏在線防空電力／護盾，§e" + _dir.toUpperCase() + " 城門§f遭受飛彈衝擊受損！");
   }
   if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return 2;
@@ -973,11 +973,11 @@ function _sb_tickWeatherPowerStrategy(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (_wState === "thunder_strike" && !_hasShield && !_hasBackup) {
     if (!_sb_p.getBoolean("sb_ion_brownout")) {
       _sb_p.putBoolean("sb_ion_brownout", true);
-      _sb_srv.tell("§e§l[離子風暴壓降警告！] §f電網受強電磁干擾，砲塔供電暫降至 §c25%§f！請用戰術手機「§b備用電池穩壓§f」或 §b/bastion power battery§f（亦可用 CelesTech 氣象護盾免疫）！");
+      _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e§l[離子風暴壓降警告！] §f電網受強電磁干擾，砲塔供電暫降至 §c25%§f！請用戰術手機「§b備用電池穩壓§f」或 §b/bastion power battery§f（亦可用 CelesTech 氣象護盾免疫）！");
     }
   } else if (_sb_p.getBoolean("sb_ion_brownout")) {
     _sb_p.putBoolean("sb_ion_brownout", false);
-    _sb_srv.tell("§a[電網穩壓恢復] §f離子干擾已解除，砲塔恢復 100% 全額供電。");
+    _sb_emitAlert(_sb_srv, _sb_p, "info", "§a[電網穩壓恢復] §f離子干擾已解除，砲塔恢復 100% 全額供電。");
   }
 
   if (_wState === "acid_storm" && !_hasShield && _sb_tick % 200 === 0 && _sb_p.getInt("sb_wall_lv") >= 1) {
@@ -995,7 +995,7 @@ function _sb_tickWeatherPowerStrategy(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       }
     }
     if (_eroded && _sb_tick % 600 === 0) {
-      _sb_srv.tell("§2[酸雨腐蝕防線] §f未受保護之外圍城門緩慢腐蝕中（解鎖 §bCelesTech 氣象護盾§f 可 100% 免疫）！");
+      _sb_emitAlert(_sb_srv, _sb_p, "warn", "§2[酸雨腐蝕防線] §f未受保護之外圍城門緩慢腐蝕中（解鎖 §bCelesTech 氣象護盾§f 可 100% 免疫）！");
     }
   }
   return Boolean(_sb_p.getBoolean("sb_ion_brownout"));
@@ -1015,9 +1015,9 @@ function _sb_tickNightMobClarity(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _quotaCl = _sb_p.getInt("sb_night_quota");
   let _spawnedCl = _sb_p.getInt("sb_night_spawned");
   let _enableRadar = (_quotaCl > 0 && _spawnedCl >= _quotaCl);
+  let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_sb_p.getInt("sb_wall_lv")) : 22;
   try {
     let _HP = _sb_v35Cls("com.starfall.bridge.StarfallServerHotpaths");
-    let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_sb_p.getInt("sb_wall_lv")) : 22;
     let _dirs = (typeof _sb_getNightAttackDirs === "function") ? _sb_getNightAttackDirs(_sb_p, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1, _sb_srv, false) : ["south"];
     let _resCl = _HP.tickNightMobClarity(_sb_lvl, _cx, _cy, _cz, _wallR, _dirs, _enableRadar);
     if (_resCl && _resCl.length >= 5) {
@@ -1031,7 +1031,10 @@ function _sb_tickNightMobClarity(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
         let _lastNotice = _sb_p.getInt("sb_last_stray_radar_tick");
         if (_lastNotice === 0 || (_sb_tick - _lastNotice) >= 200) {
           _sb_p.putInt("sb_last_stray_radar_tick", _sb_tick);
-          _sb_srv.tell("§b[雷達掃蕩] §f今夜僅剩 §e" + _aliveCl + " 隻殘敵§f（主群位於 §a" + _sDir + " 約 " + _sDist + "m§f，已全數套用高光掃描）；清剿後夜襲即提前結束！");
+          let _msgCl = (_aliveCl === 1)
+            ? ("§b[雷達掃蕩] §f今夜僅剩最後 §e1 隻殘敵§f（位於 §a" + _sDir + " 約 " + _sDist + "m§f，已套用高光掃描）；擊殺後夜襲即提前結束！")
+            : ("§b[雷達掃蕩] §f今夜僅剩 §e" + _aliveCl + " 隻殘敵§f（最近目標位於 §a" + _sDir + " 約 " + _sDist + "m§f，已全數套用高光掃描）；清剿後夜襲即提前結束！");
+          _sb_emitAlert(_sb_srv, _sb_p, "info", _msgCl);
         }
       }
       return { alive: _aliveCl, relocated: _relocCl, highlighted: _hlCl };
@@ -1071,9 +1074,8 @@ function _sb_tickNightMobClarity(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     }
 
     // Relocate unseen underground/far-trapped night raiders to outer perimeter so zombies don't roar invisibly
-    if ((_ey < (_cy - 10) || _distCore > 68) && !_nearPlayer) {
+    if ((_ey < (_cy - 10) || _distCore > Math.max(68, _wallR + 22)) && !_nearPlayer) {
       let _dirs = (typeof _sb_getNightAttackDirs === "function") ? _sb_getNightAttackDirs(_sb_p, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1, _sb_srv, false) : ["south"];
-      let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_sb_p.getInt("sb_wall_lv")) : 22;
       let _pt = (typeof _sb_pickDirectionalCoord === "function") ? _sb_pickDirectionalCoord(_cx, _cz, _wallR + 10, _wallR + 18, _dirs) : { x: _cx + 26, z: _cz + 26 };
       let _py = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_sb_lvl, _pt.x, _pt.z) : _cy;
       if (_sb_safeSetEntityPos(_e, _pt.x + 0.5, _py + 0.2, _pt.z + 0.5)) {
@@ -1088,23 +1090,29 @@ function _sb_tickNightMobClarity(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (_quota > 0 && _spawned >= _quota && _raiders.length >= 1 && _raiders.length <= 6) {
     let _sampleDir = "基地外圍";
     let _sampleDist = 0;
+    let _bestDist = 1e9;
     for (let _ri = 0; _ri < _raiders.length; _ri++) {
       let _re = _raiders[_ri];
       try {
         _re.addEffect(new _MobEffInst(_MobEffects.GLOWING, 140, 0, false, false));
         _highlighted++;
       } catch (_eGlR) {}
-      if (_ri === 0) {
-        let _dx = Number(_re.x) - _cx;
-        let _dz = Number(_re.z) - _cz;
-        _sampleDist = Math.round(Math.hypot(_dx, _dz));
+      let _dx = Number(_re.x) - _cx;
+      let _dz = Number(_re.z) - _cz;
+      let _distR = Math.hypot(_dx, _dz);
+      if (_distR < _bestDist) {
+        _bestDist = _distR;
+        _sampleDist = Math.round(_distR);
         _sampleDir = (Math.abs(_dx) >= Math.abs(_dz)) ? (_dx >= 0 ? "東側" : "西側") : (_dz >= 0 ? "南側" : "北側");
       }
     }
     let _lastNotice = _sb_p.getInt("sb_last_stray_radar_tick");
     if (_lastNotice === 0 || (_sb_tick - _lastNotice) >= 200) {
       _sb_p.putInt("sb_last_stray_radar_tick", _sb_tick);
-      _sb_srv.tell("§b[雷達掃蕩] §f今夜僅剩 §e" + _raiders.length + " 隻殘敵§f（主群位於 §a" + _sampleDir + " 約 " + _sampleDist + "m§f，已全數套用高光掃描）；清剿後夜襲即提前結束！");
+      let _msgJs = (_raiders.length === 1)
+        ? ("§b[雷達掃蕩] §f今夜僅剩最後 §e1 隻殘敵§f（位於 §a" + _sampleDir + " 約 " + _sampleDist + "m§f，已套用高光掃描）；擊殺後夜襲即提前結束！")
+        : ("§b[雷達掃蕩] §f今夜僅剩 §e" + _raiders.length + " 隻殘敵§f（最近目標位於 §a" + _sampleDir + " 約 " + _sampleDist + "m§f，已全數套用高光掃描）；清剿後夜襲即提前結束！");
+      _sb_emitAlert(_sb_srv, _sb_p, "info", _msgJs);
     }
   }
   return { alive: _raiders.length, relocated: _relocated, highlighted: _highlighted };

@@ -69,7 +69,7 @@ function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_d
     let _cyS = _sb_p.getInt("sb_core_y");
     let _czS = _sb_p.getInt("sb_core_z");
     _sb_srv.runCommandSilent("playsound minecraft:block.beacon.power_select master @a " + _cxS + " " + _cyS + " " + _czS + " 1.0 1.45");
-    _sb_srv.tell("§b§l[CelesTech 氣象護盾攔截成功！] §f已於基地 120m 力場外消散「§e" + _kZh + "§f」，天空維持晴朗無雨！");
+    _sb_emitAlert(_sb_srv, _sb_p, "info", "§b§l[CelesTech 氣象護盾攔截成功！] §f已於基地 120m 力場外消散「§e" + _kZh + "§f」，天空維持晴朗無雨！");
     return "shielded";
   }
 
@@ -90,13 +90,13 @@ function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_d
     _sb_p.putInt("sb_vortex_z", Math.floor(_cz + Math.sin(_ang) * _rad));
     _sb_p.putInt("sb_vortex_dx", (Math.random() < 0.5 ? -2 : 2));
     _sb_p.putInt("sb_vortex_dz", (Math.random() < 0.5 ? -2 : 2));
-    _sb_srv.tell("§b§l[旋風氣旋警報] §f強對流旋風生成！露天站立會被§e旋風捲上高空§f（按住 §aShift 蹲伏§f 或進室內可穩住，§a不會破壞任何方塊§f）！");
+    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§b§l[旋風氣旋警報] §f強對流旋風生成！露天站立會被§e旋風捲上高空§f（按住 §aShift 蹲伏§f 或進室內可穩住，§a不會破壞任何方塊§f）！");
   } else if (_k === "dense_fog") {
-    _sb_srv.tell("§7§l[濃霧沙塵暴警報] §f能見度驟降！露天作業將受暗霧壓低視野（配戴 §e夜視鏡／熱成像／神經護目鏡§f 或進入室內可免疫）！");
+    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§7§l[濃霧沙塵暴警報] §f能見度驟降！露天作業將受暗霧壓低視野（配戴 §e夜視鏡／熱成像／神經護目鏡§f 或進入室內可免疫）！");
   } else if (_k === "thunder_strike") {
-    _sb_srv.tell("§e§l[高壓雷暴警報] §f高空強雷持續劈落，未受「§a銅避雷針§f」保護的核心外圍護盾與露天目標可能遭高壓雷擊（§a不燒毀方塊§f）！");
+    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e§l[高壓雷暴警報] §f高空強雷持續劈落，未受「§a銅避雷針§f」保護的核心外圍護盾與露天目標可能遭高壓雷擊（§a不燒毀方塊§f）！");
   } else if (_k === "acid_storm") {
-    _sb_srv.tell("§2§l[末日酸雨警報] §f高濃度腐蝕酸雨降臨！請立即撤入有屋頂遮蔽的堡壘建築中！");
+    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§2§l[末日酸雨警報] §f高濃度腐蝕酸雨降臨！請立即撤入有屋頂遮蔽的堡壘建築中！");
   }
   return _k;
 }
@@ -145,7 +145,7 @@ function _sb_weatherTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
       if (_sb_state !== "calm") {
         _sb_p.putString("sb_weather_state", "calm");
         _sb_p.putInt("sb_weather_end_tick", 0);
-        _sb_srv.tell("§e[星殞氣象] §f晨光破曉，夜間風暴消散，白天將維持風平浪靜。");
+        _sb_emitAlert(_sb_srv, _sb_p, "info", "§e[星殞氣象] §f晨光破曉，夜間風暴消散，白天將維持風平浪靜。");
       }
     }
     return;
@@ -178,7 +178,7 @@ function _sb_weatherTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
     _sb_p.putString("sb_weather_state", "calm");
     _sb_p.putInt("sb_weather_end_tick", 0);
     _sb_p.putInt("sb_weather_forced_until", 0);
-    _sb_srv.tell("§a[星殞氣象] §f氣象災害已逐漸平息，恢復平靜。");
+    _sb_emitAlert(_sb_srv, _sb_p, "info", "§a[星殞氣象] §f氣象災害已逐漸平息，恢復平靜。");
     return;
   }
 
@@ -440,7 +440,7 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
       _sb_srv.runCommandSilent("particle minecraft:electric_spark " + (_rodPos.x + 0.5) + " " + (_rodPos.y + 1.2) + " " + (_rodPos.z + 0.5) + " 0.8 0.8 0.8 0.2 24 force");
       if (_sb_tick - _sb_p.getInt("sb_last_rod_alert_tick") >= 300) {
         _sb_p.putInt("sb_last_rod_alert_tick", _sb_tick);
-        _sb_srv.tell("§e[避雷針攔截] §f基地銅避雷針成功導引高壓落雷，保護了周圍防線！");
+        _sb_emitAlert(_sb_srv, _sb_p, "info", "§e[避雷針攔截] §f基地銅避雷針成功導引高壓落雷，保護了周圍防線！");
       }
     } else {
       let _bolt2 = _sb_overworld.createEntity("minecraft:lightning_bolt");
@@ -466,7 +466,7 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
       } catch (_eDmg) {}
       if (_sb_tick - _sb_p.getInt("sb_last_rod_alert_tick") >= 300) {
         _sb_p.putInt("sb_last_rod_alert_tick", _sb_tick);
-        _sb_srv.tell("§e[高壓落雷警告] §f強雷落於基地外圍！所幸未直接接觸核心（核心僅受怪物實體觸碰扣血）；放置「§a銅避雷針§f」可 100% 導引吸收！");
+        _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e[高壓落雷警告] §f強雷落於基地外圍！所幸未直接接觸核心（核心僅受怪物實體觸碰扣血）；放置「§a銅避雷針§f」可 100% 導引吸收！");
       }
     }
     return;
@@ -478,7 +478,7 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
       if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
       try {
         if (_overworldCanSeeSky(_sb_overworld, _pl)) {
-          _pl.tell("§2[酸雨腐蝕] §f暴露於末日酸雨中！請盡速進入有屋頂/牆體遮蔽的室內！");
+          _sb_emitAlert(_sb_srv, _sb_p, "warn", "§2[酸雨腐蝕] §f暴露於末日酸雨中！請盡速進入有屋頂/牆體遮蔽的室內！", _pl);
           let _pn = String(_pl.scoreboardName);
           _sb_srv.runCommandSilent("effect give " + _pn + " minecraft:poison 5 0 false");
           _sb_srv.runCommandSilent("effect give " + _pn + " minecraft:weakness 7 0 false");
@@ -1111,7 +1111,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
       if (_dirLabels.indexOf(_dl) < 0) _dirLabels.push(_dl);
     }
     let _dirSummary = _dirLabels.length > 0 ? _dirLabels.join("／") : "外圍";
-    _sb_srv.tell("§d[第 " + _sb_dayNum + " 夜・第 " + _wIdx + " 波] §f突擊敵群 §e" + _sb_spawned + " 隻§f 正從 §c" + _dirSummary + "遠距路線§f 集結逼近（今夜尚餘待出擊：§e" + _remAfter + " 隻§f）！");
+    _sb_emitAlert(_sb_srv, _sb_p, "info", "§d[第 " + _sb_dayNum + " 夜・第 " + _wIdx + " 波] §f突擊敵群 §e" + _sb_spawned + " 隻§f 正從 §c" + _dirSummary + "遠距路線§f 集結逼近（今夜尚餘待出擊：§e" + _remAfter + " 隻§f）！");
   }
 
   _sb_hostileCacheTick = -1;

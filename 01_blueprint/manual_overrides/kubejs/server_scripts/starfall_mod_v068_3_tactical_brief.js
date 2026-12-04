@@ -280,13 +280,16 @@ ServerEvents.tick(_ev => {
   _p.putString("sb_tactical_brief_last", "dusk_auto|day=" + _info.dayNum + "|dirs=" + _info.dirsRaw.join(",") + "|ad=" + (_info.adActive ? 1 : 0));
 
   let _dirSummary = _info.dirsZh.length > 0 ? _info.dirsZh.join("、") : "待鎖定";
+  let _sentDusk = false;
   try {
-    _srv.tell("§6§l[黃昏戰備提醒｜Day " + _info.dayNum + "] §f夜色將近！今晚預計敵襲方向：§c" + _dirSummary + "§f｜電網 §eLv" + _info.powerLv + "§f｜天台無人機 §b" + _info.droneCount + "§f 架" + (_info.adActive ? ("｜§e尚有待領空投：" + _info.adDir) : ""));
+    _sentDusk = _sb_emitAlert(_srv, _p, "warn", "§6§l[黃昏戰備提醒｜Day " + _info.dayNum + "] §f夜色將近！今晚預計敵襲方向：§c" + _dirSummary + "§f｜電網 §eLv" + _info.powerLv + "§f｜天台無人機 §b" + _info.droneCount + "§f 架" + (_info.adActive ? ("｜§e尚有待領空投：" + _info.adDir) : ""));
   } catch (_eTellAll) {}
 
-  if (_srv.players) {
-    for (let _pi = 0; _pi < _srv.players.length; _pi++) {
-      _sb_v068_3_sendPanel(_srv, _srv.players[_pi], _info, _nextViews);
+  if (_sentDusk && _srv.players) {
+    let _pLen = (typeof _srv.players.size === "function") ? _srv.players.size() : Number(_srv.players.length || 0);
+    for (let _pi = 0; _pi < _pLen; _pi++) {
+      let _plD = (typeof _srv.players.get === "function") ? _srv.players.get(_pi) : _srv.players[_pi];
+      if (_plD) _sb_v068_3_sendPanel(_srv, _plD, _info, _nextViews);
     }
   }
 });

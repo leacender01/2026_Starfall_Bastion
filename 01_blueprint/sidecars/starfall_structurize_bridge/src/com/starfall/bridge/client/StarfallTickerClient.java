@@ -26,6 +26,35 @@ public final class StarfallTickerClient {
         }
     }
 
+    private static final String[] KEEP_IN_CHAT_ALERT_PREFIXES = {
+            "[核心受襲警報]",
+            "[北門",
+            "[南門",
+            "[東門",
+            "[西門",
+            "[城門",
+            "[血月警報]",
+            "[血月迫擊砲陣地警報！]",
+            "[血月菁英事件鏈",
+            "[工兵破門警告]",
+            "[防衛警報]",
+            "[基地發電廠",
+            "[電廠受襲]",
+            "[電網突襲警訊]",
+            "[飛彈命中防線！]",
+            "[Ballistix 空襲預警！]",
+            "[反裝甲警報]",
+            "[離子風暴壓降警告！]",
+            "[酸雨腐蝕防線]",
+            "[末日酸雨警報]",
+            "[高壓雷暴警報]",
+            "[高壓落雷警告]",
+            "[旋風氣旋警報]",
+            "[濃霧沙塵暴警報]",
+            "[進攻方位鎖定]",
+            "[最終警報]"
+    };
+
     private static final String[] MARQUEE_PREFIXES = {
             "[星殞戰報]",
             "[星殞核心]",
@@ -46,9 +75,7 @@ public final class StarfallTickerClient {
             "[屍潮",
             "[黎明破曉",
             "[夜間預警]",
-            "[血月警報]",
-            "[防衛警報]",
-            "[基地發電廠",
+            "[雷達掃蕩]",
             "[電網",
             "[電廠",
             "[緊急空投",
@@ -60,11 +87,10 @@ public final class StarfallTickerClient {
             "[基地擴建",
             "[高壓落雷",
             "[避雷針攔截]",
-            "[北門",
-            "[南門",
-            "[東門",
-            "[西門",
-            "[城門",
+            "[CelesTech 氣象護盾",
+            "[防空系統攔截成功！]",
+            "[備用電池組併網穩壓！]",
+            "[基地駐軍補充]",
             "[基地金庫]",
             "[基地建設"
     };
@@ -109,18 +135,49 @@ public final class StarfallTickerClient {
             return;
         }
 
+        if (isKeepInChatAlert(plain)) {
+            enqueue(raw.trim(), plain, true);
+            return;
+        }
+
         if (shouldCapture(plain)) {
             enqueue(raw.trim(), plain, isAlertText(plain));
             event.setCanceled(true);
         }
     }
 
-    private static boolean shouldCapture(String plain) {
-        if (plain.contains("防線遭突破") || plain.contains("遭攻破")) {
+    private static String normalizeForPrefix(String plain) {
+        if (plain == null) return "";
+        int i = 0;
+        int n = plain.length();
+        while (i < n) {
+            char c = plain.charAt(i);
+            if (c == '\u26A0' || c == '\uFE0F' || Character.isWhitespace(c)) {
+                i++;
+            } else {
+                break;
+            }
+        }
+        return i > 0 ? plain.substring(i) : plain;
+    }
+
+    private static boolean isKeepInChatAlert(String plain) {
+        if (plain.contains("防線遭突破") || plain.contains("遭攻破") || plain.contains("城牆遭破壞")) {
             return true;
         }
+        String norm = normalizeForPrefix(plain);
+        for (String pfx : KEEP_IN_CHAT_ALERT_PREFIXES) {
+            if (plain.startsWith(pfx) || norm.startsWith(pfx)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean shouldCapture(String plain) {
+        String norm = normalizeForPrefix(plain);
         for (String pfx : MARQUEE_PREFIXES) {
-            if (plain.startsWith(pfx)) {
+            if (plain.startsWith(pfx) || norm.startsWith(pfx)) {
                 return true;
             }
         }
@@ -157,7 +214,20 @@ public final class StarfallTickerClient {
             }
         }
         while (QUEUE.size() >= 8) {
-            QUEUE.pollFirst();
+            TickerItem oldestNonAlert = null;
+            for (TickerItem existing : QUEUE) {
+                if (!existing.alert) {
+                    oldestNonAlert = existing;
+                    break;
+                }
+            }
+            if (oldestNonAlert != null) {
+                QUEUE.remove(oldestNonAlert);
+            } else if (alert) {
+                QUEUE.pollFirst();
+            } else {
+                return;
+            }
         }
         QUEUE.addLast(new TickerItem(display, plain, alert));
     }

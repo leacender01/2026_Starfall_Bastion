@@ -332,7 +332,7 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
       return false;
     }
     let _placed = 0;
-    let _offsets = [-6, -5, -4, -3, -2, 2, 3, 4, 5, 6];
+    let _offsets = [-6, -5, -4, -3, 3, 4, 5, 6];
     let _placeWire = function (_wx, _wz) {
       try {
         let _wy = (typeof _sb_findSurfaceY === "function") ? Number(_sb_findSurfaceY(_lvl, _wx, _wz)) : _cy;

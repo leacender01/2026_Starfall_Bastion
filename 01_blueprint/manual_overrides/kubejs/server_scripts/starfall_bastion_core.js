@@ -56,6 +56,111 @@ function _sb_getDiffConfig(_sb_diff) {
   return _sb_table[_sb_key] || _sb_table.standard;
 }
 
+function _sb_shouldEmitAlert(_sb_p, _sb_level) {
+  let _lvl = String(_sb_level || "info").toLowerCase();
+  if (_lvl === "crit") return true;
+  let _flt = _sb_p ? String(_sb_p.getString("sb_alert_filter") || "all").toLowerCase() : "all";
+  if (_flt === "crit_only") return false;
+  if (_lvl === "warn") return true;
+  return _flt === "all";
+}
+
+function _sb_emitAlert(_sb_srv, _sb_p, _sb_level, _sb_msg, _sb_optTarget) {
+  if (!_sb_shouldEmitAlert(_sb_p, _sb_level)) return false;
+  let _tgt = _sb_optTarget || _sb_srv;
+  if (_tgt && typeof _tgt.tell === "function") {
+    _tgt.tell(_sb_msg);
+    return true;
+  }
+  return false;
+}
+
+const _SB_ZH_MOB_NAMES = {
+  "minecraft:zombie": "殭屍",
+  "minecraft:zombie_villager": "殭屍村民",
+  "minecraft:husk": "屍殼",
+  "minecraft:drowned": "沉屍",
+  "minecraft:skeleton": "骷髏",
+  "minecraft:stray": "流髑",
+  "minecraft:bogged": "沼骸",
+  "minecraft:creeper": "苦力怕",
+  "minecraft:spider": "蜘蛛",
+  "minecraft:cave_spider": "洞穴蜘蛛",
+  "minecraft:enderman": "終界使者",
+  "minecraft:witch": "女巫",
+  "minecraft:pillager": "掠奪者",
+  "minecraft:vindicator": "衛道士",
+  "minecraft:evoker": "喚魔者",
+  "minecraft:ravager": "劫毀獸",
+  "minecraft:phantom": "夜魅",
+  "minecraft:blaze": "烈焰使者",
+  "minecraft:wither_skeleton": "凋零骷髏",
+  "minecraft:slime": "史萊姆",
+  "minecraft:magma_cube": "岩漿立方怪",
+  "minecraft:breeze": "旋風使者",
+  "minecraft:silverfish": "蠹魚",
+  "minecraft:vex": "惱鬼",
+  "undead_revamp2:axestrom": "風斬",
+  "undead_revamp2:bigsucker": "巨吸蝕怪",
+  "undead_revamp2:bomber": "膿爆屍",
+  "undead_revamp2:clogger": "腐豕",
+  "undead_revamp2:coppertar": "銅液灘",
+  "undead_revamp2:invisiblebidy": "藏匿的皰伏屍",
+  "undead_revamp2:invisiclogger": "藏匿的腐豕",
+  "undead_revamp2:invisiimmortal": "藏匿的不朽行骸",
+  "undead_revamp2:invisilehcery": "藏匿的不朽行骸",
+  "undead_revamp2:lechery": "嗜慾者",
+  "undead_revamp2:neocrorines": "死靈",
+  "undead_revamp2:slaveman": "皇族英靈",
+  "undead_revamp2:sucker": "吸蝕怪",
+  "undead_revamp2:the_moonflower": "月光花",
+  "undead_revamp2:thebeartamer": "極地猛熊",
+  "undead_revamp2:thebidy": "皰伏屍",
+  "undead_revamp2:thebidyupside": "攀附皰伏屍",
+  "undead_revamp2:thedungeon": "地穴隱士",
+  "undead_revamp2:thegliter": "流光花",
+  "undead_revamp2:theheavy": "沉重鬥屍",
+  "undead_revamp2:thehorrors": "怖鬼體",
+  "undead_revamp2:thehorrorsdecoys": "怖鬼體幻影",
+  "undead_revamp2:thehunter": "循獵魔",
+  "undead_revamp2:theimmortal": "不朽行骸",
+  "undead_revamp2:thelurker": "伏從魔",
+  "undead_revamp2:theordure": "煙穢",
+  "undead_revamp2:thepregnant": "孕胎者",
+  "undead_revamp2:therod": "撞針體",
+  "undead_revamp2:theskeeper": "養蠱人",
+  "undead_revamp2:thesmoker": "喘鳴體",
+  "undead_revamp2:thesomnolence": "瞌睡蠅",
+  "undead_revamp2:thespectre": "幽靈體",
+  "undead_revamp2:thespitter": "噴吐者",
+  "undead_revamp2:theswarmer": "養蜂人",
+  "undead_revamp2:thewolf": "極地惡狼",
+  "mutantmonsters:creeper_minion": "苦力怕僕從",
+  "mutantmonsters:endersoul_clone": "終界克隆體",
+  "mutantmonsters:mutant_creeper": "突變苦力怕",
+  "mutantmonsters:mutant_enderman": "突變終界使者",
+  "mutantmonsters:mutant_skeleton": "突變骷髏",
+  "mutantmonsters:mutant_snow_golem": "突變雪傀儡",
+  "mutantmonsters:mutant_zombie": "突變殭屍",
+  "mutantmonsters:mutant_zombie_villager": "突變殭屍村民",
+  "mutantmonsters:spider_pig": "蜘豬"
+};
+
+function _sb_mobZhName(_eid) {
+  let _raw = String(_eid || "").toLowerCase();
+  if (_SB_ZH_MOB_NAMES[_raw]) return _SB_ZH_MOB_NAMES[_raw];
+  let _short = _raw.indexOf(":") >= 0 ? _raw.split(":").pop() : _raw;
+  let _keys = Object.keys(_SB_ZH_MOB_NAMES);
+  for (let _ki = 0; _ki < _keys.length; _ki++) {
+    let _k = _keys[_ki];
+    if (_k.split(":").pop() === _short) return _SB_ZH_MOB_NAMES[_k];
+  }
+  if (_raw.indexOf("undead_revamp2:") === 0 || _raw.indexOf("mutantmonsters:") === 0) {
+    return "突變感染體";
+  }
+  return "異變敵軍";
+}
+
 function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_initialized")) {
     _sb_p.putBoolean("sb_initialized", true);
@@ -194,6 +299,9 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_vault_x")) _sb_p.putInt("sb_vault_x", _sb_p.getInt("sb_core_x") - 14);
   if (!_sb_p.contains("sb_vault_y")) _sb_p.putInt("sb_vault_y", _sb_p.getInt("sb_core_y"));
   if (!_sb_p.contains("sb_vault_z")) _sb_p.putInt("sb_vault_z", _sb_p.getInt("sb_core_z") + 5);
+  if (!_sb_p.contains("sb_alert_filter")) _sb_p.putString("sb_alert_filter", "all");
+  if (!_sb_p.contains("sb_gates_5wide_v1")) _sb_p.putBoolean("sb_gates_5wide_v1", false);
+  if (!_sb_p.contains("sb_road_clean_v1")) _sb_p.putBoolean("sb_road_clean_v1", false);
   let _defGateMaxHp = ({ 1: 120, 2: 320, 3: 700, 4: 1400 })[Math.max(1, Math.min(4, _sb_p.getInt("sb_gate_lv") || 1))] || 120;
   if (!_sb_p.contains("sb_gate_hp_north")) _sb_p.putInt("sb_gate_hp_north", _defGateMaxHp);
   if (!_sb_p.contains("sb_gate_hp_south")) _sb_p.putInt("sb_gate_hp_south", _defGateMaxHp);
@@ -562,7 +670,7 @@ function _sb_tickApexBossPhases(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
         _sb_spawnTriMob(_sb_lvl, "undead_revamp2:theheavy", _sx, _sy, _sz, ["sb_tri_mob"], _cx, _cy, _cz, null);
       }
       _sb_srv.runCommandSilent("particle minecraft:flame " + _bx.toFixed(1) + " " + (_by + 1.5).toFixed(1) + " " + _bz.toFixed(1) + " 1.5 1.5 1.5 0.08 24 force");
-      _sb_srv.tell("§4§l[星殞主宰・第二階段 (<70% HP)] §f母巢領主啟動外殼抗性並空投 3 名重裝突擊護衛！");
+      _sb_emitAlert(_sb_srv, _sb_p, "crit", "§4§l[星殞主宰・第二階段 (<70% HP)] §f母巢領主啟動外殼抗性並空投 3 名重裝突擊護衛！");
       _sb_playRadioAlert(_sb_srv, "night_surge");
     } else if (_phase < 3 && _hpRatio <= 0.35) {
       _sb_p.putInt("sb_apex_phase", 3);
@@ -583,7 +691,7 @@ function _sb_tickApexBossPhases(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
           }
         }
       }
-      _sb_srv.tell("§4§l[星殞主宰・終極狂暴 (<35% HP)] §f母巢領主釋放震盪電磁衝擊波，移速大幅上升！");
+      _sb_emitAlert(_sb_srv, _sb_p, "crit", "§4§l[星殞主宰・終極狂暴 (<35% HP)] §f母巢領主釋放震盪電磁衝擊波，移速大幅上升！");
       _sb_playRadioAlert(_sb_srv, "core_hit");
     }
   } catch (_eApPh) {}
@@ -614,7 +722,7 @@ function _sb_getNightAttackDirs(_sb_p, _sb_dayNum, _sb_srv, _sb_announce) {
   if (_sb_announce && _sb_srv) {
     let _names = [];
     for (let _k = 0; _k < _chosen.length; _k++) _names.push(_sb_dirZh(_chosen[_k]));
-    _sb_srv.tell("§d§l[進攻方位鎖定] §f第 " + _day + " 夜敵潮將從【§e" + _names.join("、") + "§f】方向逼近基地（共 " + _chosen.length + " 面）！");
+    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§d§l[進攻方位鎖定] §f第 " + _day + " 夜敵潮將從【§e" + _names.join("、") + "§f】方向逼近基地（共 " + _chosen.length + " 面）！");
   }
   return _chosen;
 }
@@ -1134,7 +1242,7 @@ function _sb_tryMobBreakPlayerBlock(_sb_srv, _sb_lvl, _sb_p, _sb_ent, _sb_eid, _
     let _lastAlert = _sb_p.getInt("sb_last_player_fort_break_alert");
     if (_lastAlert === 0 || (_sb_tick - _lastAlert) >= 200) {
       _sb_p.putInt("sb_last_player_fort_break_alert", _sb_tick);
-      _sb_srv.tell("§e[防禦工事遭破拆] §f敵軍突破了玩家搭建的阻擋方塊 §e(" + _picked[0] + ", " + _picked[1] + ", " + _picked[2] + ")§f！");
+      _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e[防禦工事遭破拆] §f敵軍突破了玩家搭建的阻擋方塊 §e(" + _picked[0] + ", " + _picked[1] + ", " + _picked[2] + ")§f！");
     }
     return true;
   } else {
@@ -1655,22 +1763,36 @@ function _sb_buildGateCauseways(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_wallR, _sb_
         else if (_targetDeck > _curY) _curY = _curY + 1;
       }
       let _stepped = (_curY !== _prevY);
+      if (_stepped && _curY > _prevY && _step > 1) {
+        let _pCwx = _sb_cx + _d.dx * (_sb_wallR + _step - 1);
+        let _pCwz = _sb_cz + _d.dz * (_sb_wallR + _step - 1);
+        for (let _pu = -2; _pu <= 2; _pu++) {
+          let _sux = _pCwx + _d.px * _pu;
+          let _suz = _pCwz + _d.pz * _pu;
+          _sb_lvl.getBlock(_sux, _prevY + 1, _suz).set("minecraft:deepslate_tile_slab", { type: "bottom" });
+          for (let _auy = Math.max(_prevY + 2, _sb_cy); _auy <= _sb_cy + 10; _auy++) {
+            let _aub = _sb_lvl.getBlock(_sux, _auy, _suz);
+            if (String(_aub.id) !== "minecraft:air") _aub.set("minecraft:air");
+          }
+        }
+      }
       for (let _perp = -2; _perp <= 2; _perp++) {
         let _wx = _cwx + _d.px * _perp;
         let _wz = _cwz + _d.pz * _perp;
         let _isCurb = (Math.abs(_perp) === 2);
         let _laneBlk = _isCurb ? _curbBlk : ((_perp === 0 && (_step % 3 === 0)) ? "minecraft:deepslate_tiles" : "minecraft:gray_concrete");
         _sb_lvl.getBlock(_wx, _curY, _wz).set(_laneBlk);
-        if (_stepped && !_isCurb && _curY < _prevY) {
+        if (_stepped && _curY < _prevY) {
           _sb_lvl.getBlock(_wx, _curY + 1, _wz).set("minecraft:deepslate_tile_slab", { type: "bottom" });
         }
         for (let _fillY = _curY + 1; _fillY <= _sb_cy - 1; _fillY++) {
-          if (_stepped && !_isCurb && _fillY === _curY + 1 && _curY < _prevY) continue;
+          if (_stepped && _fillY === _curY + 1 && _curY < _prevY) continue;
           let _ub = _sb_lvl.getBlock(_wx, _fillY, _wz);
           if (String(_ub.id) !== "minecraft:air") _ub.set("minecraft:air");
         }
         _sb_fillFoundationSkirt(_sb_lvl, _wx, _curY + 1, _wz, _isCurb);
-        for (let _ay = Math.max(_curY + 2, _sb_cy); _ay <= _sb_cy + 10; _ay++) {
+        let _airLoCw = (_stepped && _curY < _prevY) ? (_curY + 2) : (_curY + 1);
+        for (let _ay = _airLoCw; _ay <= _sb_cy + 10; _ay++) {
           let _ab = _sb_lvl.getBlock(_wx, _ay, _wz);
           if (String(_ab.id) !== "minecraft:air") _ab.set("minecraft:air");
         }
@@ -1904,6 +2026,7 @@ function _sb_notifyGateUnderAttack(_sb_srv, _sb_p, _spec, _cy, _newHp, _maxHp, _
   _sb_srv.runCommandSilent("particle minecraft:flame " + _gx + " " + (_cy + 5.0) + " " + _gz + " 0.45 2.0 0.45 0.03 24 force");
   _sb_srv.runCommandSilent("particle minecraft:campfire_signal_smoke " + _gx + " " + (_cy + 6.5) + " " + _gz + " 0.35 1.8 0.35 0.01 8 force");
 
+  _sb_urgentActionBarUntilTick = Math.max(_sb_urgentActionBarUntilTick, Number(_sb_srv.tickCount || _sb_tick || 0) + 100);
   let _hpTxt = _isMffsAbsorb ? "MFFS 護盾擋下" : ("剩餘耐久 " + _newHp + "/" + _maxHp + " HP");
   let _cNames = ["東方", "東南方", "南方", "西南方", "西方", "西北方", "北方", "東北方"];
   let _pls = _sb_srv.players;
@@ -1921,7 +2044,7 @@ function _sb_notifyGateUnderAttack(_sb_srv, _sb_p, _spec, _cy, _newHp, _maxHp, _
       _sb_srv.runCommandSilent("title " + _pn + " actionbar " + JSON.stringify({ text: _barTxt, color: "red", bold: true }));
     }
   }
-  _sb_srv.tell("§c⚠ [" + _spec.zh + "受擊聲源警報] §f敵軍正在強攻" + _spec.zh + " [" + _spec.gx + ", " + _spec.gz + "]（" + _hpTxt + "），請循警鐘方向支援！");
+  _sb_emitAlert(_sb_srv, _sb_p, _isMffsAbsorb ? "info" : "warn", "§c⚠ [" + _spec.zh + "受擊聲源警報] §f敵軍正在強攻" + _spec.zh + " [" + _spec.gx + ", " + _spec.gz + "]（" + _hpTxt + "），請循警鐘方向支援！");
 }
 
 function _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _sb_dir, _sb_dmg, _sb_tick) {
@@ -1963,7 +2086,7 @@ function _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _sb_dir, _sb_dmg, _sb_tick)
     if (typeof _sb_onV046GateBreached === "function") _sb_onV046GateBreached(_sb_p);
     if (typeof _sb_onV049GateBreached === "function") _sb_onV049GateBreached(_sb_p);
     let _gateSpecId = (_glv >= 3) ? "oritech:tech_door" : "minecraft:iron_door";
-    for (let _off = -1; _off <= 1; _off++) {
+    for (let _off = -2; _off <= 2; _off++) {
       let _bx = _spec.gx + (_spec.axis === "x" ? _off : 0);
       let _bz = _spec.gz + (_spec.axis === "z" ? _off : 0);
       _sb_recordDamagedBlock(_sb_p, _bx, _cy, _bz, _gateSpecId);
@@ -1975,10 +2098,12 @@ function _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _sb_dir, _sb_dmg, _sb_tick)
     let _brkSnd = "minecraft:entity.iron_golem.death";
     _sb_srv.runCommandSilent("playsound " + _brkSnd + " hostile @a " + _spec.gx + " " + (_cy + 1) + " " + _spec.gz + " 3.2 0.85");
     _sb_srv.runCommandSilent("particle minecraft:explosion " + (_spec.gx + 0.5) + " " + (_cy + 1.2) + " " + (_spec.gz + 0.5) + " 0.8 0.5 0.8 0.05 4");
+    _sb_urgentActionBarUntilTick = Math.max(_sb_urgentActionBarUntilTick, Number(_sb_srv.tickCount || _sb_tick || 0) + 100);
+    _sb_sendActionBarAll(_sb_srv, "§4§l⚠ 【" + _spec.zh + "遭攻破消失！】敵軍正湧向核心，請立即回防！");
     _sb_srv.runCommandSilent("title @a times 10 55 15");
     _sb_srv.runCommandSilent('title @a subtitle {"text":"' + _spec.zh + ' 耐久歸 0 已被徹底摧毀，敵軍湧入基地！","color":"red"}');
     _sb_srv.runCommandSilent('title @a title {"text":"⚠ 城門遭攻破消失！ ⚠","color":"dark_red","bold":true}');
-    _sb_srv.tell("§4§l[" + _spec.zh + "已被攻破摧毀！] §f" + _spec.zh + "耐久歸 0 完全消失 (" + _spec.gx + ", " + _spec.gz + ")，敵軍正衝向堡壘核心！請至司令官使用[工程緊急修復]重建城門！");
+    _sb_emitAlert(_sb_srv, _sb_p, "crit", "§4§l[" + _spec.zh + "已被攻破摧毀！] §f" + _spec.zh + "耐久歸 0 完全消失 (" + _spec.gx + ", " + _spec.gz + ")，敵軍正衝向堡壘核心！請至司令官使用[工程緊急修復]重建城門！");
   } else {
     _sb_notifyGateUnderAttack(_sb_srv, _sb_p, _spec, _cy, _newHp, _maxHp, _sb_tick, false);
   }
@@ -2302,7 +2427,7 @@ function _sb_spawnApexBoss(_sb_srv, _sb_lvl, _sb_p) {
     _sb_srv.runCommandSilent("effect give @e[tag=sb_apex_boss] minecraft:glowing 3600 0 true");
     _sb_srv.runCommandSilent("effect give @e[tag=sb_apex_boss] minecraft:strength 3600 1 true");
   }
-  _sb_srv.tell("§4[最終警報] Day 120：敵方異變主堡尚未夷平，超強主宰 BOSS 已降臨戰場！（HP=" + _sb_bossHp + " | 座標 " + _sb_bx + ", " + _sb_by + ", " + _sb_bz + "）");
+  _sb_emitAlert(_sb_srv, _sb_p, "crit", "§4[最終警報] Day 120：敵方異變主堡尚未夷平，超強主宰 BOSS 已降臨戰場！（HP=" + _sb_bossHp + " | 座標 " + _sb_bx + ", " + _sb_by + ", " + _sb_bz + "）");
 }
 
 function _sb_triggerVictory(_sb_srv, _sb_p, _sb_reason) {
@@ -2715,22 +2840,15 @@ function _sb_updateThreatBossbar(_sb_srv, _sb_overworld, _sb_p, _sb_capInfo) {
     ? ("§fDay " + _sb_day + " [" + _sb_phaseStr + "§f] §bS" + _sb_st.id + _sb_scaleNote + " §7| §e場上: §f" + _sb_cnt + " §7| §c今夜剩餘: §f" + _sb_remTotal + "/" + _sb_quota)
     : ("§fDay " + _sb_day + " [" + _sb_phaseStr + "§f] §bS" + _sb_st.id + " " + _sb_st.name + _sb_scaleNote + " §7| §e周邊: §f" + _sb_cnt);
 
-  let _sb_cx = _sb_p.getInt("sb_core_x");
-  let _sb_cz = _sb_p.getInt("sb_core_z");
-  let _sb_pr = _sb_getPauseRadiusBlocks();
   let _sb_nearList = new _sb_ArrayList();
   let _sb_pKeys = [];
   let _sb_players = _sb_srv.players;
   for (let _pi = 0; _pi < _sb_players.size(); _pi++) {
     let _pl = _sb_players.get(_pi);
-    if (!_pl) continue;
+    if (!_pl || _pl.isSpectator()) continue;
     if (String(_pl.level.dimension) !== "minecraft:overworld") continue;
-    let _dx = Number(_pl.x) - _sb_cx;
-    let _dz = Number(_pl.z) - _sb_cz;
-    if ((_dx * _dx + _dz * _dz) <= (_sb_pr * _sb_pr)) {
-      _sb_nearList.add(_pl);
-      _sb_pKeys.push(String(_pl.scoreboardName || _pl.uuid));
-    }
+    _sb_nearList.add(_pl);
+    _sb_pKeys.push(String(_pl.scoreboardName || _pl.uuid));
   }
   _sb_pKeys.sort();
   let _sb_barKey = _sb_title + "|" + _sb_barVal + "|" + _sb_barMax + "|" + _sb_colorKey + "|" + _sb_pKeys.join(",");
@@ -2756,6 +2874,7 @@ let _sb_hudInited = false;
 let _sb_lastHudKey = "";
 let _sb_lastHudStaticKey = "";
 let _sb_lastHudCdStr = "";
+var _sb_urgentActionBarUntilTick = 0;
 
 function _sb_sendActionBarAll(_sb_srv, _sb_text, _sb_compCls) {
   if (!_sb_srv || !_sb_srv.players) return;
@@ -2815,7 +2934,7 @@ function _sb_updateRightHud(_sb_srv, _sb_overworld, _sb_p) {
     let _sb_mm = Math.floor(_sb_remSec / 60);
     let _sb_ss = _sb_remSec % 60;
     _sb_cdStr = (_sb_mm < 10 ? "0" : "") + _sb_mm + ":" + (_sb_ss < 10 ? "0" : "") + _sb_ss;
-    if (_sb_remSec > 0 && _sb_remSec <= 60) {
+    if (_sb_remSec > 0 && _sb_remSec <= 60 && Number(_sb_srv.tickCount) >= _sb_urgentActionBarUntilTick) {
       _sb_sendActionBarAll(_sb_srv, "§e【黎明倒數】距離天亮還有 " + _sb_cdStr + " — 守住防線！");
     }
   }
@@ -2901,6 +3020,18 @@ ServerEvents.loaded(_sb_ev => {
     let _sb_srv = _sb_ev.server;
     let _sb_p = _sb_srv.persistentData;
     _sb_ensureDefaults(_sb_p);
+    if (!_sb_p.getBoolean("sb_gates_5wide_v1")) {
+      if (_sb_p.getBoolean("sb_core_built")) {
+        let _owLoad = _sb_srv.overworld();
+        if (_owLoad) {
+          if (_sb_p.getInt("sb_wall_lv") >= 1 && typeof _sb_applyGateTierToAllWalls === "function") {
+            _sb_applyGateTierToAllWalls(_sb_srv, _owLoad, _sb_p, true);
+            _sb_syncAllGateHolograms(_sb_srv, _owLoad, _sb_p);
+          }
+        }
+      }
+      _sb_p.putBoolean("sb_gates_5wide_v1", true);
+    }
     console.info("[StarfallBastion] Core controller v0.45.0 loaded. diff=" + _sb_p.getString("sb_difficulty"));
   } catch (_sb_err) {
     console.error("[StarfallBastion] Core init error: " + _sb_err);
@@ -6520,7 +6651,7 @@ function _sb_checkPerimeterWallBreach(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _
       let _sb_breachedFirst = null;
       let _sb_scannedMiss = 0;
       for (let _off = -(_sb_r - 1); _off <= (_sb_r - 1); _off++) {
-        if (Math.abs(_off) <= 1) continue;
+        if (Math.abs(_off) <= 2) continue;
         if (_sb_wlv >= 4 && _sd.key === "sb_last_wall_alert_s" && _off >= 12 && _off <= 16) continue;
         let _wx = _sb_cx + (_sd.fixed === "x" ? _sd.fval : _off);
         let _wz = _sb_cz + (_sd.fixed === "z" ? _sd.fval : _off);
@@ -6540,7 +6671,9 @@ function _sb_checkPerimeterWallBreach(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _
       }
       if (_sb_breachedFirst != null) {
         _sb_p.putInt(_sd.key, _sb_tick);
-        _sb_srv.tell("§4§l[" + _sd.zh + "城牆遭破壞！] §f" + _sd.zh + "防禦牆 §e(" + _sb_breachedFirst[0] + ", " + _sb_breachedFirst[2] + ") §f出現缺口，已標記全息補牆輪廓（按 R 一鍵搶修）！");
+        _sb_urgentActionBarUntilTick = Math.max(_sb_urgentActionBarUntilTick, Number(_sb_srv.tickCount || _sb_tick || 0) + 100);
+        _sb_sendActionBarAll(_sb_srv, "§4§l⚠ 【" + _sd.zh + "城牆遭破壞】出現缺口 (" + _sb_breachedFirst[0] + ", " + _sb_breachedFirst[2] + ")，請按 R 搶修！");
+        _sb_emitAlert(_sb_srv, _sb_p, "crit", "§4§l[" + _sd.zh + "城牆遭破壞！] §f" + _sd.zh + "防禦牆 §e(" + _sb_breachedFirst[0] + ", " + _sb_breachedFirst[2] + ") §f出現缺口，已標記全息補牆輪廓（按 R 一鍵搶修）！");
         _sb_srv.runCommandSilent("playsound minecraft:block.note_block.pling hostile @a " + _sb_breachedFirst[0] + " " + _sb_breachedFirst[1] + " " + _sb_breachedFirst[2] + " 1.0 0.7");
       }
   }
@@ -6879,7 +7012,7 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
       if (_wk.startsWith("sb_wf_seg_")) _sb_p.remove(_wk);
     }
   } catch (_eWkr) {}
-  _sb_wfSegmentCache = { worldKey: "", segs: {}, waypointsByLane: {}, stuckByUuid: {} };
+  _sb_wfSegmentCache = { worldKey: "", segs: {}, waypointsByLane: {}, colsByLane: {}, stuckByUuid: {} };
 
   _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, "calm", 0, true);
   _sb_clearBossbarsAndHostiles(_sb_srv, _sb_overworld, _sb_p, true);
@@ -7243,6 +7376,12 @@ ServerEvents.tick(_sb_ev => {
       _sb_srv.tell("§b[星殞堡壘 T0 露天營地] §f已建成 45×45 無圍牆初期營地、基地團隊金庫與基礎工作站（請至核心西側「堡壘司令官」優先建設 Lv1 基地圍牆與城門）！");
     }
 
+    if (_sb_p.getBoolean("sb_starter_fortress_built") && !_sb_p.getBoolean("sb_road_clean_v1") && _sb_tick >= 2) {
+      if (typeof _sb_stepRoadCleanV1 === "function") {
+        _sb_stepRoadCleanV1(_sb_srv, _sb_overworld, _sb_p);
+      }
+    }
+
     if (_sb_p.getBoolean("sb_starter_fortress_built") && !_sb_p.getBoolean("sb_vault_built") && _sb_tick >= 18) {
       _sb_buildBaseVault(_sb_srv, _sb_overworld, _sb_p, _sb_p.getInt("sb_core_x"), _sb_p.getInt("sb_core_y"), _sb_p.getInt("sb_core_z"));
       if (_sb_p.getInt("sb_wall_lv") >= 1) {
@@ -7317,11 +7456,12 @@ ServerEvents.tick(_sb_ev => {
       _sb_tickMerchantInventoryGuard(_sb_srv);
     }
 
+    if ((_sb_tick & 1) === 0) {
+      _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p);
+    }
     let _sb_p5 = _sb_tick % 5;
     if (_sb_p5 === 1) {
       _sb_tickAutoApplyUpgrades(_sb_srv, _sb_overworld, _sb_p);
-    } else if (_sb_p5 === 2) {
-      _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p);
     } else if (_sb_p5 === 3) {
       _sb_tickCoinMagnet(_sb_srv, _sb_overworld);
     }
@@ -7467,7 +7607,7 @@ ServerEvents.tick(_sb_ev => {
       }
     }
     if (_sb_tick % 2400 === 15 && _sb_tick > 15 && !_sb_p.getBoolean("sb_paused") && !_sb_p.getBoolean("sb_empty_paused")) {
-      _sb_srv.tell(_sb_formatMarqueeLine(_sb_overworld, _sb_p));
+      _sb_emitAlert(_sb_srv, _sb_p, "info", _sb_formatMarqueeLine(_sb_overworld, _sb_p));
     }
     if (_sb_tick % 100 === 17 && (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused"))) {
       _sb_srv.runCommandSilent("function #pause_day_cycle:pause");
@@ -7679,7 +7819,7 @@ ServerEvents.tick(_sb_ev => {
     let _sb_curStage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
     if (_sb_curStage.id > _sb_p.getInt("sb_last_stage_announced")) {
       _sb_p.putInt("sb_last_stage_announced", _sb_curStage.id);
-      _sb_srv.tell("§6§l[屍潮階段進化] §fDay " + _sb_dayNum + " 已進入「§e" + _sb_curStage.name + "§f」（基地周邊同場敵軍上限：" + _sb_curStage.mobCap + "）！");
+      _sb_emitAlert(_sb_srv, _sb_p, "info", "§6§l[屍潮階段進化] §fDay " + _sb_dayNum + " 已進入「§e" + _sb_curStage.name + "§f」（基地周邊同場敵軍上限：" + _sb_curStage.mobCap + "）！");
     }
 
     // Dawn healing (+100 HP), guard garrison replenishment & daytime prep announcement
@@ -7690,10 +7830,10 @@ ServerEvents.tick(_sb_ev => {
       if (_sb_hp < _sb_maxHp) {
         _sb_p.putInt("sb_core_hp", Math.min(_sb_maxHp, _sb_hp + 100));
       }
-      _sb_srv.tell("§e§l[黎明破曉・白天整備期] §f白晝降臨！地表屍群已全面退散，現在是安全的建設、採礦與升級時間，請為今晚做好準備！");
+      _sb_emitAlert(_sb_srv, _sb_p, "info", "§e§l[黎明破曉・白天整備期] §f白晝降臨！地表屍群已全面退散，現在是安全的建設、採礦與升級時間，請為今晚做好準備！");
       let _sb_replenished = _sb_ensureBaseGuards(_sb_srv, _sb_overworld, _sb_p);
       if (_sb_replenished > 0) {
-        _sb_srv.tell("§b[基地駐軍補充] §f已補充 §e" + _sb_replenished + " 名基地守衛§f返回防線崗位！");
+        _sb_emitAlert(_sb_srv, _sb_p, "info", "§b[基地駐軍補充] §f已補充 §e" + _sb_replenished + " 名基地守衛§f返回防線崗位！");
       }
     }
 
@@ -7704,11 +7844,11 @@ ServerEvents.tick(_sb_ev => {
       if (_sb_dayNum >= 120 && _sb_p.getBoolean("sb_citadel_alive") && !_sb_p.getBoolean("sb_day120_boss_spawned")) {
         _sb_spawnApexBoss(_sb_srv, _sb_overworld, _sb_p);
       } else if (_sb_dayNum >= 100) {
-        _sb_srv.tell("§c[防衛警報] Day " + _sb_dayNum + "：巔峰總攻波次將於 2 分鐘後抵達，請全隊開 Tempad 撤回防線！");
+        _sb_emitAlert(_sb_srv, _sb_p, "warn", "§c[防衛警報] Day " + _sb_dayNum + "：巔峰總攻波次將於 2 分鐘後抵達，請全隊開 Tempad 撤回防線！");
       } else if (_sb_dayNum % 5 === 0) {
-        _sb_srv.tell("§c[血月警報] Day " + _sb_dayNum + "：星蝕屍潮將於 2 分鐘後進攻基地與外圍礦機！");
+        _sb_emitAlert(_sb_srv, _sb_p, "warn", "§c[血月警報] Day " + _sb_dayNum + "：星蝕屍潮將於 2 分鐘後進攻基地與外圍礦機！");
       } else {
-        _sb_srv.tell("§e[夜間預警] Day " + _sb_dayNum + " 即將入夜，請檢查城牆砲塔與電力。");
+        _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e[夜間預警] Day " + _sb_dayNum + " 即將入夜，請檢查城牆砲塔與電力。");
       }
     }
 
@@ -7725,7 +7865,7 @@ ServerEvents.tick(_sb_ev => {
       _sb_p.putInt("sb_night_last_wave_tick", _sb_tick - 200);
       _sb_p.putBoolean("sb_night_cleared_announced", false);
       let _pTag = (_curP > 1) ? ("（在線 " + _curP + " 人・" + _sc.quotaMult + "×）") : "";
-      _sb_srv.tell("§d§l[第 " + _sb_dayNum + " 夜防衛開始" + _pTag + "] §f今夜總計 §e" + _q + " 隻§f敵軍將分波逼近，全部消滅即可安心度過剩餘夜晚！");
+      _sb_emitAlert(_sb_srv, _sb_p, "info", "§d§l[第 " + _sb_dayNum + " 夜防衛開始" + _pTag + "] §f今夜總計 §e" + _q + " 隻§f敵軍將分波逼近，全部消滅即可安心度過剩餘夜晚！");
     }
     if (_sb_isNight && !_sb_p.getBoolean("sb_night_cleared_announced")) {
       let _curPN = _sb_getActivePlayerCount(_sb_srv, _sb_p);
@@ -7737,7 +7877,7 @@ ServerEvents.tick(_sb_ev => {
         if (_newQ > _oldQ) {
           let _scN = _sb_getPlayerMobScale(_sb_srv, _sb_p, _curPN);
           _sb_p.putInt("sb_night_quota", _newQ);
-          _sb_srv.tell("§e§l[在線人數增援調整] §f偵測到在線人數增至 §b" + _curPN + " 人§f，今夜敵軍總額動態上調至 §c" + _newQ + " 隻§f（" + _scN.quotaMult + "×）！");
+          _sb_emitAlert(_sb_srv, _sb_p, "info", "§e§l[在線人數增援調整] §f偵測到在線人數增至 §b" + _curPN + " 人§f，今夜敵軍總額動態上調至 §c" + _newQ + " 隻§f（" + _scN.quotaMult + "×）！");
         }
       }
     }
@@ -7786,7 +7926,7 @@ ServerEvents.tick(_sb_ev => {
           let _bonTxt = _ammoResupply > 0
             ? ("｜全體獲得守夜獎勵 §e+" + _bonusCoins + " 銅幣 §b+" + _ammoResupply + "發 9mm虛擬彈藥")
             : ("｜全體獲得守夜獎勵 §e+" + _bonusCoins + " 銅幣");
-          _sb_srv.tell("§a§l[今夜屍潮全數殲滅！] §f第 " + _sb_dayNum + " 夜來犯敵軍已清空（共擊退 " + _qNow + " 隻），今夜不再刷怪" + _bonTxt + "！");
+          _sb_emitAlert(_sb_srv, _sb_p, "info", "§a§l[今夜屍潮全數殲滅！] §f第 " + _sb_dayNum + " 夜來犯敵軍已清空（共擊退 " + _qNow + " 隻），今夜不再刷怪" + _bonTxt + "！");
         }
       }
     }
@@ -7888,7 +8028,9 @@ ServerEvents.tick(_sb_ev => {
           let _sb_lastW = _sb_p.getInt(_sb_meta.key);
           if (_sb_lastW === 0 || (_sb_tick - _sb_lastW) >= 120) {
             _sb_p.putInt(_sb_meta.key, _sb_tick);
-            _sb_srv.tell("§c§l[" + _sb_meta.zh + "防線遭突破！] §f敵軍已闖入基地" + _sb_meta.zh + "庭院 §e(" + Math.floor(_sb_ent.x) + ", " + Math.floor(_sb_ey) + ", " + Math.floor(_sb_ent.z) + ")§f！請立即回防！");
+            _sb_urgentActionBarUntilTick = Math.max(_sb_urgentActionBarUntilTick, Number(_sb_srv.tickCount || _sb_tick || 0) + 100);
+            _sb_sendActionBarAll(_sb_srv, "§c§l⚠ 【" + _sb_meta.zh + "防線遭突破！】敵軍已闖入基地庭院，請立即回防！");
+            _sb_emitAlert(_sb_srv, _sb_p, "crit", "§c§l[" + _sb_meta.zh + "防線遭突破！] §f敵軍已闖入基地" + _sb_meta.zh + "庭院 §e(" + Math.floor(_sb_ent.x) + ", " + Math.floor(_sb_ey) + ", " + Math.floor(_sb_ent.z) + ")§f！請立即回防！");
             _sb_srv.runCommandSilent("playsound minecraft:block.note_block.pling hostile @a " + Math.floor(_sb_ent.x) + " " + _sb_cy + " " + Math.floor(_sb_ent.z) + " 1.0 0.8");
           }
         }
@@ -7900,7 +8042,7 @@ ServerEvents.tick(_sb_ev => {
           let _pzS = _sb_p.getInt("sb_power_z");
           if (Math.hypot(Number(_sb_ent.x) - (_pxS + 0.5), Number(_sb_ent.z) - (_pzS + 0.5)) <= 2.6 && Math.abs(_sb_ey - _pyS) <= 1.5) {
             if (_sb_tick % 20 === 0) {
-              _sb_damagePowerPlant(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_eid.split(":").pop());
+              _sb_damagePowerPlant(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_mobZhName(_sb_eid));
             }
           } else {
             try { _sb_ent.getNavigation().moveTo(_pxS + 0.5, _pyS, _pzS + 0.5, 1.3); } catch (_eNavP) {}
@@ -7910,7 +8052,7 @@ ServerEvents.tick(_sb_ev => {
           let _pyD = _sb_p.getInt("sb_power_y");
           let _pzD = _sb_p.getInt("sb_power_z");
           if (_sb_tick % 20 === 0 && !_sb_isFlyingMobId(_sb_eid) && Math.hypot(Number(_sb_ent.x) - (_pxD + 0.5), Number(_sb_ent.z) - (_pzD + 0.5)) <= 2.4 && Math.abs(_sb_ey - _pyD) <= 1.5) {
-            _sb_damagePowerPlant(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_eid.split(":").pop());
+            _sb_damagePowerPlant(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_mobZhName(_sb_eid));
           }
         }
         if (!_sb_chaseClosePlayer && !_sb_isSaboteur) {
@@ -7976,7 +8118,7 @@ ServerEvents.tick(_sb_ev => {
             _sb_ent.addEffect(new _sb_MobEffInstCore(_sb_MobEffectsCore.GLOWING, 120, 0, false, false));
           } catch (_eGlCore) {}
           if (_sb_coreAttackerNames.length < 3) {
-            _sb_coreAttackerNames.push(_sb_eid.split(":").pop() + "@(" + Math.floor(_sb_ent.x) + "," + Math.floor(_sb_ey) + "," + Math.floor(_sb_ent.z) + ")");
+            _sb_coreAttackerNames.push(_sb_mobZhName(_sb_eid) + "@(" + Math.floor(_sb_ent.x) + "," + Math.floor(_sb_ey) + "," + Math.floor(_sb_ent.z) + ")");
           }
           if (_sb_nhp <= 0) {
             _sb_coreHitCountThisPass = 0;
@@ -7997,7 +8139,9 @@ ServerEvents.tick(_sb_ev => {
         let _sb_lastHit = _sb_p.getInt("sb_last_core_hit_alert");
         if (_sb_lastHit === 0 || (_sb_tick - _sb_lastHit) >= 120) {
           _sb_p.putInt("sb_last_core_hit_alert", _sb_tick);
-          _sb_srv.tell("§c§l[核心受襲警報] §f怪物 [" + _sb_coreAttackerNames.join(", ") + "] 正在攻擊堡壘核心（已高光標記）！剩餘血量：§e" + _sb_p.getInt("sb_core_hp") + " / " + _sb_p.getInt("sb_core_max_hp") + "§f！");
+          _sb_urgentActionBarUntilTick = Math.max(_sb_urgentActionBarUntilTick, Number(_sb_srv.tickCount || _sb_tick || 0) + 100);
+          _sb_sendActionBarAll(_sb_srv, "§4§l⚠ 【核心受襲警報！】堡壘核心剩餘 " + _sb_p.getInt("sb_core_hp") + "/" + _sb_p.getInt("sb_core_max_hp") + " HP，立即回防！");
+          _sb_emitAlert(_sb_srv, _sb_p, "crit", "§c§l[核心受襲警報] §f怪物 [" + _sb_coreAttackerNames.join(", ") + "] 正在攻擊堡壘核心（已高光標記）！剩餘血量：§e" + _sb_p.getInt("sb_core_hp") + " / " + _sb_p.getInt("sb_core_max_hp") + "§f！");
         }
         _sb_updateCoreBossbar(_sb_srv, _sb_p);
       }

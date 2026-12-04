@@ -248,7 +248,7 @@ function _sb_spawnBloodMoonBatteries(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum) {
   }
   _sb_saveBatteries(_sb_p, _existing);
   if (_added > 0) {
-    _sb_srv.tell("§4§l[血月迫擊砲陣地警報！] §f敵軍已於基地外圍架設 §c" + _added + " 座迫擊砲陣地§f！摧毀紅石核心即可消除砲擊威脅並領取高額賞金！");
+    _sb_emitAlert(_sb_srv, _sb_p, "crit", "§4§l[血月迫擊砲陣地警報！] §f敵軍已於基地外圍架設 §c" + _added + " 座迫擊砲陣地§f！摧毀紅石核心即可消除砲擊威脅並領取高額賞金！");
   }
 }
 
@@ -288,7 +288,7 @@ function _sb_tickEnemyMortarBatteries(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_day
         let _ItemEntity = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
         _sb_lvl.addFreshEntity(new _ItemEntity(_sb_lvl, _b.x + 0.5, _b.y + 0.6, _b.z + 0.5, Item.of("lightmanscurrency:coin_gold", 2)));
       } catch (_eBatR) {}
-      _sb_srv.tell("§a§l[迫擊砲陣地摧毀！] §f已拔除敵軍砲陣地 (" + _b.x + ", " + _b.z + ")，獎勵 §e120 銅＋2 金幣§f！");
+      _sb_emitAlert(_sb_srv, _sb_p, "info", "§a§l[迫擊砲陣地摧毀！] §f已拔除敵軍砲陣地 (" + _b.x + ", " + _b.z + ")，獎勵 §e120 銅＋2 金幣§f！");
       continue;
     }
     if ((_sb_isNight || _sb_p.getBoolean("sb_bloodmoon_force")) && (_sb_tick % 120 === 0)) {
@@ -343,7 +343,7 @@ function _sb_spawnBloodMoonSappers(_sb_srv, _sb_lvl, _sb_p) {
   _sb_p.putInt("sb_bm_sappers_alive", _alive + _spawned);
   _sb_p.putBoolean("sb_bm_bounty_claimed", false);
   if (_spawned > 0) {
-    _sb_srv.tell("§4§l[血月菁英事件鏈：攻城工兵小隊] §c" + _spawned + " 名敵方攻城工兵§f正逼近基地城門！同時肅清工兵與外圍迫擊砲即可領取雙倍反攻賞金！");
+    _sb_emitAlert(_sb_srv, _sb_p, "crit", "§4§l[血月菁英事件鏈：攻城工兵小隊] §c" + _spawned + " 名敵方攻城工兵§f正逼近基地城門！同時肅清工兵與外圍迫擊砲即可領取雙倍反攻賞金！");
   }
   _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return _alive + _spawned;
@@ -367,7 +367,7 @@ function _sb_checkBloodMoonCounterBounty(_sb_srv, _sb_p) {
       }
     } catch (_eBmB) {}
     _sb_playRadioAlert(_sb_srv, "resupply");
-    _sb_srv.tell("§a§l[血月反攻勝利！] §f所有敵方迫擊砲陣地與攻城工兵已肅清，獲得反攻凱旋賞金 §e350 銅§f！");
+    _sb_emitAlert(_sb_srv, _sb_p, "info", "§a§l[血月反攻勝利！] §f所有敵方迫擊砲陣地與攻城工兵已肅清，獲得反攻凱旋賞金 §e350 銅§f！");
     try { _sb_pushTelemetryAll(_sb_srv, _sb_srv.overworld(), _sb_p); } catch (_ePt) {}
   }
 }
@@ -421,7 +421,7 @@ function _sb_tickBloodMoonSappers(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum,
     if (_curHp > 0) {
       let _dmg = Math.min(_curHp, 15 * _atGate);
       _sb_p.putInt("sb_gate_hp_east", Math.max(0, _curHp - _dmg));
-      _sb_srv.tell("§c[工兵破門警告] §f東側城門遭 §4" + _atGate + " 名血月攻城工兵§f結構破壞（城門 HP -" + _dmg + "）！");
+      _sb_emitAlert(_sb_srv, _sb_p, "crit", "§c[工兵破門警告] §f東側城門遭 §4" + _atGate + " 名血月攻城工兵§f結構破壞（城門 HP -" + _dmg + "）！");
     }
   }
 

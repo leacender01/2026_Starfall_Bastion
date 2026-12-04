@@ -38,12 +38,12 @@ function _sb_cmdRoadStatus(_srv, _p, _pl) {
   let _audTxt = "";
   if (_aud) {
     if (_aud.waypoints === 0) {
-      _audTxt = "§f｜車道阻擋檢查=§7附近尚無已鋪設路段";
+      _audTxt = "§f｜5×4 全線車道檢查=§7附近尚無已載入路段";
     } else if (_aud.blocked === 0) {
-      _audTxt = "§f｜車道阻擋檢查=§a" + _aud.waypoints + " 個檢查點全部暢通";
+      _audTxt = "§f｜5×4 全線車道檢查=§a" + _aud.waypoints + " 處斷面全部暢通";
     } else {
       let _s0 = _aud.samples[0];
-      _audTxt = "§f｜車道阻擋=§c" + _aud.blocked + " 格§f（例如 §e" + _s0.x + ", " + _s0.y + ", " + _s0.z + "§f）→ 輸入 §a/bastion road_status fix§f 一鍵清除自然阻擋";
+      _audTxt = "§f｜5×4 車道阻擋=§c" + _aud.blocked + " 格§f（例如 §e" + _s0.x + ", " + _s0.y + ", " + _s0.z + "§f）→ 輸入 §a/bastion road_status fix§f 一鍵清除自然阻擋";
     }
   }
 
