@@ -78,6 +78,13 @@ class MockUpdateServer:
             if delay_sec is not None:
                 self.delay_sec = float(delay_sec)
 
+    def set_zip(self, raw: bytes) -> str:
+        """Serve a custom /overrides_server.zip (hot-update E2E); returns its sha256."""
+        with self._lock:
+            self._zip_bytes = bytes(raw)
+            self._zip_sha = hashlib.sha256(self._zip_bytes).hexdigest()
+            return self._zip_sha
+
     def start(self) -> "MockUpdateServer":
         parent = self
 

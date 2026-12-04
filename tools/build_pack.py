@@ -20,6 +20,7 @@ for _p in (str(ENGINE_DIR), str(COMPILERS_DIR)):
 from gen_symbol_map import generate_symbol_map  # noqa: E402
 from preflight_lint import lint_directory, lint_single_file, run_blueprint_static_blindspot_gates  # noqa: E402
 from truth_dump import compute_registry_diff, parse_symbol_map  # noqa: E402
+from update_classes import NEOFORGE_VERSION, compute_server_update_info  # noqa: E402
 from utils import (
     resolve_pack_dir,  # noqa: E402
     PACKS_DIR,
@@ -543,18 +544,8 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
         )
         write_utf8(client_dir / "config" / "fancymenu" / "factory_watermark.txt", wm_text)
 
-    # 7. Emit server build metadata for in-game cloud update checking, then manual_overrides overlay
+    # 7. manual_overrides overlay (server build metadata is written after the overlay, see 7d)
     repo_slug = str(charter.get("github_repo") or "leacender01/2026_Starfall_Bastion")
-    write_json_utf8(
-        server_dir / "config" / "starfall_build_meta.json",
-        {
-            "version": str(charter["version"]),
-            "github_repo": repo_slug,
-            "manifest_url": f"https://github.com/{repo_slug}/releases/latest/download/manifest.json",
-            "client_mods_fingerprint": _compute_client_mods_fingerprint(pack_dir),
-            "client_fingerprint": "",
-        },
-    )
     for root_side in (server_dir, client_dir):
         stale_bp_dir = root_side / "blueprints"
         if os.path.isdir(win_long_path(stale_bp_dir)):
@@ -568,6 +559,23 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
         copy_file_long(sidecar_jar, server_dir / "mods" / sidecar_jar.name)
         copy_file_long(sidecar_jar, client_dir / "mods" / sidecar_jar.name)
         sidecar_synced = True
+
+    # 7d. Server build metadata for the in-game updater, incl. hot/cold fingerprints of the final tree
+    updater_ps1 = pack_dir / "tools" / "update_server.ps1"
+    extra_server = [("tools/update_server.ps1", updater_ps1)] if os.path.isfile(win_long_path(updater_ps1)) else []
+    upd = compute_server_update_info(server_dir, pack_dir, NEOFORGE_VERSION, extra_server)
+    write_json_utf8(
+        server_dir / "config" / "starfall_build_meta.json",
+        {
+            "version": str(charter["version"]),
+            "github_repo": repo_slug,
+            "manifest_url": f"https://github.com/{repo_slug}/releases/latest/download/manifest.json",
+            "client_mods_fingerprint": _compute_client_mods_fingerprint(pack_dir),
+            "client_fingerprint": "",
+            "server_hot_fingerprint": upd["server_hot_fingerprint"],
+            "server_cold_fingerprint": upd["server_cold_fingerprint"],
+        },
+    )
 
     # 7c. Auto-regenerate concise code SYMBOL_MAP.md (Global Rule 1)
     symbol_map_out = generate_symbol_map(pack_dir)
@@ -585,6 +593,7 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
         "pack_name": pack_name,
         "manual_overrides_copied": override_count,
         "sidecar_synced": sidecar_synced,
+        "server_update_counts": upd["counts"],
         "symbol_map": str(symbol_map_out),
         "keybind_conflicts_resolved": len(key_conflicts),
         "server_lint": server_lint["checked"],

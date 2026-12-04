@@ -35,13 +35,24 @@ JAR_NAME = "starfall_structurize_bridge-1.0.0.jar"
 FIXED_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 
 
+def read_text_safe(path: Path) -> str:
+    try:
+        with open(win_long_path(path), "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
 def find_jdk21_javac() -> str:
     """Locate JDK 21 javac executable."""
     exe_name = "javac.exe" if os.name == "nt" else "javac"
     java_home = os.environ.get("JAVA_HOME", "").strip()
     if java_home:
         cand = Path(java_home) / "bin" / exe_name
-        if os.path.isfile(win_long_path(cand)):
+        rel_file = Path(java_home) / "release"
+        # JAVA_HOME often points at JDK 17 on this machine; only accept it when it really is 21.
+        is_21 = os.path.isfile(win_long_path(rel_file)) and 'JAVA_VERSION="21' in read_text_safe(rel_file)
+        if is_21 and os.path.isfile(win_long_path(cand)):
             return str(cand)
 
     try:
@@ -142,6 +153,9 @@ def _collect_classpath_jars() -> list[str]:
     uniq: list[str] = []
     for p in raw_jars:
         if not os.path.isfile(win_long_path(p)):
+            continue
+        if p.name.lower().endswith("-installer.jar"):
+            # The NeoForge installer shades an ancient gson that shadows gson-2.10.1 at compile time.
             continue
         posix = p.resolve().as_posix()
         if posix not in seen:

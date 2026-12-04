@@ -9,7 +9,8 @@ function _sb_getBuildMeta() {
     github_repo: "leacender01/2026_Starfall_Bastion",
     manifest_url: "https://github.com/leacender01/2026_Starfall_Bastion/releases/latest/download/manifest.json",
     client_mods_fingerprint: "",
-    client_fingerprint: ""
+    client_fingerprint: "",
+    server_cold_fingerprint: ""
   };
   try {
     let _Bridge = _sb_cls("com.starfall.bridge.StarfallUpdateBridge");
@@ -21,6 +22,7 @@ function _sb_getBuildMeta() {
       if (_parsed && _parsed.manifest_url) _meta.manifest_url = String(_parsed.manifest_url);
       if (_parsed && _parsed.client_mods_fingerprint) _meta.client_mods_fingerprint = String(_parsed.client_mods_fingerprint);
       if (_parsed && _parsed.client_fingerprint) _meta.client_fingerprint = String(_parsed.client_fingerprint);
+      if (_parsed && _parsed.server_cold_fingerprint) _meta.server_cold_fingerprint = String(_parsed.server_cold_fingerprint);
     }
   } catch (_eMeta) {
     console.warn("[StarfallBastion] Build meta read warn: " + _eMeta);
@@ -54,8 +56,103 @@ var _sb_updateState = {
   votes: {},
   voteMode: "",
   countdownSec: -1,
-  lastCountdownTick: 0
+  lastCountdownTick: 0,
+  // Hot update (v0.75): "" | staging | countdown | deferred | applied
+  hotPhase: "",
+  hotVersion: "",
+  hotCancelledVersion: "",
+  hotCountdownSec: -1,
+  hotLastTick: 0,
+  hotFiles: 0
 };
+
+var _SB_HOT_COUNTDOWN_SEC = 30;
+
+function _sb_hotNightBlocked(_sb_srv) {
+  // Defer hot updates while a night siege can be running (players online, not paused).
+  try {
+    let _p = _sb_srv.persistentData;
+    if (_p.getBoolean("sb_paused") || _p.getBoolean("sb_empty_paused")) return false;
+    return (Number(_sb_srv.overworld().dayTime()) % 24000) >= 12000;
+  } catch (_eN) {
+    return false;
+  }
+}
+
+function _sb_hotFallbackToCold(_sb_srv, _sb_reason) {
+  console.info("[StarfallBastion] Hot update not possible, using restart update: " + _sb_reason);
+  _sb_updateState.hotPhase = "";
+  _sb_updateState.hotCountdownSec = -1;
+  if (_sb_updateState.hasUpdate) _sb_broadcastUpdateBanner(_sb_srv, null);
+}
+
+function _sb_tickHotUpdate(_sb_srv, _sb_tick) {
+  let _st = _sb_updateState;
+  if (_st.hotPhase === "staging") {
+    let _raw = null;
+    try { _raw = _sb_cls("com.starfall.bridge.StarfallUpdateBridge").pollHotResult(); } catch (_eHp) {}
+    if (_raw === null || _raw === undefined || String(_raw) === "") return;
+    let _s = String(_raw);
+    if (!_s.startsWith("READY|")) {
+      _sb_hotFallbackToCold(_sb_srv, _s);
+      return;
+    }
+    let _sum = {};
+    try { _sum = JSON.parse(_s.substring(6)); } catch (_eHj) {}
+    _st.hotFiles = Number(_sum.writes || 0) + Number(_sum.deletes || 0);
+    _st.hotPhase = "countdown";
+    _st.hotCountdownSec = _SB_HOT_COUNTDOWN_SEC;
+    _st.hotLastTick = _sb_tick;
+    _sb_srv.runCommandSilent("tellraw @a " + JSON.stringify([
+      "",
+      { "text": "\n[星殞熱更新] ", "color": "aqua", "bold": true },
+      { "text": "v" + _sb_getBuildMeta().version + " -> v" + _st.hotVersion, "color": "gold", "bold": true },
+      { "text": " 只更動伺服器腳本/設定（" + _st.hotFiles + " 個檔案），" + _SB_HOT_COUNTDOWN_SEC + " 秒後自動套用，", "color": "white" },
+      { "text": "不重啟、不影響存檔。\n", "color": "green" },
+      { "text": "客戶端：", "color": "gray" },
+      { "text": _st.clientDesc + "  ", "color": (_st.clientNeed === "none") ? "green" : "yellow" },
+      { "text": "[取消本次熱更新]", "color": "gray", "clickEvent": { "action": "run_command", "value": "/bastion update cancel" } }
+    ]));
+    return;
+  }
+  if (_st.hotPhase !== "countdown" && _st.hotPhase !== "deferred") return;
+  if ((_sb_tick - _st.hotLastTick) < 20) return;
+  _st.hotLastTick = _sb_tick;
+  let _night = _sb_hotNightBlocked(_sb_srv);
+  if (_st.hotPhase === "deferred") {
+    if (_night) return;
+    _st.hotPhase = "countdown";
+    _st.hotCountdownSec = _SB_HOT_COUNTDOWN_SEC;
+    _sb_srv.tell("§b[星殞熱更新] §f天亮了，將於 §e" + _SB_HOT_COUNTDOWN_SEC + " 秒§f 後熱更新至 §ev" + _st.hotVersion + "§f（不重啟）。");
+    return;
+  }
+  if (_night) {
+    _st.hotPhase = "deferred";
+    _sb_srv.tell("§e[星殞熱更新] §f夜襲進行中，熱更新 §ev" + _st.hotVersion + "§f 延後到白天自動套用。");
+    return;
+  }
+  if (_st.hotCountdownSec > 0) {
+    if (_st.hotCountdownSec === 10 || _st.hotCountdownSec <= 3) {
+      _sb_srv.tell("§b[星殞熱更新] §f" + _st.hotCountdownSec + " 秒後套用 v" + _st.hotVersion + "（不重啟）...");
+    }
+    _st.hotCountdownSec--;
+    return;
+  }
+  let _res = "";
+  try {
+    _res = String(_sb_cls("com.starfall.bridge.StarfallUpdateBridge").applyStagedHotUpdateAndReload() || "");
+  } catch (_eHa) {
+    _res = "ERR|" + _eHa;
+  }
+  if (_res.startsWith("OK|")) {
+    _st.hotPhase = "applied";
+    _sb_srv.runCommandSilent("save-all");
+    _sb_srv.tell("§b[星殞熱更新] §f正在套用 v" + _st.hotVersion + " 並重新載入腳本（約數秒，可能短暫延遲）...");
+  } else {
+    _sb_srv.tell("§c[星殞熱更新] §f套用失敗（" + _res + "），改用重啟更新。");
+    _sb_hotFallbackToCold(_sb_srv, _res);
+  }
+}
 
 function _sb_checkCloudUpdateAsync(_sb_srv, _sb_reqName) {
   if (_sb_updateState.checking) return false;
@@ -117,7 +214,7 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
 
   if (_rawPoll !== null && _rawPoll !== undefined && String(_rawPoll) !== "") {
     let _rawStr = String(_rawPoll);
-    let _res = { ok: false, version: "", clientModsFp: "", clientFp: "", err: "unknown" };
+    let _res = { ok: false, version: "", clientModsFp: "", clientFp: "", coldFp: "", err: "unknown" };
     if (_rawStr.startsWith("OK|")) {
       try {
         let _obj = JSON.parse(_rawStr.substring(3));
@@ -126,13 +223,14 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
           version: String((_obj && _obj.version) ? _obj.version : ""),
           clientModsFp: String((_obj && _obj.client_mods_fingerprint) ? _obj.client_mods_fingerprint : ""),
           clientFp: String((_obj && _obj.client_fingerprint) ? _obj.client_fingerprint : ""),
+          coldFp: String((_obj && _obj.server_cold_fingerprint) ? _obj.server_cold_fingerprint : ""),
           err: ""
         };
       } catch (_eJp) {
-        _res = { ok: false, version: "", clientModsFp: "", clientFp: "", err: String(_eJp) };
+        _res = { ok: false, version: "", clientModsFp: "", clientFp: "", coldFp: "", err: String(_eJp) };
       }
     } else if (_rawStr.startsWith("ERR|")) {
-      _res = { ok: false, version: "", clientModsFp: "", clientFp: "", err: _rawStr.substring(4) };
+      _res = { ok: false, version: "", clientModsFp: "", clientFp: "", coldFp: "", err: _rawStr.substring(4) };
     }
     _sb_updateState.checking = false;
     let _reqName = _sb_updateState.manualReqPlayer;
@@ -146,13 +244,38 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
     } else if (_sb_compareSemver(_meta.version, _res.version) < 0) {
       _sb_updateState.hasUpdate = true;
       _sb_updateState.remoteVersion = _res.version;
-      _sb_updateState.clientNeed = "required";
-      if (_res.clientModsFp && _meta.client_mods_fingerprint && _res.clientModsFp !== _meta.client_mods_fingerprint) {
+      if (_res.clientFp && _meta.client_fingerprint && _res.clientFp === _meta.client_fingerprint) {
+        _sb_updateState.clientNeed = "none";
+        _sb_updateState.clientDesc = "客戶端不需更新（本版只改伺服器端）";
+      } else if (_res.clientModsFp && _meta.client_mods_fingerprint && _res.clientModsFp !== _meta.client_mods_fingerprint) {
+        _sb_updateState.clientNeed = "required";
         _sb_updateState.clientDesc = "必須同步客戶端至 v" + _res.version + "（模組有變動，請重開 Prism 自動同步或執行客戶端更新器以維持一致版本！）";
       } else {
-        _sb_updateState.clientDesc = "必須同步客戶端至 v" + _res.version + "（請重開 Prism 自動同步或執行客戶端更新器，確保與伺服器版本完全一致！）";
+        _sb_updateState.clientNeed = "recommended";
+        _sb_updateState.clientDesc = "建議同步客戶端至 v" + _res.version + "（介面/語系資源有更新；重開 Prism 即自動同步）";
       }
-      if (_sb_updateState.announcedVersion !== _res.version || _reqName) {
+      let _hotOk = false;
+      try {
+        _hotOk = Boolean(_res.coldFp) && Boolean(_meta.server_cold_fingerprint)
+          && _res.coldFp === _meta.server_cold_fingerprint
+          && _sb_updateState.hotCancelledVersion !== _res.version
+          && !_sb_cls("com.starfall.bridge.StarfallUpdateBridge").isHotBlocked(String(_res.version));
+      } catch (_eHb) { _hotOk = false; }
+      if (_sb_updateState.hotPhase !== "" && _sb_updateState.hotVersion === _res.version) {
+        if (_reqName) _sb_replyTarget(_reqPl, "§b[星殞熱更新] §fv" + _res.version + " 熱更新已在進行中（" + _sb_updateState.hotPhase + "）。");
+      } else if (_hotOk && _sb_updateState.hotPhase === "") {
+        let _spawned = false;
+        try { _spawned = Boolean(_sb_cls("com.starfall.bridge.StarfallUpdateBridge").startHotStageAsync(String(_meta.manifest_url))); } catch (_eHs) {}
+        if (_spawned) {
+          _sb_updateState.hotPhase = "staging";
+          _sb_updateState.hotVersion = _res.version;
+          _sb_updateState.announcedVersion = _res.version;
+          if (_reqName) _sb_replyTarget(_reqPl, "§b[星殞熱更新] §fv" + _res.version + " 可熱更新（不重啟），正在下載驗證...");
+        } else if (_sb_updateState.announcedVersion !== _res.version || _reqName) {
+          _sb_updateState.announcedVersion = _res.version;
+          _sb_broadcastUpdateBanner(_sb_srv, _reqPl || null);
+        }
+      } else if (_sb_updateState.announcedVersion !== _res.version || _reqName) {
         _sb_updateState.announcedVersion = _res.version;
         _sb_broadcastUpdateBanner(_sb_srv, _reqPl || null);
       }
@@ -167,6 +290,8 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
       }
     }
   }
+
+  _sb_tickHotUpdate(_sb_srv, _sb_tick);
 
   if (_sb_updateState.countdownSec >= 0 && (_sb_tick - _sb_updateState.lastCountdownTick) >= 20) {
     _sb_updateState.lastCountdownTick = _sb_tick;
@@ -203,6 +328,14 @@ function _sb_cmdUpdate(_sb_srv, _sb_target, _sb_subInput) {
   }
 
   if (_sub === "cancel") {
+    if (_sb_updateState.hotPhase === "countdown" || _sb_updateState.hotPhase === "deferred" || _sb_updateState.hotPhase === "staging") {
+      _sb_updateState.hotCancelledVersion = _sb_updateState.hotVersion;
+      _sb_updateState.hotPhase = "";
+      _sb_updateState.hotCountdownSec = -1;
+      _sb_srv.tell("§e[星殞熱更新] §f已取消本次熱更新 v" + _sb_updateState.hotVersion + "；之後可用 §a/bastion update confirm§f 以重啟方式更新。");
+      _sb_broadcastUpdateBanner(_sb_srv, null);
+      return;
+    }
     if (_sb_target && _sb_target.scoreboardName && _sb_updateState.votes[String(_sb_target.scoreboardName)]) {
       delete _sb_updateState.votes[String(_sb_target.scoreboardName)];
     }

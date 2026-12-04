@@ -118,6 +118,40 @@ def full_e2e() -> None:
     print(f"[OK] Full E2E: {counts} VQA {vqa.get('captured_shots')}/{vqa.get('total_expected_shots')}")
 
 
+def hot_update_e2e() -> None:
+    """In-game hot update success + rollback on an isolated server (tests_e2e/scenario_hot_update.py)."""
+    started = time.time()
+    proc = run([PY, str(E2E_DIR / "scenario_hot_update.py")], check=False)
+    rep_path = E2E_DIR / "artifacts" / "hot_update_report.json"
+    if not rep_path.exists() or rep_path.stat().st_mtime < started:
+        raise SystemExit(f"[FAIL] hot-update E2E produced no fresh report (exit code {proc.returncode})")
+    rep = json.loads(rep_path.read_text(encoding="utf-8"))
+    if not rep.get("ok"):
+        bad = [c["id"] for c in rep.get("checks", []) if not c.get("ok")]
+        raise SystemExit(f"[FAIL] hot-update E2E failed: {bad}")
+    print(f"[OK] hot-update E2E: {len(rep['checks'])} checks")
+
+
+def report_update_class(tag: str) -> None:
+    """Print whether the live server can take this release hot (equal server_cold_fingerprint)."""
+    tags = [t for t in git("tag", "--sort=-v:refname").split() if t.startswith("v") and t != tag]
+    prev = tags[0] if tags else ""
+    fps = {}
+    for t in (tag, prev):
+        if not t:
+            continue
+        out = run(["gh", "release", "download", t, "--repo", REPO, "-p", "manifest.json", "-O", "-"],
+                  check=False, capture=True).stdout
+        try:
+            fps[t] = json.loads(out or "{}").get("server_cold_fingerprint", "")
+        except ValueError:
+            fps[t] = ""
+    if prev and fps.get(tag) and fps.get(tag) == fps.get(prev):
+        print(f"[INFO] {prev} -> {tag}: HOT update (live server applies it in-game: 30 s notice, no restart)")
+    else:
+        print(f"[INFO] {prev or '?'} -> {tag}: COLD update (restart; players vote with /bastion update confirm)")
+
+
 def archive_vqa(tag: str) -> None:
     local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     dst = Path(local) / "TaskMonitor" / "Shared_Data" / "vqa_archive" / tag
@@ -176,9 +210,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[DRY-RUN] would now run Full E2E, archive VQA, tag {args.tag}, push and verify the GitHub release")
         return 0
     full_e2e()
+    hot_update_e2e()
     archive_vqa(args.tag)
     publish(args.tag, args.message or f"release {args.tag}")
     wait_release(args.tag)
+    report_update_class(args.tag)
     gen = TOOLS_DIR / "gen_handoff.py"
     if gen.exists():
         run([PY, str(gen)], check=False)

@@ -19,6 +19,12 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 from build_pack import _compute_client_mods_fingerprint, build_pack  # noqa: E402
+from update_classes import (  # noqa: E402
+    NEOFORGE_VERSION,
+    PRESERVE_USER_RELPATHS,
+    compute_server_update_info,
+    gather_override_files,
+)
 from utils import (  # noqa: E402
     PACK_ROOT,
     configure_utf8_stdio,
@@ -44,30 +50,6 @@ PACKWIZ_BOOTSTRAP_URL = (
     "download/v0.0.3/packwiz-installer-bootstrap.jar"
 )
 
-MANAGED_OVERRIDE_TREES: tuple[str, ...] = (
-    "kubejs",
-    "config",
-    "datapacks",
-    "defaultconfigs",
-    "blueprints",
-    "resourcepacks",
-    "shaderpacks",
-    "tacz",
-)
-
-SERVER_SKIP_PREFIXES: tuple[str, ...] = (
-    "kubejs/client_scripts/",
-    "config/defaultoptions/",
-    "config/defaultoptions-common.toml",
-    "config/fancymenu/",
-    "resourcepacks/",
-    "shaderpacks/",
-)
-
-PRESERVE_USER_RELPATHS: set[str] = {
-    "config/defaultoptions/keybindings.txt",
-    "config/defaultoptions/options.txt",
-}
 
 
 def _read_changelog_summary(path: Path, limit: int = 5) -> list[str]:
@@ -103,40 +85,8 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest().lower()
 
 
-def _is_ignored_override(rel_posix: str, side: str) -> bool:
-    low = rel_posix.lower()
-    name = os.path.basename(low)
-    if (
-        (name == "options.txt" and low not in PRESERVE_USER_RELPATHS)
-        or low == "config/defaultoptions/keybinds.txt"
-        or name.endswith(".bak")
-        or name.endswith(".tmp")
-        or name.startswith("_verify_")
-        or low.startswith(("mods/", "saves/", "world/", "logs/", "screenshots/", "xaero"))
-    ):
-        return True
-    if side == "server" and low.startswith(SERVER_SKIP_PREFIXES):
-        return True
-    return False
-
-
 def _gather_override_files(instance_dir: Path, side: str) -> list[tuple[str, Path]]:
-    overrides_src = PACK_ROOT / "01_blueprint" / "manual_overrides"
-    items: list[tuple[str, Path]] = []
-    for tree in MANAGED_OVERRIDE_TREES:
-        root_tree = instance_dir / tree
-        if not os.path.isdir(win_long_path(root_tree)):
-            continue
-        for root, _, files in os.walk(win_long_path(root_tree)):
-            for fn in sorted(files):
-                abs_p = Path(root) / fn
-                rel_posix = os.path.relpath(abs_p, win_long_path(instance_dir)).replace("\\", "/")
-                if _is_ignored_override(rel_posix, side):
-                    continue
-                if tree == "tacz" and not os.path.isfile(win_long_path(overrides_src / rel_posix)):
-                    continue
-                items.append((rel_posix, abs_p))
-    return sorted(items, key=lambda x: x[0])
+    return gather_override_files(instance_dir, side, PACK_ROOT / "01_blueprint" / "manual_overrides")
 
 
 def _build_overrides_zip(entries: list[tuple[str, Path]], out_zip: Path) -> tuple[int, str]:
@@ -456,6 +406,13 @@ def export_github_release(
 
     client_mods_fp = _compute_client_mods_fingerprint(PACK_ROOT)
     client_fp = hashlib.sha256(f"{client_mods_fp}|{ov_c_sha}".encode("utf-8")).hexdigest().lower()
+    updater_ps1 = PACK_ROOT / "tools" / "update_server.ps1"
+    extra_server: list[tuple[str, Path]] = []
+    if os.path.isfile(win_long_path(updater_ps1)):
+        extra_server.append(("tools/update_server.ps1", updater_ps1))
+    # Hot/cold classes + fingerprints (the meta file itself is class 'ignore', so it is safe to
+    # compute before rewriting it). Same values build_pack already wrote; recomputed after overlay.
+    upd = compute_server_update_info(server_dir, PACK_ROOT, NEOFORGE_VERSION, extra_server)
     write_json_utf8(
         server_dir / "config" / "starfall_build_meta.json",
         {
@@ -464,13 +421,12 @@ def export_github_release(
             "manifest_url": f"https://github.com/{effective_repo}/releases/latest/download/manifest.json",
             "client_mods_fingerprint": client_mods_fp,
             "client_fingerprint": client_fp,
+            "server_hot_fingerprint": upd["server_hot_fingerprint"],
+            "server_cold_fingerprint": upd["server_cold_fingerprint"],
         },
     )
 
-    server_entries = _gather_override_files(server_dir, "server")
-    updater_ps1 = PACK_ROOT / "tools" / "update_server.ps1"
-    if os.path.isfile(win_long_path(updater_ps1)):
-        server_entries.append(("tools/update_server.ps1", updater_ps1))
+    server_entries = _gather_override_files(server_dir, "server") + extra_server
     ov_server_path = out_dir / "overrides_server.zip"
     ov_s_size, ov_s_sha = _build_overrides_zip(server_entries, ov_server_path)
 
@@ -531,10 +487,15 @@ def export_github_release(
         "github_repo": effective_repo,
         "released_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "minecraft_version": "1.21.1",
-        "neoforge_version": "21.1.268",
-        "neoforge_version_id": "neoforge-21.1.268",
+        "neoforge_version": NEOFORGE_VERSION,
+        "neoforge_version_id": f"neoforge-{NEOFORGE_VERSION}",
         "client_mods_fingerprint": client_mods_fp,
         "client_fingerprint": client_fp,
+        "server_hot_fingerprint": upd["server_hot_fingerprint"],
+        "server_cold_fingerprint": upd["server_cold_fingerprint"],
+        "hot_prune_dirs": upd["hot_prune_dirs"],
+        "server_mod_filenames": upd["server_mod_filenames"],
+        "server_files": upd["server_files"],
         "neoforge_installer": {
             "filename": NEOFORGE_INSTALLER_FILENAME,
             "url": NEOFORGE_INSTALLER_URL,
@@ -589,6 +550,7 @@ def export_github_release(
         "build": build_res,
         "overrides_client_bytes": ov_c_size,
         "overrides_server_bytes": ov_s_size,
+        "server_update_counts": upd["counts"],
         "mods_count": len(mod_manifest_entries),
         "packwiz": pw_stats,
         "prism_bootstrap_with_jar": has_bootstrap_jar,

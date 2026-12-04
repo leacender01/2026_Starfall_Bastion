@@ -1,0 +1,28 @@
+{
+  "_doc": "Live-server update classes. Unmatched server paths are COLD (restart). HOT = copied into the running server then /reload (KubeJS server scripts + KubeJS virtual datapack) or picked up by NeoForge's server-config file watcher. Order: ignore > client > hot. fnmatch: '*' crosses '/'; use '[!/]' for single-level.",
+  "hot": [
+    "kubejs/server_scripts/*",
+    "kubejs/data/*",
+    "config/[!/]*-server.toml",
+    "defaultconfigs/*",
+    "tools/update_server.ps1"
+  ],
+  "client": [
+    "kubejs/client_scripts/*",
+    "kubejs/assets/*",
+    "resourcepacks/*",
+    "shaderpacks/*",
+    "config/[!/]*-client.toml",
+    "config/defaultoptions/*",
+    "config/defaultoptions-common.toml",
+    "config/fancymenu/*"
+  ],
+  "ignore": [
+    "config/starfall_build_meta.json"
+  ],
+  "hot_prune_dirs": [
+    "kubejs/server_scripts",
+    "kubejs/data"
+  ],
+  "_cold_examples": "mods/*, sidecar jar, kubejs/startup_scripts/*, kubejs/config/*, config/*-common.toml, config/*.json|snbt|properties, config/ftbquests/* (quests: cold by decision), datapacks/* (worldgen needs restart), blueprints/*, tacz/*, NeoForge version"
+}

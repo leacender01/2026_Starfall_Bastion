@@ -42,7 +42,12 @@
   python tools/release.py --tag v0.74.1 --dry-run   # 先檢查前置條件與靜態閘門
   python tools/release.py --tag v0.74.1             # 全套 E2E + 4090 視覺驗收 → 附註標籤 → 推送 → 確認 6 項 Release 資產
   ```
-  `release.py` 只在 `FAIL_REGRESSION=0`、`FAIL_HARNESS=0`、視覺驗收通過時才會推送。
+  `release.py` 只在 `FAIL_REGRESSION=0`、`FAIL_HARNESS=0`、視覺驗收通過、熱更新情境（`tests_e2e/scenario_hot_update.py`）通過時才會推送，最後印出本版對正式服是「熱更新」或「冷更新」。
+- **熱／冷更新（v0.75 起）**：分類規則在 `tools/update_classes.json`，未列出的路徑一律視為冷更新。
+  - 熱：`kubejs/server_scripts/*`、`kubejs/data/*`、`config/*-server.toml`、`defaultconfigs/*`。
+  - 冷：模組／側載 jar、`startup_scripts`、其他設定檔、FTB 任務（`config/ftbquests`）、`datapacks`（地形生成需重啟）、NeoForge 版本。
+  - 判定方式：新版 manifest 的 `server_cold_fingerprint` 與正式服 `config/starfall_build_meta.json` 相同 → 熱更新。
+  - > **發版即部署**：正式服每 5 分鐘檢查一次 GitHub。熱更新版本會在公告 30 秒後自動套用（`/reload`，不重啟；夜襲中延到白天；載入出錯自動還原並改走冷更新）。因此**發版前必須取得使用者同意**。
 - **手機／雲端 Agent**（沒有 Prism 與 RTX 4090）：只能跑 `ci_check.py` 與
   `python tools/export_github_release.py --tag ci-check --out /tmp/dist_ci --packwiz-out /tmp/packwiz_ci --dry-run`，
   不能執行全套 E2E，因此**不要自行打標籤發版**；提交後請使用者回到桌機執行 `tools/release.py`。
@@ -52,13 +57,14 @@
 ## 四、正式服 `D:\server`（紅線）
 
 - 無論正式服在線或離線，**未經使用者明確指示，不得修改、更新、啟動、重啟或結束 `D:\server` 及其程序**。
-- 使用者要求部署時才執行：
+- 使用者要求部署時才執行（冷更新的手動途徑；熱更新由遊戲內流程自動套用，見「三、發版」）：
   ```powershell
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy_live_server.ps1 -Confirm            # 保留世界
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy_live_server.ps1 -Confirm -WipeWorld # 重置世界（舊世界先移到 _world_backups）
   ```
   腳本在 Port 25565 仍在監聽時會拒絕執行（請先在遊戲內 `/stop`），且從不結束任何程序。加 `-Start` 會順便開服；由 Agent 執行時必須以常駐（daemon）方式啟動，否則指令結束時伺服器會被一併關閉。
-- 所有測試只在 `tests_e2e/_tmp_server*`（Port 25577／25578）執行，並在前後比對 `D:\server` 檔案雜湊。
+- 所有測試只在 `tests_e2e/_tmp_server*`、`_tmp_fast_server`、`_tmp_hot_server`（Port 25577／25578／25579）執行，並在前後比對 `D:\server` 檔案雜湊。
+- 熱更新備份在正式服的 `_hot_backups/`（保留最近 5 份）；`hot_blocked_<版號>` 表示該版熱更新失敗過，會改走冷更新。
 
 ---
 
