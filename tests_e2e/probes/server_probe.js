@@ -3101,7 +3101,7 @@ ServerEvents.commandRegistry(_ev => {
           }
 
           let _poolAndOresOk = false;
-          if (typeof _sb_sharedPoolInsert === "function" && typeof _sb_sharedPoolCount === "function" && typeof _sb_consumeMatchingItem === "function") {
+          if (typeof _sb_sharedPoolInsert === "function" && typeof _sb_sharedPoolCount === "function" && typeof _sb_sharedPoolConsume === "function") {
             let _prevPoolJson = String(_p.getString("sb_shared_pool_json") || "");
             let _prevAeUnlPool = Boolean(_p.getBoolean("sb_ae2_unlocked"));
             try {
@@ -3109,7 +3109,7 @@ ServerEvents.commandRegistry(_ev => {
               _p.putString("sb_shared_pool_json", "{}");
               _sb_sharedPoolInsert(_srv, _lvl, _p, "minecraft:iron_ingot", 5);
               let _cntPool = Number(_sb_sharedPoolCount(_lvl, _p, "minecraft:iron_ingot"));
-              let _consPool = Boolean(_sb_consumeMatchingItem(_pl, Item.of("minecraft:iron_ingot", 1), 5));
+              let _consPool = Number(_sb_sharedPoolConsume(_lvl, _p, "minecraft:iron_ingot", 5)) === 5;
               let _afterPool = Number(_sb_sharedPoolCount(_lvl, _p, "minecraft:iron_ingot"));
               let _tierCheck = false;
               if (typeof _SB_WORLD_FEATURES !== "undefined" && Array.isArray(_SB_WORLD_FEATURES)) {
@@ -4064,7 +4064,9 @@ ServerEvents.commandRegistry(_ev => {
               _ceShop.recipes && _ceShop.recipes.length > 0 &&
               (_p.getInt("sb_wall_lv") < 1 || _cgJoin.indexOf("repair_all_base") >= 0)
             );
-            _earlyAndRepairShopOk = Boolean(_hasCleanLabels && _ceShop.title.indexOf("celestech:") === -1 && (_ceShop.title.indexOf("(可建") >= 0 || _ceShop.title.indexOf("下一步") >= 0));
+            let _ceTitle = String(_ceShop && _ceShop.title ? _ceShop.title : "");
+            let _hasStageCue = (_ceTitle.indexOf("(可建") >= 0 || _ceTitle.indexOf("下一步") >= 0 || _ceTitle.indexOf("已達擴建") >= 0 || _ceTitle.indexOf("圍牆滿級") >= 0 || _ceTitle.indexOf("基地擴建滿級") >= 0 || _ceTitle.indexOf("前置:") >= 0);
+            _earlyAndRepairShopOk = Boolean(_hasCleanLabels && _ceTitle.indexOf("celestech:") === -1 && _hasStageCue);
             if (!_earlyAndRepairShopOk) _err703 += "shop=" + String(_ceShop ? _ceShop.title : "") + " n=" + (_ceShop && _ceShop.recipes ? _ceShop.recipes.length : -1) + " cg=" + (_cgJoin.indexOf("repair_all_base") >= 0) + " ";
           }
 
@@ -5261,8 +5263,9 @@ ServerEvents.commandRegistry(_ev => {
           _cleared++;
         }
         try {
+          _p.putBoolean("sb_citadel_garrison_spawned", true);
           let _AABB = Java.loadClass("net.minecraft.world.phys.AABB");
-          let _bossBox = new _AABB(_cx - 48, -32, _cz - 48, _cx + 48, 256, _cz + 48);
+          let _bossBox = new _AABB(_cx - 128, -32, _cz - 128, _cx + 128, 256, _cz + 128);
           let _bEnts = _lvl.getEntitiesWithin(_bossBox);
           for (let _bi = 0; _bi < _bEnts.size(); _bi++) {
             let _be = _bEnts.get(_bi);

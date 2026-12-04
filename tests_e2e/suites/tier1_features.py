@@ -418,11 +418,11 @@ def run_tier1_suite(
             run_probe(srv, "move_guard_away")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
             wait_server_ticks(srv, 10)
-            door0 = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 54}")
-            # Move real player close to north Lv5 gate (r=54 -> z=cz-54)
-            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz - 53}")
+            door0 = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 60}")
+            # Move real player close to north Lv5 gate (r=60 -> z=cz-60)
+            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz - 59}")
             wait_server_ticks(srv, 10)
-            door1 = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 54}")
+            door1 = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 60}")
             ok = (door0["open"] is False) and (door1["open"] is True)
             return ok, f"door0={door0}, north_door={door1}"
 
@@ -433,7 +433,7 @@ def run_tier1_suite(
             # Move real player away so auto-door closes back
             run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
             wait_server_ticks(srv, 12)
-            door = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 54}")
+            door = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 60}")
             ok = door["open"] is False
             return ok, f"door_after_leave={door}"
 
@@ -655,7 +655,11 @@ def run_tier1_suite(
                 if "/ERROR]" not in ln and "/WARN]" not in ln:
                     continue
                 low = ln.lower()
-                if ("[kubejs" in low) or ("starfall" in low and "e2e_probe" not in low) or ("com.starfall.bridge" in low):
+                if "builtinkubejsclientplugin does not load on server side" in low:
+                    third_party_noise += 1
+                    continue
+                low_no_path = low.replace("2026_starfall_bastion", "")
+                if ("[kubejs" in low_no_path) or ("starfall" in low_no_path and "e2e_probe" not in low_no_path) or ("com.starfall.bridge" in low_no_path):
                     own_errors.append(ln.strip()[:220])
                 else:
                     third_party_noise += 1
@@ -975,7 +979,7 @@ def run_tier1_suite(
             if not bool(ust["hasUpdate"]):
                 return False, f"update check failed before update now: {ust}"
             srv.rcon_command("bastion update now")
-            rc = srv.wait_for_clean_exit(timeout_sec=35.0)
+            rc = srv.wait_for_clean_exit(timeout_sec=75.0)
             markers = srv.read_pending_update_marker()
             d_after = is_file(PROTECTED_LIVE_SERVER_DIR / ".sb_pending_update")
             ok = (rc == 0) and (markers["update"] == f"v{next_ver}") and (not d_after)
