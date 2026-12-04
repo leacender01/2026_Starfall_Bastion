@@ -4,7 +4,7 @@
     "terrain_lock_rule": "Only ONE mod with category 'worldgen_terrain' is allowed (thin-crust surface worldgen handled by Datapack).",
     "mc_version": "1.21.1",
     "loader": "neoforge",
-    "total_mods": 139
+    "total_mods": 138
   },
   "mods": [
     {
@@ -1132,7 +1132,7 @@
       "name": "Starfall Structurize Coin Builder",
       "source": "local",
       "filename": "starfall_structurize_bridge-1.0.0.jar",
-      "sha1": "147abf353b8d58349ea6d7df9d69ec6aa98335db",
+      "sha1": "1b3290d4d504e5d992e4d74f1228936bbb1f8551",
       "side": "both",
       "category": "building",
       "author": "StarfallBastion",
@@ -1937,20 +1937,6 @@
       "side": "client",
       "category": "optimization",
       "author": "thosea"
-    },
-    {
-      "slug": "scalablelux",
-      "name": "ScalableLux",
-      "modId": "scalablelux",
-      "source": "modrinth",
-      "project_id": "Ps1zyz6x",
-      "version_id": "9KuFoPhC",
-      "filename": "ScalableLux-neoforge-0.3.0-alpha.0.8-all.jar",
-      "download_url": "https://cdn.modrinth.com/data/Ps1zyz6x/versions/9KuFoPhC/ScalableLux-neoforge-0.3.0-alpha.0.8-all.jar",
-      "sha1": "27d602b2aa6b371ceeb6af9b967f95bafb7d51a9",
-      "side": "both",
-      "category": "optimization",
-      "author": "spottedleaf"
     }
   ]
 }

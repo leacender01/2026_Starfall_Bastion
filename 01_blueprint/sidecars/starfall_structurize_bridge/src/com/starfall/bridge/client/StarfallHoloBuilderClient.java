@@ -227,7 +227,7 @@ public final class StarfallHoloBuilderClient {
         if (mc.player != null) {
             rotSteps = stepsFromDirection(mc.player.getDirection());
             mc.player.displayClientMessage(Component.literal(
-                    "§b[全息建牆已開啟] §f" + preset.title + " §7| §e右鍵建造・R旋轉・Shift+滾輪調高低・左鍵退出"), true);
+                    "§b[全息建牆已開啟] §f" + preset.title + " §7| §e準星水平移動・右鍵建造・R旋轉・Shift+滾輪高低・Ctrl+滾輪遠近・左鍵退出"), true);
         }
     }
 
@@ -450,8 +450,9 @@ public final class StarfallHoloBuilderClient {
         String line1 = "§b§l[全息實景投影] §f" + activePreset.title
                 + " §7| §e" + StarfallWallPresets.formatCoins(activePreset.copperCost)
                 + " §7| §a朝向 " + StarfallWallPresets.facingLabel(rotSteps)
-                + " §7| §fY偏移 " + (yOffset >= 0 ? "+" + yOffset : yOffset);
-        String line2 = "§a[右鍵] §f建造   §e[R] §f轉90°   §b[Shift+滾輪] §f高低   §d[Tab] §f換牆型   §c[左鍵] §f退出";
+                + " §7| §fY偏移 " + (yOffset >= 0 ? "+" + yOffset : yOffset)
+                + " §7| §b距離 " + airAimDist + "m";
+        String line2 = "§a[右鍵] §f建造   §e[R] §f轉90°   §b[Shift+滾輪] §f高低   §b[Ctrl+滾輪] §f水平遠近   §d[Tab] §f換牆型   §c[左鍵] §f退出";
 
         int w = Math.max(mc.font.width(line1), mc.font.width(line2)) + 24;
         int x = (sw - w) / 2;

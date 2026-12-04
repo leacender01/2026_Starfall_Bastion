@@ -309,6 +309,8 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_gate_hp_west")) _sb_p.putInt("sb_gate_hp_west", _defGateMaxHp);
   if (!_sb_p.contains("sb_party_wipe_ticks")) _sb_p.putInt("sb_party_wipe_ticks", 0);
   if (!_sb_p.contains("sb_campaign_reset_req_tick")) _sb_p.putInt("sb_campaign_reset_req_tick", 0);
+  if (!_sb_p.contains("sb_relocate_count")) _sb_p.putInt("sb_relocate_count", 0);
+  if (!_sb_p.contains("sb_relocate_req_tick")) _sb_p.putInt("sb_relocate_req_tick", 0);
   if (!_sb_p.contains("sb_damaged_blocks_json")) _sb_p.putString("sb_damaged_blocks_json", "[]");
   if (!_sb_p.contains("sb_squad_order")) _sb_p.putString("sb_squad_order", "hold");
   if (!_sb_p.contains("sb_apex_phase")) _sb_p.putInt("sb_apex_phase", 1);
@@ -3606,7 +3608,7 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
 function _sb_sendWallTutorial(_sb_target) {
   _sb_replyTarget(_sb_target, "§b§l========== 《戰術通信機・全息即時建牆》步驟教學 ==========");
   _sb_replyTarget(_sb_target, "§f1. §a一鍵叫出 25 款軍事防線：§f手持「§b[戰術通信機]§f」按住 §eR§f 或右鍵 → 選「§e全息建牆§f」→ 切換 §bLv1～Lv5§f（沙包 / Hesco / 深板岩 / 強化裝甲 / 星核堡）並點擊想蓋的牆型或碉堡塔。");
-  _sb_replyTarget(_sb_target, "§f2. §b準星跟隨 3D 全息微調：§f關閉介面即進入準星 3D 預覽，防線自動面對玩家：按 §eR§f 轉 90°、§bShift+滾輪§f（或 [ / ]）調高低、§dTab§f 隨時換別款牆型。");
+  _sb_replyTarget(_sb_target, "§f2. §b準星水平移動與 3D 微調：§f移動§a準星方向§f即可水平定位投影位置；按 §bCtrl+滾輪§f 可調水平前後距離、§eR§f 轉 90°、§bShift+滾輪§f（或 [ / ]）調高低、§dTab§f 隨時換別款牆型。");
   _sb_replyTarget(_sb_target, "§f3. §a右鍵扣幣連續秒建：§f對準地面按 §a右鍵§f 直接從錢包扣銅幣建造（免準備建材、會自動擋住基地核心避免誤覆蓋），可一路順手連續鋪設；按 §c左鍵§f 即退出建牆模式。");
   _sb_replyTarget(_sb_target, "§b===============================================================");
 }
@@ -3617,7 +3619,7 @@ function _sb_sendGuide(_sb_target, _sb_p) {
   _sb_replyTarget(_sb_target, "§b§l========== 《星殞堡壘》三軌經濟＆攻略指南 ==========");
   _sb_replyTarget(_sb_target, "§e【1. 三軌經濟：信用幣 + 5 大戰略礦 + 3 突變卡關核心】 §f半徑 12 格硬幣自動磁吸，按 §b[§f 開鐵錢包。§a信用幣§f購彈藥消耗品；§b擴建／合金／載具§f採「§e幣＋戰略礦§f」雙槽；科技商人§c不直賣關鍵礦與核心§f！");
   _sb_replyTarget(_sb_target, "§e【2. 5 大戰略礦與 3 突變核心來源】 §f近基地四角 (§b±36,±36§f) 與 §bR1(60-82m)§f 產 §f鐵・銅・煤・紅石・金§f；§eR2(204-252m)§f 出產§e鎳礦§f；§dR3(462-566m)§f 出產§d鉑礦§f。Lv3/Lv4/Lv5 科技核心須擊殺突變體或掃蕩 §eT2(苦力怕碎片)／T3(終界魂手)／T4(突變骷髏頭骨)§f POI！");
-  _sb_replyTarget(_sb_target, "§e【3. 戰術通信機全息建牆 & 補給】 §f手持 §b[戰術通信機]§f 按 §eR§f 開輪盤 → 「§e全息建牆§f」選 Lv1～Lv5 牆型準星預覽、§eR§f 旋轉、§a右鍵§f扣幣秒建（打 §b/bastion wall§f 看教學）；庭院司令官 (" + (_sb_cx - 3) + "," + (_sb_cz + 3) + ") 與軍需官 (" + (_sb_cx + 4) + "," + (_sb_cz - 4) + ") 提供各階補給！");
+  _sb_replyTarget(_sb_target, "§e【3. 戰術通信機全息建牆 & 補給】 §f手持 §b[戰術通信機]§f 按 §eR§f 開輪盤 → 「§e全息建牆§f」選 Lv1～Lv5 牆型準星水平移動、§bCtrl+滾輪§f遠近、§eR§f 旋轉、§a右鍵§f扣幣秒建（打 §b/bastion wall§f 看教學）；庭院司令官 (" + (_sb_cx - 5) + "," + (_sb_cz + 5) + ") 與軍需官 (" + (_sb_cx + 5) + "," + (_sb_cz - 5) + ") 提供各階補給！");
   _sb_replyTarget(_sb_target, "§e【4. 夜間動態氣象＆自救更新】 §f白天風平浪靜；第 2 晚起隨機出現§7濃霧(護目鏡/夜視鏡免疫)§f、§b旋風(Shift 穩住免吹飛)§f、§e雷暴(向工程師買§a銅避雷針§e保護基地)§f與§2酸雨§f（§a絕不摧毀方塊§f）。打 §b/bastion update§f 可查新版並一鍵確認重啟！ §b/bastion help§f 看所有指令。");
   _sb_replyTarget(_sb_target, "§b====================================================");
 }
@@ -3635,6 +3637,7 @@ function _sb_sendHelp(_sb_target) {
   _sb_replyTarget(_sb_target, "§a  /bastion pause   §7- 白天非交戰期切換暫停等人 | §a/bastion status §7- 查狀態");
   _sb_replyTarget(_sb_target, "§a  /bastion selfrevive §7- 單人倒地緊急自救 | §a/bastion ransom <玩家> §7- 20銅救援隊友");
   _sb_replyTarget(_sb_target, "§a  /bastion campaign reset §7- 通關後重置為 Day 1 備戰重玩新一輪戰役");
+  _sb_replyTarget(_sb_target, "§a  /bastion relocate [confirm] §7- 免重開存檔，平移 3600 格異地重開全新戰場");
   _sb_replyTarget(_sb_target, "§a  /bastion brief   §7- 開啟戰備簡報捷徑面板 | §a/bastion tp_panel §7- 開啟 Tempad 可點擊傳送面板");
   _sb_replyTarget(_sb_target, "§a  /bastion ae2 stock §7- 查詢 B1 AE2 礦錠與晶片餘量 | §a/bastion repair all §7- 一鍵總修復城門＋電網＋防線");
   _sb_replyTarget(_sb_target, "§a  /bastion drone_regroup §7- 召回天台無人機整隊 | §a/bastion airdrop_ping §7- 重發空投信標");
@@ -7077,6 +7080,110 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
   return true;
 }
 
+function _sb_relocateCampaign(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
+  if (!_sb_srv || !_sb_overworld || !_sb_p) return false;
+  _sb_ensureDefaults(_sb_p);
+  let _oldX = _sb_p.getInt("sb_core_x");
+  let _oldZ = _sb_p.getInt("sb_core_z");
+  let _newX = _oldX + 3600;
+  let _newZ = _oldZ;
+
+  _sb_srv.runCommandSilent("forceload remove all");
+  _sb_clearBossbarsAndHostiles(_sb_srv, _sb_overworld, _sb_p, true);
+  _sb_srv.runCommandSilent("forceload add " + (_newX - 32) + " " + (_newZ - 32) + " " + (_newX + 32) + " " + (_newZ + 32));
+  let _newY = Math.max(64, _sb_findSurfaceY(_sb_overworld, _newX, _newZ));
+
+  _sb_p.putInt("sb_core_x", _newX);
+  _sb_p.putInt("sb_core_y", _newY);
+  _sb_p.putInt("sb_core_z", _newZ);
+  _sb_p.putInt("sb_core_lv", 1);
+  _sb_p.putInt("sb_core_max_hp", 1000);
+  _sb_p.putInt("sb_core_hp", 1000);
+  _sb_p.putInt("sb_wall_lv", 0);
+  _sb_p.putInt("sb_gate_lv", 1);
+  _sb_p.putInt("sb_army_lv", 1);
+  _sb_p.putInt("sb_qm_lv", 1);
+  _sb_p.putInt("sb_turret_lv", 0);
+  _sb_p.putInt("sb_power_lv", 0);
+  _sb_p.putInt("sb_power_built_lv", 0);
+  _sb_p.putInt("sb_power_x", _newX + 12);
+  _sb_p.putInt("sb_power_y", _newY);
+  _sb_p.putInt("sb_power_z", _newZ - 19);
+  _sb_p.putInt("sb_vault_x", _newX - 14);
+  _sb_p.putInt("sb_vault_y", _newY);
+  _sb_p.putInt("sb_vault_z", _newZ + 5);
+  _sb_p.putBoolean("sb_vault_built", false);
+  _sb_p.putBoolean("sb_b1_built", false);
+  _sb_p.putBoolean("sb_core_terminal_built", false);
+  _sb_p.putBoolean("sb_starter_fortress_built", false);
+  _sb_p.putBoolean("sb_fortress_ladders_built", false);
+  _sb_p.putBoolean("sb_quartermaster_stall_built", false);
+  _sb_p.putBoolean("sb_outpost_markers_built", false);
+  _sb_p.putBoolean("sb_ae2_unlocked", false);
+  _sb_p.putInt("sb_ae2_lv", 0);
+  _sb_p.putInt("sb_ae2_quantum_transferred", 0);
+  _sb_p.putBoolean("sb_gunsmith_unlocked", false);
+  _sb_p.putInt("sb_gunsmith_lv", 0);
+  _sb_p.putBoolean("sb_engineer_unlocked", false);
+  _sb_p.putBoolean("sb_medic_unlocked", false);
+  _sb_p.putBoolean("sb_tech_trader_unlocked", false);
+  _sb_p.putBoolean("sb_heavy_arms_unlocked", false);
+  _sb_p.putBoolean("sb_vehicle_unlocked", false);
+  _sb_p.putInt("sb_armorer_lv", 0);
+  _sb_p.putBoolean("sb_mffs_shield_built", false);
+  _sb_p.putInt("sb_mffs_shield_hp", 0);
+  _sb_p.putInt("sb_mffs_shield_max_hp", 2000);
+  _sb_p.putInt("sb_mffs_shield_absorbed", 0);
+  _sb_p.putBoolean("sb_minefield_built", false);
+  _sb_p.putString("sb_minefield_json", "[]");
+  _sb_p.putBoolean("sb_tempad_built", false);
+  _sb_p.putInt("sb_tempad_uses", 0);
+  _sb_p.putInt("sb_ct_drone_lv", 0);
+  _sb_p.putBoolean("sb_ct_weather_shield", false);
+  _sb_p.putBoolean("sb_ct_cannon_built", false);
+  _sb_p.putInt("sb_ct_cannon_cd_tick", 0);
+  _sb_p.putBoolean("sb_ct_shipyard_built", false);
+  _sb_p.putBoolean("sb_early_med_tent", false);
+  _sb_p.putBoolean("sb_early_watch_radar", false);
+  _sb_p.putBoolean("sb_early_barbed_ring", false);
+  _sb_p.putBoolean("sb_early_ammo_bench", false);
+  _sb_p.putBoolean("sb_res_miner_double", false);
+  _sb_p.putBoolean("sb_res_turret_overclock", false);
+  _sb_p.putBoolean("sb_res_guard_augments", false);
+  _sb_p.putString("sb_shared_pool_json", "{}");
+  _sb_p.putString("sb_player_blocks_json", "{}");
+  _sb_p.putString("sb_damaged_blocks_json", "[]");
+  _sb_p.putString("sb_batteries_json", "[]");
+  _sb_p.putString("sb_citadel_pylon_hp_json", JSON.stringify({ "6": 2, "7": 2, "8": 2, "9": 2 }));
+
+  try {
+    let _allKeys = _sb_p.getAllKeys().toArray();
+    for (let _ki = 0; _ki < _allKeys.length; _ki++) {
+      let _k = String(_allKeys[_ki]);
+      if (_k.startsWith("sb_ore_") || _k.startsWith("sb_poi_") || _k.startsWith("sb_rig_") || _k.startsWith("sb_miner_") || _k.startsWith("sb_wg_")) {
+        _sb_p.remove(_k);
+      }
+    }
+  } catch (_eRelClr) {}
+
+  let _relocCnt = _sb_p.getInt("sb_relocate_count") + 1;
+  _sb_p.putInt("sb_relocate_count", _relocCnt);
+  _sb_p.putInt("sb_relocate_req_tick", 0);
+
+  _sb_buildCoreMonument(_sb_overworld, _newX, _newY, _newZ);
+  _sb_p.putBoolean("sb_core_built", true);
+  _sb_srv.runCommandSilent("setworldspawn " + _newX + " " + _newY + " " + _newZ);
+  _sb_buildBaseMarkersAndStarterOres(_sb_overworld, _newX, _newZ, _sb_p);
+  _sb_p.putBoolean("sb_outpost_markers_built", true);
+  _sb_buildStarterCampT0(_sb_srv, _sb_overworld, _sb_p, _newX, _newY, _newZ);
+  _sb_p.putBoolean("sb_starter_fortress_built", true);
+  _sb_p.putBoolean("sb_fortress_ladders_built", true);
+
+  _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target);
+  _sb_srv.tell("§b§l[異地遷建完成 #" + _relocCnt + "] §f新戰區已於 (§e" + _newX + ", " + _newY + ", " + _newZ + "§f) 重生（全新基地、礦點、前哨站與敵方主堡，全員已傳送至新核心，可用 §a/bastion start§f 開戰）！");
+  return true;
+}
+
 function _sb_countActiveSurvivalPlayers(_sb_srv) {
   if (!_sb_srv || !_sb_srv.players) return 0;
   let _cnt = 0;
@@ -8280,6 +8387,76 @@ ServerEvents.commandRegistry(_sb_ev => {
                     return 1;
                   }
                   _sb_replyTarget(_pl, "§c請先執行 /bastion campaign reset 再確認。");
+                  return 0;
+                })
+            )
+            .then(
+              _sb_Cmd.literal("relocate")
+                .executes(_sb_ctx => {
+                  let _src = _sb_ctx.source;
+                  let _s = _src.server;
+                  let _p = _s.persistentData;
+                  _sb_ensureDefaults(_p);
+                  let _pl = null;
+                  try { _pl = _src.player; } catch (_e) {}
+                  if (_src.hasPermission(2)) {
+                    _sb_relocateCampaign(_s, _s.overworld(), _p, _pl);
+                    return 1;
+                  }
+                  _p.putInt("sb_relocate_req_tick", Number(_s.tickCount));
+                  _sb_replyTarget(_pl, "§e[異地遷建確認] §f將在 +3600 格處重開全新基地與戰場，請於 30 秒內輸入 §a/bastion relocate confirm§f 確認！");
+                  return 1;
+                })
+                .then(
+                  _sb_Cmd.literal("confirm")
+                    .executes(_sb_ctx => {
+                      let _src = _sb_ctx.source;
+                      let _s = _src.server;
+                      let _p = _s.persistentData;
+                      _sb_ensureDefaults(_p);
+                      let _pl = null;
+                      try { _pl = _src.player; } catch (_e) {}
+                      if (_src.hasPermission(2) || (_p.getInt("sb_relocate_req_tick") > 0 && (Number(_s.tickCount) - _p.getInt("sb_relocate_req_tick")) <= 600)) {
+                        _sb_relocateCampaign(_s, _s.overworld(), _p, _pl);
+                        return 1;
+                      }
+                      _sb_replyTarget(_pl, "§c請先執行 /bastion relocate 再確認。");
+                      return 0;
+                    })
+                )
+            )
+        )
+        .then(
+          _sb_Cmd.literal("relocate")
+            .executes(_sb_ctx => {
+              let _src = _sb_ctx.source;
+              let _s = _src.server;
+              let _p = _s.persistentData;
+              _sb_ensureDefaults(_p);
+              let _pl = null;
+              try { _pl = _src.player; } catch (_e) {}
+              if (_src.hasPermission(2)) {
+                _sb_relocateCampaign(_s, _s.overworld(), _p, _pl);
+                return 1;
+              }
+              _p.putInt("sb_relocate_req_tick", Number(_s.tickCount));
+              _sb_replyTarget(_pl, "§e[異地遷建確認] §f將在 +3600 格處重開全新基地與戰場，請於 30 秒內輸入 §a/bastion relocate confirm§f 確認！");
+              return 1;
+            })
+            .then(
+              _sb_Cmd.literal("confirm")
+                .executes(_sb_ctx => {
+                  let _src = _sb_ctx.source;
+                  let _s = _src.server;
+                  let _p = _s.persistentData;
+                  _sb_ensureDefaults(_p);
+                  let _pl = null;
+                  try { _pl = _src.player; } catch (_e) {}
+                  if (_src.hasPermission(2) || (_p.getInt("sb_relocate_req_tick") > 0 && (Number(_s.tickCount) - _p.getInt("sb_relocate_req_tick")) <= 600)) {
+                    _sb_relocateCampaign(_s, _s.overworld(), _p, _pl);
+                    return 1;
+                  }
+                  _sb_replyTarget(_pl, "§c請先執行 /bastion relocate 再確認。");
                   return 0;
                 })
             )

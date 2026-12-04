@@ -151,7 +151,7 @@ public final class StarfallWallPickerScreen extends Screen {
             gg.drawCenteredString(this.font, "退出建牆", exitX + exitW / 2, footY + 6, StarfallCelesTheme.RED);
             hintMaxX = exitX - 8;
         }
-        String hintTxt = trimToFit("§7操作：§f右鍵建造・R旋轉・Shift+滾輪・Tab換牆", Math.max(40, hintMaxX - (left + 10)));
+        String hintTxt = trimToFit("§7操作：§f準星水平定位・右鍵建造・R旋轉・Shift+滾輪高低・Ctrl+滾輪遠近・Tab換牆", Math.max(40, hintMaxX - (left + 10)));
         gg.drawString(this.font, hintTxt, left + 10, footY + 6, StarfallCelesTheme.TEXT);
     }
 

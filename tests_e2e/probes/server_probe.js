@@ -212,7 +212,7 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "cmd_smoke") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _skip = {
-          update: 1, campaign: 1, citadel: 1, nuke: 1, start: 1, pause: 1, diff: 1,
+          update: 1, campaign: 1, relocate: 1, citadel: 1, nuke: 1, start: 1, pause: 1, diff: 1,
           triwave: 1, gate_test: 1, weather: 1, bug: 1, idea: 1
         };
         let _disp = _srv.commands.getDispatcher();
@@ -3442,9 +3442,13 @@ ServerEvents.commandRegistry(_ev => {
             let _tpRes682 = _sb_cmdTpPanel(_srv, _lvl, _p, _pl);
             _tpPanelOk = Boolean(_tpRes682 && _tpRes682.ok);
           }
+          let _nextStageOk = (typeof _sb_shouldAutoColdUpdateEmpty === "function")
+            && (typeof _sb_relocateCampaign === "function")
+            && (_sb_shouldAutoColdUpdateEmpty(_srv) === false);
 
           _protectMapOk = Boolean(
             _tpPanelOk &&
+            _nextStageOk &&
             typeof _SB_V068_2_PROTECTED_BLOCKS === "object" &&
             _SB_V068_2_PROTECTED_BLOCKS["tempad:timedoor_projector"] &&
             _SB_V068_2_PROTECTED_BLOCKS["celestech:drone_hangar"] &&

@@ -199,6 +199,20 @@ function _sb_broadcastUpdateBanner(_sb_srv, _sb_targetPlayer) {
   _sb_srv.runCommandSilent("tellraw " + _sel + " " + JSON.stringify(_msgObj));
 }
 
+function _sb_shouldAutoColdUpdateEmpty(_sb_srv) {
+  if (!_sb_srv) return false;
+  if (!_sb_updateState.hasUpdate) return false;
+  if (_sb_updateState.hotPhase !== "") return false;
+  if (_sb_updateState.countdownSec >= 0) return false;
+  if (Number(_sb_srv.players.size()) !== 0) return false;
+  try {
+    if (_sb_cls("com.starfall.bridge.StarfallUpdateBridge").isLocalhostAllowed()) return false;
+  } catch (_eLh) {
+    return false;
+  }
+  return true;
+}
+
 function _sb_processUpdateState(_sb_srv, _sb_tick) {
   let _meta = _sb_getBuildMeta();
   if (_sb_tick === 200 || (_sb_tick > 200 && (_sb_tick - _sb_updateState.lastCheckTick) >= 6000)) {
@@ -292,6 +306,13 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
   }
 
   _sb_tickHotUpdate(_sb_srv, _sb_tick);
+
+  if (_sb_shouldAutoColdUpdateEmpty(_sb_srv)) {
+    _sb_updateState.voteMode = "keep";
+    _sb_updateState.countdownSec = 3;
+    _sb_updateState.lastCountdownTick = _sb_tick - 20;
+    console.info("[StarfallBastion] 線上無玩家，立即執行冷更新 v" + _sb_updateState.remoteVersion + "（保留存檔、自動重啟套用）");
+  }
 
   if (_sb_updateState.countdownSec >= 0 && (_sb_tick - _sb_updateState.lastCountdownTick) >= 20) {
     _sb_updateState.lastCountdownTick = _sb_tick;

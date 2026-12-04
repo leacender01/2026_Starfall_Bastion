@@ -47,20 +47,22 @@
   - 熱：`kubejs/server_scripts/*`、`kubejs/data/*`、`config/*-server.toml`、`defaultconfigs/*`。
   - 冷：模組／側載 jar、`startup_scripts`、其他設定檔、FTB 任務（`config/ftbquests`）、`datapacks`（地形生成需重啟）、NeoForge 版本。
   - 判定方式：新版 manifest 的 `server_cold_fingerprint` 與正式服 `config/starfall_build_meta.json` 相同 → 熱更新。
-  - > **發版即部署**：正式服每 5 分鐘檢查一次 GitHub。熱更新版本會在公告 30 秒後自動套用（`/reload`，不重啟；夜襲中延到白天；載入出錯自動還原並改走冷更新）。因此**發版前必須取得使用者同意**。
+  - > **發版即部署**：正式服每 5 分鐘檢查一次 GitHub。熱更新版本會在公告 30 秒後自動套用（`/reload`，不重啟；夜襲中延到白天；載入出錯自動還原並改走冷更新）。冷更新版本若線上 **0 位玩家在線**，自 `v0.75.1` 起也會自動於 3 秒後存檔並重啟更新（**一律保留原存檔**）；僅在有玩家在線時需投票 `/bastion update confirm`。因此**發版前必須取得使用者同意**。
 - **手機／雲端 Agent**（沒有 Prism 與 RTX 4090）：只能跑 `ci_check.py` 與
   `python tools/export_github_release.py --tag ci-check --out /tmp/dist_ci --packwiz-out /tmp/packwiz_ci --dry-run`，
   不能執行全套 E2E，因此**不要自行打標籤發版**；提交後請使用者回到桌機執行 `tools/release.py`。
 
 ---
 
-## 四、正式服 `D:\server`（紅線）
+## 四、正式服 `D:\server`（紅線與無人冷更新規則）
 
-- 無論正式服在線或離線，**未經使用者明確指示，不得修改、更新、啟動、重啟或結束 `D:\server` 及其程序**。
-- 使用者要求部署時才執行（冷更新的手動途徑；熱更新由遊戲內流程自動套用，見「三、發版」）：
+- **無人自動冷更新（保留存檔）**：當發版後正式服需要冷更新、且線上無任何玩家（或 `D:\server` 本身已離線未監聽 `25565`）時，可直接執行冷更新（`v0.75.1+` 遊戲內透過 `_sb_shouldAutoColdUpdateEmpty` 自動 3 秒存檔重開套用；離線時直接執行 `tools\deploy_live_server.ps1 -Confirm -Start`）。
+- **地圖刷新／重洗／遷建限制**：**嚴禁自動清空或重洗地圖！** 是否需要刷新地圖（`-WipeWorld`、`/bastion update confirm_wipe`、`/bastion relocate`）必須由擁有者或玩家明確主動提出。
+- **程序安全**：仍禁止強行結束或砍殺運行中的 `D:\server` Java 程序（僅能透過遊戲內 `/stop`、`/bastion update now` 或自動存檔關服）。
+- 手動部署指令（預設一律保留 `world/`）：
   ```powershell
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy_live_server.ps1 -Confirm            # 保留世界
-  powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy_live_server.ps1 -Confirm -WipeWorld # 重置世界（舊世界先移到 _world_backups）
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy_live_server.ps1 -Confirm -WipeWorld # 重置世界（僅在使用者或玩家主動要求時使用；舊世界先移到 _world_backups）
   ```
   腳本在 Port 25565 仍在監聽時會拒絕執行（請先在遊戲內 `/stop`），且從不結束任何程序。加 `-Start` 會順便開服；由 Agent 執行時必須以常駐（daemon）方式啟動，否則指令結束時伺服器會被一併關閉。
 - 所有測試只在 `tests_e2e/_tmp_server*`、`_tmp_fast_server`、`_tmp_hot_server`（Port 25577／25578／25579）執行，並在前後比對 `D:\server` 檔案雜湊。
