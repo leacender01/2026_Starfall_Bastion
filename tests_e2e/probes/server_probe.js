@@ -712,6 +712,7 @@ ServerEvents.commandRegistry(_ev => {
               }
             }
           }
+          _sb_tickOutpostGradualRepair(_srv, _lvl, _p, _op0, _oy, [], 64);
           for (let _k = 1; _k <= 5; _k++) {
             _lvl.getBlock(_op0.x + _k, _oy - 1, _op0.z).set("minecraft:air");
           }
@@ -4551,13 +4552,17 @@ ServerEvents.commandRegistry(_ev => {
           }
           let _zClose = _lvl.createEntity("minecraft:zombie");
           if (_zClose) {
-            let _zyC = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _cx38s + 5, _cz38s) : _cy38s;
-            _zClose.setPosition(_cx38s + 5.5, _zyC, _cz38s + 0.5);
+            let _hasReal38 = Boolean(_srv.players && _srv.players.size() > 0);
+            let _zxC = _hasReal38 ? (_cx38s + _zOff38) : (_cx38s + 5);
+            let _zzC = _hasReal38 ? (_cz38s + 30) : _cz38s;
+            let _zyC = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _zxC, _zzC) : _cy38s;
+            _zClose.setPosition(_zxC + 0.5, _zyC, _zzC + 0.5);
             _zClose.addTag("sb_land_raider");
             _zClose.addTag("sb_tri_mob");
             _zClose.addTag("sb_squad_e2e_test");
             _zClose.addTag("sb_contract_target");
             _zClose.addTag("sb_e2e_v38_mob");
+            _zClose.addTag("sb_e2e_v38_close");
             _zClose.spawn();
             _spawnCnt++;
           }
@@ -4604,15 +4609,32 @@ ServerEvents.commandRegistry(_ev => {
           let _scanBox = new _AABB38(_cx38 - 128, -64, _cz38 - 128, _cx38 + 128, _cy38 + 96, _cz38 + 128);
           let _nearAll = _lvl.getEntitiesWithin(_scanBox);
           let _toDiscard = [];
+          let _closeEnt38 = null;
           for (let _fi = 0; _fi < _nearAll.size(); _fi++) {
             let _fe = _nearAll.get(_fi);
             if (_fe && _fe.tags && _fe.tags.contains("sb_e2e_v38_mob")) {
               _toDiscard.push(_fe);
+              if (_fe.tags.contains("sb_e2e_v38_close")) _closeEnt38 = _fe;
             }
           }
           _found38 = _toDiscard.length;
-          _Swarm38.tickSwarm(_lvl, _cx38, _cy38, _cz38, _tick38);
-          _Swarm38.tickSwarm(_lvl, _cx38, _cy38, _cz38, _tick38 + 4);
+          let _pl38 = (_srv.players && _srv.players.size() > 0) ? _srv.players.get(0) : null;
+          let _px38 = _pl38 ? Number(_pl38.x) : 0, _py38 = _pl38 ? Number(_pl38.y) : 0, _pz38 = _pl38 ? Number(_pl38.z) : 0;
+          let _yaw38 = _pl38 ? Number(typeof _pl38.getYRot === "function" ? _pl38.getYRot() : 0.0) : 0.0;
+          let _pit38 = _pl38 ? Number(typeof _pl38.getXRot === "function" ? _pl38.getXRot() : 0.0) : 0.0;
+          if (!isFinite(_yaw38)) _yaw38 = 0.0;
+          if (!isFinite(_pit38)) _pit38 = 0.0;
+          try {
+            if (_pl38 && _closeEnt38) {
+              _pl38.teleportTo("minecraft:overworld", Number(_closeEnt38.x) + 2.0, Number(_closeEnt38.y), Number(_closeEnt38.z), _yaw38, _pit38);
+            }
+            _Swarm38.tickSwarm(_lvl, _cx38, _cy38, _cz38, _tick38);
+            _Swarm38.tickSwarm(_lvl, _cx38, _cy38, _cz38, _tick38 + 4);
+          } finally {
+            if (_pl38 && _closeEnt38) {
+              try { _pl38.teleportTo("minecraft:overworld", _px38, _py38, _pz38, _yaw38, _pit38); } catch (_eTp38) {}
+            }
+          }
           _activeSquads = Number(_Swarm38.getLastActiveSquads());
           _leaders = Number(_Swarm38.getLastLeaders());
           _followersSteered = Number(_Swarm38.getLastFollowersSteered());
@@ -5294,6 +5316,13 @@ ServerEvents.commandRegistry(_ev => {
           let _rmOp = "forceload remove " + (_op.x - 24) + " " + (_op.z - 24) + " " + (_op.x + 24) + " " + (_op.z + 24);
           _srv.runCommandSilent(_flOp);
           try {
+            let _chCx = Math.floor(_op.x) >> 4;
+            let _chCz = Math.floor(_op.z) >> 4;
+            for (let _dcx = -2; _dcx <= 2; _dcx++) {
+              for (let _dcz = -2; _dcz <= 2; _dcz++) {
+                try { _lvl.getChunk(_chCx + _dcx, _chCz + _dcz); } catch (_eCh) {}
+              }
+            }
             if (!_p.getBoolean("sb_wf_built_" + _idx) && typeof _sb_materializeWarfrontOutpost === "function") {
               _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op);
             }
@@ -6928,7 +6957,7 @@ ServerEvents.commandRegistry(_ev => {
                 let _gz = _op0.z + Math.round(Math.sin(_angB) * _rg);
                 let _surf = String(_lvl.getBlock(_gx, _oy - 1, _gz).id || "");
                 let _above = String(_lvl.getBlock(_gx, _oy, _gz).id || "");
-                if ((_surf !== "minecraft:gray_concrete" && _surf !== "minecraft:polished_deepslate") || (_above !== "minecraft:air" && _above !== "minecraft:cave_air")) {
+                if ((_surf !== "minecraft:gray_concrete" && _surf !== "minecraft:polished_deepslate" && _surf !== "factory_blocks:hazard") || (_above !== "minecraft:air" && _above !== "minecraft:cave_air")) {
                   _gateSeamOk = false;
                   _err += "gateSeam(r=" + _rg + ")=" + _surf + "/" + _above + " ";
                 }

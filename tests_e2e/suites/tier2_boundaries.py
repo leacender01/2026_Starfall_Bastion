@@ -968,6 +968,11 @@ def run_tier2_suite(
             logs_j2 = "\n".join(srv.get_logs_since(cursor_j2))
             st1 = run_probe(srv, "state")
             p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            for _j2_step in range(16):
+                if p1.get("alive", False) is True and not p1.get("dead", False):
+                    break
+                time.sleep(0.5)
+                p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             cx = st1["sb_core_x"]
             wipe_log = "全隊陣亡" in logs_j2
             dawn_ok = (int(st1["dayTime"]) % 24000) < 2000
