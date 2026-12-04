@@ -24,9 +24,9 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     if (_sb_coreLv < 5 && _sb_wallLv >= _sb_coreLv) {
       let _hpSpec = {
         1: { coin: "lightmanscurrency:coin_iron", cnt: 4, mat: "minecraft:iron_ingot", matCnt: 16, matLbl: "鐵錠×16", rTag: "sb_refund_iron", hp: 2000 },
-        2: { coin: "lightmanscurrency:coin_iron", cnt: 8, mat: "minecraft:redstone", matCnt: 16, matLbl: "紅石×16", rTag: "sb_refund_iron", hp: 3500 },
-        3: { coin: "lightmanscurrency:coin_iron", cnt: 12, mat: "oritech:nickel_ingot", matCnt: 12, matLbl: "鎳錠×12", rTag: "sb_refund_iron", hp: 5500 },
-        4: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "oritech:platinum_ingot", matCnt: 12, matLbl: "鉑錠×12", rTag: "sb_refund_gold", hp: 8000 }
+        2: { coin: "lightmanscurrency:coin_iron", cnt: 10, mat: "minecraft:redstone", matCnt: 20, matLbl: "紅石×20", rTag: "sb_refund_iron", hp: 3500 },
+        3: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "oritech:nickel_ingot", matCnt: 16, matLbl: "鎳錠×16", rTag: "sb_refund_gold", hp: 5500 },
+        4: { coin: "lightmanscurrency:coin_gold", cnt: 3, mat: "oritech:platinum_ingot", matCnt: 16, matLbl: "鉑錠×16", rTag: "sb_refund_gold", hp: 8000 }
       }[_sb_coreLv] || { coin: "lightmanscurrency:coin_iron", cnt: 4, mat: "minecraft:iron_ingot", matCnt: 16, matLbl: "鐵錠×16", rTag: "sb_refund_iron", hp: 2000 };
       _r.push('{buy:{id:"' + _hpSpec.coin + '",count:' + _hpSpec.cnt + '},buyB:{id:"' + _hpSpec.mat + '",count:' + _hpSpec.matCnt + '},sell:{id:"minecraft:nether_star",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[核心升級 Lv' + (_sb_coreLv + 1) + '] 血量上限→' + _hpSpec.hp + ' HP (' + _hpSpec.matLbl + ')\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"core_hp",' + _hpSpec.rTag + ':' + _hpSpec.cnt + ',sb_refund_mat:"' + _hpSpec.mat + '",sb_refund_mat_cnt:' + _hpSpec.matCnt + ',sb_refund_mat_label:"' + _hpSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
@@ -34,23 +34,50 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       let _wSpec = {
         0: { coin: "lightmanscurrency:coin_iron", cnt: 2, mat: "minecraft:iron_ingot", matCnt: 8, matLbl: "鐵錠×8", rTag: "sb_refund_iron", label: "[基地建設 Lv1] 53x53戰術圍牆+4角樓+4座可修復城門 (鐵錠×8)" },
         1: { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:iron_ingot", matCnt: 24, matLbl: "鐵錠×24", rTag: "sb_refund_iron", label: "[基地擴建 Lv2] 53x53深板岩牆+2F司令部+SW宿舍+B1地堡+4衛隊" },
-        2: { coin: "lightmanscurrency:coin_iron", cnt: 12, mat: "mutantmonsters:creeper_shard", matCnt: 1, matLbl: "突變苦力怕碎片×1", rTag: "sb_refund_iron", label: "[基地擴建 Lv3] 61x61外城+尖刺+6衛隊(開重裝軍火・需T2核心)" },
-        3: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "mutantmonsters:endersoul_hand", matCnt: 1, matLbl: "終界魂手×1", rTag: "sb_refund_gold", label: "[基地擴建 Lv4] 93x93重裝要塞+13x13停機坪+8衛隊(需T3核心)" },
-        4: { coin: "lightmanscurrency:coin_gold", cnt: 4, mat: "mutantmonsters:mutant_skeleton_skull", matCnt: 1, matLbl: "突變骷髏頭骨×1", rTag: "sb_refund_gold", label: "[基地擴建 Lv5] 121x121終極要塞(4礦+4發射井+10禁衛・需T4核心)" }
+        2: { coin: "lightmanscurrency:coin_iron", cnt: 14, mat: "mutantmonsters:creeper_shard", matCnt: 1, matLbl: "突變苦力怕碎片×1", rTag: "sb_refund_iron", label: "[基地擴建 Lv3] 73x73外城+尖刺+6衛隊(開重裝軍火・需T2核心)" },
+        3: { coin: "lightmanscurrency:coin_gold", cnt: 3, mat: "mutantmonsters:endersoul_hand", matCnt: 1, matLbl: "終界魂手×1", rTag: "sb_refund_gold", label: "[基地擴建 Lv4] 97x97重裝要塞+13x13停機坪+8衛隊(需T3核心)" },
+        4: { coin: "lightmanscurrency:coin_gold", cnt: 5, mat: "mutantmonsters:mutant_skeleton_skull", matCnt: 1, matLbl: "突變骷髏頭骨×1", rTag: "sb_refund_gold", label: "[基地擴建 Lv5] 121x121終極要塞(4礦+4發射井+10禁衛・需T4核心)" }
       }[_sb_wallLv] || { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:iron_ingot", matCnt: 24, matLbl: "鐵錠×24", rTag: "sb_refund_iron", label: "[基地擴建] 擴建要塞" };
       _r.push('{buy:{id:"' + _wSpec.coin + '",count:' + _wSpec.cnt + '},buyB:{id:"' + _wSpec.mat + '",count:' + _wSpec.matCnt + '},sell:{id:"minecraft:deepslate_bricks",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _wSpec.label + '\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"wall_gate",' + _wSpec.rTag + ':' + _wSpec.cnt + ',sb_refund_mat:"' + _wSpec.mat + '",sb_refund_mat_cnt:' + _wSpec.matCnt + ',sb_refund_mat_label:"' + _wSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    if (!_sb_p.getBoolean("sb_early_med_tent")) {
-      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:copper_ingot",count:6},sell:{id:"minecraft:brewing_stand",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[T0基地建設] 戰地急救站 (12m自動回血・銅×6)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_med_tent",sb_refund_iron:2,sb_refund_mat:"minecraft:copper_ingot",sb_refund_mat_cnt:6,sb_refund_mat_label:"銅錠×6"}}},maxUses:1,xp:0,rewardExp:0b}');
+    let _medLvS = Math.max(_sb_p.getInt("sb_early_med_lv"), _sb_p.getBoolean("sb_early_med_tent") ? 1 : 0);
+    if (_medLvS < 3 && (_medLvS === 0 || _sb_wallLv >= (_medLvS + 1))) {
+      let _mSpec = {
+        0: { cnt: 2, mat: "minecraft:copper_ingot", matCnt: 6, matLbl: "銅錠×6", desc: "[T0建設] 戰地急救站 Lv1 (14m 再生I・銅×6)" },
+        1: { cnt: 5, mat: "minecraft:copper_ingot", matCnt: 14, matLbl: "銅錠×14", desc: "[Lv2升級] 戰地急救站 Lv2 (20m 再生I+吸收・銅×14)" },
+        2: { cnt: 8, mat: "minecraft:gold_ingot", matCnt: 8, matLbl: "金錠×8", desc: "[Lv3升級] 戰地急救站 Lv3 (28m 再生II+吸收・金×8)" }
+      }[_medLvS];
+      if (_mSpec) {
+        _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:' + _mSpec.cnt + '},buyB:{id:"' + _mSpec.mat + '",count:' + _mSpec.matCnt + '},sell:{id:"minecraft:brewing_stand",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _mSpec.desc + '\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_med_tent",sb_refund_iron:' + _mSpec.cnt + ',sb_refund_mat:"' + _mSpec.mat + '",sb_refund_mat_cnt:' + _mSpec.matCnt + ',sb_refund_mat_label:"' + _mSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
     }
-    if (!_sb_p.getBoolean("sb_early_watch_radar")) {
-      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:iron_ingot",count:6},sell:{id:"minecraft:sea_lantern",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[T0基地建設] 前哨探照雷達塔 (48m夜敵標記・鐵×6)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_watch_radar",sb_refund_iron:2,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:6,sb_refund_mat_label:"鐵錠×6"}}},maxUses:1,xp:0,rewardExp:0b}');
+    let _radLvS = Math.max(_sb_p.getInt("sb_early_radar_lv"), _sb_p.getBoolean("sb_early_watch_radar") ? 1 : 0);
+    if (_radLvS < 3 && (_radLvS === 0 || _sb_wallLv >= (_radLvS + 1))) {
+      let _rSpec = {
+        0: { cnt: 2, mat: "minecraft:iron_ingot", matCnt: 6, matLbl: "鐵錠×6", desc: "[T0建設] 前哨探照雷達塔 Lv1 (48m標記・鐵×6)" },
+        1: { cnt: 5, mat: "minecraft:redstone", matCnt: 14, matLbl: "紅石×14", desc: "[Lv2升級] 前哨探照雷達塔 Lv2 (72m廣域標記・紅石×14)" },
+        2: { cnt: 9, mat: "oritech:nickel_ingot", matCnt: 10, matLbl: "鎳錠×10", desc: "[Lv3升級] 前哨探照雷達塔 Lv3 (96m+緩速干擾・鎳×10)" }
+      }[_radLvS];
+      if (_rSpec) {
+        _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:' + _rSpec.cnt + '},buyB:{id:"' + _rSpec.mat + '",count:' + _rSpec.matCnt + '},sell:{id:"minecraft:sea_lantern",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _rSpec.desc + '\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_watch_radar",sb_refund_iron:' + _rSpec.cnt + ',sb_refund_mat:"' + _rSpec.mat + '",sb_refund_mat_cnt:' + _rSpec.matCnt + ',sb_refund_mat_label:"' + _rSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
     }
     if (_sb_wallLv >= 1 && !_sb_p.getBoolean("sb_early_barbed_ring")) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"minecraft:iron_ingot",count:10},sell:{id:"superbwarfare:barbed_wire",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Lv1防線建設] 鐵絲網外圍拒馬陣 (四門兩翼・鐵×10)\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_barbed_ring",sb_refund_iron:3,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:10,sb_refund_mat_label:"鐵錠×10"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    if (_sb_wallLv >= 1 && !_sb_p.getBoolean("sb_early_ammo_bench")) {
-      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"minecraft:copper_ingot",count:10},sell:{id:"minecraft:smithing_table",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Lv1基地建設] 彈藥整備作坊 (每日免費配彈・銅×10)\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_ammo_bench",sb_refund_iron:3,sb_refund_mat:"minecraft:copper_ingot",sb_refund_mat_cnt:10,sb_refund_mat_label:"銅錠×10"}}},maxUses:1,xp:0,rewardExp:0b}');
+    let _abLvS = Math.max(_sb_p.getInt("sb_early_ammo_lv"), _sb_p.getBoolean("sb_early_ammo_bench") ? 1 : 0);
+    if (_sb_wallLv >= 1 && _abLvS < 3) {
+      let _abReq = (_abLvS === 0) ? 1 : ((_abLvS === 1) ? 2 : 4);
+      if (_sb_wallLv >= _abReq) {
+        let _abSpec = {
+          0: { cnt: 3, mat: "minecraft:copper_ingot", matCnt: 10, matLbl: "銅錠×10", desc: "[Lv1建設] 彈藥整備作坊 Lv1 (每日9mm/5.56・銅×10)" },
+          1: { cnt: 6, mat: "minecraft:iron_ingot", matCnt: 16, matLbl: "鐵錠×16", desc: "[Lv2升級] 彈藥整備作坊 Lv2 (增配7.62mm・鐵×16)" },
+          2: { cnt: 10, mat: "oritech:nickel_ingot", matCnt: 12, matLbl: "鎳錠×12", desc: "[Lv3升級] 彈藥整備作坊 Lv3 (增配.338狙擊彈・鎳×12)" }
+        }[_abLvS];
+        if (_abSpec) {
+          _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:' + _abSpec.cnt + '},buyB:{id:"' + _abSpec.mat + '",count:' + _abSpec.matCnt + '},sell:{id:"minecraft:smithing_table",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _abSpec.desc + '\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"early_ammo_bench",sb_refund_iron:' + _abSpec.cnt + ',sb_refund_mat:"' + _abSpec.mat + '",sb_refund_mat_cnt:' + _abSpec.matCnt + ',sb_refund_mat_label:"' + _abSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+        }
+      }
     }
     if (_sb_wallLv >= 2 && !_sb_p.getBoolean("sb_ae2_unlocked")) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"minecraft:redstone",count:16},sell:{id:"minecraft:lodestone",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[B1設施 Lv2+] 解鎖預裝自供電 AE2 終端機房 (紅石×16)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"b1_ae2",sb_refund_iron:6,sb_refund_mat:"minecraft:redstone",sb_refund_mat_cnt:16,sb_refund_mat_label:"紅石×16"}}},maxUses:1,xp:0,rewardExp:0b}');
@@ -60,9 +87,9 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       let _pSpecShop = {
         0: { coin: "lightmanscurrency:coin_iron", cnt: 2, mat: "minecraft:copper_ingot", matCnt: 8, matLbl: "銅錠×8", rTag: "sb_refund_iron", title: "[建置電網 Lv1] 應急柴油發電站 100kW (開啟供電系統・銅×8)" },
         1: { coin: "lightmanscurrency:coin_iron", cnt: 4, mat: "minecraft:copper_ingot", matCnt: 16, matLbl: "銅錠×16", rTag: "sb_refund_iron", title: "[電力升級 Lv2] 工業渦輪電廠 300kW (基地全體加速)" },
-        2: { coin: "lightmanscurrency:coin_iron", cnt: 8, mat: "oritech:nickel_ingot", matCnt: 12, matLbl: "鎳錠×12", rTag: "sb_refund_iron", title: "[電力升級 Lv3] 裂變反應爐 800kW (全軍抗性I)" },
-        3: { coin: "lightmanscurrency:coin_gold", cnt: 1, mat: "oritech:platinum_ingot", matCnt: 10, matLbl: "鉑錠×10", rTag: "sb_refund_gold", title: "[電力升級 Lv4] 軌道聚變電網 2000kW (迅捷I+強化外殼)" },
-        4: { coin: "lightmanscurrency:coin_gold", cnt: 3, mat: "oritech:platinum_ingot", matCnt: 16, matLbl: "鉑錠×16", rTag: "sb_refund_gold", title: "[電力升級 Lv5] 星核彭羅斯電網 5000kW (近身電擊+力量I)" }
+        2: { coin: "lightmanscurrency:coin_iron", cnt: 10, mat: "oritech:nickel_ingot", matCnt: 16, matLbl: "鎳錠×16", rTag: "sb_refund_iron", title: "[電力升級 Lv3] 裂變反應爐 800kW (全軍抗性I)" },
+        3: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "oritech:platinum_ingot", matCnt: 12, matLbl: "鉑錠×12", rTag: "sb_refund_gold", title: "[電力升級 Lv4] 軌道聚變電網 2000kW (11×9廠房・迅捷I)" },
+        4: { coin: "lightmanscurrency:coin_gold", cnt: 4, mat: "oritech:platinum_ingot", matCnt: 20, matLbl: "鉑錠×20", rTag: "sb_refund_gold", title: "[電力升級 Lv5] 星核彭羅斯電網 5000kW (近身電擊+力量I)" }
       }[_sb_pLv] || { coin: "lightmanscurrency:coin_iron", cnt: 2, mat: "minecraft:copper_ingot", matCnt: 8, matLbl: "銅錠×8", rTag: "sb_refund_iron", title: "[電網建置/升級]" };
       _r.push('{buy:{id:"' + _pSpecShop.coin + '",count:' + _pSpecShop.cnt + '},buyB:{id:"' + _pSpecShop.mat + '",count:' + _pSpecShop.matCnt + '},sell:{id:"minecraft:redstone_block",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _pSpecShop.title + '\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"power_grid",' + _pSpecShop.rTag + ':' + _pSpecShop.cnt + ',sb_refund_mat:"' + _pSpecShop.mat + '",sb_refund_mat_cnt:' + _pSpecShop.matCnt + ',sb_refund_mat_label:"' + _pSpecShop.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
@@ -84,30 +111,92 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       _r.push('{buy:{id:"lightmanscurrency:coin_gold",count:2},buyB:{id:"oritech:platinum_ingot",count:12},sell:{id:"ae2:wireless_crafting_terminal",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[AE2 Tier 3] 無限量子倉儲＆全員無線合成終端 (10×256k・鉑×12)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"ae2_lv3",sb_refund_gold:2,sb_refund_mat:"oritech:platinum_ingot",sb_refund_mat_cnt:12,sb_refund_mat_label:"鉑錠×12"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
     let _ctDroneLv = Math.max(0, _sb_p.getInt("sb_ct_drone_lv"));
-    if (_ctDroneLv < 3 && _sb_wallLv >= 2 && _sb_pLvC >= 1) {
-      let _dCost = _ctDroneLv === 0 ? 4 : (_ctDroneLv === 1 ? 8 : 12);
-      let _dMat = _ctDroneLv < 2 ? "minecraft:iron_ingot" : "oritech:nickel_ingot";
-      let _dMatCnt = _ctDroneLv === 0 ? 12 : (_ctDroneLv === 1 ? 20 : 12);
-      let _dMatLbl = _ctDroneLv === 0 ? "鐵錠×12" : (_ctDroneLv === 1 ? "鐵錠×20" : "鎳錠×12");
-      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:' + _dCost + '},buyB:{id:"' + _dMat + '",count:' + _dMatCnt + '},sell:{id:"celestech:drone_hangar",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[CelesTech 無人機機庫 Lv' + (_ctDroneLv + 1) + '] 防空戰鬥無人機×' + ((_ctDroneLv + 1) * 2) + ' 巡航 (' + _dMatLbl + ')\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"ct_drone_hangar",sb_refund_iron:' + _dCost + ',sb_refund_mat:"' + _dMat + '",sb_refund_mat_cnt:' + _dMatCnt + ',sb_refund_mat_label:"' + _dMatLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+    if (_ctDroneLv < 5 && _sb_wallLv >= 2 && _sb_pLvC >= 1) {
+      let _canDrone = (_ctDroneLv < 3) || (_ctDroneLv === 3 && _sb_wallLv >= 3 && _sb_pLvC >= 2) || (_ctDroneLv === 4 && _sb_wallLv >= 4 && _sb_pLvC >= 3);
+      if (_canDrone) {
+        let _dSpec = {
+          0: { coin: "lightmanscurrency:coin_iron", cnt: 4, mat: "minecraft:iron_ingot", matCnt: 12, matLbl: "鐵錠×12", rTag: "sb_refund_iron" },
+          1: { coin: "lightmanscurrency:coin_iron", cnt: 8, mat: "minecraft:iron_ingot", matCnt: 20, matLbl: "鐵錠×20", rTag: "sb_refund_iron" },
+          2: { coin: "lightmanscurrency:coin_iron", cnt: 12, mat: "oritech:nickel_ingot", matCnt: 12, matLbl: "鎳錠×12", rTag: "sb_refund_iron" },
+          3: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "oritech:nickel_ingot", matCnt: 16, matLbl: "鎳錠×16", rTag: "sb_refund_gold" },
+          4: { coin: "lightmanscurrency:coin_gold", cnt: 3, mat: "oritech:platinum_ingot", matCnt: 12, matLbl: "鉑錠×12", rTag: "sb_refund_gold" }
+        }[_ctDroneLv];
+        if (_dSpec) {
+          _r.push('{buy:{id:"' + _dSpec.coin + '",count:' + _dSpec.cnt + '},buyB:{id:"' + _dSpec.mat + '",count:' + _dSpec.matCnt + '},sell:{id:"celestech:drone_hangar",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[CelesTech 無人機機庫 Lv' + (_ctDroneLv + 1) + '] 防空戰鬥無人機×' + ((_ctDroneLv + 1) * 2) + ' 巡航 (' + _dSpec.matLbl + ')\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"ct_drone_hangar",' + _dSpec.rTag + ':' + _dSpec.cnt + ',sb_refund_mat:"' + _dSpec.mat + '",sb_refund_mat_cnt:' + _dSpec.matCnt + ',sb_refund_mat_label:"' + _dSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+        }
+      }
     }
     if (!_sb_p.getBoolean("sb_ct_weather_shield") && _sb_pLvC >= 1) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:5},buyB:{id:"minecraft:redstone",count:12},sell:{id:"celestech:weather_shield_chip",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[CelesTech 天氣護盾晶片] 基地 120m 全面免疫末日風暴／酸雨 (紅石×12)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"ct_weather_shield",sb_refund_iron:5,sb_refund_mat:"minecraft:redstone",sb_refund_mat_cnt:12,sb_refund_mat_label:"紅石×12"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    if (!_sb_p.getBoolean("sb_ct_cannon_built") && _sb_wallLv >= 3 && _sb_pLvC >= 2) {
-      _r.push('{buy:{id:"lightmanscurrency:coin_gold",count:2},buyB:{id:"oritech:platinum_ingot",count:10},sell:{id:"celestech:stellar_cannon",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[CelesTech 恆星軌道砲] 遠距轟炸摧毀敵方主堡護盾塔 (鉑×10)\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"ct_stellar_cannon",sb_refund_gold:2,sb_refund_mat:"oritech:platinum_ingot",sb_refund_mat_cnt:10,sb_refund_mat_label:"鉑×10"}}},maxUses:1,xp:0,rewardExp:0b}');
+    if (!_sb_p.getBoolean("sb_ct_cannon_built") && _sb_wallLv >= 4 && _sb_pLvC >= 3 && _ae2Lv >= 2 && _sb_p.getBoolean("sb_ct_shipyard_built")) {
+      _r.push('{buy:{id:"lightmanscurrency:coin_gold",count:3},buyB:{id:"oritech:platinum_ingot",count:16},sell:{id:"celestech:stellar_cannon",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[CelesTech 恆星軌道砲] 遠距轟炸摧毀敵方主堡護盾塔 (鉑×16)\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"ct_stellar_cannon",sb_refund_gold:3,sb_refund_mat:"oritech:platinum_ingot",sb_refund_mat_cnt:16,sb_refund_mat_label:"鉑×16"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
     if (!_sb_p.getBoolean("sb_ct_shipyard_built") && _sb_wallLv >= 3 && _sb_pLvC >= 2 && _ae2Lv >= 1) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:8},buyB:{id:"minecraft:iron_ingot",count:16},sell:{id:"celestech:rocket_shipyard",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[CelesTech 太空船塢] 解鎖軌道礦產發射輸出合約 (鐵錠×16)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"ct_rocket_shipyard",sb_refund_iron:8,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:16,sb_refund_mat_label:"鐵錠×16"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    if (!_sb_p.getBoolean("sb_mffs_shield_built") && _sb_wallLv >= 2 && _sb_pLvC >= 2) {
-      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"minecraft:redstone",count:12},sell:{id:"mffs:projector",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[MFFS 城門力場護盾] 2000HP 優先抗傷＋自動回充 (紅石×12)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"mffs_gate_shield",sb_refund_iron:6,sb_refund_mat:"minecraft:redstone",sb_refund_mat_cnt:12,sb_refund_mat_label:"紅石×12"}}},maxUses:1,xp:0,rewardExp:0b}');
+    let _mffsLvS = _sb_p.getBoolean("sb_mffs_shield_built") ? Math.max(1, _sb_p.getInt("sb_mffs_lv")) : 0;
+    if (_mffsLvS < 5 && _sb_wallLv >= 2 && _sb_pLvC >= 2) {
+      let _mffsSpec = {
+        0: { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:redstone", matCnt: 12, matLbl: "紅石×12", rTag: "sb_refund_iron", hp: 2000 },
+        1: { coin: "lightmanscurrency:coin_iron", cnt: 10, mat: "oritech:nickel_ingot", matCnt: 10, matLbl: "鎳錠×10", rTag: "sb_refund_iron", hp: 4000 },
+        2: { coin: "lightmanscurrency:coin_gold", cnt: 1, mat: "oritech:nickel_ingot", matCnt: 16, matLbl: "鎳錠×16", rTag: "sb_refund_gold", hp: 7000 },
+        3: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "oritech:platinum_ingot", matCnt: 12, matLbl: "鉑錠×12", rTag: "sb_refund_gold", hp: 11000 },
+        4: { coin: "lightmanscurrency:coin_gold", cnt: 4, mat: "oritech:platinum_ingot", matCnt: 18, matLbl: "鉑錠×18", rTag: "sb_refund_gold", hp: 16000 }
+      }[_mffsLvS];
+      if (_mffsSpec && (_mffsLvS < 2 || _sb_wallLv >= Math.min(5, _mffsLvS + 1))) {
+        _r.push('{buy:{id:"' + _mffsSpec.coin + '",count:' + _mffsSpec.cnt + '},buyB:{id:"' + _mffsSpec.mat + '",count:' + _mffsSpec.matCnt + '},sell:{id:"mffs:projector",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[MFFS 城門力場 Lv' + (_mffsLvS + 1) + '] ' + _mffsSpec.hp + 'HP 優先抗傷＋自動回充 (' + _mffsSpec.matLbl + ')\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"mffs_gate_shield",' + _mffsSpec.rTag + ':' + _mffsSpec.cnt + ',sb_refund_mat:"' + _mffsSpec.mat + '",sb_refund_mat_cnt:' + _mffsSpec.matCnt + ',sb_refund_mat_label:"' + _mffsSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
     }
     if (!_sb_p.getBoolean("sb_minefield_built") && _sb_wallLv >= 2) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"minecraft:iron_ingot",count:8},sell:{id:"securitycraft:claymore",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[SecurityCraft 智慧雷區] 12組零誤傷外門自動反步兵雷 (鐵×8)\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"security_minefield",sb_refund_iron:4,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:8,sb_refund_mat_label:"鐵錠×8"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
     if (!_sb_p.getBoolean("sb_tempad_built") && _sb_wallLv >= 2 && _sb_pLvC >= 1) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"minecraft:copper_ingot",count:12},sell:{id:"tempad:timedoor_projector",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Tempad 時間門網路] 核心/前哨/礦機瞬間調度傳送 (銅×12)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tempad_network",sb_refund_iron:6,sb_refund_mat:"minecraft:copper_ingot",sb_refund_mat_cnt:12,sb_refund_mat_label:"銅錠×12"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    let _empLvS = Math.max(0, _sb_p.getInt("sb_tech_emp_lv"));
+    if (_empLvS < 3 && _sb_wallLv >= (_empLvS + 2) && _sb_pLvC >= (_empLvS + 1)) {
+      let _empSpec = {
+        0: { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:redstone", matCnt: 16, matLbl: "紅石×16", rTag: "sb_refund_iron", title: "[EMP 電磁脈衝塔 Lv1] 34m 敵軍減速+虛弱+電傷 (紅石×16)" },
+        1: { coin: "lightmanscurrency:coin_iron", cnt: 12, mat: "oritech:nickel_ingot", matCnt: 12, matLbl: "鎳錠×12", rTag: "sb_refund_iron", title: "[EMP 電磁脈衝塔 Lv2] 48m 強震盪電傷×2 (鎳×12)" },
+        2: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "oritech:platinum_ingot", matCnt: 12, matLbl: "鉑錠×12", rTag: "sb_refund_gold", title: "[EMP 電磁脈衝塔 Lv3] 64m 廣域高壓EMP癱瘓 (鉑×12)" }
+      }[_empLvS];
+      if (_empSpec) {
+        _r.push('{buy:{id:"' + _empSpec.coin + '",count:' + _empSpec.cnt + '},buyB:{id:"' + _empSpec.mat + '",count:' + _empSpec.matCnt + '},sell:{id:"minecraft:lightning_rod",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _empSpec.title + '\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tech_emp_tower",' + _empSpec.rTag + ':' + _empSpec.cnt + ',sb_refund_mat:"' + _empSpec.mat + '",sb_refund_mat_cnt:' + _empSpec.matCnt + ',sb_refund_mat_label:"' + _empSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
+    }
+    let _refLvS = Math.max(0, _sb_p.getInt("sb_tech_refinery_lv"));
+    if (_refLvS < 3 && _sb_wallLv >= (_refLvS + 2) && _sb_pLvC >= (_refLvS + 1)) {
+      let _refSpec = {
+        0: { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:iron_ingot", matCnt: 20, matLbl: "鐵錠×20", rTag: "sb_refund_iron", title: "[自動化工業精煉廠 Lv1] 粗礦自動轉錠 +25% (鐵×20)" },
+        1: { coin: "lightmanscurrency:coin_iron", cnt: 12, mat: "oritech:nickel_ingot", matCnt: 12, matLbl: "鎳錠×12", rTag: "sb_refund_iron", title: "[自動化工業精煉廠 Lv2] 雙倍批處理 +50% 產出 (鎳×12)" },
+        2: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "oritech:platinum_ingot", matCnt: 10, matLbl: "鉑錠×10", rTag: "sb_refund_gold", title: "[自動化工業精煉廠 Lv3] 極限精煉 +100% 雙倍金屬錠 (鉑×10)" }
+      }[_refLvS];
+      if (_refSpec) {
+        _r.push('{buy:{id:"' + _refSpec.coin + '",count:' + _refSpec.cnt + '},buyB:{id:"' + _refSpec.mat + '",count:' + _refSpec.matCnt + '},sell:{id:"minecraft:blast_furnace",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _refSpec.title + '\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tech_refinery",' + _refSpec.rTag + ':' + _refSpec.cnt + ',sb_refund_mat:"' + _refSpec.mat + '",sb_refund_mat_cnt:' + _refSpec.matCnt + ',sb_refund_mat_label:"' + _refSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
+    }
+    let _bioLvS = Math.max(0, _sb_p.getInt("sb_tech_biodome_lv"));
+    if (_bioLvS < 3 && _sb_wallLv >= (_bioLvS + 2) && _sb_pLvC >= (_bioLvS + 1)) {
+      let _bioSpec = {
+        0: { coin: "lightmanscurrency:coin_iron", cnt: 6, mat: "minecraft:gold_ingot", matCnt: 10, matLbl: "金錠×10", rTag: "sb_refund_iron", title: "[戰術生體穹頂 Lv1] 42m 全軍迅捷I+飽食力場 (金×10)" },
+        1: { coin: "lightmanscurrency:coin_iron", cnt: 12, mat: "oritech:nickel_ingot", matCnt: 10, matLbl: "鎳錠×10", rTag: "sb_refund_iron", title: "[戰術生體穹頂 Lv2] 56m 增補抗性I+急迫I (鎳×10)" },
+        2: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "oritech:platinum_ingot", matCnt: 12, matLbl: "鉑錠×12", rTag: "sb_refund_gold", title: "[戰術生體穹頂 Lv3] 72m 力量I+再生I複合強化 (鉑×12)" }
+      }[_bioLvS];
+      if (_bioSpec) {
+        _r.push('{buy:{id:"' + _bioSpec.coin + '",count:' + _bioSpec.cnt + '},buyB:{id:"' + _bioSpec.mat + '",count:' + _bioSpec.matCnt + '},sell:{id:"minecraft:beacon",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _bioSpec.title + '\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tech_biodome",' + _bioSpec.rTag + ':' + _bioSpec.cnt + ',sb_refund_mat:"' + _bioSpec.mat + '",sb_refund_mat_cnt:' + _bioSpec.matCnt + ',sb_refund_mat_label:"' + _bioSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
+    }
+    let _artLvS = Math.max(0, _sb_p.getInt("sb_tech_artillery_lv"));
+    if (_artLvS < 3 && _sb_wallLv >= (_artLvS + 3) && _sb_pLvC >= (_artLvS + 2)) {
+      let _artSpec = {
+        0: { coin: "lightmanscurrency:coin_iron", cnt: 12, mat: "oritech:nickel_ingot", matCnt: 14, matLbl: "鎳錠×14", rTag: "sb_refund_iron", title: "[火砲射控雷達 Lv1] 75m 外環自動迫擊砲齊射×1 (鎳×14)" },
+        1: { coin: "lightmanscurrency:coin_gold", cnt: 2, mat: "oritech:platinum_ingot", matCnt: 12, matLbl: "鉑錠×12", rTag: "sb_refund_gold", title: "[火砲射控雷達 Lv2] 雙發重迫擊砲齊射×2 (鉑×12)" },
+        2: { coin: "lightmanscurrency:coin_gold", cnt: 4, mat: "oritech:platinum_ingot", matCnt: 20, matLbl: "鉑錠×20", rTag: "sb_refund_gold", title: "[火砲射控雷達 Lv3] 終極三聯齊射 42傷精準打擊 (鉑×20)" }
+      }[_artLvS];
+      if (_artSpec) {
+        _r.push('{buy:{id:"' + _artSpec.coin + '",count:' + _artSpec.cnt + '},buyB:{id:"' + _artSpec.mat + '",count:' + _artSpec.matCnt + '},sell:{id:"celestech:star_radar",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + _artSpec.title + '\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tech_artillery",' + _artSpec.rTag + ':' + _artSpec.cnt + ',sb_refund_mat:"' + _artSpec.mat + '",sb_refund_mat_cnt:' + _artSpec.matCnt + ',sb_refund_mat_label:"' + _artSpec.matLbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+      }
     }
     if (_sb_p.getBoolean("sb_ct_shipyard_built") || _sb_wallLv >= 3) {
       if (!_sb_p.getBoolean("sb_res_miner_double")) {
@@ -120,22 +209,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"celestech:rocket_part",count:2},sell:{id:"celestech:hyperadvanced_neural_visor",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[軌道研發] 衛隊神經強化 (友兵常駐抗性I+迅捷I・需組件×2)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"res_guard_augments",sb_refund_iron:4,sb_refund_mat:"celestech:rocket_part",sb_refund_mat_cnt:2,sb_refund_mat_label:"火箭組件×2"}}},maxUses:1,xp:0,rewardExp:0b}');
       }
     }
-    let _stageCue = "";
-    if (_sb_wallLv === 0) {
-      _stageCue = " (下一步: 建 T0 急救站/雷達塔 ＋ Lv1 戰術圍牆)";
-    } else if (_sb_wallLv === 1) {
-      _stageCue = " (下一步: 拒馬/彈藥坊 ＋ 電網Lv1 ＋ 升Lv2圍牆開軍官/AE2)";
-    } else if (_sb_wallLv >= 2 && _sb_wallLv < 5) {
-      if (_sb_coreLv < _sb_wallLv || _sb_gateLv < _sb_wallLv) {
-        _stageCue = " (升Lv" + (_sb_wallLv + 1) + "圍牆前置: 需核心Lv" + _sb_wallLv + "＋城門Lv" + _sb_wallLv + ")";
-      } else {
-        _stageCue = " (已達擴建條件，可升Lv" + (_sb_wallLv + 1) + "圍牆或補齊電網/AE2)";
-      }
-    } else if (_sb_wallLv >= 5 && _sb_coreLv < 5) {
-      _stageCue = " (圍牆滿級・可補升核心至Lv5／軌道研發)";
-    } else {
-      _stageCue = " (基地擴建滿級・可專注軍備/軌道研發與攻略敵堡)";
-    }
+    let _stShop = (typeof _sb_computeBaseStage === "function") ? _sb_computeBaseStage(_sb_p) : { stage: 1, name: "T0 營地", next: "" };
+    let _stageCue = " (階段 " + _stShop.stage + "/10｜下一步: " + _stShop.next + ")";
     return { title: "§6§l[司令官] 核心擴建＆設施" + _stageCue, recipes: _r };
   }
 
@@ -247,15 +322,15 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
 
   if (_sb_key === "qm_defense") {
     return {
-      title: "§6§l[軍需官] 防彈板・基礎砲塔・建材",
+      title: "§6§l[軍需官] 維修槌・防彈板・基礎砲塔・防線建材",
       recipes: [
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"starfall_bastion:repair_hammer",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:6},sell:{id:"superbwarfare:armor_plate",count:4},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz_turrets:scrap_turret",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz_turrets:modern_turret",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:4},sell:{id:"spikyspikes:iron_spike",count:8},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"minecraft:ladder",count:16},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:3},sell:{id:"superbwarfare:sandbag",count:16},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"minecraft:stone_bricks",count:64},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_copper",count:6},sell:{id:"superbwarfare:barbed_wire",count:16},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:3},sell:{id:"superbwarfare:sandbag",count:16},maxUses:9999,xp:0,rewardExp:0b}'
       ]
     };
   }
@@ -434,10 +509,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         '{buy:{id:"lightmanscurrency:coin_copper",count:8},sell:{id:"superbwarfare:rgo_grenade",count:2,components:{"minecraft:custom_name":"{\\"text\\":\\"[戰術手雷] RGO 破片手榴彈 ×2\\",\\"color\\":\\"gold\\"}"}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:c4_bomb",count:4,components:{"minecraft:custom_name":"{\\"text\\":\\"[主堡爆破] C4 遙控炸藥 ×4 (可炸穿主堡牆/砲塔)\\",\\"color\\":\\"red\\",\\"bold\\":true}"}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"superbwarfare:detonator",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[C4 引爆器] 遠距遙控引爆器\\",\\"color\\":\\"gold\\",\\"bold\\":true}"}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:tnt",count:4},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"minecraft:cooked_beef",count:16},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"minecraft:golden_apple",count:2},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:golden_apple",count:8},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:3},sell:{id:"minecraft:golden_carrot",count:16},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:golden_apple",count:4},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:10},sell:{id:"lightmanscurrency:coin_iron",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"lightmanscurrency:coin_copper",count:10},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:10},sell:{id:"lightmanscurrency:coin_gold",count:1},maxUses:9999,xp:0,rewardExp:0b}',
@@ -490,14 +563,14 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
 
   if (_sb_key === "eng_build") {
     return {
-      title: "§a§l[工程師] 置換工具・基礎建材",
+      title: "§a§l[工程師] 維修槌・置換藍圖工具・裝甲建材",
       recipes: [
-        '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"structurize:caliper",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"starfall_bastion:repair_hammer",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"buildinggadgets2:gadget_exchanging",count:1,components:{"buildinggadgets2:forge_energy":500000}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"minecraft:stone_bricks",count:64},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"structurize:sceptergold",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:3},sell:{id:"minecraft:deepslate_bricks",count:64},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"minecraft:glass",count:64},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:1},sell:{id:"minecraft:torch",count:64},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"oritech:carbon_plating_block",count:32},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"superbwarfare:dragon_teeth",count:16},maxUses:9999,xp:0,rewardExp:0b}'
       ]
     };
   }
@@ -685,9 +758,9 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         '{buy:{id:"minecraft:redstone",count:16},sell:{id:"lightmanscurrency:coin_iron",count:2},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"oritech:nickel_ingot",count:8},sell:{id:"lightmanscurrency:coin_iron",count:3},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"oritech:platinum_ingot",count:4},sell:{id:"lightmanscurrency:coin_iron",count:4},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:coal",count:16},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:quartz",count:16},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"minecraft:obsidian",count:8},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"celestech:steel_ingot",count:4},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:quartz",count:16},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:obsidian",count:8},maxUses:9999,xp:0,rewardExp:0b}'
       ]
     };
   }
@@ -767,7 +840,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:long_regeneration"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:long_fire_resistance"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_copper",count:2},sell:{id:"minecraft:milk_bucket",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_copper",count:4},sell:{id:"fcp:redbull",count:4},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"superbwarfare:medical_kit",count:2},maxUses:9999,xp:0,rewardExp:0b}'
       ]
     };
@@ -778,9 +851,8 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       '{buy:{id:"lightmanscurrency:coin_copper",count:3},sell:{id:"minecraft:golden_carrot",count:16},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:medical_kit",count:4},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"superbwarfare:armor_plate",count:16},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"minecraft:golden_apple",count:4},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"minecraft:golden_apple",count:16},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:7},sell:{id:"minecraft:golden_apple",count:32},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_copper",count:35},sell:{id:"minecraft:golden_apple",count:16},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"minecraft:golden_apple",count:32},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"minecraft:enchanted_golden_apple",count:1},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"minecraft:totem_of_undying",count:1},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[個人自動裝備] 基礎戰術背包 (入背槽)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"bp:backpack"}}},maxUses:9999,xp:0,rewardExp:0b}',
@@ -843,7 +915,53 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     if (!_fortified) {
       _rOp.push('{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"superbwarfare:steel_block",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[橋頭堡鋼鐵加固] 四角裝甲柱＋探照燈＋沙包牆\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_fortify:' + _opIdxS + '",sb_desc:"加固前哨四隅鋼鐵裝甲防禦塔、雙探照燈與外圍沙包掩體",sb_prereq:"一次性據點加固（3 鐵幣）"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    return { title: "§b§l[前哨站 " + _opObj.code + "] 駐軍・補給・專精", recipes: _rOp };
+    let _aLvS = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _opIdxS)));
+    let _aStkS = Math.max(0, _sb_p.getInt("sb_wf_ammo_stock_" + _opIdxS));
+    let _aMaxS = [0, 120, 220, 360][_aLvS] || 0;
+    if (_aLvS >= 3) {
+      _rOp.push('{buy:{id:"lightmanscurrency:coin_copper",count:0},sell:{id:"superbwarfare:ammo_box",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[彈藥補給站] 已滿級 Lv3/3 (庫存 ' + _aStkS + '/' + _aMaxS + ')\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_ammo_upg_cash:' + _opIdxS + '",sb_desc:"儲備上限 360・每10s +8 庫存・自動補給槍彈與砲塔連發加成",sb_prereq:"已滿級 Lv3/3"}}},maxUses:1,xp:0,rewardExp:0b}');
+    } else {
+      let _aCashTbl = [
+        { coin: "lightmanscurrency:coin_iron", cnt: 3, m1: "minecraft:iron_ingot", c1: 16, m2: "minecraft:gunpowder", c2: 8, desc: "儲備120・解鎖現場買彈(現金/物資)" },
+        { coin: "lightmanscurrency:coin_iron", cnt: 6, m1: "minecraft:iron_ingot", c1: 24, m2: "minecraft:gunpowder", c2: 16, desc: "儲備220・10s回4庫存・18m自動補槍彈" },
+        { coin: "lightmanscurrency:coin_gold", cnt: 1, m1: "celestech:steel_ingot", c1: 16, m2: "minecraft:gunpowder", c2: 24, desc: "儲備360・10s回8庫存・重型砲彈＆砲塔加成" }
+      ];
+      let _ac = _aCashTbl[_aLvS];
+      _rOp.push(
+        '{buy:{id:"' + _ac.coin + '",count:' + _ac.cnt + '},sell:{id:"superbwarfare:ammo_box",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[彈藥站(現金) Lv' + _aLvS + '→Lv' + (_aLvS + 1) + '] ' + _ac.desc + '\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_ammo_upg_cash:' + _opIdxS + '",sb_desc:"目前 Lv' + _aLvS + '/3（庫存 ' + _aStkS + '/' + _aMaxS + '）→ ' + _ac.desc + '",sb_prereq:"前哨彈藥分支（現金方案）"}}},maxUses:1,xp:0,rewardExp:0b}',
+        '{buy:{id:"' + _ac.m1 + '",count:' + _ac.c1 + '},buyB:{id:"' + _ac.m2 + '",count:' + _ac.c2 + '},sell:{id:"tacz:ammo_box",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[彈藥站(物資) Lv' + _aLvS + '→Lv' + (_aLvS + 1) + '] 免幣改用鋼鐵火藥升級\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_ammo_upg_res:' + _opIdxS + '",sb_desc:"使用實體軍工材料升級前哨彈藥站 → ' + _ac.desc + '",sb_prereq:"前哨彈藥分支（物資方案）"}}},maxUses:1,xp:0,rewardExp:0b}'
+      );
+    }
+    if (_aLvS >= 1) {
+      _rOp.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:ammo_box",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[即時購彈(現金)] 庫存+120＆補滿手持槍彈\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_ammo_buy_cash:' + _opIdxS + '",sb_desc:"目前庫存 ' + _aStkS + '/' + _aMaxS + '；立即補滿儲備並補充實戰彈藥",sb_prereq:"彈藥站 Lv1+ 專屬（2 鐵幣）"}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"minecraft:iron_ingot",count:8},buyB:{id:"minecraft:gunpowder",count:8},sell:{id:"tacz:ammo_box",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[即時購彈(物資)] 8鐵錠+8火藥換庫存+120\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_ammo_buy_res:' + _opIdxS + '",sb_desc:"以 8 鐵錠 + 8 火藥補充 +120 庫存並補滿手持槍彈",sb_prereq:"彈藥站 Lv1+ 專屬（物資方案）"}}},maxUses:9999,xp:0,rewardExp:0b}'
+      );
+    }
+
+    let _vLvS = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_veh_depot_lv_" + _opIdxS)));
+    let _vCdTickS = Math.max(0, _sb_p.getInt("sb_wf_veh_cd_" + _opIdxS));
+    let _nowTickShOp = (_sb_pl && _sb_pl.server) ? Number(_sb_pl.server.tickCount) : 0;
+    let _vCdSecS = Math.max(0, Math.ceil((_vCdTickS - _nowTickShOp) / 20));
+    if (_vLvS >= 3) {
+      _rOp.push('{buy:{id:"lightmanscurrency:coin_copper",count:0},sell:{id:"fcp:rearm_station",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[載具維修塢] 已滿級 Lv3/3 (24m快修・重坦部署)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_veh_upg:' + _opIdxS + '",sb_desc:"24m 雙倍快修(+20%/4s)＋FE充電＋8s自動補彈＋可部署重坦",sb_prereq:"已滿級 Lv3/3"}}},maxUses:1,xp:0,rewardExp:0b}');
+    } else {
+      let _vCostTbl = [
+        { b1: "lightmanscurrency:coin_iron", c1: 4, b2: null, c2: 0, desc: "16m 自動修車(+10%/4s)＋FE充電(+15%/4s)" },
+        { b1: "lightmanscurrency:coin_iron", c1: 8, b2: null, c2: 0, desc: "8s自動補滿載具彈藥＋解鎖輕型裝甲車部署" },
+        { b1: "lightmanscurrency:coin_gold", c1: 1, b2: "lightmanscurrency:coin_iron", c2: 5, desc: "24m 雙倍快修(+20%/4s)＋解鎖重型坦克部署" }
+      ];
+      let _vc = _vCostTbl[_vLvS];
+      let _vBuyB = _vc.b2 ? (',buyB:{id:"' + _vc.b2 + '",count:' + _vc.c2 + '}') : "";
+      _rOp.push('{buy:{id:"' + _vc.b1 + '",count:' + _vc.c1 + '}' + _vBuyB + ',sell:{id:"fcp:rearm_station",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[載具維修塢 Lv' + _vLvS + '→Lv' + (_vLvS + 1) + '] ' + _vc.desc + '\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_veh_upg:' + _opIdxS + '",sb_desc:"目前 Lv' + _vLvS + '/3 → 升級後 ' + _vc.desc + '",sb_prereq:"前哨載具維修與整補分支"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    if (_vLvS >= 2) {
+      _rOp.push('{buy:{id:"lightmanscurrency:coin_gold",count:1},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[前線部署] LAV-150 輕型裝甲車' + (_vCdSecS > 0 ? " (冷卻" + _vCdSecS + "s)" : "") + '\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_veh_deploy_light:' + _opIdxS + '",sb_desc:"交付 LAV-150 裝甲車貨櫃（據點冷卻 180s）",sb_prereq:"載具維修塢 Lv2+ 專屬"}}},maxUses:9999,xp:0,rewardExp:0b}');
+    }
+    if (_vLvS >= 3) {
+      _rOp.push('{buy:{id:"lightmanscurrency:coin_gold",count:1},buyB:{id:"lightmanscurrency:coin_iron",count:8},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[前線重裝] M1A2 重型主戰坦克' + (_vCdSecS > 0 ? " (冷卻" + _vCdSecS + "s)" : "") + '\\",\\"color\\":\\"red\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_veh_deploy_heavy:' + _opIdxS + '",sb_desc:"交付 M1A2 主戰坦克貨櫃（據點冷卻 180s）",sb_prereq:"載具維修塢 Lv3 專屬"}}},maxUses:9999,xp:0,rewardExp:0b}');
+    }
+    return { title: "§b§l[前哨站 " + _opObj.code + "] 駐軍・彈藥・載具・專精", recipes: _rOp };
   }
 
   if (_sb_key === "med_implants" || _sb_key === "tech_implants") {
@@ -982,8 +1100,6 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
   if (_sb_key === "veh_ground") {
     let _r = [
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"superbwarfare:crowbar",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"automobility:auto_mechanic_table",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"automobility:crowbar",count:1},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"minecraft:iron_ingot",count:16},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:sodayo_pick_up_hmg"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:8},buyB:{id:"oritech:nickel_ingot",count:8},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:lav_150"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_gold",count:1},buyB:{id:"oritech:nickel_ingot",count:12},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:bmp_2"}}},maxUses:9999,xp:0,rewardExp:0b}',
@@ -1026,10 +1142,10 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     return {
       title: "§6§l[載具官] 充電維修・重砲・AP/飛彈軍械",
       recipes: [
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:repair_tool",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[戰地快速整補] 附近 14m 載具滿血＋滿電\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"vehicle_rearm",sb_refund_copper:20}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"starfall_bastion:repair_hammer",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[戰地快速整補] 附近 14m 載具滿血＋滿電\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"vehicle_rearm",sb_refund_copper:20}}},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"starfall_bastion:repair_hammer",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"superbwarfare:charging_station",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:large_battery_pack",count:2},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:repair_tool",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"superbwarfare:vehicle_reset_kit",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"fcp:rearm_station",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:mortar"}}},maxUses:9999,xp:0,rewardExp:0b}',
@@ -1839,7 +1955,7 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
   } else if (_offer.isInstantUpgrade) {
     let _dynRes = null;
     let _uOk = false;
-    if (_offer.upgradeKind.indexOf("imp:") === 0 || _offer.upgradeKind.indexOf("tur:") === 0 || _offer.upgradeKind.indexOf("outpost_spec:") === 0 || _offer.upgradeKind.indexOf("outpost_garrison:") === 0 || _offer.upgradeKind.indexOf("outpost_resupply:") === 0 || _offer.upgradeKind.indexOf("outpost_fortify:") === 0 || _offer.upgradeKind === "vehicle_rearm" || _offer.upgradeKind.indexOf("bp:") === 0 || _offer.upgradeKind.indexOf("bp_upg:") === 0) {
+    if (_offer.upgradeKind.indexOf("imp:") === 0 || _offer.upgradeKind.indexOf("tur:") === 0 || _offer.upgradeKind.indexOf("outpost_spec:") === 0 || _offer.upgradeKind.indexOf("outpost_garrison:") === 0 || _offer.upgradeKind.indexOf("outpost_resupply:") === 0 || _offer.upgradeKind.indexOf("outpost_fortify:") === 0 || _offer.upgradeKind.indexOf("outpost_ammo_") === 0 || _offer.upgradeKind.indexOf("outpost_veh_") === 0 || _offer.upgradeKind === "vehicle_rearm" || _offer.upgradeKind.indexOf("bp:") === 0 || _offer.upgradeKind.indexOf("bp_upg:") === 0) {
       _dynRes = _sb_executeDynamicUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _offer.upgradeKind);
       _uOk = Boolean(_dynRes && _dynRes.ok);
     } else {
@@ -2068,6 +2184,45 @@ function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
       };
     }
     return { ok: false, message: "§c前哨橋頭堡系統尚未載入" };
+  }
+
+  if (_sb_kind.indexOf("outpost_ammo_upg_cash:") === 0 || _sb_kind.indexOf("outpost_ammo_upg_res:") === 0) {
+    let _isResA = (_sb_kind.indexOf("outpost_ammo_upg_res:") === 0);
+    let _opIdxA = parseInt(_sb_kind.split(":")[1] || "0", 10);
+    if (typeof _sb_upgradeOutpostAmmo === "function") {
+      let _rUa = _sb_upgradeOutpostAmmo(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _opIdxA, _isResA ? "res" : "cash", true);
+      return { ok: Boolean(_rUa && _rUa.ok), closeAfter: false, message: String((_rUa && _rUa.message) || "§c前哨彈藥站升級失敗") };
+    }
+    return { ok: false, message: "§c前哨彈藥補給站系統尚未載入" };
+  }
+
+  if (_sb_kind.indexOf("outpost_ammo_buy_cash:") === 0 || _sb_kind.indexOf("outpost_ammo_buy_res:") === 0) {
+    let _isResAb = (_sb_kind.indexOf("outpost_ammo_buy_res:") === 0);
+    let _opIdxAb = parseInt(_sb_kind.split(":")[1] || "0", 10);
+    if (typeof _sb_buyOutpostAmmoStock === "function") {
+      let _rBa = _sb_buyOutpostAmmoStock(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _opIdxAb, _isResAb ? "res" : "cash", true);
+      return { ok: Boolean(_rBa && _rBa.ok), closeAfter: false, message: String((_rBa && _rBa.message) || "§c前哨購彈失敗") };
+    }
+    return { ok: false, message: "§c前哨彈藥補給站系統尚未載入" };
+  }
+
+  if (_sb_kind.indexOf("outpost_veh_upg:") === 0) {
+    let _opIdxV = parseInt(_sb_kind.substring(16) || "0", 10);
+    if (typeof _sb_upgradeOutpostVehDepot === "function") {
+      let _rUv = _sb_upgradeOutpostVehDepot(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _opIdxV, true);
+      return { ok: Boolean(_rUv && _rUv.ok), closeAfter: false, message: String((_rUv && _rUv.message) || "§c前哨載具維修塢升級失敗") };
+    }
+    return { ok: false, message: "§c前哨載具維修塢系統尚未載入" };
+  }
+
+  if (_sb_kind.indexOf("outpost_veh_deploy_light:") === 0 || _sb_kind.indexOf("outpost_veh_deploy_heavy:") === 0) {
+    let _isHeavyV = (_sb_kind.indexOf("outpost_veh_deploy_heavy:") === 0);
+    let _opIdxVd = parseInt(_sb_kind.split(":")[1] || "0", 10);
+    if (typeof _sb_deployOutpostVehicle === "function") {
+      let _rDv = _sb_deployOutpostVehicle(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _opIdxVd, _isHeavyV ? "heavy" : "light", true);
+      return { ok: Boolean(_rDv && _rDv.ok), closeAfter: false, message: String((_rDv && _rDv.message) || "§c前哨載具部署失敗") };
+    }
+    return { ok: false, message: "§c前哨載具部署系統尚未載入" };
   }
 
   if (_sb_kind.indexOf("bp:") === 0) {

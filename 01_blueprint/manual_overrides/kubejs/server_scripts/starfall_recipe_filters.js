@@ -11,6 +11,13 @@ ServerEvents.recipes(_rf_ev => {
     for (let _rf_i = 0; _rf_i < _rf_patterns.length; _rf_i++) {
       _rf_ev.remove({ output: _rf_patterns[_rf_i] });
     }
+    // R6: System-only Create / CBC / RPL player crafting blockade
+    _rf_ev.remove({ mod: "create" });
+    _rf_ev.remove({ mod: "createbigcannons" });
+    _rf_ev.remove({ mod: "ritchiesprojectilelib" });
+    _rf_ev.remove({ output: /^create:/ });
+    _rf_ev.remove({ output: /^createbigcannons:/ });
+    _rf_ev.remove({ output: /^ritchiesprojectilelib:/ });
   } catch (_rf_e) {
     console.warn("[StarfallBastion] Recipe filter warning: " + _rf_e);
   }

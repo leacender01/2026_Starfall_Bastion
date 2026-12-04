@@ -40,6 +40,7 @@ __pycache__/
 venv/
 tools/__pycache__/
 tools/.cache/
+tools/.managed_java_pids.json
 
 # Logs & crash reports
 logs/

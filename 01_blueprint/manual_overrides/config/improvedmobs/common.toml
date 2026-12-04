@@ -6,7 +6,7 @@
 	#Time in ticks for which the difficulty shouldn't increase at the beginning. One full minecraft day is 24000 ticks
 	# Default: 0
 	# Range: > 0
-	"Difficulty Delay" = 0
+	"Difficulty Delay" = 72000
 	#Whether mobs from spawners should be ignored
 	"Ignore Spawner" = false
 	#Handles increase in difficulty regarding current difficulty.
@@ -27,7 +27,7 @@
 	#has the problem that once reaching difficulty 10 it will decrease by 0.1 once and then increase once again as it was below 10
 	#To fix this you can instead now define something like ["0;difficulty + 0.01","10-5;difficulty - 0.1"]
 	#This allows the decrease to span from 10 to 5
-	"Difficulty Increase" = ["0.0;difficulty + 0.1", "250.0;difficulty"]
+	"Difficulty Increase" = ["0.0;difficulty + 0.08", "120.0;difficulty"]
 	#Wether difficulty should only increase with at least one online player or not
 	"Ignore Players" = false
 	#If true will increase difficulty by the amount of time skipped. Else will only increase difficulty once.
@@ -65,7 +65,7 @@
 	#[ATTRIBUTES, ARMOR, HELDITEMS, BLOCKBREAK, USEITEM, LADDER, STEAL, GUARDIAN, FLYING, TARGETVILLAGER, NEUTRALAGGRO]
 	#added here will disable that feature completely.
 	#E.g. ["GUARDIAN"] will disable the guardian feature
-	"Feature Blacklist" = ["BLOCKBREAK", "STEAL"]
+	"Feature Blacklist" = ["BLOCKBREAK", "STEAL", "ATTRIBUTES"]
 	#Mods can override this now with a datapack! Check for the message 'Following entity overrides are loaded' in your logs to see any overrides
 	#Entities added here will be blacklisted from that feature. Usage:
 	#<entity registry name | namespace | #tag> followed by any of:
@@ -173,9 +173,9 @@
 	#(Expression): Chance for neutral mobs to be aggressive
 	"Neutral Aggressive Chance" = "0.05"
 	#(Expression): Chance for mobs to be able to summon an aquatic mount
-	"Guardian Chance" = "max(0, min((difficulty - 10) * 0.015, 0.35))"
+	"Guardian Chance" = "max(0, min((difficulty - 15) * 0.01, 0.20))"
 	#(Expression): Chance for mobs to be able to summon a flying mount
-	"Flying Chance" = "max(0, min((difficulty - 10) * 0.015, 0.35))"
+	"Flying Chance" = "max(0, min((difficulty - 15) * 0.01, 0.20))"
 	#Set this to true to allow tnt thrown by mobs to destroy blocks
 	"TNT Block Destruction" = false
 	#(Expression): Chance for a mob to ignore line of sight

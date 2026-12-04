@@ -1,6 +1,6 @@
 {
   "roadAppearance": {
-    "roadsEnabled": true,
+    "roadsEnabled": false,
     "allowArtificial": true,
     "allowNatural": false,
     "placeWaypoints": false,
@@ -17,7 +17,7 @@
     "slopeLimitEnabled": true
   },
   "bridge": {
-    "enabled": true,
+    "enabled": false,
     "deckClearance": 2,
     "maxLengthBlocks": 96,
     "useBuoysInstead": false,

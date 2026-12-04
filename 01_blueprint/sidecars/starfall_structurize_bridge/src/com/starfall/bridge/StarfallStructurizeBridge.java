@@ -80,6 +80,7 @@ public class StarfallStructurizeBridge {
     private static final Logger LOGGER = LoggerFactory.getLogger(StarfallStructurizeBridge.class);
     private static final AtomicBoolean EXIT_WATCHDOG_ARMED = new AtomicBoolean(false);
     private static final Map<UUID, Long> LAST_NPC_SHOP_MS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_REPAIR_HAMMER_MS = new ConcurrentHashMap<>();
     private static final Map<UUID, ShardUse> RECENT_SHARD_USES = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_VAMP_HEAL_MS = new ConcurrentHashMap<>();
 
@@ -171,6 +172,7 @@ public class StarfallStructurizeBridge {
         StarfallTrashDropFilter.init();
         StarfallBackpackBridge.init();
         StarfallUpdateBridge.init();
+        StarfallCbcTurretBridge.init();
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();
@@ -382,9 +384,157 @@ public class StarfallStructurizeBridge {
         }
     }
 
+    private static boolean isHoldingRepairHammer(ServerPlayer sp) {
+        if (sp == null) return false;
+        ItemStack main = sp.getMainHandItem();
+        if (main == null || main.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(main.getItem());
+        return key != null && "starfall_bastion:repair_hammer".equals(key.toString());
+    }
+
+    private static boolean isRepairableVehicleOrTurret(Entity target) {
+        if (target == null || !target.isAlive()) return false;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
+        if (key == null) return false;
+        String ns = key.getNamespace();
+        if ("superbwarfare".equals(ns) || "fcp".equals(ns) || "automobility".equals(ns)) {
+            return true;
+        }
+        return "tacz_turrets".equals(ns) && isPlayerTurret(target);
+    }
+
+    private static void handleRepairHammerEntityInteract(ServerPlayer sp, Entity target, InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND || sp == null || target == null || sp.server == null) return;
+        long nowMs = System.currentTimeMillis();
+        Long prevMs = LAST_REPAIR_HAMMER_MS.get(sp.getUUID());
+        if (prevMs != null && (nowMs - prevMs) < 120L) return;
+        LAST_REPAIR_HAMMER_MS.put(sp.getUUID(), nowMs);
+
+        CompoundTag pd = persistentTag(sp);
+        int tickNow = sp.server.getTickCount();
+        int cdTick = pd.getInt("sb_rh_cd_tick");
+        if (cdTick > (tickNow + 200)) {
+            cdTick = 0;
+            pd.putInt("sb_rh_cd_tick", 0);
+        }
+        if (cdTick > tickNow) {
+            double waitSec = (cdTick - tickNow) / 20.0;
+            sp.displayClientMessage(Component.literal("§e[維修槌] §f工具冷卻中（" + String.format("%.1f", waitSec) + "s）"), true);
+            return;
+        }
+
+        double hpGain = 0.0;
+        int feGain = 0;
+        Class<?> cls = target.getClass();
+        try {
+            Method mMaxH = cls.getMethod("getMaxHealth");
+            Method mGetH = cls.getMethod("getHealth");
+            float curH = ((Number) mGetH.invoke(target)).floatValue();
+            float maxH = ((Number) mMaxH.invoke(target)).floatValue();
+            if (maxH > 0.0f && curH > 0.0f && curH < maxH) {
+                float healAmt = Math.max(15.0f, maxH * 0.25f);
+                float nextH = Math.min(maxH, curH + healAmt);
+                hpGain = Math.max(0.0, Math.round((nextH - curH) * 10.0) / 10.0);
+                try {
+                    cls.getMethod("heal", float.class).invoke(target, healAmt);
+                } catch (NoSuchMethodException noHeal) {
+                    cls.getMethod("setHealth", float.class).invoke(target, nextH);
+                }
+                try {
+                    cls.getMethod("setRepairCoolDown", int.class).invoke(target, 0);
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        try {
+            boolean energyDone = false;
+            try {
+                Method mHasEn = cls.getMethod("hasEnergyStorage");
+                if (Boolean.TRUE.equals(mHasEn.invoke(target))) {
+                    int curE = ((Number) cls.getMethod("getEnergy").invoke(target)).intValue();
+                    int maxE = ((Number) cls.getMethod("getMaxEnergy").invoke(target)).intValue();
+                    if (maxE > 0 && curE < maxE) {
+                        int addE = Math.max(1, Math.round(maxE * 0.15f));
+                        int nextE = Math.min(maxE, curE + addE);
+                        feGain = Math.max(0, nextE - curE);
+                        cls.getMethod("setEnergy", int.class).invoke(target, nextE);
+                    }
+                    energyDone = true;
+                }
+            } catch (NoSuchMethodException ignored) {
+            }
+            if (!energyDone) {
+                try {
+                    Object esObj = cls.getMethod("getEnergyStorage").invoke(target);
+                    if (esObj instanceof IEnergyStorage es) {
+                        int curE = es.getEnergyStored();
+                        int maxE = es.getMaxEnergyStored();
+                        if (maxE > 0 && curE < maxE) {
+                            int addE = Math.max(1, Math.round(maxE * 0.15f));
+                            int nextE = Math.min(maxE, curE + addE);
+                            feGain = Math.max(0, nextE - curE);
+                            esObj.getClass().getMethod("setEnergy", int.class).invoke(esObj, nextE);
+                        }
+                        energyDone = true;
+                    }
+                } catch (NoSuchMethodException ignored) {
+                }
+            }
+            if (!energyDone) {
+                IEnergyStorage capEs = Capabilities.EnergyStorage.ENTITY.getCapability(target, null);
+                if (capEs != null && capEs.canReceive()) {
+                    int maxE = capEs.getMaxEnergyStored();
+                    int curE = capEs.getEnergyStored();
+                    if (maxE > 0 && curE < maxE) {
+                        int addE = Math.max(1, Math.round(maxE * 0.15f));
+                        feGain = capEs.receiveEnergy(addE, false);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        if (hpGain > 0.0 || feGain > 0) {
+            pd.putInt("sb_rh_cd_tick", tickNow + 20);
+            pd.putInt("sb_repair_hammer_uses", pd.getInt("sb_repair_hammer_uses") + 1);
+            try {
+                Method mKjsPd = sp.server.getClass().getMethod("kjs$getPersistentData");
+                if (mKjsPd.invoke(sp.server) instanceof CompoundTag srvPd) {
+                    srvPd.putInt("sb_repair_hammer_uses", srvPd.getInt("sb_repair_hammer_uses") + 1);
+                }
+            } catch (Throwable ignored) {
+            }
+            if (target.level() instanceof ServerLevel sl) {
+                sl.playSound(null, target.blockPosition(), SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.85f, 1.25f);
+                sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, target.getX(), target.getY() + 1.0, target.getZ(), 14, 0.6, 0.5, 0.6, 0.05);
+                sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, target.getX(), target.getY() + 1.0, target.getZ(), 10, 0.6, 0.5, 0.6, 0.05);
+            }
+            StringBuilder msg = new StringBuilder("§a[維修槌] §f已戰地搶修目標（§e");
+            if (hpGain > 0.0) {
+                msg.append("耐久 +").append(hpGain).append(" HP");
+                if (feGain > 0) msg.append("、");
+            }
+            if (feGain > 0) {
+                msg.append("電量 +").append(feGain).append(" FE");
+            }
+            msg.append("§f）！");
+            sp.displayClientMessage(Component.literal(msg.toString()), true);
+        } else {
+            sp.displayClientMessage(Component.literal("§e[維修槌] §f該載具／砲塔目前狀態良好，無需修復。"), true);
+        }
+    }
+
     private static void onNpcEntityInteract(PlayerInteractEvent.EntityInteract event) {
         if (event.getLevel() == null || event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer sp)) return;
+        if (event.getHand() == InteractionHand.MAIN_HAND && isHoldingRepairHammer(sp) && isRepairableVehicleOrTurret(event.getTarget())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+            handleRepairHammerEntityInteract(sp, event.getTarget(), event.getHand());
+            return;
+        }
         if (isPlayerTurret(event.getTarget())) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.CONSUME);
@@ -401,6 +551,12 @@ public class StarfallStructurizeBridge {
     private static void onNpcEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
         if (event.getLevel() == null || event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer sp)) return;
+        if (event.getHand() == InteractionHand.MAIN_HAND && isHoldingRepairHammer(sp) && isRepairableVehicleOrTurret(event.getTarget())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+            handleRepairHammerEntityInteract(sp, event.getTarget(), event.getHand());
+            return;
+        }
         if (isPlayerTurret(event.getTarget())) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.CONSUME);

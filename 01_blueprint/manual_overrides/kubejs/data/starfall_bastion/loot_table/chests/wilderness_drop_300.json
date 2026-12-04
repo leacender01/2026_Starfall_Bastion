@@ -15,22 +15,6 @@
               "add": false,
               "count": {
                 "type": "minecraft:uniform",
-                "min": 2.0,
-                "max": 4.0
-              }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "superbwarfare:medical_kit",
-          "weight": 2,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
                 "min": 1.0,
                 "max": 2.0
               }
@@ -39,7 +23,12 @@
         },
         {
           "type": "minecraft:item",
-          "name": "minecraft:cooked_beef",
+          "name": "superbwarfare:medical_kit",
+          "weight": 2
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:golden_carrot",
           "weight": 3,
           "functions": [
             {
@@ -47,8 +36,8 @@
               "add": false,
               "count": {
                 "type": "minecraft:uniform",
-                "min": 8.0,
-                "max": 16.0
+                "min": 4.0,
+                "max": 8.0
               }
             }
           ]
@@ -63,8 +52,8 @@
               "add": false,
               "count": {
                 "type": "minecraft:uniform",
-                "min": 2.0,
-                "max": 3.0
+                "min": 1.0,
+                "max": 2.0
               }
             }
           ]
@@ -89,8 +78,8 @@
               "add": false,
               "count": {
                 "type": "minecraft:uniform",
-                "min": 3.0,
-                "max": 6.0
+                "min": 2.0,
+                "max": 4.0
               }
             }
           ]
@@ -98,18 +87,7 @@
         {
           "type": "minecraft:item",
           "name": "superbwarfare:rare_material_pack",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "min": 1.0,
-                "max": 2.0
-              }
-            }
-          ]
+          "weight": 3
         },
         {
           "type": "minecraft:item",
@@ -121,8 +99,8 @@
               "add": false,
               "count": {
                 "type": "minecraft:uniform",
-                "min": 4.0,
-                "max": 8.0
+                "min": 2.0,
+                "max": 4.0
               }
             }
           ]

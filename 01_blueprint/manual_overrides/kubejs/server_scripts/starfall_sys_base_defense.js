@@ -8,27 +8,49 @@
 // Loaded alphabetically after starfall_bastion_core.js (uses shared core helpers & Rhino global scope).
 // Design Redline #5: MFFS shields and SecurityCraft smart minefields strictly NEVER damage players or friendly units.
 
+const _SB_MFFS_TIERS = {
+  1: { maxHp: 2000, regen: 100, label: "Lv1 基礎力場陣列" },
+  2: { maxHp: 4000, regen: 160, label: "Lv2 雙極共振矩陣" },
+  3: { maxHp: 7000, regen: 240, label: "Lv3 重裝投影防壁" },
+  4: { maxHp: 11000, regen: 350, label: "Lv4 磁聚超導護盾" },
+  5: { maxHp: 16000, regen: 500, label: "Lv5 星核絕對力場壁" }
+};
+
 function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
   _sb_ensureDefaults(_sb_p);
-  if (_sb_p.getBoolean("sb_mffs_shield_built")) {
-    if (_sb_pl) _sb_pl.tell("§b[MFFS 能量護盾] §f城門能量力場陣列已建成！");
+  let _curLv = _sb_p.getBoolean("sb_mffs_shield_built") ? Math.max(1, _sb_p.getInt("sb_mffs_lv")) : 0;
+  if (_curLv >= 5) {
+    if (_sb_pl) _sb_pl.tell("§b[MFFS 能量護盾] §f城門能量力場陣列已達最高階 Lv5 (16000 HP)！");
     return false;
   }
+  let _nextLv = _curLv + 1;
+  let _tier = _SB_MFFS_TIERS[_nextLv] || _SB_MFFS_TIERS[1];
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _px = _cx + 12;
-  let _pz = _cz - 11;
+  let _px = _cx + 18;
+  let _pz = _cz - 16;
 
   try {
     _sb_srv.runCommandSilent("forceload add " + (_px - 8) + " " + (_pz - 8) + " " + (_px + 8) + " " + (_pz + 8));
-    for (let _dx = -1; _dx <= 2; _dx++) {
-      for (let _dz = -2; _dz <= 1; _dz++) {
-        _sb_lvl.getBlock(_px + _dx, _cy - 1, _pz + _dz).set("minecraft:polished_deepslate");
-        _sb_lvl.getBlock(_px + _dx, _cy, _pz + _dz).set("minecraft:air");
-        _sb_lvl.getBlock(_px + _dx, _cy + 1, _pz + _dz).set("minecraft:air");
-        _sb_lvl.getBlock(_px + _dx, _cy + 2, _pz + _dz).set("minecraft:air");
+    for (let _dx = -2; _dx <= 2; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _wx = _px + _dx;
+        let _wz = _pz + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_sb_lvl, _wx, _cy, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
+        let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, _isCorner ? "minecraft:sea_lantern" : (_isEdge ? "oritech:carbon_plating_block" : "oritech:machine_plating_block"), "minecraft:polished_deepslate");
+        _sb_lvl.getBlock(_wx, _cy, _wz).set("minecraft:air");
+        _sb_lvl.getBlock(_wx, _cy + 1, _wz).set("minecraft:air");
+        _sb_lvl.getBlock(_wx, _cy + 2, _wz).set("minecraft:air");
+        if (_isCorner && _nextLv >= 2) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy, _wz, "oritech:magnetic_coil", "minecraft:iron_block");
+          if (_nextLv >= 4) {
+            _sb_safeSetBlock(_sb_lvl, _wx, _cy + 1, _wz, "celestech:plasma_conduit", "minecraft:end_rod");
+          }
+        }
       }
     }
     _sb_lvl.getBlock(_px, _cy - 1, _pz).set("minecraft:redstone_block");
@@ -51,13 +73,14 @@ function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   }
 
   _sb_p.putBoolean("sb_mffs_shield_built", true);
-  _sb_p.putInt("sb_mffs_shield_max_hp", 2000);
-  _sb_p.putInt("sb_mffs_shield_hp", 2000);
-  _sb_p.putInt("sb_mffs_shield_absorbed", 0);
+  _sb_p.putInt("sb_mffs_lv", _nextLv);
+  _sb_p.putInt("sb_mffs_shield_max_hp", _tier.maxHp);
+  _sb_p.putInt("sb_mffs_shield_hp", _tier.maxHp);
+  if (_nextLv === 1) _sb_p.putInt("sb_mffs_shield_absorbed", 0);
 
   _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _px + " " + _cy + " " + _pz + " 1.2 1.15");
   _sb_srv.runCommandSilent("particle minecraft:soul_fire_flame " + (_px + 0.5) + " " + (_cy + 1.2) + " " + (_pz + 0.5) + " 1.2 0.8 1.2 0.05 24 force");
-  _sb_srv.tell("§b§l[MFFS 力場護盾系統上線！] §f已在基地東北陣列 (" + _px + ", " + _cy + ", " + _pz + ") 部署 MFFS 投影機＋電容陣列！有電時護盾將優先吸收 §e2000 HP§f 城門傷害並自動回充！");
+  _sb_srv.tell("§b§l[MFFS 力場護盾 " + _tier.label + " 上線！] §f已於基地東北陣列 (+18, -16) 部署完畢！護盾上限提升至 §e" + _tier.maxHp + " HP§f（每次回充 +" + _tier.regen + "）！");
   _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return true;
 }
@@ -165,10 +188,12 @@ function _sb_tickMffsAndMinefield(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
 
   // 1. MFFS force-field shield recharge when powered
   if (_sb_p.getBoolean("sb_mffs_shield_built") && _powerOnline && !_paused) {
+    let _mLv = Math.max(1, Math.min(5, _sb_p.getInt("sb_mffs_lv") || 1));
+    let _regen = (_SB_MFFS_TIERS[_mLv] && _SB_MFFS_TIERS[_mLv].regen) ? _SB_MFFS_TIERS[_mLv].regen : 100;
     let _maxS = Math.max(100, _sb_p.getInt("sb_mffs_shield_max_hp"));
     let _curS = Math.max(0, _sb_p.getInt("sb_mffs_shield_hp"));
     if (_curS < _maxS) {
-      let _nextS = Math.min(_maxS, _curS + 100);
+      let _nextS = Math.min(_maxS, _curS + _regen);
       _sb_p.putInt("sb_mffs_shield_hp", _nextS);
     }
   }
@@ -256,22 +281,33 @@ function _sb_buildTempadNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
   let _tx = _cx - 5;
-  let _tz = _cz + 11;
+  let _tz = _cz + 17;
 
   try {
     _sb_srv.runCommandSilent("forceload add " + (_tx - 8) + " " + (_tz - 8) + " " + (_tx + 8) + " " + (_tz + 8));
-    for (let _dx = -1; _dx <= 1; _dx++) {
-      for (let _dz = -1; _dz <= 1; _dz++) {
-        _sb_lvl.getBlock(_tx + _dx, _cy - 1, _tz + _dz).set((_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : "minecraft:polished_deepslate");
-        _sb_lvl.getBlock(_tx + _dx, _cy, _tz + _dz).set("minecraft:air");
-        _sb_lvl.getBlock(_tx + _dx, _cy + 1, _tz + _dz).set("minecraft:air");
+    for (let _dx = -2; _dx <= 2; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _wx = _tx + _dx;
+        let _wz = _tz + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_sb_lvl, _wx, _cy, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
+        let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, (_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : (_isEdge ? "oritech:carbon_plating_block" : "minecraft:polished_deepslate"), "minecraft:polished_deepslate");
+        _sb_lvl.getBlock(_wx, _cy, _wz).set("minecraft:air");
+        _sb_lvl.getBlock(_wx, _cy + 1, _wz).set("minecraft:air");
+        _sb_lvl.getBlock(_wx, _cy + 2, _wz).set("minecraft:air");
+        if (_isCorner) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy, _wz, "oritech:metal_beam_block", "minecraft:polished_basalt");
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy + 1, _wz, "ae2:quartz_vibrant_glass", "minecraft:sea_lantern");
+        }
       }
     }
     _sb_safeSetBlock(_sb_lvl, _tx, _cy, _tz, "tempad:timedoor_projector", "minecraft:lodestone");
     _sb_safeSetBlock(_sb_lvl, _tx + 1, _cy, _tz, "tempad:workstation", "minecraft:crafting_table");
     _sb_safeSetBlock(_sb_lvl, _tx, _cy, _tz + 1, "tempad:chronomark", "minecraft:end_rod");
     if (typeof _sb_placeWallSign === "function") {
-      _sb_placeWallSign(_sb_srv, _sb_lvl, _tx - 1, _cy, _tz, "west", ["§b[星殞傳送網路]", "§f右鍵傳送台開啟", "§e前哨・礦機・核心"]);
+      _sb_safeSetBlock(_sb_lvl, _tx, _cy + 1, _tz - 2, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+      _sb_placeWallSign(_sb_srv, _sb_lvl, _tx, _cy + 1, _tz - 3, "north", ["§b[星殞傳送網路]", "§f右鍵傳送台開啟", "§e前哨・礦機・核心"]);
     }
   } catch (_eTmpB) {
     console.warn("[StarfallBastion] Tempad build error: " + _eTmpB);
@@ -886,14 +922,386 @@ BlockEvents.rightClicked("minecraft:beacon", _sb_ev => {
   } catch (_eKitUse) {}
 });
 
+function _sb_executeWave2TechUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
+  _sb_ensureDefaults(_sb_p);
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _wlv = Math.max(0, _sb_p.getInt("sb_wall_lv"));
+  let _plv = Math.max(0, _sb_p.getInt("sb_power_lv"));
+  let _who = (_sb_pl && _sb_pl.scoreboardName) ? String(_sb_pl.scoreboardName) : "系統";
+
+  if (_sb_kind === "tech_emp_tower") {
+    let _cur = Math.max(0, _sb_p.getInt("sb_tech_emp_lv"));
+    if (_cur >= 3) {
+      if (_sb_pl) _sb_pl.tell("§b[EMP 電磁脈衝塔] §f已達最高階 Lv3 (64m 脈衝減速+破甲電傷)！");
+      return false;
+    }
+    let _nxt = _cur + 1;
+    let _reqW = _nxt + 1;
+    let _reqP = _nxt;
+    if (_wlv < _reqW || _plv < _reqP) {
+      if (_sb_pl) _sb_pl.tell("§c[階級不足] §fEMP 塔 Lv" + _nxt + " 需先建成 §eLv" + _reqW + " 基地＋Lv" + _reqP + " 電網§f！");
+      return false;
+    }
+    let _tx = _cx + 16;
+    let _tz = _cz - 31;
+    for (let _dx = -2; _dx <= 2; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _wx = _tx + _dx;
+        let _wz = _tz + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_sb_lvl, _wx, _cy, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
+        let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, _isCorner ? "minecraft:sea_lantern" : (_isEdge ? "oritech:carbon_plating_block" : "oritech:machine_plating_block"), "minecraft:polished_deepslate");
+        for (let _dy = 0; _dy <= 9; _dy++) _sb_lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
+        if (_isCorner) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy, _wz, "oritech:magnetic_coil", "minecraft:polished_deepslate");
+          if (_nxt >= 2) _sb_safeSetBlock(_sb_lvl, _wx, _cy + 1, _wz, "celestech:plasma_conduit", "minecraft:iron_bars");
+        }
+      }
+    }
+    let _spireTop = 2 + _nxt * 2;
+    _sb_safeSetBlock(_sb_lvl, _tx, _cy, _tz, "oritech:accelerator_ring", "minecraft:iron_block");
+    for (let _sy = 1; _sy < _spireTop; _sy++) {
+      _sb_safeSetBlock(_sb_lvl, _tx, _cy + _sy, _tz, (_sy % 2 === 1) ? "oritech:magnetic_coil" : "celestech:plasma_conduit", "minecraft:iron_bars");
+    }
+    _sb_safeSetBlock(_sb_lvl, _tx, _cy + _spireTop, _tz, "minecraft:lightning_rod", "minecraft:lightning_rod");
+    if (typeof _sb_placeWallSign === "function") {
+      let _radE = ({ 1: 34, 2: 48, 3: 64 })[_nxt] || 34;
+      _sb_placeWallSign(_sb_srv, _sb_lvl, _tx, _cy + 1, _tz - 2, "north", ["§b[EMP 電磁脈衝塔 Lv" + _nxt + "]", "§f半徑" + _radE + "m 震盪癱瘓", "§e全敵減速+虛弱+電傷"]);
+    }
+    _sb_p.putInt("sb_tech_emp_lv", _nxt);
+    _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _tx + " " + _cy + " " + _tz + " 1.0 1.4");
+    _sb_srv.tell("§b§l[EMP 電磁脈衝防禦塔 Lv" + _nxt + " 啟用！] §f" + _who + " 於東北外城 (+16, -31) 豎起特斯拉線圈塔（對半徑 §e" + (({ 1: 34, 2: 48, 3: 64 })[_nxt] || 34) + "m§f 敵軍周期性釋放減速＋虛弱＋電磁傷害）！");
+    return true;
+  }
+
+  if (_sb_kind === "tech_refinery") {
+    let _cur = Math.max(0, _sb_p.getInt("sb_tech_refinery_lv"));
+    if (_cur >= 3) {
+      if (_sb_pl) _sb_pl.tell("§6[自動化工業精煉廠] §f已達最高階 Lv3 (每次最多精煉 32 原礦・產量倍增 +100%)！");
+      return false;
+    }
+    let _nxt = _cur + 1;
+    let _reqW = _nxt + 1;
+    let _reqP = _nxt;
+    if (_wlv < _reqW || _plv < _reqP) {
+      if (_sb_pl) _sb_pl.tell("§c[階級不足] §f工業精煉廠 Lv" + _nxt + " 需先建成 §eLv" + _reqW + " 基地＋Lv" + _reqP + " 電網§f！");
+      return false;
+    }
+    let _rx = _cx - 16;
+    let _rz = _cz - 31;
+    for (let _dx = -3; _dx <= 3; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _wx = _rx + _dx;
+        let _wz = _rz + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_sb_lvl, _wx, _cy, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 3 || Math.abs(_dz) === 2);
+        let _isCorner = (Math.abs(_dx) === 3 && Math.abs(_dz) === 2);
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, _isEdge ? "oritech:carbon_plating_block" : "oritech:machine_plating_block", "minecraft:polished_deepslate");
+        for (let _dy = 0; _dy <= 4; _dy++) _sb_lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
+        if (_isCorner) {
+          for (let _py = 0; _py <= 3; _py++) _sb_safeSetBlock(_sb_lvl, _wx, _cy + _py, _wz, "oritech:metal_beam_block", "minecraft:polished_basalt");
+        } else if (Math.abs(_dx) === 3 && Math.abs(_dz) <= 1) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy, _wz, "oritech:reactor_vent", "minecraft:deepslate_tiles");
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy + 1, _wz, "oritech:industrial_glass_block", "minecraft:glass");
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy + 2, _wz, "oritech:machine_plating_block", "minecraft:deepslate_tiles");
+        } else if (_dz === -2 && Math.abs(_dx) <= 2) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy, _wz, "minecraft:blast_furnace", "minecraft:blast_furnace");
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy + 1, _wz, "oritech:framed_energy_pipe", "minecraft:copper_block");
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy + 2, _wz, "oritech:machine_plating_block", "minecraft:deepslate_tiles");
+        }
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy + 4, _wz, (_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : (_isEdge ? "oritech:carbon_plating_slab" : "oritech:machine_plating_block"), "minecraft:polished_deepslate_slab");
+      }
+    }
+    _sb_safeSetBlock(_sb_lvl, _rx, _cy + 3, _rz, "oritech:ceiling_light_hanging", "minecraft:lantern");
+    _sb_safeSetBlock(_sb_lvl, _rx + 1, _cy, _rz, "celestech:security_console", "minecraft:crafting_table");
+    if (typeof _sb_placeWallSign === "function") {
+      let _multT = ({ 1: "+25% 增產", 2: "+50% 增產", 3: "+100% 雙倍精煉" })[_nxt] || "自動精煉";
+      _sb_placeWallSign(_sb_srv, _sb_lvl, _rx, _cy + 2, _rz + 2, "south", ["§6[工業精煉廠 Lv" + _nxt + "]", "§f粗礦自動轉錠入庫", "§e" + _multT]);
+    }
+    _sb_p.putInt("sb_tech_refinery_lv", _nxt);
+    _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _rx + " " + _cy + " " + _rz + " 1.0 1.0");
+    _sb_srv.tell("§6§l[自動化工業精煉廠 Lv" + _nxt + " 投產！] §f" + _who + " 於西北外城 (-16, -31) 建成 §e[工業精煉廠 Lv" + _nxt + "]§f（自動抽取資源池／AE2 粗礦精煉增產為金屬錠）！");
+    return true;
+  }
+
+  if (_sb_kind === "tech_biodome") {
+    let _cur = Math.max(0, _sb_p.getInt("sb_tech_biodome_lv"));
+    if (_cur >= 3) {
+      if (_sb_pl) _sb_pl.tell("§a[戰術生體強化穹頂] §f已達最高階 Lv3 (72m 全軍速度+急迫+抗性+力量+再生)！");
+      return false;
+    }
+    let _nxt = _cur + 1;
+    let _reqW = _nxt + 1;
+    let _reqP = _nxt;
+    if (_wlv < _reqW || _plv < _reqP) {
+      if (_sb_pl) _sb_pl.tell("§c[階級不足] §f生體強化穹頂 Lv" + _nxt + " 需先建成 §eLv" + _reqW + " 基地＋Lv" + _reqP + " 電網§f！");
+      return false;
+    }
+    let _bx = _cx + 31;
+    let _bz = _cz + 16;
+    for (let _dx = -3; _dx <= 3; _dx++) {
+      for (let _dz = -3; _dz <= 3; _dz++) {
+        let _wx = _bx + _dx;
+        let _wz = _bz + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_sb_lvl, _wx, _cy, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 3 || Math.abs(_dz) === 3);
+        let _isCorner = (Math.abs(_dx) === 3 && Math.abs(_dz) === 3);
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, (_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : (_isEdge ? "oritech:iron_plating_block" : "minecraft:white_concrete"), "minecraft:polished_deepslate");
+        for (let _dy = 0; _dy <= 5; _dy++) _sb_lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
+        if (_isCorner) {
+          for (let _py = 0; _py <= 3; _py++) _sb_safeSetBlock(_sb_lvl, _wx, _cy + _py, _wz, "oritech:metal_beam_block", "minecraft:polished_basalt");
+        } else if (_isEdge) {
+          let _isGateOpen = (_dx === -3 && Math.abs(_dz) <= 1);
+          if (!_isGateOpen) {
+            _sb_safeSetBlock(_sb_lvl, _wx, _cy, _wz, "oritech:iron_plating_block", "minecraft:polished_deepslate");
+            _sb_safeSetBlock(_sb_lvl, _wx, _cy + 1, _wz, "celestech:containment_glass", "minecraft:glass");
+            _sb_safeSetBlock(_sb_lvl, _wx, _cy + 2, _wz, "ae2:quartz_vibrant_glass", "minecraft:glass");
+          }
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy + 3, _wz, "oritech:iron_plating_block", "minecraft:polished_deepslate");
+        }
+        let _roofDy = (Math.abs(_dx) <= 1 && Math.abs(_dz) <= 1) ? 5 : 4;
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy + _roofDy, _wz, (_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : "celestech:containment_glass", "minecraft:glass");
+      }
+    }
+    _sb_safeSetBlock(_sb_lvl, _bx, _cy, _bz, "minecraft:beacon", "minecraft:sea_lantern");
+    _sb_safeSetBlock(_sb_lvl, _bx + 1, _cy, _bz, "celestech:security_console", "minecraft:brewing_stand");
+    if (typeof _sb_placeWallSign === "function") {
+      let _radB = ({ 1: 42, 2: 56, 3: 72 })[_nxt] || 42;
+      _sb_placeWallSign(_sb_srv, _sb_lvl, _bx - 3, _cy + 2, _bz - 2, "west", ["§a[生體強化穹頂 Lv" + _nxt + "]", "§f半徑" + _radB + "m 作戰靈氣", _nxt >= 3 ? "§c力量+再生+抗性+迅捷" : "§e迅捷+急迫+飽食"]);
+    }
+    _sb_p.putInt("sb_tech_biodome_lv", _nxt);
+    _sb_srv.runCommandSilent("playsound minecraft:block.beacon.power_select master @a " + _bx + " " + _cy + " " + _bz + " 1.0 1.2");
+    _sb_srv.tell("§a§l[戰術生體強化穹頂 Lv" + _nxt + " 落成！] §f" + _who + " 於東南外城 (+31, +16) 啟用 7×7 玻璃強化實驗室（半徑 §e" + (({ 1: 42, 2: 56, 3: 72 })[_nxt] || 42) + "m§f 全軍獲得複合戰術增益）！");
+    return true;
+  }
+
+  if (_sb_kind === "tech_artillery") {
+    let _cur = Math.max(0, _sb_p.getInt("sb_tech_artillery_lv"));
+    if (_cur >= 3) {
+      if (_sb_pl) _sb_pl.tell("§c[火砲射控雷達站] §f已達最高階 Lv3 (每次齊射 3 發 42 傷精準迫擊砲)！");
+      return false;
+    }
+    let _nxt = _cur + 1;
+    let _reqW = _nxt + 2;
+    let _reqP = _nxt + 1;
+    if (_wlv < _reqW || _plv < _reqP) {
+      if (_sb_pl) _sb_pl.tell("§c[階級不足] §f火砲射控雷達 Lv" + _nxt + " 需先建成 §eLv" + _reqW + " 基地＋Lv" + _reqP + " 電網§f！");
+      return false;
+    }
+    let _ax = _cx - 16;
+    let _az = _cz + 31;
+    for (let _dx = -3; _dx <= 3; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _wx = _ax + _dx;
+        let _wz = _az + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_sb_lvl, _wx, _cy, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 3 || Math.abs(_dz) === 2);
+        let _isCorner = (Math.abs(_dx) === 3 && Math.abs(_dz) === 2);
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, _isEdge ? "securitycraft:reinforced_deepslate_bricks" : "oritech:machine_plating_block", "minecraft:polished_deepslate");
+        for (let _dy = 0; _dy <= 6; _dy++) _sb_lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
+        if (_isCorner) {
+          for (let _py = 0; _py <= 3; _py++) _sb_safeSetBlock(_sb_lvl, _wx, _cy + _py, _wz, "oritech:metal_girder_block", "minecraft:polished_basalt");
+        } else if (_isEdge && !(_dz === -2 && Math.abs(_dx) <= 1)) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy, _wz, "securitycraft:reinforced_deepslate_bricks", "minecraft:deepslate_bricks");
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy + 1, _wz, "oritech:industrial_glass_block", "minecraft:glass");
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy + 2, _wz, "securitycraft:reinforced_deepslate_bricks", "minecraft:deepslate_bricks");
+        }
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy + 3, _wz, _isEdge ? "oritech:carbon_plating_slab" : "oritech:machine_plating_block", "minecraft:polished_deepslate");
+      }
+    }
+    _sb_safeSetBlock(_sb_lvl, _ax, _cy, _az + 1, "superbwarfare:monitor", "minecraft:crafting_table");
+    _sb_safeSetBlock(_sb_lvl, _ax + 1, _cy, _az + 1, "celestech:security_console", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _ax, _cy + 4, _az, "celestech:star_radar", "minecraft:lightning_rod");
+    _sb_safeSetBlock(_sb_lvl, _ax + 1, _cy + 4, _az, "celestech:surveillance_beacon", "minecraft:sea_lantern");
+    if (typeof _sb_placeWallSign === "function") {
+      _sb_placeWallSign(_sb_srv, _sb_lvl, _ax, _cy + 2, _az - 3, "north", ["§c[火砲射控雷達 Lv" + _nxt + "]", "§f外環自動迫擊砲支援", "§e齊射 " + _nxt + " 發・無誤傷"]);
+    }
+    _sb_p.putInt("sb_tech_artillery_lv", _nxt);
+    _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _ax + " " + _cy + " " + _az + " 1.0 1.0");
+    _sb_srv.tell("§c§l[火砲射控雷達站 Lv" + _nxt + " 啟用！] §f" + _who + " 於西南外城 (-16, +31) 架設 7×5 自動迫擊砲射控中心（每 6 秒自動鎖定高威脅敵軍齊射 §e" + _nxt + " 發§f無損地形砲彈）！");
+    return true;
+  }
+
+  return false;
+}
+
+function _sb_tickWave2TechBranches(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  let _powerOnline = (_sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
+  if (!_powerOnline) return;
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+  let _MEI = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+  let _ME = _sb_cls("net.minecraft.world.effect.MobEffects");
+
+  // 1. EMP Defense Tower (every 100t)
+  let _empLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_tech_emp_lv")));
+  if (_empLv >= 1 && (_sb_tick % 100 === 20) && _AABB && _MEI && _ME) {
+    try {
+      let _empRad = ({ 1: 34, 2: 48, 3: 64 })[_empLv] || 34;
+      let _empDmg = ({ 1: 4.0, 2: 8.0, 3: 14.0 })[_empLv] || 4.0;
+      let _slowAmp = (_empLv >= 2) ? 2 : 1;
+      let _box = new _AABB(_cx - _empRad, _cy - 12, _cz - _empRad, _cx + _empRad, _cy + 28, _cz + _empRad);
+      let _ents = _sb_lvl.getEntitiesWithin(_box);
+      let _hits = 0;
+      for (let _i = 0; _i < _ents.size(); _i++) {
+        let _e = _ents.get(_i);
+        if (!_e || !_e.isAlive()) continue;
+        if (typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_e)) continue;
+        if (typeof _sb_isHostileEnemy === "function" && !_sb_isHostileEnemy(_e)) continue;
+        try {
+          _e.addEffect(new _MEI(_ME.MOVEMENT_SLOWDOWN, 90, _slowAmp, true, true));
+          _e.addEffect(new _MEI(_ME.WEAKNESS, 90, 0, true, true));
+          _e.attack(_sb_lvl.damageSources().magic(), _empDmg);
+          _hits++;
+        } catch (_eEmpMob) {}
+      }
+      if (_hits > 0) {
+        _sb_srv.runCommandSilent("particle minecraft:electric_spark " + (_cx + 16.5) + " " + (_cy + 3 + _empLv * 2) + " " + (_cz - 30.5) + " 1.4 0.8 1.4 0.08 18 force");
+      }
+    } catch (_eEmp) {}
+  }
+
+  // 2. Automated Industrial Refinery (every 200t): smelts raw ores with bonus yield
+  let _refLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_tech_refinery_lv")));
+  if (_refLv >= 1 && (_sb_tick % 200 === 40) && typeof _sb_sharedPoolCount === "function" && typeof _sb_sharedPoolConsume === "function" && typeof _sb_sharedPoolInsert === "function") {
+    try {
+      let _budget = ({ 1: 8, 2: 16, 3: 32 })[_refLv] || 8;
+      let _orePairs = [
+        ["minecraft:raw_iron", "minecraft:iron_ingot"],
+        ["minecraft:raw_copper", "minecraft:copper_ingot"],
+        ["minecraft:raw_gold", "minecraft:gold_ingot"],
+        ["oritech:raw_nickel", "oritech:nickel_ingot"],
+        ["oritech:raw_platinum", "oritech:platinum_ingot"]
+      ];
+      let _ae2On = Boolean(_sb_p.getBoolean("sb_ae2_unlocked"));
+      let _smelted = 0;
+      for (let _oi = 0; _oi < _orePairs.length && _budget > 0; _oi++) {
+        let _rawId = _orePairs[_oi][0];
+        let _ingotId = _orePairs[_oi][1];
+        let _taken = 0;
+        let _poolHave = _sb_sharedPoolCount(_sb_lvl, _sb_p, _rawId);
+        if (_poolHave > 0) {
+          _taken += _sb_sharedPoolConsume(_sb_lvl, _sb_p, _rawId, Math.min(_poolHave, _budget));
+        }
+        if (_taken < _budget && _ae2On && typeof _sb_ae2CountItem === "function" && typeof _sb_ae2ConsumeItem === "function") {
+          let _rStk = Item.of(_rawId, 1);
+          if (_rStk && !_rStk.isEmpty()) {
+            let _aeHave = _sb_ae2CountItem(_sb_lvl, _sb_p, _rStk);
+            if (_aeHave > 0) {
+              _taken += _sb_ae2ConsumeItem(_sb_lvl, _sb_p, _rStk, Math.min(_aeHave, _budget - _taken));
+            }
+          }
+        }
+        if (_taken > 0) {
+          _budget -= _taken;
+          let _bonus = (_refLv === 1) ? Math.floor(_taken / 4) : ((_refLv === 2) ? Math.ceil(_taken * 0.5) : _taken);
+          _sb_sharedPoolInsert(_sb_srv, _sb_lvl, _sb_p, _ingotId, _taken + _bonus);
+          _smelted += (_taken + _bonus);
+        }
+      }
+      if (_smelted > 0) {
+        _sb_srv.runCommandSilent("particle minecraft:flame " + (_cx - 15.5) + " " + (_cy + 3.2) + " " + (_cz - 30.5) + " 0.8 0.4 0.8 0.02 10 force");
+      }
+    } catch (_eRef) {}
+  }
+
+  // 3. Tactical Bio-Augment Dome (every 80t)
+  let _bioLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_tech_biodome_lv")));
+  if (_bioLv >= 1 && (_sb_tick % 80 === 60) && _MEI && _ME) {
+    try {
+      let _bioRad = ({ 1: 42.0, 2: 56.0, 3: 72.0 })[_bioLv] || 42.0;
+      let _r2 = _bioRad * _bioRad;
+      if (_sb_srv.players) {
+        for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
+          let _pl = _sb_srv.players.get(_pi);
+          if (!_pl || !_pl.isAlive() || _pl.isSpectator()) continue;
+          let _dx = Number(_pl.x) - (_cx + 0.5);
+          let _dz = Number(_pl.z) - (_cz + 0.5);
+          if ((_dx * _dx + _dz * _dz) <= _r2) {
+            _pl.addEffect(new _MEI(_ME.MOVEMENT_SPEED, 120, 0, true, false));
+            _pl.addEffect(new _MEI(_ME.SATURATION, 120, 0, true, false));
+            if (_bioLv >= 2) {
+              _pl.addEffect(new _MEI(_ME.DAMAGE_RESISTANCE, 120, 0, true, false));
+              _pl.addEffect(new _MEI(_ME.DIG_SPEED, 120, 0, true, false));
+            }
+            if (_bioLv >= 3) {
+              _pl.addEffect(new _MEI(_ME.DAMAGE_BOOST, 120, 0, true, false));
+              if (Number(_pl.getHealth()) < Number(_pl.getMaxHealth())) {
+                _pl.addEffect(new _MEI(_ME.REGENERATION, 120, 0, true, false));
+              }
+            }
+          }
+        }
+      }
+    } catch (_eBio) {}
+  }
+
+  // 4. Artillery Fire-Control Radar (every 120t): non-griefing precision mortar strikes
+  let _artLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_tech_artillery_lv")));
+  if (_artLv >= 1 && (_sb_tick % 120 === 0) && _AABB && _MEI && _ME) {
+    try {
+      let _scanBox = new _AABB(_cx - 75, _cy - 12, _cz - 75, _cx + 75, _cy + 30, _cz + 75);
+      let _ents = _sb_lvl.getEntitiesWithin(_scanBox);
+      let _cands = [];
+      for (let _i = 0; _i < _ents.size(); _i++) {
+        let _e = _ents.get(_i);
+        if (!_e || !_e.isAlive()) continue;
+        if (typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_e)) continue;
+        if (typeof _sb_isHostileEnemy === "function" && !_sb_isHostileEnemy(_e)) continue;
+        let _dx = Number(_e.x) - (_cx + 0.5);
+        let _dz = Number(_e.z) - (_cz + 0.5);
+        let _d2 = _dx * _dx + _dz * _dz;
+        if (_d2 < (16.0 * 16.0) || _d2 > (75.0 * 75.0)) continue;
+        let _hp = 20.0;
+        try { _hp = Number(_e.getHealth() || 20.0); } catch (_eHp) {}
+        _cands.push({ e: _e, hp: _hp, x: Number(_e.x), y: Number(_e.y), z: Number(_e.z) });
+      }
+      if (_cands.length > 0) {
+        _cands.sort(function(a, b) { return b.hp - a.hp; });
+        let _shots = Math.min(_artLv, _cands.length);
+        let _artDmg = ({ 1: 18.0, 2: 28.0, 3: 42.0 })[_artLv] || 18.0;
+        for (let _si = 0; _si < _shots; _si++) {
+          let _t = _cands[_si];
+          _sb_srv.runCommandSilent("particle minecraft:explosion " + _t.x.toFixed(1) + " " + (_t.y + 1.0).toFixed(1) + " " + _t.z.toFixed(1) + " 0.8 0.4 0.8 0.05 6 force");
+          _sb_srv.runCommandSilent("playsound minecraft:entity.generic.explode hostile @a " + _t.x.toFixed(1) + " " + _t.y.toFixed(1) + " " + _t.z.toFixed(1) + " 0.8 1.15");
+          let _aoeBox = new _AABB(_t.x - 4.5, _t.y - 3.0, _t.z - 4.5, _t.x + 4.5, _t.y + 4.0, _t.z + 4.5);
+          let _aoeList = _sb_lvl.getEntitiesWithin(_aoeBox);
+          for (let _ai = 0; _ai < _aoeList.size(); _ai++) {
+            let _ae = _aoeList.get(_ai);
+            if (!_ae || !_ae.isAlive()) continue;
+            if (typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_ae)) continue;
+            if (typeof _sb_isHostileEnemy === "function" && !_sb_isHostileEnemy(_ae)) continue;
+            try {
+              _ae.addEffect(new _MEI(_ME.GLOWING, 80, 0, true, false));
+              _ae.attack(_sb_lvl.damageSources().magic(), _artDmg);
+            } catch (_eArtDmg) {}
+          }
+        }
+      }
+    } catch (_eArt) {}
+  }
+}
+
 ServerEvents.tick(_sb_ev => {
   try {
     let _srv = _sb_ev.server;
     if (!_srv) return;
     let _tick = Number(_srv.tickCount);
-    if (_tick <= 0 || (_tick % 200) !== 80) return;
+    if (_tick <= 0) return;
     let _p = _srv.persistentData;
     if (!_p.getBoolean("sb_started") || _p.getBoolean("sb_paused") || _p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_victory")) return;
+    if ((_tick % 20) === 0) {
+      let _lvl = _srv.overworld();
+      if (_lvl) _sb_tickWave2TechBranches(_srv, _lvl, _p, _tick);
+    }
+    if ((_tick % 200) !== 80) return;
     let _coreHp = Number(_p.getInt("sb_core_hp"));
     let _coreMax = Math.max(100, Number(_p.getInt("sb_core_max_hp")));
     if (_coreHp <= 0 || _coreHp >= _coreMax) return;
@@ -906,4 +1314,357 @@ ServerEvents.tick(_sb_ev => {
       _p.putInt("sb_core_regen_total", Number(_p.getInt("sb_core_regen_total")) + _delta);
     }
   } catch (_eRegenTk) {}
+});
+
+// ==== R4: Tactical Repair Hammer (starfall_bastion:repair_hammer) ====
+var _sb_rhLastBlockClickTick = {};
+
+function _sb_isRepairHammerWallOrDoorBlock(_bid) {
+  let _id = String(_bid || "");
+  return (
+    _id === "oritech:tech_door" ||
+    _id === "oritech:tech_door_hinge" ||
+    _id === "oritech:hangar_door" ||
+    _id === "oritech:hangar_door_helper" ||
+    _id === "minecraft:iron_door" ||
+    _id === "minecraft:polished_deepslate" ||
+    _id === "minecraft:deepslate_bricks" ||
+    _id === "minecraft:deepslate_tiles" ||
+    _id === "oritech:carbon_plating_block" ||
+    _id === "oritech:machine_plating_block" ||
+    _id === "minecraft:polished_blackstone_bricks" ||
+    _id.indexOf("securitycraft:reinforced_") === 0
+  );
+}
+
+function _sb_isRepairableVehicleOrTurret(_ent) {
+  if (!_ent || !_ent.isAlive()) return false;
+  let _et = String(_ent.type || "");
+  if (
+    _et.indexOf("superbwarfare:") === 0 ||
+    _et.indexOf("fcp:") === 0 ||
+    _et.indexOf("automobility:") === 0
+  ) {
+    return typeof _ent.getMaxHealth === "function" && typeof _ent.getHealth === "function";
+  }
+  if (_et.indexOf("tacz_turrets:") === 0) {
+    try {
+      if (typeof _ent.isSentry === "function" && _ent.isSentry()) return false;
+    } catch (_eSen) {}
+    return typeof _ent.getMaxHealth === "function" && typeof _ent.getHealth === "function";
+  }
+  return false;
+}
+
+function _sb_repairVehicleOrTurretEntity(_ent) {
+  if (!_sb_isRepairableVehicleOrTurret(_ent)) return { repaired: false, hpGain: 0, feGain: 0 };
+  let _did = false;
+  let _hpGain = 0;
+  let _feGain = 0;
+  try {
+    let _curH = Number(_ent.getHealth());
+    let _maxH = Number(_ent.getMaxHealth());
+    if (_maxH > 0 && _curH > 0 && _curH < _maxH) {
+      let _healAmt = Math.max(15.0, _maxH * 0.25);
+      let _nextH = Math.min(_maxH, _curH + _healAmt);
+      _hpGain = Math.max(0, Math.round((_nextH - _curH) * 10) / 10);
+      if (typeof _ent.heal === "function") _ent.heal(_healAmt);
+      else if (typeof _ent.setHealth === "function") _ent.setHealth(_nextH);
+      try {
+        if (typeof _ent.setRepairCoolDown === "function") _ent.setRepairCoolDown(0);
+      } catch (_eRcd) {}
+      _did = true;
+    }
+  } catch (_eHp) {}
+  try {
+    if (typeof _ent.hasEnergyStorage === "function" && _ent.hasEnergyStorage() && typeof _ent.getEnergy === "function" && typeof _ent.getMaxEnergy === "function" && typeof _ent.setEnergy === "function") {
+      let _curE = Number(_ent.getEnergy());
+      let _maxE = Number(_ent.getMaxEnergy());
+      if (_maxE > 0 && _curE < _maxE) {
+        let _addE = Math.max(1, Math.round(_maxE * 0.15));
+        let _nextE = Math.min(_maxE, _curE + _addE);
+        _feGain = Math.max(0, _nextE - _curE);
+        _ent.setEnergy(_nextE);
+        _did = true;
+      }
+    } else if (typeof _ent.getEnergyStorage === "function") {
+      let _es = _ent.getEnergyStorage();
+      if (_es && typeof _es.getEnergyStored === "function" && typeof _es.getMaxEnergyStored === "function" && typeof _es.setEnergy === "function") {
+        let _curTe = Number(_es.getEnergyStored());
+        let _maxTe = Number(_es.getMaxEnergyStored());
+        if (_maxTe > 0 && _curTe < _maxTe) {
+          let _addTe = Math.max(1, Math.round(_maxTe * 0.15));
+          let _nextTe = Math.min(_maxTe, _curTe + _addTe);
+          _feGain = Math.max(0, _nextTe - _curTe);
+          _es.setEnergy(_nextTe);
+          _did = true;
+        }
+      }
+    }
+  } catch (_eEn) {}
+  return { repaired: _did, hpGain: _hpGain, feGain: _feGain };
+}
+
+function _sb_recordRepairHammerSuccess(_srv, _p, _pl, _fx, _fy, _fz, _tickNow, _msg) {
+  if (_pl && _pl.persistentData) {
+    _pl.persistentData.putInt("sb_rh_cd_tick", _tickNow + 20);
+    _pl.persistentData.putInt("sb_repair_hammer_uses", Number(_pl.persistentData.getInt("sb_repair_hammer_uses")) + 1);
+  }
+  _p.putInt("sb_repair_hammer_uses", Number(_p.getInt("sb_repair_hammer_uses")) + 1);
+  _srv.runCommandSilent("playsound minecraft:block.anvil.use block @a " + Number(_fx).toFixed(1) + " " + Number(_fy).toFixed(1) + " " + Number(_fz).toFixed(1) + " 0.85 1.25");
+  _srv.runCommandSilent("particle minecraft:happy_villager " + Number(_fx).toFixed(1) + " " + (Number(_fy) + 1.0).toFixed(1) + " " + Number(_fz).toFixed(1) + " 0.8 0.6 0.8 0.05 14");
+  _srv.runCommandSilent("particle minecraft:electric_spark " + Number(_fx).toFixed(1) + " " + (Number(_fy) + 1.0).toFixed(1) + " " + Number(_fz).toFixed(1) + " 0.8 0.6 0.8 0.05 10");
+  if (_pl) {
+    try {
+      _pl.displayClientMessage(Component.literal(_msg), true);
+    } catch (_eMsg) {
+      _pl.tell(_msg);
+    }
+  }
+}
+
+function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
+  if (!_srv || !_lvl || !_p || !_pl || _lvl.isClientSide()) return false;
+  _sb_ensureDefaults(_p);
+  let _main = _pl.mainHandItem;
+  if (!_main || _main.isEmpty() || String(_main.id) !== "starfall_bastion:repair_hammer") return false;
+
+  let _tickNow = Number(_srv.tickCount);
+  let _cdTick = _pl.persistentData ? Number(_pl.persistentData.getInt("sb_rh_cd_tick")) : 0;
+  if (_cdTick > (_tickNow + 200)) {
+    _cdTick = 0;
+    if (_pl.persistentData) _pl.persistentData.putInt("sb_rh_cd_tick", 0);
+  }
+  if (_cdTick > _tickNow) {
+    let _waitSec = ((_cdTick - _tickNow) / 20.0).toFixed(1);
+    try {
+      _pl.displayClientMessage(Component.literal("§e[維修槌] §f工具冷卻中（" + _waitSec + "s）"), true);
+    } catch (_eCd) {}
+    return false;
+  }
+
+  let _hasBlockTarget = Boolean(
+    _targetPosOrEntity &&
+    typeof _targetPosOrEntity.getType !== "function" &&
+    _targetPosOrEntity.x !== undefined &&
+    _targetPosOrEntity.y !== undefined &&
+    _targetPosOrEntity.z !== undefined
+  );
+
+  // 1. Wall & Gate Block Repair
+  if (_hasBlockTarget) {
+    let _bx = Math.floor(Number(_targetPosOrEntity.x));
+    let _by = Math.floor(Number(_targetPosOrEntity.y));
+    let _bz = Math.floor(Number(_targetPosOrEntity.z));
+    let _wlv = _p.getInt("sb_wall_lv");
+    if (_wlv > 0) {
+      let _cx = _p.getInt("sb_core_x");
+      let _cy = _p.getInt("sb_core_y");
+      let _cz = _p.getInt("sb_core_z");
+      let _glv = Math.max(1, _p.getInt("sb_gate_lv"));
+      let _maxGateHp = _sb_getGateMaxHp(_glv);
+      let _r = _sb_getWallRadius(_wlv);
+      let _specs = _sb_getGateSpecs(_cx, _cy, _cz, _wlv);
+      let _clickedId = String(_lvl.getBlock(_bx, _by, _bz).id);
+      let _isWallOrDoor = _sb_isRepairHammerWallOrDoorBlock(_clickedId);
+
+      let _nearGate = null;
+      let _bestGDist = 999;
+      for (let _gi = 0; _gi < _specs.length; _gi++) {
+        let _sp = _specs[_gi];
+        let _gd = Math.max(Math.abs(_bx - _sp.gx), Math.abs(_bz - _sp.gz));
+        if (_gd <= 8 && Math.abs(_by - _cy) <= 6 && _gd < _bestGDist) {
+          _bestGDist = _gd;
+          _nearGate = _sp;
+        }
+      }
+      let _ringDist = Math.abs(Math.max(Math.abs(_bx - _cx), Math.abs(_bz - _cz)) - _r);
+      let _nearWallRing = (_ringDist <= 3 && _by >= (_cy - 2) && _by <= (_cy + 6));
+
+      if (_nearGate || _isWallOrDoor || _nearWallRing) {
+        let _wallBlk = (_wlv >= 4)
+          ? ((_wlv >= 5) ? "securitycraft:reinforced_polished_blackstone_bricks" : "securitycraft:reinforced_deepslate_bricks")
+          : ((_wlv === 1) ? "minecraft:polished_deepslate" : ((_wlv === 3) ? "minecraft:deepslate_tiles" : "minecraft:deepslate_bricks"));
+        let _topDy = (_wlv >= 4) ? 4 : (_wlv >= 2 ? 3 : 2);
+        let _capBlk = (_wlv >= 4) ? "oritech:carbon_plating_block" : null;
+        let _wallMaxY = (_wlv >= 4) ? (_cy + 4) : (_wlv >= 2 ? (_cy + 3) : (_cy + 2));
+
+        let _gateRepaired = false;
+        let _gateRebuilt = false;
+        let _gateNewHp = 0;
+        let _gateName = "";
+        if (_nearGate) {
+          let _hpKey = "sb_gate_hp_" + _nearGate.dir;
+          let _curHp = _p.contains(_hpKey) ? Math.max(0, _p.getInt(_hpKey)) : _maxGateHp;
+          let _expectedDoor = (_glv <= 2) ? "minecraft:iron_door" : "oritech:tech_door";
+          let _expectedTop = (_glv <= 2) ? _expectedDoor : "oritech:tech_door_hinge";
+          let _doorMissing = false;
+          for (let _doff = -2; _doff <= 2; _doff++) {
+            let _dxG = _nearGate.gx + (_nearGate.axis === "x" ? _doff : 0);
+            let _dzG = _nearGate.gz + (_nearGate.axis === "z" ? _doff : 0);
+            let _b0 = String(_lvl.getBlock(_dxG, _cy, _dzG).id);
+            let _b1 = String(_lvl.getBlock(_dxG, _cy + 1, _dzG).id);
+            if (_b0 !== _expectedDoor || _b1 !== _expectedTop) {
+              _doorMissing = true;
+              break;
+            }
+          }
+          if (_curHp < _maxGateHp || _doorMissing) {
+            _gateNewHp = Math.min(_maxGateHp, _curHp + 80);
+            _p.putInt(_hpKey, _gateNewHp);
+            if (_curHp <= 0 || _doorMissing) {
+              for (let _roff = -2; _roff <= 2; _roff++) {
+                let _rxG = _nearGate.gx + (_nearGate.axis === "x" ? _roff : 0);
+                let _rzG = _nearGate.gz + (_nearGate.axis === "z" ? _roff : 0);
+                _sb_placeMilitaryGate(_srv, _lvl, _rxG, _cy, _rzG, _nearGate.face, _wallBlk, Math.max(3, _topDy), _capBlk, _glv);
+              }
+              _gateRebuilt = true;
+            }
+            _sb_syncAllGateHolograms(_srv, _lvl, _p);
+            _gateRepaired = true;
+            _gateName = _nearGate.zh;
+          }
+        }
+
+        let _wallFixed = 0;
+        for (let _ox = -2; _ox <= 2 && _wallFixed < 12; _ox++) {
+          for (let _oz = -2; _oz <= 2 && _wallFixed < 12; _oz++) {
+            let _wx = _bx + _ox;
+            let _wz = _bz + _oz;
+            let _dxC = _wx - _cx;
+            let _dzC = _wz - _cz;
+            if (Math.max(Math.abs(_dxC), Math.abs(_dzC)) !== _r) continue;
+            let _isGateZone = (Math.abs(_dxC) <= 2 && Math.abs(_dzC) === _r) || (Math.abs(_dzC) <= 2 && Math.abs(_dxC) === _r);
+            if (_isGateZone) continue;
+            if (_wlv >= 4 && _dzC === _r && _dxC >= 12 && _dxC <= 16) continue;
+            for (let _oy = -2; _oy <= 2 && _wallFixed < 12; _oy++) {
+              let _wy = _by + _oy;
+              if (_wy < _cy || _wy > _wallMaxY) continue;
+              let _wblk = _lvl.getBlock(_wx, _wy, _wz);
+              let _wid = String(_wblk.id);
+              if (_wid === "minecraft:air" || _wid === "minecraft:cave_air") {
+                _wblk.set((_wy === _wallMaxY && _capBlk) ? _capBlk : _wallBlk);
+                _wallFixed++;
+              }
+            }
+          }
+        }
+
+        if (_gateRepaired || _wallFixed > 0) {
+          let _partsMsg = [];
+          if (_gateRepaired) {
+            _partsMsg.push(_gateName + (_gateRebuilt ? " 重建門板" : "") + " (" + _gateNewHp + "/" + _maxGateHp + " HP)");
+          }
+          if (_wallFixed > 0) {
+            _partsMsg.push("修復缺口城牆 ×" + _wallFixed);
+          }
+          _sb_recordRepairHammerSuccess(
+            _srv, _p, _pl, _bx + 0.5, _by + 0.5, _bz + 0.5, _tickNow,
+            "§a[維修槌] §f已修復 §e" + _partsMsg.join("、") + "§f！"
+          );
+          return true;
+        }
+      }
+    }
+  }
+
+  // 2. Direct Entity or 6.0m Forward-Cone Vehicle / Turret Repair Fallback
+  let _targetEnt = (!_hasBlockTarget && _targetPosOrEntity && _sb_isRepairableVehicleOrTurret(_targetPosOrEntity))
+    ? _targetPosOrEntity
+    : null;
+
+  if (!_targetEnt) {
+    try {
+      let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+      let _px = Number(_pl.x);
+      let _py = Number(_pl.y) + 1.0;
+      let _pz = Number(_pl.z);
+      let _look = _pl.lookAngle;
+      let _lx = _look ? Number(_look.x) : 0.0;
+      let _ly = _look ? Number(_look.y) : 0.0;
+      let _lz = _look ? Number(_look.z) : 1.0;
+      let _box = new _AABB(_px - 6.0, _py - 4.0, _pz - 6.0, _px + 6.0, _py + 4.0, _pz + 6.0);
+      let _ents = _lvl.getEntitiesWithin(_box);
+      let _bestScore = -999999.0;
+      for (let _ei = 0; _ei < _ents.size(); _ei++) {
+        let _cand = _ents.get(_ei);
+        if (!_sb_isRepairableVehicleOrTurret(_cand)) continue;
+        let _vx = Number(_cand.x) - _px;
+        let _vy = Number(_cand.y) + 0.5 - _py;
+        let _vz = Number(_cand.z) - _pz;
+        let _dist = Math.sqrt(_vx * _vx + _vy * _vy + _vz * _vz);
+        if (_dist > 6.0) continue;
+        let _dot = (_dist > 0.01) ? ((_vx * _lx + _vy * _ly + _vz * _lz) / _dist) : 1.0;
+        if (_dot < 0.2 && _dist > 2.5) continue;
+        let _curH = Number(_cand.getHealth());
+        let _maxH = Number(_cand.getMaxHealth());
+        let _needHp = (_maxH > 0 && _curH < _maxH);
+        let _needEn = false;
+        try {
+          if (typeof _cand.hasEnergyStorage === "function" && _cand.hasEnergyStorage() && Number(_cand.getEnergy()) < Number(_cand.getMaxEnergy())) _needEn = true;
+          else if (typeof _cand.getEnergyStorage === "function") {
+            let _ces = _cand.getEnergyStorage();
+            if (_ces && Number(_ces.getEnergyStored()) < Number(_ces.getMaxEnergyStored())) _needEn = true;
+          }
+        } catch (_eNeedEn) {}
+        if (!_needHp && !_needEn) continue;
+        let _score = _dot * 10.0 - _dist;
+        if (_score > _bestScore) {
+          _bestScore = _score;
+          _targetEnt = _cand;
+        }
+      }
+    } catch (_eScanVeh) {}
+  }
+
+  if (_targetEnt) {
+    let _res = _sb_repairVehicleOrTurretEntity(_targetEnt);
+    if (_res.repaired) {
+      let _repParts = [];
+      if (_res.hpGain > 0) _repParts.push("耐久 +" + _res.hpGain + " HP");
+      if (_res.feGain > 0) _repParts.push("電量 +" + _res.feGain + " FE");
+      _sb_recordRepairHammerSuccess(
+        _srv, _p, _pl, Number(_targetEnt.x), Number(_targetEnt.y), Number(_targetEnt.z), _tickNow,
+        "§a[維修槌] §f已戰地搶修目標（§e" + _repParts.join("、") + "§f）！"
+      );
+      return true;
+    }
+  }
+
+  try {
+    _pl.displayClientMessage(Component.literal("§e[維修槌] §f附近無受損城牆、城門或載具需要修復。"), true);
+  } catch (_eNoDmg) {}
+  return false;
+}
+
+BlockEvents.rightClicked(_sb_ev => {
+  try {
+    if (!_sb_ev.level || _sb_ev.level.isClientSide() || !_sb_ev.server || !_sb_ev.player || !_sb_ev.block) return;
+    if (String(_sb_ev.hand) !== "MAIN_HAND") return;
+    let _item = _sb_ev.item;
+    if (!_item || _item.isEmpty() || String(_item.id) !== "starfall_bastion:repair_hammer") return;
+    let _pl = _sb_ev.player;
+    let _srv = _sb_ev.server;
+    _sb_rhLastBlockClickTick[String(_pl.uuid)] = Number(_srv.tickCount);
+    let _ok = _sb_useRepairHammer(_srv, _sb_ev.level, _srv.persistentData, _pl, {
+      x: Number(_sb_ev.block.x),
+      y: Number(_sb_ev.block.y),
+      z: Number(_sb_ev.block.z)
+    });
+    if (_ok || _sb_isRepairHammerWallOrDoorBlock(String(_sb_ev.block.id))) {
+      _sb_ev.cancel();
+    }
+  } catch (_eRhBlk) {}
+});
+
+ItemEvents.rightClicked("starfall_bastion:repair_hammer", _sb_ev => {
+  try {
+    if (!_sb_ev.level || _sb_ev.level.isClientSide() || !_sb_ev.server || !_sb_ev.player) return;
+    if (String(_sb_ev.hand) !== "MAIN_HAND") return;
+    let _pl = _sb_ev.player;
+    let _srv = _sb_ev.server;
+    let _uuidKey = String(_pl.uuid);
+    if (_sb_rhLastBlockClickTick[_uuidKey] === Number(_srv.tickCount)) return;
+    _sb_useRepairHammer(_srv, _sb_ev.level, _srv.persistentData, _pl, null);
+  } catch (_eRhItm) {}
 });

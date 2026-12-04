@@ -80,7 +80,8 @@
     "superbwarfare:monitor": "【無人機遙控器】對已放置的無人機右鍵配對連線，切換遠程偵察視角。",
     "ballistix:laserdesignator": "【終局核彈雷射標定器】鎖定敵方異變主堡啟動 60 秒核打擊倒數（非砲塔集火器）。",
     "tacz_turrets:laser_designator": "【砲塔集火標定器】引導基地 TaCZ 哨戒砲塔優先射擊指定目標（非核彈標定器）。",
-    "tempad:tempad": "【個人相位傳送器】遠征 Ring 2–4 遭遇血月／夜襲或滿載戰利品時，一鍵急撤回基地防線。"
+    "tempad:tempad": "【個人相位傳送器】遠征 Ring 2–4 遭遇血月／夜襲或滿載戰利品時，一鍵急撤回基地防線。",
+    "starfall_bastion:repair_hammer": "【城牆／載具專用維修工具】右鍵破損城牆或城門修復結構與耐久；右鍵裝甲載具或砲塔進行戰地搶修。"
   },
   "unified_tags": {
     "forge:ingots/steel": "celestech:steel_ingot"
@@ -218,6 +219,18 @@
       },
       "outputs": {
         "superbwarfare:crowbar": 1
+      }
+    },
+    {
+      "id": "tier1_repair_hammer",
+      "type": "shapeless",
+      "inputs": {
+        "minecraft:iron_ingot": 4,
+        "celestech:steel_ingot": 2,
+        "minecraft:redstone": 1
+      },
+      "outputs": {
+        "starfall_bastion:repair_hammer": 1
       }
     },
     {

@@ -1171,6 +1171,7 @@ function _sb_buildOutpostResupplyDepot(_sb_lvl, _ox, _oy, _oz, _lv) {
   for (let _dx = -5; _dx <= -4; _dx++) {
     for (let _dz = 4; _dz <= 5; _dz++) {
       for (let _dy = 0; _dy <= 2; _dy++) {
+        if (_dz === 5 && _dy === 0) continue; // keep (ox-5..4, oy, oz+5) available for vehicle bay stations
         try { _sb_lvl.getBlock(_ox + _dx, _oy + _dy, _oz + _dz).set("minecraft:air"); } catch (_eClrD) {}
       }
       _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy - 1, _oz + _dz, _baseBlk, "minecraft:polished_deepslate");
@@ -1182,12 +1183,366 @@ function _sb_buildOutpostResupplyDepot(_sb_lvl, _ox, _oy, _oz, _lv) {
   if (_lv === 1) {
     _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy + 1, _oz + 4, "minecraft:torch", "minecraft:torch");
   } else if (_lv === 2) {
-    _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy, _oz + 5, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_safeSetBlock(_sb_lvl, _ox - 4, _oy + 1, _oz + 4, "minecraft:sea_lantern", "minecraft:glowstone");
   } else {
-    _sb_safeSetBlock(_sb_lvl, _ox - 4, _oy, _oz + 5, "oritech:carbon_plating_block", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy, _oz + 5, "minecraft:beacon", "minecraft:sea_lantern");
-    _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy + 1, _oz + 5, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy + 1, _oz + 4, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_safeSetBlock(_sb_lvl, _ox - 4, _oy + 1, _oz + 4, "minecraft:beacon", "minecraft:sea_lantern");
   }
+}
+
+function _sb_getOutpostAmmoMaxStock(_lv) {
+  let _l = Math.max(0, Math.min(3, Number(_lv || 0)));
+  return [0, 120, 220, 360][_l] || 0;
+}
+
+function _sb_buildOutpostAmmoDepot(_sb_lvl, _ox, _oy, _oz, _lv) {
+  if (!_sb_lvl || _lv < 1) return;
+  let _padBlk = (_lv >= 2) ? "oritech:carbon_plating_block" : "oritech:machine_plating_block";
+  for (let _dx = 4; _dx <= 6; _dx++) {
+    for (let _dz = -6; _dz <= -4; _dz++) {
+      _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy - 1, _oz + _dz, _padBlk, "minecraft:polished_deepslate");
+      if (_dx === 4 && _dz === -4) continue; // preserve outpost reward chest
+      for (let _dy = 0; _dy <= 2; _dy++) {
+        try { _sb_lvl.getBlock(_ox + _dx, _oy + _dy, _oz + _dz).set("minecraft:air"); } catch (_eClrA) {}
+      }
+    }
+  }
+  _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy, _oz - 6, "oritech:machine_plating_block", "minecraft:iron_block");
+  _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy, _oz - 6, "superbwarfare:ammo_box", "minecraft:barrel");
+  _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy, _oz - 5, "superbwarfare:ammo_box", "minecraft:barrel");
+  if (_lv >= 2) {
+    _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 1, _oz - 6, "minecraft:sea_lantern", "minecraft:glowstone");
+  }
+  if (_lv >= 3) {
+    _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy + 1, _oz - 6, "oritech:carbon_plating_slab", "minecraft:deepslate_brick_slab");
+    _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy + 1, _oz - 5, "oritech:carbon_plating_slab", "minecraft:deepslate_brick_slab");
+  }
+}
+
+function _sb_buildOutpostVehicleDepot(_sb_lvl, _ox, _oy, _oz, _lv) {
+  if (!_sb_lvl || _lv < 1) return;
+  let _innerBlk = (_lv >= 2) ? "oritech:carbon_plating_block" : "minecraft:polished_deepslate";
+  for (let _dx = -7; _dx <= -2; _dx++) {
+    for (let _dz = 2; _dz <= 7; _dz++) {
+      let _isBorder = (_dx === -7 || _dx === -2 || _dz === 2 || _dz === 7);
+      _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy - 1, _oz + _dz, _isBorder ? "minecraft:yellow_concrete" : _innerBlk, "minecraft:polished_deepslate");
+      if ((_dx === -5 || _dx === -4) && _dz === 4) {
+        let _exId = String(_sb_lvl.getBlock(_ox + _dx, _oy, _oz + _dz).id || "");
+        if (_exId === "minecraft:barrel" || _exId === "oritech:small_storage_block") continue;
+      }
+      for (let _dy = 0; _dy <= 3; _dy++) {
+        try { _sb_lvl.getBlock(_ox + _dx, _oy + _dy, _oz + _dz).set("minecraft:air"); } catch (_eClrV) {}
+      }
+    }
+  }
+  _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy, _oz + 5, "fcp:rearm_station", "oritech:machine_plating_block");
+  _sb_safeSetBlock(_sb_lvl, _ox - 4, _oy, _oz + 5, "superbwarfare:charging_station", "minecraft:iron_block");
+  if (_lv >= 2) {
+    _sb_safeSetBlock(_sb_lvl, _ox - 7, _oy, _oz + 7, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_safeSetBlock(_sb_lvl, _ox - 2, _oy, _oz + 7, "minecraft:sea_lantern", "minecraft:glowstone");
+  }
+  if (_lv >= 3) {
+    _sb_safeSetBlock(_sb_lvl, _ox - 7, _oy, _oz + 2, "oritech:machine_frame_block", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _ox - 7, _oy + 1, _oz + 2, "oritech:machine_frame_block", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _ox - 7, _oy + 2, _oz + 2, "minecraft:sea_lantern", "minecraft:glowstone");
+  }
+}
+
+function _sb_countPlayerInvItem(_sb_pl, _itemId) {
+  if (!_sb_pl || !_sb_pl.inventory) return 0;
+  let _st = Item.of(_itemId, 1);
+  if (!_st || _st.isEmpty()) return 0;
+  if (typeof _sb_countMatchingItem === "function") {
+    return Number(_sb_countMatchingItem(_sb_pl, _st) || 0);
+  }
+  return Number(_sb_pl.inventory.count(_itemId) || 0);
+}
+
+function _sb_consumePlayerInvItem(_sb_pl, _itemId, _cnt) {
+  if (!_sb_pl || !_sb_pl.inventory || _cnt <= 0) return true;
+  let _st = Item.of(_itemId, 1);
+  if (!_st || _st.isEmpty()) return false;
+  if (typeof _sb_consumeMatchingItem === "function") {
+    return Number(_sb_consumeMatchingItem(_sb_pl, _st, _cnt) || 0) >= _cnt;
+  }
+  return false;
+}
+
+function _sb_refillPlayerAmmoFromDepot(_sb_pl, _ammoLv, _rounds) {
+  if (!_sb_pl) return 0;
+  let _added = 0;
+  try {
+    let _VA = _sb_v35Cls("com.starfall.bridge.StarfallVirtualAmmo");
+    let _cals = (typeof _sb_resolvePlayerGunCalibers === "function") ? _sb_resolvePlayerGunCalibers(_sb_pl) : ["tacz:9mm"];
+    let _perCal = Math.max(8, Math.round(_rounds / Math.max(1, _cals.length)));
+    for (let _ci = 0; _ci < _cals.length; _ci++) {
+      let _cal = _cals[_ci] || "tacz:9mm";
+      _VA.addAmmo(_sb_pl, _cal, _perCal);
+      _added += _perCal;
+    }
+    _VA.syncPlayer(_sb_pl);
+  } catch (_eRefVa) {}
+  return _added;
+}
+
+function _sb_upgradeOutpostAmmo(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverride, _sb_payMode, _sb_force) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, error: "missing_context", message: "§c缺少執行環境" };
+  let _op = _sb_resolveFriendlyOutpostForAction(_sb_p, _sb_pl, _sb_opIdxOverride);
+  if (!_op || _op.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _op.idx)) {
+    let _msgNo = "§e[前哨彈藥補給站] §f請靠近任一已奪取的我方前哨（28m 內）或指定有效我方據點編號！";
+    if (_sb_pl) _sb_pl.tell(_msgNo);
+    return { ok: false, error: "not_friendly_outpost", message: _msgNo };
+  }
+  let _curLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _op.idx)));
+  if (_curLv >= 3) {
+    let _msgMax = "§a[前哨彈藥補給站] §f「" + _op.code + " " + _op.name + "」彈藥庫已達最高 §eLv3/3§f！";
+    if (_sb_pl) _sb_pl.tell(_msgMax);
+    return { ok: false, error: "already_max", message: _msgMax };
+  }
+
+  let _mode = (String(_sb_payMode || "cash").toLowerCase() === "res") ? "res" : "cash";
+  let _specs = [
+    { copper: 30, m1: "minecraft:iron_ingot", c1: 16, m2: "minecraft:gunpowder", c2: 8, mLbl: "鐵錠×16 + 火藥×8", desc: "儲備上限120・解鎖現場買彈(現金/物資)" },
+    { copper: 60, m1: "minecraft:iron_ingot", c1: 24, m2: "minecraft:gunpowder", c2: 16, mLbl: "鐵錠×24 + 火藥×16", desc: "儲備上限220・被動+4/10s・18m自動補槍彈" },
+    { copper: 100, m1: "celestech:steel_ingot", c1: 16, m2: "minecraft:gunpowder", c2: 24, mLbl: "鋼錠×16 + 火藥×24", desc: "儲備上限360・被動+8/10s・重型砲彈＆砲塔連發加成" }
+  ];
+  let _sp = _specs[_curLv];
+
+  if (!_sb_force) {
+    if (!_sb_pl) return { ok: false, error: "player_required", message: "§c需由玩家支付費用" };
+    if (_mode === "res") {
+      let _have1 = _sb_countPlayerInvItem(_sb_pl, _sp.m1);
+      let _have2 = _sb_countPlayerInvItem(_sb_pl, _sp.m2);
+      if (_have1 < _sp.c1 || _have2 < _sp.c2) {
+        let _msgM = "§c[物資不足] §f彈藥站 Lv" + (_curLv + 1) + " 需 §e" + _sp.mLbl + "§f！";
+        _sb_pl.tell(_msgM);
+        return { ok: false, error: "insufficient_materials", message: _msgM };
+      }
+      _sb_consumePlayerInvItem(_sb_pl, _sp.m1, _sp.c1);
+      _sb_consumePlayerInvItem(_sb_pl, _sp.m2, _sp.c2);
+    } else {
+      let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+      if (!_Bridge.chargePlayerCopper(_sb_pl, _sp.copper)) {
+        let _msgC = "§c[信用幣不足] §f彈藥站 Lv" + (_curLv + 1) + " 需 §6" + _sp.copper + " 銅幣§f（或改用物資：/bastion outpost ammo " + _op.idx + " upgrade_res）！";
+        _sb_pl.tell(_msgC);
+        return { ok: false, error: "insufficient_copper", message: _msgC };
+      }
+      try { _VE.sendHudSync(_sb_pl); } catch (_eHsA) {}
+    }
+  }
+
+  let _nextLv = _curLv + 1;
+  let _maxStock = _sb_getOutpostAmmoMaxStock(_nextLv);
+  let _curStock = Math.max(0, _sb_p.getInt("sb_wf_ammo_stock_" + _op.idx));
+  let _newStock = Math.min(_maxStock, _curStock + (_nextLv === 1 ? 60 : 40));
+  _sb_p.putInt("sb_wf_ammo_lv_" + _op.idx, _nextLv);
+  _sb_p.putInt("sb_wf_ammo_stock_" + _op.idx, _newStock);
+
+  let _ox = _op.x;
+  let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : Math.floor(_sb_findSurfaceY(_sb_lvl, _ox, _op.z));
+  let _oz = _op.z;
+  _sb_buildOutpostAmmoDepot(_sb_lvl, _ox, _oy, _oz, _nextLv);
+
+  if (typeof _sb_syncWorldWaypoints === "function") {
+    _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
+  }
+  _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _ox + " " + _oy + " " + _oz + " 0.9 1.25");
+  let _msgOk = "§6§l[前哨彈藥補給站 Lv" + _nextLv + "/3] §f據點「§e" + _op.code + " " + _op.name + "§f」已升級（" + _sp.desc + "｜庫存 " + _newStock + "/" + _maxStock + "）！";
+  _sb_srv.tell(_msgOk);
+  return { ok: true, idx: _op.idx, level: _nextLv, stock: _newStock, maxStock: _maxStock, message: _msgOk };
+}
+
+function _sb_buyOutpostAmmoStock(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverride, _sb_payMode, _sb_force) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, error: "missing_context", message: "§c缺少執行環境" };
+  let _op = _sb_resolveFriendlyOutpostForAction(_sb_p, _sb_pl, _sb_opIdxOverride);
+  if (!_op || _op.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _op.idx)) {
+    let _msgNo = "§e[前哨購彈] §f請靠近任一已奪取的我方前哨（28m 內）或指定有效我方據點編號！";
+    if (_sb_pl) _sb_pl.tell(_msgNo);
+    return { ok: false, error: "not_friendly_outpost", message: _msgNo };
+  }
+  let _lv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _op.idx)));
+  if (_lv < 1) {
+    let _msgLock = "§e[前哨購彈] §f此據點尚未建造「彈藥補給站 Lv1」，請先升級解鎖！";
+    if (_sb_pl) _sb_pl.tell(_msgLock);
+    return { ok: false, error: "depot_locked", message: _msgLock };
+  }
+
+  let _mode = (String(_sb_payMode || "cash").toLowerCase() === "res") ? "res" : "cash";
+  if (!_sb_force) {
+    if (!_sb_pl) return { ok: false, error: "player_required", message: "§c需由玩家支付費用" };
+    if (_mode === "res") {
+      if (_sb_countPlayerInvItem(_sb_pl, "minecraft:iron_ingot") < 8 || _sb_countPlayerInvItem(_sb_pl, "minecraft:gunpowder") < 8) {
+        let _msgM = "§c[物資不足] §f物資購彈需 §e鐵錠×8 + 火藥×8§f！";
+        _sb_pl.tell(_msgM);
+        return { ok: false, error: "insufficient_materials", message: _msgM };
+      }
+      _sb_consumePlayerInvItem(_sb_pl, "minecraft:iron_ingot", 8);
+      _sb_consumePlayerInvItem(_sb_pl, "minecraft:gunpowder", 8);
+    } else {
+      let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+      if (!_Bridge.chargePlayerCopper(_sb_pl, 20)) {
+        let _msgC = "§c[信用幣不足] §f現金購彈需 §620 銅幣（2 鐵幣）§f！";
+        _sb_pl.tell(_msgC);
+        return { ok: false, error: "insufficient_copper", message: _msgC };
+      }
+      try { _VE.sendHudSync(_sb_pl); } catch (_eHsB) {}
+    }
+  }
+
+  let _maxStock = _sb_getOutpostAmmoMaxStock(_lv);
+  let _curStock = Math.max(0, _sb_p.getInt("sb_wf_ammo_stock_" + _op.idx));
+  let _newStock = Math.min(_maxStock, _curStock + 120);
+  _sb_p.putInt("sb_wf_ammo_stock_" + _op.idx, _newStock);
+
+  let _granted = 0;
+  if (_sb_pl) {
+    _granted = _sb_refillPlayerAmmoFromDepot(_sb_pl, _lv, 64);
+    if (_lv >= 3 && _sb_pl.inventory && _sb_pl.inventory.getFreeSlot() >= 0) {
+      try { _sb_pl.give(Item.of("superbwarfare:small_shell_ap", 4)); } catch (_eShG) {}
+    }
+  }
+
+  let _msgOk = "§a✔ [前哨彈藥補給 " + _op.code + "] §f已以" + (_mode === "res" ? "物資" : "現金") + "補充庫存（§e" + _newStock + "/" + _maxStock + "§f）" + (_granted > 0 ? ("並立即補充 §b+" + _granted + " 發§f實戰彈藥！") : "！");
+  if (_sb_pl) _sb_pl.tell(_msgOk);
+  else _sb_srv.tell(_msgOk);
+  return { ok: true, idx: _op.idx, stock: _newStock, maxStock: _maxStock, granted: _granted, message: _msgOk };
+}
+
+function _sb_upgradeOutpostVehDepot(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverride, _sb_force) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, error: "missing_context", message: "§c缺少執行環境" };
+  let _op = _sb_resolveFriendlyOutpostForAction(_sb_p, _sb_pl, _sb_opIdxOverride);
+  if (!_op || _op.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _op.idx)) {
+    let _msgNo = "§e[前哨載具維修塢] §f請靠近任一已奪取的我方前哨（28m 內）或指定有效我方據點編號！";
+    if (_sb_pl) _sb_pl.tell(_msgNo);
+    return { ok: false, error: "not_friendly_outpost", message: _msgNo };
+  }
+  let _curLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_veh_depot_lv_" + _op.idx)));
+  if (_curLv >= 3) {
+    let _msgMax = "§a[前哨載具維修塢] §f「" + _op.code + " " + _op.name + "」載具塢已達最高 §eLv3/3§f！";
+    if (_sb_pl) _sb_pl.tell(_msgMax);
+    return { ok: false, error: "already_max", message: _msgMax };
+  }
+  let _costs = [40, 80, 150];
+  let _cost = _costs[_curLv] || 150;
+  if (!_sb_force) {
+    if (!_sb_pl) return { ok: false, error: "player_required", message: "§c需由玩家支付費用" };
+    let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+    if (!_Bridge.chargePlayerCopper(_sb_pl, _cost)) {
+      let _msgC = "§c[信用幣不足] §f載具維修塢 Lv" + (_curLv + 1) + " 需 §6" + _cost + " 銅幣§f！";
+      _sb_pl.tell(_msgC);
+      return { ok: false, error: "insufficient_copper", message: _msgC };
+    }
+    try { _VE.sendHudSync(_sb_pl); } catch (_eHsV) {}
+  }
+
+  let _nextLv = _curLv + 1;
+  _sb_p.putInt("sb_wf_veh_depot_lv_" + _op.idx, _nextLv);
+
+  let _ox = _op.x;
+  let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : Math.floor(_sb_findSurfaceY(_sb_lvl, _ox, _op.z));
+  let _oz = _op.z;
+  _sb_buildOutpostVehicleDepot(_sb_lvl, _ox, _oy, _oz, _nextLv);
+
+  if (typeof _sb_syncWorldWaypoints === "function") {
+    _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
+  }
+  _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _ox + " " + _oy + " " + _oz + " 0.9 1.15");
+  let _vDesc = (_nextLv === 1) ? "16m 自動修車(+10%/4s)＋FE充電(+15%/4s)" : (_nextLv === 2 ? "8s自動補滿載具彈藥＋前線部署輕型戰車" : "24m 雙倍快修(+20%/4s)＋前線部署重型主戰坦克");
+  let _msgOk = "§b§l[前哨載具維修塢 Lv" + _nextLv + "/3] §f據點「§e" + _op.code + " " + _op.name + "§f」已完工（" + _vDesc + "）！";
+  _sb_srv.tell(_msgOk);
+  return { ok: true, idx: _op.idx, level: _nextLv, message: _msgOk };
+}
+
+function _sb_deployOutpostVehicle(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverride, _sb_tierKind, _sb_force) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, error: "missing_context", message: "§c缺少執行環境" };
+  let _op = _sb_resolveFriendlyOutpostForAction(_sb_p, _sb_pl, _sb_opIdxOverride);
+  if (!_op || _op.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _op.idx)) {
+    let _msgNo = "§e[前哨載具部署] §f請靠近任一已奪取的我方前哨（28m 內）或指定有效我方據點編號！";
+    if (_sb_pl) _sb_pl.tell(_msgNo);
+    return { ok: false, error: "not_friendly_outpost", message: _msgNo };
+  }
+  let _kind = (String(_sb_tierKind || "light").toLowerCase() === "heavy") ? "heavy" : "light";
+  let _reqLv = (_kind === "heavy") ? 3 : 2;
+  let _curLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_veh_depot_lv_" + _op.idx)));
+  if (_curLv < _reqLv) {
+    let _msgLv = "§c[前哨載具部署] §f部署" + (_kind === "heavy" ? "重型裝甲坦克" : "輕型突擊裝甲車") + "需先將該前哨「載具維修塢」升至 §eLv" + _reqLv + "§f！";
+    if (_sb_pl) _sb_pl.tell(_msgLv);
+    return { ok: false, error: "level_required", message: _msgLv };
+  }
+  let _nowTick = Number(_sb_srv.tickCount);
+  let _cdTick = _sb_p.getInt("sb_wf_veh_cd_" + _op.idx);
+  if (!_sb_force && _cdTick > _nowTick) {
+    let _remS = Math.ceil((_cdTick - _nowTick) / 20);
+    let _msgCd = "§e[前哨載具部署] §f該據點載具空投冷卻中（剩餘 §c" + _remS + " 秒§f）。";
+    if (_sb_pl) _sb_pl.tell(_msgCd);
+    return { ok: false, error: "cooldown", cooldownSec: _remS, message: _msgCd };
+  }
+
+  let _cost = (_kind === "heavy") ? 180 : 100;
+  if (!_sb_force) {
+    if (!_sb_pl) return { ok: false, error: "player_required", message: "§c需由玩家支付費用" };
+    let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+    if (!_Bridge.chargePlayerCopper(_sb_pl, _cost)) {
+      let _msgC = "§c[信用幣不足] §f部署" + (_kind === "heavy" ? "重型主戰坦克 (1金+8鐵)" : "輕型裝甲車 (1金)") + "需 §6" + _cost + " 銅幣§f！";
+      _sb_pl.tell(_msgC);
+      return { ok: false, error: "insufficient_copper", message: _msgC };
+    }
+    try { _VE.sendHudSync(_sb_pl); } catch (_eHsD) {}
+  }
+
+  let _entType = (_kind === "heavy") ? "superbwarfare:m_1a_2" : "superbwarfare:lav_150";
+  let _lbl = (_kind === "heavy") ? "M1A2 重型主戰坦克" : "LAV-150 輕型裝甲車";
+  let _containerStack = null;
+  try {
+    let _TagParser = _sb_cls("net.minecraft.nbt.TagParser");
+    let _ItemStack = _sb_cls("net.minecraft.world.item.ItemStack");
+    let _snbt = '{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"' + _entType + '"}}}';
+    _containerStack = _ItemStack.parseOptional(_sb_srv.registryAccess(), _TagParser.parseTag(_snbt));
+  } catch (_eCtr) {}
+  if (!_containerStack || _containerStack.isEmpty()) {
+    _containerStack = Item.of("superbwarfare:container", 1);
+  }
+
+  _sb_p.putInt("sb_wf_veh_cd_" + _op.idx, _nowTick + 3600);
+  let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : 64;
+  if (_sb_pl && _sb_pl.inventory && _sb_pl.inventory.getFreeSlot() >= 0) {
+    _sb_pl.give(_containerStack);
+  } else {
+    try {
+      let _IEv = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
+      _sb_lvl.addFreshEntity(new _IEv(_sb_lvl, _op.x - 4.5, _oy + 1.2, _op.z + 4.5, _containerStack));
+    } catch (_eDrpV) {}
+  }
+  _sb_srv.runCommandSilent("playsound minecraft:entity.iron_golem.repair master @a " + _op.x + " " + _oy + " " + _op.z + " 1.0 1.0");
+  let _msgOk = "§a✔ [前哨載具部署 " + _op.code + "] §f已交付 §e" + _lbl + " 載具貨櫃§f（180s 冷卻）！";
+  if (_sb_pl) _sb_pl.tell(_msgOk);
+  else _sb_srv.tell(_msgOk);
+  return { ok: true, idx: _op.idx, kind: _kind, entityType: _entType, cdTick: _nowTick + 3600, message: _msgOk };
+}
+
+function _sb_cmdOutpostBranchStatus(_sb_srv, _sb_p, _sb_pl, _sb_opIdxOverride, _sb_branch) {
+  let _op = _sb_resolveFriendlyOutpostForAction(_sb_p, _sb_pl, _sb_opIdxOverride);
+  if (!_op || _op.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _op.idx)) {
+    let _msgNo = "§e[前哨設施查詢] §f請靠近任一已奪取的我方前哨（28m 內）或指定有效我方據點編號！";
+    if (_sb_pl) _sb_pl.tell(_msgNo);
+    return { ok: false, message: _msgNo };
+  }
+  let _aLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _op.idx)));
+  let _aStock = Math.max(0, _sb_p.getInt("sb_wf_ammo_stock_" + _op.idx));
+  let _aMax = _sb_getOutpostAmmoMaxStock(_aLv);
+  let _vLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_veh_depot_lv_" + _op.idx)));
+  let _vCdTick = Math.max(0, _sb_p.getInt("sb_wf_veh_cd_" + _op.idx));
+  let _nowTick = _sb_srv ? Number(_sb_srv.tickCount) : 0;
+  let _vCdSec = Math.max(0, Math.ceil((_vCdTick - _nowTick) / 20));
+  let _msg = (_sb_branch === "veh_depot")
+    ? ("§b[前哨載具維修塢 " + _op.code + " #" + _op.idx + "] §f等級=§eLv" + _vLv + "/3§f｜半徑=" + (_vLv >= 3 ? "24m" : (_vLv >= 1 ? "16m" : "未建")) + "｜部署冷卻=" + _vCdSec + "s")
+    : ("§6[前哨彈藥補給站 " + _op.code + " #" + _op.idx + "] §f等級=§eLv" + _aLv + "/3§f｜儲備庫存=§a" + _aStock + "/" + _aMax);
+  _sb_replyTarget(_sb_pl || _sb_srv, _msg);
+  return { ok: true, idx: _op.idx, ammoLv: _aLv, ammoStock: _aStock, ammoMax: _aMax, vehLv: _vLv, vehCdSec: _vCdSec, message: _msg };
 }
 
 function _sb_upgradeOutpostGarrison(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverride, _sb_force) {
@@ -1310,13 +1665,94 @@ function _sb_tickOutpostResupply(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _isNight = (_tod >= 12500);
   let _opsDone = 0;
 
+  let _HotR = null;
+  try { _HotR = _sb_v35Cls("com.starfall.bridge.StarfallServerHotpaths"); } catch (_eHrT) {}
+
   for (let _i = 0; _i < _ops.length; _i++) {
     let _op = _ops[_i];
     if (_op.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
     let _rLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_resupply_lv_" + _op.idx)));
-    if (_rLv < 1) continue;
+    let _aLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _op.idx)));
+    let _vLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_veh_depot_lv_" + _op.idx)));
+    if (_rLv < 1 && _aLv < 1 && _vLv < 1) continue;
     if (!_sb_lvl.isLoaded(new _Pos(_op.x, 64, _op.z))) continue;
     let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : 64;
+
+    // Branch A: Individual Ammo Resupply Depot passive regen & 18m auto-refill
+    if (_aLv >= 1) {
+      let _aMax = _sb_getOutpostAmmoMaxStock(_aLv);
+      let _aStock = Math.max(0, _sb_p.getInt("sb_wf_ammo_stock_" + _op.idx));
+      if (_aLv >= 2 && _sb_tick % 200 === 0) {
+        let _regen = (_aLv >= 3) ? 8 : 4;
+        if (_aStock < _aMax) {
+          _aStock = Math.min(_aMax, _aStock + _regen);
+          _sb_p.putInt("sb_wf_ammo_stock_" + _op.idx, _aStock);
+        }
+      }
+      if (_aLv >= 2 && _aStock > 0 && _sb_tick % 120 === 0 && _sb_srv.players) {
+        let _plsA = _sb_srv.players;
+        for (let _pia = 0; _pia < _plsA.size() && _aStock > 0; _pia++) {
+          let _plA = _plsA.get(_pia);
+          if (!_plA || !_plA.isAlive() || _plA.isSpectator() || String(_plA.level.dimension) !== "minecraft:overworld") continue;
+          let _adx = Number(_plA.x) - _op.x, _adz = Number(_plA.z) - _op.z;
+          if ((_adx * _adx + _adz * _adz) > (18 * 18) || Math.abs(Number(_plA.y) - _oy) > 10) continue;
+          let _calsA = (typeof _sb_resolvePlayerGunCalibers === "function") ? _sb_resolvePlayerGunCalibers(_plA) : ["tacz:9mm"];
+          let _calA = _calsA[0] || "tacz:9mm";
+          let _curVA = Number(_VA.getAmmo(_plA, _calA));
+          let _capVA = (_aLv >= 3) ? 256 : 192;
+          if (_curVA < _capVA) {
+            let _take = Math.min(_aStock, Math.min(_aLv >= 3 ? 24 : 16, _capVA - _curVA));
+            if (_take > 0) {
+              _VA.addAmmo(_plA, _calA, _take);
+              try { _VA.syncPlayer(_plA); } catch (_eSyAm) {}
+              _aStock -= _take;
+              _sb_p.putInt("sb_wf_ammo_stock_" + _op.idx, _aStock);
+              _opsDone++;
+            }
+          }
+        }
+      }
+    }
+
+    // Branch B: Individual Vehicle Resupply & Repair Depot (4s repair/FE recharge + 8s Lv2+ rearm)
+    if (_vLv >= 1 && (_sb_tick % 80 === 0)) {
+      let _vRad = (_vLv >= 3) ? 24 : 16;
+      let _doRearm = (_vLv >= 2 && (_sb_tick % 160 === 0));
+      let _vBox = new _AABB(_op.x - _vRad, _oy - 8, _op.z - _vRad, _op.x + _vRad, _oy + 14, _op.z + _vRad);
+      let _vEnts = _sb_lvl.getEntitiesWithin(_vBox);
+      for (let _vei = 0; _vei < _vEnts.size(); _vei++) {
+        let _ve = _vEnts.get(_vei);
+        if (!_ve || !_ve.isAlive()) continue;
+        let _vet = String(_ve.type || "");
+        if ((_vet.indexOf("superbwarfare:") !== 0 && _vet.indexOf("fcp:") !== 0) || typeof _ve.getMaxHealth !== "function") continue;
+        let _vdx = Number(_ve.x) - _op.x, _vdz = Number(_ve.z) - _op.z;
+        if ((_vdx * _vdx + _vdz * _vdz) > (_vRad * _vRad)) continue;
+        let _didV = false;
+        try {
+          let _vh = Number(_ve.getHealth()), _vmh = Number(_ve.getMaxHealth());
+          if (_vmh > 0 && _vh > 0 && _vh < _vmh) {
+            let _healPct = (_vLv >= 3) ? 0.20 : 0.10;
+            _ve.setHealth(Math.min(_vmh, _vh + Math.max(4.0, _vmh * _healPct)));
+            _didV = true;
+          }
+          if (typeof _ve.hasEnergyStorage === "function" && _ve.hasEnergyStorage() && typeof _ve.getEnergy === "function" && typeof _ve.getMaxEnergy === "function" && typeof _ve.setEnergy === "function") {
+            let _ce = Number(_ve.getEnergy()), _me = Number(_ve.getMaxEnergy());
+            if (_me > 0 && _ce < _me) {
+              _ve.setEnergy(Math.min(_me, _ce + Math.max(1, Math.round(_me * 0.15))));
+              _didV = true;
+            }
+          }
+          if (_doRearm && _HotR) {
+            try {
+              if (_HotR.rearmVehicleFull(_ve)) _didV = true;
+            } catch (_eRvfT) {}
+          }
+        } catch (_eVdR) {}
+        if (_didV) _opsDone++;
+      }
+    }
+
+    if (_rLv < 1 && _aLv < 3) continue;
 
     // 1. Friendly guard healing & arrow top-up (every 40t within 20m) + Lv3 vehicle/turret repair (every 120t)
     let _doVehTur = (_rLv >= 3 && (_sb_tick % 120 === 0));
@@ -1333,6 +1769,9 @@ function _sb_tickOutpostResupply(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
       let _d2 = _dx * _dx + _dz * _dz;
       let _et = String(_e.type || "");
       if (_d2 <= 484 && _Bridge.isPlayerTurret(_e)) {
+        if (_aLv >= 3 && _sb_tick % 80 === 0) {
+          try { _Bridge.applyTurretUpgrades(_e, 1, 1, 500, false, false); } catch (_eAtuA) {}
+        }
         if (_doVehTur && typeof _e.getMaxHealth === "function") {
           try {
             let _th = Number(_e.getHealth()), _tmh = Number(_e.getMaxHealth());
@@ -1342,7 +1781,7 @@ function _sb_tickOutpostResupply(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
             }
           } catch (_eTrep) {}
         }
-      } else if (_d2 <= 400 && typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_e)) {
+      } else if (_rLv >= 1 && _d2 <= 400 && typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_e)) {
         try { _e.addEffect(new _MobEff(_MobEffs.REGENERATION, 60, (_rLv >= 3 ? 1 : 0), true, false)); } catch (_eDr) {}
         if (_rLv >= 2) {
           try { _e.addEffect(new _MobEff(_MobEffs.DAMAGE_RESISTANCE, 60, 0, true, false)); } catch (_eDs) {}
@@ -1377,6 +1816,8 @@ function _sb_tickOutpostResupply(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
         _hostileNear = true;
       }
     }
+
+    if (_rLv < 1) continue;
 
     // 2. Player periodic auto-resupply
     let _pInterval = (_rLv === 1) ? 400 : (_rLv === 2 ? 240 : 120);
@@ -1470,6 +1911,9 @@ function _sb_cmdOutpostStatus(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
     if (_op.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
     let _gLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _op.idx)));
     let _rLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_resupply_lv_" + _op.idx)));
+    let _aLvS = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _op.idx)));
+    let _aStkS = Math.max(0, _sb_p.getInt("sb_wf_ammo_stock_" + _op.idx));
+    let _vLvS = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_veh_depot_lv_" + _op.idx)));
     let _spec = String(_sb_p.getString("sb_wf_spec_" + _op.idx) || "");
     let _fort = Boolean(_sb_p.getBoolean("sb_wf_fortified_" + _op.idx));
     let _gCnt = 0;
@@ -1483,7 +1927,7 @@ function _sb_cmdOutpostStatus(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
         }
       }
     } catch (_eCntO) {}
-    _lines.push("§e" + _op.code + "#" + _op.idx + " " + _op.name + "§7｜§b駐軍Lv" + _gLv + "/3§7｜§6補給Lv" + _rLv + "/3§7｜專精:" + (_spec || "無") + (_fort ? "｜§a已加固" : "") + "｜現場守衛:" + _gCnt);
+    _lines.push("§e" + _op.code + "#" + _op.idx + " " + _op.name + "§7｜§b駐軍Lv" + _gLv + "/3§7｜§6補給Lv" + _rLv + "/3§7｜§a彈藥站Lv" + _aLvS + "(" + _aStkS + ")§7｜§d載具塢Lv" + _vLvS + "§7｜專精:" + (_spec || "無") + (_fort ? "｜§a已加固" : "") + "｜現場守衛:" + _gCnt);
   }
   if (_lines.length === 0) {
     _sb_replyTarget(_sb_pl || _sb_srv, "§e[前哨總覽] §f目前尚未建成任何我方前哨站。");
@@ -2086,9 +2530,12 @@ function _sb_v070_2_ensureKeys(_p) {
   if (!_p.contains("sb_ae2_stock_queries")) _p.putInt("sb_ae2_stock_queries", 0);
   if (!_p.contains("sb_unified_repairs")) _p.putInt("sb_unified_repairs", 0);
   if (!_p.contains("sb_early_med_tent")) _p.putBoolean("sb_early_med_tent", false);
+  if (!_p.contains("sb_early_med_lv")) _p.putInt("sb_early_med_lv", _p.getBoolean("sb_early_med_tent") ? 1 : 0);
   if (!_p.contains("sb_early_watch_radar")) _p.putBoolean("sb_early_watch_radar", false);
+  if (!_p.contains("sb_early_radar_lv")) _p.putInt("sb_early_radar_lv", _p.getBoolean("sb_early_watch_radar") ? 1 : 0);
   if (!_p.contains("sb_early_barbed_ring")) _p.putBoolean("sb_early_barbed_ring", false);
   if (!_p.contains("sb_early_ammo_bench")) _p.putBoolean("sb_early_ammo_bench", false);
+  if (!_p.contains("sb_early_ammo_lv")) _p.putInt("sb_early_ammo_lv", _p.getBoolean("sb_early_ammo_bench") ? 1 : 0);
   if (!_p.contains("sb_early_ammo_last_day")) _p.putInt("sb_early_ammo_last_day", 0);
 }
 
@@ -2326,66 +2773,102 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
   let _who = (_pl && _pl.scoreboardName) ? String(_pl.scoreboardName) : "系統";
 
   if (_kind === "early_med_tent") {
-    if (_p.getBoolean("sb_early_med_tent")) {
-      if (_pl) _pl.tell("§e[戰地急救站] §f該設施已建置完成。");
+    let _medLv = _p.getBoolean("sb_early_med_tent") ? Math.max(1, _p.getInt("sb_early_med_lv")) : 0;
+    let _wlvM = Number(_p.getInt("sb_wall_lv"));
+    if (_medLv >= 3) {
+      if (_pl) _pl.tell("§e[戰地急救站] §f已達最高階 Lv3 (28m 再生 II + 傷害吸收 I)！");
       return false;
     }
-    let _mx = _cx + 18;
-    let _mz = _cz + 16;
-    for (let _dx = -1; _dx <= 1; _dx++) {
-      for (let _dz = -1; _dz <= 1; _dz++) {
-        _lvl.getBlock(_mx + _dx, _cy - 1, _mz + _dz).set("minecraft:polished_deepslate");
+    let _nextMed = _medLv + 1;
+    if (_nextMed >= 2 && _wlvM < _nextMed) {
+      if (_pl) _pl.tell("§c[階級不足] §f升級急救站 Lv" + _nextMed + " 需先建成 §eLv" + _nextMed + " 基地§f！");
+      return false;
+    }
+    let _mx = _cx + 20;
+    let _mz = _cz + 18;
+    for (let _dx = -2; _dx <= 2; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _wx = _mx + _dx;
+        let _wz = _mz + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_lvl, _wx, _cy, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
+        let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
+        _lvl.getBlock(_wx, _cy - 1, _wz).set(_isEdge ? "minecraft:polished_deepslate" : "minecraft:white_concrete");
         for (let _dy = 0; _dy <= 3; _dy++) {
-          _lvl.getBlock(_mx + _dx, _cy + _dy, _mz + _dz).set("minecraft:air");
+          _lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
         }
-        let _isCorner = (Math.abs(_dx) === 1 && Math.abs(_dz) === 1);
         if (_isCorner) {
-          _lvl.getBlock(_mx + _dx, _cy, _mz + _dz).set("minecraft:iron_bars");
-          _lvl.getBlock(_mx + _dx, _cy + 1, _mz + _dz).set("minecraft:iron_bars");
-          _lvl.getBlock(_mx + _dx, _cy + 2, _mz + _dz).set("minecraft:iron_bars");
+          if (typeof _sb_safeSetBlock === "function") {
+            _sb_safeSetBlock(_lvl, _wx, _cy, _wz, _nextMed >= 2 ? "oritech:metal_beam_block" : "superbwarfare:steel_block", "minecraft:polished_deepslate");
+          }
+          _lvl.getBlock(_wx, _cy + 1, _wz).set("minecraft:iron_bars");
+          _lvl.getBlock(_wx, _cy + 2, _wz).set("minecraft:iron_bars");
         }
-        _lvl.getBlock(_mx + _dx, _cy + 3, _mz + _dz).set((_dx === 0 && _dz === 0) ? "minecraft:red_wool" : "minecraft:white_wool");
+        let _isCross = (_dx === 0 || _dz === 0) && (Math.abs(_dx) <= 1 && Math.abs(_dz) <= 1);
+        _lvl.getBlock(_wx, _cy + 3, _wz).set(_isCross ? "minecraft:red_wool" : (_isEdge ? "minecraft:light_gray_wool" : "minecraft:white_wool"));
       }
     }
     _lvl.getBlock(_mx, _cy, _mz).set("minecraft:brewing_stand");
     _lvl.getBlock(_mx - 1, _cy, _mz).set("minecraft:barrel");
-    _lvl.getBlock(_mx, _cy + 2, _mz).set("minecraft:lantern", { hanging: true });
+    _lvl.getBlock(_mx + 1, _cy, _mz).set(_nextMed >= 3 ? "minecraft:beacon" : "minecraft:white_bed");
+    _lvl.getBlock(_mx, _cy + 2, _mz).set("minecraft:sea_lantern");
     if (typeof _sb_placeWallSign === "function") {
-      _sb_placeWallSign(_srv, _lvl, _mx, _cy + 1, _mz - 1, "north", ["§a[戰地急救站]", "§f半徑12m 自動療傷", "§e再生 I 常駐護持"]);
+      let _mDesc = { 1: "14m 再生 I", 2: "20m 再生+吸收", 3: "28m 再生II+吸收" }[_nextMed] || "自動療傷";
+      _sb_placeWallSign(_srv, _lvl, _mx, _cy + 1, _mz - 2, "north", ["§a[戰地急救站 Lv" + _nextMed + "]", "§f" + _mDesc, "§e24h 醫護力場"]);
     }
     _p.putBoolean("sb_early_med_tent", true);
+    _p.putInt("sb_early_med_lv", _nextMed);
     _srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _mx + " " + _cy + " " + _mz + " 0.9 1.15");
-    _srv.tell("§a§l[T0 設施完工] §f" + _who + " 於東南側 (" + _mx + ", " + _mz + ") 建成 §e[戰地急救站]§f（附近 12m 受傷自動回血）！");
+    _srv.tell("§a§l[戰地急救站 Lv" + _nextMed + " 完工] §f" + _who + " 於東南醫護區 (+20, +18) 建成 5×5 §e[戰地急救站 Lv" + _nextMed + "]§f！");
     return true;
   }
 
   if (_kind === "early_watch_radar") {
-    if (_p.getBoolean("sb_early_watch_radar")) {
-      if (_pl) _pl.tell("§e[前哨探照雷達塔] §f該設施已建置完成。");
+    let _radLv = _p.getBoolean("sb_early_watch_radar") ? Math.max(1, _p.getInt("sb_early_radar_lv")) : 0;
+    let _wlvR = Number(_p.getInt("sb_wall_lv"));
+    if (_radLv >= 3) {
+      if (_pl) _pl.tell("§e[前哨探照雷達塔] §f已達最高階 Lv3 (96m 掃描 + 緩速標記)！");
       return false;
     }
-    let _rx = _cx + 20;
-    let _rz = _cz - 4;
-    for (let _dx = -1; _dx <= 1; _dx++) {
-      for (let _dz = -1; _dz <= 1; _dz++) {
-        _lvl.getBlock(_rx + _dx, _cy - 1, _rz + _dz).set("minecraft:polished_deepslate");
-        for (let _dy = 0; _dy <= 6; _dy++) {
-          _lvl.getBlock(_rx + _dx, _cy + _dy, _rz + _dz).set("minecraft:air");
+    let _nextRad = _radLv + 1;
+    if (_nextRad >= 2 && _wlvR < _nextRad) {
+      if (_pl) _pl.tell("§c[階級不足] §f升級雷達塔 Lv" + _nextRad + " 需先建成 §eLv" + _nextRad + " 基地§f！");
+      return false;
+    }
+    let _rx = _cx + 21;
+    let _rz = _cz - 22;
+    let _hTop = 4 + _nextRad * 2;
+    for (let _dx = -2; _dx <= 2; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _wx = _rx + _dx;
+        let _wz = _rz + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_lvl, _wx, _cy, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
+        _lvl.getBlock(_wx, _cy - 1, _wz).set(_isEdge ? "minecraft:deepslate_tiles" : "minecraft:polished_deepslate");
+        for (let _dy = 0; _dy <= 11; _dy++) {
+          _lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
         }
       }
     }
-    _lvl.getBlock(_rx, _cy, _rz).set("minecraft:polished_deepslate");
-    for (let _ry = 1; _ry <= 4; _ry++) {
+    if (typeof _sb_safeSetBlock === "function") {
+      _sb_safeSetBlock(_lvl, _rx, _cy, _rz, "superbwarfare:steel_block", "minecraft:polished_deepslate");
+      _sb_safeSetBlock(_lvl, _rx - 1, _cy, _rz, "celestech:security_console", "minecraft:crafting_table");
+    } else {
+      _lvl.getBlock(_rx, _cy, _rz).set("minecraft:polished_deepslate");
+    }
+    for (let _ry = 1; _ry <= _hTop; _ry++) {
       _lvl.getBlock(_rx, _cy + _ry, _rz).set("minecraft:iron_bars");
     }
-    _lvl.getBlock(_rx, _cy + 5, _rz).set("minecraft:sea_lantern");
-    _lvl.getBlock(_rx, _cy + 6, _rz).set("minecraft:lightning_rod");
+    _lvl.getBlock(_rx, _cy + _hTop + 1, _rz).set("minecraft:sea_lantern");
+    _lvl.getBlock(_rx, _cy + _hTop + 2, _rz).set("minecraft:lightning_rod");
     if (typeof _sb_placeWallSign === "function") {
-      _sb_placeWallSign(_srv, _lvl, _rx - 1, _cy, _rz, "west", ["§b[前哨探照雷達]", "§f半徑48m 敵軍掃描", "§e自動標記高光輪廓"]);
+      let _rRange = ({ 1: 48, 2: 72, 3: 96 })[_nextRad] || 48;
+      _sb_placeWallSign(_srv, _lvl, _rx - 1, _cy + 1, _rz - 1, "north", ["§b[探照雷達 Lv" + _nextRad + "]", "§f半徑" + _rRange + "m 敵軍掃描", _nextRad >= 3 ? "§c附加緩速標記" : "§e自動高光輪廓"]);
     }
     _p.putBoolean("sb_early_watch_radar", true);
+    _p.putInt("sb_early_radar_lv", _nextRad);
     _srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _rx + " " + (_cy + 3) + " " + _rz + " 0.9 1.3");
-    _srv.tell("§b§l[T0 設施完工] §f" + _who + " 於東側 (" + _rx + ", " + _rz + ") 豎起 §e[前哨探照雷達塔]§f（每 3 秒掃描標記 48m 內夜間敵軍發光輪廓）！");
+    _srv.tell("§b§l[前哨探照雷達 Lv" + _nextRad + " 完工] §f" + _who + " 於東北角 (+21, -22) 升級 5×5 §e[前哨探照雷達塔 Lv" + _nextRad + "]§f！");
     return true;
   }
 
@@ -2426,21 +2909,38 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
   }
 
   if (_kind === "early_ammo_bench") {
-    if (_p.getBoolean("sb_early_ammo_bench")) {
-      if (_pl) _pl.tell("§e[彈藥整備作坊] §f該設施已建置完成。");
+    let _abLv = _p.getBoolean("sb_early_ammo_bench") ? Math.max(1, _p.getInt("sb_early_ammo_lv")) : 0;
+    let _wlvA = Number(_p.getInt("sb_wall_lv"));
+    if (_abLv >= 3) {
+      if (_pl) _pl.tell("§e[彈藥整備作坊] §f已達最高階 Lv3 (每日配發 9mm/5.56/7.62/.338)！");
       return false;
     }
-    if (Number(_p.getInt("sb_wall_lv")) < 1) {
-      if (_pl) _pl.tell("§c[前置條件] §f需先建設「基地 Lv1 圍牆」才能興建彈藥整備作坊！");
+    let _nextAb = _abLv + 1;
+    let _reqWAb = (_nextAb === 1) ? 1 : ((_nextAb === 2) ? 2 : 4);
+    if (_wlvA < _reqWAb) {
+      if (_pl) _pl.tell("§c[階級不足] §f彈藥整備作坊 Lv" + _nextAb + " 需先建成 §eLv" + _reqWAb + " 基地§f！");
       return false;
     }
-    let _ax = _cx - 20;
+    let _ax = _cx - 21;
     let _az = _cz + 6;
-    for (let _dx = -1; _dx <= 1; _dx++) {
-      for (let _dz = -1; _dz <= 1; _dz++) {
-        _lvl.getBlock(_ax + _dx, _cy - 1, _az + _dz).set("minecraft:polished_deepslate");
+    for (let _dx = -2; _dx <= 2; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _wx = _ax + _dx;
+        let _wz = _az + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_lvl, _wx, _cy, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
+        let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
+        _lvl.getBlock(_wx, _cy - 1, _wz).set(_isEdge ? "minecraft:deepslate_tiles" : "minecraft:polished_deepslate");
         for (let _dy = 0; _dy <= 3; _dy++) {
-          _lvl.getBlock(_ax + _dx, _cy + _dy, _az + _dz).set("minecraft:air");
+          _lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
+        }
+        if (_isCorner) {
+          _lvl.getBlock(_wx, _cy, _wz).set("minecraft:polished_deepslate");
+          _lvl.getBlock(_wx, _cy + 1, _wz).set("minecraft:iron_bars");
+          _lvl.getBlock(_wx, _cy + 2, _wz).set("minecraft:iron_bars");
+        }
+        if (typeof _sb_safeSetBlock === "function") {
+          _sb_safeSetBlock(_lvl, _wx, _cy + 3, _wz, (_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : "oritech:iron_plating_slab", "minecraft:polished_deepslate_slab");
         }
       }
     }
@@ -2451,12 +2951,13 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
     } else {
       _lvl.getBlock(_ax, _cy, _az + 1).set("minecraft:barrel");
     }
-    _lvl.getBlock(_ax + 1, _cy, _az + 1).set("minecraft:lantern");
     if (typeof _sb_placeWallSign === "function") {
-      _sb_placeWallSign(_srv, _lvl, _ax + 1, _cy, _az, "east", ["§e[彈藥整備作坊]", "§f每日黎明自動配發", "§a9mm+32 & 5.56+24"]);
+      let _abLine = { 1: "9mm+32 & 5.56+24", 2: "48/36 & 7.62+16", 3: "全口徑+.338+8" }[_nextAb] || "每日配彈";
+      _sb_placeWallSign(_srv, _lvl, _ax + 2, _cy + 1, _az, "east", ["§e[彈藥整備坊 Lv" + _nextAb + "]", "§f每日黎明自動配發", "§a" + _abLine]);
     }
     let _dayNow = Math.floor(Math.max(0, Number(_lvl.dayTime())) / 24000) + 1;
     _p.putBoolean("sb_early_ammo_bench", true);
+    _p.putInt("sb_early_ammo_lv", _nextAb);
     _p.putInt("sb_early_ammo_last_day", _dayNow);
 
     try {
@@ -2465,14 +2966,16 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
         for (let _pi = 0; _pi < _srv.players.size(); _pi++) {
           let _ap = _srv.players.get(_pi);
           if (!_ap) continue;
-          _VA.addAmmo(_ap, "tacz:9mm", 64);
-          _VA.addAmmo(_ap, "tacz:556x45", 48);
+          _VA.addAmmo(_ap, "tacz:9mm", _nextAb >= 2 ? 48 : 32);
+          _VA.addAmmo(_ap, "tacz:556x45", _nextAb >= 2 ? 36 : 24);
+          if (_nextAb >= 2) _VA.addAmmo(_ap, "tacz:762x39", _nextAb >= 3 ? 32 : 16);
+          if (_nextAb >= 3) _VA.addAmmo(_ap, "tacz:338", 8);
           _VA.syncPlayer(_ap);
         }
       }
     } catch (_eVaBench) {}
     _srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _ax + " " + _cy + " " + _az + " 0.9 1.0");
-    _srv.tell("§e§l[Lv1 設施完工] §f" + _who + " 建成 §e[彈藥整備作坊]§f，全體立即獲得 §a9mm+64・5.56mm+48§f，此後每日黎明自動配發補給！");
+    _srv.tell("§e§l[彈藥整備作坊 Lv" + _nextAb + " 完工] §f" + _who + " 於 (-21, +6) 建成 5×5 彈藥整備作坊並立即配發彈藥，此後每日黎明自動入庫！");
     return true;
   }
 
@@ -2495,35 +2998,43 @@ ServerEvents.tick(_ev => {
   let _cy = Number(_p.getInt("sb_core_y"));
   let _cz = Number(_p.getInt("sb_core_z"));
 
-  // 1. Early Field Med Tent (40t): gentle Regeneration I for injured players within 12m
+  // 1. Early Field Med Tent (40t): Lv1=14m Regen I, Lv2=20m Regen I+Absorb I, Lv3=28m Regen II+Absorb I
   if ((_tick % 40) === 0 && _p.getBoolean("sb_early_med_tent") && _srv.players) {
     let _MEI = _sb_v070_2_cls("net.minecraft.world.effect.MobEffectInstance");
     let _ME = _sb_v070_2_cls("net.minecraft.world.effect.MobEffects");
     if (_MEI && _ME) {
-      let _mx = _cx + 18.5;
-      let _mz = _cz + 16.5;
+      let _mLv = Math.max(1, Math.min(3, Number(_p.getInt("sb_early_med_lv") || 1)));
+      let _mRad = ({ 1: 14.0, 2: 20.0, 3: 28.0 })[_mLv] || 14.0;
+      let _mx = _cx + 20.5;
+      let _mz = _cz + 18.5;
       for (let _pi = 0; _pi < _srv.players.size(); _pi++) {
         let _pl = _srv.players.get(_pi);
         if (!_pl || !_pl.isAlive() || _pl.isSpectator()) continue;
-        if (Number(_pl.getHealth()) >= Number(_pl.getMaxHealth())) continue;
         let _dx = Number(_pl.x) - _mx;
         let _dz = Number(_pl.z) - _mz;
-        if ((_dx * _dx + _dz * _dz) <= (12.0 * 12.0)) {
-          try { _pl.addEffect(new _MEI(_ME.REGENERATION, 80, 0, true, false)); } catch (_eRegen) {}
+        if ((_dx * _dx + _dz * _dz) <= (_mRad * _mRad)) {
+          if (Number(_pl.getHealth()) < Number(_pl.getMaxHealth())) {
+            try { _pl.addEffect(new _MEI(_ME.REGENERATION, 80, _mLv >= 3 ? 1 : 0, true, false)); } catch (_eRegen) {}
+          }
+          if (_mLv >= 2) {
+            try { _pl.addEffect(new _MEI(_ME.ABSORPTION, 100, 0, true, false)); } catch (_eAbs) {}
+          }
         }
       }
     }
   }
 
-  // 2. Early Watch Radar (60t): highlight hostile mobs within 48m of core
+  // 2. Early Watch Radar (60t): Lv1=48m Glowing, Lv2=72m Glowing, Lv3=96m Glowing+Slowness I
   if ((_tick % 60) === 0 && _p.getBoolean("sb_early_watch_radar")) {
     try {
+      let _rLv = Math.max(1, Math.min(3, Number(_p.getInt("sb_early_radar_lv") || 1)));
+      let _rRad = ({ 1: 48.0, 2: 72.0, 3: 96.0 })[_rLv] || 48.0;
       let _AABB = _sb_v070_2_cls("net.minecraft.world.phys.AABB");
       let _MobCls = _sb_v070_2_cls("net.minecraft.world.entity.Mob");
       let _MEI = _sb_v070_2_cls("net.minecraft.world.effect.MobEffectInstance");
       let _ME = _sb_v070_2_cls("net.minecraft.world.effect.MobEffects");
       if (_AABB && _MobCls && _MEI && _ME) {
-        let _box = new _AABB(_cx - 48.0, _cy - 12.0, _cz - 48.0, _cx + 48.0, _cy + 24.0, _cz + 48.0);
+        let _box = new _AABB(_cx - _rRad, _cy - 12.0, _cz - _rRad, _cx + _rRad, _cy + 24.0, _cz + _rRad);
         let _mobs = _lvl.getEntitiesOfClass(_MobCls, _box);
         if (_mobs) {
           for (let _mi = 0; _mi < _mobs.size(); _mi++) {
@@ -2531,30 +3042,40 @@ ServerEvents.tick(_ev => {
             if (!_mob || !_mob.isAlive()) continue;
             if (typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_mob)) continue;
             if (typeof _sb_isHostileEnemy === "function" && !_sb_isHostileEnemy(_mob)) continue;
-            try { _mob.addEffect(new _MEI(_ME.GLOWING, 80, 0, true, false)); } catch (_eGlow) {}
+            try {
+              _mob.addEffect(new _MEI(_ME.GLOWING, 80, 0, true, false));
+              if (_rLv >= 3) _mob.addEffect(new _MEI(_ME.MOVEMENT_SLOWDOWN, 70, 0, true, false));
+            } catch (_eGlow) {}
           }
         }
       }
     } catch (_eRad) {}
   }
 
-  // 3. Early Ammo Bench (100t): daily dawn automatic virtual ammo grant
+  // 3. Early Ammo Bench (100t): daily dawn automatic virtual ammo grant scaled by Lv1..3
   if ((_tick % 100) === 0 && _p.getBoolean("sb_early_ammo_bench") && _p.getBoolean("sb_started")) {
     let _dayNow = Math.floor(Math.max(0, Number(_lvl.dayTime())) / 24000) + 1;
     let _lastDay = Number(_p.getInt("sb_early_ammo_last_day"));
     if (_dayNow > _lastDay && _srv.players && _srv.players.size() > 0) {
       _p.putInt("sb_early_ammo_last_day", _dayNow);
+      let _abLvT = Math.max(1, Math.min(3, Number(_p.getInt("sb_early_ammo_lv") || 1)));
       try {
         let _VA = _sb_v070_2_cls("com.starfall.bridge.StarfallVirtualAmmo");
         if (_VA) {
+          let _n9 = ({ 1: 32, 2: 48, 3: 64 })[_abLvT] || 32;
+          let _n556 = ({ 1: 24, 2: 36, 3: 48 })[_abLvT] || 24;
+          let _n762 = (_abLvT === 2) ? 16 : (_abLvT >= 3 ? 32 : 0);
+          let _n338 = (_abLvT >= 3) ? 8 : 0;
           for (let _pi = 0; _pi < _srv.players.size(); _pi++) {
             let _ap = _srv.players.get(_pi);
             if (!_ap) continue;
-            _VA.addAmmo(_ap, "tacz:9mm", 32);
-            _VA.addAmmo(_ap, "tacz:556x45", 24);
+            _VA.addAmmo(_ap, "tacz:9mm", _n9);
+            _VA.addAmmo(_ap, "tacz:556x45", _n556);
+            if (_n762 > 0) _VA.addAmmo(_ap, "tacz:762x39", _n762);
+            if (_n338 > 0) _VA.addAmmo(_ap, "tacz:338", _n338);
             _VA.syncPlayer(_ap);
           }
-          _srv.tell("§e[彈藥整備作坊 Day " + _dayNow + "] §f每日黎明自動補彈已入庫（§a9mm +32・5.56mm +24§f）！");
+          _srv.tell("§e[彈藥整備作坊 Lv" + _abLvT + " Day " + _dayNow + "] §f每日黎明自動補彈已入庫（§a9mm +" + _n9 + "・5.56mm +" + _n556 + (_n762 > 0 ? ("・7.62 +" + _n762) : "") + (_n338 > 0 ? ("・.338 +" + _n338) : "") + "§f）！");
         }
       } catch (_eVaDay) {}
     }

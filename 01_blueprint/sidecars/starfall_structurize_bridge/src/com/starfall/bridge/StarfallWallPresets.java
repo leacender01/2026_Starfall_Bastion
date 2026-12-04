@@ -594,6 +594,31 @@ public final class StarfallWallPresets {
         return out;
     }
 
+    private static List<int[]> collectCbcTurretMounts(CompoundTag pdata) {
+        List<int[]> out = new ArrayList<>();
+        if (pdata == null || !pdata.contains("sb_cbc_turrets_json")) return out;
+        try {
+            String raw = pdata.getString("sb_cbc_turrets_json");
+            if (raw == null || raw.isEmpty() || "[]".equals(raw)) return out;
+            var el = com.google.gson.JsonParser.parseString(raw);
+            if (!el.isJsonArray()) return out;
+            for (var item : el.getAsJsonArray()) {
+                if (!item.isJsonObject()) continue;
+                var obj = item.getAsJsonObject();
+                if (obj.has("alive") && !obj.get("alive").getAsBoolean()) continue;
+                if (obj.has("mx") && obj.has("my") && obj.has("mz")) {
+                    out.add(new int[] {
+                            obj.get("mx").getAsInt(),
+                            obj.get("my").getAsInt(),
+                            obj.get("mz").getAsInt()
+                    });
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
     private static int getWallRadiusForLevel(int wlv) {
         return switch (wlv) {
             case 3 -> 30;
@@ -604,12 +629,18 @@ public final class StarfallWallPresets {
     }
 
     private static String checkProtectedBlockAgainstPdata(
-            CompoundTag pdata, List<int[]> rigs, List<int[]> outposts,
+            CompoundTag pdata, List<int[]> rigs, List<int[]> outposts, List<int[]> cbcTurrets,
             boolean hasCore, int cx, int cy, int cz, int wallRadius,
             boolean hasVault, int vx, int vy, int vz,
             boolean hasPower, int px, int py, int pz,
             boolean hasCitadel, int citX, int citY, int citZ,
             int bx, int by, int bz) {
+        for (int t = 0; t < cbcTurrets.size(); t++) {
+            int[] tc = cbcTurrets.get(t);
+            if (Math.abs(bx - tc[0]) <= 3 && Math.abs(bz - tc[2]) <= 3 && by >= (tc[1] - 2) && by <= (tc[1] + 5)) {
+                return "系統防空／反裝甲砲塔陣地";
+            }
+        }
         if (hasCore) {
             if ((Math.abs(bx - cx) <= 1 && Math.abs(bz - cz) <= 1 && by >= (cy - 2) && by <= (cy + 3))
                     || (bx == cx && bz == cz && by >= cy)) {
@@ -679,10 +710,11 @@ public final class StarfallWallPresets {
         int citZ = hasCitadel ? pdata.getInt("sb_citadel_z") : 0;
         List<int[]> rigs = collectMiningRigCenters(pdata);
         List<int[]> outposts = collectOutpostCores(pdata);
+        List<int[]> cbcTurrets = collectCbcTurretMounts(pdata);
         for (int i = 0; i < rotBlocks.size(); i++) {
             BlockPlacement b = rotBlocks.get(i);
             String reason = checkProtectedBlockAgainstPdata(
-                    pdata, rigs, outposts,
+                    pdata, rigs, outposts, cbcTurrets,
                     hasCore, cx, cy, cz, wallRadius,
                     hasVault, vx, vy, vz,
                     hasPower, px, py, pz,
@@ -717,10 +749,11 @@ public final class StarfallWallPresets {
         int citZ = hasCitadel ? pdata.getInt("sb_citadel_z") : 0;
         List<int[]> rigs = collectMiningRigCenters(pdata);
         List<int[]> outposts = collectOutpostCores(pdata);
+        List<int[]> cbcTurrets = collectCbcTurretMounts(pdata);
         for (int i = 0; i < worldPositions.size(); i++) {
             BlockPos p = worldPositions.get(i);
             String reason = checkProtectedBlockAgainstPdata(
-                    pdata, rigs, outposts,
+                    pdata, rigs, outposts, cbcTurrets,
                     hasCore, cx, cy, cz, wallRadius,
                     hasVault, vx, vy, vz,
                     hasPower, px, py, pz,

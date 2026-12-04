@@ -773,7 +773,7 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
     for (let _dx = -8; _dx <= 8; _dx++) {
       for (let _dz = -4; _dz <= 4; _dz++) {
         if (Math.abs(_dz) <= 2) {
-          _sb_lvl.getBlock(_px + _dx, _py - 1, _pz + _dz).set("superbwarfare:steel_block");
+          _sb_lvl.getBlock(_px + _dx, _py - 1, _pz + _dz).set("minecraft:polished_deepslate");
           if (Math.abs(_dz) === 2 && Math.abs(_dx) <= 6) {
             _sb_lvl.getBlock(_px + _dx, _py, _pz + _dz).set("oritech:iron_plating_block");
             _sb_lvl.getBlock(_px + _dx, _py + 1, _pz + _dz).set("oritech:iron_plating_block");
@@ -788,11 +788,10 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
       }
     }
     for (let _wz = -6; _wz <= 6; _wz++) {
-      if (Math.abs(_wz) >= 3) _sb_lvl.getBlock(_px, _py, _pz + _wz).set("minecraft:iron_block");
+      if (Math.abs(_wz) >= 3) _sb_lvl.getBlock(_px, _py, _pz + _wz).set("minecraft:deepslate_tiles");
     }
     _sb_lvl.getBlock(_px - 4, _py, _pz).set("minecraft:campfire");
     _sb_placePoiChest(_sb_srv, _sb_lvl, _px + 2, _py, _pz - 1, "south", _sb_f.loot);
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px + 3, _py, _pz + 1, "north", _sb_f.loot);
   } else if (_sb_f.id === "POI_2_BUNKER") {
     for (let _dx = -7; _dx <= 7; _dx++) {
       for (let _dz = -7; _dz <= 7; _dz++) {
@@ -815,8 +814,7 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
     }
     _sb_lvl.getBlock(_px, _py, _pz + 4).set("minecraft:iron_door", { facing: "south", half: "lower", hinge: "left", open: "false" });
     _sb_lvl.getBlock(_px, _py + 1, _pz + 4).set("minecraft:iron_door", { facing: "south", half: "upper", hinge: "left", open: "false" });
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px - 2, _py, _pz - 2, "south", _sb_f.loot);
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px + 2, _py, _pz - 2, "south", _sb_f.loot);
+    _sb_placePoiChest(_sb_srv, _sb_lvl, _px, _py, _pz - 2, "south", _sb_f.loot);
   } else if (_sb_f.id === "POI_3_ORITECH") {
     for (let _dx = -6; _dx <= 6; _dx++) {
       for (let _dz = -6; _dz <= 6; _dz++) {
@@ -832,13 +830,11 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
         }
       }
     }
-    _sb_lvl.getBlock(_px, _py, _pz).set("oritech:machine_core_2");
+    _sb_lvl.getBlock(_px, _py, _pz).set("minecraft:polished_deepslate");
     _sb_lvl.getBlock(_px, _py + 1, _pz).set("oritech:ceiling_light");
-    _sb_lvl.getBlock(_px + 1, _py, _pz).set("oritech:energy_pipe");
-    _sb_lvl.getBlock(_px - 1, _py, _pz).set("celestech:steel_item_tube");
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px - 4, _py, _pz - 4, "south", _sb_f.loot);
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px + 4, _py, _pz - 4, "south", _sb_f.loot);
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px + 4, _py, _pz + 4, "north", _sb_f.loot);
+    _sb_lvl.getBlock(_px + 1, _py, _pz).set("minecraft:iron_bars");
+    _sb_lvl.getBlock(_px - 1, _py, _pz).set("minecraft:iron_bars");
+    _sb_placePoiChest(_sb_srv, _sb_lvl, _px, _py, _pz - 4, "south", _sb_f.loot);
   } else if (_sb_f.id === "POI_4_ARTILLERY") {
     for (let _dx = -8; _dx <= 8; _dx++) {
       for (let _dz = -8; _dz <= 8; _dz++) {
@@ -853,15 +849,14 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
     }
     for (let _bx = -1; _bx <= 1; _bx++) {
       for (let _bz = -1; _bz <= 1; _bz++) {
-        _sb_lvl.getBlock(_px + _bx, _py, _pz + _bz).set("minecraft:obsidian");
+        _sb_lvl.getBlock(_px + _bx, _py, _pz + _bz).set("minecraft:polished_blackstone_bricks");
       }
     }
-    _sb_lvl.getBlock(_px, _py + 1, _pz).set("superbwarfare:steel_block");
-    _sb_lvl.getBlock(_px, _py + 2, _pz).set("superbwarfare:steel_block");
-    _sb_lvl.getBlock(_px - 1, _py + 2, _pz).set("superbwarfare:steel_block");
+    _sb_lvl.getBlock(_px, _py + 1, _pz).set("minecraft:polished_blackstone_bricks");
+    _sb_lvl.getBlock(_px, _py + 2, _pz).set("minecraft:polished_blackstone_bricks");
+    _sb_lvl.getBlock(_px - 1, _py + 2, _pz).set("minecraft:polished_blackstone_bricks");
     _sb_placePoiChest(_sb_srv, _sb_lvl, _px - 4, _py, _pz + 4, "north", _sb_f.loot);
     _sb_placePoiChest(_sb_srv, _sb_lvl, _px + 4, _py, _pz + 4, "north", _sb_f.loot);
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px, _py, _pz - 4, "south", _sb_f.loot);
   } else if (_sb_f.id === "POI_5_VAULT") {
     for (let _dx = -8; _dx <= 8; _dx++) {
       for (let _dz = -8; _dz <= 8; _dz++) {
@@ -871,7 +866,7 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
         } else if (_r === 6) {
           if (_dz === 6 && Math.abs(_dx) <= 1) continue;
           for (let _wy = 0; _wy <= 3; _wy++) {
-            _sb_lvl.getBlock(_px + _dx, _py + _wy, _pz + _dz).set((_wy === 0) ? "minecraft:obsidian" : "securitycraft:reinforced_deepslate_bricks");
+            _sb_lvl.getBlock(_px + _dx, _py + _wy, _pz + _dz).set((_wy === 0) ? "minecraft:polished_blackstone_bricks" : "securitycraft:reinforced_deepslate_bricks");
           }
         } else if (_r <= 5) {
           _sb_lvl.getBlock(_px + _dx, _py - 1, _pz + _dz).set("ae2:sky_stone_brick");
@@ -879,17 +874,15 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
         }
       }
     }
-    _sb_lvl.getBlock(_px, _py, _pz).set("minecraft:crying_obsidian");
-    _sb_lvl.getBlock(_px, _py + 1, _pz).set("minecraft:crying_obsidian");
+    _sb_lvl.getBlock(_px, _py, _pz).set("minecraft:deepslate_tiles");
+    _sb_lvl.getBlock(_px, _py + 1, _pz).set("minecraft:deepslate_tiles");
     _sb_placePoiChest(_sb_srv, _sb_lvl, _px - 3, _py, _pz - 3, "south", _sb_f.loot);
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px + 3, _py, _pz - 3, "south", _sb_f.loot);
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px - 3, _py, _pz + 3, "north", _sb_f.loot);
     _sb_placePoiChest(_sb_srv, _sb_lvl, _px + 3, _py, _pz + 3, "north", _sb_f.loot);
   } else if (_sb_f.id === "POI_6_RADAR") {
     for (let _dx = -7; _dx <= 7; _dx++) {
       for (let _dz = -7; _dz <= 7; _dz++) {
         let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-        _sb_lvl.getBlock(_px + _dx, _py - 1, _pz + _dz).set("oritech:iron_plating_block");
+        _sb_lvl.getBlock(_px + _dx, _py - 1, _pz + _dz).set("minecraft:deepslate_tiles");
         if (_r === 7 && (_dx + _dz) % 2 === 0) {
           _sb_lvl.getBlock(_px + _dx, _py, _pz + _dz).set("fcp:hesco_sand");
         }
@@ -900,7 +893,6 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
     }
     _sb_lvl.getBlock(_px, _py + 11, _pz).set("celestech:star_radar");
     _sb_placePoiChest(_sb_srv, _sb_lvl, _px - 4, _py, _pz - 4, "south", _sb_f.loot);
-    _sb_placePoiChest(_sb_srv, _sb_lvl, _px + 4, _py, _pz - 4, "south", _sb_f.loot);
     _sb_placePoiChest(_sb_srv, _sb_lvl, _px, _py, _pz + 4, "north", _sb_f.loot);
   }
 

@@ -475,3 +475,503 @@ function _sb_cmdBloodMoon(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub) {
   return true;
 }
 
+// =========================================================================
+// R6: System-Only Create Big Cannons (CBC) Turrets & Player Blockade
+// =========================================================================
+
+function _sb_loadCbcTurrets(_sb_p) {
+  let _raw = _sb_p ? String(_sb_p.getString("sb_cbc_turrets_json") || "[]") : "[]";
+  try {
+    let _arr = JSON.parse(_raw);
+    return Array.isArray(_arr) ? _arr : [];
+  } catch (_eCt) {
+    return [];
+  }
+}
+
+function _sb_saveCbcTurrets(_sb_p, _list) {
+  if (!_sb_p) return;
+  try {
+    _sb_p.putString("sb_cbc_turrets_json", JSON.stringify(_list || []));
+  } catch (_eSct) {}
+}
+
+function _sb_isBlockedCbcId(_id) {
+  let _s = String(_id || "");
+  return (
+    _s.indexOf("create:") === 0 ||
+    _s.indexOf("createbigcannons:") === 0 ||
+    _s.indexOf("ritchiesprojectilelib:") === 0
+  );
+}
+
+function _sb_isCoordNearCbcTurret(_sb_p, _bx, _by, _bz, _radXZ) {
+  let _r = (_radXZ !== undefined) ? Number(_radXZ) : 3;
+  let _list = _sb_loadCbcTurrets(_sb_p);
+  for (let _i = 0; _i < _list.length; _i++) {
+    let _t = _list[_i];
+    if (!_t || !_t.alive) continue;
+    if (
+      Math.abs(_bx - Number(_t.mx)) <= _r &&
+      Math.abs(_bz - Number(_t.mz)) <= _r &&
+      _by >= (Number(_t.my) - 2) &&
+      _by <= (Number(_t.my) + 5)
+    ) {
+      return _t;
+    }
+  }
+  return null;
+}
+
+function _sb_recordCbcBlockedOp(_sb_p, _sb_pl, _msg) {
+  if (_sb_p) {
+    _sb_p.putInt("sb_cbc_blocked_player_ops", _sb_p.getInt("sb_cbc_blocked_player_ops") + 1);
+  }
+  if (_sb_pl && _msg && typeof _sb_pl.displayClientMessage === "function") {
+    try {
+      let _CompC = _sb_cls("net.minecraft.network.chat.Component");
+      _sb_pl.displayClientMessage(_CompC.literal(_msg), true);
+    } catch (_eMc) {}
+  }
+}
+
+function _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _id, _role, _mx, _my, _mz, _facing, _source, _allowRespawnDead) {
+  if (!_sb_lvl || !_sb_p) return false;
+  let _canRespawn = (_allowRespawnDead === undefined) ? true : Boolean(_allowRespawnDead);
+  let _list = _sb_loadCbcTurrets(_sb_p);
+  let _existingIdx = -1;
+  for (let _i = 0; _i < _list.length; _i++) {
+    if (_list[_i] && _list[_i].id === _id) {
+      _existingIdx = _i;
+      break;
+    }
+  }
+  let _Cbc = null;
+  try { _Cbc = _sb_cls("com.starfall.bridge.StarfallCbcTurretBridge"); } catch (_eCbcCls) {}
+  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+  let _loaded = Boolean(_sb_lvl.isLoaded(new _Pos(_mx, _my, _mz)));
+  let _initPitch = (_role.indexOf("_aa") !== -1) ? 45.0 : 0.0;
+
+  if (_existingIdx >= 0) {
+    let _old = _list[_existingIdx];
+    if (!_old.alive && !_canRespawn) {
+      return false;
+    }
+    if (
+      _old.alive &&
+      Number(_old.mx) === _mx &&
+      Number(_old.my) === _my &&
+      Number(_old.mz) === _mz &&
+      _old.role === _role &&
+      _old.facing === _facing
+    ) {
+      if (_loaded && _Cbc) {
+        if (_old.mounted === false) {
+          let _okSp = false;
+          try { _okSp = Boolean(_Cbc.spawnAndAssembleCbcTurret(_sb_lvl, _mx, _my, _mz, _role, _facing, 0.0, _initPitch)); } catch (_eSpM) {}
+          _old.mounted = true;
+          _old.assembled = _okSp;
+          _sb_saveCbcTurrets(_sb_p, _list);
+          return _okSp;
+        }
+        let _okE = Boolean(_Cbc.ensureTurretAssembled(_sb_lvl, _mx, _my, _mz, _role, _facing));
+        if (_okE !== Boolean(_old.assembled)) {
+          _old.assembled = _okE;
+          _sb_saveCbcTurrets(_sb_p, _list);
+        }
+        return _okE;
+      }
+      return true;
+    }
+    if (_Cbc) {
+      try { _Cbc.despawnAndClearTurret(_sb_lvl, Number(_old.mx), Number(_old.my), Number(_old.mz)); } catch (_eOldD) {}
+    }
+  }
+
+  let _assembled = false;
+  if (_loaded && _Cbc) {
+    try {
+      _assembled = Boolean(_Cbc.spawnAndAssembleCbcTurret(_sb_lvl, _mx, _my, _mz, _role, _facing, 0.0, _initPitch));
+    } catch (_eSpC) {
+      _assembled = false;
+    }
+  }
+
+  let _rec = {
+    id: _id,
+    role: _role,
+    mx: _mx,
+    my: _my,
+    mz: _mz,
+    facing: _facing || "north",
+    source: _source || "base",
+    alive: true,
+    mounted: _loaded,
+    assembled: _assembled,
+    yaw: 0.0,
+    pitch: _initPitch,
+    lastFireTick: 0
+  };
+  if (_existingIdx >= 0) _list[_existingIdx] = _rec;
+  else _list.push(_rec);
+  _sb_saveCbcTurrets(_sb_p, _list);
+  return _assembled || !_loaded;
+}
+
+function _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, _source) {
+  if (!_sb_p) return 0;
+  let _list = _sb_loadCbcTurrets(_sb_p);
+  if (_list.length === 0) return 0;
+  let _Cbc = null;
+  try { _Cbc = _sb_cls("com.starfall.bridge.StarfallCbcTurretBridge"); } catch (_eCbcD) {}
+  let _kept = [];
+  let _removed = 0;
+  for (let _i = 0; _i < _list.length; _i++) {
+    let _t = _list[_i];
+    if (!_t) continue;
+    if (_t.source === _source) {
+      if (_sb_lvl && _Cbc) {
+        try { _Cbc.despawnAndClearTurret(_sb_lvl, Number(_t.mx), Number(_t.my), Number(_t.mz)); } catch (_eDc) {}
+      }
+      _removed++;
+    } else {
+      _kept.push(_t);
+    }
+  }
+  if (_removed > 0) _sb_saveCbcTurrets(_sb_p, _kept);
+  return _removed;
+}
+
+function _sb_ensureBaseCbcTurrets(_sb_lvl, _sb_p) {
+  if (!_sb_lvl || !_sb_p) return;
+  if (!_sb_p.getBoolean("sb_core_built")) return;
+  let _wlv = Math.max(0, _sb_p.getInt("sb_wall_lv"));
+  if (_wlv < 2) {
+    _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, "base");
+    return;
+  }
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _r = _sb_getWallRadius(_wlv);
+  let _aaY = (_wlv >= 3) ? (_cy + 5) : (_cy + 4);
+  let _aaOff = _r - 2;
+  let _aaSpecs = [
+    { id: "base_aa_0", dx: -_aaOff, dz: -_aaOff, facing: "north" },
+    { id: "base_aa_1", dx: _aaOff, dz: -_aaOff, facing: "east" },
+    { id: "base_aa_2", dx: -_aaOff, dz: _aaOff, facing: "west" },
+    { id: "base_aa_3", dx: _aaOff, dz: _aaOff, facing: "south" }
+  ];
+  for (let _i = 0; _i < _aaSpecs.length; _i++) {
+    let _s = _aaSpecs[_i];
+    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _s.id, "friendly_aa", _cx + _s.dx, _aaY, _cz + _s.dz, _s.facing, "base");
+  }
+
+  let _agY = (_wlv >= 3) ? (_cy + 5) : (_cy + 4);
+  let _agSpecs = [
+    { id: "base_ag_0", dx: 6, dz: -_r, facing: "north" },
+    { id: "base_ag_1", dx: -6, dz: _r, facing: "south" },
+    { id: "base_ag_2", dx: _r, dz: 6, facing: "east" },
+    { id: "base_ag_3", dx: -_r, dz: -6, facing: "west" }
+  ];
+  for (let _j = 0; _j < _agSpecs.length; _j++) {
+    let _g = _agSpecs[_j];
+    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _g.id, "friendly_ag", _cx + _g.dx, _agY, _cz + _g.dz, _g.facing, "base");
+  }
+}
+
+function _sb_pickOutpostTurretSlot(_sb_p, _sb_op, _slotOrder) {
+  let _cands = [
+    { dx: -7, dz: 0, facing: "west" },
+    { dx: 0, dz: -7, facing: "north" },
+    { dx: 7, dz: 0, facing: "east" },
+    { dx: 0, dz: 7, facing: "south" },
+    { dx: -6, dz: 3, facing: "west" },
+    { dx: 6, dz: -1, facing: "east" }
+  ];
+  let _valid = [];
+  for (let _i = 0; _i < _cands.length; _i++) {
+    let _c = _cands[_i];
+    if (typeof _sb_isCircularOutpostRoadAngle === "function" && _sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _c.dx, _c.dz)) {
+      continue;
+    }
+    if (_c.dx <= -4 && _c.dz <= -4) continue;
+    if (_c.dx >= 3 && _c.dz <= -3) continue;
+    if (_c.dx >= 2 && _c.dz >= 2) continue;
+    if (_c.dx <= -1 && _c.dz >= 1) continue;
+    _valid.push(_c);
+  }
+  if (_valid.length === 0) _valid = _cands;
+  return _valid[_slotOrder % _valid.length];
+}
+
+function _sb_syncOutpostCbcTurrets(_sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_phase) {
+  if (!_sb_lvl || !_sb_p || !_sb_op) return;
+  let _src = "outpost_" + _sb_op.idx;
+  let _owner = String(_sb_op.owner || "enemy");
+  let _tier = Math.max(1, Math.min(5, Number(_sb_op.tier || 1)));
+  let _allowRespawnDead = (_sb_phase !== "watchdog");
+
+  if (_sb_phase === "captured_friendly" || _sb_phase === "captured_enemy") {
+    _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, _src);
+  }
+
+  if (_owner === "enemy") {
+    if (_tier < 3) {
+      _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, _src);
+      return;
+    }
+    let _s0 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 0);
+    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_eaa", "enemy_aa", _sb_op.x + _s0.dx, _sb_oy + 2, _sb_op.z + _s0.dz, _s0.facing, _src, _allowRespawnDead);
+    if (_tier >= 4) {
+      let _s1 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 1);
+      _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_eag", "enemy_ag", _sb_op.x + _s1.dx, _sb_oy + 2, _sb_op.z + _s1.dz, _s1.facing, _src, _allowRespawnDead);
+    }
+    return;
+  }
+
+  // Friendly outpost CBC turrets (bunker spec, fortified, or Lv3+ ammo depot)
+  let _spec = String(_sb_p.getString("sb_wf_spec_" + _sb_op.idx) || "");
+  let _fort = Boolean(_sb_p.getBoolean("sb_wf_fortified_" + _sb_op.idx));
+  let _ammoLv = _sb_p.getInt("sb_wf_ammo_lv_" + _sb_op.idx);
+  if (_spec === "bunker" || _fort || _ammoLv >= 3) {
+    let _sf0 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 0);
+    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_faa", "friendly_aa", _sb_op.x + _sf0.dx, _sb_oy + 2, _sb_op.z + _sf0.dz, _sf0.facing, _src, _allowRespawnDead);
+    if (_fort) {
+      let _sf1 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 1);
+      _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_fag", "friendly_ag", _sb_op.x + _sf1.dx, _sb_oy + 2, _sb_op.z + _sf1.dz, _sf1.facing, _src, _allowRespawnDead);
+    }
+  }
+}
+
+globalThis._sb_onWarfrontOutpostCbcHook = function (_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_phase) {
+  try {
+    _sb_syncOutpostCbcTurrets(_sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_phase);
+  } catch (_eHook) {}
+};
+
+function _sb_isCbcAirHostile(_ent, _mountY) {
+  if (!_ent || !_ent.isAlive()) return false;
+  if (_ent.tags && _ent.tags.contains("sb_tri_air")) return true;
+  let _et = String(_ent.type || "");
+  if (_et === "minecraft:phantom" || _et === "minecraft:blaze" || _et === "minecraft:ghast" || _et === "undead_revamp2:thespectre") {
+    return true;
+  }
+  return _sb_isHostileEnemy(_ent) && Number(_ent.y) >= (_mountY + 4.0);
+}
+
+function _sb_tickCbcTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  let _Cbc = null;
+  try { _Cbc = _sb_cls("com.starfall.bridge.StarfallCbcTurretBridge"); } catch (_eCc) { return; }
+  if (!_Cbc) return;
+
+  try { _Cbc.tickPendingEnemyShells(_sb_lvl, _sb_tick); } catch (_ePs) {}
+  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return;
+
+  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+  let _doWatchdog = ((_sb_tick % 100) === 0);
+  let _doCombat = ((_sb_tick % 10) === 0);
+  if (!_doWatchdog && !_doCombat) return;
+
+  if (_doWatchdog) {
+    // Cleanup destroyed enemy mounts BEFORE watchdog sync so dead turrets are marked alive=false and never respawned
+    let _preList = _sb_loadCbcTurrets(_sb_p);
+    let _preDirty = false;
+    for (let _pi = 0; _pi < _preList.length; _pi++) {
+      let _pt = _preList[_pi];
+      if (!_pt || !_pt.alive) continue;
+      if (_pt.role !== "enemy_aa" && _pt.role !== "enemy_ag") continue;
+      if (_pt.mounted === false) continue;
+      let _pmx = Number(_pt.mx), _pmy = Number(_pt.my), _pmz = Number(_pt.mz);
+      if (!_sb_lvl.isLoaded(new _Pos(_pmx, _pmy, _pmz))) continue;
+      if (!_Cbc.isTurretMountIntact(_sb_lvl, _pmx, _pmy, _pmz)) {
+        _pt.alive = false;
+        _pt.assembled = false;
+        _Cbc.despawnAndClearTurret(_sb_lvl, _pmx, _pmy, _pmz);
+        _preDirty = true;
+      }
+    }
+    if (_preDirty) _sb_saveCbcTurrets(_sb_p, _preList);
+
+    _sb_ensureBaseCbcTurrets(_sb_lvl, _sb_p);
+    if (typeof _sb_buildWarfrontOutpostList === "function") {
+      try {
+        let _wOps = _sb_buildWarfrontOutpostList(_sb_p);
+        for (let _wi = 0; _wi < _wOps.length; _wi++) {
+          let _wop = _wOps[_wi];
+          if (!_sb_p.getBoolean("sb_wf_built_" + _wop.idx)) continue;
+          let _woy = _sb_p.getInt("sb_wf_y_" + _wop.idx);
+          if (_woy > 0) {
+            _sb_syncOutpostCbcTurrets(_sb_lvl, _sb_p, _wop, _woy, "watchdog");
+          }
+        }
+      } catch (_eWopSync) {}
+    }
+  }
+
+  let _list = _sb_loadCbcTurrets(_sb_p);
+  if (_list.length === 0) return;
+
+  let _basePowered = (_sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
+  let _citadelAlive = _sb_p.getBoolean("sb_citadel_alive");
+  let _dirty = false;
+
+  for (let _i = 0; _i < _list.length; _i++) {
+    let _t = _list[_i];
+    if (!_t || !_t.alive) continue;
+    let _mx = Number(_t.mx), _my = Number(_t.my), _mz = Number(_t.mz);
+    let _pos = new _Pos(_mx, _my, _mz);
+    if (!_sb_lvl.isLoaded(_pos)) continue;
+
+    if (!_t.assembled || _doWatchdog) {
+      let _isEnemy = (_t.role === "enemy_aa" || _t.role === "enemy_ag");
+      if (_isEnemy && _t.mounted !== false && !_Cbc.isTurretMountIntact(_sb_lvl, _mx, _my, _mz)) {
+        _t.alive = false;
+        _t.assembled = false;
+        _Cbc.despawnAndClearTurret(_sb_lvl, _mx, _my, _mz);
+        _dirty = true;
+        continue;
+      }
+      if (_t.mounted === false) {
+        let _initP = (String(_t.role || "").indexOf("_aa") !== -1) ? 45.0 : 0.0;
+        let _okSp = false;
+        try { _okSp = Boolean(_Cbc.spawnAndAssembleCbcTurret(_sb_lvl, _mx, _my, _mz, _t.role, _t.facing || "north", 0.0, _initP)); } catch (_eSpL) {}
+        _t.mounted = true;
+        _t.assembled = _okSp;
+        _dirty = true;
+      } else {
+        let _okAsm = Boolean(_Cbc.ensureTurretAssembled(_sb_lvl, _mx, _my, _mz, _t.role, _t.facing || "north"));
+        if (_okAsm !== Boolean(_t.assembled)) {
+          _t.assembled = _okAsm;
+          _dirty = true;
+        }
+      }
+    }
+
+    if (!_doCombat || !_t.assembled) continue;
+
+    if (_t.source === "base" && !_basePowered) continue;
+    if (_t.source === "citadel" && !_citadelAlive) continue;
+    if (_t.source && _t.source.indexOf("outpost_") === 0) {
+      let _opIdxS = _t.source.substring(8);
+      let _curOwner = _sb_p.contains("sb_wf_owner_" + _opIdxS) ? String(_sb_p.getString("sb_wf_owner_" + _opIdxS)) : "";
+      let _wantFriendly = (_t.role.indexOf("friendly_") === 0);
+      if ((_wantFriendly && _curOwner === "enemy") || (!_wantFriendly && _curOwner === "friendly")) {
+        _t.alive = false;
+        _Cbc.despawnAndClearTurret(_sb_lvl, _mx, _my, _mz);
+        _dirty = true;
+        continue;
+      }
+    }
+
+    let _range = 72.0;
+    let _minRange = 0.0;
+    let _interval = 20;
+    let _dmg = 10.0;
+    if (_t.role === "friendly_aa") {
+      _range = 72.0; _minRange = 0.0; _interval = 15; _dmg = 12.0;
+    } else if (_t.role === "friendly_ag") {
+      _range = 64.0; _minRange = 10.0; _interval = 35; _dmg = 28.0;
+    } else if (_t.role === "enemy_aa") {
+      _range = 96.0; _minRange = 0.0; _interval = 20; _dmg = 5.5;
+    } else {
+      _range = 72.0; _minRange = 12.0; _interval = 80; _dmg = 16.0;
+    }
+
+    let _box = new _AABB(_mx - _range, _my - 20, _mz - _range, _mx + _range, _my + 64, _mz + _range);
+    let _ents = _sb_lvl.getEntitiesWithin(_box);
+    let _best = null;
+    let _bestDist2 = _range * _range;
+    let _minD2 = _minRange * _minRange;
+    let _px = _mx + 0.5, _py = _my + 2.5, _pz = _mz + 0.5;
+
+    for (let _ei = 0; _ei < _ents.size(); _ei++) {
+      let _e = _ents.get(_ei);
+      if (!_e || !_e.isAlive()) continue;
+      let _et = String(_e.type || "");
+      let _ex = Number(_e.x), _ey = Number(_e.y) + 1.0, _ez = Number(_e.z);
+      let _d2 = Math.pow(_ex - _px, 2) + Math.pow(_ey - _py, 2) + Math.pow(_ez - _pz, 2);
+      if (_d2 > _bestDist2 || _d2 < _minD2) continue;
+
+      if (_t.role === "friendly_aa") {
+        if (_et === "minecraft:player" || _sb_isFriendlyDefender(_e)) continue;
+        if (!_sb_isCbcAirHostile(_e, _my)) continue;
+      } else if (_t.role === "friendly_ag") {
+        if (_et === "minecraft:player" || _sb_isFriendlyDefender(_e)) continue;
+        if (_sb_isCbcAirHostile(_e, _my)) continue;
+        let _isPriority = Boolean(
+          _et.indexOf("mutantmonsters:") === 0 ||
+          (_e.tags && (_e.tags.contains("sb_lane_enemy") || _e.tags.contains("sb_night_raider") || _e.tags.contains("sb_bm_sapper")))
+        );
+        if (!_isPriority && !_sb_isHostileEnemy(_e)) continue;
+      } else if (_t.role === "enemy_aa") {
+        let _isPl = (_et === "minecraft:player") || (typeof _e.isPlayer === "function" && _e.isPlayer());
+        let _isAirVeh = (_et.indexOf("superbwarfare:") === 0 || _et.indexOf("fcp:") === 0);
+        if (!_isPl && !_isAirVeh) continue;
+        if (_isPl && (_e.isSpectator() || (typeof _e.isCreative === "function" && _e.isCreative()))) continue;
+        if (Number(_e.y) < (_my + 6.0)) continue;
+      } else {
+        // enemy_ag
+        let _isPlG = (_et === "minecraft:player") || (typeof _e.isPlayer === "function" && _e.isPlayer());
+        let _isVehG = (_et.indexOf("superbwarfare:") === 0 || _et.indexOf("fcp:") === 0) && typeof _e.getMaxHealth === "function";
+        let _isFGuard = Boolean(_e.tags && (_e.tags.contains("sb_base_guard") || _e.tags.contains("sb_hired_guard") || _e.tags.contains("sb_lane_friendly")));
+        if (!_isPlG && !_isVehG && !_isFGuard) continue;
+        if (_isPlG && (_e.isSpectator() || (typeof _e.isCreative === "function" && _e.isCreative()))) continue;
+      }
+
+      _bestDist2 = _d2;
+      _best = _e;
+    }
+
+    if (!_best) continue;
+    let _tx = Number(_best.x), _ty = Number(_best.y) + 1.0, _tz = Number(_best.z);
+    let _lastFire = Number(_t.lastFireTick || 0);
+    if (_lastFire > _sb_tick + 200) _lastFire = 0;
+
+    if ((_sb_tick - _lastFire) >= _interval) {
+      let _fired = Boolean(_Cbc.fireTurretVolley(_sb_lvl, _mx, _my, _mz, _t.role, _best, _tx, _ty, _tz, _dmg, _sb_tick));
+      if (_fired) {
+        _t.lastFireTick = _sb_tick;
+        _sb_p.putInt("sb_cbc_shots_total", _sb_p.getInt("sb_cbc_shots_total") + 1);
+        _dirty = true;
+      }
+    } else {
+      try { _Cbc.aimTurretAtTarget(_sb_lvl, _mx, _my, _mz, _tx, _ty, _tz); } catch (_eAim) {}
+    }
+  }
+
+  if (_dirty) {
+    _sb_saveCbcTurrets(_sb_p, _list);
+  }
+}
+
+PlayerEvents.inventoryChanged(_sb_ev => {
+  try {
+    let _pl = _sb_ev.player;
+    if (!_pl || _pl.isCreative() || _pl.isSpectator()) return;
+    let _srv = _sb_ev.server;
+    if (!_srv) return;
+    let _itemId = _sb_ev.item ? String(_sb_ev.item.id || "") : "";
+    let _inv = _pl.inventory;
+    let _hit = _sb_isBlockedCbcId(_itemId);
+    let _removed = 0;
+    if (_inv) {
+      for (let _i = 0; _i < _inv.getContainerSize(); _i++) {
+        let _st = _inv.getItem(_i);
+        if (_st && !_st.isEmpty() && _sb_isBlockedCbcId(_st.id)) {
+          _removed += Number(_st.count || 1);
+          _inv.setItem(_i, Item.of("minecraft:air"));
+          _hit = true;
+        }
+      }
+    }
+    if (_hit || _removed > 0) {
+      let _p = _srv.persistentData;
+      _sb_recordCbcBlockedOp(_p, _pl, "§c[系統禁制] Create／CBC 物件僅供系統砲塔驅動，已自動回收。");
+    }
+  } catch (_eCbcInv) {}
+});
+
+

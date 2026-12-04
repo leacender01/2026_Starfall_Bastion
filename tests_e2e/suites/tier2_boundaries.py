@@ -321,7 +321,7 @@ def run_tier2_suite(
             srv.rcon_command("bastion gate_test north 3000")
             st = run_probe(srv, "state")
             cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
-            blk = run_probe(srv, f"block_at {cx} {cy + 1} {cz - 54}")
+            blk = run_probe(srv, f"block_at {cx} {cy + 1} {cz - 60}")
             ok = st["sb_gate_hp_north"] == 0 and blk["id"] == "minecraft:air"
             return ok, f"north_hp={st['sb_gate_hp_north']}, center_block={blk['id']}"
 

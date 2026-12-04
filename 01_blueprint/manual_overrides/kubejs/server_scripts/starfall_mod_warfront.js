@@ -166,76 +166,547 @@ function _sb_findPlainsSpawn(_sb_lvl) {
   return { x: _bestX, y: _bestY, z: _bestZ };
 }
 
-function _sb_buildWarfrontOutpostList(_sb_p) {
+var _sb_wfTopologyGenCounter = 0;
+
+function _sb_wfPrng(_seed) {
+  let _s = (_seed | 0) || 133742;
+  return function () {
+    _s = (_s + 0x6D2B79F5) | 0;
+    let _t = Math.imul(_s ^ (_s >>> 15), 1 | _s);
+    _t = (_t + Math.imul(_t ^ (_t >>> 7), 61 | _t)) ^ _t;
+    return ((_t ^ (_t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function _sb_wfHashInt(_a, _b) {
+  let _h = ((_a | 0) ^ Math.imul((_b | 0) + 0x9E3779B9, 0x85EBCA6B)) | 0;
+  _h = Math.imul(_h ^ (_h >>> 13), 0xC2B2AE35) | 0;
+  return (_h ^ (_h >>> 16)) >>> 0;
+}
+
+function _sb_onWarfrontOutpostMaterialized(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_phase) {
+  try {
+    let _fn = globalThis._sb_onWarfrontOutpostCbcHook;
+    if (typeof _fn === "function") {
+      _fn(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_phase || "materialize");
+    }
+  } catch (_eCbcH) {}
+}
+
+function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
+  if (!_sb_p) return null;
+  if (_sb_p.contains("sb_wf_topology_json") && _sb_p.getBoolean("sb_wf_v4_circular")) {
+    let _existingRaw = String(_sb_p.getString("sb_wf_topology_json") || "");
+    if (_existingRaw && _existingRaw.charAt(0) === "{") {
+      try {
+        let _parsed = JSON.parse(_existingRaw);
+        if (_parsed && Array.isArray(_parsed.nodes) && _parsed.nodes.length >= 16) {
+          return _parsed;
+        }
+      } catch (_eParseTop) {}
+    }
+  }
+
   let _cx = _sb_p.getInt("sb_core_x");
   let _cz = _sb_p.getInt("sb_core_z");
   let _cfg = _sb_getWarfrontConfig(_sb_p.getString("sb_difficulty"));
   let _cd = _cfg.citadelDist;
-  let _list = [];
+  let _rx = _sb_p.contains("sb_citadel_x") ? _sb_p.getInt("sb_citadel_x") : (_cx + _cd);
+  let _rz = _sb_p.contains("sb_citadel_z") ? _sb_p.getInt("sb_citadel_z") : (_cz + _cd);
+  let _wallR = (typeof _sb_getWallRadius === "function")
+    ? _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv") || 1))
+    : 22;
 
-  let _mk = function (_lane, _code, _tier, _dx, _dz, _defOwner, _labelBase) {
-    let _idx = _list.length;
-    let _ownKey = "sb_wf_owner_" + _idx;
-    let _owner = _sb_p.contains(_ownKey) ? String(_sb_p.getString(_ownKey)) : _defOwner;
-    let _name;
-    if (_defOwner === "friendly") {
-      _name = _code + " " + _labelBase;
-    } else if (_owner === "friendly") {
-      _name = "✓ " + _code + " " + _labelBase + " (已奪還 Lv" + _tier + ")";
-    } else {
-      _name = _code + " " + _labelBase + " [Lv" + _tier + "]";
+  let _seed = _sb_p.contains("sb_wf_seed") ? (_sb_p.getInt("sb_wf_seed") | 0) : 0;
+  if (_seed === 0) {
+    let _wSeed = 0;
+    try {
+      if (_sb_lvlOpt && typeof _sb_lvlOpt.getSeed === "function") {
+        _wSeed = Number(_sb_lvlOpt.getSeed()) | 0;
+      }
+    } catch (_eWs) {}
+    _sb_wfTopologyGenCounter++;
+    let _reloc = _sb_p.getInt("sb_relocate_count") | 0;
+    let _entropy = (Math.floor(Math.random() * 0x7fffffff) ^ (_sb_wfTopologyGenCounter * 0x45d9f3b)) | 0;
+    _seed = (_wSeed ^ (_cx * 73856093) ^ (_cz * 19349663) ^ (_reloc * 83492791) ^ _entropy) | 0;
+    if (_seed === 0) _seed = 133742;
+    _sb_p.putInt("sb_wf_seed", _seed);
+  }
+  let _rng = _sb_wfPrng(_seed);
+
+  let _nodes = [];
+  let _citDist = Math.max(400, Math.hypot(_rx - _cx, _rz - _cz));
+  let _citAng = Math.atan2(_rz - _cz, _rx - _cx);
+
+  let _placeNode = function (_nomAng, _nomRad, _angJitDeg, _radJitFrac, _lane, _code, _tier, _defOwner, _labelBase) {
+    let _idx = _nodes.length;
+    let _minRad = (_defOwner === "friendly") ? 95 : 175;
+    let _maxRad = (_defOwner === "friendly") ? 148 : Math.max(220, _citDist - 100);
+    let _bestX = Math.round(_cx + Math.cos(_nomAng) * _nomRad);
+    let _bestZ = Math.round(_cz + Math.sin(_nomAng) * _nomRad);
+    let _foundValid = false;
+    let _angRad = (_angJitDeg * Math.PI) / 180.0;
+
+    for (let _try = 0; _try < 96; _try++) {
+      let _jitA = (_rng() * 2.0 - 1.0) * _angRad * (_try >= 32 ? 1.45 : 1.0);
+      let _jitR = 1.0 + (_rng() * 2.0 - 1.0) * _radJitFrac;
+      let _r = Math.max(_minRad, Math.min(_maxRad, _nomRad * _jitR + (_try >= 32 ? (_try - 32) * 3 : 0)));
+      let _a = _nomAng + _jitA;
+      let _tx = Math.round(_cx + Math.cos(_a) * _r);
+      let _tz = Math.round(_cz + Math.sin(_a) * _r);
+      let _dCore = Math.hypot(_tx - _cx, _tz - _cz);
+      let _dCit = Math.hypot(_tx - _rx, _tz - _rz);
+      if (_dCore < 95 || _dCit < 95) continue;
+      let _minSep = 1e9;
+      for (let _ni = 0; _ni < _nodes.length; _ni++) {
+        let _sep = Math.hypot(_tx - _nodes[_ni].x, _tz - _nodes[_ni].z);
+        if (_sep < _minSep) _minSep = _sep;
+      }
+      if (_minSep >= 95.0) {
+        _bestX = _tx;
+        _bestZ = _tz;
+        _foundValid = true;
+        break;
+      }
     }
-    _list.push({
+
+    if (!_foundValid) {
+      let _ringMax = Math.max(_maxRad, _citDist + 240);
+      for (let _stepR = 0; _stepR <= _ringMax && !_foundValid; _stepR += 16) {
+        let _rCands = (_stepR === 0) ? [_nomRad] : [_nomRad + _stepR, _nomRad - _stepR];
+        for (let _rc = 0; _rc < _rCands.length && !_foundValid; _rc++) {
+          let _rTry = _rCands[_rc];
+          if (_rTry < _minRad) continue;
+          if (_stepR < 160 && _rTry > _maxRad) continue;
+          for (let _ak = 0; _ak < 24; _ak++) {
+            let _aSign = (_ak % 2 === 0) ? 1 : -1;
+            let _aTry = _nomAng + _aSign * Math.ceil(_ak / 2) * (Math.PI / 12);
+            let _tx2 = Math.round(_cx + Math.cos(_aTry) * _rTry);
+            let _tz2 = Math.round(_cz + Math.sin(_aTry) * _rTry);
+            let _dCore2 = Math.hypot(_tx2 - _cx, _tz2 - _cz);
+            let _dCit2 = Math.hypot(_tx2 - _rx, _tz2 - _rz);
+            if (_dCore2 < 95 || _dCit2 < 95) continue;
+            let _minSep2 = 1e9;
+            for (let _ni2 = 0; _ni2 < _nodes.length; _ni2++) {
+              let _sep2 = Math.hypot(_tx2 - _nodes[_ni2].x, _tz2 - _nodes[_ni2].z);
+              if (_sep2 < _minSep2) _minSep2 = _sep2;
+            }
+            if (_minSep2 >= 95.0) {
+              _bestX = _tx2;
+              _bestZ = _tz2;
+              _foundValid = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    _nodes.push({
       idx: _idx,
       id: "wf_outpost_" + _idx,
       lane: _lane,
       code: _code,
       tier: _tier,
-      x: _cx + _dx,
-      z: _cz + _dz,
-      dist: Math.round(Math.hypot(_dx, _dz)),
+      x: _bestX,
+      z: _bestZ,
       defOwner: _defOwner,
-      owner: _owner,
-      name: _name
+      labelBase: _labelBase,
+      links: []
     });
+    return _idx;
   };
 
-  // Friendly perimeter (4 directions covering wide frontlines around base)
-  _mk("center", "[F1]", 1, 85, 85, "friendly", "友方中路前哨");
-  _mk("east",   "[F2]", 1, 115, 20, "friendly", "友方東翼前哨");
-  _mk("south",  "[F3]", 1, 20, 115, "friendly", "友方南翼前哨");
-  _mk("north",  "[F4]", 1, 30, -95, "friendly", "友方北翼警戒哨");
+  // 4 Friendly forward outposts spread across 4 separated perimeter sectors (guaranteed >= 95m separation)
+  let _idxF1 = _placeNode(_citAng, 118, 18, 0.14, "center", "[F1]", 1, "friendly", "友方中路前哨");
+  let _idxF2 = _placeNode(_citAng - Math.PI * 0.45, 122, 18, 0.14, "east", "[F2]", 1, "friendly", "友方東翼前哨");
+  let _idxF3 = _placeNode(_citAng + Math.PI * 0.45, 122, 18, 0.14, "south", "[F3]", 1, "friendly", "友方南翼前哨");
+  let _idxF4 = _placeNode(_citAng - Math.PI * 0.90, 120, 18, 0.14, "north", "[F4]", 1, "friendly", "友方北翼警戒哨");
 
-  // Lane A: Center SE Highway (steps 175 -> citadelDist - 150, Tier 1 -> 5)
-  let _eStart = 175;
-  let _eEnd = Math.max(_eStart + 200, _cd - 150);
-  let _cCnt = Math.max(1, _cfg.centerEnemy);
+  // Lane A: Center Spine Enemy Outposts (5..7 nodes from ~225m up to citadel - 140m)
+  let _cCnt = Math.max(4, Math.min(7, _cfg.centerEnemy));
+  let _aStart = 230;
+  let _aEnd = Math.max(_aStart + 240, _citDist - 145);
+  let _aIdxs = [];
   for (let _ci = 0; _ci < _cCnt; _ci++) {
     let _frac = (_cCnt === 1) ? 0.0 : (_ci / (_cCnt - 1));
-    let _step = Math.round(_eStart + (_eEnd - _eStart) * _frac);
+    let _rNom = _aStart + (_aEnd - _aStart) * _frac;
     let _tier = Math.max(1, Math.min(5, 1 + Math.floor(_frac * 4.99)));
-    _mk("center", "[A" + (_ci + 1) + "]", _tier, _step, _step, "enemy", "中路重裝據點");
+    _aIdxs.push(_placeNode(_citAng, _rNom, 22, 0.18, "center", "[A" + (_ci + 1) + "]", _tier, "enemy", "中路重裝據點"));
   }
 
   // Lane B: East Flank (4 sectors Lv1 -> Lv4)
-  _mk("east", "[B1]", 1, 225, 42, "enemy", "東翼沙包陣地");
-  _mk("east", "[B2]", 2, 390, 115, "enemy", "東翼機槍碉堡");
-  _mk("east", "[B3]", 3, 620, 260, "enemy", "東翼重裝前線");
-  _mk("east", "[B4]", 4, Math.round(_cd * 0.64), Math.round(_cd * 0.32), "enemy", "東翼砲兵要塞");
+  let _bRadii = [235, 415, 650, Math.round(_citDist * 0.72)];
+  let _bIdxs = [];
+  let _bLabels = ["東翼沙包陣地", "東翼機槍碉堡", "東翼重裝前線", "東翼砲兵要塞"];
+  for (let _bi = 0; _bi < 4; _bi++) {
+    _bIdxs.push(_placeNode(_citAng - 0.56 + _bi * 0.05, _bRadii[_bi], 20, 0.18, "east", "[B" + (_bi + 1) + "]", _bi + 1, "enemy", _bLabels[_bi]));
+  }
 
   // Lane C: South Flank (4 sectors Lv1 -> Lv4)
-  _mk("south", "[C1]", 1, 42, 225, "enemy", "南翼警戒陣地");
-  _mk("south", "[C2]", 2, 115, 390, "enemy", "南翼機槍碉堡");
-  _mk("south", "[C3]", 3, 260, 620, "enemy", "南翼重裝前線");
-  _mk("south", "[C4]", 4, Math.round(_cd * 0.32), Math.round(_cd * 0.64), "enemy", "南翼裝甲要塞");
+  let _cRadii = [235, 415, 650, Math.round(_citDist * 0.72)];
+  let _cIdxs = [];
+  let _cLabels = ["南翼警戒陣地", "南翼機槍碉堡", "南翼重裝前線", "南翼裝甲要塞"];
+  for (let _si = 0; _si < 4; _si++) {
+    _cIdxs.push(_placeNode(_citAng + 0.56 - _si * 0.05, _cRadii[_si], 20, 0.18, "south", "[C" + (_si + 1) + "]", _si + 1, "enemy", _cLabels[_si]));
+  }
 
   // Lane D: North & West Flank (4 perimeter sectors Lv1 -> Lv2)
-  _mk("north", "[D1]", 1, 60, -195, "enemy", "北翼前哨營地");
-  _mk("north", "[D2]", 2, 220, -290, "enemy", "北翼偵察據點");
-  _mk("west",  "[D3]", 1, -195, 48, "enemy", "西翼封鎖哨站");
-  _mk("west",  "[D4]", 2, -320, -115, "enemy", "西翼滲透營地");
+  let _idxD1 = _placeNode(_citAng - Math.PI * 0.65, 220, 24, 0.18, "north", "[D1]", 1, "enemy", "北翼前哨營地");
+  let _idxD2 = _placeNode(_citAng - Math.PI * 0.45, 360, 24, 0.18, "north", "[D2]", 2, "enemy", "北翼偵察據點");
+  let _idxD3 = _placeNode(_citAng + Math.PI * 0.78, 220, 24, 0.18, "west", "[D3]", 1, "enemy", "西翼封鎖哨站");
+  let _idxD4 = _placeNode(_citAng - Math.PI * 0.96, 350, 24, 0.18, "west", "[D4]", 2, "enemy", "西翼滲透營地");
 
+  // Multi-road graph builder: guarantees >= 2 road links for EVERY outpost
+  let _edges = [];
+  let _edgeSeen = {};
+  let _addLink = function (_tokA, _tokB, _laneTag) {
+    let _k1 = _tokA + "->" + _tokB;
+    let _k2 = _tokB + "->" + _tokA;
+    if (_tokA === _tokB || _edgeSeen[_k1] || _edgeSeen[_k2]) return;
+    _edgeSeen[_k1] = true;
+    _edgeSeen[_k2] = true;
+    let _edgeKey = _tokA + "__" + _tokB;
+    _edges.push({ key: _edgeKey, a: _tokA, b: _tokB, lane: _laneTag || "center" });
+    if (_tokA.indexOf("op_") === 0) {
+      let _ia = parseInt(_tokA.substring(3), 10);
+      if (_nodes[_ia] && _nodes[_ia].links.indexOf(_tokB) === -1) _nodes[_ia].links.push(_tokB);
+    }
+    if (_tokB.indexOf("op_") === 0) {
+      let _ib = parseInt(_tokB.substring(3), 10);
+      if (_nodes[_ib] && _nodes[_ib].links.indexOf(_tokA) === -1) _nodes[_ib].links.push(_tokA);
+    }
+  };
+  let _opTok = function (_i) { return "op_" + _i; };
+
+  // Base gate causeways -> friendly perimeter
+  _addLink("base_se", _opTok(_idxF1), "center");
+  _addLink("base_east", _opTok(_idxF2), "east");
+  _addLink("base_south", _opTok(_idxF3), "south");
+  _addLink("base_north", _opTok(_idxF4), "north");
+  _addLink("base_west", _opTok(_idxD3), "west");
+
+  // Friendly inner ring & cross-lane links
+  _addLink(_opTok(_idxF1), _opTok(_idxF2), "center");
+  _addLink(_opTok(_idxF1), _opTok(_idxF3), "center");
+  _addLink(_opTok(_idxF2), _opTok(_idxF4), "east");
+  _addLink(_opTok(_idxF3), _opTok(_idxD3), "south");
+  _addLink(_opTok(_idxF4), _opTok(_idxD4), "north");
+
+  // Primary forward spines
+  _addLink(_opTok(_idxF1), _opTok(_aIdxs[0]), "center");
+  for (let _ai = 0; _ai < _aIdxs.length - 1; _ai++) {
+    _addLink(_opTok(_aIdxs[_ai]), _opTok(_aIdxs[_ai + 1]), "center");
+  }
+  _addLink(_opTok(_aIdxs[_aIdxs.length - 1]), "citadel_center", "center");
+
+  _addLink(_opTok(_idxF2), _opTok(_bIdxs[0]), "east");
+  for (let _bi2 = 0; _bi2 < _bIdxs.length - 1; _bi2++) {
+    _addLink(_opTok(_bIdxs[_bi2]), _opTok(_bIdxs[_bi2 + 1]), "east");
+  }
+  _addLink(_opTok(_bIdxs[_bIdxs.length - 1]), "citadel_east", "east");
+
+  _addLink(_opTok(_idxF3), _opTok(_cIdxs[0]), "south");
+  for (let _si2 = 0; _si2 < _cIdxs.length - 1; _si2++) {
+    _addLink(_opTok(_cIdxs[_si2]), _opTok(_cIdxs[_si2 + 1]), "south");
+  }
+  _addLink(_opTok(_cIdxs[_cIdxs.length - 1]), "citadel_south", "south");
+
+  _addLink(_opTok(_idxF4), _opTok(_idxD1), "north");
+  _addLink(_opTok(_idxD1), _opTok(_idxD2), "north");
+  _addLink(_opTok(_idxD2), _opTok(_bIdxs[1]), "north");
+
+  _addLink(_opTok(_idxD3), _opTok(_idxD4), "west");
+  _addLink(_opTok(_idxD4), _opTok(_idxD1), "west");
+
+  // Cross-lane lateral links
+  _addLink(_opTok(_aIdxs[0]), _opTok(_bIdxs[0]), "center");
+  _addLink(_opTok(_aIdxs[0]), _opTok(_cIdxs[0]), "center");
+  if (_aIdxs.length >= 2) {
+    _addLink(_opTok(_aIdxs[1]), _opTok(_bIdxs[1]), "east");
+    _addLink(_opTok(_aIdxs[1]), _opTok(_cIdxs[1]), "south");
+  }
+  if (_aIdxs.length >= 3) {
+    _addLink(_opTok(_aIdxs[2]), _opTok(_bIdxs[2]), "east");
+    _addLink(_opTok(_aIdxs[2]), _opTok(_cIdxs[2]), "south");
+  }
+  _addLink(_opTok(_aIdxs[_aIdxs.length - 1]), _opTok(_bIdxs[_bIdxs.length - 1]), "east");
+  _addLink(_opTok(_aIdxs[_aIdxs.length - 1]), _opTok(_cIdxs[_cIdxs.length - 1]), "south");
+  _addLink(_opTok(_idxD1), _opTok(_bIdxs[0]), "north");
+  _addLink(_opTok(_idxD2), _opTok(_aIdxs[Math.min(1, _aIdxs.length - 1)]), "north");
+
+  // Degree guarantee: EVERY outpost MUST have >= 2 distinct road links
+  for (let _ni = 0; _ni < _nodes.length; _ni++) {
+    while (_nodes[_ni].links.length < 2) {
+      let _bestNb = -1;
+      let _bestNbD = 1e9;
+      for (let _nj = 0; _nj < _nodes.length; _nj++) {
+        if (_ni === _nj) continue;
+        let _tokJ = _opTok(_nj);
+        if (_nodes[_ni].links.indexOf(_tokJ) !== -1) continue;
+        let _d = Math.hypot(_nodes[_ni].x - _nodes[_nj].x, _nodes[_ni].z - _nodes[_nj].z);
+        if (_d < _bestNbD) {
+          _bestNbD = _d;
+          _bestNb = _nj;
+        }
+      }
+      if (_bestNb < 0) break;
+      _addLink(_opTok(_ni), _opTok(_bestNb), _nodes[_ni].lane);
+    }
+  }
+
+  let _topo = {
+    v: 4,
+    seed: _seed,
+    cx: _cx,
+    cz: _cz,
+    rx: _rx,
+    rz: _rz,
+    wallR: _wallR,
+    nodes: _nodes,
+    edges: _edges
+  };
+
+  for (let _wi = 0; _wi < _nodes.length; _wi++) {
+    let _nd = _nodes[_wi];
+    _sb_p.putInt("sb_wf_x_" + _wi, _nd.x);
+    _sb_p.putInt("sb_wf_z_" + _wi, _nd.z);
+    _sb_p.putString("sb_wf_links_" + _wi, _nd.links.join(","));
+  }
+  _sb_p.putString("sb_wf_topology_json", JSON.stringify(_topo));
+  _sb_p.putBoolean("sb_wf_v4_circular", true);
+  return _topo;
+}
+
+function _sb_loadWarfrontTopology(_sb_p, _sb_lvlOpt) {
+  if (!_sb_p) return null;
+  if (_sb_p.contains("sb_wf_topology_json") && _sb_p.getBoolean("sb_wf_v4_circular")) {
+    let _raw = String(_sb_p.getString("sb_wf_topology_json") || "");
+    if (_raw && _raw.charAt(0) === "{") {
+      try {
+        let _t = JSON.parse(_raw);
+        if (_t && Array.isArray(_t.nodes) && _t.nodes.length >= 16) return _t;
+      } catch (_eT) {}
+    }
+  }
+  return _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt);
+}
+
+function _sb_buildWarfrontOutpostList(_sb_p) {
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _topo = _sb_loadWarfrontTopology(_sb_p, null);
+  let _list = [];
+  if (!_topo || !Array.isArray(_topo.nodes)) return _list;
+
+  for (let _i = 0; _i < _topo.nodes.length; _i++) {
+    let _nd = _topo.nodes[_i];
+    let _idx = Number(_nd.idx);
+    let _ox = _sb_p.contains("sb_wf_x_" + _idx) ? _sb_p.getInt("sb_wf_x_" + _idx) : Number(_nd.x);
+    let _oz = _sb_p.contains("sb_wf_z_" + _idx) ? _sb_p.getInt("sb_wf_z_" + _idx) : Number(_nd.z);
+    let _linksStr = _sb_p.contains("sb_wf_links_" + _idx) ? String(_sb_p.getString("sb_wf_links_" + _idx) || "") : "";
+    let _links = _linksStr ? _linksStr.split(",") : (Array.isArray(_nd.links) ? _nd.links : []);
+    let _ownKey = "sb_wf_owner_" + _idx;
+    let _owner = _sb_p.contains(_ownKey) ? String(_sb_p.getString(_ownKey)) : _nd.defOwner;
+    let _name;
+    if (_nd.defOwner === "friendly") {
+      _name = _nd.code + " " + _nd.labelBase;
+    } else if (_owner === "friendly") {
+      _name = "✓ " + _nd.code + " " + _nd.labelBase + " (已奪還 Lv" + _nd.tier + ")";
+    } else {
+      _name = _nd.code + " " + _nd.labelBase + " [Lv" + _nd.tier + "]";
+    }
+    _list.push({
+      idx: _idx,
+      id: _nd.id || ("wf_outpost_" + _idx),
+      lane: _nd.lane,
+      code: _nd.code,
+      tier: _nd.tier,
+      x: _ox,
+      z: _oz,
+      dist: Math.round(Math.hypot(_ox - _cx, _oz - _cz)),
+      defOwner: _nd.defOwner,
+      owner: _owner,
+      name: _name,
+      links: _links
+    });
+  }
   return _list;
+}
+
+function _sb_resolveTopologyEndpoint(_topo, _tok, _sb_p) {
+  let _cx = _sb_p ? _sb_p.getInt("sb_core_x") : _topo.cx;
+  let _cz = _sb_p ? _sb_p.getInt("sb_core_z") : _topo.cz;
+  let _rx = (_sb_p && _sb_p.contains("sb_citadel_x")) ? _sb_p.getInt("sb_citadel_x") : _topo.rx;
+  let _rz = (_sb_p && _sb_p.contains("sb_citadel_z")) ? _sb_p.getInt("sb_citadel_z") : _topo.rz;
+  let _wallR = (typeof _sb_getWallRadius === "function" && _sb_p)
+    ? _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv") || 1))
+    : (_topo.wallR || 22);
+  if (_tok === "base_se") return { x: _cx + _wallR + 11, z: _cz + _wallR + 11, opIdx: -1, kind: "base" };
+  if (_tok === "base_east") return { x: _cx + _wallR + 11, z: _cz, opIdx: -1, kind: "base" };
+  if (_tok === "base_south") return { x: _cx, z: _cz + _wallR + 11, opIdx: -1, kind: "base" };
+  if (_tok === "base_north") return { x: _cx, z: _cz - _wallR - 11, opIdx: -1, kind: "base" };
+  if (_tok === "base_west") return { x: _cx - _wallR - 11, z: _cz, opIdx: -1, kind: "base" };
+  if (_tok === "citadel_center") return { x: _rx - 26, z: _rz - 26, opIdx: -1, kind: "citadel" };
+  if (_tok === "citadel_east") return { x: _rx - 26, z: _rz - 12, opIdx: -1, kind: "citadel" };
+  if (_tok === "citadel_south") return { x: _rx - 12, z: _rz - 26, opIdx: -1, kind: "citadel" };
+  if (_tok && _tok.indexOf("op_") === 0) {
+    let _idx = parseInt(_tok.substring(3), 10);
+    let _nd = _topo.nodes[_idx];
+    if (_nd) {
+      let _ox = (_sb_p && _sb_p.contains("sb_wf_x_" + _idx)) ? _sb_p.getInt("sb_wf_x_" + _idx) : _nd.x;
+      let _oz = (_sb_p && _sb_p.contains("sb_wf_z_" + _idx)) ? _sb_p.getInt("sb_wf_z_" + _idx) : _nd.z;
+      return { x: _ox, z: _oz, opIdx: _idx, kind: "outpost" };
+    }
+  }
+  return null;
+}
+
+function _sb_computeBezierRoadGeometry(_topo, _edge, _sb_p) {
+  let _A = _sb_resolveTopologyEndpoint(_topo, _edge.a, _sb_p);
+  let _B = _sb_resolveTopologyEndpoint(_topo, _edge.b, _sb_p);
+  if (!_A || !_B) return null;
+  let _dx = _B.x - _A.x;
+  let _dz = _B.z - _A.z;
+  let _len = Math.max(1.0, Math.hypot(_dx, _dz));
+  let _ux = _dx / _len;
+  let _uz = _dz / _len;
+  let _px = -_uz;
+  let _pz = _ux;
+
+  let _h1 = _sb_wfHashInt(_topo.seed || 1, (_A.x * 73856093) ^ (_B.z * 19349663) ^ (_A.z * 83492791));
+  let _h2 = _sb_wfHashInt(_h1, (_B.x * 2654435761) | 0);
+  let _r01 = (_h1 & 0xFFFF) / 65535.0;
+  let _r02 = (_h2 & 0xFFFF) / 65535.0;
+  let _curv = Math.max(12.0, Math.min(42.0, _len * (0.12 + 0.12 * _r01)));
+  let _sign1 = ((_h1 >>> 16) & 1) === 0 ? 1.0 : -1.0;
+  let _sign2 = (_r02 < 0.70) ? _sign1 : -_sign1;
+
+  let _cx = _sb_p ? _sb_p.getInt("sb_core_x") : _topo.cx;
+  let _cz = _sb_p ? _sb_p.getInt("sb_core_z") : _topo.cz;
+  let _wallR = (typeof _sb_getWallRadius === "function" && _sb_p)
+    ? _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv") || 1))
+    : (_topo.wallR || 22);
+
+  let _avoidCheck = function (_qx, _qz) {
+    if (Math.abs(_qx - _cx) <= (_wallR + 5) && Math.abs(_qz - _cz) <= (_wallR + 5)) return true;
+    if (_sb_p && typeof _sb_isProtectedMinerRigCoord === "function" && _sb_isProtectedMinerRigCoord(_sb_p, Math.round(_qx), Math.round(_qz))) return true;
+    return false;
+  };
+
+  let _c1x = _A.x + _dx * 0.33 + _px * (_sign1 * _curv);
+  let _c1z = _A.z + _dz * 0.33 + _pz * (_sign1 * _curv);
+  let _c2x = _A.x + _dx * 0.67 + _px * (_sign2 * _curv * 0.85);
+  let _c2z = _A.z + _dz * 0.67 + _pz * (_sign2 * _curv * 0.85);
+  if (_avoidCheck(_c1x, _c1z) || _avoidCheck(_c2x, _c2z)) {
+    _c1x = _A.x + _dx * 0.33 - _px * (_sign1 * _curv);
+    _c1z = _A.z + _dz * 0.33 - _pz * (_sign1 * _curv);
+    _c2x = _A.x + _dx * 0.67 - _px * (_sign2 * _curv * 0.85);
+    _c2z = _A.z + _dz * 0.67 - _pz * (_sign2 * _curv * 0.85);
+  }
+
+  let _evalBez = function (_t) {
+    let _u = 1.0 - _t;
+    let _u2 = _u * _u;
+    let _t2 = _t * _t;
+    let _b0 = _u2 * _u;
+    let _b1 = 3.0 * _u2 * _t;
+    let _b2 = 3.0 * _u * _t2;
+    let _b3 = _t2 * _t;
+    return {
+      x: _b0 * _A.x + _b1 * _c1x + _b2 * _c2x + _b3 * _B.x,
+      z: _b0 * _A.z + _b1 * _c1z + _b2 * _c2z + _b3 * _B.z
+    };
+  };
+
+  let _M = Math.max(32, Math.ceil(_len * 2.5));
+  let _rawPts = [];
+  let _cum = [0.0];
+  let _p0 = _evalBez(0.0);
+  _rawPts.push(_p0);
+  for (let _mi = 1; _mi <= _M; _mi++) {
+    let _pm = _evalBez(_mi / _M);
+    _rawPts.push(_pm);
+    _cum.push(_cum[_mi - 1] + Math.hypot(_pm.x - _rawPts[_mi - 1].x, _pm.z - _rawPts[_mi - 1].z));
+  }
+  let _totalLen = Math.max(1.0, _cum[_M]);
+  let _steps = Math.max(2, Math.round(_totalLen));
+  let _samples = [];
+  let _ri = 0;
+  for (let _s = 0; _s <= _steps; _s++) {
+    let _targetD = (_s / _steps) * _totalLen;
+    while (_ri < _M - 1 && _cum[_ri + 1] < _targetD) _ri++;
+    let _segSpan = Math.max(1e-6, _cum[_ri + 1] - _cum[_ri]);
+    let _f = Math.max(0.0, Math.min(1.0, (_targetD - _cum[_ri]) / _segSpan));
+    let _sx = _rawPts[_ri].x + (_rawPts[_ri + 1].x - _rawPts[_ri].x) * _f;
+    let _sz = _rawPts[_ri].z + (_rawPts[_ri + 1].z - _rawPts[_ri].z) * _f;
+    _samples.push({ x: _sx, z: _sz, rx: Math.round(_sx), rz: Math.round(_sz), tx: _ux, tz: _uz, nx: _px, nz: _pz });
+  }
+  for (let _s = 0; _s <= _steps; _s++) {
+    let _prev = _samples[Math.max(0, _s - 1)];
+    let _next = _samples[Math.min(_steps, _s + 1)];
+    let _tx = _next.x - _prev.x;
+    let _tz = _next.z - _prev.z;
+    let _tl = Math.max(1e-6, Math.hypot(_tx, _tz));
+    _samples[_s].tx = _tx / _tl;
+    _samples[_s].tz = _tz / _tl;
+    _samples[_s].nx = -_samples[_s].tz;
+    _samples[_s].nz = _samples[_s].tx;
+  }
+  let _aProbe = _samples[Math.min(_steps, 13)];
+  let _bProbe = _samples[Math.max(0, _steps - 13)];
+  let _thetaA = Math.atan2(_aProbe.z - _A.z, _aProbe.x - _A.x);
+  let _thetaB = Math.atan2(_bProbe.z - _B.z, _bProbe.x - _B.x);
+  return {
+    key: _edge.key,
+    lane: _edge.lane,
+    A: _A,
+    B: _B,
+    c1x: _c1x,
+    c1z: _c1z,
+    c2x: _c2x,
+    c2z: _c2z,
+    steps: _steps,
+    samples: _samples,
+    thetaA: _thetaA,
+    thetaB: _thetaB
+  };
+}
+
+function _sb_getOutpostGateBearings(_sb_p, _sb_op) {
+  let _bearings = [];
+  if (!_sb_p || !_sb_op) return _bearings;
+  let _topo = _sb_loadWarfrontTopology(_sb_p, null);
+  if (_topo && Array.isArray(_topo.edges)) {
+    let _tok = "op_" + _sb_op.idx;
+    for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+      let _ed = _topo.edges[_ei];
+      if (_ed.a !== _tok && _ed.b !== _tok) continue;
+      let _geom = _sb_computeBezierRoadGeometry(_topo, _ed, _sb_p);
+      if (!_geom) continue;
+      _bearings.push(_ed.a === _tok ? _geom.thetaA : _geom.thetaB);
+    }
+  }
+  if (_bearings.length === 0) {
+    _bearings.push(0, Math.PI * 0.5, Math.PI, -Math.PI * 0.5);
+  }
+  return _bearings;
+}
+
+function _sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _dx, _dz) {
+  let _dist = Math.hypot(_dx, _dz);
+  if (_dist < 2.2) return false;
+  let _bearings = _sb_getOutpostGateBearings(_sb_p, _sb_op);
+  let _ang = Math.atan2(_dz, _dx);
+  for (let _bi = 0; _bi < _bearings.length; _bi++) {
+    let _diff = Math.atan2(Math.sin(_ang - _bearings[_bi]), Math.cos(_ang - _bearings[_bi]));
+    if (Math.cos(_diff) <= 0.0) continue;
+    let _effR = Math.max(8.0, Math.min(13.5, _dist));
+    if (Math.abs(_diff) * _effR <= 2.55 && Math.abs(Math.sin(_diff)) * _dist <= 2.45) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function _sb_isOutpostRoadGap(_dx, _dz, _lane) {
@@ -274,28 +745,102 @@ function _sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz) {
   }
 }
 
+function _sb_findClampedOutpostY(_sb_lvl, _sb_p, _sb_op, _sb_allOps) {
+  let _ox = _sb_op.x;
+  let _oz = _sb_op.z;
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+
+  // 7x7 grid (stride 3 blocks) median surface Y, ignoring water/foliage
+  let _vals = [];
+  for (let _gx = -9; _gx <= 9; _gx += 3) {
+    for (let _gz = -9; _gz <= 9; _gz += 3) {
+      let _prof = _sb_sampleTerrainProfile(_sb_lvl, _ox + _gx, _oz + _gz);
+      if (_prof && !_prof.isWater && isFinite(Number(_prof.groundY))) {
+        _vals.push(Number(_prof.groundY));
+      }
+    }
+  }
+  let _medY = 68;
+  if (_vals.length > 0) {
+    _vals.sort((a, b) => a - b);
+    _medY = _vals[Math.floor(_vals.length / 2)];
+  }
+  let _oy = Math.max(63, Math.min(84, Math.round(_medY)));
+
+  // Clamp relative to sb_core_y: +-10 (<320m) or +-14 (>=320m)
+  let _coreClamped = Math.max(63, Math.min(84, _cy));
+  let _distCore = Math.hypot(_ox - _cx, _oz - _cz);
+  let _coreSpan = (_distCore < 320.0) ? 10 : 14;
+  _oy = Math.max(63, Math.min(84, Math.max(_coreClamped - _coreSpan, Math.min(_coreClamped + _coreSpan, _oy))));
+
+  // Clamp within +-12 of any already-materialized connected neighbor outpost
+  let _links = Array.isArray(_sb_op.links) ? _sb_op.links : [];
+  for (let _li = 0; _li < _links.length; _li++) {
+    let _tok = String(_links[_li] || "");
+    if (_tok.indexOf("op_") !== 0) continue;
+    let _nbIdx = parseInt(_tok.substring(3), 10);
+    if (_sb_p.contains("sb_wf_y_" + _nbIdx)) {
+      let _nbY = _sb_p.getInt("sb_wf_y_" + _nbIdx);
+      _oy = Math.max(63, Math.min(84, Math.max(_nbY - 12, Math.min(_nbY + 12, _oy))));
+    }
+  }
+  return Math.max(63, Math.min(84, _oy));
+}
+
+function _sb_buildCircularOutpostGateFlares(_sb_lvl, _sb_p, _sb_op, _oy) {
+  if (!_sb_lvl || !_sb_p || !_sb_op) return;
+  let _n = _sb_nat();
+  let _mp = new _n.MBP();
+  let _bearings = _sb_getOutpostGateBearings(_sb_p, _sb_op);
+  let _cellCurbMap = {};
+  let _cellList = [];
+  for (let _bi = 0; _bi < _bearings.length; _bi++) {
+    let _ang = _bearings[_bi];
+    let _ux = Math.cos(_ang);
+    let _uz = Math.sin(_ang);
+    let _nx = -_uz;
+    let _nz = _ux;
+    for (let _r = 11.5; _r <= 14.751; _r += 0.325) {
+      let _cxR = _sb_op.x + _ux * _r;
+      let _czR = _sb_op.z + _uz * _r;
+      for (let _w = -2.25; _w <= 2.251; _w += 0.45) {
+        let _tx = Math.round(_cxR + _nx * _w);
+        let _tz = Math.round(_czR + _nz * _w);
+        if (Math.hypot(_tx - _sb_op.x, _tz - _sb_op.z) <= 11.2) continue;
+        let _isCurb = (Math.abs(_w) >= 1.65);
+        let _ck = _tx + "," + _tz;
+        if (_cellCurbMap[_ck] === undefined) {
+          _cellCurbMap[_ck] = _isCurb;
+          _cellList.push({ x: _tx, z: _tz, k: _ck });
+        } else if (!_isCurb && _cellCurbMap[_ck]) {
+          // Prioritize inner deck over curb if both round to the same block
+          _cellCurbMap[_ck] = false;
+        }
+      }
+    }
+  }
+  for (let _ci = 0; _ci < _cellList.length; _ci++) {
+    let _c = _cellList[_ci];
+    let _curb = Boolean(_cellCurbMap[_c.k]);
+    _sb_fillFoundationSkirt(_sb_lvl, _c.x, _oy, _c.z, _curb);
+    _sb_safeSetBlock(_sb_lvl, _c.x, _oy - 1, _c.z, _curb ? "minecraft:polished_deepslate" : "minecraft:gray_concrete", "minecraft:polished_deepslate");
+    _sb_clearColumnAir(_sb_lvl, _c.x, _c.z, _oy, _oy + 6, _mp);
+  }
+}
+
 function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
   let _ox = _sb_op.x;
   let _oz = _sb_op.z;
   if (!_sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz)) {
     return null;
   }
-  let _rawOy = _sb_findSafeBuildY(_sb_lvl, _ox, _oz).y;
-  let _refX = _sb_p.getInt("sb_core_x");
-  let _refY = _sb_p.getInt("sb_core_y");
-  let _refZ = _sb_p.getInt("sb_core_z");
   let _allOps = _sb_buildWarfrontOutpostList(_sb_p);
-  for (let _oiPrev = 0; _oiPrev < _allOps.length; _oiPrev++) {
-    let _oPrev = _allOps[_oiPrev];
-    if (_oPrev.lane === _sb_op.lane && _oPrev.idx < _sb_op.idx && _sb_p.contains("sb_wf_y_" + _oPrev.idx)) {
-      _refX = _oPrev.x;
-      _refY = _sb_p.getInt("sb_wf_y_" + _oPrev.idx);
-      _refZ = _oPrev.z;
-    }
-  }
-  let _refDist = Math.max(40, Math.hypot(_ox - _refX, _oz - _refZ) - 24);
-  let _maxDeltaY = Math.max(8, Math.min(20, Math.floor(_refDist / 6)));
-  let _oy = Math.max(63, Math.max(_refY - _maxDeltaY, Math.min(_refY + _maxDeltaY, _rawOy)));
+  let _oy = _sb_p.contains("sb_wf_y_" + _sb_op.idx)
+    ? Math.max(63, Math.min(84, _sb_p.getInt("sb_wf_y_" + _sb_op.idx)))
+    : _sb_findClampedOutpostY(_sb_lvl, _sb_p, _sb_op, _allOps);
+
   let _isF = (_sb_op.owner === "friendly");
   let _tier = Math.max(1, Math.min(5, Number(_sb_op.tier || 1)));
   let _n = _sb_nat();
@@ -313,8 +858,10 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
     for (let _dz = -19; _dz <= 19; _dz++) {
       let _wx = _ox + _dx;
       let _wz = _oz + _dz;
-      let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_r >= 17) {
+      let _d = Math.hypot(_dx, _dz);
+
+      // Outer foliage trim band (18 < d <= 19.5)
+      if (_d > 18.0) {
         for (let _cyT = _oy; _cyT <= _oy + 32; _cyT++) {
           let _tbId = String(_sb_lvl.getBlock(_wx, _cyT, _wz).id);
           if (_tbId.indexOf("leaves") !== -1 || _tbId.indexOf("vine") !== -1 || _tbId.indexOf("azalea") !== -1) {
@@ -323,32 +870,65 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
         }
         continue;
       }
-      if (_r >= 13) {
-        for (let _cyT = _oy - 2; _cyT <= _oy + 32; _cyT++) {
+
+      let _isGateAngle = _sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _dx, _dz);
+
+      // Smooth 1:2 terrace grading apron (12.5 < d <= 18.0)
+      if (_d > 12.5) {
+        for (let _cyT = _oy - 1; _cyT <= _oy + 32; _cyT++) {
           let _tbId = String(_sb_lvl.getBlock(_wx, _cyT, _wz).id);
-          if (_tbId.indexOf("leaves") !== -1 || _tbId.indexOf("log") !== -1 || _tbId.indexOf("vine") !== -1 || _tbId.indexOf("azalea") !== -1 || _tbId.indexOf("moss_carpet") !== -1 || _tbId.indexOf("mangrove_roots") !== -1) {
-            _sb_lvl.getBlock(_wx, _cyT, _wz).set("minecraft:air");
+          if (_tbId.indexOf("leaves") !== -1 || _tbId.indexOf("log") !== -1 || _tbId.indexOf("wood") !== -1 ||
+              _tbId.indexOf("vine") !== -1 || _tbId.indexOf("azalea") !== -1 || _tbId.indexOf("moss_carpet") !== -1 ||
+              _tbId.indexOf("mangrove_roots") !== -1 || _tbId.indexOf("grass") !== -1 || _tbId.indexOf("fern") !== -1 ||
+              _tbId.indexOf("flower") !== -1) {
+            if (_tbId !== "minecraft:grass_block") {
+              _sb_lvl.getBlock(_wx, _cyT, _wz).set("minecraft:air");
+            }
+          }
+        }
+        if (!_isGateAngle) {
+          let _rise = Math.floor((_d - 12.0) / 2.0);
+          let _maxTerY = _oy + _rise;
+          let _minTerY = _oy - _rise;
+          let _profT = _sb_sampleTerrainProfile(_sb_lvl, _wx, _wz);
+          if (_profT && !_profT.isWater) {
+            if (_profT.groundY > _maxTerY + 1) {
+              _sb_clearColumnAir(_sb_lvl, _wx, _wz, _maxTerY + 1, _profT.groundY + 4, _mp);
+              _sb_safeSetBlock(_sb_lvl, _wx, _maxTerY, _wz, (_d <= 14.5) ? "minecraft:polished_deepslate" : "minecraft:grass_block", "minecraft:dirt");
+            } else if (_profT.groundY < _minTerY) {
+              for (let _fyT = Math.max(48, _profT.groundY); _fyT < _minTerY; _fyT++) {
+                _sb_safeSetBlock(_sb_lvl, _wx, _fyT, _wz, (_fyT === _minTerY - 1) ? "minecraft:polished_deepslate" : "minecraft:cobbled_deepslate", "minecraft:dirt");
+              }
+            }
+          }
+          if (_outerDef && _d <= 13.5 && ((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0)) {
+            _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, true);
+            _sb_safeSetBlock(_sb_lvl, _wx, _oy - 1, _wz, "minecraft:polished_deepslate", "minecraft:cobbled_deepslate");
+            _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 6, _mp);
+            _sb_safeSetBlock(_sb_lvl, _wx, _oy, _wz, _outerDef, _outerFb);
           }
         }
         continue;
       }
-      _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, _r >= 11);
-      let _isRoadStrip = _sb_isOutpostRoadGap(_dx, _dz, _sb_op.lane);
-      _sb_lvl.getBlock(_wx, _oy - 1, _wz).set(_isRoadStrip ? "minecraft:gray_concrete" : "minecraft:polished_deepslate");
+
+      // Circular floor (d <= 11.5) & circular perimeter wall (11.5 < d <= 12.5)
+      _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, _d > 11.5);
+      _sb_lvl.getBlock(_wx, _oy - 1, _wz).set(_isGateAngle ? "minecraft:gray_concrete" : "minecraft:polished_deepslate");
       _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 28, _mp);
-      if (_r === 11 && !_isRoadStrip) {
+
+      if (_d > 11.5 && !_isGateAngle) {
         _sb_safeSetBlock(_sb_lvl, _wx, _oy, _wz, _wallBlk, _wallFb);
         if (_tier >= 4 || ((_dx + _dz) % 2 === 0)) {
           _sb_safeSetBlock(_sb_lvl, _wx, _oy + 1, _wz, (_tier >= 4 && ((_dx + _dz) % 2 !== 0)) ? _wallBlk : _capBlk, "minecraft:deepslate_brick_slab");
         }
-      } else if (_outerDef && _r === 12 && !_isRoadStrip && Math.abs(_dx) > 2 && Math.abs(_dz) > 2 && ((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0)) {
-        _sb_safeSetBlock(_sb_lvl, _wx, _oy, _wz, _outerDef, _outerFb);
       }
     }
   }
+
+  // Signal watchtower at (-6..-5, -6..-5) cleanly inside R_floor = 11
   let _towerTop = 7 + _tier;
-  for (let _px = -7; _px <= -6; _px++) {
-    for (let _pz = -7; _pz <= -6; _pz++) {
+  for (let _px = -6; _px <= -5; _px++) {
+    for (let _pz = -6; _pz <= -5; _pz++) {
       for (let _py = 0; _py <= _towerTop; _py++) {
         let _tb = (_py === 0) ? "oritech:machine_frame_block" : ((_py % 3 === 0) ? "oritech:carbon_plating_block" : "superbwarfare:steel_block");
         if (_py === _towerTop - 1) _tb = _isF ? "minecraft:emerald_block" : "minecraft:redstone_block";
@@ -357,19 +937,30 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
       }
     }
   }
-  let _buttressCorners = (String(_sb_op.lane || "") === "center")
-    ? [[11, -11], [-11, 11]]
-    : [[-11, -11], [11, -11], [-11, 11], [11, 11]];
-  for (let _bci = 0; _bci < _buttressCorners.length; _bci++) {
-    let _bcx = _ox + _buttressCorners[_bci][0], _bcz = _oz + _buttressCorners[_bci][1];
-    _sb_safeSetBlock(_sb_lvl, _bcx, _oy, _bcz, "oritech:machine_frame_block", "minecraft:deepslate_bricks");
-    _sb_safeSetBlock(_sb_lvl, _bcx, _oy + 1, _bcz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
-    _sb_safeSetBlock(_sb_lvl, _bcx, _oy + 2, _bcz, "oritech:iron_plating_slab", "minecraft:deepslate_brick_slab");
-  }
+
+  // Core beacon & reward chest
   _sb_safeSetBlock(_sb_lvl, _ox, _oy, _oz, _isF ? "oritech:iron_plating_block" : "minecraft:crying_obsidian", "minecraft:iron_block");
   _sb_lvl.getBlock(_ox, _oy + 1, _oz).set(_isF ? "minecraft:emerald_block" : "minecraft:redstone_block");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _ox + 4, _oy, _oz - 4, "south", _isF ? "starfall_bastion:chests/poi_t2_armory" : "starfall_bastion:chests/poi_t2_airlift");
-  _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz, _sb_op.lane);
+
+  // Clean 3-block radial gate threshold flares (r = 12..14) aligned to edge bearings
+  _sb_buildCircularOutpostGateFlares(_sb_lvl, _sb_p, _sb_op, _oy);
+
+  // Restore any upgraded pads on re-materialization
+  if (_isF) {
+    let _ammoLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _sb_op.idx)));
+    if (_ammoLv >= 1 && typeof _sb_buildOutpostAmmoDepot === "function") {
+      _sb_buildOutpostAmmoDepot(_sb_lvl, _ox, _oy, _oz, _ammoLv);
+    }
+    let _vehLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_veh_depot_lv_" + _sb_op.idx)));
+    if (_vehLv >= 1 && typeof _sb_buildOutpostVehicleDepot === "function") {
+      _sb_buildOutpostVehicleDepot(_sb_lvl, _ox, _oy, _oz, _vehLv);
+    }
+    let _resLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_resupply_lv_" + _sb_op.idx)));
+    if (_resLv >= 1 && typeof _sb_buildOutpostResupplyDepot === "function") {
+      _sb_buildOutpostResupplyDepot(_sb_lvl, _ox, _oy, _oz, _resLv);
+    }
+  }
 
   if (_isF) {
     let _tlvF = _sb_getTroopLevel(_sb_p);
@@ -401,6 +992,7 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
   if (_curCoords.indexOf(_coordTok) === -1) {
     _sb_p.putString("sb_wf_coords_json", _curCoords ? (_curCoords + ";" + _coordTok) : _coordTok);
   }
+  _sb_onWarfrontOutpostMaterialized(_sb_srv, _sb_lvl, _sb_p, _sb_op, _oy, "materialize");
   return _oy;
 }
 
@@ -421,147 +1013,9 @@ function _sb_isOutpostCoreOrChestBlock(_sb_p, _sb_bx, _sb_by, _sb_bz) {
   return false;
 }
 
-function _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz, _lane) {
-  if (!_sb_lvl) return;
-  let _n = _sb_nat();
-  let _mp = new _n.MBP();
-  let _ln = String(_lane || "");
-  if (_ln === "center") {
-    let _diagDirs = [
-      { dx: -1, dz: -1 },
-      { dx: 1, dz: 1 }
-    ];
-    for (let _di = 0; _di < _diagDirs.length; _di++) {
-      let _d = _diagDirs[_di];
-      let _curY = _oy;
-      for (let _dist = 12; _dist <= 18; _dist++) {
-        let _cx = _ox + _d.dx * _dist;
-        let _cz = _oz + _d.dz * _dist;
-        let _gy = _sb_findNaturalSurfaceY(_sb_lvl, _cx, _cz, _curY);
-        if (isNaN(_gy) || _gy < 40) _gy = _curY;
-        let _prevY = _curY;
-        if (_dist >= 14 && (_dist % 2 === 0)) {
-          if (_gy > _curY) _curY++;
-          else if (_gy < _curY) _curY--;
-        }
-        _curY = Math.max(_prevY - 1, Math.min(_prevY + 1, Math.max(52, Math.min(142, _curY))));
-        for (let _w = -2; _w <= 2; _w++) {
-          let _tx = _cx + _w;
-          let _tz = _cz - _w;
-          let _isEdgeD = (Math.abs(_w) === 2);
-          _sb_fillFoundationSkirt(_sb_lvl, _tx, _curY, _tz, _isEdgeD);
-          _sb_safeSetBlock(_sb_lvl, _tx, _curY - 1, _tz, _isEdgeD ? "minecraft:polished_deepslate" : "minecraft:gray_concrete", "minecraft:polished_deepslate");
-          _sb_clearColumnAir(_sb_lvl, _tx, _tz, _curY, _curY + 6, _mp);
-        }
-      }
-    }
-    return;
-  }
-  let _dirs = (_ln === "east" || _ln === "west")
-    ? [
-        { dx: 1, dz: 0,  face: "east",  px: 0, pz: 1 },
-        { dx: -1, dz: 0, face: "west",  px: 0, pz: 1 }
-      ]
-    : ((_ln === "north" || _ln === "south")
-      ? [
-          { dx: 0, dz: -1, face: "north", px: 1, pz: 0 },
-          { dx: 0, dz: 1,  face: "south", px: 1, pz: 0 }
-        ]
-      : [
-          { dx: 0, dz: -1, face: "north", px: 1, pz: 0 },
-          { dx: 0, dz: 1,  face: "south", px: 1, pz: 0 },
-          { dx: 1, dz: 0,  face: "east",  px: 0, pz: 1 },
-          { dx: -1, dz: 0, face: "west",  px: 0, pz: 1 }
-        ]);
-
-  for (let _di = 0; _di < _dirs.length; _di++) {
-    let _d = _dirs[_di];
-    let _curY = _oy;
-    let _prevCurY = _oy;
-    for (let _dist = 12; _dist <= 19; _dist++) {
-      let _cx = _ox + _d.dx * _dist;
-      let _cz = _oz + _d.dz * _dist;
-      let _gy = _sb_findNaturalSurfaceY(_sb_lvl, _cx, _cz, _curY);
-      if (isNaN(_gy) || _gy < 40) _gy = _curY;
-      _prevCurY = _curY;
-      if (_dist >= 14 && (_dist % 2 === 0)) {
-        if (_gy > _curY) _curY++;
-        else if (_gy < _curY) _curY--;
-      }
-      _curY = Math.max(_prevCurY - 1, Math.min(_prevCurY + 1, Math.max(52, Math.min(142, _curY))));
-      let _steppedDown = (_curY < _prevCurY);
-      let _steppedUp = (_curY > _prevCurY);
-
-      if (_steppedUp) {
-        let _pxPrev = _ox + _d.dx * (_dist - 1);
-        let _pzPrev = _oz + _d.dz * (_dist - 1);
-        for (let _ws = -2; _ws <= 2; _ws++) {
-          let _sx = _pxPrev + _d.px * _ws;
-          let _sz = _pzPrev + _d.pz * _ws;
-          try { _sb_lvl.getBlock(_sx, _prevCurY, _sz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSlbU) {}
-          _sb_clearColumnAir(_sb_lvl, _sx, _sz, _prevCurY + 1, _prevCurY + 6, _mp);
-        }
-      }
-
-      for (let _w = -2; _w <= 2; _w++) {
-        let _tx = _cx + _d.px * _w;
-        let _tz = _cz + _d.pz * _w;
-        let _isEdgeR = (Math.abs(_w) === 2);
-        _sb_fillFoundationSkirt(_sb_lvl, _tx, _curY, _tz, _isEdgeR);
-        _sb_safeSetBlock(
-          _sb_lvl,
-          _tx,
-          _curY - 1,
-          _tz,
-          _isEdgeR ? "minecraft:polished_deepslate" : ((_w === 0 && _dist % 2 === 0) ? "factory_blocks:hazard" : "minecraft:gray_concrete"),
-          "minecraft:polished_deepslate"
-        );
-        if (_steppedDown) {
-          try { _sb_lvl.getBlock(_tx, _curY, _tz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSlb) {}
-        }
-        let _airLo = _steppedDown ? (_curY + 1) : _curY;
-        _sb_clearColumnAir(_sb_lvl, _tx, _tz, _airLo, _curY + 6, _mp);
-      }
-    }
-
-    // If outer tip at dist=19 is still >= 2 blocks above surrounding ground, mount exterior ladders
-    let _tipX = _ox + _d.dx * 19;
-    let _tipZ = _oz + _d.dz * 19;
-    let _outX = _tipX + _d.dx;
-    let _outZ = _tipZ + _d.dz;
-    let _outGy = _sb_findNaturalSurfaceY(_sb_lvl, _outX, _outZ, _curY);
-    if (!isNaN(_outGy) && (_curY - _outGy) >= 2) {
-      let _loY = Math.max(48, _outGy);
-      for (let _ly = _loY; _ly < _curY; _ly++) {
-        try {
-          _sb_safeSetBlock(_sb_lvl, _tipX, _ly, _tipZ, "minecraft:deepslate_bricks", "minecraft:stone_bricks");
-          _sb_lvl.getBlock(_outX, _ly, _outZ).set("minecraft:ladder", { facing: _d.face });
-        } catch (_eLadT) {}
-      }
-    }
-
-    // Exterior tactical ladders flanking the outpost perimeter wall at r=12 (offset +-4)
-    let _flanks = [-4, 4];
-    for (let _fi = 0; _fi < _flanks.length; _fi++) {
-      let _fo = _flanks[_fi];
-      let _wx = _ox + _d.dx * 11 + _d.px * _fo;
-      let _wz = _oz + _d.dz * 11 + _d.pz * _fo;
-      let _lx = _ox + _d.dx * 12 + _d.px * _fo;
-      let _lz = _oz + _d.dz * 12 + _d.pz * _fo;
-      let _lGy = _sb_findNaturalSurfaceY(_sb_lvl, _lx, _lz, _oy);
-      if (!isNaN(_lGy) && (_oy - _lGy) >= 2 && (_oy - _lGy) <= 14) {
-        let _startY = Math.max(48, _lGy);
-        for (let _ly = _startY; _ly <= _oy + 1; _ly++) {
-          try {
-            _sb_safeSetBlock(_sb_lvl, _wx, _ly, _wz, "minecraft:polished_deepslate", "minecraft:stone_bricks");
-            _sb_lvl.getBlock(_lx, _ly, _lz).set("minecraft:ladder", { facing: _d.face });
-          } catch (_eLadW) {}
-        }
-      } else if (!isNaN(_lGy) && (_lGy - _oy) >= 2) {
-        // Clear overhanging dirt right outside wall shoulder so players aren't boxed in
-        _sb_clearColumnAir(_sb_lvl, _lx, _lz, _oy, _oy + 6, _mp);
-      }
-    }
+function _sb_buildOutpostApproachRamps(_sb_lvl, _ox, _oy, _oz, _lane, _sb_pOpt, _sb_opOpt) {
+  if (_sb_lvl && _sb_pOpt && _sb_opOpt) {
+    _sb_buildCircularOutpostGateFlares(_sb_lvl, _sb_pOpt, _sb_opOpt, _oy);
   }
 }
 
@@ -586,24 +1040,18 @@ function _sb_tickOutpostGradualRepair(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
   _queue.push({ x: _ox, y: _oy, z: _oz, pref: _isF ? "minecraft:iron_block" : "minecraft:crying_obsidian", fb: "minecraft:iron_block" });
   _queue.push({ x: _ox, y: _oy + 1, z: _oz, pref: _isF ? "minecraft:emerald_block" : "minecraft:redstone_block", fb: "minecraft:emerald_block" });
 
-  // 2. Deck floor (-11..11) & sub-floor support against craters
-  for (let _dx = -11; _dx <= 11; _dx++) {
-    for (let _dz = -11; _dz <= 11; _dz++) {
+  // 2. Circular deck floor (d <= 11.5) & perimeter wall (11.5 < d <= 12.5)
+  for (let _dx = -13; _dx <= 13; _dx++) {
+    for (let _dz = -13; _dz <= 13; _dz++) {
+      let _d = Math.hypot(_dx, _dz);
+      if (_d > 12.5) continue;
       let _wx = _ox + _dx;
       let _wz = _oz + _dz;
-      let _flBlk = _sb_isOutpostRoadGap(_dx, _dz, _sb_op.lane) ? "minecraft:gray_concrete" : "minecraft:polished_deepslate";
+      let _isGate = _sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _dx, _dz);
+      let _flBlk = _isGate ? "minecraft:gray_concrete" : "minecraft:polished_deepslate";
       _queue.push({ x: _wx, y: _oy - 2, z: _wz, pref: "minecraft:deepslate_bricks", fb: "minecraft:cobblestone" });
       _queue.push({ x: _wx, y: _oy - 1, z: _wz, pref: _flBlk, fb: "minecraft:polished_deepslate" });
-    }
-  }
-
-  // 3. Perimeter walls (r === 11) with road entrance gaps kept open
-  for (let _dx = -11; _dx <= 11; _dx++) {
-    for (let _dz = -11; _dz <= 11; _dz++) {
-      let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_r === 11 && !_sb_isOutpostRoadGap(_dx, _dz, _sb_op.lane)) {
-        let _wx = _ox + _dx;
-        let _wz = _oz + _dz;
+      if (_d > 11.5 && !_isGate) {
         _queue.push({ x: _wx, y: _oy, z: _wz, pref: _wallBlk, fb: _wallFb });
         if (_tier >= 4 || ((_dx + _dz) % 2 === 0)) {
           _queue.push({ x: _wx, y: _oy + 1, z: _wz, pref: (_tier >= 4 && ((_dx + _dz) % 2 !== 0)) ? _wallBlk : _capBlk, fb: "minecraft:deepslate_brick_slab" });
@@ -612,10 +1060,10 @@ function _sb_tickOutpostGradualRepair(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
     }
   }
 
-  // 4. Signal tower (-7..-6, -7..-6)
+  // 3. Signal tower (-6..-5, -6..-5)
   let _towerTop = 7 + _tier;
-  for (let _px = -7; _px <= -6; _px++) {
-    for (let _pz = -7; _pz <= -6; _pz++) {
+  for (let _px = -6; _px <= -5; _px++) {
+    for (let _pz = -6; _pz <= -5; _pz++) {
       for (let _py = 0; _py <= _towerTop; _py++) {
         let _tb = "superbwarfare:steel_block";
         if (_py === _towerTop - 1) _tb = _isF ? "minecraft:emerald_block" : "minecraft:redstone_block";
@@ -1347,12 +1795,13 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
   _sb_lvl.getBlock(_sb_op.x, _sb_oy + 1, _sb_op.z).set("minecraft:emerald_block");
   _sb_tickOutpostGradualRepair(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, [], 120);
   let _towerTop = 7 + Math.max(1, Math.min(5, Number(_sb_op.tier || 1)));
-  for (let _px = -7; _px <= -6; _px++) {
-    for (let _pz = -7; _pz <= -6; _pz++) {
+  for (let _px = -6; _px <= -5; _px++) {
+    for (let _pz = -6; _pz <= -5; _pz++) {
       _sb_safeSetBlock(_sb_lvl, _sb_op.x + _px, _sb_oy + _towerTop - 1, _sb_op.z + _pz, "minecraft:emerald_block", "minecraft:iron_block");
       _sb_safeSetBlock(_sb_lvl, _sb_op.x + _px, _sb_oy + _towerTop, _sb_op.z + _pz, "minecraft:sea_lantern", "minecraft:glowstone");
     }
   }
+  _sb_onWarfrontOutpostMaterialized(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, "captured_friendly");
 
   let _gTypes = ["recruits:recruit_shieldman", "recruits:crossbowman", "recruits:recruit"];
   let _gNames = ["§a[據點駐守盾兵]", "§a[據點駐守弩兵]", "§a[據點駐守步兵]"];
@@ -1475,12 +1924,13 @@ function _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy) {
   _sb_lvl.getBlock(_sb_op.x, _sb_oy, _sb_op.z).set("minecraft:crying_obsidian");
   _sb_lvl.getBlock(_sb_op.x, _sb_oy + 1, _sb_op.z).set("minecraft:redstone_block");
   let _towerTop = 7 + Math.max(1, Math.min(5, Number(_sb_op.tier || 1)));
-  for (let _px = -7; _px <= -6; _px++) {
-    for (let _pz = -7; _pz <= -6; _pz++) {
+  for (let _px = -6; _px <= -5; _px++) {
+    for (let _pz = -6; _pz <= -5; _pz++) {
       _sb_safeSetBlock(_sb_lvl, _sb_op.x + _px, _sb_oy + _towerTop - 1, _sb_op.z + _pz, "minecraft:redstone_block", "minecraft:iron_block");
       _sb_safeSetBlock(_sb_lvl, _sb_op.x + _px, _sb_oy + _towerTop, _sb_op.z + _pz, "minecraft:shroomlight", "minecraft:glowstone");
     }
   }
+  _sb_onWarfrontOutpostMaterialized(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, "captured_enemy");
 
   let _dayNum = Math.max(1, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1);
   let _sf = _sb_getOutpostStrengthFactor(_sb_p, _sb_op, _dayNum);
@@ -1799,7 +2249,7 @@ function _sb_isProtectedInfraCoord(_sb_p, _sb_wx, _sb_wz, _sb_ops) {
   if (_sb_ops) {
     for (let _oi = 0; _oi < _sb_ops.length; _oi++) {
       let _op = _sb_ops[_oi];
-      if (Math.abs(_sb_wx - _op.x) <= 12 && Math.abs(_sb_wz - _op.z) <= 12) return true;
+      if (Math.hypot(_sb_wx - _op.x, _sb_wz - _op.z) <= 11.5) return true;
     }
   }
   if (_sb_p.contains("sb_citadel_x") && _sb_p.contains("sb_citadel_z")) {
@@ -1853,6 +2303,7 @@ function _sb_findCausewayEndSurfaceY(_sb_lvl, _cwX, _cwZ, _fallbackY) {
 }
 
 function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_rx, _sb_rz, _sb_lvlOpt) {
+  let _topo = _sb_loadWarfrontTopology(_sb_p, _sb_lvlOpt);
   let _wallR = _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv") || 1));
   let _byLane = { center: [], east: [], south: [], north: [], west: [] };
   for (let _oi = 0; _oi < _sb_ops.length; _oi++) {
@@ -1868,8 +2319,9 @@ function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_r
     center: [{ x: _sb_cx + _wallR + 11, z: _sb_cz + _wallR + 11, yHint: _yCenter, opIdx: -1 }],
     east: [{ x: _sb_cx + _wallR + 11, z: _sb_cz, yHint: _yEast, opIdx: -1 }],
     south: [{ x: _sb_cx, z: _sb_cz + _wallR + 11, yHint: _ySouth, opIdx: -1 }],
-    north: [{ x: _sb_cx, z: _sb_cz - _wallR - 10 - 1, yHint: _yNorth, opIdx: -1 }],
-    west: [{ x: _sb_cx - _wallR - 11, z: _sb_cz, yHint: _yWest, opIdx: -1 }]
+    north: [{ x: _sb_cx, z: _sb_cz - _wallR - 11, yHint: _yNorth, opIdx: -1 }],
+    west: [{ x: _sb_cx - _wallR - 11, z: _sb_cz, yHint: _yWest, opIdx: -1 }],
+    edges: []
   };
   let _lanes = ["center", "east", "south", "north", "west"];
   for (let _li = 0; _li < _lanes.length; _li++) {
@@ -1881,25 +2333,220 @@ function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_r
       _routes[_ln].push({ x: _op.x, z: _op.z, yHint: _oy, opIdx: _op.idx });
     }
   }
-  _routes.center.push({ x: _sb_rx - 26, z: _sb_rz - 26, yHint: _sb_p.contains("sb_citadel_y") ? _sb_p.getInt("sb_citadel_y") : null, opIdx: -1 });
-  _routes.east.push({ x: _sb_rx - 26, z: _sb_rz - 12, yHint: _sb_p.contains("sb_citadel_y") ? _sb_p.getInt("sb_citadel_y") : null, opIdx: -1 });
-  _routes.south.push({ x: _sb_rx - 12, z: _sb_rz - 26, yHint: _sb_p.contains("sb_citadel_y") ? _sb_p.getInt("sb_citadel_y") : null, opIdx: -1 });
+  let _citY = _sb_p.contains("sb_citadel_y") ? _sb_p.getInt("sb_citadel_y") : null;
+  _routes.center.push({ x: _sb_rx - 26, z: _sb_rz - 26, yHint: _citY, opIdx: -1 });
+  _routes.east.push({ x: _sb_rx - 26, z: _sb_rz - 12, yHint: _citY, opIdx: -1 });
+  _routes.south.push({ x: _sb_rx - 12, z: _sb_rz - 26, yHint: _citY, opIdx: -1 });
+
+  if (_topo && Array.isArray(_topo.edges)) {
+    for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+      let _ed = _topo.edges[_ei];
+      let _geom = _sb_computeBezierRoadGeometry(_topo, _ed, _sb_p);
+      if (!_geom) continue;
+      let _resolveYHint = function (_tok, _pt) {
+        if (_pt.opIdx >= 0) {
+          return _sb_p.contains("sb_wf_y_" + _pt.opIdx) ? _sb_p.getInt("sb_wf_y_" + _pt.opIdx) : null;
+        }
+        if (_tok === "base_se") return _yCenter;
+        if (_tok === "base_east") return _yEast;
+        if (_tok === "base_south") return _ySouth;
+        if (_tok === "base_north") return _yNorth;
+        if (_tok === "base_west") return _yWest;
+        if (_tok && _tok.indexOf("citadel_") === 0) return _citY;
+        return _sb_cy;
+      };
+      _geom.A.yHint = _resolveYHint(_ed.a, _geom.A);
+      _geom.B.yHint = _resolveYHint(_ed.b, _geom.B);
+      _routes.edges.push(_geom);
+    }
+  }
   return _routes;
 }
 
+function _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _sb_geom, _yA, _yB, _hasB) {
+  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+  let _samples = _sb_geom.samples;
+  let _S = _samples.length - 1;
+  let _apronA = (!_sb_geom.A || _sb_geom.A.kind === "outpost") ? Math.min(14, Math.floor(_S * 0.25)) : Math.min(3, Math.floor(_S * 0.1));
+  let _apronB = (!_sb_geom.B || _sb_geom.B.kind === "outpost") ? Math.min(14, Math.floor(_S * 0.25)) : Math.min(3, Math.floor(_S * 0.1));
+  let _raw = new Array(_S + 1);
+  let _profs = new Array(_S + 1);
+  let _targetEndY = _hasB ? _yB : Math.max(63, Math.min(84, _yA));
+
+  for (let _s = 0; _s <= _S; _s++) {
+    let _sm = _samples[_s];
+    if (_sm.prof) {
+      _profs[_s] = _sm.prof;
+    } else if (_sb_lvl.isLoaded(new _Pos(_sm.rx, 64, _sm.rz))) {
+      _sm.prof = _sb_sampleTerrainProfile(_sb_lvl, _sm.rx, _sm.rz);
+      _profs[_s] = _sm.prof;
+    } else {
+      _profs[_s] = null;
+    }
+    let _t = _s / Math.max(1, _S);
+    let _linY = Math.round(_yA + (_targetEndY - _yA) * _t);
+    let _p = _profs[_s];
+    if (_p) {
+      if (_p.isWater) {
+        let _wy = Number(_p.waterY !== null && _p.waterY !== undefined ? _p.waterY : 63);
+        _raw[_s] = Math.max(64, _wy + 1);
+      } else {
+        let _gy = Number(_p.groundY);
+        let _lo = Math.max(58, Math.min(_yA, _targetEndY) - 6);
+        let _hi = Math.min(92, Math.max(_yA, _targetEndY) + 6);
+        _raw[_s] = Math.max(_lo, Math.min(_hi, _gy));
+      }
+    } else {
+      _raw[_s] = _linY;
+    }
+  }
+
+  let _deck = new Array(_S + 1);
+  let _endPinStart = Math.max(_apronA + 1, _S - _apronB);
+  for (let _s0 = 0; _s0 <= _apronA; _s0++) {
+    _deck[_s0] = _yA;
+  }
+  let _lastStepIdx = _apronA;
+  let _spanSteps = Math.max(1, _endPinStart - _apronA);
+  let _needSlope = Math.abs(_targetEndY - _yA) / _spanSteps;
+  let _minHorizPerVert = (_needSlope > 0.33) ? 2 : 3;
+
+  for (let _s = _apronA + 1; _s <= _S; _s++) {
+    if (_hasB && _s >= _endPinStart) {
+      _deck[_s] = _targetEndY;
+      continue;
+    }
+    let _prev = _deck[_s - 1];
+    let _remApron = Math.max(0, _endPinStart - _s);
+    let _maxReachable = Math.floor(_remApron / _minHorizPerVert);
+    let _maxReach1 = _remApron;
+    let _next = _prev;
+
+    if (_hasB) {
+      if (_prev > _targetEndY + _maxReachable) {
+        _next = _prev - 1;
+        _lastStepIdx = _s;
+      } else if (_prev < _targetEndY - _maxReachable) {
+        _next = _prev + 1;
+        _lastStepIdx = _s;
+      } else if ((_s - _lastStepIdx) >= _minHorizPerVert) {
+        let _want = _raw[_s];
+        if (_remApron <= Math.max(16, Math.abs(_targetEndY - _prev) * 4)) {
+          _want = _targetEndY;
+        }
+        let _cand = _prev;
+        if (_want > _prev) _cand = _prev + 1;
+        else if (_want < _prev) _cand = _prev - 1;
+        if (Math.abs(_cand - _targetEndY) <= _maxReach1 && _cand !== _prev) {
+          _next = _cand;
+          _lastStepIdx = _s;
+        }
+      }
+      if (_profs[_s] && _profs[_s].isWater) {
+        let _minWaterDeck = Math.max(64, Number(_profs[_s].waterY !== null ? _profs[_s].waterY : 63) + 1);
+        if (_next < _minWaterDeck && Math.abs(_minWaterDeck - _targetEndY) <= _remApron) {
+          _next = Math.min(_prev + 1, _minWaterDeck);
+        }
+      }
+      _next = Math.max(_targetEndY - _remApron, Math.min(_targetEndY + _remApron, _next));
+    } else {
+      // Unmaterialized B: keep deck within reachable cone to ALL valid [63, 84] elevations
+      let _coneLo = 84 - _remApron;
+      let _coneHi = 63 + _remApron;
+      if (_coneLo > _coneHi) {
+        _coneLo = 73;
+        _coneHi = 74;
+      }
+      let _midTarget = Math.max(_coneLo, Math.min(_coneHi, _raw[_s]));
+      if (_prev > _coneHi) {
+        _next = _prev - 1;
+        _lastStepIdx = _s;
+      } else if (_prev < _coneLo) {
+        _next = _prev + 1;
+        _lastStepIdx = _s;
+      } else if ((_s - _lastStepIdx) >= _minHorizPerVert) {
+        let _candU = _prev;
+        if (_midTarget > _prev) _candU = _prev + 1;
+        else if (_midTarget < _prev) _candU = _prev - 1;
+        if (_candU >= _coneLo && _candU <= _coneHi && _candU !== _prev) {
+          _next = _candU;
+          _lastStepIdx = _s;
+        }
+      }
+      if (_profs[_s] && _profs[_s].isWater) {
+        let _minWaterDeckU = Math.max(64, Number(_profs[_s].waterY !== null ? _profs[_s].waterY : 63) + 1);
+        if (_next < _minWaterDeckU && _minWaterDeckU <= _coneHi) {
+          _next = Math.min(_prev + 1, _minWaterDeckU);
+        }
+      }
+      _next = Math.max(_coneLo, Math.min(_coneHi, _next));
+    }
+    _deck[_s] = Math.max(_prev - 1, Math.min(_prev + 1, _next));
+  }
+  if (_hasB) {
+    for (let _bs = _endPinStart - 1; _bs >= _apronA + 1; _bs--) {
+      if (_deck[_bs] > _deck[_bs + 1] + 1) _deck[_bs] = _deck[_bs + 1] + 1;
+      else if (_deck[_bs] < _deck[_bs + 1] - 1) _deck[_bs] = _deck[_bs + 1] - 1;
+    }
+    for (let _sCheck = _apronA + 1; _sCheck < _endPinStart; _sCheck++) {
+      let _prevC = _deck[_sCheck - 1];
+      if (_deck[_sCheck] > _prevC + 1) _deck[_sCheck] = _prevC + 1;
+      else if (_deck[_sCheck] < _prevC - 1) _deck[_sCheck] = _prevC - 1;
+    }
+  }
+
+  // Identify contiguous true-tunnel spans (groundY - deckY >= 7 for >= 5 continuous steps)
+  let _isTunnel = new Array(_S + 1);
+  let _isPortal = new Array(_S + 1);
+  for (let _s = 0; _s <= _S; _s++) {
+    _isTunnel[_s] = false;
+    _isPortal[_s] = false;
+  }
+  let _runStart = -1;
+  for (let _s = 0; _s <= _S; _s++) {
+    let _p = _profs[_s];
+    let _deepCut = (_p && !_p.isWater && (_p.groundY - _deck[_s]) >= 7);
+    if (_deepCut) {
+      if (_runStart < 0) _runStart = _s;
+    } else {
+      if (_runStart >= 0 && (_s - _runStart) >= 5) {
+        for (let _k = _runStart; _k < _s; _k++) _isTunnel[_k] = true;
+        for (let _k = Math.max(0, _runStart - 3); _k < _runStart; _k++) {
+          if (_profs[_k] && !_profs[_k].isWater && (_profs[_k].groundY - _deck[_k]) >= 5) _isPortal[_k] = true;
+        }
+        for (let _k = _s; _k <= Math.min(_S, _s + 2); _k++) {
+          if (_profs[_k] && !_profs[_k].isWater && (_profs[_k].groundY - _deck[_k]) >= 5) _isPortal[_k] = true;
+        }
+      }
+      _runStart = -1;
+    }
+  }
+  if (_runStart >= 0 && (_S + 1 - _runStart) >= 5) {
+    for (let _k = _runStart; _k <= _S; _k++) _isTunnel[_k] = true;
+  }
+
+  return { deck: _deck, profs: _profs, isTunnel: _isTunnel, isPortal: _isPortal, apronA: _apronA, apronB: _apronB };
+}
+
 function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_rx, _sb_rz, _sb_testPl) {
-  let _wKey = _sb_cx + "," + _sb_cz + "," + _sb_rx + "," + _sb_rz;
+  let _seedNow = _sb_p.contains("sb_wf_seed") ? _sb_p.getInt("sb_wf_seed") : 0;
+  let _wKey = _sb_cx + "," + _sb_cz + "," + _sb_rx + "," + _sb_rz + "," + _seedNow;
   if (_sb_wfSegmentCache.worldKey !== _wKey) {
     _sb_wfSegmentCache = { worldKey: _wKey, segs: {}, waypointsByLane: {}, colsByLane: {}, stuckByUuid: {} };
   }
   if (!_sb_wfSegmentCache.colsByLane) _sb_wfSegmentCache.colsByLane = {};
   let _routes = _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_rx, _sb_rz, _sb_lvl);
-  let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : _sb_cls("net.minecraft.core.BlockPos");
+  let _edges = _routes.edges || [];
+  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
   let _n = _sb_nat();
   let _mp = new _n.MBP();
   let _pls = _sb_srv.players;
   let _budget = 48;
   let _lanes = ["center", "east", "south", "north", "west"];
+  for (let _li0 = 0; _li0 < _lanes.length; _li0++) {
+    _sb_wfSegmentCache.waypointsByLane[_lanes[_li0]] = [];
+    _sb_wfSegmentCache.colsByLane[_lanes[_li0]] = [];
+  }
 
   let _isPointNearActive = function (_pt) {
     if (Math.hypot(_pt.x - _sb_cx, _pt.z - _sb_cz) <= 360.0) return true;
@@ -1918,382 +2565,308 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
     return false;
   };
 
-  for (let _li = 0; _li < _lanes.length; _li++) {
-    let _ln = _lanes[_li];
-    let _pts = _routes[_ln];
-    if (!_pts || _pts.length < 2) continue;
-    let _laneWps = [];
-    let _laneCols = [];
+  let _findOpByIdx = function (_oIdx) {
+    if (_oIdx < 0 || !_sb_ops) return null;
+    for (let _oiL = 0; _oiL < _sb_ops.length; _oiL++) {
+      if (_sb_ops[_oiL].idx === _oIdx) return _sb_ops[_oiL];
+    }
+    return null;
+  };
 
-    for (let _si = 0; _si < _pts.length - 1; _si++) {
-      let _A = _pts[_si];
-      let _B = _pts[_si + 1];
-      let _segKey = _ln + "_" + _si;
-      let _steps = Math.max(1, Math.round(Math.hypot(_B.x - _A.x, _B.z - _A.z)));
-      let _curKey = "sb_wf_seg_cur_" + _segKey;
-      let _yKey = "sb_wf_seg_y_" + _segKey;
-      let _segState = _sb_wfSegmentCache.segs[_segKey];
-      if (!_segState) {
-        let _savedCur = _sb_p.contains(_curKey) ? _sb_p.getInt(_curKey) : 0;
-        let _savedY = _sb_p.contains(_yKey) ? _sb_p.getInt(_yKey) : null;
-        _segState = { cursor: _savedCur, lastDeckY: _savedY, wps: [], cols: [] };
-        _sb_wfSegmentCache.segs[_segKey] = _segState;
-      }
-      if (!_segState.cols) _segState.cols = [];
+  for (let _ei = 0; _ei < _edges.length; _ei++) {
+    let _geom = _edges[_ei];
+    let _A = _geom.A;
+    let _B = _geom.B;
+    let _segKey = _geom.key;
+    let _ln = _geom.lane || "center";
+    let _steps = _geom.steps;
+    let _curKey = "sb_wf_seg_cur_" + _segKey;
+    let _yKey = "sb_wf_seg_y_" + _segKey;
+    let _segState = _sb_wfSegmentCache.segs[_segKey];
+    if (!_segState) {
+      let _savedCur = _sb_p.contains(_curKey) ? _sb_p.getInt(_curKey) : 0;
+      let _savedY = _sb_p.contains(_yKey) ? _sb_p.getInt(_yKey) : null;
+      _segState = { cursor: _savedCur, lastDeckY: _savedY, steps: _steps, done: (_savedCur > _steps), wps: [], cols: [], x: _A.x, z: _A.z };
+      _sb_wfSegmentCache.segs[_segKey] = _segState;
+    }
+    _segState.steps = _steps;
+    if (!_segState.cols) _segState.cols = [];
 
-      let _adx = _B.x - _A.x;
-      let _adz = _B.z - _A.z;
-      let _len = Math.max(1.0, Math.hypot(_adx, _adz));
-      let _ux = _adx / _len;
-      let _uz = _adz / _len;
-      let _nx = -_uz;
-      let _nz = _ux;
-      let _isDiag = (Math.abs(_ux) > 0.35 && Math.abs(_uz) > 0.35);
-
-      let _findOpByIdx = function (_oIdx) {
-        if (_oIdx < 0 || !_sb_ops) return null;
-        for (let _oiL = 0; _oiL < _sb_ops.length; _oiL++) {
-          if (_sb_ops[_oiL].idx === _oIdx) return _sb_ops[_oiL];
+    if (_A.opIdx >= 0 && (_A.yHint === null || _A.yHint === undefined)) {
+      let _opA = _findOpByIdx(_A.opIdx);
+      if (_opA) {
+        if (_sb_p.contains("sb_wf_y_" + _opA.idx)) {
+          _A.yHint = _sb_p.getInt("sb_wf_y_" + _opA.idx);
+        } else if (_sb_isOutpostFootprintLoaded(_sb_lvl, _A.x, _A.z)) {
+          _A.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opA);
+        } else {
+          continue;
         }
-        return null;
-      };
-      if (_A.opIdx >= 0 && (_A.yHint === null || _A.yHint === undefined)) {
-        let _opA = _findOpByIdx(_A.opIdx);
-        if (_opA) {
-          if (_sb_p.contains("sb_wf_y_" + _opA.idx)) {
-            _A.yHint = _sb_p.getInt("sb_wf_y_" + _opA.idx);
-          } else if (_sb_isOutpostFootprintLoaded(_sb_lvl, _A.x, _A.z)) {
-            _A.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opA);
-          } else {
-            continue;
-          }
-        }
-      }
-      if (_B.opIdx >= 0 && (_B.yHint === null || _B.yHint === undefined)) {
-        let _opB = _findOpByIdx(_B.opIdx);
-        if (_opB) {
-          if (_sb_p.contains("sb_wf_y_" + _opB.idx)) {
-            _B.yHint = _sb_p.getInt("sb_wf_y_" + _opB.idx);
-          } else if (_sb_isOutpostFootprintLoaded(_sb_lvl, _B.x, _B.z)) {
-            _B.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opB);
-          }
-        }
-      }
-
-      if (_segState.cursor <= _steps && _budget > 0 && (_isPointNearActive(_A) || _isPointNearActive(_B))) {
-        while (_segState.cursor <= _steps && _budget > 0) {
-          let _remSteps = _steps - _segState.cursor;
-          if (_B.opIdx >= 0 && (_B.yHint === null || _B.yHint === undefined) && _remSteps <= 64) {
-            break;
-          }
-          let _t = _segState.cursor / _steps;
-          let _wx = Math.round(_A.x + _adx * _t);
-          let _wz = Math.round(_A.z + _adz * _t);
-          if (!_sb_lvl.isLoaded(new _Pos(_wx, 64, _wz)) ||
-              !_sb_lvl.isLoaded(new _Pos(_wx + 3, 64, _wz + 3)) ||
-              !_sb_lvl.isLoaded(new _Pos(_wx - 3, 64, _wz - 3))) {
-            break;
-          }
-
-          let _prof = _sb_sampleTerrainProfile(_sb_lvl, _wx, _wz);
-          if (_segState.lastDeckY === null) {
-            if (_A.yHint !== null && _A.yHint !== undefined && _segState.cursor === 0) {
-              _segState.lastDeckY = Math.max(52, Number(_A.yHint));
-            } else {
-              _segState.lastDeckY = _prof.isWater ? (_prof.waterY + 2) : Math.max(63, _prof.groundY);
-            }
-          }
-          let _prevDeckY = _segState.lastDeckY;
-          let _deckY = _prevDeckY;
-          let _aY = (_A.yHint !== null && _A.yHint !== undefined) ? Number(_A.yHint) : _prevDeckY;
-          let _bY = (_B.yHint !== null && _B.yHint !== undefined) ? Number(_B.yHint) : _aY;
-          let _linY = Math.round(_aY + (_bY - _aY) * _t);
-          let _maxRoadY = Math.max(_aY, _bY) + 5;
-          let _minRoadY = Math.max(63, Math.min(_aY, _bY) - 4);
-          let _wantY = _prof.isWater
-            ? Math.max(_prof.waterY + 2, Math.min(_maxRoadY, _linY))
-            : Math.max(_minRoadY, Math.min(_maxRoadY, _prof.groundY));
-
-          let _descendingToLowTarget = (_B.yHint !== null && _B.yHint !== undefined && _B.yHint < _prevDeckY - 4);
-          if (!_prof.isWater && !_descendingToLowTarget && _prof.groundY < _prevDeckY - 3) {
-            let _spansRavine = false;
-            for (let _la = 3; _la <= 14; _la += 3) {
-              let _lx = Math.round(_wx + _ux * _la);
-              let _lz = Math.round(_wz + _uz * _la);
-              if (!_sb_lvl.isLoaded(new _Pos(_lx, 64, _lz))) break;
-              let _lProf = _sb_sampleTerrainProfile(_sb_lvl, _lx, _lz);
-              if (!_lProf.isWater && _lProf.groundY >= _prevDeckY - 2) {
-                _spansRavine = true;
-                break;
-              }
-            }
-            if (_spansRavine) _wantY = Math.min(_maxRoadY, _prevDeckY);
-          }
-
-          let _convergeWindow = 36;
-          let _needDy = 0;
-          let _availSteps = Math.max(1, _remSteps - 11);
-          if (_B.yHint !== null && _B.yHint !== undefined) {
-            _needDy = Math.abs(_B.yHint - _deckY);
-            _convergeWindow = Math.max(64, _needDy * 4 + 20);
-            if (_remSteps <= _convergeWindow) {
-              _wantY = _B.yHint;
-            }
-          }
-          let _shouldStep = (_segState.cursor % 3 === 0);
-          if (_B.yHint !== null && _B.yHint !== undefined && _remSteps <= _convergeWindow && _needDy > 0) {
-            if (_availSteps <= (_needDy + 2)) {
-              _shouldStep = true;
-            } else if (_availSteps <= (_needDy * 2 + 4)) {
-              _shouldStep = (_segState.cursor % 2 === 0);
-            }
-          }
-          if (_shouldStep) {
-            if (_wantY > _deckY) _deckY++;
-            else if (_wantY < _deckY) _deckY--;
-          }
-          let _hiCap = (_B.yHint !== null && _B.yHint !== undefined) ? Math.max(_maxRoadY + 2, _B.yHint) : (_maxRoadY + 2);
-          let _loCap = (_B.yHint !== null && _B.yHint !== undefined) ? Math.min(52, _B.yHint) : 52;
-          _deckY = Math.max(_prevDeckY - 1, Math.min(_prevDeckY + 1, Math.max(_loCap, Math.min(_hiCap, _deckY))));
-          let _steppedDown = (_deckY < _prevDeckY);
-          let _steppedUp = (_deckY > _prevDeckY);
-          let _isBridgeSpan = _prof.isWater || (_deckY - _prof.groundY >= 3);
-          let _inTunnel = false;
-          if (!_prof.isWater && (_prof.groundY - _deckY) >= 7) {
-            try {
-              let _ovCnt = 0;
-              for (let _oyCk = _deckY + 6; _oyCk <= _deckY + 8; _oyCk++) {
-                _mp.set(_wx, _oyCk, _wz);
-                let _ovId = String(_n.Reg.BLOCK.getKey(_sb_lvl.getBlockState(_mp).getBlock()).toString());
-                if (!_sb_isReplaceable(_ovId) && _ovId.indexOf("leaves") === -1 && _ovId.indexOf("log") === -1 && _ovId.indexOf("wood") === -1) {
-                  _ovCnt++;
-                }
-              }
-              _inTunnel = (_ovCnt >= 2);
-            } catch (_eTunCk) {
-              _inTunnel = false;
-            }
-          }
-          let _skipCenterBuild = _sb_isProtectedInfraCoord(_sb_p, _wx, _wz, _sb_ops);
-
-          if (!_skipCenterBuild) {
-            if (_steppedUp && _segState.cursor > 0) {
-              let _tPrevU = (_segState.cursor - 1) / _steps;
-              let _pwxU = Math.round(_A.x + _adx * _tPrevU);
-              let _pwzU = Math.round(_A.z + _adz * _tPrevU);
-              for (let _pu = -2; _pu <= 2; _pu++) {
-                let _sux = Math.round(_pwxU + _nx * _pu);
-                let _suz = Math.round(_pwzU + _nz * _pu);
-                let _isCurbU = (Math.abs(_pu) === 2);
-                if (!_sb_isProtectedInfraCoord(_sb_p, _sux, _suz, _sb_ops)) {
-                  let _prevIdU = _isCurbU ? String(_sb_lvl.getBlock(_sux, _prevDeckY, _suz).id || "") : "";
-                  let _prevUpIdU = (_isCurbU && (_prevIdU === "minecraft:polished_deepslate" || _prevIdU === "minecraft:deepslate_bricks"))
-                    ? String(_sb_lvl.getBlock(_sux, _prevDeckY + 1, _suz).id || "")
-                    : "";
-                  let _keepRailU = _isCurbU && (
-                    _prevIdU.indexOf("_wall") >= 0 ||
-                    _prevIdU === "minecraft:sea_lantern" ||
-                    _prevIdU === "mcwlights:square_wall_lamp" ||
-                    _prevUpIdU === "mcwlights:square_wall_lamp" ||
-                    _prevUpIdU === "minecraft:sea_lantern"
-                  );
-                  if (!_keepRailU) {
-                    try { _sb_lvl.getBlock(_sux, _prevDeckY, _suz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSuSl) {}
-                    _sb_clearColumnAir(_sb_lvl, _sux, _suz, _prevDeckY + 1, _prevDeckY + 7, _mp);
-                  }
-                }
-                if (_isDiag) {
-                  let _suxD = _sux + (_ux >= 0 ? 1 : -1);
-                  if (!_sb_isProtectedInfraCoord(_sb_p, _suxD, _suz, _sb_ops)) {
-                    let _prevIdUD = _isCurbU ? String(_sb_lvl.getBlock(_suxD, _prevDeckY, _suz).id || "") : "";
-                    let _prevUpIdUD = (_isCurbU && (_prevIdUD === "minecraft:polished_deepslate" || _prevIdUD === "minecraft:deepslate_bricks"))
-                      ? String(_sb_lvl.getBlock(_suxD, _prevDeckY + 1, _suz).id || "")
-                      : "";
-                    let _keepRailUD = _isCurbU && (
-                      _prevIdUD.indexOf("_wall") >= 0 ||
-                      _prevIdUD === "minecraft:sea_lantern" ||
-                      _prevIdUD === "mcwlights:square_wall_lamp" ||
-                      _prevUpIdUD === "mcwlights:square_wall_lamp" ||
-                      _prevUpIdUD === "minecraft:sea_lantern"
-                    );
-                    if (!_keepRailUD) {
-                      try { _sb_lvl.getBlock(_suxD, _prevDeckY, _suz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSuSlD) {}
-                      _sb_clearColumnAir(_sb_lvl, _suxD, _suz, _prevDeckY + 1, _prevDeckY + 7, _mp);
-                    }
-                  }
-                }
-              }
-            }
-            for (let _perp = -2; _perp <= 2; _perp++) {
-              let _bx = Math.round(_wx + _nx * _perp);
-              let _bz = Math.round(_wz + _nz * _perp);
-              if (_sb_isProtectedInfraCoord(_sb_p, _bx, _bz, _sb_ops)) continue;
-              let _isCurb = (Math.abs(_perp) === 2);
-
-              let _placeDeckCol = function (_tx, _tz, _curbFlag, _isGapFill) {
-                let _deckPref = _curbFlag
-                  ? "minecraft:polished_deepslate"
-                  : ((_perp === 0 && (_segState.cursor % 4 === 0)) ? "factory_blocks:hazard" : "minecraft:gray_concrete");
-                let _deckFb = _curbFlag
-                  ? "minecraft:polished_deepslate"
-                  : ((_perp === 0 && (_segState.cursor % 4 === 0)) ? "minecraft:deepslate_tiles" : "minecraft:gray_concrete");
-                _sb_safeSetBlock(_sb_lvl, _tx, _deckY - 1, _tz, _deckPref, _deckFb);
-                if (_isBridgeSpan) {
-                  _sb_safeSetBlock(_sb_lvl, _tx, _deckY - 2, _tz, "minecraft:deepslate_bricks", "minecraft:polished_deepslate");
-                }
-                let _placeSlabHere = (_steppedDown && (!_curbFlag || !_isBridgeSpan));
-                if (_placeSlabHere) {
-                  _sb_lvl.getBlock(_tx, _deckY, _tz).set("minecraft:deepslate_tile_slab", { type: "bottom" });
-                }
-                let _airStart = _placeSlabHere ? (_deckY + 1) : _deckY;
-                _sb_clearColumnAir(_sb_lvl, _tx, _tz, _airStart, _inTunnel ? (_deckY + 6) : (_deckY + 10), _mp);
-                if (_inTunnel && _curbFlag && _segState.cursor % 10 === 0 && !_isGapFill) {
-                  _sb_safeSetBlock(_sb_lvl, _tx, _deckY, _tz, "minecraft:sea_lantern", "minecraft:glowstone");
-                }
-                if (_isBridgeSpan) {
-                  if (_curbFlag) {
-                    if (_segState.cursor % 8 === 0 && !_isGapFill) {
-                      _sb_safeSetBlock(_sb_lvl, _tx, _deckY, _tz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
-                      if (_perp === 2) {
-                        _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 1, _tz, "mcwlights:square_wall_lamp", "minecraft:sea_lantern");
-                      } else {
-                        _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 1, _tz, "minecraft:sea_lantern", "minecraft:sea_lantern");
-                      }
-                    } else if (!_isGapFill) {
-                      _sb_safeSetBlock(_sb_lvl, _tx, _deckY, _tz, "minecraft:deepslate_brick_wall", "minecraft:cobblestone_wall");
-                    }
-                    if (_segState.cursor % 10 === 0 && !_isGapFill) {
-                      _sb_fillBridgePier(_sb_lvl, _tx, _deckY, _tz);
-                    }
-                  }
-                } else {
-                  _sb_fillFoundationSkirt(_sb_lvl, _tx, _deckY, _tz, _curbFlag);
-                  if (_curbFlag && _segState.cursor % 12 === 0 && !_isGapFill) {
-                    let _sideOutX = Math.round(_tx + (_perp >= 0 ? _nx : -_nx));
-                    let _sideOutZ = Math.round(_tz + (_perp >= 0 ? _nz : -_nz));
-                    let _sideGy = _sb_findNaturalSurfaceY(_sb_lvl, _sideOutX, _sideOutZ, _deckY);
-                    if (!isNaN(_sideGy) && (_deckY - _sideGy) >= 3 && (_deckY - _sideGy) <= 14) {
-                      let _ladFace = (Math.abs(_nx) >= Math.abs(_nz))
-                        ? (_perp >= 0 ? (_nx >= 0 ? "east" : "west") : (_nx >= 0 ? "west" : "east"))
-                        : (_perp >= 0 ? (_nz >= 0 ? "south" : "north") : (_nz >= 0 ? "north" : "south"));
-                      let _loS = Math.max(48, _sideGy);
-                      for (let _ly = _loS; _ly < _deckY; _ly++) {
-                        try {
-                          _sb_safeSetBlock(_sb_lvl, _tx, _ly, _tz, "minecraft:polished_deepslate", "minecraft:stone_bricks");
-                          _sb_lvl.getBlock(_sideOutX, _ly, _sideOutZ).set("minecraft:ladder", { facing: _ladFace });
-                        } catch (_eRoadLad) {}
-                      }
-                    }
-                  }
-                }
-              };
-
-              _placeDeckCol(_bx, _bz, _isCurb, false);
-              if (_isDiag) {
-                let _gx = _bx + (_ux >= 0 ? 1 : -1);
-                if (!_sb_isProtectedInfraCoord(_sb_p, _gx, _bz, _sb_ops)) {
-                  if (!_isCurb) {
-                    _placeDeckCol(_gx, _bz, false, true);
-                  } else {
-                    let _gCurId = String(_sb_lvl.getBlock(_gx, _deckY - 1, _bz).id);
-                    let _gTopId = String(_sb_lvl.getBlock(_gx, _deckY, _bz).id);
-                    if (_gCurId !== "minecraft:gray_concrete" && _gCurId !== "factory_blocks:hazard" && _gCurId !== "minecraft:deepslate_tiles" && _gTopId !== "minecraft:deepslate_tile_slab") {
-                      _placeDeckCol(_gx, _bz, true, true);
-                    }
-                  }
-                }
-              }
-            }
-            if (!_inTunnel) {
-              let _sideOffs = [-3, 3];
-              for (let _si = 0; _si < _sideOffs.length; _si++) {
-                let _sx = Math.round(_wx + _nx * _sideOffs[_si]);
-                let _sz = Math.round(_wz + _nz * _sideOffs[_si]);
-                if (_sb_isProtectedInfraCoord(_sb_p, _sx, _sz, _sb_ops)) continue;
-                for (let _fy = _deckY; _fy <= _deckY + 10; _fy++) {
-                  try {
-                    let _fbId = String(_sb_lvl.getBlock(_sx, _fy, _sz).id || "");
-                    if (_fbId.indexOf("leaves") !== -1 || _fbId.indexOf("log") !== -1 || _fbId.indexOf("vine") !== -1 || _fbId.indexOf("azalea") !== -1) {
-                      _sb_lvl.getBlock(_sx, _fy, _sz).set("minecraft:air");
-                    }
-                  } catch (_eFolTrim) {}
-                }
-              }
-            }
-          }
-
-          _segState.cols.push({ x: _wx, y: _deckY, z: _wz, nx: _nx, nz: _nz, bridge: Boolean(_isBridgeSpan) });
-          if (_segState.cursor % 8 === 0 || _segState.cursor === _steps) {
-            _segState.wps.push({ x: _wx, y: _deckY, z: _wz });
-          }
-          _segState.lastDeckY = _deckY;
-          _segState.cursor++;
-          _budget--;
-        }
-        _sb_p.putInt(_curKey, _segState.cursor);
-        if (_segState.lastDeckY !== null) _sb_p.putInt(_yKey, _segState.lastDeckY);
-      }
-
-      if (_segState.cols.length === 0 && _segState.cursor > 0) {
-        let _maxSample = Math.min(_steps, _segState.cursor);
-        let _recY = (_A.yHint !== null && _A.yHint !== undefined) ? Number(_A.yHint) : _sb_cy;
-        for (let _ws = 0; _ws <= _maxSample; _ws++) {
-          let _wt = _ws / _steps;
-          let _wpx = Math.round(_A.x + _adx * _wt);
-          let _wpz = Math.round(_A.z + _adz * _wt);
-          if (!_sb_lvl.isLoaded(new _Pos(_wpx, 64, _wpz))) break;
-          let _wpy = _recY;
-          let _foundDeck = false;
-          for (let _syTry = _recY + 4; _syTry >= _recY - 4; _syTry--) {
-            let _bidR = String(_sb_lvl.getBlock(_wpx, _syTry, _wpz).id || "");
-            if (_bidR === "minecraft:deepslate_tile_slab") {
-              _wpy = _syTry;
-              _foundDeck = true;
-              break;
-            }
-            if (_bidR === "minecraft:gray_concrete" || _bidR === "factory_blocks:hazard" || _bidR === "minecraft:deepslate_tiles") {
-              _wpy = _syTry + 1;
-              _foundDeck = true;
-              break;
-            }
-          }
-          if (!_foundDeck) {
-            _wpy = _sb_findSafeSurfaceStepY(_sb_lvl, _wpx, _wpz, _recY);
-          }
-          _recY = _wpy;
-          let _isBrCurbR = function (_pSign) {
-            let _cxR = Math.round(_wpx + _nx * (2 * _pSign));
-            let _czR = Math.round(_wpz + _nz * (2 * _pSign));
-            let _cIdR = String(_sb_lvl.getBlock(_cxR, _wpy, _czR).id || "");
-            if (_cIdR === "minecraft:deepslate_brick_wall" || _cIdR === "minecraft:cobblestone_wall" ||
-                _cIdR === "mcwlights:square_wall_lamp" || _cIdR === "minecraft:sea_lantern") {
-              return true;
-            }
-            if (_cIdR === "minecraft:polished_deepslate" || _cIdR === "minecraft:deepslate_bricks") {
-              let _cUpIdR = String(_sb_lvl.getBlock(_cxR, _wpy + 1, _czR).id || "");
-              if (_cUpIdR === "mcwlights:square_wall_lamp" || _cUpIdR === "minecraft:sea_lantern") {
-                return true;
-              }
-            }
-            return false;
-          };
-          let _isBrR = _isBrCurbR(1) || _isBrCurbR(-1);
-          _segState.cols.push({ x: _wpx, y: _wpy, z: _wpz, nx: _nx, nz: _nz, bridge: _isBrR });
-          if (_segState.wps.length === 0 || _ws % 8 === 0 || _ws === _maxSample) {
-            if (_ws % 8 === 0 || _ws === _maxSample) {
-              _segState.wps.push({ x: _wpx, y: _wpy, z: _wpz });
-            }
-          }
-        }
-      }
-
-      for (let _wi = 0; _wi < _segState.wps.length; _wi++) {
-        _laneWps.push(_segState.wps[_wi]);
-      }
-      for (let _ci = 0; _ci < _segState.cols.length; _ci++) {
-        _laneCols.push(_segState.cols[_ci]);
       }
     }
+    if (_B.opIdx >= 0 && (_B.yHint === null || _B.yHint === undefined)) {
+      let _opB = _findOpByIdx(_B.opIdx);
+      if (_opB) {
+        if (_sb_p.contains("sb_wf_y_" + _opB.idx)) {
+          _B.yHint = _sb_p.getInt("sb_wf_y_" + _opB.idx);
+        } else if (_sb_isOutpostFootprintLoaded(_sb_lvl, _B.x, _B.z)) {
+          _B.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opB);
+        }
+      }
+    }
+
+    let _hasA = (_A.yHint !== null && _A.yHint !== undefined);
+    let _hasB = (_B.yHint !== null && _B.yHint !== undefined);
+    let _yA = _hasA ? Number(_A.yHint) : Math.max(63, Math.min(84, _sb_cy));
+    let _yB = _hasB ? Number(_B.yHint) : _yA;
+
+    if (_segState.cursor <= _steps && _budget > 0 && (_isPointNearActive(_A) || _isPointNearActive(_B))) {
+      let _elev = _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _geom, _yA, _yB, _hasB);
+      while (_segState.cursor <= _steps && _budget > 0) {
+        let _s = _segState.cursor;
+        let _sm = _geom.samples[_s];
+        let _wx = _sm.rx;
+        let _wz = _sm.rz;
+        let _ux = _sm.tx;
+        let _uz = _sm.tz;
+        let _nx = _sm.nx;
+        let _nz = _sm.nz;
+        _segState.x = _wx;
+        _segState.z = _wz;
+
+        if (!_sb_lvl.isLoaded(new _Pos(_wx, 64, _wz)) ||
+            !_sb_lvl.isLoaded(new _Pos(_wx + 4, 64, _wz + 4)) ||
+            !_sb_lvl.isLoaded(new _Pos(_wx - 4, 64, _wz - 4))) {
+          break;
+        }
+        // If approaching endpoint B and B wasn't materialized yet, materialize B early as soon as loaded
+        if ((_steps - _s) <= 48 && _B.opIdx >= 0 && !_hasB) {
+          if (_sb_isOutpostFootprintLoaded(_sb_lvl, _B.x, _B.z)) {
+            let _opBNow = _findOpByIdx(_B.opIdx);
+            if (_opBNow) {
+              _B.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opBNow);
+              if (_B.yHint !== null && _B.yHint !== undefined) {
+                _hasB = true;
+                _yB = Number(_B.yHint);
+                _elev = _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _geom, _yA, _yB, true);
+              }
+            }
+          } else if ((_steps - _s) <= 24) {
+            break;
+          }
+        }
+
+        let _prof = _elev.profs[_s] || _sb_sampleTerrainProfile(_sb_lvl, _wx, _wz);
+        let _deckY = _elev.deck[_s];
+        let _prevDeckY = (_s > 0 && _segState.lastDeckY !== null) ? _segState.lastDeckY : _deckY;
+        let _apronBEnd = _steps - (Number(_elev.apronB || 0));
+        if (_hasB && _s >= _apronBEnd) {
+          _deckY = _yB;
+        } else if (_hasB && _s > 0 && _segState.lastDeckY !== null) {
+          let _remApronB = Math.max(0, _apronBEnd - _s);
+          let _loR = _yB - _remApronB;
+          let _hiR = _yB + _remApronB;
+          if (_deckY < _loR) _deckY = _loR;
+          else if (_deckY > _hiR) _deckY = _hiR;
+        }
+        // Re-clamp step delta relative to previously placed step so there is NEVER a >1 step jump
+        if (_s > 0 && _segState.lastDeckY !== null) {
+          _deckY = Math.max(_prevDeckY - 1, Math.min(_prevDeckY + 1, _deckY));
+        }
+        let _steppedDown = (_deckY < _prevDeckY);
+        let _steppedUp = (_deckY > _prevDeckY);
+        let _isBridgeSpan = _prof.isWater || ((_deckY - _prof.groundY) >= 3);
+        let _inTunnel = Boolean(_elev.isTunnel[_s]);
+        let _isPortal = Boolean(_elev.isPortal[_s]);
+        let _cutDepth = (!_prof.isWater) ? (_prof.groundY - _deckY) : 0;
+        let _isShallowCut = (!_inTunnel && !_isBridgeSpan && _cutDepth >= 1);
+        let _isDiag = (Math.abs(_ux) > 0.32 && Math.abs(_uz) > 0.32);
+
+        let _skipCenterBuild = _sb_isProtectedInfraCoord(_sb_p, _wx, _wz, _sb_ops);
+        if (!_skipCenterBuild) {
+          if (_steppedUp && _s > 0) {
+            let _smPrev = _geom.samples[_s - 1];
+            for (let _pu = -2; _pu <= 2; _pu++) {
+              let _sux = Math.round(_smPrev.x + _smPrev.nx * _pu);
+              let _suz = Math.round(_smPrev.z + _smPrev.nz * _pu);
+              if (!_sb_isProtectedInfraCoord(_sb_p, _sux, _suz, _sb_ops)) {
+                let _isCurbU = (Math.abs(_pu) === 2);
+                let _prevIdU = _isCurbU ? String(_sb_lvl.getBlock(_sux, _prevDeckY, _suz).id || "") : "";
+                let _keepRailU = _isCurbU && (_prevIdU.indexOf("_wall") >= 0 || _prevIdU === "minecraft:sea_lantern" || _prevIdU === "mcwlights:square_wall_lamp");
+                if (!_keepRailU) {
+                  try { _sb_lvl.getBlock(_sux, _prevDeckY, _suz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSuSl) {}
+                  _sb_clearColumnAir(_sb_lvl, _sux, _suz, _prevDeckY + 1, _prevDeckY + 6, _mp);
+                }
+              }
+            }
+          }
+
+          let _placeDeckCol = function (_tx, _tz, _perpIdx, _isGapFill) {
+            let _curbFlag = (Math.abs(_perpIdx) === 2);
+            let _deckPref = _curbFlag
+              ? "minecraft:polished_deepslate"
+              : ((_perpIdx === 0 && (_s % 4 === 0)) ? "factory_blocks:hazard" : "minecraft:gray_concrete");
+            let _deckFb = _curbFlag
+              ? "minecraft:polished_deepslate"
+              : ((_perpIdx === 0 && (_s % 4 === 0)) ? "minecraft:deepslate_tiles" : "minecraft:gray_concrete");
+            _sb_safeSetBlock(_sb_lvl, _tx, _deckY - 1, _tz, _deckPref, _deckFb);
+
+            if (_isBridgeSpan) {
+              _sb_safeSetBlock(_sb_lvl, _tx, _deckY - 2, _tz, "minecraft:deepslate_bricks", "minecraft:polished_deepslate");
+            } else {
+              _sb_fillFoundationSkirt(_sb_lvl, _tx, _deckY, _tz, _curbFlag);
+            }
+
+            let _placeSlabHere = (_steppedDown && (!_curbFlag || !_isBridgeSpan));
+            if (_placeSlabHere) {
+              try { _sb_lvl.getBlock(_tx, _deckY, _tz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSlbD) {}
+            }
+            let _airStart = _placeSlabHere ? (_deckY + 1) : _deckY;
+            let _airTop = _inTunnel ? (_deckY + 4) : (_isShallowCut ? (_deckY + 18) : (_deckY + 10));
+            _sb_clearColumnAir(_sb_lvl, _tx, _tz, _airStart, _airTop, _mp);
+
+            if (_inTunnel) {
+              // Solid arched roof at deckY + 5 across full tunnel width
+              _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 5, _tz, "minecraft:deepslate_bricks", "minecraft:polished_deepslate");
+              if (_curbFlag && (_s % 8 === 0) && !_isGapFill) {
+                _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 4, _tz, "minecraft:sea_lantern", "minecraft:glowstone");
+              }
+            } else if (_isPortal && !_isGapFill) {
+              _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 5, _tz, "minecraft:deepslate_bricks", "minecraft:polished_deepslate");
+            } else if (_isBridgeSpan && _curbFlag) {
+              if (_s % 8 === 0 && !_isGapFill) {
+                _sb_safeSetBlock(_sb_lvl, _tx, _deckY, _tz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
+                _sb_safeSetBlock(_sb_lvl, _tx, _deckY + 1, _tz, (_perpIdx === 2) ? "mcwlights:square_wall_lamp" : "minecraft:sea_lantern", "minecraft:sea_lantern");
+              } else if (!_isGapFill) {
+                _sb_safeSetBlock(_sb_lvl, _tx, _deckY, _tz, "minecraft:deepslate_brick_wall", "minecraft:cobblestone_wall");
+              }
+              if (_s % 6 === 0 && !_isGapFill) {
+                _sb_fillBridgePier(_sb_lvl, _tx, _deckY, _tz);
+              }
+            }
+          };
+
+          let _prevSm = (_s > 0) ? _geom.samples[_s - 1] : null;
+          for (let _perp = -2; _perp <= 2; _perp++) {
+            let _bx = Math.round(_sm.x + _nx * _perp);
+            let _bz = Math.round(_sm.z + _nz * _perp);
+            if (!_sb_isProtectedInfraCoord(_sb_p, _bx, _bz, _sb_ops)) {
+              _placeDeckCol(_bx, _bz, _perp, false);
+            }
+            // Diagonal continuity fill (prevents jagged corner pinholes on curves)
+            if (_prevSm) {
+              let _pbx = Math.round(_prevSm.x + _prevSm.nx * _perp);
+              let _pbz = Math.round(_prevSm.z + _prevSm.nz * _perp);
+              if (Math.abs(_bx - _pbx) >= 1 && Math.abs(_bz - _pbz) >= 1) {
+                if (!_sb_isProtectedInfraCoord(_sb_p, _bx, _pbz, _sb_ops)) {
+                  _placeDeckCol(_bx, _pbz, _perp, true);
+                }
+              }
+            }
+            if (_isDiag) {
+              let _gx = _bx + (_ux >= 0 ? 1 : -1);
+              if (!_sb_isProtectedInfraCoord(_sb_p, _gx, _bz, _sb_ops)) {
+                if (Math.abs(_perp) < 2) {
+                  _placeDeckCol(_gx, _bz, _perp, true);
+                } else {
+                  let _gCurId = String(_sb_lvl.getBlock(_gx, _deckY - 1, _bz).id);
+                  if (_gCurId !== "minecraft:gray_concrete" && _gCurId !== "factory_blocks:hazard") {
+                    _placeDeckCol(_gx, _bz, _perp, true);
+                  }
+                }
+              }
+            }
+          }
+
+          // Tunnel solid 1-block sidewalls (|perp| = 3) OR shallow-cut 45-deg terraced retaining walls (|perp| = 3..4)
+          let _wallSides = [-3, 3];
+          for (let _wsi = 0; _wsi < _wallSides.length; _wsi++) {
+            let _sp = _wallSides[_wsi];
+            let _sx = Math.round(_sm.x + _nx * _sp);
+            let _sz = Math.round(_sm.z + _nz * _sp);
+            if (_sb_isProtectedInfraCoord(_sb_p, _sx, _sz, _sb_ops)) continue;
+            if (_inTunnel || _isPortal) {
+              for (let _wy = _deckY - 1; _wy <= _deckY + 5; _wy++) {
+                _sb_safeSetBlock(_sb_lvl, _sx, _wy, _sz, "minecraft:deepslate_bricks", "minecraft:polished_deepslate");
+              }
+            } else if (_isShallowCut) {
+              _sb_safeSetBlock(_sb_lvl, _sx, _deckY - 1, _sz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
+              _sb_safeSetBlock(_sb_lvl, _sx, _deckY, _sz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
+              _sb_clearColumnAir(_sb_lvl, _sx, _sz, _deckY + 1, _deckY + 18, _mp);
+              let _sx4 = Math.round(_sm.x + _nx * (_sp > 0 ? 4 : -4));
+              let _sz4 = Math.round(_sm.z + _nz * (_sp > 0 ? 4 : -4));
+              if (!_sb_isProtectedInfraCoord(_sb_p, _sx4, _sz4, _sb_ops)) {
+                _sb_safeSetBlock(_sb_lvl, _sx4, _deckY + 1, _sz4, "minecraft:polished_deepslate", "minecraft:cobbled_deepslate");
+                _sb_clearColumnAir(_sb_lvl, _sx4, _sz4, _deckY + 2, _deckY + 18, _mp);
+              }
+            } else {
+              for (let _fy = _deckY; _fy <= _deckY + 10; _fy++) {
+                try {
+                  let _fbId = String(_sb_lvl.getBlock(_sx, _fy, _sz).id || "");
+                  if (_fbId.indexOf("leaves") !== -1 || _fbId.indexOf("log") !== -1 || _fbId.indexOf("vine") !== -1 || _fbId.indexOf("azalea") !== -1) {
+                    _sb_lvl.getBlock(_sx, _fy, _sz).set("minecraft:air");
+                  }
+                } catch (_eFolTrim) {}
+              }
+            }
+          }
+        }
+
+        _segState.cols.push({ x: _wx, y: _deckY, z: _wz, nx: _nx, nz: _nz, bridge: Boolean(_isBridgeSpan) });
+        if (_s % 8 === 0 || _s === _steps) {
+          _segState.wps.push({ x: _wx, y: _deckY, z: _wz });
+        }
+        _segState.lastDeckY = _deckY;
+        _segState.cursor++;
+        _budget--;
+      }
+      _segState.done = (_segState.cursor > _steps);
+      _sb_p.putInt("sb_wf_seg_cur_" + _segKey, _segState.cursor);
+      if (_segState.lastDeckY !== null) _sb_p.putInt("sb_wf_seg_y_" + _segKey, _segState.lastDeckY);
+    }
+
+    if (_segState.cols.length === 0 && _segState.cursor > 0) {
+      let _maxSample = Math.min(_steps, _segState.cursor);
+      let _recY = _yA;
+      for (let _ws = 0; _ws <= _maxSample; _ws++) {
+        let _smR = _geom.samples[_ws];
+        if (!_sb_lvl.isLoaded(new _Pos(_smR.rx, 64, _smR.rz))) break;
+        let _wpy = _recY;
+        let _foundDeck = false;
+        for (let _syTry = _recY + 4; _syTry >= _recY - 4; _syTry--) {
+          let _bidR = String(_sb_lvl.getBlock(_smR.rx, _syTry, _smR.rz).id || "");
+          if (_bidR === "minecraft:deepslate_tile_slab") {
+            _wpy = _syTry;
+            _foundDeck = true;
+            break;
+          }
+          if (_bidR === "minecraft:gray_concrete" || _bidR === "factory_blocks:hazard" || _bidR === "minecraft:deepslate_tiles") {
+            _wpy = _syTry + 1;
+            _foundDeck = true;
+            break;
+          }
+        }
+        if (!_foundDeck) {
+          _wpy = _sb_findSafeSurfaceStepY(_sb_lvl, _smR.rx, _smR.rz, _recY);
+        }
+        _recY = _wpy;
+        let _isBrCurbR = function (_pSign) {
+          let _cxR = Math.round(_smR.x + _smR.nx * (2 * _pSign));
+          let _czR = Math.round(_smR.z + _smR.nz * (2 * _pSign));
+          let _cIdR = String(_sb_lvl.getBlock(_cxR, _wpy, _czR).id || "");
+          return (_cIdR === "minecraft:deepslate_brick_wall" || _cIdR === "mcwlights:square_wall_lamp" || _cIdR === "minecraft:sea_lantern");
+        };
+        _segState.cols.push({ x: _smR.rx, y: _wpy, z: _smR.rz, nx: _smR.nx, nz: _smR.nz, bridge: _isBrCurbR(1) || _isBrCurbR(-1) });
+        if (_ws % 8 === 0 || _ws === _maxSample) {
+          _segState.wps.push({ x: _smR.rx, y: _wpy, z: _smR.rz });
+        }
+      }
+    }
+
+    let _laneWps = _sb_wfSegmentCache.waypointsByLane[_ln] || [];
+    let _laneCols = _sb_wfSegmentCache.colsByLane[_ln] || [];
+    for (let _wi = 0; _wi < _segState.wps.length; _wi++) _laneWps.push(_segState.wps[_wi]);
+    for (let _ci = 0; _ci < _segState.cols.length; _ci++) _laneCols.push(_segState.cols[_ci]);
     _sb_wfSegmentCache.waypointsByLane[_ln] = _laneWps;
     _sb_wfSegmentCache.colsByLane[_ln] = _laneCols;
   }
@@ -2455,7 +3028,7 @@ function _sb_moveLaneUnitToward(_sb_lvl, _sb_ent, _sb_lane, _sb_destPos, _sb_spe
 function _sb_rescueWaterStuckUnits(_sb_lvl, _ents, _laneTargets, _sb_tick, _isFriendly) {
   if (!_sb_lvl || !_ents || _ents.length === 0) return;
   let _Pos = typeof _sb_cls === "function" ? _sb_cls("net.minecraft.core.BlockPos") : _sb_cls("net.minecraft.core.BlockPos");
-  let _lanes = ["north", "center", "south"];
+  let _lanes = ["north", "center", "south", "east", "west"];
   for (let _ui = 0; _ui < _ents.length; _ui++) {
     let _u = _ents[_ui];
     if (!_u || !_u.isAlive()) continue;
@@ -2516,7 +3089,15 @@ function _sb_tickAbstractWarfrontPush(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _rawDayTime = (typeof _sb_lvl.dayTime === "function") ? Number(_sb_lvl.dayTime()) : Number(_sb_lvl.dayTime || 0);
   if (!isFinite(_rawDayTime)) _rawDayTime = 0;
   let _day = Math.max(0, Math.floor(_rawDayTime / 24000));
-  let _lanes = ["north", "center", "south"];
+  let _laneSet = {};
+  let _lanes = [];
+  for (let _oiL = 0; _oiL < _ops.length; _oiL++) {
+    let _ln0 = String(_ops[_oiL].lane || "center");
+    if (!_laneSet[_ln0]) {
+      _laneSet[_ln0] = true;
+      _lanes.push(_ln0);
+    }
+  }
   let _pushed = 0;
 
   for (let _li = 0; _li < _lanes.length; _li++) {
@@ -2830,12 +3411,14 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
   let _troopLv = _sb_getTroopLevel(_sb_p);
   let _friendlyLaneCap = [18, 28, 38, 50, 64][_troopLv - 1];
   let _friendlyPerOutpost = [2, 2, 3, 4, 4][_troopLv - 1];
-  let _baseEnemyCap = Math.min(110, Math.round(48 * _wfScale.capMult * (1.0 + Math.min(0.60, (_dayNum - 1) * 0.025))));
-  let _enemyLaneCap = (_dayNum <= 2) ? Math.min(22, _baseEnemyCap) : ((_dayNum === 3) ? Math.min(32, _baseEnemyCap) : _baseEnemyCap);
+  let _isDay = (_sb_tod < 12000);
+  let _baseEnemyCap = Math.min(_isDay ? 24 : 10, Math.round(24 * _wfScale.capMult * (1.0 + Math.min(0.60, (_dayNum - 1) * 0.025))));
+  let _enemyLaneCap = _isDay
+    ? ((_dayNum <= 2) ? Math.min(16, _baseEnemyCap) : Math.min(24, _baseEnemyCap))
+    : Math.min(10, _baseEnemyCap);
   let _baseEnemyWave = Math.min(10, 5 + Math.floor(_wfScale.players / 2));
   let _enemyPerWave = (_dayNum <= 2) ? 2 : ((_dayNum === 3) ? 3 : _baseEnemyWave);
   let _lastWave = _sb_p.contains("sb_wf_last_wave_tick") ? _sb_p.getInt("sb_wf_last_wave_tick") : 0;
-  let _isDay = (_sb_tod < 12000);
   let _day1Grace = (_dayNum === 1 && _isDay);
   let _fTypes = (_troopLv >= 2)
     ? ["recruits:recruit_shieldman", "recruits:crossbowman", "recruits:recruit", "recruits:bowman"]
@@ -3233,7 +3816,11 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
       let _specSuffix = _specTag === "bunker" ? " [火力]" : (_specTag === "medbay" ? " [醫護]" : (_specTag === "ae2_hub" ? " [AE2]" : ""));
       let _gLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _wo.idx))) : 0;
       let _rLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_resupply_lv_" + _wo.idx))) : 0;
-      let _upgSuffix = (_isF && (_gLvW > 0 || _rLvW > 0)) ? (" [駐" + _gLvW + "/補" + _rLvW + "]") : "";
+      let _aLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _wo.idx))) : 0;
+      let _vLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_veh_depot_lv_" + _wo.idx))) : 0;
+      let _upgSuffix = (_isF && (_gLvW > 0 || _rLvW > 0 || _aLvW > 0 || _vLvW > 0))
+        ? (" [駐" + _gLvW + "/補" + _rLvW + "/彈" + _aLvW + "/載" + _vLvW + "]")
+        : "";
       _wps.push({
         origin: "warfront",
         id: _wo.id,

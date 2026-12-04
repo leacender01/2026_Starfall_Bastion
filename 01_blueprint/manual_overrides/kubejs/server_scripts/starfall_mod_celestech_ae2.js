@@ -378,9 +378,9 @@ function _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_ownerPl, _sb
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _hx = _cx - 9;
+  let _hx = _cx - 12;
   let _hy = _cy + 9;
-  let _hz = _cz - 11;
+  let _hz = _cz - 14;
 
   let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _box = new _AABB(_cx - 96, _cy - 24, _cz - 96, _cx + 96, _cy + 48, _cz + 96);
@@ -432,22 +432,31 @@ function _sb_upgradeCelesTechDroneHangar(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
     if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f部署 CelesTech 無人機機庫需先建成 §eLv2 基地＋Lv1 電網§f！");
     return false;
   }
-  if (_curLv >= 3) {
-    if (_sb_pl) _sb_pl.tell("§e[CelesTech 機庫] §f戰鬥無人機機庫已達最高階 Lv3（6 架防空巡航無人機）。");
+  if (_curLv >= 5) {
+    if (_sb_pl) _sb_pl.tell("§e[CelesTech 機庫] §f戰鬥無人機機庫已達最高階 Lv5（10 架防空巡航無人機）。");
     return false;
   }
   let _nextLv = _curLv + 1;
+  if (_nextLv === 4 && (_wlv < 3 || _plv < 2)) {
+    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f升級機庫 Lv4 需先建成 §eLv3 基地＋Lv2 電網§f！");
+    return false;
+  }
+  if (_nextLv >= 5 && (_wlv < 4 || _plv < 3)) {
+    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f升級機庫 Lv5 需先建成 §eLv4 基地＋Lv3 反應爐電網§f！");
+    return false;
+  }
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _hx = _cx - 9;
+  let _hx = _cx - 12;
   let _hy = _cy + 9;
-  let _hz = _cz - 11;
+  let _hz = _cz - 14;
 
-  // Build CelesTech Drone Hangar platform solidly atop 2F HQ NW armored roof (-15..-5, +8, -15..-7)
-  for (let _dx = -1; _dx <= 1; _dx++) {
-    for (let _dz = -1; _dz <= 1; _dz++) {
-      _sb_safeSetBlock(_sb_lvl, _hx + _dx, _hy - 1, _hz + _dz, "celestech:stellar_casing_2", "minecraft:polished_deepslate");
+  // Build 5x5 CelesTech Drone Hangar landing pad atop 2F HQ roof (-21..-8, +8, -21..-10)
+  for (let _dx = -2; _dx <= 2; _dx++) {
+    for (let _dz = -2; _dz <= 2; _dz++) {
+      let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
+      _sb_safeSetBlock(_sb_lvl, _hx + _dx, _hy - 1, _hz + _dz, _isCorner ? "minecraft:sea_lantern" : ((Math.abs(_dx) <= 1 && Math.abs(_dz) <= 1) ? "celestech:stellar_casing_2" : "oritech:machine_plating_block"), "minecraft:polished_deepslate");
       for (let _dy = 0; _dy <= 2; _dy++) {
         _sb_lvl.getBlock(_hx + _dx, _hy + _dy, _hz + _dz).set("minecraft:air");
       }
@@ -459,7 +468,7 @@ function _sb_upgradeCelesTechDroneHangar(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   _sb_p.putInt("sb_ct_drone_lv", _nextLv);
   let _cnt = _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _nextLv * 2);
   _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _hx + " " + _hy + " " + _hz + " 1.0 1.15");
-  _sb_srv.tell("§6§l[CelesTech 無人機機庫 Lv" + _nextLv + " 上線] §f已於司令部二樓屋頂機庫平台架設「§e無人機機庫§f」＋出動 §a" + _cnt + " 架戰鬥無人機§f 自動巡航基地制空圈！");
+  _sb_srv.tell("§6§l[CelesTech 無人機機庫 Lv" + _nextLv + " 上線] §f已於司令部二樓天台 (-12, +9, -14) 架設「§e無人機機庫§f」＋出動 §a" + _cnt + " 架戰鬥無人機§f 自動巡航基地制空圈！");
   return true;
 }
 
@@ -478,18 +487,18 @@ function _sb_unlockCelesTechWeatherShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _wlvNow = _sb_p.getInt("sb_wall_lv");
   if (_wlvNow >= 2) {
     for (let _cyAir = 9; _cyAir <= 12; _cyAir++) {
-      _sb_lvl.getBlock(_cx - 7, _cy + _cyAir, _cz - 13).set("minecraft:air");
+      _sb_lvl.getBlock(_cx - 10, _cy + _cyAir, _cz - 19).set("minecraft:air");
     }
-    _sb_safeSetBlock(_sb_lvl, _cx - 7, _cy + 8, _cz - 13, "celestech:stellar_casing_2", "minecraft:polished_deepslate");
-    _sb_safeSetBlock(_sb_lvl, _cx - 7, _cy + 9, _cz - 13, "celestech:chip_bank", "minecraft:beacon");
-    _sb_safeSetBlock(_sb_lvl, _cx - 7, _cy + 10, _cz - 13, "celestech:star_radar", "minecraft:lightning_rod");
+    _sb_safeSetBlock(_sb_lvl, _cx - 10, _cy + 8, _cz - 19, "celestech:stellar_casing_2", "minecraft:polished_deepslate");
+    _sb_safeSetBlock(_sb_lvl, _cx - 10, _cy + 9, _cz - 19, "celestech:chip_bank", "minecraft:beacon");
+    _sb_safeSetBlock(_sb_lvl, _cx - 10, _cy + 10, _cz - 19, "celestech:star_radar", "minecraft:lightning_rod");
   } else {
     for (let _cyAir1 = 0; _cyAir1 <= 4; _cyAir1++) {
-      _sb_lvl.getBlock(_cx - 5, _cy + _cyAir1, _cz - 18).set("minecraft:air");
+      _sb_lvl.getBlock(_cx - 10, _cy + _cyAir1, _cz - 23).set("minecraft:air");
     }
-    _sb_safeSetBlock(_sb_lvl, _cx - 5, _cy, _cz - 18, "superbwarfare:steel_block", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _cx - 5, _cy + 1, _cz - 18, "celestech:chip_bank", "minecraft:beacon");
-    _sb_safeSetBlock(_sb_lvl, _cx - 5, _cy + 2, _cz - 18, "celestech:star_radar", "minecraft:lightning_rod");
+    _sb_safeSetBlock(_sb_lvl, _cx - 10, _cy, _cz - 23, "superbwarfare:steel_block", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _cx - 10, _cy + 1, _cz - 23, "celestech:chip_bank", "minecraft:beacon");
+    _sb_safeSetBlock(_sb_lvl, _cx - 10, _cy + 2, _cz - 23, "celestech:star_radar", "minecraft:lightning_rod");
   }
   _sb_p.putBoolean("sb_ct_weather_shield", true);
   try { _sb_lvl.setWeatherParameters(24000, 0, false, false); } catch (_eWsClr) {}
@@ -504,8 +513,8 @@ function _sb_unlockCelesTechWeatherShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
 function _sb_buildCelesTechStellarCannon(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _wlv = _sb_p.getInt("sb_wall_lv");
   let _plv = _sb_p.getInt("sb_power_lv");
-  if (_wlv < 3 || _plv < 2) {
-    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f建造 CelesTech 恆星軌道砲需 §eLv3 要塞＋Lv2 渦輪電網§f！");
+  if (_wlv < 4 || _plv < 3) {
+    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f建造 CelesTech 恆星軌道砲需 §eLv4 重裝要塞＋Lv3 裂變反應爐電網§f！");
     return false;
   }
   if (_sb_p.getBoolean("sb_ct_cannon_built")) {
@@ -515,9 +524,9 @@ function _sb_buildCelesTechStellarCannon(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _sx = _cx - 13;
+  let _sx = _cx - 18;
   let _sy = _cy + 9;
-  let _sz = _cz - 9;
+  let _sz = _cz - 12;
 
   for (let _dx = -1; _dx <= 1; _dx++) {
     for (let _dz = -1; _dz <= 1; _dz++) {
@@ -531,7 +540,7 @@ function _sb_buildCelesTechStellarCannon(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   _sb_p.putBoolean("sb_ct_cannon_built", true);
   _sb_p.putInt("sb_ct_cannon_cd_tick", 0);
   _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _sx + " " + _sy + " " + _sz + " 1.0 0.85");
-  _sb_srv.tell("§6§l[CelesTech 恆星軌道砲落成！] §f已於司令部西翼屋頂建成 §e恆星軌道砲§f！隨時可於戰術手機 3.0 按下「§6恆星砲軌道打擊§f」遠距摧毀敵方主堡護盾雷射塔！");
+  _sb_srv.tell("§6§l[CelesTech 恆星軌道砲落成！] §f已於司令部西翼屋頂 (-18, +9, -12) 建成 §e恆星軌道砲§f！隨時可於戰術手機 3.0 按下「§6恆星砲軌道打擊§f」遠距摧毀敵方主堡護盾雷射塔！");
   return true;
 }
 
@@ -556,27 +565,40 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
     return { ok: false, message: _msgCd };
   }
 
-  // Firing cost: require 1 celestech:rocket_part OR 200 copper (2 gold coins) unless test bypass
+  // Firing cost: require 2 celestech:rocket_part OR 400 copper (4 gold coins) unless test bypass
   let _overcharged = false;
   let _paidCost = false;
   try {
     let _rpSt = Item.of("celestech:rocket_part", 1);
     if (_rpSt && !_rpSt.isEmpty()) {
-      if (_sb_ae2ConsumeItem(_sb_lvl, _sb_p, _rpSt, 1) > 0) {
-        _overcharged = true;
-        _paidCost = true;
-      } else if (_sb_pl && _sb_pl.inventory) {
+      let _ae2Have = _sb_ae2CountItem(_sb_lvl, _sb_p, _rpSt);
+      let _bagHave = 0;
+      if (_sb_pl && _sb_pl.inventory) {
         let _invRp = _sb_pl.inventory;
         for (let _ri = 0; _ri < _invRp.getContainerSize(); _ri++) {
           let _rSt = _invRp.getItem(_ri);
           if (_rSt && !_rSt.isEmpty() && String(_rSt.id || "") === "celestech:rocket_part") {
-            _rSt.shrink(1);
-            try { _sb_pl.inventoryMenu.broadcastChanges(); } catch (_eRpBc) {}
-            _overcharged = true;
-            _paidCost = true;
-            break;
+            _bagHave += Number(_rSt.count || 0);
           }
         }
+      }
+      if ((_ae2Have + _bagHave) >= 2) {
+        let _remNeed = 2;
+        if (_ae2Have > 0) _remNeed -= _sb_ae2ConsumeItem(_sb_lvl, _sb_p, _rpSt, Math.min(_remNeed, _ae2Have));
+        if (_remNeed > 0 && _sb_pl && _sb_pl.inventory) {
+          let _invRp2 = _sb_pl.inventory;
+          for (let _ri2 = 0; _ri2 < _invRp2.getContainerSize() && _remNeed > 0; _ri2++) {
+            let _rSt2 = _invRp2.getItem(_ri2);
+            if (_rSt2 && !_rSt2.isEmpty() && String(_rSt2.id || "") === "celestech:rocket_part") {
+              let _take = Math.min(_remNeed, Number(_rSt2.count || 0));
+              _rSt2.shrink(_take);
+              _remNeed -= _take;
+            }
+          }
+          try { _sb_pl.inventoryMenu.broadcastChanges(); } catch (_eRpBc) {}
+        }
+        _overcharged = true;
+        _paidCost = true;
       }
     }
   } catch (_eOcRp) {}
@@ -584,14 +606,14 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
     let _canPay = false;
     try {
       let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
-      if (_sb_pl && Number(_VE.getTotalBalance(_sb_pl)) >= 200) {
-        _canPay = Boolean(_VE.spend(_sb_pl, 200));
-      } else if (Number(_VE.getTeamTotalCopper(_sb_srv)) >= 200) {
-        _canPay = Boolean(_VE.spendTeam(_sb_srv, 200));
+      if (_sb_pl && Number(_VE.getTotalBalance(_sb_pl)) >= 400) {
+        _canPay = Boolean(_VE.spend(_sb_pl, 400));
+      } else if (Number(_VE.getTeamTotalCopper(_sb_srv)) >= 400) {
+        _canPay = Boolean(_VE.spendTeam(_sb_srv, 400));
       }
     } catch (_eVeSt) {}
     if (!_canPay) {
-      let _msgNoPay = "§c[恆星軌道砲] §f發射高能軌道光束需消耗 §d火箭零件×1 §f或 §62 金幣§f！";
+      let _msgNoPay = "§c[恆星軌道砲] §f發射高能軌道光束需消耗 §d火箭零件×2 §f或 §64 金幣§f！";
       if (_sb_pl) _sb_pl.tell(_msgNoPay);
       return { ok: false, message: _msgNoPay };
     }
@@ -600,9 +622,9 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _sx = _cx - 13;
+  let _sx = _cx - 18;
   let _sy = _cy + 9;
-  let _sz = _cz - 9;
+  let _sz = _cz - 12;
 
   // Ensure enemy Citadel exists before computing target pylon
   if (!_sb_p.getBoolean("sb_citadel_built") && typeof _sb_ensureCitadel === "function") {
@@ -669,7 +691,7 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
 
   let _blastPow = _overcharged ? 5.0 : 2.5;
   let _aoeDmg = _overcharged ? 55.0 : 35.0;
-  let _cdTicks = _overcharged ? 1440 : 2400;
+  let _cdTicks = _overcharged ? 2160 : 3600;
 
   // Impact visual & area blast on Citadel target (never breaks citadel beacon)
   try { _sb_lvl.explode(null, _tx + 0.5, _ty + 0.5, _tz + 0.5, _blastPow, false, "none"); } catch (_eStExp) {}
@@ -691,7 +713,7 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
   _sb_p.putInt("sb_ct_cannon_cd_tick", _nowTick + _cdTicks);
   let _remPylons = (typeof _sb_countIntactShieldPylons === "function") ? _sb_countIntactShieldPylons(_sb_p, _sb_lvl) : 0;
   let _msgOk = _overcharged
-    ? ("§d§l[CelesTech 超載恆星砲命中！] §f消耗 §d火箭零件×1§f 發射極能光束摧毀「§c" + _hitLabel + "§f」（範圍 §e55§f 傷害｜冷卻減免 40%｜剩餘護盾塔 §e" + _remPylons + "/4§f）！")
+    ? ("§d§l[CelesTech 超載恆星砲命中！] §f消耗 §d火箭零件×2§f 發射極能光束摧毀「§c" + _hitLabel + "§f」（範圍 §e55§f 傷害｜冷卻減免 40%｜剩餘護盾塔 §e" + _remPylons + "/4§f）！")
     : ("§6§l[CelesTech 恆星軌道砲命中！] §f高能光束精準摧毀「§c" + _hitLabel + "§f」（剩餘主堡護盾塔：§e" + _remPylons + "/4§f｜累計轟炸 " + _strikes + " 次）！");
   _sb_srv.tell(_msgOk);
   return { ok: true, overcharged: _overcharged, hit: _hitLabel, remainingPylons: _remPylons, strikes: _strikes, message: _msgOk };
@@ -804,9 +826,9 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     }
     let _wSt = String(_sb_p.getString("sb_weather_state") || "calm");
     let _wsLv = _sb_p.getInt("sb_wall_lv");
-    let _wsX = (_wsLv >= 2) ? (_cx - 6.5) : (_cx - 4.5);
+    let _wsX = _cx - 9.5;
     let _wsY = (_wsLv >= 2) ? (_cy + 10.2) : (_cy + 2.2);
-    let _wsZ = (_wsLv >= 2) ? (_cz - 12.5) : (_cz - 17.5);
+    let _wsZ = (_wsLv >= 2) ? (_cz - 18.5) : (_cz - 22.5);
     if (_wSt !== "calm") {
       let _shOk = false;
       try {
@@ -1021,14 +1043,26 @@ function _sb_buildCelesTechRocketShipyard(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _px = _cx - 20;
-  let _pz = _cz + 15;
+  let _px = _cx - 39;
+  let _pz = _cz + 16;
 
-  for (let _dx = -1; _dx <= 1; _dx++) {
-    for (let _dz = -1; _dz <= 1; _dz++) {
-      _sb_safeSetBlock(_sb_lvl, _px + _dx, _cy - 1, _pz + _dz, "minecraft:polished_deepslate", "minecraft:stone");
-      for (let _dy = 0; _dy <= 2; _dy++) {
-        _sb_lvl.getBlock(_px + _dx, _cy + _dy, _pz + _dz).set("minecraft:air");
+  // 9x9 SW Orbital Launch Pad & Gantry at (-39, 0, +16)
+  for (let _dx = -4; _dx <= 4; _dx++) {
+    for (let _dz = -4; _dz <= 4; _dz++) {
+      let _wx = _px + _dx;
+      let _wz = _pz + _dz;
+      if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_sb_lvl, _wx, _cy, _wz, false);
+      let _isEdge = (Math.abs(_dx) === 4 || Math.abs(_dz) === 4);
+      let _isCorner = (Math.abs(_dx) === 4 && Math.abs(_dz) === 4);
+      _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, _isCorner ? "minecraft:sea_lantern" : (_isEdge ? "oritech:carbon_plating_block" : "oritech:machine_plating_block"), "minecraft:polished_deepslate");
+      for (let _dy = 0; _dy <= 6; _dy++) {
+        _sb_lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
+      }
+      if (_isCorner) {
+        for (let _py = 0; _py <= 4; _py++) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _cy + _py, _wz, "oritech:metal_beam_block", "minecraft:polished_basalt");
+        }
+        _sb_safeSetBlock(_sb_lvl, _wx, _cy + 5, _wz, "minecraft:sea_lantern", "minecraft:glowstone");
       }
     }
   }
@@ -1037,7 +1071,7 @@ function _sb_buildCelesTechRocketShipyard(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   _sb_safeSetBlock(_sb_lvl, _px + 1, _cy, _pz, "celestech:surveillance_radar", "minecraft:iron_block");
   _sb_p.putBoolean("sb_ct_shipyard_built", true);
   _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _px + " " + _cy + " " + _pz + " 1.0 1.15");
-  _sb_srv.tell("§b§l[CelesTech 太空船塢落成！] §f已於基地西南平台 (" + _px + ", " + _cy + ", " + _pz + ") 架設軌道礦運發射台！使用 §e/bastion orbital_export§f 或戰術手機 [MVP 戰報] 頁即可將盈餘礦石射向軌道換取軍費與火箭組件！");
+  _sb_srv.tell("§b§l[CelesTech 太空船塢落成！] §f已於基地西南外城平台 (-39, +16) 架設 9×9 軌道發射場！使用 §e/bastion orbital_export§f 或戰術手機 [MVP 戰報] 頁即可將盈餘礦石射向軌道換取軍費與火箭組件！");
   if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return true;
 }
@@ -1113,8 +1147,8 @@ function _sb_launchOrbitalOreExport(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) 
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _px = _cx - 20;
-  let _pz = _cz + 15;
+  let _px = _cx - 39;
+  let _pz = _cz + 16;
   if (typeof _sb_spawnAirdropFlareFx === "function") {
     _sb_spawnAirdropFlareFx(_sb_srv, _px, _cy + 1, _pz);
   }

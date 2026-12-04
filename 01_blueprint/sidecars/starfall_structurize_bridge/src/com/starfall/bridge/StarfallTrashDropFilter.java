@@ -83,6 +83,8 @@ public final class StarfallTrashDropFilter {
 
     private static final Set<String> MOB_ONLY_EXTRA_JUNK = Set.of(
             "minecraft:bow",
+            "minecraft:crossbow",
+            "minecraft:trident",
             "minecraft:fishing_rod",
             "minecraft:wooden_sword",
             "minecraft:wooden_axe",
@@ -99,10 +101,45 @@ public final class StarfallTrashDropFilter {
             "minecraft:golden_pickaxe",
             "minecraft:golden_shovel",
             "minecraft:golden_hoe",
+            "minecraft:iron_helmet",
+            "minecraft:iron_chestplate",
+            "minecraft:iron_leggings",
+            "minecraft:iron_boots",
+            "minecraft:iron_sword",
+            "minecraft:iron_shovel",
+            "minecraft:iron_axe",
+            "minecraft:iron_pickaxe",
+            "minecraft:iron_hoe",
             "minecraft:arrow",
             "minecraft:bone",
             "minecraft:string",
-            "minecraft:spider_eye"
+            "minecraft:spider_eye",
+            "minecraft:stick",
+            "minecraft:glass_bottle",
+            "minecraft:sugar",
+            "minecraft:glowstone_dust",
+            "minecraft:feather",
+            "minecraft:chicken",
+            "minecraft:egg",
+            "minecraft:ink_sac",
+            "minecraft:glow_ink_sac",
+            "minecraft:prismarine_shard",
+            "minecraft:prismarine_crystals",
+            "minecraft:nautilus_shell",
+            "minecraft:slime_ball",
+            "minecraft:magma_cream",
+            "minecraft:phantom_membrane",
+            "minecraft:fermented_spider_eye",
+            "minecraft:rabbit_foot",
+            "minecraft:rabbit_hide",
+            "minecraft:leather",
+            "minecraft:copper_ingot",
+            "minecraft:potato",
+            "minecraft:carrot",
+            "minecraft:cod",
+            "minecraft:salmon",
+            "minecraft:tropical_fish",
+            "minecraft:pufferfish"
     );
 
     private StarfallTrashDropFilter() {
@@ -123,7 +160,16 @@ public final class StarfallTrashDropFilter {
         return attrPatch != null && attrPatch.isPresent();
     }
 
+    public static boolean isBlockedCbcOrCreateNamespace(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (key == null) return false;
+        String ns = key.getNamespace();
+        return "create".equals(ns) || "createbigcannons".equals(ns) || "ritchiesprojectilelib".equals(ns);
+    }
+
     public static boolean isWildTrashDrop(ItemStack stack) {
+        if (isBlockedCbcOrCreateNamespace(stack)) return true;
         if (isProtectedCustomItem(stack)) return false;
         ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         String id = key.toString();
@@ -134,6 +180,7 @@ public final class StarfallTrashDropFilter {
     }
 
     public static boolean isMobTrashDrop(ItemStack stack) {
+        if (isBlockedCbcOrCreateNamespace(stack)) return true;
         if (isProtectedCustomItem(stack)) return false;
         if (isWildTrashDrop(stack)) return true;
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
@@ -162,6 +209,11 @@ public final class StarfallTrashDropFilter {
     private static void onItemJoinLevel(EntityJoinLevelEvent event) {
         if (event == null || event.getLevel() == null || event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ItemEntity ie)) return;
+        if (isBlockedCbcOrCreateNamespace(ie.getItem())) {
+            event.setCanceled(true);
+            FILTERED_COUNT.incrementAndGet();
+            return;
+        }
         if (ie.getOwner() instanceof Player) return;
         if (isWildTrashDrop(ie.getItem())) {
             event.setCanceled(true);

@@ -1388,9 +1388,9 @@ function _sb_cmdDroneRegroup(_srv, _lvl, _p, _pl, _mode) {
   let _cx = _p.getInt("sb_core_x");
   let _cy = _p.getInt("sb_core_y");
   let _cz = _p.getInt("sb_core_z");
-  let _hx = _cx - 9;
+  let _hx = _cx - 12;
   let _hy = _cy + 9;
-  let _hz = _cz - 11;
+  let _hz = _cz - 14;
   let _targetY = _hy + 1.2;
 
   let _drones = [];

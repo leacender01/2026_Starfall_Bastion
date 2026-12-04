@@ -54,7 +54,10 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   let _sb_rz = _sb_p.contains("sb_citadel_z") ? _sb_p.getInt("sb_citadel_z") : 960;
   let _sb_ry = _sb_findSafeBuildY(_sb_lvl, _sb_rx, _sb_rz).y;
 
-  // Clear old guards if rebuilding
+  // Clear old guards and Citadel CBC turrets if rebuilding
+  if (typeof _sb_despawnCbcTurretsBySource === "function") {
+    try { _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, "citadel"); } catch (_eDcC) {}
+  }
   try {
     let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _oldBox = new _AABB(_sb_rx - 80, _sb_ry - 32, _sb_rz - 80, _sb_rx + 80, _sb_ry + 64, _sb_rz + 80);
@@ -173,6 +176,10 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
     }
     _sb_safeSetBlock(_sb_lvl, _tcx, _sb_ry + 10, _tcz, "superbwarfare:tungsten_block", "minecraft:obsidian");
     _sb_safeSetBlock(_sb_lvl, _tcx, _sb_ry + 11, _tcz, "ballistix:ciwsturret", "superbwarfare:cannon_core");
+    if (typeof _sb_registerOrSpawnCbcTurret === "function") {
+      let _aaFace = (_sb_cornerSign[_ci][1] < 0) ? "north" : "south";
+      _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, "citadel_aa_" + _ci, "enemy_aa", _tcx, _sb_ry + 11, _tcz, _aaFace, "citadel");
+    }
   }
 
   // 4. Mid-Ring Military Sector Buildings
@@ -218,6 +225,10 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
     }
     _sb_safeSetBlock(_sb_lvl, _ax0, _sb_ry + 2, _az0, "superbwarfare:cemented_carbide_block", "minecraft:obsidian");
     _sb_safeSetBlock(_sb_lvl, _ax0, _sb_ry + 3, _az0, "ballistix:railgunturret", "superbwarfare:cannon_core");
+    if (typeof _sb_registerOrSpawnCbcTurret === "function") {
+      let _agFace = (_ai === 0) ? "north" : "south";
+      _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, "citadel_ag_" + _ai, "enemy_ag", _ax0, _sb_ry + 3, _az0, _agFace, "citadel");
+    }
     _sb_placePoiChest(_sb_srv, _sb_lvl, _ax0 + 2, _sb_ry, _az0 + 2, "north", "starfall_bastion:chests/poi_t3_artillery");
   }
 
@@ -358,6 +369,10 @@ function _sb_completeCitadelVictory(_sb_srv, _sb_lvl, _sb_p, _sb_mode) {
         _sb_lvl.getBlock(_sb_rx + _sb_dx, _sb_ry + _sb_dy, _sb_rz + _sb_dz).set("minecraft:air");
       }
     }
+  }
+
+  if (typeof _sb_despawnCbcTurretsBySource === "function") {
+    try { _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, "citadel"); } catch (_eDcCv) {}
   }
 
   _sb_triggerVictory(_sb_srv, _sb_p, _sb_mode);

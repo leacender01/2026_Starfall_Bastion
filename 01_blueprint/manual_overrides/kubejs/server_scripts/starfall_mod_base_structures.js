@@ -9,31 +9,119 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
   let _px = _pos.x;
   let _py = _pos.y;
   let _pz = _pos.z;
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
 
-  _sb_clearVolumeAir(_sb_lvl, _px - 2, _px + 2, _pz - 2, _pz + 2, _py, _py + 6);
-  for (let _dx = -2; _dx <= 2; _dx++) {
-    for (let _dz = -2; _dz <= 2; _dz++) {
-      let _wx = _px + _dx;
-      let _wz = _pz + _dz;
-      let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
-      _sb_fillFoundationSkirt(_sb_lvl, _wx, _py, _wz, _isCorner);
-      _sb_lvl.getBlock(_wx, _py - 1, _wz).set(_isCorner ? "minecraft:polished_blackstone_bricks" : "minecraft:polished_deepslate");
-      if (_isCorner) {
-        _sb_lvl.getBlock(_wx, _py, _wz).set("minecraft:iron_bars");
-        _sb_lvl.getBlock(_wx, _py + 1, _wz).set("minecraft:iron_bars");
+  if (_lv >= 4) {
+    // Convert legacy NE Lv1-3 generator hall (+14, -22) into a clean 5x5 NE Substation so no abandoned shell remains
+    let _sx0 = _cx + 14;
+    let _sz0 = _cz - 22;
+    _sb_clearVolumeAir(_sb_lvl, _sx0 - 3, _sx0 + 3, _sz0 - 3, _sz0 + 3, _cy, _cy + 6);
+    for (let _sdx = -2; _sdx <= 2; _sdx++) {
+      for (let _sdz = -2; _sdz <= 2; _sdz++) {
+        let _sc = (Math.abs(_sdx) === 2 && Math.abs(_sdz) === 2);
+        let _se = (Math.abs(_sdx) === 2 || Math.abs(_sdz) === 2);
+        _sb_fillFoundationSkirt(_sb_lvl, _sx0 + _sdx, _cy, _sz0 + _sdz, _sc);
+        _sb_safeSetBlock(_sb_lvl, _sx0 + _sdx, _cy - 1, _sz0 + _sdz, _se ? "oritech:machine_plating_block" : "minecraft:waxed_copper_grate", "minecraft:polished_deepslate");
+        if (_sc) {
+          _sb_safeSetBlock(_sb_lvl, _sx0 + _sdx, _cy, _sz0 + _sdz, "oritech:power_pole_block", "superbwarfare:steel_block");
+          _sb_safeSetBlock(_sb_lvl, _sx0 + _sdx, _cy + 1, _sz0 + _sdz, "oritech:metal_girder_block", "minecraft:iron_bars");
+        } else if (_sdx === 0 || _sdz === 0) {
+          _sb_safeSetBlock(_sb_lvl, _sx0 + _sdx, _cy, _sz0 + _sdz, "oritech:framed_energy_pipe", "minecraft:copper_block");
+        }
       }
     }
+    _sb_safeSetBlock(_sb_lvl, _sx0, _cy + 1, _sz0, "oritech:energite_block", "minecraft:redstone_block");
+    _sb_safeSetBlock(_sb_lvl, _sx0, _cy + 2, _sz0, "oritech:ceiling_light_hanging", "minecraft:sea_lantern");
+    _sb_placeWallSign(_sb_srv, _sb_lvl, _sx0 - 2, _cy, _sz0, "west", ["§b[東北高壓變電站]", "§f主電網已遷至西北反應廳", "§e連接 MFFS 力場＆軍工區", "§a自動供電中"]);
+
+    // 11x9 Grand Fusion Reactor Hall at NW Outer Ring (-39, -16)
+    _sb_clearVolumeAir(_sb_lvl, _px - 5, _px + 5, _pz - 4, _pz + 4, _py, _py + 8);
+    for (let _dx = -5; _dx <= 5; _dx++) {
+      for (let _dz = -4; _dz <= 4; _dz++) {
+        let _wx = _px + _dx;
+        let _wz = _pz + _dz;
+        let _isCorner = (Math.abs(_dx) === 5 && Math.abs(_dz) === 4);
+        let _isEdge = (Math.abs(_dx) === 5 || Math.abs(_dz) === 4);
+        _sb_fillFoundationSkirt(_sb_lvl, _wx, _py, _wz, _isEdge);
+        _sb_safeSetBlock(_sb_lvl, _wx, _py - 1, _wz, _isEdge ? "securitycraft:reinforced_polished_blackstone_bricks" : ((Math.abs(_dz) <= 1 && Math.abs(_dx) <= 3) ? "minecraft:waxed_copper_grate" : "oritech:machine_plating_block"), "minecraft:polished_blackstone_bricks");
+        if (_isCorner) {
+          for (let _h = 0; _h <= 4; _h++) {
+            _sb_safeSetBlock(_sb_lvl, _wx, _py + _h, _wz, "oritech:carbon_plating_block", "minecraft:polished_blackstone_bricks");
+          }
+        } else if (_isEdge) {
+          let _isGate = (_dx === 5 && Math.abs(_dz) <= 1);
+          if (!_isGate) {
+            let _isView = (Math.abs(_dx) <= 3 && Math.abs(_dz) === 4) || (_dx === -5 && Math.abs(_dz) <= 2);
+            _sb_safeSetBlock(_sb_lvl, _wx, _py, _wz, "oritech:reactor_wall", "minecraft:polished_blackstone_bricks");
+            _sb_safeSetBlock(_sb_lvl, _wx, _py + 1, _wz, _isView ? "celestech:containment_glass" : "oritech:reactor_wall", "minecraft:tinted_glass");
+            _sb_safeSetBlock(_sb_lvl, _wx, _py + 2, _wz, _isView ? "celestech:containment_glass" : "oritech:reactor_vent", "minecraft:tinted_glass");
+            _sb_safeSetBlock(_sb_lvl, _wx, _py + 3, _wz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+          }
+        }
+        if (Math.abs(_dx) <= 4 && Math.abs(_dz) <= 3) {
+          let _isSky = (Math.abs(_dx) <= 2 && Math.abs(_dz) <= 1);
+          _sb_safeSetBlock(_sb_lvl, _wx, _py + 4, _wz, _isSky ? "celestech:containment_glass" : "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+        }
+      }
+    }
+    // Dual Reactor Cores (-2 & +2 along X) + glowing magnetic coils & cooling vents
+    let _cxs = [_px - 2, _px + 2];
+    for (let _ci = 0; _ci < _cxs.length; _ci++) {
+      let _rcx = _cxs[_ci];
+      _sb_safeSetBlock(_sb_lvl, _rcx, _py, _pz, _spec.coreBlock, "minecraft:diamond_block");
+      _sb_safeSetBlock(_sb_lvl, _rcx, _py + 1, _pz, "oritech:magnetic_coil", "minecraft:sea_lantern");
+      _sb_safeSetBlock(_sb_lvl, _rcx, _py + 2, _pz, _lv >= 5 ? "celestech:plasma_conduit" : "oritech:energite_block", "minecraft:sea_lantern");
+      _sb_safeSetBlock(_sb_lvl, _rcx, _py + 3, _pz, "oritech:ceiling_light_hanging", "minecraft:sea_lantern");
+    }
+    _sb_lvl.getBlock(_px, _py, _pz).set("minecraft:blast_furnace", { facing: "east" });
+    _sb_safeSetBlock(_sb_lvl, _px, _py + 1, _pz, _spec.coreBlock, "minecraft:netherite_block");
+    _sb_safeSetBlock(_sb_lvl, _px, _py, _pz - 2, "oritech:reactor_vent", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _px, _py, _pz + 2, "oritech:reactor_vent", "minecraft:iron_block");
+    // Corners for _sb_setPowerLamps compatibility (dx=+-2, dy=+2, dz=+-2) + outer corners (+-4, +2, +-3)
+    let _lampPos = [[-2, -2], [-2, 2], [2, -2], [2, 2], [-4, -3], [-4, 3], [4, -3], [4, 3]];
+    for (let _li = 0; _li < _lampPos.length; _li++) {
+      _sb_lvl.getBlock(_px + _lampPos[_li][0], _py + 2, _pz + _lampPos[_li][1]).set("minecraft:redstone_lamp", { lit: "true" });
+    }
+    _sb_lvl.getBlock(_px + 5, _py + 4, _pz).set("minecraft:lightning_rod");
+    _sb_placeWallSign(_sb_srv, _sb_lvl, _px + 4, _py + 1, _pz - 2, "east", ["§b[融合反應爐大廳 Lv" + _lv + "]", "§e" + _spec.label, "§a出力: " + _spec.kw + " kW", "§7右鍵搶修/查看"]);
+  } else {
+    // 7x5 Styled Generator Hall at NE Inner Ring (+14, -22)
+    _sb_clearVolumeAir(_sb_lvl, _px - 3, _px + 3, _pz - 2, _pz + 2, _py, _py + 6);
+    for (let _dx = -3; _dx <= 3; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _wx = _px + _dx;
+        let _wz = _pz + _dz;
+        let _isCorner = (Math.abs(_dx) === 3 && Math.abs(_dz) === 2);
+        let _isLampCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
+        _sb_fillFoundationSkirt(_sb_lvl, _wx, _py, _wz, _isCorner || _isLampCorner);
+        _sb_safeSetBlock(_sb_lvl, _wx, _py - 1, _wz, (Math.abs(_dx) === 3 || Math.abs(_dz) === 2) ? "oritech:machine_plating_block" : ((_dz === 0) ? "minecraft:waxed_copper_grate" : "minecraft:polished_deepslate"), "minecraft:polished_deepslate");
+        if (_isCorner) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _py, _wz, "superbwarfare:steel_block", "minecraft:iron_block");
+          _sb_safeSetBlock(_sb_lvl, _wx, _py + 1, _wz, "oritech:metal_girder_block", "minecraft:iron_bars");
+          _sb_safeSetBlock(_sb_lvl, _wx, _py + 2, _wz, "oritech:metal_girder_block", "minecraft:iron_bars");
+          _sb_safeSetBlock(_sb_lvl, _wx, _py + 3, _wz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+        } else if (Math.abs(_dx) <= 2 && Math.abs(_dz) <= 2) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _py + 3, _wz, (_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : "oritech:iron_plating_slab", "minecraft:deepslate_brick_slab");
+        }
+      }
+    }
+    _sb_lvl.getBlock(_px, _py, _pz).set("minecraft:blast_furnace", { facing: "west" });
+    _sb_safeSetBlock(_sb_lvl, _px, _py + 1, _pz, _spec.coreBlock, "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _px + 1, _py, _pz, _spec.coreBlock, "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _px - 1, _py, _pz, "oritech:reactor_vent", "minecraft:iron_block");
+    _sb_lvl.getBlock(_px - 1, _py, _pz - 1).set("minecraft:redstone_block");
+    _sb_lvl.getBlock(_px + 1, _py + 1, _pz - 1).set("minecraft:lightning_rod");
+    if (_lv >= 2) {
+      _sb_safeSetBlock(_sb_lvl, _px + 2, _py, _pz, "oritech:framed_energy_pipe", "minecraft:copper_block");
+      _sb_lvl.getBlock(_px + 1, _py + 1, _pz).set("minecraft:sea_lantern");
+    }
+    if (_lv >= 3) {
+      _sb_safeSetBlock(_sb_lvl, _px - 2, _py, _pz, "oritech:magnetic_coil", "minecraft:sea_lantern");
+    }
+    _sb_placeWallSign(_sb_srv, _sb_lvl, _px - 2, _py, _pz, "west", ["§b[基地發電廠 Lv" + _lv + "]", "§e" + _spec.label, "§a出力: " + _spec.kw + " kW", "§7右鍵搶修/查看"]);
   }
-  // Open courtyard generator core & console (easy sightlines, reachable by saboteurs during blackout raid)
-  _sb_lvl.getBlock(_px, _py, _pz).set("minecraft:blast_furnace", { facing: "west" });
-  _sb_safeSetBlock(_sb_lvl, _px, _py + 1, _pz, _spec.coreBlock, "minecraft:iron_block");
-  _sb_safeSetBlock(_sb_lvl, _px + 1, _py, _pz, _spec.coreBlock, "minecraft:iron_block");
-  _sb_lvl.getBlock(_px - 1, _py, _pz - 1).set("minecraft:redstone_block");
-  _sb_lvl.getBlock(_px + 1, _py + 1, _pz - 1).set("minecraft:lightning_rod");
-  if (_lv >= 2) {
-    _sb_lvl.getBlock(_px + 1, _py + 1, _pz).set("minecraft:sea_lantern");
-  }
-  _sb_placeWallSign(_sb_srv, _sb_lvl, _px - 1, _py, _pz, "west", ["§b[基地發電廠 Lv" + _lv + "]", "§e" + _spec.label, "§a出力: " + _spec.kw + " kW", "§7右鍵搶修/查看"]);
 
   _sb_p.putInt("sb_power_x", _px);
   _sb_p.putInt("sb_power_y", _py);
@@ -43,7 +131,7 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
   _sb_p.putInt("sb_power_hp", 100);
   _sb_p.putInt("sb_power_blackout_until", 0);
   _sb_setPowerLamps(_sb_lvl, _sb_p, true);
-  _sb_clearPlayerBlockMarksInBox(_sb_p, _px - 3, _py - 3, _pz - 3, _px + 3, _py + 6, _pz + 3);
+  _sb_clearPlayerBlockMarksInBox(_sb_p, _px - 5, _py - 3, _pz - 5, _px + 5, _py + 8, _pz + 5);
   return true;
 }
 
@@ -136,10 +224,10 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
       let _pzFe = _sb_p.getInt("sb_power_z");
       _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _pxFe, _pyFe, _pzFe, 14, _pSpecFe.kw * 20);
       if (_sb_p.getBoolean("sb_mffs_shield_built")) {
-        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 12, _cy, _cz - 11, 4, _pSpecFe.kw * 10);
+        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 18, _cy, _cz - 16, 5, _pSpecFe.kw * 10);
       }
       if (_sb_p.getBoolean("sb_vehicle_unlocked")) {
-        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 6, _cy, _cz + 35, 6, _pSpecFe.kw * 10);
+        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 22, _cy, _cz + 35, 6, _pSpecFe.kw * 10);
       }
     } catch (_eFePush) {}
   }
@@ -220,6 +308,45 @@ function _sb_repairFortressGates(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_wallLv) {
   }
 }
 
+function _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_wlv) {
+  if (!_sb_lvl) return;
+  let _lv = Math.max(0, Math.min(5, Number(_sb_wlv || 0)));
+  _sb_lvl.getBlock(_sb_cx, _sb_cy, _sb_cz).set("minecraft:beacon");
+  if (_lv >= 2) {
+    let _cOffs = [[-2, -2], [-2, 2], [2, -2], [2, 2]];
+    for (let _ci = 0; _ci < _cOffs.length; _ci++) {
+      let _px = _sb_cx + _cOffs[_ci][0];
+      let _pz = _sb_cz + _cOffs[_ci][1];
+      _sb_safeSetBlock(_sb_lvl, _px, _sb_cy - 1, _pz, "oritech:machine_plating_block", "minecraft:polished_deepslate");
+      _sb_safeSetBlock(_sb_lvl, _px, _sb_cy, _pz, _lv >= 4 ? "oritech:carbon_plating_block" : "oritech:metal_beam_block", "superbwarfare:steel_block");
+      _sb_safeSetBlock(_sb_lvl, _px, _sb_cy + 1, _pz, "ae2:quartz_vibrant_glass", "minecraft:sea_lantern");
+      if (_lv >= 4) {
+        _sb_safeSetBlock(_sb_lvl, _px, _sb_cy + 2, _pz, "celestech:surveillance_beacon", "minecraft:sea_lantern");
+      }
+    }
+  }
+  if (_lv >= 3) {
+    let _eOffs = [[-2, 0], [2, 0], [0, -2], [0, 2]];
+    for (let _ei = 0; _ei < _eOffs.length; _ei++) {
+      _sb_safeSetBlock(_sb_lvl, _sb_cx + _eOffs[_ei][0], _sb_cy - 1, _sb_cz + _eOffs[_ei][1], "minecraft:waxed_copper_grate", "minecraft:polished_deepslate");
+    }
+  }
+  if (_lv >= 5) {
+    // Floating Stellar Accelerator Crown above core (keeps (0, 0..40, 0) beacon beam 100% clear)
+    for (let _rx = -2; _rx <= 2; _rx++) {
+      for (let _rz = -2; _rz <= 2; _rz++) {
+        let _r = Math.max(Math.abs(_rx), Math.abs(_rz));
+        if (_r !== 2) continue;
+        let _isC = (Math.abs(_rx) === 2 && Math.abs(_rz) === 2);
+        _sb_safeSetBlock(_sb_lvl, _sb_cx + _rx, _sb_cy + 5, _sb_cz + _rz, _isC ? "oritech:energite_block" : "oritech:accelerator_ring", "oritech:carbon_plating_block");
+        if (!_isC) {
+          _sb_safeSetBlock(_sb_lvl, _sb_cx + _rx, _sb_cy + 6, _sb_cz + _rz, "celestech:containment_glass", "ae2:quartz_vibrant_glass");
+        }
+      }
+    }
+  }
+}
+
 function _sb_buildStarterCampT0(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz) {
   let _r0 = 26;
   // Clear tall grass & vegetation FIRST (top-down, flag 50) BEFORE replacing floor blocks so 0 stray seeds ever drop
@@ -232,81 +359,86 @@ function _sb_buildStarterCampT0(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz)
       _sb_fillFoundationSkirt(_sb_lvl, _sb_wx, _sb_cy, _sb_wz, _isEdge);
       let _isHighway = (Math.abs(_sb_dx) <= 1 || Math.abs(_sb_dz) <= 1);
       let _isCurb = (Math.abs(_sb_dx) === 2 || Math.abs(_sb_dz) === 2);
+      let _isDrain = ((Math.abs(_sb_dx) === 3 && Math.abs(_sb_dz) > 3 && Math.abs(_sb_dz) % 4 === 0) || (Math.abs(_sb_dz) === 3 && Math.abs(_sb_dx) > 3 && Math.abs(_sb_dx) % 4 === 0));
       if (Math.abs(_sb_dx) <= 1 && Math.abs(_sb_dz) <= 1) {
         _sb_lvl.getBlock(_sb_wx, _sb_cy - 1, _sb_wz).set("minecraft:iron_block");
       } else if (_isEdge || (!_isHighway && _isCurb)) {
         _sb_lvl.getBlock(_sb_wx, _sb_cy - 1, _sb_wz).set("minecraft:polished_deepslate");
+      } else if (_isHighway) {
+        _sb_lvl.getBlock(_sb_wx, _sb_cy - 1, _sb_wz).set("minecraft:gray_concrete");
+      } else if (_isDrain) {
+        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy - 1, _sb_wz, "minecraft:waxed_copper_grate", "minecraft:polished_deepslate");
       } else {
-        _sb_lvl.getBlock(_sb_wx, _sb_cy - 1, _sb_wz).set(_isHighway ? "minecraft:gray_concrete" : "minecraft:light_gray_concrete");
+        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy - 1, _sb_wz, "minecraft:polished_tuff", "minecraft:light_gray_concrete");
       }
     }
   }
 
   _sb_clearFoliageApron(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r0, _r0 + 5, _sb_cy + 28);
   _sb_buildGateCauseways(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r0, "minecraft:polished_deepslate");
-  _sb_lvl.getBlock(_sb_cx, _sb_cy, _sb_cz).set("minecraft:beacon");
+  _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 0);
 
   // Perimeter corner floodlights at open T0 pad corners (no walls or watchtowers yet)
   let _sb_t0Markers = [[-_r0, -_r0], [-_r0, _r0], [_r0, -_r0], [_r0, _r0]];
   for (let _tm = 0; _tm < _sb_t0Markers.length; _tm++) {
     let _mx = _sb_cx + _sb_t0Markers[_tm][0];
     let _mz = _sb_cz + _sb_t0Markers[_tm][1];
-    _sb_lvl.getBlock(_mx, _sb_cy, _mz).set("minecraft:polished_deepslate");
-    _sb_lvl.getBlock(_mx, _sb_cy + 1, _mz).set("minecraft:sea_lantern");
+    _sb_safeSetBlock(_sb_lvl, _mx, _sb_cy, _mz, "oritech:metal_beam_block", "minecraft:polished_deepslate");
+    _sb_safeSetBlock(_sb_lvl, _mx, _sb_cy + 1, _mz, "oritech:ceiling_light_hanging", "minecraft:sea_lantern");
   }
 
-  // Asymmetric tactical courtyard lighting & low FOB sandbag barricades (breaks rigid grid monotony)
+  // Symmetrical steel-beam courtyard street lamps (clear of avenues, Base Vault, MFFS & Tempad)
   let _sb_streetLamps = [
-    [_sb_cx - 3, _sb_cz - 18], [_sb_cx + 3, _sb_cz - 18],
-    [_sb_cx - 3, _sb_cz + 18], [_sb_cx + 3, _sb_cz + 18],
-    [_sb_cx + 17, _sb_cz - 3], [_sb_cx - 17, _sb_cz + 3]
+    [_sb_cx - 4, _sb_cz - 19], [_sb_cx + 4, _sb_cz - 19],
+    [_sb_cx - 4, _sb_cz + 20], [_sb_cx + 3, _sb_cz + 20],
+    [_sb_cx + 19, _sb_cz - 4], [_sb_cx - 19, _sb_cz - 4]
   ];
   for (let _sl = 0; _sl < _sb_streetLamps.length; _sl++) {
     let _slx = _sb_streetLamps[_sl][0];
     let _slz = _sb_streetLamps[_sl][1];
-    _sb_lvl.getBlock(_slx, _sb_cy, _slz).set("minecraft:iron_bars");
-    _sb_lvl.getBlock(_slx, _sb_cy + 1, _slz).set("minecraft:iron_bars");
-    _sb_lvl.getBlock(_slx, _sb_cy + 2, _slz).set("minecraft:sea_lantern");
+    _sb_safeSetBlock(_sb_lvl, _slx, _sb_cy, _slz, "oritech:metal_beam_block", "minecraft:iron_bars");
+    _sb_safeSetBlock(_sb_lvl, _slx, _sb_cy + 1, _slz, "oritech:metal_beam_block", "minecraft:iron_bars");
+    _sb_safeSetBlock(_sb_lvl, _slx, _sb_cy + 2, _slz, "oritech:ceiling_light_hanging", "minecraft:sea_lantern");
   }
   let _sb_fobAccents = [
-    [_sb_cx + 11, _sb_cz - 9, "superbwarfare:sandbag", "minecraft:polished_deepslate"],
-    [_sb_cx + 12, _sb_cz - 9, "superbwarfare:sandbag", "minecraft:polished_deepslate"],
-    [_sb_cx + 12, _sb_cz - 8, "superbwarfare:ammo_box", "minecraft:barrel"],
-    [_sb_cx - 4, _sb_cz + 14, "fcp:hesco_sand", "minecraft:polished_deepslate"],
-    [_sb_cx - 4, _sb_cz + 15, "fcp:hesco_sand", "minecraft:polished_deepslate"],
-    [_sb_cx + 13, _sb_cz + 13, "superbwarfare:ammo_box", "minecraft:barrel"],
-    [_sb_cx + 14, _sb_cz + 13, "superbwarfare:sandbag", "minecraft:polished_deepslate"]
+    [_sb_cx + 22, _sb_cz - 5, "superbwarfare:sandbag", "minecraft:polished_deepslate"],
+    [_sb_cx + 23, _sb_cz - 5, "superbwarfare:sandbag", "minecraft:polished_deepslate"],
+    [_sb_cx + 23, _sb_cz - 4, "superbwarfare:ammo_box", "minecraft:barrel"],
+    [_sb_cx - 22, _sb_cz - 5, "fcp:hesco_sand", "minecraft:polished_deepslate"],
+    [_sb_cx - 23, _sb_cz - 5, "fcp:hesco_sand", "minecraft:polished_deepslate"],
+    [_sb_cx + 22, _sb_cz + 5, "superbwarfare:ammo_box", "minecraft:barrel"],
+    [_sb_cx + 23, _sb_cz + 5, "superbwarfare:sandbag", "minecraft:polished_deepslate"]
   ];
   for (let _fa = 0; _fa < _sb_fobAccents.length; _fa++) {
     _sb_safeSetBlock(_sb_lvl, _sb_fobAccents[_fa][0], _sb_cy, _sb_fobAccents[_fa][1], _sb_fobAccents[_fa][2], _sb_fobAccents[_fa][3]);
   }
 
-  // Starter utility stations (aligned inside future Lv2 NW Command HQ 1F -15..-6, -15..-7)
-  _sb_lvl.getBlock(_sb_cx - 13, _sb_cy, _sb_cz - 14).set("minecraft:crafting_table");
-  _sb_lvl.getBlock(_sb_cx - 12, _sb_cy, _sb_cz - 14).set("minecraft:furnace", { facing: "south" });
-  _sb_lvl.getBlock(_sb_cx - 11, _sb_cy, _sb_cz - 14).set("minecraft:furnace", { facing: "south" });
-  _sb_lvl.getBlock(_sb_cx - 13, _sb_cy, _sb_cz - 9).set("minecraft:chest", { facing: "north" });
-  _sb_lvl.getBlock(_sb_cx - 12, _sb_cy, _sb_cz - 9).set("minecraft:chest", { facing: "north" });
+  // Starter utility stations (aligned inside future Lv2 NW Command HQ 1F -21..-8, -21..-10)
+  _sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 19).set("minecraft:crafting_table");
+  _sb_lvl.getBlock(_sb_cx - 18, _sb_cy, _sb_cz - 19).set("minecraft:furnace", { facing: "south" });
+  _sb_lvl.getBlock(_sb_cx - 17, _sb_cy, _sb_cz - 19).set("minecraft:furnace", { facing: "south" });
+  _sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 12).set("minecraft:chest", { facing: "north" });
+  _sb_lvl.getBlock(_sb_cx - 18, _sb_cy, _sb_cz - 12).set("minecraft:chest", { facing: "north" });
 
-  // Spacious SW Barracks camo-canopy 4-bed shelter (-15..-7, +12..+17) — zero overlap with Lv2 enclosure walls!
-  for (let _bx = -15; _bx <= -7; _bx++) {
-    for (let _bz = 14; _bz <= 17; _bz++) {
-      _sb_safeSetBlock(_sb_lvl, _sb_cx + _bx, _sb_cy + 3, _sb_cz + _bz, "oritech:iron_plating_block", "minecraft:deepslate_tile_slab");
+  // Spacious SW Barracks camo-canopy 4-bed shelter (-23..-12, +17..+24)
+  for (let _bx = -23; _bx <= -12; _bx++) {
+    for (let _bz = 17; _bz <= 24; _bz++) {
+      _sb_safeSetBlock(_sb_lvl, _sb_cx + _bx, _sb_cy + 3, _sb_cz + _bz, ((Math.abs(_bx + _bz)) % 2 === 0) ? "fcp:camo_net" : "oritech:iron_plating_block", "minecraft:deepslate_tile_slab");
     }
   }
-  let _sb_camoPosts = [[-15, 14], [-7, 14], [-15, 17], [-7, 17]];
+  let _sb_camoPosts = [[-23, 17], [-12, 17], [-23, 24], [-12, 24]];
   for (let _cp = 0; _cp < _sb_camoPosts.length; _cp++) {
     for (let _py = 0; _py <= 2; _py++) {
-      _sb_lvl.getBlock(_sb_cx + _sb_camoPosts[_cp][0], _sb_cy + _py, _sb_cz + _sb_camoPosts[_cp][1]).set("minecraft:iron_bars");
+      _sb_safeSetBlock(_sb_lvl, _sb_cx + _sb_camoPosts[_cp][0], _sb_cy + _py, _sb_cz + _sb_camoPosts[_cp][1], "oritech:metal_beam_block", "minecraft:iron_bars");
     }
   }
-  _sb_lvl.getBlock(_sb_cx - 11, _sb_cy + 2, _sb_cz + 14).set("minecraft:sea_lantern");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 17, _sb_cy + 2, _sb_cz + 20, "oritech:ceiling_light_hanging", "minecraft:sea_lantern");
   let _sb_bedIds = ["minecraft:red_bed", "minecraft:blue_bed", "minecraft:green_bed", "minecraft:yellow_bed"];
-  let _sb_bedDxList = [-14, -12, -10, -8];
+  let _sb_bedDxList = [-21, -19, -15, -13];
   for (let _bi = 0; _bi < _sb_bedIds.length; _bi++) {
     let _bwx = _sb_cx + _sb_bedDxList[_bi];
-    _sb_lvl.getBlock(_bwx, _sb_cy, _sb_cz + 15).set(_sb_bedIds[_bi], { facing: "south", part: "foot" });
-    _sb_lvl.getBlock(_bwx, _sb_cy, _sb_cz + 16).set(_sb_bedIds[_bi], { facing: "south", part: "head" });
+    _sb_lvl.getBlock(_bwx, _sb_cy, _sb_cz + 22).set(_sb_bedIds[_bi], { facing: "south", part: "foot" });
+    _sb_lvl.getBlock(_bwx, _sb_cy, _sb_cz + 23).set(_sb_bedIds[_bi], { facing: "south", part: "head" });
   }
 
   _sb_buildBaseVault(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz);
@@ -315,7 +447,7 @@ function _sb_buildStarterCampT0(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz)
 
 function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz) {
   let _r0 = 26;
-  // Perimeter defensive walls (Modern Hesco + Steel + Sandbag) & 4 N/S/E/W gates
+  // Layered perimeter defensive walls (Hesco + Iron Plating + Vertical Steel Girder Buttresses) & protruding gatehouses
   for (let _sb_dx = -_r0; _sb_dx <= _r0; _sb_dx++) {
     for (let _sb_dz = -_r0; _sb_dz <= _r0; _sb_dz++) {
       if (Math.abs(_sb_dx) !== _r0 && Math.abs(_sb_dz) !== _r0) continue;
@@ -326,19 +458,20 @@ function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _s
         let _sb_gFace = (_sb_dz === -_r0) ? "north" : ((_sb_dz === _r0) ? "south" : ((_sb_dx === -_r0) ? "west" : "east"));
         _sb_lvl.getBlock(_sb_wx, _sb_cy, _sb_wz).set("minecraft:iron_door", { facing: _sb_gFace, half: "lower", hinge: "left", open: "false" });
         _sb_lvl.getBlock(_sb_wx, _sb_cy + 1, _sb_wz).set("minecraft:iron_door", { facing: _sb_gFace, half: "upper", hinge: "left", open: "false" });
-        _sb_lvl.getBlock(_sb_wx, _sb_cy + 2, _sb_wz).set("minecraft:yellow_concrete");
-        _sb_lvl.getBlock(_sb_wx, _sb_cy + 3, _sb_wz).set("minecraft:deepslate_brick_slab", { type: "bottom" });
+        let _isHazardStripe = (Math.abs(_sb_dx + _sb_dz) % 2 === 0);
+        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy + 2, _sb_wz, _isHazardStripe ? "minecraft:yellow_concrete" : "oritech:carbon_plating_block", "minecraft:yellow_concrete");
+        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy + 3, _sb_wz, "oritech:iron_plating_slab", "minecraft:deepslate_brick_slab");
       } else {
-        let _isPost = (Math.abs(_sb_dx) % 5 === 0 && Math.abs(_sb_dz) % 5 === 0);
+        let _isRib = (Math.abs(_sb_dx) % 6 === 0 || Math.abs(_sb_dz) % 6 === 0);
         _sb_lvl.getBlock(_sb_wx, _sb_cy, _sb_wz).set("minecraft:polished_deepslate");
-        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy + 1, _sb_wz, _isPost ? "superbwarfare:steel_block" : "fcp:hesco_sand", "minecraft:polished_deepslate");
-        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy + 2, _sb_wz, _isPost ? "oritech:iron_plating_block" : "minecraft:polished_deepslate", "minecraft:polished_deepslate");
-        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy + 3, _sb_wz, ((Math.abs(_sb_dx) + Math.abs(_sb_dz)) % 2 === 0) ? "superbwarfare:sandbag" : "minecraft:deepslate_brick_slab", "minecraft:deepslate_brick_slab");
+        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy + 1, _sb_wz, _isRib ? "oritech:metal_girder_block" : "fcp:hesco_sand", "minecraft:polished_deepslate");
+        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy + 2, _sb_wz, _isRib ? "superbwarfare:steel_block" : "oritech:iron_plating_block", "minecraft:polished_deepslate");
+        _sb_safeSetBlock(_sb_lvl, _sb_wx, _sb_cy + 3, _sb_wz, ((Math.abs(_sb_dx) + Math.abs(_sb_dz)) % 2 === 0) ? "superbwarfare:sandbag" : "oritech:iron_plating_slab", "minecraft:deepslate_brick_slab");
       }
     }
   }
 
-  // Gatehouse arch pillars & outer corner buttresses
+  // Protruding gatehouse cheek piers & arch beacons
   let _sb_gateArchPosts = [
     [_sb_cx - 3, _sb_cz - _r0], [_sb_cx + 3, _sb_cz - _r0],
     [_sb_cx - 3, _sb_cz + _r0], [_sb_cx + 3, _sb_cz + _r0],
@@ -356,14 +489,18 @@ function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _s
     _sb_lvl.getBlock(_sb_gateLamps[_gl][0], _sb_gateLamps[_gl][1], _sb_gateLamps[_gl][2]).set("minecraft:sea_lantern");
   }
 
-  // 4 corner watchtower platforms & Sea Lantern floodlights
+  // 4 corner 5x5 overhanging watchtower platforms & floodlights
   let _sb_corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
   for (let _sb_c = 0; _sb_c < _sb_corners.length; _sb_c++) {
     let _sb_sx = _sb_corners[_sb_c][0];
     let _sb_sz = _sb_corners[_sb_c][1];
-    for (let _sb_ox = _r0 - 2; _sb_ox <= _r0; _sb_ox++) {
-      for (let _sb_oz = _r0 - 2; _sb_oz <= _r0; _sb_oz++) {
+    for (let _sb_ox = _r0 - 4; _sb_ox <= _r0; _sb_ox++) {
+      for (let _sb_oz = _r0 - 4; _sb_oz <= _r0; _sb_oz++) {
+        let _isInnRim = (_sb_ox === _r0 - 4 || _sb_oz === _r0 - 4);
         _sb_safeSetBlock(_sb_lvl, _sb_cx + _sb_sx * _sb_ox, _sb_cy + 2, _sb_cz + _sb_sz * _sb_oz, "oritech:iron_plating_block", "minecraft:polished_deepslate");
+        if (_isInnRim) {
+          _sb_lvl.getBlock(_sb_cx + _sb_sx * _sb_ox, _sb_cy + 3, _sb_cz + _sb_sz * _sb_oz).set("minecraft:iron_bars");
+        }
       }
     }
     let _sb_lx = _sb_cx + _sb_sx * _r0;
@@ -384,6 +521,7 @@ function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _s
   }
 
   _sb_buildFortressLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz);
+  _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 1);
   _sb_resetAllGateHp(_sb_srv, _sb_lvl, _sb_p);
   _sb_sweepStrayBuildDrops(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 32);
 }
@@ -433,7 +571,7 @@ function _sb_buildWallCornerLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_wallR, 
 }
 
 function _sb_getWallRadius(_sb_wlv) {
-  return { 0: 26, 1: 26, 2: 26, 3: 30, 4: 46, 5: 60 }[_sb_wlv] || 26;
+  return { 0: 26, 1: 26, 2: 26, 3: 36, 4: 48, 5: 60 }[_sb_wlv] || 26;
 }
 
 function _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_dzWall, _sb_wallId) {
@@ -505,14 +643,6 @@ function _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_oldR) 
   ];
   for (let _pi = 0; _pi < _pillars.length; _pi++) {
     _sb_lvl.getBlock(_pillars[_pi][0], _sb_cy + 3, _pillars[_pi][1]).set("minecraft:sea_lantern");
-  }
-  if (_sb_oldR === 19) {
-    for (let _hx = 10; _hx <= 17; _hx++) {
-      for (let _wy = 0; _wy <= 4; _wy++) {
-        let _hb = _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy + _wy, _sb_cz + 19);
-        if (String(_hb.id) !== "minecraft:air") _hb.set("minecraft:air");
-      }
-    }
   }
 }
 
@@ -662,10 +792,10 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
     }
   }
 
-  // Auto-open 5-wide SE Hangar Door(s) in Lv4 (dz=+46) and Lv5 (dz=+60)
+  // Auto-open 5-wide SE Hangar Door(s) in Lv4 (dz=+48) and Lv5 (dz=+60)
   if (_sb_wlv >= 4) {
     try {
-      let _dzList = (_sb_wlv >= 5) ? [46, 60] : [46];
+      let _dzList = (_sb_wlv >= 5) ? [48, 60] : [48];
       for (let _hi = 0; _hi < _dzList.length; _hi++) {
         let _hz = _sb_cz + _dzList[_hi];
         let _hxCenter = _sb_cx + 14;
@@ -743,7 +873,7 @@ function _sb_applyGateTierToAllWalls(_sb_srv, _sb_lvl, _sb_p, _preserveBreached)
     }
   }
   if (_sb_wlv >= 4) {
-    let _dzSync = (_sb_wlv >= 5) ? [46, 60] : [46];
+    let _dzSync = (_sb_wlv >= 5) ? [48, 60] : [48];
     for (let _hsi = 0; _hsi < _dzSync.length; _hsi++) {
       _sb_setHangarDoor5WideOpen(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _dzSync[_hsi], false);
     }
@@ -808,7 +938,7 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
     }
   }
   if (_sb_wlv >= 4) {
-    let _dzRep = (_sb_wlv >= 5) ? [46, 60] : [46];
+    let _dzRep = (_sb_wlv >= 5) ? [48, 60] : [48];
     for (let _hri = 0; _hri < _dzRep.length; _hri++) {
       let _hdz = _dzRep[_hri];
       let _hz = _sb_cz + _hdz;
@@ -839,10 +969,27 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
   return _sb_repaired;
 }
 
+function _sb_placeOrPreserveBreachedGate(_sb_srv, _sb_lvl, _sb_p, _wx, _cy, _wz, _dFace, _wallBlk, _topDy, _capBlk, _glv) {
+  let _hpKey = "sb_gate_hp_" + _dFace;
+  let _isBreached = Boolean(_sb_p && _sb_p.contains(_hpKey) && _sb_p.getInt(_hpKey) <= 0);
+  if (_isBreached) {
+    _sb_lvl.getBlock(_wx, _cy + 1, _wz).set("minecraft:air");
+    _sb_lvl.getBlock(_wx, _cy, _wz).set("minecraft:air");
+    let _lintel = (_glv >= 4) ? "securitycraft:reinforced_deepslate_bricks" : _wallBlk;
+    for (let _dy = 2; _dy <= _topDy; _dy++) {
+      let _blk = (_dy === _topDy && _capBlk) ? _capBlk : _lintel;
+      _sb_lvl.getBlock(_wx, _cy + _dy, _wz).set(_blk);
+    }
+  } else {
+    _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _wx, _cy, _wz, _dFace, _wallBlk, _topDy, _capBlk, _glv);
+  }
+}
+
 function _sb_upgradeWallsAndDoors(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_targetLv, _sb_gateLv) {
   let _sb_wallId = (_sb_targetLv >= 3) ? "securitycraft:reinforced_deepslate_bricks" : "minecraft:deepslate_bricks";
   let _sb_slabId = "minecraft:deepslate_brick_slab";
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
+  let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
   let _r0 = 26;
   for (let _dx = -_r0; _dx <= _r0; _dx++) {
     for (let _dz = -_r0; _dz <= _r0; _dz++) {
@@ -852,7 +999,7 @@ function _sb_upgradeWallsAndDoors(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_
       let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r0) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r0);
       if (_isGate) {
         let _dFace = (_dz === -_r0) ? "north" : ((_dz === _r0) ? "south" : ((_dx === -_r0) ? "west" : "east"));
-        _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _wx, _sb_cy, _wz, _dFace, _sb_wallId, 3, null, _glv);
+        _sb_placeOrPreserveBreachedGate(_sb_srv, _sb_lvl, _sb_p, _wx, _sb_cy, _wz, _dFace, _sb_wallId, 3, null, _glv);
       } else {
         for (let _wy = 0; _wy <= 2; _wy++) {
           _sb_lvl.getBlock(_wx, _sb_cy + _wy, _wz).set(_sb_wallId);
@@ -865,79 +1012,83 @@ function _sb_upgradeWallsAndDoors(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_
 }
 
 function _sb_buildDecoratedRoomsAndSecondFloor(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
-  // 1. Spacious SW Barracks Lodge (-16..-7, 0..4, +10..+18) — 8x7 interior, spaced bunks matching T0 beds (zero popped beds)
-  _sb_clearVolumeAir(_sb_lvl, _sb_cx - 16, _sb_cx - 7, _sb_cz + 10, _sb_cz + 18, _sb_cy, _sb_cy + 5);
-  for (let _dx = -16; _dx <= -7; _dx++) {
-    for (let _dz = 10; _dz <= 18; _dz++) {
-      let _isCorner = (_dx === -16 || _dx === -7) && (_dz === 10 || _dz === 18);
-      let _isWall = (_dx === -16 || _dx === -7 || _dz === 10 || _dz === 18);
+  // 1. Spacious SW Barracks Lodge (-23..-12, 0..5, +17..+24) — 12x8 steel/armor dormitory
+  _sb_clearVolumeAir(_sb_lvl, _sb_cx - 23, _sb_cx - 12, _sb_cz + 17, _sb_cz + 24, _sb_cy, _sb_cy + 6);
+  for (let _dx = -23; _dx <= -12; _dx++) {
+    for (let _dz = 17; _dz <= 24; _dz++) {
+      let _isCorner = (_dx === -23 || _dx === -12) && (_dz === 17 || _dz === 24);
+      let _isWall = (_dx === -23 || _dx === -12 || _dz === 17 || _dz === 24);
       for (let _y = 0; _y <= 2; _y++) {
         if (!_isWall) continue;
-        if (_dz === 10 && (_dx === -12 || _dx === -11) && (_y === 0 || _y === 1)) continue;
-        let _isWin = (_y === 1 && !_isCorner && ((_dz === 10 && (_dx === -14 || _dx === -9)) || (_dz === 18 && _dx >= -14 && _dx <= -9) || ((_dx === -16 || _dx === -7) && _dz >= 13 && _dz <= 15)));
+        if (_dz === 17 && (_dx === -18 || _dx === -17) && (_y === 0 || _y === 1)) continue;
+        let _isWin = (_y === 1 && !_isCorner && ((_dz === 17 && (_dx === -21 || _dx === -14)) || (_dz === 24 && _dx >= -20 && _dx <= -15) || ((_dx === -23 || _dx === -12) && (_dz === 20 || _dz === 21))));
         let _blk = _isCorner ? "superbwarfare:steel_block" : (_isWin ? "ae2:quartz_glass" : "oritech:iron_plating_block");
         _sb_safeSetBlock(_sb_lvl, _sb_cx + _dx, _sb_cy + _y, _sb_cz + _dz, _blk, "minecraft:polished_deepslate");
       }
-      let _isRoofLamp = ((_dx === -14 || _dx === -9) && (_dz === 12 || _dz === 16));
-      _sb_safeSetBlock(_sb_lvl, _sb_cx + _dx, _sb_cy + 3, _sb_cz + _dz, _isRoofLamp ? "minecraft:sea_lantern" : (_isWall ? "minecraft:polished_deepslate" : "oritech:iron_plating_block"), "minecraft:polished_deepslate");
-      if (_isWall && ((_dx + _dz) % 2 === 0)) {
-        _sb_lvl.getBlock(_sb_cx + _dx, _sb_cy + 4, _sb_cz + _dz).set("minecraft:deepslate_brick_slab", { type: "bottom" });
-      }
-      if (!_isWall) {
-        _sb_lvl.getBlock(_sb_cx + _dx, _sb_cy - 1, _sb_cz + _dz).set((_dz <= 12) ? "minecraft:gray_concrete" : "minecraft:polished_deepslate");
+      let _isRoofLamp = ((_dx === -20 || _dx === -15) && _dz === 20);
+      _sb_safeSetBlock(_sb_lvl, _sb_cx + _dx, _sb_cy + 3, _sb_cz + _dz, _isRoofLamp ? "oritech:ceiling_light" : (_isWall ? "oritech:carbon_plating_block" : "oritech:iron_plating_block"), "minecraft:polished_deepslate");
+      if (_isWall) {
+        let _roofFace = (_dz === 17) ? "south" : ((_dz === 24) ? "north" : ((_dx === -23) ? "east" : "west"));
+        try {
+          _sb_lvl.getBlock(_sb_cx + _dx, _sb_cy + 4, _sb_cz + _dz).set("oritech:iron_plating_stairs", { facing: _roofFace, half: "bottom" });
+        } catch (_eRfSt) {
+          _sb_lvl.getBlock(_sb_cx + _dx, _sb_cy + 4, _sb_cz + _dz).set("minecraft:deepslate_brick_slab", { type: "bottom" });
+        }
+      } else {
+        _sb_lvl.getBlock(_sb_cx + _dx, _sb_cy - 1, _sb_cz + _dz).set((_dz <= 19) ? "minecraft:gray_concrete" : "oritech:machine_plating_block");
       }
     }
   }
   let _sb_bedIds = ["minecraft:red_bed", "minecraft:blue_bed", "minecraft:green_bed", "minecraft:yellow_bed"];
-  let _sb_bedDxList = [-14, -12, -10, -8];
+  let _sb_bedDxList = [-21, -19, -15, -13];
   for (let _bi = 0; _bi < _sb_bedIds.length; _bi++) {
     let _bwx = _sb_cx + _sb_bedDxList[_bi];
-    _sb_lvl.getBlock(_bwx, _sb_cy, _sb_cz + 15).set(_sb_bedIds[_bi], { facing: "south", part: "foot" });
-    _sb_lvl.getBlock(_bwx, _sb_cy, _sb_cz + 16).set(_sb_bedIds[_bi], { facing: "south", part: "head" });
+    _sb_lvl.getBlock(_bwx, _sb_cy, _sb_cz + 22).set(_sb_bedIds[_bi], { facing: "south", part: "foot" });
+    _sb_lvl.getBlock(_bwx, _sb_cy, _sb_cz + 23).set(_sb_bedIds[_bi], { facing: "south", part: "head" });
   }
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 12) + " " + _sb_cy + " " + (_sb_cz + 10) + " minecraft:iron_door[facing=north,half=lower,hinge=right,open=false]");
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 12) + " " + (_sb_cy + 1) + " " + (_sb_cz + 10) + " minecraft:iron_door[facing=north,half=upper,hinge=right,open=false]");
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 11) + " " + _sb_cy + " " + (_sb_cz + 10) + " minecraft:iron_door[facing=north,half=lower,hinge=left,open=false]");
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 11) + " " + (_sb_cy + 1) + " " + (_sb_cz + 10) + " minecraft:iron_door[facing=north,half=upper,hinge=left,open=false]");
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 13, _sb_cy, _sb_cz + 16, "superbwarfare:ammo_box", "minecraft:barrel");
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 11, _sb_cy, _sb_cz + 16, "minecraft:sea_lantern", "minecraft:polished_deepslate");
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 9, _sb_cy, _sb_cz + 16, "superbwarfare:ammo_box", "minecraft:barrel");
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 15, _sb_cy, _sb_cz + 11, "minecraft:chest", { facing: "east" });
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 18) + " " + _sb_cy + " " + (_sb_cz + 17) + " minecraft:iron_door[facing=north,half=lower,hinge=right,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 18) + " " + (_sb_cy + 1) + " " + (_sb_cz + 17) + " minecraft:iron_door[facing=north,half=upper,hinge=right,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 17) + " " + _sb_cy + " " + (_sb_cz + 17) + " minecraft:iron_door[facing=north,half=lower,hinge=left,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 17) + " " + (_sb_cy + 1) + " " + (_sb_cz + 17) + " minecraft:iron_door[facing=north,half=upper,hinge=left,open=false]");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 20, _sb_cy, _sb_cz + 23, "superbwarfare:ammo_box", "minecraft:barrel");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 17, _sb_cy, _sb_cz + 23, "minecraft:sea_lantern", "minecraft:polished_deepslate");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 14, _sb_cy, _sb_cz + 23, "superbwarfare:ammo_box", "minecraft:barrel");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 22, _sb_cy, _sb_cz + 18, "minecraft:chest", { facing: "east" });
 
-  // 2. Asymmetric Two-Floor NW Command HQ (-15..-6, 0..9, -15..-7) + Truly Walkable 2-Wide East Balcony (-5..-4, -14..-8)
-  _sb_clearVolumeAir(_sb_lvl, _sb_cx - 16, _sb_cx - 4, _sb_cz - 16, _sb_cz - 6, _sb_cy + 1, _sb_cy + 28);
-  for (let _kx = -15; _kx <= -6; _kx++) {
-    for (let _kz = -15; _kz <= -7; _kz++) {
-      let _isCorner = (_kx === -15 || _kx === -6) && (_kz === -15 || _kz === -7);
-      let _isEdge = (_kx === -15 || _kx === -6 || _kz === -15 || _kz === -7);
+  // 2. Expanded Two-Floor NW Command HQ (-21..-8, 0..9, -21..-10) + Wide 2-Wide East Observation Balcony (-7..-6, -19..-11)
+  _sb_clearVolumeAir(_sb_lvl, _sb_cx - 22, _sb_cx - 5, _sb_cz - 22, _sb_cz - 9, _sb_cy + 1, _sb_cy + 28);
+  for (let _kx = -21; _kx <= -8; _kx++) {
+    for (let _kz = -21; _kz <= -10; _kz++) {
+      let _isCorner = (_kx === -21 || _kx === -8) && (_kz === -21 || _kz === -10);
+      let _isEdge = (_kx === -21 || _kx === -8 || _kz === -21 || _kz === -10);
       if (_isEdge) {
         for (let _y1 = 0; _y1 <= 3; _y1++) {
-          if (_kx === -6 && (_kz === -11 || _kz === -10) && _y1 <= 1) {
+          if (_kx === -8 && (_kz === -16 || _kz === -15) && _y1 <= 1) {
             _sb_lvl.getBlock(_sb_cx + _kx, _sb_cy + _y1, _sb_cz + _kz).set("minecraft:air");
-          } else if (_y1 === 1 && !_isCorner && ((_kz === -15 || _kz === -7) && (_kx === -12 || _kx === -10 || _kx === -8) || (_kx === -15 && (_kz === -12 || _kz === -10)))) {
-            _sb_safeSetBlock(_sb_lvl, _sb_cx + _kx, _sb_cy + _y1, _sb_cz + _kz, "ae2:quartz_glass", "minecraft:glass_pane");
+          } else if (_y1 === 1 && !_isCorner && (((_kz === -21 || _kz === -10) && (_kx >= -18 && _kx <= -10 && _kx % 2 === 0)) || (_kx === -21 && (_kz === -18 || _kz === -16 || _kz === -14 || _kz === -12)))) {
+            _sb_safeSetBlock(_sb_lvl, _sb_cx + _kx, _sb_cy + _y1, _sb_cz + _kz, "oritech:industrial_glass_block", "ae2:quartz_glass");
           } else {
             _sb_safeSetBlock(_sb_lvl, _sb_cx + _kx, _sb_cy + _y1, _sb_cz + _kz, _isCorner ? "superbwarfare:steel_block" : "oritech:iron_plating_block", "minecraft:polished_deepslate");
           }
         }
       } else {
         for (let _yc = 0; _yc <= 3; _yc++) {
-          let _keep1F = (_yc === 0 && ((_kz === -14 && _kx >= -13 && _kx <= -11) || (_kz === -9 && (_kx === -13 || _kx === -12))));
+          let _keep1F = (_yc === 0 && ((_kz === -19 && _kx >= -19 && _kx <= -17) || (_kz === -12 && (_kx === -19 || _kx === -18))));
           if (!_keep1F) _sb_lvl.getBlock(_sb_cx + _kx, _sb_cy + _yc, _sb_cz + _kz).set("minecraft:air");
         }
       }
-      // Stairwell opening at dx=-14, dz=-13..-10
-      if (!(_kx === -14 && _kz >= -13 && _kz <= -10)) {
-        _sb_safeSetBlock(_sb_lvl, _sb_cx + _kx, _sb_cy + 4, _sb_cz + _kz, _isEdge ? "superbwarfare:steel_block" : "minecraft:polished_deepslate", "minecraft:polished_deepslate");
+      // Wide interior stairs along West wall dx=-20, dz=-16..-13
+      if (!(_kx === -20 && _kz >= -16 && _kz <= -13)) {
+        _sb_safeSetBlock(_sb_lvl, _sb_cx + _kx, _sb_cy + 4, _sb_cz + _kz, _isEdge ? "superbwarfare:steel_block" : "oritech:machine_plating_block", "minecraft:polished_deepslate");
       } else {
         _sb_lvl.getBlock(_sb_cx + _kx, _sb_cy + 4, _sb_cz + _kz).set("minecraft:air");
       }
       for (let _y2 = 5; _y2 <= 7; _y2++) {
         if (_isEdge) {
-          if (_kx === -6 && (_kz === -11 || _kz === -10) && _y2 <= 6) {
+          if (_kx === -8 && (_kz === -16 || _kz === -15) && _y2 <= 6) {
             _sb_lvl.getBlock(_sb_cx + _kx, _sb_cy + _y2, _sb_cz + _kz).set("minecraft:air");
-          } else if (!_isCorner && (_y2 === 5 || _y2 === 6) && !(_kx === -6 && _kz !== -11 && _kz !== -10 && _y2 === 5)) {
-            _sb_safeSetBlock(_sb_lvl, _sb_cx + _kx, _sb_cy + _y2, _sb_cz + _kz, _y2 === 5 ? "oritech:carbon_plating_block" : "ae2:quartz_glass", "minecraft:glass_pane");
+          } else if (!_isCorner && (_y2 === 5 || _y2 === 6) && !(_kx === -8 && _kz !== -16 && _kz !== -15 && _y2 === 5)) {
+            _sb_safeSetBlock(_sb_lvl, _sb_cx + _kx, _sb_cy + _y2, _sb_cz + _kz, _y2 === 5 ? "oritech:carbon_plating_block" : "ae2:quartz_vibrant_glass", "ae2:quartz_glass");
           } else {
             _sb_safeSetBlock(_sb_lvl, _sb_cx + _kx, _sb_cy + _y2, _sb_cz + _kz, "superbwarfare:steel_block", "minecraft:polished_deepslate");
           }
@@ -948,138 +1099,135 @@ function _sb_buildDecoratedRoomsAndSecondFloor(_sb_srv, _sb_lvl, _sb_cx, _sb_cy,
     }
   }
   // 1F Double entrance doors + preserved crafting/furnaces/chests
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 6) + " " + _sb_cy + " " + (_sb_cz - 11) + " minecraft:iron_door[facing=east,half=lower,hinge=left,open=false]");
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 6) + " " + (_sb_cy + 1) + " " + (_sb_cz - 11) + " minecraft:iron_door[facing=east,half=upper,hinge=left,open=false]");
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 6) + " " + _sb_cy + " " + (_sb_cz - 10) + " minecraft:iron_door[facing=east,half=lower,hinge=right,open=false]");
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 6) + " " + (_sb_cy + 1) + " " + (_sb_cz - 10) + " minecraft:iron_door[facing=east,half=upper,hinge=right,open=false]");
-  _sb_lvl.getBlock(_sb_cx - 13, _sb_cy, _sb_cz - 14).set("minecraft:crafting_table");
-  _sb_lvl.getBlock(_sb_cx - 12, _sb_cy, _sb_cz - 14).set("minecraft:furnace", { facing: "south" });
-  _sb_lvl.getBlock(_sb_cx - 11, _sb_cy, _sb_cz - 14).set("minecraft:furnace", { facing: "south" });
-  if (String(_sb_lvl.getBlock(_sb_cx - 13, _sb_cy, _sb_cz - 9).id) !== "minecraft:chest") {
-    _sb_lvl.getBlock(_sb_cx - 13, _sb_cy, _sb_cz - 9).set("minecraft:chest", { facing: "north" });
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 8) + " " + _sb_cy + " " + (_sb_cz - 16) + " minecraft:iron_door[facing=east,half=lower,hinge=left,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 8) + " " + (_sb_cy + 1) + " " + (_sb_cz - 16) + " minecraft:iron_door[facing=east,half=upper,hinge=left,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 8) + " " + _sb_cy + " " + (_sb_cz - 15) + " minecraft:iron_door[facing=east,half=lower,hinge=right,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 8) + " " + (_sb_cy + 1) + " " + (_sb_cz - 15) + " minecraft:iron_door[facing=east,half=upper,hinge=right,open=false]");
+  _sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 19).set("minecraft:crafting_table");
+  _sb_lvl.getBlock(_sb_cx - 18, _sb_cy, _sb_cz - 19).set("minecraft:furnace", { facing: "south" });
+  _sb_lvl.getBlock(_sb_cx - 17, _sb_cy, _sb_cz - 19).set("minecraft:furnace", { facing: "south" });
+  if (String(_sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 12).id) !== "minecraft:chest") {
+    _sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 12).set("minecraft:chest", { facing: "north" });
   }
-  if (String(_sb_lvl.getBlock(_sb_cx - 12, _sb_cy, _sb_cz - 9).id) !== "minecraft:chest") {
-    _sb_lvl.getBlock(_sb_cx - 12, _sb_cy, _sb_cz - 9).set("minecraft:chest", { facing: "north" });
+  if (String(_sb_lvl.getBlock(_sb_cx - 18, _sb_cy, _sb_cz - 12).id) !== "minecraft:chest") {
+    _sb_lvl.getBlock(_sb_cx - 18, _sb_cy, _sb_cz - 12).set("minecraft:chest", { facing: "north" });
   }
-  // Wide interior stairs along West wall dx=-14, climbing North dz=-9..-13
   for (let _st = 0; _st < 5; _st++) {
-    let _stz = _sb_cz - 9 - _st;
+    let _stz = _sb_cz - 12 - _st;
     for (let _u = 0; _u < _st; _u++) {
-      _sb_lvl.getBlock(_sb_cx - 14, _sb_cy + _u, _stz).set("minecraft:polished_deepslate");
+      _sb_lvl.getBlock(_sb_cx - 20, _sb_cy + _u, _stz).set("minecraft:polished_deepslate");
     }
-    _sb_srv.runCommandSilent("setblock " + (_sb_cx - 14) + " " + (_sb_cy + _st) + " " + _stz + " minecraft:polished_deepslate_stairs[facing=north]");
+    _sb_srv.runCommandSilent("setblock " + (_sb_cx - 20) + " " + (_sb_cy + _st) + " " + _stz + " minecraft:polished_deepslate_stairs[facing=north]");
   }
-  for (let _fz = -12; _fz <= -9; _fz++) {
-    _sb_lvl.getBlock(_sb_cx - 13, _sb_cy + 5, _sb_cz + _fz).set("minecraft:iron_bars");
+  for (let _fz = -15; _fz <= -12; _fz++) {
+    _sb_lvl.getBlock(_sb_cx - 19, _sb_cy + 5, _sb_cz + _fz).set("minecraft:iron_bars");
   }
-  _sb_lvl.getBlock(_sb_cx - 14, _sb_cy + 5, _sb_cz - 9).set("minecraft:iron_bars");
+  _sb_lvl.getBlock(_sb_cx - 20, _sb_cy + 5, _sb_cz - 12).set("minecraft:iron_bars");
 
-  // Truly walkable 2-wide East Observation Balcony (dx=-5 unobstructed walkway, dx=-4 outer railing!)
-  for (let _bz = -14; _bz <= -8; _bz++) {
-    _sb_lvl.getBlock(_sb_cx - 5, _sb_cy + 4, _sb_cz + _bz).set("minecraft:polished_deepslate");
-    _sb_lvl.getBlock(_sb_cx - 4, _sb_cy + 4, _sb_cz + _bz).set("minecraft:polished_deepslate");
-    _sb_lvl.getBlock(_sb_cx - 5, _sb_cy + 5, _sb_cz + _bz).set("minecraft:air");
-    _sb_lvl.getBlock(_sb_cx - 5, _sb_cy + 6, _sb_cz + _bz).set("minecraft:air");
-    _sb_lvl.getBlock(_sb_cx - 4, _sb_cy + 5, _sb_cz + _bz).set("minecraft:iron_bars");
+  // Walkable 2-wide East Observation Balcony (dx=-7..-6, dz=-19..-11)
+  for (let _bz = -19; _bz <= -11; _bz++) {
+    _sb_safeSetBlock(_sb_lvl, _sb_cx - 7, _sb_cy + 4, _sb_cz + _bz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+    _sb_safeSetBlock(_sb_lvl, _sb_cx - 6, _sb_cy + 4, _sb_cz + _bz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+    _sb_lvl.getBlock(_sb_cx - 7, _sb_cy + 5, _sb_cz + _bz).set("minecraft:air");
+    _sb_lvl.getBlock(_sb_cx - 7, _sb_cy + 6, _sb_cz + _bz).set("minecraft:air");
+    _sb_lvl.getBlock(_sb_cx - 6, _sb_cy + 5, _sb_cz + _bz).set("minecraft:iron_bars");
   }
-  _sb_lvl.getBlock(_sb_cx - 5, _sb_cy + 5, _sb_cz - 14).set("minecraft:iron_bars");
-  _sb_lvl.getBlock(_sb_cx - 5, _sb_cy + 5, _sb_cz - 8).set("minecraft:iron_bars");
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 4, _sb_cy + 6, _sb_cz - 14, "mcwlights:white_ceiling_light", "minecraft:sea_lantern");
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 4, _sb_cy + 6, _sb_cz - 8, "mcwlights:white_ceiling_light", "minecraft:sea_lantern");
+  _sb_lvl.getBlock(_sb_cx - 7, _sb_cy + 5, _sb_cz - 19).set("minecraft:iron_bars");
+  _sb_lvl.getBlock(_sb_cx - 7, _sb_cy + 5, _sb_cz - 11).set("minecraft:iron_bars");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 6, _sb_cy + 6, _sb_cz - 19, "oritech:ceiling_light_hanging", "minecraft:sea_lantern");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 6, _sb_cy + 6, _sb_cz - 11, "oritech:ceiling_light_hanging", "minecraft:sea_lantern");
 
   // 2F Double Exit Iron Doors onto East Balcony
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 6) + " " + (_sb_cy + 5) + " " + (_sb_cz - 11) + " minecraft:iron_door[facing=east,half=lower,hinge=left,open=false]");
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 6) + " " + (_sb_cy + 6) + " " + (_sb_cz - 11) + " minecraft:iron_door[facing=east,half=upper,hinge=left,open=false]");
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 6) + " " + (_sb_cy + 5) + " " + (_sb_cz - 10) + " minecraft:iron_door[facing=east,half=lower,hinge=right,open=false]");
-  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 6) + " " + (_sb_cy + 6) + " " + (_sb_cz - 10) + " minecraft:iron_door[facing=east,half=upper,hinge=right,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 8) + " " + (_sb_cy + 5) + " " + (_sb_cz - 16) + " minecraft:iron_door[facing=east,half=lower,hinge=left,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 8) + " " + (_sb_cy + 6) + " " + (_sb_cz - 16) + " minecraft:iron_door[facing=east,half=upper,hinge=left,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 8) + " " + (_sb_cy + 5) + " " + (_sb_cz - 15) + " minecraft:iron_door[facing=east,half=lower,hinge=right,open=false]");
+  _sb_srv.runCommandSilent("setblock " + (_sb_cx - 8) + " " + (_sb_cy + 6) + " " + (_sb_cz - 15) + " minecraft:iron_door[facing=east,half=upper,hinge=right,open=false]");
 
-  // 2F War-Room Furniture & Lighting
-  _sb_lvl.getBlock(_sb_cx - 10, _sb_cy + 5, _sb_cz - 11).set("minecraft:cartography_table");
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 10, _sb_cy + 5, _sb_cz - 12, "adorn:dark_oak_chair", "minecraft:polished_deepslate_stairs");
-  if (String(_sb_lvl.getBlock(_sb_cx - 10, _sb_cy + 5, _sb_cz - 12).id) === "minecraft:polished_deepslate_stairs") {
-    _sb_lvl.getBlock(_sb_cx - 10, _sb_cy + 5, _sb_cz - 12).set("minecraft:polished_deepslate_stairs", { facing: "south" });
-  }
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 10, _sb_cy + 5, _sb_cz - 10, "adorn:dark_oak_chair", "minecraft:polished_deepslate_stairs");
-  if (String(_sb_lvl.getBlock(_sb_cx - 10, _sb_cy + 5, _sb_cz - 10).id) === "minecraft:polished_deepslate_stairs") {
-    _sb_lvl.getBlock(_sb_cx - 10, _sb_cy + 5, _sb_cz - 10).set("minecraft:polished_deepslate_stairs", { facing: "north" });
-  }
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 9, _sb_cy + 5, _sb_cz - 14, "adorn:dark_oak_drawer", "minecraft:barrel");
-  _sb_lvl.getBlock(_sb_cx - 8, _sb_cy + 5, _sb_cz - 14).set("minecraft:lectern", { facing: "west" });
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 10, _sb_cy + 3, _sb_cz - 11, "mcwlights:white_ceiling_light", "minecraft:sea_lantern");
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 9, _sb_cy + 7, _sb_cz - 11, "mcwlights:white_ceiling_light", "minecraft:sea_lantern");
+  // 2F War-Room Tactical Consoles & Lighting (verified SYMBOL_MAP IDs only)
+  _sb_lvl.getBlock(_sb_cx - 14, _sb_cy + 5, _sb_cz - 15).set("minecraft:cartography_table");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 15, _sb_cy + 5, _sb_cz - 15, "celestech:security_console", "minecraft:lectern");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 13, _sb_cy + 5, _sb_cz - 15, "superbwarfare:monitor", "minecraft:barrel");
+  _sb_lvl.getBlock(_sb_cx - 14, _sb_cy + 5, _sb_cz - 16).set("minecraft:polished_deepslate_stairs", { facing: "south" });
+  _sb_lvl.getBlock(_sb_cx - 14, _sb_cy + 5, _sb_cz - 14).set("minecraft:polished_deepslate_stairs", { facing: "north" });
+  _sb_lvl.getBlock(_sb_cx - 11, _sb_cy + 5, _sb_cz - 19).set("minecraft:barrel");
+  _sb_lvl.getBlock(_sb_cx - 10, _sb_cy + 5, _sb_cz - 19).set("minecraft:lectern", { facing: "west" });
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 14, _sb_cy + 3, _sb_cz - 15, "oritech:ceiling_light", "minecraft:sea_lantern");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 13, _sb_cy + 7, _sb_cz - 15, "oritech:ceiling_light", "minecraft:sea_lantern");
 
-  // Flat Armored Tactical Roof + Balcony Overhang + Radar Mast
-  for (let _rx = -15; _rx <= -5; _rx++) {
-    for (let _rz = -15; _rz <= -7; _rz++) {
-      _sb_safeSetBlock(_sb_lvl, _sb_cx + _rx, _sb_cy + 8, _sb_cz + _rz, (_rx === -10 && _rz === -11) ? "minecraft:sea_lantern" : "oritech:carbon_plating_block", "minecraft:polished_deepslate");
-      if ((_rx === -15 || _rx === -5 || _rz === -15 || _rz === -7) && ((_rx + _rz) % 2 === 0)) {
-        _sb_safeSetBlock(_sb_lvl, _sb_cx + _rx, _sb_cy + 9, _sb_cz + _rz, "superbwarfare:sandbag", "minecraft:deepslate_brick_slab");
+  // Armored Tactical Roof (-21..-7, -21..-10) + Sloped Carbon Eaves + NW Radar Mast
+  for (let _rx = -21; _rx <= -7; _rx++) {
+    for (let _rz = -21; _rz <= -10; _rz++) {
+      _sb_safeSetBlock(_sb_lvl, _sb_cx + _rx, _sb_cy + 8, _sb_cz + _rz, (_rx === -14 && _rz === -15) ? "minecraft:sea_lantern" : "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+      if ((_rx === -21 || _rx === -7 || _rz === -21 || _rz === -10) && ((_rx + _rz) % 2 === 0)) {
+        _sb_safeSetBlock(_sb_lvl, _sb_cx + _rx, _sb_cy + 9, _sb_cz + _rz, "oritech:carbon_plating_slab", "minecraft:deepslate_brick_slab");
       }
     }
   }
-  _sb_lvl.getBlock(_sb_cx - 14, _sb_cy + 9, _sb_cz - 14).set("minecraft:iron_bars");
-  _sb_lvl.getBlock(_sb_cx - 14, _sb_cy + 10, _sb_cz - 14).set("minecraft:iron_bars");
-  _sb_safeSetBlock(_sb_lvl, _sb_cx - 14, _sb_cy + 11, _sb_cz - 14, "celestech:star_radar", "minecraft:lightning_rod");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 20, _sb_cy + 9, _sb_cz - 20, "oritech:metal_beam_block", "minecraft:iron_bars");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 20, _sb_cy + 10, _sb_cz - 20, "oritech:metal_beam_block", "minecraft:iron_bars");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx - 20, _sb_cy + 11, _sb_cz - 20, "celestech:star_radar", "minecraft:lightning_rod");
+  _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 2);
   _sb_sweepStrayBuildDrops(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 32);
 }
 
 function _sb_buildB1Bunker(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
   if (!_sb_lvl) return;
-  // B1 (-8..+8, -7..-2, -8..+9): subfloor cy-8, floor cy-7, feet cy-6, air cy-6..-3 (4-block headroom!), ceil cy-2
+  // B1 (-8..+8, -7..-2, -8..+11): subfloor cy-8, floor cy-7, feet cy-6, air cy-6..-3, ceil cy-2
   let _by = _sb_cy - 6;
   for (let _dx = -8; _dx <= 8; _dx++) {
-    for (let _dz = -8; _dz <= 9; _dz++) {
+    for (let _dz = -8; _dz <= 11; _dz++) {
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
-      let _isOuter = (Math.abs(_dx) === 8 || _dz === -8 || _dz === 9);
-      let _floorBlk = _isOuter ? "minecraft:polished_deepslate" : ((Math.abs(_dx) === 7 || _dz === -7 || _dz === 8 || _dx === 0 || _dz === 0) ? "minecraft:polished_deepslate" : "minecraft:deepslate_tiles");
-      _sb_lvl.getBlock(_wx, _sb_cy - 7, _wz).set(_floorBlk);
+      let _isOuter = (Math.abs(_dx) === 8 || _dz === -8 || _dz === 11);
+      let _floorBlk = _isOuter ? "ae2:sky_stone_brick" : ((Math.abs(_dx) === 7 || _dz === -7 || _dz === 10 || _dx === 0 || _dz === 0) ? "minecraft:polished_deepslate" : "oritech:machine_plating_block");
+      _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy - 7, _wz, _floorBlk, "minecraft:deepslate_tiles");
       _sb_lvl.getBlock(_wx, _sb_cy - 8, _wz).set("minecraft:deepslate_bricks");
       for (let _dy = -6; _dy <= -3; _dy++) {
         if (_isOuter) {
           let _isCol = (Math.abs(_dx) % 4 === 0 && Math.abs(_dz) % 4 === 0);
-          _sb_lvl.getBlock(_wx, _sb_cy + _dy, _wz).set(_isCol ? "minecraft:polished_deepslate" : "minecraft:deepslate_bricks");
+          _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + _dy, _wz, _isCol ? "oritech:carbon_plating_block" : "ae2:sky_stone_brick", "minecraft:deepslate_bricks");
         } else {
           _sb_lvl.getBlock(_wx, _sb_cy + _dy, _wz).set("minecraft:air");
         }
       }
-      let _isStairOpen = (_dx === 3 && _dz >= 2 && _dz <= 6);
+      let _isStairOpen = (_dx === 6 && _dz >= 4 && _dz <= 8);
       if (!_isStairOpen) {
-        let _isLamp = ((_dx === -4 || _dx === 0 || _dx === 4) && (_dz === -4 || _dz === 0 || _dz === 4));
-        _sb_lvl.getBlock(_wx, _sb_cy - 2, _wz).set(_isLamp ? "minecraft:sea_lantern" : "minecraft:deepslate_bricks");
+        let _isLamp = ((_dx === -4 || _dx === 0 || _dx === 4) && (_dz === -4 || _dz === 0 || _dz === 4 || _dz === 8));
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy - 2, _wz, _isLamp ? "oritech:ceiling_light" : "minecraft:deepslate_bricks", "minecraft:sea_lantern");
       }
     }
   }
-  // Relocated stairwell at dx=+3, dz=+2..+7 (6 steps dy=-1..-6, landing at dz=+8)
+  // Relocated stairwell completely clear of South Avenue curb (dx=+6, dz=+4..+9, landing dz=+10)
   for (let _step = 0; _step < 6; _step++) {
-    let _sz = _sb_cz + 2 + _step;
+    let _sz = _sb_cz + 4 + _step;
     let _sy = _sb_cy - 1 - _step;
     let _clrTop = (_step <= 4) ? (_sb_cy + 2) : (_sb_cy - 3);
     for (let _clr = _sy + 1; _clr <= _clrTop; _clr++) {
-      _sb_lvl.getBlock(_sb_cx + 3, _clr, _sz).set("minecraft:air");
+      _sb_lvl.getBlock(_sb_cx + 6, _clr, _sz).set("minecraft:air");
     }
-    _sb_srv.runCommandSilent("setblock " + (_sb_cx + 3) + " " + _sy + " " + _sz + " minecraft:polished_deepslate_stairs[facing=north]");
+    _sb_srv.runCommandSilent("setblock " + (_sb_cx + 6) + " " + _sy + " " + _sz + " minecraft:polished_deepslate_stairs[facing=north]");
   }
-  // Surface Stairwell Hood (dx=+2..+4, dz=+2..+7) with North entry (+3, 0..1, +1)
-  _sb_clearVolumeAir(_sb_lvl, _sb_cx + 2, _sb_cx + 4, _sb_cz + 2, _sb_cz + 7, _sb_cy, _sb_cy + 3);
-  for (let _hz = 2; _hz <= 7; _hz++) {
-    for (let _hx = 2; _hx <= 4; _hx++) {
-      if (_hx === 2 || _hx === 4 || _hz === 7) {
-        _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy, _sb_cz + _hz).set("minecraft:polished_deepslate");
-        _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy + 1, _sb_cz + _hz).set((_hz >= 3 && _hz <= 6 && _hx !== 3) ? "minecraft:tinted_glass" : "minecraft:polished_deepslate");
-        _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy + 2, _sb_cz + _hz).set("minecraft:polished_deepslate");
+  // Surface Stairwell Bunker Hood (dx=+4..+8, dz=+4..+10) with North entry (+6, 0..1, +3)
+  _sb_clearVolumeAir(_sb_lvl, _sb_cx + 4, _sb_cx + 8, _sb_cz + 4, _sb_cz + 10, _sb_cy, _sb_cy + 4);
+  for (let _hz = 4; _hz <= 10; _hz++) {
+    for (let _hx = 4; _hx <= 8; _hx++) {
+      let _isSide = (_hx === 4 || _hx === 8 || _hz === 10);
+      let _isFrontPillar = (_hz === 4 && (_hx === 4 || _hx === 5 || _hx === 7 || _hx === 8));
+      if (_isSide || _isFrontPillar) {
+        _sb_safeSetBlock(_sb_lvl, _sb_cx + _hx, _sb_cy, _sb_cz + _hz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+        _sb_safeSetBlock(_sb_lvl, _sb_cx + _hx, _sb_cy + 1, _sb_cz + _hz, (_hz >= 5 && _hz <= 9 && (_hx === 4 || _hx === 8)) ? "ae2:quartz_glass" : "oritech:iron_plating_block", "minecraft:polished_deepslate");
+        _sb_safeSetBlock(_sb_lvl, _sb_cx + _hx, _sb_cy + 2, _sb_cz + _hz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
       }
-      _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy + 3, _sb_cz + _hz).set((_hx === 3 && _hz === 4) ? "minecraft:sea_lantern" : "minecraft:polished_deepslate_slab");
+      _sb_safeSetBlock(_sb_lvl, _sb_cx + _hx, _sb_cy + 3, _sb_cz + _hz, (_hx === 6 && (_hz === 6 || _hz === 8)) ? "oritech:ceiling_light" : "oritech:carbon_plating_slab", "minecraft:polished_deepslate_slab");
     }
   }
-  _sb_safeSetBlock(_sb_lvl, _sb_cx + 3, _sb_cy + 2, _sb_cz + 2, "oritech:iron_plating_block", "minecraft:polished_deepslate");
-  _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 3, _sb_cy + 2, _sb_cz + 1, "north", ["§e[B1 地下堡壘]", "§fAE2 終端機房", "§7工坊 / 儲藏倉庫", ""]);
-  // B1 underground stairwell side railings (at dy=-6)
-  for (let _rz = 2; _rz <= 6; _rz++) {
-    _sb_lvl.getBlock(_sb_cx + 2, _by, _sb_cz + _rz).set("minecraft:polished_deepslate_wall");
-    _sb_lvl.getBlock(_sb_cx + 4, _by, _sb_cz + _rz).set("minecraft:polished_deepslate_wall");
+  _sb_safeSetBlock(_sb_lvl, _sb_cx + 6, _sb_cy + 2, _sb_cz + 4, "oritech:iron_plating_block", "minecraft:polished_deepslate");
+  _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 6, _sb_cy + 2, _sb_cz + 3, "north", ["§e[B1 地下堡壘]", "§fAE2 終端機房", "§7工坊 / 儲藏倉庫", ""]);
+  for (let _rz = 4; _rz <= 8; _rz++) {
+    _sb_lvl.getBlock(_sb_cx + 5, _by, _sb_cz + _rz).set("minecraft:polished_deepslate_wall");
+    _sb_lvl.getBlock(_sb_cx + 7, _by, _sb_cz + _rz).set("minecraft:polished_deepslate_wall");
   }
-  _sb_lvl.getBlock(_sb_cx + 3, _by, _sb_cz + 1).set("minecraft:polished_deepslate_wall");
+  _sb_lvl.getBlock(_sb_cx + 6, _by, _sb_cz + 3).set("minecraft:polished_deepslate_wall");
   // West B1 Workshop (-7, -6, -3..+4)
   _sb_lvl.getBlock(_sb_cx - 7, _by, _sb_cz - 3).set("minecraft:crafting_table");
   _sb_lvl.getBlock(_sb_cx - 7, _by, _sb_cz - 2).set("minecraft:anvil");
@@ -1218,7 +1366,7 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
   let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
   _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 26);
-  let _r3 = 30;
+  let _r3 = 36;
   for (let _dx = -_r3; _dx <= _r3; _dx++) {
     for (let _dz = -_r3; _dz <= _r3; _dz++) {
       let _ring = Math.max(Math.abs(_dx), Math.abs(_dz));
@@ -1233,12 +1381,12 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_cy, _wz, _isEdge);
       let _isHighway = (Math.abs(_dx) <= 1 || Math.abs(_dz) <= 1);
       let _isCurb = (!_isHighway && (Math.abs(_dx) === 2 || Math.abs(_dz) === 2));
-      _sb_lvl.getBlock(_wx, _sb_cy - 1, _wz).set((_isEdge || _isCurb) ? "minecraft:polished_deepslate" : "minecraft:gray_concrete");
+      _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy - 1, _wz, (_isEdge || _isCurb) ? "oritech:machine_plating_block" : (_isHighway ? "minecraft:gray_concrete" : "minecraft:deepslate_tiles"), "minecraft:gray_concrete");
       _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_cy, _sb_cy + 28);
     }
   }
   _sb_clearFoliageApron(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r3, _r3 + 5, _sb_cy + 28);
-  _sb_buildGateCauseways(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r3, "minecraft:deepslate_bricks");
+  _sb_buildGateCauseways(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r3, "minecraft:deepslate_tiles");
   for (let _dx = -_r3; _dx <= _r3; _dx++) {
     for (let _dz = -_r3; _dz <= _r3; _dz++) {
       if (Math.abs(_dx) !== _r3 && Math.abs(_dz) !== _r3) continue;
@@ -1247,28 +1395,42 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r3) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r3);
       if (_isGate) {
         let _dFace = (_dz === -_r3) ? "north" : ((_dz === _r3) ? "south" : ((_dx === -_r3) ? "west" : "east"));
-        _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _wx, _sb_cy, _wz, _dFace, "minecraft:deepslate_bricks", 3, null, _glv);
+        _sb_placeOrPreserveBreachedGate(_sb_srv, _sb_lvl, _sb_p, _wx, _sb_cy, _wz, _dFace, "minecraft:deepslate_tiles", 4, "oritech:machine_plating_block", _glv);
       } else {
-        for (let _wy = 0; _wy <= 2; _wy++) {
-          _sb_lvl.getBlock(_wx, _sb_cy + _wy, _wz).set("minecraft:deepslate_bricks");
-        }
-        _sb_lvl.getBlock(_wx, _sb_cy + 3, _wz).set(((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0) ? "minecraft:deepslate_bricks" : "minecraft:deepslate_brick_slab");
+        let _isVent = (Math.abs(_dx) % 5 === 0 || Math.abs(_dz) % 5 === 0);
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy, _wz, "oritech:machine_plating_block", "minecraft:deepslate_tiles");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 1, _wz, "minecraft:deepslate_tiles", "minecraft:deepslate_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 2, _wz, _isVent ? "oritech:reactor_vent" : "minecraft:deepslate_tiles", "minecraft:deepslate_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 3, _wz, "oritech:machine_plating_block", "minecraft:deepslate_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 4, _wz, ((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0) ? "securitycraft:electrified_iron_fence" : "oritech:machine_plating_slab", "minecraft:deepslate_brick_slab");
       }
     }
+  }
+  // Avenue steel archways at r=22
+  let _archPos = [[-2, -22], [2, -22], [-2, 22], [2, 22], [-22, -2], [-22, 2], [22, -2], [22, 2]];
+  for (let _ai = 0; _ai < _archPos.length; _ai++) {
+    let _ax = _sb_cx + _archPos[_ai][0];
+    let _az = _sb_cz + _archPos[_ai][1];
+    _sb_safeSetBlock(_sb_lvl, _ax, _sb_cy, _az, "oritech:metal_beam_block", "minecraft:polished_deepslate");
+    _sb_safeSetBlock(_sb_lvl, _ax, _sb_cy + 1, _az, "oritech:metal_beam_block", "minecraft:iron_bars");
+    _sb_safeSetBlock(_sb_lvl, _ax, _sb_cy + 2, _az, "oritech:ceiling_light_hanging", "minecraft:sea_lantern");
   }
   let _sb_corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
   for (let _ci = 0; _ci < _sb_corners.length; _ci++) {
     let _sx = _sb_corners[_ci][0];
     let _sz = _sb_corners[_ci][1];
-    for (let _ox = _r3 - 2; _ox <= _r3; _ox++) {
-      for (let _oz = _r3 - 2; _oz <= _r3; _oz++) {
-        _sb_lvl.getBlock(_sb_cx + _sx * _ox, _sb_cy + 2, _sb_cz + _sz * _oz).set("minecraft:deepslate_bricks");
+    for (let _ox = _r3 - 4; _ox <= _r3; _ox++) {
+      for (let _oz = _r3 - 4; _oz <= _r3; _oz++) {
+        _sb_safeSetBlock(_sb_lvl, _sb_cx + _sx * _ox, _sb_cy + 3, _sb_cz + _sz * _oz, "oritech:machine_plating_block", "minecraft:deepslate_tiles");
+        if (_ox === _r3 - 4 || _oz === _r3 - 4) {
+          _sb_lvl.getBlock(_sb_cx + _sx * _ox, _sb_cy + 4, _sb_cz + _sz * _oz).set("minecraft:iron_bars");
+        }
       }
     }
-    _sb_lvl.getBlock(_sb_cx + _sx * _r3, _sb_cy + 3, _sb_cz + _sz * _r3).set("minecraft:polished_deepslate");
-    _sb_lvl.getBlock(_sb_cx + _sx * _r3, _sb_cy + 4, _sb_cz + _sz * _r3).set("minecraft:sea_lantern");
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + _sx * _r3, _sb_cy + 4, _sb_cz + _sz * _r3, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+    _sb_lvl.getBlock(_sb_cx + _sx * _r3, _sb_cy + 5, _sb_cz + _sz * _r3).set("minecraft:sea_lantern");
   }
-  _sb_buildWallCornerLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r3, 2, "minecraft:deepslate_bricks");
+  _sb_buildWallCornerLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r3, 3, "minecraft:deepslate_tiles");
   let _sr3 = _r3 + 1;
   for (let _dx2 = -_sr3; _dx2 <= _sr3; _dx2++) {
     for (let _dz2 = -_sr3; _dz2 <= _sr3; _dz2++) {
@@ -1287,6 +1449,7 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       }
     }
   }
+  _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 3);
   _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
 }
 
@@ -1307,18 +1470,23 @@ function _sb_buildHelipad13x13(_sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
       }
     }
   }
+  // Approach guidance beacons at outer pad corners (within r=29..41 air clearance kept on pad)
+  let _bcs = [[8, 29], [20, 29], [8, 41], [20, 41]];
+  for (let _bi = 0; _bi < _bcs.length; _bi++) {
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + _bcs[_bi][0], _sb_cy, _sb_cz + _bcs[_bi][1], "celestech:surveillance_beacon", "minecraft:sea_lantern");
+  }
 }
 
 function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_gateLv) {
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
   let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
   _sb_srv.runCommandSilent("forceload add " + (_sb_cx - 60) + " " + (_sb_cz - 60) + " " + (_sb_cx + 60) + " " + (_sb_cz + 60));
-  _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 30);
-  let _r4 = 46;
+  _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 36);
+  let _r4 = 48;
   for (let _dx = -_r4; _dx <= _r4; _dx++) {
     for (let _dz = -_r4; _dz <= _r4; _dz++) {
       let _ring = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_ring < 31) continue;
+      if (_ring < 37) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
       if (_sb_isInnerOrePad(_dx, _dz) || _sb_isProtectedMinerRigCoord(_sb_p, _wx, _wz)) {
@@ -1344,12 +1512,14 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r4) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r4);
       if (_isGate) {
         let _dFace = (_dz === -_r4) ? "north" : ((_dz === _r4) ? "south" : ((_dx === -_r4) ? "west" : "east"));
-        _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _wx, _sb_cy, _wz, _dFace, "securitycraft:reinforced_deepslate_bricks", 4, "minecraft:polished_blackstone_bricks", _glv);
+        _sb_placeOrPreserveBreachedGate(_sb_srv, _sb_lvl, _sb_p, _wx, _sb_cy, _wz, _dFace, "securitycraft:reinforced_deepslate_bricks", 5, "oritech:carbon_plating_block", _glv);
       } else {
-        for (let _wy = 0; _wy <= 3; _wy++) {
-          _sb_lvl.getBlock(_wx, _sb_cy + _wy, _wz).set("securitycraft:reinforced_deepslate_bricks");
-        }
-        _sb_lvl.getBlock(_wx, _sb_cy + 4, _wz).set(((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0) ? "minecraft:polished_blackstone_bricks" : "minecraft:deepslate_brick_slab");
+        let _isRib = (Math.abs(_dx) % 8 === 0 || Math.abs(_dz) % 8 === 0);
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy, _wz, "securitycraft:reinforced_deepslate_bricks", "minecraft:polished_blackstone_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 1, _wz, _isRib ? "oritech:carbon_plating_block" : "securitycraft:reinforced_deepslate_bricks", "minecraft:polished_blackstone_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 2, _wz, _isRib ? "ae2:quartz_vibrant_glass" : "securitycraft:reinforced_deepslate_bricks", "minecraft:polished_blackstone_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 3, _wz, "oritech:carbon_plating_block", "minecraft:polished_blackstone_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 4, _wz, ((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0) ? "oritech:carbon_plating_block" : "oritech:carbon_plating_slab", "minecraft:deepslate_brick_slab");
       }
     }
   }
@@ -1364,13 +1534,21 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     }
   }
   _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r4, "securitycraft:reinforced_deepslate_bricks");
+  // Gantry arch over SE Hangar Door
+  for (let _hy = 0; _hy <= 5; _hy++) {
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 11, _sb_cy + _hy, _sb_cz + _r4, "oritech:metal_girder_block", "superbwarfare:steel_block");
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 17, _sb_cy + _hy, _sb_cz + _r4, "oritech:metal_girder_block", "superbwarfare:steel_block");
+  }
   let _sb_corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
   for (let _ci = 0; _ci < _sb_corners.length; _ci++) {
     let _sx = _sb_corners[_ci][0];
     let _sz = _sb_corners[_ci][1];
-    for (let _ox = _r4 - 2; _ox <= _r4; _ox++) {
-      for (let _oz = _r4 - 2; _oz <= _r4; _oz++) {
-        _sb_lvl.getBlock(_sb_cx + _sx * _ox, _sb_cy + 3, _sb_cz + _sz * _oz).set("minecraft:polished_blackstone_bricks");
+    for (let _ox = _r4 - 4; _ox <= _r4; _ox++) {
+      for (let _oz = _r4 - 4; _oz <= _r4; _oz++) {
+        _sb_safeSetBlock(_sb_lvl, _sb_cx + _sx * _ox, _sb_cy + 3, _sb_cz + _sz * _oz, "oritech:carbon_plating_block", "minecraft:polished_blackstone_bricks");
+        if (_ox === _r4 - 4 || _oz === _r4 - 4) {
+          _sb_safeSetBlock(_sb_lvl, _sb_cx + _sx * _ox, _sb_cy + 4, _sb_cz + _sz * _oz, "securitycraft:reinforced_iron_bars", "minecraft:iron_bars");
+        }
       }
     }
     _sb_lvl.getBlock(_sb_cx + _sx * _r4, _sb_cy + 4, _sb_cz + _sz * _r4).set("minecraft:polished_deepslate");
@@ -1396,6 +1574,7 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       }
     }
   }
+  _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 4);
   _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
 }
 
@@ -1403,12 +1582,12 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
   let _glv = (_sb_gateLv !== undefined) ? _sb_gateLv : 1;
   let _sb_p = _sb_srv ? _sb_srv.persistentData : null;
   _sb_srv.runCommandSilent("forceload add " + (_sb_cx - 68) + " " + (_sb_cz - 68) + " " + (_sb_cx + 68) + " " + (_sb_cz + 68));
-  _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 46);
+  _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 48);
   let _r5 = 60;
   for (let _dx = -_r5; _dx <= _r5; _dx++) {
     for (let _dz = -_r5; _dz <= _r5; _dz++) {
       let _ring = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_ring < 47) continue;
+      if (_ring < 49) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
       if (_sb_isInnerOrePad(_dx, _dz) || _sb_isProtectedMinerRigCoord(_sb_p, _wx, _wz)) {
@@ -1434,12 +1613,14 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r5) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r5);
       if (_isGate) {
         let _dFace = (_dz === -_r5) ? "north" : ((_dz === _r5) ? "south" : ((_dx === -_r5) ? "west" : "east"));
-        _sb_placeMilitaryGate(_sb_srv, _sb_lvl, _wx, _sb_cy, _wz, _dFace, "securitycraft:reinforced_deepslate_bricks", 4, "minecraft:polished_blackstone_bricks", _glv);
+        _sb_placeOrPreserveBreachedGate(_sb_srv, _sb_lvl, _sb_p, _wx, _sb_cy, _wz, _dFace, "securitycraft:reinforced_polished_blackstone_bricks", 5, "oritech:carbon_plating_block", _glv);
       } else {
-        for (let _wy = 0; _wy <= 3; _wy++) {
-          _sb_lvl.getBlock(_wx, _sb_cy + _wy, _wz).set("securitycraft:reinforced_deepslate_bricks");
-        }
-        _sb_lvl.getBlock(_wx, _sb_cy + 4, _wz).set(((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0) ? "minecraft:polished_blackstone_bricks" : "minecraft:deepslate_brick_slab");
+        let _isNode = (Math.abs(_dx) % 10 === 0 || Math.abs(_dz) % 10 === 0);
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy, _wz, "securitycraft:reinforced_polished_blackstone_bricks", "minecraft:polished_blackstone_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 1, _wz, "oritech:carbon_plating_block", "securitycraft:reinforced_deepslate_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 2, _wz, _isNode ? "celestech:plasma_conduit" : "oritech:nickel_plating_block", "oritech:carbon_plating_block");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 3, _wz, "oritech:carbon_plating_block", "minecraft:polished_blackstone_bricks");
+        _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 4, _wz, ((Math.abs(_dx) + Math.abs(_dz)) % 2 === 0) ? "securitycraft:reinforced_polished_blackstone_bricks" : "oritech:carbon_plating_slab", "minecraft:deepslate_brick_slab");
       }
     }
   }
@@ -1452,17 +1633,37 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       }
     }
   }
-  _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r5, "securitycraft:reinforced_deepslate_bricks");
+  _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r5, "securitycraft:reinforced_polished_blackstone_bricks");
+  for (let _hy = 0; _hy <= 5; _hy++) {
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 11, _sb_cy + _hy, _sb_cz + _r5, "oritech:metal_girder_block", "superbwarfare:steel_block");
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 17, _sb_cy + _hy, _sb_cz + _r5, "oritech:metal_girder_block", "superbwarfare:steel_block");
+  }
+  // Avenue plasma conduit power pylons
+  let _pylonCoords = [[-3, -44], [3, -44], [-3, 44], [3, 44], [-44, -3], [-44, 3], [44, -3], [44, 3]];
+  for (let _pi = 0; _pi < _pylonCoords.length; _pi++) {
+    let _pxp = _sb_cx + _pylonCoords[_pi][0];
+    let _pzp = _sb_cz + _pylonCoords[_pi][1];
+    _sb_safeSetBlock(_sb_lvl, _pxp, _sb_cy, _pzp, "oritech:carbon_plating_block", "minecraft:polished_blackstone_bricks");
+    _sb_safeSetBlock(_sb_lvl, _pxp, _sb_cy + 1, _pzp, "oritech:energite_block", "minecraft:redstone_block");
+    _sb_safeSetBlock(_sb_lvl, _pxp, _sb_cy + 2, _pzp, "celestech:plasma_conduit", "minecraft:sea_lantern");
+  }
+  // 4 Fortified 7x7 Ballistix Silo Pads (+-54, +-16) with yellow/black hazard ring & exhaust vents
   let _siloCenters = [[-54, -16], [54, -16], [-54, 16], [54, 16]];
   for (let _si = 0; _si < _siloCenters.length; _si++) {
     let _scx = _sb_cx + _siloCenters[_si][0];
     let _scz = _sb_cz + _siloCenters[_si][1];
-    for (let _px = -2; _px <= 2; _px++) {
-      for (let _pz = -2; _pz <= 2; _pz++) {
-        let _isB = (Math.abs(_px) === 2 || Math.abs(_pz) === 2);
-        let _isC = (Math.abs(_px) === 2 && Math.abs(_pz) === 2);
-        let _blk = _isC ? "minecraft:sea_lantern" : (_isB ? "minecraft:yellow_concrete" : "minecraft:polished_deepslate");
-        _sb_lvl.getBlock(_scx + _px, _sb_cy - 1, _scz + _pz).set(_blk);
+    for (let _px = -3; _px <= 3; _px++) {
+      for (let _pz = -3; _pz <= 3; _pz++) {
+        let _rS = Math.max(Math.abs(_px), Math.abs(_pz));
+        let _isB = (_rS === 2);
+        let _isC = (Math.abs(_px) === 3 && Math.abs(_pz) === 3);
+        let _isOut = (_rS === 3);
+        let _blk = _isC ? "minecraft:sea_lantern" : (_isOut ? "oritech:reactor_vent" : (_isB ? (((_px + _pz) % 2 === 0) ? "minecraft:yellow_concrete" : "oritech:carbon_plating_block") : "oritech:machine_plating_block"));
+        _sb_safeSetBlock(_sb_lvl, _scx + _px, _sb_cy - 1, _scz + _pz, _blk, "minecraft:polished_deepslate");
+        if (_isC) {
+          _sb_safeSetBlock(_sb_lvl, _scx + _px, _sb_cy, _scz + _pz, "oritech:metal_girder_block", "minecraft:polished_blackstone_bricks");
+          _sb_safeSetBlock(_sb_lvl, _scx + _px, _sb_cy + 1, _scz + _pz, "celestech:surveillance_beacon", "minecraft:sea_lantern");
+        }
       }
     }
   }
@@ -1471,11 +1672,11 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
   for (let _ci = 0; _ci < _sb_corners.length; _ci++) {
     let _sx = _sb_corners[_ci][0];
     let _sz = _sb_corners[_ci][1];
-    for (let _ox = _r5 - 2; _ox <= _r5; _ox++) {
-      for (let _oz = _r5 - 2; _oz <= _r5; _oz++) {
-        _sb_lvl.getBlock(_sb_cx + _sx * _ox, _sb_cy + 3, _sb_cz + _sz * _oz).set("minecraft:polished_blackstone_bricks");
-        if (_ox === _r5 - 2 || _oz === _r5 - 2) {
-          _sb_lvl.getBlock(_sb_cx + _sx * _ox, _sb_cy + 4, _sb_cz + _sz * _oz).set("minecraft:iron_bars");
+    for (let _ox = _r5 - 4; _ox <= _r5; _ox++) {
+      for (let _oz = _r5 - 4; _oz <= _r5; _oz++) {
+        _sb_safeSetBlock(_sb_lvl, _sb_cx + _sx * _ox, _sb_cy + 3, _sb_cz + _sz * _oz, "oritech:carbon_plating_block", "minecraft:polished_blackstone_bricks");
+        if (_ox === _r5 - 4 || _oz === _r5 - 4) {
+          _sb_safeSetBlock(_sb_lvl, _sb_cx + _sx * _ox, _sb_cy + 4, _sb_cz + _sz * _oz, "securitycraft:reinforced_iron_bars", "minecraft:iron_bars");
         }
       }
     }
@@ -1502,6 +1703,7 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
       }
     }
   }
+  _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 5);
   _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
 }
 

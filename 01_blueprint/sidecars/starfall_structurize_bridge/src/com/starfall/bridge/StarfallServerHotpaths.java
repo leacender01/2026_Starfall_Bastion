@@ -31,6 +31,12 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
@@ -54,6 +60,7 @@ import net.minecraft.world.scores.Team;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import org.joml.Vector3f;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -476,6 +483,7 @@ public final class StarfallServerHotpaths {
         }
 
         int cap = Math.max(0, mobCap);
+        int stageCount = kept.size();
         if (kept.size() > cap) {
             kept.sort(Comparator
                     .comparing(KeptHostile::nearPlayer)
@@ -488,9 +496,326 @@ public final class StarfallServerHotpaths {
                 } catch (Throwable ignored) {
                 }
             }
-            return cap;
+            stageCount = cap;
         }
-        return kept.size();
+        enforceGlobalHostileCap(level, cx, cz, 92);
+        int aliveStage = 0;
+        for (int i = kept.size() - stageCount; i < kept.size(); i++) {
+            if (i >= 0 && kept.get(i).ent().isAlive()) {
+                aliveStage++;
+            }
+        }
+        return aliveStage;
+    }
+
+    private record GlobalHostileEntry(
+            LivingEntity ent,
+            boolean nearPlayer,
+            boolean keepPriority,
+            boolean isLaneEnemy,
+            double minDistSq
+    ) {
+    }
+
+    public static int enforceGlobalHostileCap(ServerLevel level, int cx, int cz, int maxTotalHostiles) {
+        if (level == null) return 0;
+        int cap = Math.max(1, maxTotalHostiles);
+        List<ServerPlayer> players = new ArrayList<>();
+        for (ServerPlayer sp : level.players()) {
+            if (sp != null && sp.isAlive() && !sp.isSpectator()) {
+                players.add(sp);
+            }
+        }
+
+        int bossCount = 0;
+        List<GlobalHostileEntry> trimmables = new ArrayList<>();
+        for (Entity ent : level.getAllEntities()) {
+            if (!(ent instanceof LivingEntity le) || !le.isAlive()) continue;
+            if (ent instanceof Player || isFriendlyDefender(ent)) continue;
+            if (!isHostileEnemy(ent)) continue;
+            Set<String> tags = ent.getTags();
+            boolean isProtectedBoss = tags != null && (tags.contains("sb_apex_boss")
+                    || tags.contains("sb_citadel_boss")
+                    || tags.contains("sb_contract_target")
+                    || tags.contains("sb_hvt_target"));
+            if (isProtectedBoss) {
+                bossCount++;
+                continue;
+            }
+            double ex = ent.getX();
+            double ez = ent.getZ();
+            boolean nearPlayer = false;
+            double minDistSq = Double.MAX_VALUE;
+            if (!players.isEmpty()) {
+                for (int pi = 0; pi < players.size(); pi++) {
+                    ServerPlayer sp = players.get(pi);
+                    double dx = ex - sp.getX();
+                    double dz = ez - sp.getZ();
+                    double d2 = dx * dx + dz * dz;
+                    if (d2 < minDistSq) minDistSq = d2;
+                    if (d2 <= 256.0) {
+                        nearPlayer = true;
+                    }
+                }
+            } else {
+                double dx = ex - cx;
+                double dz = ez - cz;
+                minDistSq = dx * dx + dz * dz;
+            }
+            boolean keepPriority = tags != null && (tags.contains("sb_citadel_guard")
+                    || tags.contains("sb_citadel_aa")
+                    || tags.contains("sb_bm_sapper")
+                    || tags.contains("sb_poi_guard"));
+            boolean isLaneEnemy = tags != null && (tags.contains("sb_lane_enemy")
+                    || tags.contains("sb_cap_defender"));
+            trimmables.add(new GlobalHostileEntry(le, nearPlayer, keepPriority, isLaneEnemy, minDistSq));
+        }
+
+        int total = bossCount + trimmables.size();
+        if (total > cap && !trimmables.isEmpty()) {
+            trimmables.sort(Comparator
+                    .comparing(GlobalHostileEntry::nearPlayer)
+                    .thenComparing(GlobalHostileEntry::keepPriority)
+                    .thenComparing((GlobalHostileEntry g) -> !g.isLaneEnemy())
+                    .thenComparingDouble((GlobalHostileEntry g) -> -g.minDistSq()));
+            int toDiscard = Math.min(trimmables.size(), total - cap);
+            int discarded = 0;
+            for (int i = 0; i < toDiscard; i++) {
+                try {
+                    trimmables.get(i).ent().discard();
+                    discarded++;
+                } catch (Throwable ignored) {
+                }
+            }
+            total -= discarded;
+        }
+        return total;
+    }
+
+    private static final ResourceLocation DAY_CURVE_HP_MOD = ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "day_curve_hp");
+    private static final ResourceLocation DAY_CURVE_SPEED_MOD = ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "day_curve_speed");
+    private static final ResourceLocation DAY_CURVE_ATK_SPD_MOD = ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "day_curve_atk_speed");
+    private static final ResourceLocation DAY_CURVE_ATK_DMG_MOD = ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "day_curve_atk_damage");
+    private static final ResourceLocation DAY_CURVE_ARMOR_MOD = ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "day_curve_armor");
+    private static final ResourceLocation DAY_CURVE_KB_MOD = ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "day_curve_kb_res");
+    private static final Field HOTPATH_MOB_GOAL_SELECTOR;
+
+    static {
+        Field gsF = null;
+        try {
+            for (Field f : Mob.class.getDeclaredFields()) {
+                if (f.getType() == GoalSelector.class) {
+                    f.setAccessible(true);
+                    if ("goalSelector".equals(f.getName())) {
+                        gsF = f;
+                        break;
+                    }
+                    if (gsF == null) gsF = f;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        HOTPATH_MOB_GOAL_SELECTOR = gsF;
+    }
+
+    public static int stripEarlyBurstGoals(LivingEntity ent) {
+        if (ent == null) return 0;
+        int removed = 0;
+        if (ent instanceof Mob mob && HOTPATH_MOB_GOAL_SELECTOR != null) {
+            try {
+                GoalSelector selector = (GoalSelector) HOTPATH_MOB_GOAL_SELECTOR.get(mob);
+                if (selector != null) {
+                    List<Goal> bad = new ArrayList<>();
+                    for (WrappedGoal wg : selector.getAvailableGoals()) {
+                        if (wg == null || wg.getGoal() == null) continue;
+                        String cn = wg.getGoal().getClass().getName();
+                        if (cn.contains("LungeAtTargetGoal") || cn.contains("SprintGoal")) {
+                            bad.add(wg.getGoal());
+                        }
+                    }
+                    for (Goal g : bad) {
+                        selector.removeGoal(g);
+                        removed++;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        AttributeInstance spdAttr = ent.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (spdAttr != null) {
+            List<ResourceLocation> toRem = new ArrayList<>();
+            for (AttributeModifier mod : spdAttr.getModifiers()) {
+                if (mod != null && mod.id() != null && "enhancedai".equals(mod.id().getNamespace())) {
+                    toRem.add(mod.id());
+                }
+            }
+            for (ResourceLocation rid : toRem) {
+                spdAttr.removeModifier(rid);
+            }
+        }
+        return removed;
+    }
+
+    private static int getEarlyAttackCooldownTicks(int dayNum) {
+        int d = Math.max(1, dayNum);
+        if (d <= 3) return 45;
+        if (d <= 7) return 35;
+        if (d <= 14) return 25;
+        return 0;
+    }
+
+    public static boolean applyDayMobCurve(LivingEntity mob, int dayNum, double diffHpMult, boolean isElite) {
+        if (mob == null || !mob.isAlive()) return false;
+        if (mob instanceof Player || isFriendlyDefender(mob)) return false;
+
+        int d = Math.max(1, dayNum);
+        double hpMult;
+        double speedMult;
+        double atkSpeedMult;
+        double dmgMult;
+        double armorAdd = 0.0;
+        double kbResAdd = 0.0;
+
+        if (d <= 3) {
+            double t = (d - 1) / 2.0;
+            hpMult = 1.15 + t * 0.15;
+            speedMult = 0.55 + t * 0.10;
+            atkSpeedMult = 0.40;
+            dmgMult = 0.65;
+        } else if (d <= 7) {
+            double t = (d - 4) / 3.0;
+            hpMult = 1.35 + t * 0.20;
+            speedMult = 0.68 + t * 0.10;
+            atkSpeedMult = 0.55;
+            dmgMult = 0.80;
+        } else if (d <= 14) {
+            double t = (d - 8) / 6.0;
+            hpMult = 1.65 + t * 0.35;
+            speedMult = 0.82 + t * 0.10;
+            atkSpeedMult = 0.72;
+            dmgMult = 0.95;
+        } else if (d <= 30) {
+            double t = (d - 15) / 15.0;
+            hpMult = 2.15 + t * 0.65;
+            speedMult = 0.95 + t * 0.10;
+            atkSpeedMult = 0.90;
+            dmgMult = 1.10;
+        } else if (d <= 60) {
+            double t = (d - 31) / 29.0;
+            hpMult = 2.90 + t * 0.85;
+            speedMult = 1.08 + t * 0.10;
+            atkSpeedMult = 1.10;
+            dmgMult = 1.25;
+            armorAdd = 4.0 + t * 4.0;
+            kbResAdd = 0.25 + t * 0.15;
+        } else if (d <= 99) {
+            double t = (d - 61) / 38.0;
+            hpMult = 3.90 + t * 0.85;
+            speedMult = 1.20 + t * 0.08;
+            atkSpeedMult = 1.22;
+            dmgMult = 1.40;
+            armorAdd = 8.0 + t * 4.0;
+            kbResAdd = 0.45;
+        } else {
+            double t = Math.min(1.0, (d - 100) / 20.0);
+            hpMult = 5.00 + t * 0.80;
+            speedMult = 1.30;
+            atkSpeedMult = 1.35;
+            dmgMult = 1.55;
+            armorAdd = 12.0;
+            kbResAdd = 0.60;
+        }
+
+        Set<String> tags = mob.getTags();
+        boolean isApexOrCitadelBoss = tags != null && (tags.contains("sb_apex_boss") || tags.contains("sb_citadel_boss"));
+        boolean firstApply = tags == null || !tags.contains("sb_day_curve_applied");
+
+        if (!isApexOrCitadelBoss) {
+            double safeDiff = Math.max(0.5, Math.min(3.0, diffHpMult));
+            double totalHpMult = hpMult * safeDiff * (isElite ? 1.20 : 1.0);
+            AttributeInstance hpAttr = mob.getAttribute(Attributes.MAX_HEALTH);
+            if (hpAttr != null) {
+                hpAttr.addOrReplacePermanentModifier(new AttributeModifier(
+                        DAY_CURVE_HP_MOD, totalHpMult - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+                if (firstApply || mob.tickCount <= 2) {
+                    mob.setHealth(mob.getMaxHealth());
+                }
+            }
+        }
+
+        AttributeInstance spdAttr = mob.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (spdAttr != null) {
+            spdAttr.addOrReplacePermanentModifier(new AttributeModifier(
+                    DAY_CURVE_SPEED_MOD, speedMult - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
+
+        AttributeInstance atkSpdAttr = mob.getAttribute(Attributes.ATTACK_SPEED);
+        if (atkSpdAttr != null) {
+            atkSpdAttr.addOrReplacePermanentModifier(new AttributeModifier(
+                    DAY_CURVE_ATK_SPD_MOD, atkSpeedMult - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
+
+        AttributeInstance atkDmgAttr = mob.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (atkDmgAttr != null) {
+            atkDmgAttr.addOrReplacePermanentModifier(new AttributeModifier(
+                    DAY_CURVE_ATK_DMG_MOD, dmgMult - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
+
+        AttributeInstance armAttr = mob.getAttribute(Attributes.ARMOR);
+        if (armAttr != null) {
+            if (armorAdd > 0.0) {
+                armAttr.addOrReplacePermanentModifier(new AttributeModifier(
+                        DAY_CURVE_ARMOR_MOD, armorAdd, AttributeModifier.Operation.ADD_VALUE));
+            } else {
+                armAttr.removeModifier(DAY_CURVE_ARMOR_MOD);
+            }
+        }
+
+        AttributeInstance kbAttr = mob.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
+        if (kbAttr != null) {
+            if (kbResAdd > 0.0) {
+                kbAttr.addOrReplacePermanentModifier(new AttributeModifier(
+                        DAY_CURVE_KB_MOD, kbResAdd, AttributeModifier.Operation.ADD_VALUE));
+            } else {
+                kbAttr.removeModifier(DAY_CURVE_KB_MOD);
+            }
+        }
+
+        if (d < 15) {
+            stripEarlyBurstGoals(mob);
+        }
+
+        int cdTicks = getEarlyAttackCooldownTicks(d);
+        StarfallStructurizeBridge.setEntityInt(mob, "sb_early_slow_atk", cdTicks);
+        mob.addTag("sb_day_curve_applied");
+        return true;
+    }
+
+    public static boolean shouldThrottleEarlyMobAttack(Entity victim, DamageSource source, int dayNum) {
+        int minCd = getEarlyAttackCooldownTicks(dayNum);
+        if (minCd <= 0 || victim == null || source == null) return false;
+        Entity att = source.getEntity();
+        if (att == null) {
+            Entity imm = source.getDirectEntity();
+            if (imm instanceof Projectile proj && proj.getOwner() != null) {
+                att = proj.getOwner();
+            } else {
+                att = imm;
+            }
+        }
+        if (!(att instanceof LivingEntity mob) || (att instanceof Player) || isFriendlyDefender(att) || !isHostileEnemy(att)) {
+            return false;
+        }
+        int nowTick = Math.max(0, mob.tickCount);
+        int storedPlusOne = StarfallStructurizeBridge.getEntityInt(mob, "sb_mob_atk_cd");
+        if (storedPlusOne > 0) {
+            int lastTick = storedPlusOne - 1;
+            if (nowTick >= lastTick && (nowTick - lastTick) < minCd) {
+                return true;
+            }
+        }
+        StarfallStructurizeBridge.setEntityInt(mob, "sb_mob_atk_cd", nowTick + 1);
+        return false;
     }
 
     private static boolean isEarlyGunItem(ItemStack stack) {

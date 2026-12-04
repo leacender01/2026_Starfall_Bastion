@@ -10,49 +10,109 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
         "minecraft:string",
         "minecraft:spider_eye",
         "minecraft:poisonous_potato",
-        "minecraft:arrow"
+        "minecraft:arrow",
+        "minecraft:bow",
+        "minecraft:crossbow",
+        "minecraft:trident",
+        "minecraft:fishing_rod",
+        "minecraft:stick",
+        "minecraft:glass_bottle",
+        "minecraft:sugar",
+        "minecraft:glowstone_dust",
+        "minecraft:feather",
+        "minecraft:chicken",
+        "minecraft:egg",
+        "minecraft:ink_sac",
+        "minecraft:glow_ink_sac",
+        "minecraft:prismarine_shard",
+        "minecraft:prismarine_crystals",
+        "minecraft:nautilus_shell",
+        "minecraft:slime_ball",
+        "minecraft:magma_cream",
+        "minecraft:phantom_membrane",
+        "minecraft:fermented_spider_eye",
+        "minecraft:rabbit_foot",
+        "minecraft:rabbit_hide",
+        "minecraft:leather",
+        "minecraft:copper_ingot",
+        "minecraft:potato",
+        "minecraft:carrot",
+        "minecraft:cod",
+        "minecraft:salmon",
+        "minecraft:tropical_fish",
+        "minecraft:pufferfish",
+        "minecraft:iron_helmet",
+        "minecraft:iron_chestplate",
+        "minecraft:iron_leggings",
+        "minecraft:iron_boots",
+        "minecraft:iron_sword",
+        "minecraft:iron_shovel",
+        "minecraft:iron_axe",
+        "minecraft:iron_pickaxe",
+        "minecraft:iron_hoe",
+        "minecraft:leather_helmet",
+        "minecraft:leather_chestplate",
+        "minecraft:leather_leggings",
+        "minecraft:leather_boots",
+        "minecraft:chainmail_helmet",
+        "minecraft:chainmail_chestplate",
+        "minecraft:chainmail_leggings",
+        "minecraft:chainmail_boots",
+        "minecraft:golden_helmet",
+        "minecraft:golden_chestplate",
+        "minecraft:golden_leggings",
+        "minecraft:golden_boots",
+        "minecraft:wooden_sword",
+        "minecraft:wooden_axe",
+        "minecraft:wooden_pickaxe",
+        "minecraft:wooden_shovel",
+        "minecraft:wooden_hoe",
+        "minecraft:stone_sword",
+        "minecraft:stone_axe",
+        "minecraft:stone_pickaxe",
+        "minecraft:stone_shovel",
+        "minecraft:stone_hoe",
+        "minecraft:golden_sword",
+        "minecraft:golden_axe",
+        "minecraft:golden_pickaxe",
+        "minecraft:golden_shovel",
+        "minecraft:golden_hoe",
+        "#c:seeds",
+        "#minecraft:saplings",
+        "#minecraft:flowers",
+        "@create",
+        "@createbigcannons",
+        "@ritchiesprojectilelib"
       ];
-      let _sl_baseMobs = [
-        "minecraft:zombie",
-        "minecraft:skeleton",
-        "minecraft:creeper",
-        "minecraft:spider",
-        "minecraft:husk",
-        "minecraft:stray",
-        "minecraft:drowned"
-      ];
-      for (let _i = 0; _i < _sl_baseMobs.length; _i++) {
-        let _sl_mob = _sl_baseMobs[_i];
-        let _sl_mod = _sl_event.addEntityModifier(_sl_mob);
-        for (let _j = 0; _j < _sl_junk.length; _j++) {
-          _sl_mod.removeLoot(_sl_junk[_j]);
-        }
-      }
 
-      // Tri-Domain Air & Sea Raiders junk removal
-      let _sl_triTrack = [
-        {
-          id: "minecraft:phantom",
-          remove: _sl_junk
-        },
-        {
-          id: "minecraft:blaze",
-          remove: _sl_junk
-        },
-        {
-          id: "minecraft:ghast",
-          remove: _sl_junk
-        },
-        {
-          id: "minecraft:guardian",
-          remove: ["minecraft:cod", "minecraft:salmon", "minecraft:tropical_fish", "minecraft:pufferfish"]
+      let _LootType = _sb_cls("com.almostreliable.lootjs.core.LootType");
+      try {
+        let _entityMod = _sl_event.addTypeModifier(_LootType.ENTITY);
+        for (let _ei = 0; _ei < _sl_junk.length; _ei++) {
+          _entityMod.removeLoot(_sl_junk[_ei]);
         }
-      ];
-      for (let _k = 0; _k < _sl_triTrack.length; _k++) {
-        let _sl_entry = _sl_triTrack[_k];
-        let _sl_triMod = _sl_event.addEntityModifier(_sl_entry.id);
-        for (let _r = 0; _r < _sl_entry.remove.length; _r++) {
-          _sl_triMod.removeLoot(_sl_entry.remove[_r]);
+      } catch (_eEntType) {
+        let _sl_fallbackMobs = [
+          "minecraft:zombie",
+          "minecraft:skeleton",
+          "minecraft:creeper",
+          "minecraft:spider",
+          "minecraft:husk",
+          "minecraft:stray",
+          "minecraft:drowned",
+          "minecraft:witch",
+          "minecraft:slime",
+          "minecraft:magma_cube",
+          "minecraft:phantom",
+          "minecraft:blaze",
+          "minecraft:ghast",
+          "minecraft:guardian"
+        ];
+        for (let _fi = 0; _fi < _sl_fallbackMobs.length; _fi++) {
+          let _sl_fmod = _sl_event.addEntityModifier(_sl_fallbackMobs[_fi]);
+          for (let _fj = 0; _fj < _sl_junk.length; _fj++) {
+            _sl_fmod.removeLoot(_sl_junk[_fj]);
+          }
         }
       }
 
@@ -69,13 +129,12 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
       _sl_event.addEntityModifier("mutantmonsters:mutant_zombie")
         .addLoot("mutantmonsters:creeper_shard");
 
-      // v0.34.0: Keep guns & ammo out of world chests (purchase firearms/ammo strictly from Gunsmith/Quartermaster)
+      // v0.34.0 + R3: Keep guns/ammo, useless vanilla clutter, and Create/CBC/RPL out of world chests
       try {
         _sl_event.disableLootModification("tacz:loot_table_injector");
       } catch (_eDisTacz) {}
       try {
-        let _LootType = _sb_cls("com.almostreliable.lootjs.core.LootType");
-        let _chestMod = _sl_event.addTableModifier(_LootType.CHEST);
+        let _chestMod = _sl_event.addTypeModifier(_LootType.CHEST);
         let _stripChestItems = [
           "tacz:modern_kinetic_gun",
           "tacz:ammo",
@@ -93,16 +152,81 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
           "superbwarfare:medium_rocket_he",
           "superbwarfare:medium_aerial_bomb",
           "superbwarfare:large_aerial_bomb",
-          "superbwarfare:javelin_missile"
+          "superbwarfare:javelin_missile",
+          "#c:seeds",
+          "#minecraft:saplings",
+          "#minecraft:flowers",
+          "#c:music_discs",
+          "#minecraft:creeper_drop_music_discs",
+          "#minecraft:banners",
+          "#minecraft:candles",
+          "minecraft:wheat_seeds",
+          "minecraft:beetroot_seeds",
+          "minecraft:melon_seeds",
+          "minecraft:pumpkin_seeds",
+          "minecraft:torchflower_seeds",
+          "minecraft:pitcher_pod",
+          "minecraft:rotten_flesh",
+          "minecraft:bone",
+          "minecraft:string",
+          "minecraft:spider_eye",
+          "minecraft:poisonous_potato",
+          "minecraft:cobweb",
+          "minecraft:saddle",
+          "minecraft:leather_horse_armor",
+          "minecraft:iron_horse_armor",
+          "minecraft:golden_horse_armor",
+          "minecraft:diamond_horse_armor",
+          "minecraft:name_tag",
+          "minecraft:flint",
+          "minecraft:gravel",
+          "minecraft:beetroot",
+          "minecraft:melon_slice",
+          "minecraft:suspicious_stew",
+          "minecraft:clay_ball",
+          "minecraft:brick",
+          "minecraft:leather_helmet",
+          "minecraft:leather_chestplate",
+          "minecraft:leather_leggings",
+          "minecraft:leather_boots",
+          "minecraft:chainmail_helmet",
+          "minecraft:chainmail_chestplate",
+          "minecraft:chainmail_leggings",
+          "minecraft:chainmail_boots",
+          "minecraft:golden_helmet",
+          "minecraft:golden_chestplate",
+          "minecraft:golden_leggings",
+          "minecraft:golden_boots",
+          "minecraft:wooden_sword",
+          "minecraft:wooden_axe",
+          "minecraft:wooden_pickaxe",
+          "minecraft:wooden_shovel",
+          "minecraft:wooden_hoe",
+          "minecraft:stone_sword",
+          "minecraft:stone_axe",
+          "minecraft:stone_pickaxe",
+          "minecraft:stone_shovel",
+          "minecraft:stone_hoe",
+          "minecraft:golden_sword",
+          "minecraft:golden_axe",
+          "minecraft:golden_pickaxe",
+          "minecraft:golden_shovel",
+          "minecraft:golden_hoe",
+          "minecraft:crossbow",
+          "minecraft:bow",
+          "minecraft:arrow",
+          "@create",
+          "@createbigcannons",
+          "@ritchiesprojectilelib"
         ];
         for (let _ci = 0; _ci < _stripChestItems.length; _ci++) {
           _chestMod.removeLoot(_stripChestItems[_ci]);
         }
       } catch (_eChestStrip) {
-        console.warn("[StarfallBastion] Chest gun/ammo strip fallback: " + _eChestStrip);
+        console.warn("[StarfallBastion] Chest loot strip fallback: " + _eChestStrip);
       }
 
-      console.info("[StarfallBastion] LootJS v0.22.1 junk clearing, chest gun/ammo lock & mutant tech core drops registered.");
+      console.info("[StarfallBastion] LootJS R3 junk clearing, chest clutter/Create-CBC lock & mutant tech core drops registered.");
     } catch (_sl_err) {
       console.warn("[StarfallBastion] LootJS modifier fallback: " + _sl_err);
     }
@@ -153,6 +277,19 @@ let _sl_mutantKeepItems = {
   "mutantmonsters:mutant_skeleton_skull": true
 };
 
+let _sl_usefulKeepItems = {
+  "lightmanscurrency:coin_copper": true,
+  "lightmanscurrency:coin_iron": true,
+  "lightmanscurrency:coin_gold": true,
+  "lightmanscurrency:coin_emerald": true,
+  "celestech:telemetry_chip_1": true,
+  "celestech:basic_analysis_chip": true,
+  "minecraft:gunpowder": true,
+  "minecraft:ender_pearl": true,
+  "minecraft:blaze_rod": true,
+  "superbwarfare:armor_plate": true
+};
+
 let _sl_ironTierMobs = {
   "mutantmonsters:mutant_creeper": true,
   "minecraft:blaze": true,
@@ -182,6 +319,17 @@ EntityEvents.drops(_sl_ev => {
   try {
     let _sl_ent = _sl_ev.entity;
     if (!_sl_ent) return;
+    let _sl_allDrops = _sl_ev.getDrops();
+    if (_sl_allDrops) {
+      for (let _ci = _sl_allDrops.size() - 1; _ci >= 0; _ci--) {
+        let _ieC = _sl_allDrops.get(_ci);
+        let _stC = _ieC ? _ieC.item : null;
+        let _idC = _stC ? String(_stC.id) : "";
+        if (_idC.indexOf("create:") === 0 || _idC.indexOf("createbigcannons:") === 0 || _idC.indexOf("ritchiesprojectilelib:") === 0) {
+          _sl_allDrops.remove(_ci);
+        }
+      }
+    }
     let _sl_eid = String(_sl_ent.type);
     let _sl_isFriendly = (
       _sl_eid.indexOf("recruits:") === 0 ||
@@ -204,7 +352,7 @@ EntityEvents.drops(_sl_ev => {
         let _sl_itemEnt = _sl_drops.get(_i);
         let _sl_st = _sl_itemEnt ? _sl_itemEnt.item : null;
         let _sl_id = _sl_st ? String(_sl_st.id) : "";
-        let _sl_keep = (_sl_isMutant && _sl_mutantKeepItems[_sl_id]);
+        let _sl_keep = (_sl_isMutant && _sl_mutantKeepItems[_sl_id]) || Boolean(_sl_usefulKeepItems[_sl_id]);
         if (!_sl_keep) {
           _sl_drops.remove(_i);
         }

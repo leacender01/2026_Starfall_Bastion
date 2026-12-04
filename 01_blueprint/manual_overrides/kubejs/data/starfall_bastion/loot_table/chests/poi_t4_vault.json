@@ -14,28 +14,7 @@
               "add": false,
               "count": {
                 "type": "minecraft:uniform",
-                "min": 4.0,
-                "max": 8.0
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "rolls": 1,
-      "bonus_rolls": 0.0,
-      "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "lightmanscurrency:coin_emerald",
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "min": 1.0,
+                "min": 2.0,
                 "max": 3.0
               }
             }
@@ -46,10 +25,16 @@
     {
       "rolls": 1,
       "bonus_rolls": 0.0,
+      "conditions": [
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.35
+        }
+      ],
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "minecraft:totem_of_undying"
+          "name": "lightmanscurrency:coin_emerald"
         }
       ]
     },
@@ -69,7 +54,7 @@
       "conditions": [
         {
           "condition": "minecraft:random_chance",
-          "chance": 0.6
+          "chance": 0.5
         }
       ],
       "entries": [
@@ -99,8 +84,8 @@
               "add": false,
               "count": {
                 "type": "minecraft:uniform",
-                "min": 2.0,
-                "max": 4.0
+                "min": 1.0,
+                "max": 2.0
               }
             }
           ]
@@ -115,8 +100,8 @@
               "add": false,
               "count": {
                 "type": "minecraft:uniform",
-                "min": 3.0,
-                "max": 6.0
+                "min": 2.0,
+                "max": 4.0
               }
             }
           ]
@@ -126,83 +111,14 @@
     {
       "rolls": {
         "type": "minecraft:uniform",
-        "min": 3.0,
-        "max": 4.0
+        "min": 2.0,
+        "max": 3.0
       },
       "bonus_rolls": 0.0,
       "entries": [
         {
           "type": "minecraft:item",
           "name": "oritech:platinum_ingot",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "min": 4.0,
-                "max": 8.0
-              }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "superbwarfare:legendary_material_pack",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "min": 1.0,
-                "max": 2.0
-              }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:netherite_ingot",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "min": 1.0,
-                "max": 3.0
-              }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:enchanted_golden_apple",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "min": 1.0,
-                "max": 2.0
-              }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "ae2:cell_component_64k",
-          "weight": 2
-        },
-        {
-          "type": "minecraft:item",
-          "name": "ae2:wireless_booster",
           "weight": 3,
           "functions": [
             {
@@ -218,18 +134,56 @@
         },
         {
           "type": "minecraft:item",
-          "name": "celestech:nebula_core",
-          "weight": 2
+          "name": "superbwarfare:epic_material_pack",
+          "weight": 3
         },
         {
           "type": "minecraft:item",
-          "name": "ballistix:thermobaric",
-          "weight": 1
+          "name": "minecraft:netherite_scrap",
+          "weight": 3,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "add": false,
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1.0,
+                "max": 2.0
+              }
+            }
+          ]
         },
         {
           "type": "minecraft:item",
-          "name": "ballistix:emp",
-          "weight": 1
+          "name": "minecraft:golden_apple",
+          "weight": 3,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "add": false,
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1.0,
+                "max": 2.0
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "ae2:wireless_booster",
+          "weight": 3,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "add": false,
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 1.0,
+                "max": 2.0
+              }
+            }
+          ]
         }
       ]
     },
@@ -239,7 +193,7 @@
       "conditions": [
         {
           "condition": "minecraft:random_chance",
-          "chance": 0.5
+          "chance": 0.4
         }
       ],
       "entries": [
@@ -252,22 +206,7 @@
               "function": "minecraft:set_enchantments",
               "add": false,
               "enchantments": {
-                "minecraft:protection": 4.0,
-                "minecraft:unbreaking": 3.0
-              }
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:netherite_helmet",
-          "weight": 2,
-          "functions": [
-            {
-              "function": "minecraft:set_enchantments",
-              "add": false,
-              "enchantments": {
-                "minecraft:protection": 4.0,
+                "minecraft:protection": 3.0,
                 "minecraft:unbreaking": 3.0
               }
             }

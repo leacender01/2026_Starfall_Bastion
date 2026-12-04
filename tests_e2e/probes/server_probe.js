@@ -2,12 +2,15 @@
 // ==== E2E_DOMAIN_CHECKS BEGIN (generated from tools/consolidation_map.json) ====
 var _E2E_DOMAIN_CHECKS = {
   "verify_base_defense": [
-    "v066_3_verify"
+    "v066_3_verify",
+    "r4_repair_hammer_no_heal_verify"
   ],
   "verify_industry_logistics": [
     "v064_1_verify",
     "v067_2_verify",
-    "v070_2_verify"
+    "v070_2_verify",
+    "r3_loot_shop_cleanup_verify",
+    "r5_outpost_depots_verify"
   ],
   "verify_tactical_ops": [
     "v046_verify",
@@ -41,7 +44,8 @@ var _E2E_DOMAIN_CHECKS = {
     "v061_1_verify",
     "v061_2_verify",
     "v061_3_verify",
-    "v062_0_verify"
+    "v062_0_verify",
+    "r6_cbc_blockade_and_turrets_verify"
   ],
   "verify_hubs_ux": [
     "v062_1_verify",
@@ -52,7 +56,8 @@ var _E2E_DOMAIN_CHECKS = {
   "verify_warfront_expedition": [
     "v066_2_verify",
     "v067_3_verify",
-    "v071_5_verify"
+    "v071_5_verify",
+    "r5_outpost_topology_roads_verify"
   ],
   "verify_playtest_fixes": [
     "v067_1_verify",
@@ -60,7 +65,8 @@ var _E2E_DOMAIN_CHECKS = {
     "v069_0_verify",
     "v069_1_verify",
     "v070_1_verify",
-    "v070_3_verify"
+    "v070_3_verify",
+    "r2_mob_cap_curve_verify"
   ]
 };
 // ==== E2E_DOMAIN_CHECKS END ====
@@ -492,6 +498,7 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v032_mffs_minefield") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _prevBuilt = Boolean(_p.getBoolean("sb_mffs_shield_built"));
+        let _prevMffsLv = _p.getInt("sb_mffs_lv");
         let _prevHp = _p.getInt("sb_mffs_shield_hp");
         let _bShield = (typeof _sb_buildMffsGateShield === "function") ? Boolean(_sb_buildMffsGateShield(_srv, _lvl, _p, _pl)) : false;
         let _bMine = (typeof _sb_buildSecurityMinefield === "function") ? Boolean(_sb_buildSecurityMinefield(_srv, _lvl, _p, _pl)) : false;
@@ -511,6 +518,7 @@ ServerEvents.commandRegistry(_ev => {
         } catch (_eMfP) {}
         // Restore prior MFFS active state so subsequent raw-gate tests (e.g. T1-C1) measure bare gate HP delta cleanly.
         _p.putBoolean("sb_mffs_shield_built", _prevBuilt);
+        _p.putInt("sb_mffs_lv", _prevMffsLv);
         _p.putInt("sb_mffs_shield_hp", _prevHp);
         _e2e_reply(_ctx, {
           ok: Boolean(_shBuiltNow && _p.getBoolean("sb_minefield_built")),
@@ -3220,8 +3228,11 @@ ServerEvents.commandRegistry(_ev => {
 
           let _wallRadOk = (typeof _sb_getWallRadius === "function")
             && Number(_sb_getWallRadius(1)) === 26
-            && Number(_sb_getWallRadius(4)) === 46
+            && Number(_sb_getWallRadius(3)) === 36
+            && Number(_sb_getWallRadius(4)) === 48
             && Number(_sb_getWallRadius(5)) === 60;
+          let _stageInfo = (typeof _sb_computeBaseStage === "function") ? _sb_computeBaseStage(_p) : null;
+          let _stageOk = Boolean(_stageInfo && Number(_stageInfo.stage) >= 1 && Number(_stageInfo.stage) <= 10);
           let _tpWrapOk = false;
           if (_pl && _pl.persistentData && typeof _sb_cmdTempadTp === "function") {
             let _prevTpB = Boolean(_p.getBoolean("sb_tempad_built"));
@@ -3242,7 +3253,43 @@ ServerEvents.commandRegistry(_ev => {
           }
           let _Br663 = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
           let _mffsHelperOk = Boolean(_Br663 && typeof _Br663.configureMffsBlock === "function");
-          _kitOk = Boolean(_kitOk && _wallRadOk && _tpWrapOk && _mffsHelperOk);
+          let _wave2Ok = false;
+          if (typeof _sb_executeWave2TechUpgrade === "function") {
+            let _pw2 = Number(_p.getInt("sb_wall_lv"));
+            let _pp2 = Number(_p.getInt("sb_power_lv"));
+            let _pe2 = Number(_p.getInt("sb_tech_emp_lv"));
+            let _pr2 = Number(_p.getInt("sb_tech_refinery_lv"));
+            let _pb2 = Number(_p.getInt("sb_tech_biodome_lv"));
+            let _pa2 = Number(_p.getInt("sb_tech_artillery_lv"));
+            try {
+              _p.putInt("sb_wall_lv", 5);
+              _p.putInt("sb_power_lv", 4);
+              _p.putInt("sb_tech_emp_lv", 0);
+              _p.putInt("sb_tech_refinery_lv", 0);
+              _p.putInt("sb_tech_biodome_lv", 0);
+              _p.putInt("sb_tech_artillery_lv", 0);
+              let _okEmp = _sb_executeWave2TechUpgrade(_srv, _lvl, _p, _pl, "tech_emp_tower");
+              let _okRef = _sb_executeWave2TechUpgrade(_srv, _lvl, _p, _pl, "tech_refinery");
+              let _okBio = _sb_executeWave2TechUpgrade(_srv, _lvl, _p, _pl, "tech_biodome");
+              let _okArt = _sb_executeWave2TechUpgrade(_srv, _lvl, _p, _pl, "tech_artillery");
+              _wave2Ok = Boolean(
+                _okEmp && _okRef && _okBio && _okArt &&
+                Number(_p.getInt("sb_tech_emp_lv")) === 1 &&
+                Number(_p.getInt("sb_tech_refinery_lv")) === 1 &&
+                Number(_p.getInt("sb_tech_biodome_lv")) === 1 &&
+                Number(_p.getInt("sb_tech_artillery_lv")) === 1
+              );
+              if (!_wave2Ok) _err663 += "wave2=" + _okEmp + "/" + _okRef + "/" + _okBio + "/" + _okArt + " ";
+            } finally {
+              try { _p.putInt("sb_wall_lv", _pw2); } catch (_ew) {}
+              try { _p.putInt("sb_power_lv", _pp2); } catch (_ep) {}
+              try { _p.putInt("sb_tech_emp_lv", _pe2); } catch (_ee) {}
+              try { _p.putInt("sb_tech_refinery_lv", _pr2); } catch (_er) {}
+              try { _p.putInt("sb_tech_biodome_lv", _pb2); } catch (_eb) {}
+              try { _p.putInt("sb_tech_artillery_lv", _pa2); } catch (_ea) {}
+            }
+          }
+          _kitOk = Boolean(_kitOk && _wallRadOk && _stageOk && _tpWrapOk && _mffsHelperOk && _wave2Ok);
 
         } catch (_e663) {
           _err663 = String(_e663);
@@ -3747,7 +3794,7 @@ ServerEvents.commandRegistry(_ev => {
               let _modsStr = (_mods && _mods.recipes) ? _mods.recipes.join("\n") : "";
               let _haWStr = (_haW && _haW.recipes) ? _haW.recipes.join("\n") : "";
 
-              _goldenAppleBulkOk = (_mgStr.indexOf('golden_apple",count:16') >= 0 && _mgStr.indexOf('golden_apple",count:32') >= 0 && _qmStr.indexOf('golden_apple",count:8') >= 0);
+              _goldenAppleBulkOk = (_mgStr.indexOf('golden_apple",count:16') >= 0 && _mgStr.indexOf('golden_apple",count:32') >= 0 && _qmStr.indexOf('golden_apple",count:4') >= 0);
 
               let _tabsGs = (typeof _sb_getShopTabsForCat === "function") ? _sb_getShopTabsForCat("gs_guns") : [];
               let _hasDtoTab = false;
@@ -3997,17 +4044,23 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_getCategoryShop === "function" && typeof _sb_executeV0702Upgrade === "function" && typeof _sb_getV0702Summary === "function") {
             let _prevWlv = Number(_p.getInt("sb_wall_lv"));
             let _prevMed = Boolean(_p.getBoolean("sb_early_med_tent"));
+            let _prevMedLv = Number(_p.getInt("sb_early_med_lv"));
             let _prevRad = Boolean(_p.getBoolean("sb_early_watch_radar"));
+            let _prevRadLv = Number(_p.getInt("sb_early_radar_lv"));
             let _prevWire = Boolean(_p.getBoolean("sb_early_barbed_ring"));
             let _prevBench = Boolean(_p.getBoolean("sb_early_ammo_bench"));
+            let _prevBenchLv = Number(_p.getInt("sb_early_ammo_lv"));
             try {
               _p.putInt("sb_wall_lv", 0);
               _p.putBoolean("sb_early_med_tent", false);
+              _p.putInt("sb_early_med_lv", 0);
               _p.putBoolean("sb_early_watch_radar", false);
+              _p.putInt("sb_early_radar_lv", 0);
               let _ce0 = (_sb_getCategoryShop(_p, "core_expand", _pl).recipes || []).join("\n");
               _p.putInt("sb_wall_lv", 1);
               _p.putBoolean("sb_early_barbed_ring", false);
               _p.putBoolean("sb_early_ammo_bench", false);
+              _p.putInt("sb_early_ammo_lv", 0);
               let _ce1 = (_sb_getCategoryShop(_p, "core_expand", _pl).recipes || []).join("\n");
               let _hasShops = (
                 _ce0.indexOf("early_med_tent") >= 0 &&
@@ -4020,7 +4073,8 @@ ServerEvents.commandRegistry(_ev => {
               let _sum702 = _sb_getV0702Summary();
               _earlyFacilitiesOk = Boolean(
                 _hasShops && _builtMed && _builtRad &&
-                _p.getBoolean("sb_early_med_tent") && _p.getBoolean("sb_early_watch_radar") &&
+                _p.getBoolean("sb_early_med_tent") && Number(_p.getInt("sb_early_med_lv")) >= 1 &&
+                _p.getBoolean("sb_early_watch_radar") && Number(_p.getInt("sb_early_radar_lv")) >= 1 &&
                 _sum702 && _sum702.version === "0.70.2"
               );
               if (!_earlyFacilitiesOk) _err702 += "early=" + _hasShops + "/" + _builtMed + "/" + _builtRad + " ";
@@ -4032,9 +4086,12 @@ ServerEvents.commandRegistry(_ev => {
             } finally {
               try { _p.putInt("sb_wall_lv", _prevWlv); } catch (_eRw) {}
               try { _p.putBoolean("sb_early_med_tent", _prevMed); } catch (_eRm) {}
+              try { _p.putInt("sb_early_med_lv", _prevMedLv); } catch (_eRml) {}
               try { _p.putBoolean("sb_early_watch_radar", _prevRad); } catch (_eRr) {}
+              try { _p.putInt("sb_early_radar_lv", _prevRadLv); } catch (_eRrl) {}
               try { _p.putBoolean("sb_early_barbed_ring", _prevWire); } catch (_eRwr) {}
               try { _p.putBoolean("sb_early_ammo_bench", _prevBench); } catch (_eRb) {}
+              try { _p.putInt("sb_early_ammo_lv", _prevBenchLv); } catch (_eRbl) {}
             }
           }
         } catch (_e702) {
@@ -6190,6 +6247,1036 @@ ServerEvents.commandRegistry(_ev => {
         _sb_scanAndSyncDamagedGhosts(_srv, _lvl, _p, _pl);
         _pl.teleportTo("minecraft:overworld", _cx + 4.5, _cy + 2.0, _cz - _r + 6.5, 180.0, 12.0);
         _e2e_reply(_ctx, { ok: true, wallRadius: _r, damagedCount: 8 });
+        return 1;
+      }
+
+      if (_action === "r2_mob_cap_curve_verify") {
+        let _HP = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+        let _Attributes = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
+        let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+        let _prevDayTime = Number(_lvl.dayTime());
+        let _prevCap = _p.contains("sb_night_active_cap") ? Number(_p.getInt("sb_night_active_cap")) : 14;
+        let _prevLast = _p.contains("sb_night_active_last") ? Number(_p.getInt("sb_night_active_last")) : 0;
+        let _prevQuota = Number(_p.getInt("sb_night_quota"));
+        let _prevSpawned = Number(_p.getInt("sb_night_spawned"));
+        let _prevWaveIdx = Number(_p.getInt("sb_night_wave_idx"));
+        let _prevTestPlCnt = _p.contains("sb_test_player_count") ? Number(_p.getInt("sb_test_player_count")) : -1;
+        let _cx = _p.getInt("sb_core_x");
+        let _cy = _p.getInt("sb_core_y");
+        let _cz = _p.getInt("sb_core_z");
+        let _spawnedTemp = [];
+        let _err = "";
+        let _stageCapsOk = false;
+        let _globalCapOk = false;
+        let _curveOk = false;
+        let _throttleOk = false;
+        try {
+          // 1. Stage mobCap <= 68 even with 4 players on Day 1..120
+          let _c1 = _sb_getScaledStageConfig(1, _srv, _p, 1);
+          let _c3 = _sb_getScaledStageConfig(3, _srv, _p, 4);
+          let _c15 = _sb_getScaledStageConfig(15, _srv, _p, 4);
+          let _c120 = _sb_getScaledStageConfig(120, _srv, _p, 4);
+          _stageCapsOk = Boolean(
+            _c1.mobCap <= 18 &&
+            _c3.mobCap <= 68 &&
+            _c15.mobCap <= 68 &&
+            _c120.mobCap <= 68
+          );
+          if (!_stageCapsOk) _err += "stageCaps=" + [_c1.mobCap, _c3.mobCap, _c15.mobCap, _c120.mobCap].join(",") + " ";
+
+          // 2. Forced wave + excess zombies capped strictly < 100
+          _lvl.setDayTime(34 * 24000 + 15000);
+          _p.putInt("sb_test_player_count", 4);
+          for (let _wi = 0; _wi < 3; _wi++) {
+            _sb_spawnTriDomainWave(_srv, _lvl, _p, 35, true, false, true);
+          }
+          for (let _zi = 0; _zi < 48; _zi++) {
+            let _z = _lvl.createEntity("minecraft:zombie");
+            if (_z) {
+              _z.setPos(_cx + 55 + (_zi % 8), _cy + 2, _cz + 55 + Math.floor(_zi / 8));
+              _z.addTag("sb_e2e_r2_tmp");
+              _z.spawn();
+              _spawnedTemp.push(_z);
+            }
+          }
+          let _enf = _sb_enforceStageMobCap(_srv, _lvl, _p);
+          _HP.enforceGlobalHostileCap(_lvl, _cx, _cz, 92);
+          let _box = new _AABB(_cx - 200, _cy - 64, _cz - 200, _cx + 200, _cy + 128, _cz + 200);
+          let _allNear = _lvl.getEntitiesWithin(_box);
+          let _hostileAfter = 0;
+          for (let _ai = 0; _ai < _allNear.size(); _ai++) {
+            let _e = _allNear.get(_ai);
+            if (_e && _e.isAlive() && _sb_isHostileEnemy(_e)) _hostileAfter++;
+          }
+          let _capAfter = Number(_p.getInt("sb_night_active_cap"));
+          let _lastAfter = Number(_p.getInt("sb_night_active_last"));
+          _globalCapOk = Boolean(_capAfter <= 68 && _lastAfter <= 68 && _hostileAfter < 100 && _enf && _enf.cap <= 68);
+          if (!_globalCapOk) _err += "cap=" + _capAfter + ",last=" + _lastAfter + ",nearHostile=" + _hostileAfter + " ";
+
+          // Clear wave mobs we triggered so world stays clean
+          let _clearBox = new _AABB(_cx - 160, _cy - 48, _cz - 160, _cx + 160, _cy + 96, _cz + 160);
+          let _clr = _lvl.getEntitiesWithin(_clearBox);
+          for (let _ci = 0; _ci < _clr.size(); _ci++) {
+            let _ce = _clr.get(_ci);
+            if (_ce && _ce.tags && (_ce.tags.contains("sb_forced_tri_wave") || _ce.tags.contains("sb_e2e_r2_tmp"))) {
+              _ce.discard();
+            }
+          }
+          _spawnedTemp = [];
+
+          // 3. Day 1-3 vs Day 35+ attributes & early attack cooldown throttle
+          let _zEarly = _lvl.createEntity("minecraft:zombie");
+          let _zLate = _lvl.createEntity("minecraft:zombie");
+          if (_zEarly && _zLate) {
+            _zEarly.setPos(_cx + 12, _cy + 1, _cz + 12);
+            _zLate.setPos(_cx + 14, _cy + 1, _cz + 12);
+            _zEarly.addTag("sb_e2e_r2_tmp");
+            _zLate.addTag("sb_e2e_r2_tmp");
+            _lvl.setDayTime(24000 + 14000); // Day 2
+            _zEarly.spawn();
+            _HP.applyDayMobCurve(_zEarly, 2, 1.0, false);
+            _lvl.setDayTime(34 * 24000 + 14000); // Day 35
+            _zLate.spawn();
+            _HP.applyDayMobCurve(_zLate, 35, 1.0, false);
+            _spawnedTemp.push(_zEarly, _zLate);
+
+            let _spdAttrE = _zEarly.getAttribute(_Attributes.MOVEMENT_SPEED);
+            let _spdE = _spdAttrE ? Number(_spdAttrE.getValue()) : 0;
+            let _spdBaseE = _spdAttrE ? Number(_spdAttrE.getBaseValue()) : 0.23;
+            let _spdL = Number(_zLate.getAttribute(_Attributes.MOVEMENT_SPEED).getValue());
+            let _hpE = Number(_zEarly.getMaxHealth());
+            let _hpL = Number(_zLate.getMaxHealth());
+            let _atkE = Number(_zEarly.getAttribute(_Attributes.ATTACK_SPEED).getValue());
+            let _atkL = Number(_zLate.getAttribute(_Attributes.ATTACK_SPEED).getValue());
+            _curveOk = Boolean(
+              _spdE <= (_spdBaseE * 0.72) &&
+              _spdL > _spdE &&
+              _hpL > _hpE &&
+              _atkL > _atkE
+            );
+            if (!_curveOk) {
+              _err += "curve={spdE:" + _spdE.toFixed(3) + ",baseE:" + _spdBaseE.toFixed(3) + ",spdL:" + _spdL.toFixed(3) + ",hpE:" + _hpE + ",hpL:" + _hpL + ",atkE:" + _atkE.toFixed(3) + ",atkL:" + _atkL.toFixed(3) + "} ";
+            }
+
+            let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+            let _srcEarly = _lvl.damageSources().mobAttack(_zEarly);
+            let _srcLate = _lvl.damageSources().mobAttack(_zLate);
+            let _t1E = Boolean(_HP.shouldThrottleEarlyMobAttack(_pl, _srcEarly, 2));
+            let _t2E = Boolean(_HP.shouldThrottleEarlyMobAttack(_pl, _srcEarly, 2));
+            let _t1L = Boolean(_HP.shouldThrottleEarlyMobAttack(_pl, _srcLate, 35));
+            let _t2L = Boolean(_HP.shouldThrottleEarlyMobAttack(_pl, _srcLate, 35));
+            _throttleOk = Boolean((!_t1E) && _t2E && (!_t1L) && (!_t2L));
+            if (!_throttleOk) _err += "throttle=" + [_t1E, _t2E, _t1L, _t2L].join(",") + " ";
+          }
+        } catch (_eR2) {
+          _err += String(_eR2);
+        } finally {
+          for (let _si = 0; _si < _spawnedTemp.length; _si++) {
+            try { _spawnedTemp[_si].discard(); } catch (_eD2) {}
+          }
+          try {
+            let _remBox = new _AABB(_cx - 180, _cy - 48, _cz - 180, _cx + 180, _cy + 96, _cz + 180);
+            let _rem = _lvl.getEntitiesWithin(_remBox);
+            for (let _ri = 0; _ri < _rem.size(); _ri++) {
+              let _re = _rem.get(_ri);
+              if (_re && _re.tags && (_re.tags.contains("sb_forced_tri_wave") || _re.tags.contains("sb_e2e_r2_tmp"))) _re.discard();
+            }
+          } catch (_eRc) {}
+          _lvl.setDayTime(_prevDayTime);
+          _p.putInt("sb_night_active_cap", _prevCap);
+          _p.putInt("sb_night_active_last", _prevLast);
+          _p.putInt("sb_night_quota", _prevQuota);
+          _p.putInt("sb_night_spawned", _prevSpawned);
+          _p.putInt("sb_night_wave_idx", _prevWaveIdx);
+          if (_prevTestPlCnt >= 0) _p.putInt("sb_test_player_count", _prevTestPlCnt);
+          else _p.remove("sb_test_player_count");
+        }
+        let _okR2 = Boolean(_stageCapsOk && _globalCapOk && _curveOk && _throttleOk);
+        _e2e_reply(_ctx, { ok: _okR2, stageCapsOk: _stageCapsOk, globalCapOk: _globalCapOk, curveOk: _curveOk, throttleOk: _throttleOk, err: _err });
+        return 1;
+      }
+
+      if (_action === "r3_loot_shop_cleanup_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _TDF = _sb_cls("com.starfall.bridge.StarfallTrashDropFilter");
+        let _BuiltIn = _sb_cls("net.minecraft.core.registries.BuiltInRegistries");
+        let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+        let _ItemStack = _sb_cls("net.minecraft.world.item.ItemStack");
+        let _mkStack = function (_id) {
+          let _it = _BuiltIn.ITEM.get(_RL.parse(_id));
+          return new _ItemStack(_it, 1);
+        };
+        let _err = "";
+        let _dropFilterOk = false;
+        let _lootTablesOk = false;
+        let _shopsOk = false;
+        let _poiValueOk = false;
+        try {
+          // 1. Trash drop filter (mob junk + wild/Create/CBC stripped; coins/tech cores retained)
+          let _junkIds = [
+            "minecraft:rotten_flesh", "minecraft:stick", "minecraft:glass_bottle",
+            "minecraft:feather", "minecraft:leather", "minecraft:bow", "minecraft:iron_sword",
+            "minecraft:wheat_seeds"
+          ];
+          let _keepIds = [
+            "lightmanscurrency:coin_copper", "minecraft:gunpowder",
+            "mutantmonsters:creeper_shard", "superbwarfare:armor_plate"
+          ];
+          let _cbcIds = [
+            "create:cogwheel", "createbigcannons:cannon_mount", "createbigcannons:steel_cannon_barrel"
+          ];
+          let _badJunk = [];
+          for (let _ji = 0; _ji < _junkIds.length; _ji++) {
+            let _stJ = _mkStack(_junkIds[_ji]);
+            if (!_TDF.isMobTrashDrop(_stJ) && !_TDF.isWildTrashDrop(_stJ)) _badJunk.push(_junkIds[_ji]);
+          }
+          let _badKeep = [];
+          for (let _ki = 0; _ki < _keepIds.length; _ki++) {
+            let _stK = _mkStack(_keepIds[_ki]);
+            if (_TDF.isMobTrashDrop(_stK) || _TDF.isWildTrashDrop(_stK)) _badKeep.push(_keepIds[_ki]);
+          }
+          let _badCbc = [];
+          for (let _bi = 0; _bi < _cbcIds.length; _bi++) {
+            if (!_TDF.isBlockedCbcOrCreateNamespace(_mkStack(_cbcIds[_bi]))) _badCbc.push(_cbcIds[_bi]);
+          }
+          _dropFilterOk = (_badJunk.length === 0 && _badKeep.length === 0 && _badCbc.length === 0);
+          if (!_dropFilterOk) _err += "dropFilter junk=" + _badJunk + " keep=" + _badKeep + " cbc=" + _badCbc + " ";
+
+          // 2. Downgraded 9 wilderness chest loot tables
+          let _tblNames = [
+            "poi_t2_airlift", "poi_t2_armory", "poi_t3_artillery", "poi_t3_oritech_lab",
+            "poi_t4_citadel_fob", "poi_t4_vault", "crater_rare", "wilderness_drop_300", "wilderness_drop_600"
+          ];
+          let _bannedInChests = [
+            "celestech:nebula_core", "ae2:cell_component_64k", "ballistix:thermobaric", "ballistix:emp",
+            "minecraft:totem_of_undying", "minecraft:enchanted_golden_apple", "minecraft:cooked_beef",
+            "minecraft:saddle", "create:", "createbigcannons:"
+          ];
+          let _badTbls = [];
+          for (let _ti = 0; _ti < _tblNames.length; _ti++) {
+            let _tName = _tblNames[_ti];
+            let _obj = JsonIO.read("kubejs/data/starfall_bastion/loot_table/chests/" + _tName + ".json");
+            if (!_obj) { _badTbls.push(_tName + ":missing"); continue; }
+            let _raw = JSON.stringify(_obj);
+            for (let _bi2 = 0; _bi2 < _bannedInChests.length; _bi2++) {
+              if (_raw.indexOf(_bannedInChests[_bi2]) !== -1) {
+                _badTbls.push(_tName + ":" + _bannedInChests[_bi2]);
+              }
+            }
+          }
+          _lootTablesOk = (_badTbls.length === 0);
+          if (!_lootTablesOk) _err += "lootTables=" + _badTbls.join(",") + " ";
+
+          // 3. NPC Shops cleanup + repair_hammer available
+          let _sQmDef = (_sb_getCategoryShop(_p, "qm_defense", _pl).recipes || []).join("\n");
+          let _sEng = (_sb_getCategoryShop(_p, "eng_build", _pl).recipes || []).join("\n");
+          let _sVehH = (_sb_getCategoryShop(_p, "veh_heavy", _pl).recipes || []).join("\n");
+          let _sVehG = (_sb_getCategoryShop(_p, "veh_ground", _pl).recipes || []).join("\n");
+          let _sTac = (_sb_getCategoryShop(_p, "qm_tactical", _pl).recipes || []).join("\n");
+          let _sMedP = (_sb_getCategoryShop(_p, "med_potions", _pl).recipes || []).join("\n");
+          let _sMedG = (_sb_getCategoryShop(_p, "med_gear", _pl).recipes || []).join("\n");
+
+          let _hasHammer = (_sQmDef.indexOf("starfall_bastion:repair_hammer") !== -1)
+            && (_sEng.indexOf("starfall_bastion:repair_hammer") !== -1)
+            && (_sVehH.indexOf("starfall_bastion:repair_hammer") !== -1);
+          let _noJunkOffers = (_sEng.indexOf("structurize:caliper") === -1)
+            && (_sEng.indexOf("minecraft:glass") === -1)
+            && (_sEng.indexOf("minecraft:torch") === -1)
+            && (_sEng.indexOf("minecraft:stone_bricks") === -1)
+            && (_sQmDef.indexOf("minecraft:ladder") === -1)
+            && (_sQmDef.indexOf("minecraft:stone_bricks") === -1)
+            && (_sTac.indexOf("minecraft:tnt") === -1)
+            && (_sTac.indexOf("minecraft:cooked_beef") === -1)
+            && (_sVehG.indexOf("automobility:auto_mechanic_table") === -1)
+            && (_sVehG.indexOf("automobility:crowbar") === -1)
+            && (_sMedP.indexOf("minecraft:milk_bucket") === -1)
+            && (_sMedP.indexOf("fcp:redbull") !== -1)
+            && (_sMedG.indexOf("3.5") === -1);
+          let _gaHits = _sTac.split("minecraft:golden_apple").length - 1;
+          _shopsOk = Boolean(_hasHammer && _noJunkOffers && _gaHits <= 1);
+          if (!_shopsOk) _err += "shops={hammer:" + _hasHammer + ",noJunk:" + _noJunkOffers + ",gaHits:" + _gaHits + "} ";
+
+          // 4. Wilderness POI reduced value (materializing POI_1_AIRLIFT on isolated test pad)
+          if (typeof _sb_materializePOI === "function") {
+            let _cxP = _p.getInt("sb_core_x");
+            let _czP = _p.getInt("sb_core_z");
+            let _txP = _cxP + 260;
+            let _tzP = _czP - 260;
+            let _prevPoiKey = "sb_poi_E2E_R3_TMP";
+            let _prevPoiVal = _p.getBoolean(_prevPoiKey);
+            let _tyP = 70;
+            _srv.runCommandSilent("forceload add " + (_txP - 12) + " " + (_tzP - 12) + " " + (_txP + 12) + " " + (_tzP + 12));
+            try {
+              _tyP = _sb_findSafeBuildY(_lvl, _txP, _tzP).y;
+              _p.putBoolean(_prevPoiKey, false);
+              _sb_materializePOI(_srv, _lvl, _p, {
+                id: "POI_1_AIRLIFT", name: "E2E空投點", x: 260, z: -260,
+                loot: "starfall_bastion:chests/poi_t2_airlift", guards: []
+              }, _cxP, _czP);
+              let _chests = 0;
+              let _highVal = 0;
+              for (let _dx = -9; _dx <= 9; _dx++) {
+                for (let _dz = -9; _dz <= 9; _dz++) {
+                  for (let _dy = -2; _dy <= 4; _dy++) {
+                    let _bid = String(_lvl.getBlock(_txP + _dx, _tyP + _dy, _tzP + _dz).id || "");
+                    if (_bid === "minecraft:chest" || _bid === "lootr:lootr_chest") _chests++;
+                    if (_bid === "superbwarfare:steel_block" || _bid === "minecraft:iron_block") _highVal++;
+                  }
+                }
+              }
+              _poiValueOk = (_chests === 1 && _highVal === 0);
+              if (!_poiValueOk) _err += "poi={chests:" + _chests + ",highVal:" + _highVal + "} ";
+            } finally {
+              for (let _dx = -11; _dx <= 11; _dx++) {
+                for (let _dz = -11; _dz <= 11; _dz++) {
+                  for (let _dy = -16; _dy <= 14; _dy++) {
+                    _lvl.getBlock(_txP + _dx, _tyP + _dy, _tzP + _dz).set("minecraft:air");
+                  }
+                }
+              }
+              if (_prevPoiVal) _p.putBoolean(_prevPoiKey, true);
+              else _p.remove(_prevPoiKey);
+              _srv.runCommandSilent("forceload remove " + (_txP - 12) + " " + (_tzP - 12) + " " + (_txP + 12) + " " + (_tzP + 12));
+            }
+          } else {
+            _poiValueOk = true;
+          }
+        } catch (_eR3) {
+          _err += String(_eR3);
+        }
+        let _okR3 = Boolean(_dropFilterOk && _lootTablesOk && _shopsOk && _poiValueOk);
+        _e2e_reply(_ctx, { ok: _okR3, dropFilterOk: _dropFilterOk, lootTablesOk: _lootTablesOk, shopsOk: _shopsOk, poiValueOk: _poiValueOk, err: _err });
+        return 1;
+      }
+
+      if (_action === "r4_repair_hammer_no_heal_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _BuiltIn = _sb_cls("net.minecraft.core.registries.BuiltInRegistries");
+        let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+        let _Hand = _sb_cls("net.minecraft.world.InteractionHand");
+        let _ItemStack = _sb_cls("net.minecraft.world.item.ItemStack");
+        let _err = "";
+        let _regOk = false;
+        let _gateWallRepairOk = false;
+        let _vehRepairOk = false;
+        let _noHealUpgradeOk = false;
+
+        let _prevWallLv = Number(_p.getInt("sb_wall_lv"));
+        let _prevGateLv = Number(_p.getInt("sb_gate_lv"));
+        let _prevCoreLv = Number(_p.getInt("sb_core_lv"));
+        let _prevHpN = Number(_p.getInt("sb_gate_hp_north"));
+        let _prevHpS = Number(_p.getInt("sb_gate_hp_south"));
+        let _prevHpE = Number(_p.getInt("sb_gate_hp_east"));
+        let _prevHpW = Number(_p.getInt("sb_gate_hp_west"));
+        let _prevRhUses = Number(_p.getInt("sb_repair_hammer_uses"));
+        let _prevRhCd = (_pl && _pl.persistentData) ? Number(_pl.persistentData.getInt("sb_rh_cd_tick")) : 0;
+        let _prevMain = _pl.getMainHandItem().copy();
+        let _cx = _p.getInt("sb_core_x");
+        let _cy = _p.getInt("sb_core_y");
+        let _cz = _p.getInt("sb_core_z");
+        let _vehTmp = null;
+
+        try {
+          // 1. Registry, recipe & shop check
+          let _rhKey = _RL.parse("starfall_bastion:repair_hammer");
+          let _hasItem = Boolean(_BuiltIn.ITEM.containsKey(_rhKey));
+          let _hasRecipe = false;
+          let _recs = _srv.recipeManager.getRecipes();
+          let _itR = _recs.iterator();
+          while (_itR.hasNext()) {
+            let _holder = _itR.next();
+            let _resItem = _holder.value().getResultItem(_srv.registryAccess());
+            if (_resItem && !_resItem.isEmpty() && String(_resItem.id) === "starfall_bastion:repair_hammer") {
+              _hasRecipe = true;
+              break;
+            }
+          }
+          let _shopStr = (_sb_getCategoryShop(_p, "qm_defense", _pl).recipes || []).join("\n");
+          _regOk = Boolean(_hasItem && _hasRecipe && _shopStr.indexOf("starfall_bastion:repair_hammer") !== -1);
+          if (!_regOk) _err += "reg={item:" + _hasItem + ",recipe:" + _hasRecipe + "} ";
+
+          if (_p.getInt("sb_wall_lv") < 1) {
+            _sb_executeUpgrade(_srv, _lvl, _p, _pl, "wall_gate");
+          }
+          let _wlv = Math.max(1, _p.getInt("sb_wall_lv"));
+          let _r = _sb_getWallRadius(_wlv);
+          _srv.runCommandSilent("forceload add " + (_cx - _r - 4) + " " + (_cz - _r - 4) + " " + (_cx + _r + 4) + " " + (_cz + _r + 4));
+
+          // 2. Gate & wall breach repair via Repair Hammer
+          let _rhItem = _BuiltIn.ITEM.get(_rhKey);
+          _pl.setItemInHand(_Hand.MAIN_HAND, new _ItemStack(_rhItem, 1));
+          _p.putInt("sb_gate_hp_north", 40);
+          _p.putInt("sb_gate_hp_south", 0);
+          _lvl.getBlock(_cx, _cy, _cz + _r).set("minecraft:air");
+          _lvl.getBlock(_cx, _cy + 1, _cz + _r).set("minecraft:air");
+          let _wallBreachX = _cx + 5;
+          let _wallBreachZ = _cz - _r;
+          let _savedWallBlk = String(_lvl.getBlock(_wallBreachX, _cy, _wallBreachZ).id || "minecraft:polished_deepslate");
+          _lvl.getBlock(_wallBreachX, _cy, _wallBreachZ).set("minecraft:air");
+
+          _pl.persistentData.putInt("sb_rh_cd_tick", 0);
+          let _okGateHeal = Boolean(_sb_useRepairHammer(_srv, _lvl, _p, _pl, { x: _cx, y: _cy, z: _cz - _r }));
+          let _hpNAfter = Number(_p.getInt("sb_gate_hp_north"));
+
+          _pl.persistentData.putInt("sb_rh_cd_tick", 0);
+          let _okWallFix = Boolean(_sb_useRepairHammer(_srv, _lvl, _p, _pl, { x: _wallBreachX, y: _cy, z: _wallBreachZ }));
+          let _wallRestored = String(_lvl.getBlock(_wallBreachX, _cy, _wallBreachZ).id) !== "minecraft:air";
+
+          _pl.persistentData.putInt("sb_rh_cd_tick", 0);
+          let _okSouthRebuild = Boolean(_sb_useRepairHammer(_srv, _lvl, _p, _pl, { x: _cx, y: _cy, z: _cz + _r }));
+          let _hpSAfter = Number(_p.getInt("sb_gate_hp_south"));
+          let _southDoorAfter = String(_lvl.getBlock(_cx, _cy, _cz + _r).id);
+
+          _gateWallRepairOk = Boolean(
+            _okGateHeal && _hpNAfter === 120 &&
+            _okWallFix && _wallRestored &&
+            _okSouthRebuild && _hpSAfter === 80 && _southDoorAfter !== "minecraft:air" &&
+            Number(_p.getInt("sb_repair_hammer_uses")) > _prevRhUses
+          );
+          if (!_gateWallRepairOk) {
+            _err += "gwRepair={n:" + _hpNAfter + ",wall:" + _wallRestored + ",sHp:" + _hpSAfter + ",sDoor:" + _southDoorAfter + "} ";
+          }
+
+          // 3. Vehicle repair via Repair Hammer
+          _vehTmp = _lvl.createEntity("superbwarfare:lav_150");
+          if (_vehTmp) {
+            _vehTmp.setPos(Number(_pl.x) + 2.0, Number(_pl.y), Number(_pl.z));
+            _vehTmp.addTag("sb_e2e_r4_veh");
+            _vehTmp.spawn();
+            let _vMax = Number(_vehTmp.getMaxHealth());
+            _vehTmp.setHealth(_vMax * 0.5);
+            let _vBefore = Number(_vehTmp.getHealth());
+            _pl.persistentData.putInt("sb_rh_cd_tick", 0);
+            let _okVeh = Boolean(_sb_useRepairHammer(_srv, _lvl, _p, _pl, _vehTmp));
+            let _vAfter = Number(_vehTmp.getHealth());
+            _vehRepairOk = Boolean(_okVeh && _vAfter > _vBefore);
+            if (!_vehRepairOk) _err += "vehRepair=" + _vBefore + "->" + _vAfter + " ";
+          }
+
+          // 4. Wall & gate upgrades NEVER heal or reset sb_gate_hp_<dir>
+          _p.putInt("sb_gate_hp_north", 37);
+          _p.putInt("sb_gate_hp_east", 0);
+          _lvl.getBlock(_cx + _r, _cy, _cz).set("minecraft:air");
+          _lvl.getBlock(_cx + _r, _cy + 1, _cz).set("minecraft:air");
+
+          let _testGateLv = Math.max(1, Math.min(3, _p.getInt("sb_gate_lv")));
+          _p.putInt("sb_gate_lv", _testGateLv);
+          _sb_executeUpgrade(_srv, _lvl, _p, _pl, "gate_upgrade");
+          let _hpNAfterGateUpg = Number(_p.getInt("sb_gate_hp_north"));
+          let _hpEAfterGateUpg = Number(_p.getInt("sb_gate_hp_east"));
+          let _eastStillBreached1 = String(_lvl.getBlock(_cx + _r, _cy, _cz).id) === "minecraft:air";
+
+          let _hpNAfterWallUpg = _hpNAfterGateUpg;
+          let _hpEAfterWallUpg = _hpEAfterGateUpg;
+          let _eastStillBreached2 = _eastStillBreached1;
+          if (_p.getInt("sb_wall_lv") < 5) {
+            _p.putInt("sb_core_lv", 5);
+            _sb_executeUpgrade(_srv, _lvl, _p, _pl, "wall_gate");
+            _hpNAfterWallUpg = Number(_p.getInt("sb_gate_hp_north"));
+            _hpEAfterWallUpg = Number(_p.getInt("sb_gate_hp_east"));
+          } else {
+            _sb_upgradeWallsAndDoors(_srv, _lvl, _cx, _cy, _cz, 2, _p.getInt("sb_gate_lv"));
+            _sb_applyGateTierToAllWalls(_srv, _lvl, _p, true);
+            _hpNAfterWallUpg = Number(_p.getInt("sb_gate_hp_north"));
+            _hpEAfterWallUpg = Number(_p.getInt("sb_gate_hp_east"));
+            _eastStillBreached2 = String(_lvl.getBlock(_cx + _r, _cy, _cz).id) === "minecraft:air";
+            if (_prevWallLv >= 3 && typeof _sb_openSupersededInnerWall === "function") {
+              _sb_openSupersededInnerWall(_lvl, _cx, _cy, _cz, 26);
+            }
+          }
+          _noHealUpgradeOk = Boolean(
+            _hpNAfterGateUpg === 37 && _hpEAfterGateUpg === 0 && _eastStillBreached1 &&
+            _hpNAfterWallUpg === 37 && _hpEAfterWallUpg === 0 && _eastStillBreached2
+          );
+          if (!_noHealUpgradeOk) {
+            _err += "noHeal={gN:" + _hpNAfterGateUpg + ",gE:" + _hpEAfterGateUpg + ",b1:" + _eastStillBreached1 + ",wN:" + _hpNAfterWallUpg + ",wE:" + _hpEAfterWallUpg + ",b2:" + _eastStillBreached2 + "} ";
+          }
+        } catch (_eR4) {
+          _err += String(_eR4);
+        } finally {
+          if (_vehTmp) { try { _vehTmp.discard(); } catch (_eDv) {} }
+          try { _pl.setItemInHand(_Hand.MAIN_HAND, _prevMain); } catch (_eHm) {}
+          _p.putInt("sb_wall_lv", _prevWallLv);
+          _p.putInt("sb_gate_lv", _prevGateLv);
+          _p.putInt("sb_core_lv", _prevCoreLv);
+          _p.putInt("sb_gate_hp_north", _prevHpN);
+          _p.putInt("sb_gate_hp_south", _prevHpS);
+          _p.putInt("sb_gate_hp_east", _prevHpE);
+          _p.putInt("sb_gate_hp_west", _prevHpW);
+          _p.putInt("sb_repair_hammer_uses", _prevRhUses);
+          if (_pl && _pl.persistentData) _pl.persistentData.putInt("sb_rh_cd_tick", _prevRhCd);
+          if (_prevWallLv >= 1) {
+            try { _sb_applyGateTierToAllWalls(_srv, _lvl, _p, true); } catch (_eAgR) {}
+          }
+          try { _sb_syncAllGateHolograms(_srv, _lvl, _p); } catch (_eShR) {}
+        }
+        let _okR4 = Boolean(_regOk && _gateWallRepairOk && _vehRepairOk && _noHealUpgradeOk);
+        _e2e_reply(_ctx, { ok: _okR4, regOk: _regOk, gateWallRepairOk: _gateWallRepairOk, vehRepairOk: _vehRepairOk, noHealUpgradeOk: _noHealUpgradeOk, err: _err });
+        return 1;
+      }
+
+      if (_action === "r5_outpost_topology_roads_verify") {
+        let _CompoundTag = _sb_cls("net.minecraft.nbt.CompoundTag");
+        let _err = "";
+        let _seedRandOk = false;
+        let _multiCurvedOk = false;
+        let _circularGeoOk = false;
+        let _roadContOk = false;
+        try {
+          // 1. Seeded randomization & >= 2 non-linear links per outpost
+          let _mkTag = function (_seed) {
+            let _t = new _CompoundTag();
+            _t.putInt("sb_core_x", _p.getInt("sb_core_x"));
+            _t.putInt("sb_core_z", _p.getInt("sb_core_z"));
+            _t.putInt("sb_citadel_x", _p.getInt("sb_citadel_x"));
+            _t.putInt("sb_citadel_z", _p.getInt("sb_citadel_z"));
+            _t.putInt("sb_wall_lv", Math.max(1, _p.getInt("sb_wall_lv")));
+            _t.putString("sb_difficulty", String(_p.getString("sb_difficulty") || "standard"));
+            _t.putInt("sb_wf_seed", _seed);
+            return _t;
+          };
+          let _tA = _mkTag(10101);
+          let _tB = _mkTag(20202);
+          let _topA = _sb_initWarfrontTopology(_tA, _lvl);
+          let _topB = _sb_initWarfrontTopology(_tB, _lvl);
+          let _diffCount = 0;
+          let _minLinks = 99;
+          let _minPairDist = 1e9;
+          let _calcMinPair = function (_nodesArr) {
+            let _mpd = 1e9;
+            for (let _i = 0; _i < _nodesArr.length; _i++) {
+              for (let _j = _i + 1; _j < _nodesArr.length; _j++) {
+                let _d = Math.hypot(_nodesArr[_i].x - _nodesArr[_j].x, _nodesArr[_i].z - _nodesArr[_j].z);
+                if (_d < _mpd) _mpd = _d;
+              }
+            }
+            return _mpd;
+          };
+          if (_topA && _topB && Array.isArray(_topA.nodes) && Array.isArray(_topB.nodes)) {
+            let _nLen = Math.min(_topA.nodes.length, _topB.nodes.length);
+            for (let _ni = 0; _ni < _nLen; _ni++) {
+              if (_topA.nodes[_ni].x !== _topB.nodes[_ni].x || _topA.nodes[_ni].z !== _topB.nodes[_ni].z) _diffCount++;
+              _minLinks = Math.min(_minLinks, (_topA.nodes[_ni].links || []).length, (_topB.nodes[_ni].links || []).length);
+            }
+            _minPairDist = Math.min(_calcMinPair(_topA.nodes), _calcMinPair(_topB.nodes));
+          }
+          _seedRandOk = Boolean(_topA && _topB && _topA.nodes.length >= 16 && _diffCount >= 10 && _minLinks >= 2 && _minPairDist >= 95.0);
+          if (!_seedRandOk) _err += "seed={diff:" + _diffCount + ",minLinks:" + _minLinks + ",minPairDist:" + _minPairDist.toFixed(1) + "} ";
+
+          // 2. Non-linear curved Bezier geometry & roadweaver disabled
+          let _liveTopo = _sb_loadWarfrontTopology(_p, _lvl);
+          let _curvedEdges = 0;
+          let _liveMinLinks = 99;
+          let _liveMinPairDist = 1e9;
+          if (_liveTopo && Array.isArray(_liveTopo.nodes) && Array.isArray(_liveTopo.edges)) {
+            for (let _lni = 0; _lni < _liveTopo.nodes.length; _lni++) {
+              _liveMinLinks = Math.min(_liveMinLinks, (_liveTopo.nodes[_lni].links || []).length);
+              for (let _lnj = _lni + 1; _lnj < _liveTopo.nodes.length; _lnj++) {
+                let _ld = Math.hypot(_liveTopo.nodes[_lni].x - _liveTopo.nodes[_lnj].x, _liveTopo.nodes[_lni].z - _liveTopo.nodes[_lnj].z);
+                if (_ld < _liveMinPairDist) _liveMinPairDist = _ld;
+              }
+            }
+            for (let _ei = 0; _ei < _liveTopo.edges.length; _ei++) {
+              let _g = _sb_computeBezierRoadGeometry(_liveTopo, _liveTopo.edges[_ei], _p);
+              if (!_g || !_g.samples || _g.samples.length < 10) continue;
+              let _mid = _g.samples[Math.floor(_g.samples.length / 2)];
+              let _ax = _g.A.x, _az = _g.A.z, _bx = _g.B.x, _bz = _g.B.z;
+              let _len = Math.max(1.0, Math.hypot(_bx - _ax, _bz - _az));
+              let _perpDist = Math.abs((_bz - _az) * _mid.x - (_bx - _ax) * _mid.z + _bx * _az - _bz * _ax) / _len;
+              if (_perpDist >= 3.0) _curvedEdges++;
+            }
+          }
+          let _rwCfg = JsonIO.read("config/roadweaver/roadweaver.json");
+          let _rwDisabled = Boolean(_rwCfg && _rwCfg.roadAppearance && _rwCfg.roadAppearance.roadsEnabled === false);
+          _multiCurvedOk = Boolean(_liveMinLinks >= 2 && _liveMinPairDist >= 95.0 && _curvedEdges >= 10 && _rwDisabled);
+          if (!_multiCurvedOk) _err += "curved={minLinks:" + _liveMinLinks + ",liveMinPair:" + _liveMinPairDist.toFixed(1) + ",curved:" + _curvedEdges + ",rwOff:" + _rwDisabled + "} ";
+
+          // 3. Circular geometry r=12 & clamped Y [63..84] on F1 (idx 0)
+          let _ops = _sb_buildWarfrontOutpostList(_p);
+          let _op0 = _ops && _ops.length > 0 ? _ops[0] : null;
+          if (_op0) {
+            _srv.runCommandSilent("forceload add " + (_op0.x - 24) + " " + (_op0.z - 24) + " " + (_op0.x + 24) + " " + (_op0.z + 24));
+            if (!_p.getBoolean("sb_wf_built_" + _op0.idx)) {
+              _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op0);
+            }
+            let _oy = _p.getInt("sb_wf_y_" + _op0.idx);
+            let _yClamped = (_oy >= 63 && _oy <= 84);
+            let _ringWallHits = 0;
+            let _ringWallTotal = 0;
+            for (let _dx = -13; _dx <= 13; _dx++) {
+              for (let _dz = -13; _dz <= 13; _dz++) {
+                let _d = Math.hypot(_dx, _dz);
+                if (_d <= 11.5 || _d > 12.5) continue;
+                if (_sb_isCircularOutpostRoadAngle(_p, _op0, _dx, _dz)) continue;
+                _ringWallTotal++;
+                let _bid = String(_lvl.getBlock(_op0.x + _dx, _oy, _op0.z + _dz).id || "minecraft:air");
+                if (_bid !== "minecraft:air" && _bid !== "minecraft:cave_air") _ringWallHits++;
+              }
+            }
+            let _cornerId = String(_lvl.getBlock(_op0.x + 11, _oy, _op0.z + 11).id || "minecraft:air");
+            let _noSquareCorner = (_cornerId.indexOf("hesco") === -1 && _cornerId.indexOf("deepslate_bricks") === -1 && _cornerId.indexOf("sandbag") === -1);
+            // Edge case: circular outpost gate apron at r=12..14 must be flush at oy-1 (gateSeam == 0)
+            let _bearings = _sb_getOutpostGateBearings(_p, _op0);
+            let _gateSeamOk = (_bearings.length >= 2);
+            for (let _bi = 0; _bi < _bearings.length; _bi++) {
+              let _angB = _bearings[_bi];
+              for (let _rg = 12; _rg <= 14; _rg++) {
+                let _gx = _op0.x + Math.round(Math.cos(_angB) * _rg);
+                let _gz = _op0.z + Math.round(Math.sin(_angB) * _rg);
+                let _surf = String(_lvl.getBlock(_gx, _oy - 1, _gz).id || "");
+                let _above = String(_lvl.getBlock(_gx, _oy, _gz).id || "");
+                if ((_surf !== "minecraft:gray_concrete" && _surf !== "minecraft:polished_deepslate") || (_above !== "minecraft:air" && _above !== "minecraft:cave_air")) {
+                  _gateSeamOk = false;
+                  _err += "gateSeam(r=" + _rg + ")=" + _surf + "/" + _above + " ";
+                }
+              }
+            }
+            _circularGeoOk = Boolean(_yClamped && _ringWallTotal >= 20 && _ringWallHits >= Math.floor(_ringWallTotal * 0.9) && _noSquareCorner && _gateSeamOk);
+            if (!_circularGeoOk) _err += "circ={oy:" + _oy + ",hits:" + _ringWallHits + "/" + _ringWallTotal + ",corner:" + _cornerId + ",gateSeam:" + _gateSeamOk + "} ";
+
+            // 4. Road continuity & zero floating road slabs along primary segment from F1
+            let _cx = _p.getInt("sb_core_x"), _cy = _p.getInt("sb_core_y"), _cz = _p.getInt("sb_core_z");
+            let _rx = _p.getInt("sb_citadel_x"), _rz = _p.getInt("sb_citadel_z");
+            let _routes = _sb_getWarfrontLaneRoutes(_p, _ops, _cx, _cy, _cz, _rx, _rz, _lvl);
+            let _sampleEdge = null;
+            if (_routes && Array.isArray(_routes.edges)) {
+              for (let _ei2 = 0; _ei2 < _routes.edges.length; _ei2++) {
+                if (_routes.edges[_ei2].A.opIdx === 0 || _routes.edges[_ei2].B.opIdx === 0) {
+                  _sampleEdge = _routes.edges[_ei2];
+                  break;
+                }
+              }
+            }
+            if (_sampleEdge) {
+              let _yA = _sampleEdge.A.yHint !== null ? Number(_sampleEdge.A.yHint) : _oy;
+              let _yB = _sampleEdge.B.yHint !== null ? Number(_sampleEdge.B.yHint) : _oy;
+              let _prof = _sb_computeSlopeLimitedDeckProfile(_lvl, _sampleEdge, _yA, _yB, true);
+              let _maxStepDelta = 0;
+              for (let _si = 1; _si < _prof.deck.length; _si++) {
+                _maxStepDelta = Math.max(_maxStepDelta, Math.abs(_prof.deck[_si] - _prof.deck[_si - 1]));
+              }
+              _roadContOk = Boolean(
+                _prof.deck.length === _sampleEdge.samples.length &&
+                _maxStepDelta <= 1 &&
+                _prof.deck[0] === _yA &&
+                Math.abs(_prof.deck[_prof.deck.length - 1] - _yB) <= 2
+              );
+              if (!_roadContOk) _err += "roadCont={len:" + _prof.deck.length + ",maxStep:" + _maxStepDelta + ",end:" + _prof.deck[_prof.deck.length - 1] + " vs " + _yB + "} ";
+            }
+          }
+        } catch (_eR5) {
+          _err += String(_eR5);
+        }
+        let _okR5 = Boolean(_seedRandOk && _multiCurvedOk && _circularGeoOk && _roadContOk);
+        _e2e_reply(_ctx, { ok: _okR5, seedRandOk: _seedRandOk, multiCurvedOk: _multiCurvedOk, circularGeoOk: _circularGeoOk, roadContOk: _roadContOk, err: _err });
+        return 1;
+      }
+
+      if (_action === "r5_outpost_depots_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _err = "";
+        let _ammoOk = false;
+        let _vehDepotOk = false;
+        let _ops = _sb_buildWarfrontOutpostList(_p);
+        let _op0 = (_ops && _ops.length > 0) ? _ops[0] : null;
+        let _prevBuilt = _op0 ? _p.getBoolean("sb_wf_built_" + _op0.idx) : false;
+        let _prevOwner = (_op0 && _p.contains("sb_wf_owner_" + _op0.idx)) ? String(_p.getString("sb_wf_owner_" + _op0.idx)) : "friendly";
+        let _prevAmmoLv = _op0 ? _p.getInt("sb_wf_ammo_lv_" + _op0.idx) : 0;
+        let _prevAmmoSt = _op0 ? _p.getInt("sb_wf_ammo_stock_" + _op0.idx) : 0;
+        let _prevVehLv = _op0 ? _p.getInt("sb_wf_veh_depot_lv_" + _op0.idx) : 0;
+        let _prevVehCd = _op0 ? _p.getInt("sb_wf_veh_cd_" + _op0.idx) : 0;
+        let _prevPaused = _p.getBoolean("sb_paused");
+        let _prevEmpty = _p.getBoolean("sb_empty_paused");
+        let _prevVic = _p.getBoolean("sb_victory");
+        let _prevBal = Number(_VE.getBalance(_pl));
+        let _vehTmp = null;
+        try {
+          if (!_op0) throw "no_outpost_0";
+          _srv.runCommandSilent("forceload add " + (_op0.x - 24) + " " + (_op0.z - 24) + " " + (_op0.x + 24) + " " + (_op0.z + 24));
+          if (!_prevBuilt) _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op0);
+          _p.putString("sb_wf_owner_" + _op0.idx, "friendly");
+          _p.putInt("sb_wf_ammo_lv_" + _op0.idx, 0);
+          _p.putInt("sb_wf_ammo_stock_" + _op0.idx, 0);
+          _p.putInt("sb_wf_veh_depot_lv_" + _op0.idx, 0);
+          _p.putInt("sb_wf_veh_cd_" + _op0.idx, 0);
+          _p.putBoolean("sb_paused", false);
+          _p.putBoolean("sb_empty_paused", false);
+          _p.putBoolean("sb_victory", false);
+
+          let _oy = _p.getInt("sb_wf_y_" + _op0.idx);
+          _VE.addBalance(_pl, 500);
+          _pl.inventory.clearContent();
+          _pl.give(Item.of("minecraft:iron_ingot", 32));
+          _pl.give(Item.of("minecraft:gunpowder", 32));
+
+          // 1. Ammo depot upgrade via resources + buy via cash & resources
+          let _upA = _sb_upgradeOutpostAmmo(_srv, _lvl, _p, _pl, _op0.idx, "res", false);
+          let _buyCash = _sb_buyOutpostAmmoStock(_srv, _lvl, _p, _pl, _op0.idx, "cash", false);
+          let _stockAfterCash = _p.getInt("sb_wf_ammo_stock_" + _op0.idx);
+          _p.putInt("sb_wf_ammo_stock_" + _op0.idx, 10);
+          let _buyRes = _sb_buyOutpostAmmoStock(_srv, _lvl, _p, _pl, _op0.idx, "res", false);
+          let _stockAfterRes = _p.getInt("sb_wf_ammo_stock_" + _op0.idx);
+          _ammoOk = Boolean(
+            _upA && _upA.ok && _p.getInt("sb_wf_ammo_lv_" + _op0.idx) === 1 &&
+            _buyCash && _buyCash.ok && _stockAfterCash === 120 &&
+            _buyRes && _buyRes.ok && _stockAfterRes === 120
+          );
+          if (!_ammoOk) _err += "ammo={up:" + (_upA && _upA.ok) + ",c:" + _stockAfterCash + ",r:" + _stockAfterRes + "} ";
+
+          // 2. Vehicle depot upgrade Lv1 -> Lv2, tick repair, deploy light vehicle
+          let _upV1 = _sb_upgradeOutpostVehDepot(_srv, _lvl, _p, _pl, _op0.idx, false);
+          let _upV2 = _sb_upgradeOutpostVehDepot(_srv, _lvl, _p, _pl, _op0.idx, false);
+          let _rearmId = String(_lvl.getBlock(_op0.x - 5, _oy, _op0.z + 5).id || "");
+          let _chgId = String(_lvl.getBlock(_op0.x - 4, _oy, _op0.z + 5).id || "");
+          _vehTmp = _lvl.createEntity("superbwarfare:lav_150");
+          let _vRepaired = false;
+          if (_vehTmp) {
+            _vehTmp.setPos(_op0.x - 5.0, _oy + 1.0, _op0.z + 2.0);
+            _vehTmp.spawn();
+            _vehTmp.setHealth(Number(_vehTmp.getMaxHealth()) * 0.4);
+            let _vh0 = Number(_vehTmp.getHealth());
+            _sb_tickOutpostResupply(_srv, _lvl, _p, 160);
+            _vRepaired = Number(_vehTmp.getHealth()) > _vh0;
+          }
+          let _depL = _sb_deployOutpostVehicle(_srv, _lvl, _p, _pl, _op0.idx, "light", false);
+          let _hasContainer = false;
+          for (let _ii = 0; _ii < _pl.inventory.getContainerSize(); _ii++) {
+            let _st = _pl.inventory.getItem(_ii);
+            if (_st && !_st.isEmpty() && String(_st.id) === "superbwarfare:container") { _hasContainer = true; break; }
+          }
+          _vehDepotOk = Boolean(
+            _upV1 && _upV1.ok && _upV2 && _upV2.ok && _p.getInt("sb_wf_veh_depot_lv_" + _op0.idx) === 2 &&
+            _rearmId === "fcp:rearm_station" && _chgId === "superbwarfare:charging_station" &&
+            _vRepaired && _depL && _depL.ok && _hasContainer && _p.getInt("sb_wf_veh_cd_" + _op0.idx) > Number(_srv.tickCount)
+          );
+          if (!_vehDepotOk) _err += "vehDepot={lv:" + _p.getInt("sb_wf_veh_depot_lv_" + _op0.idx) + ",blk:" + _rearmId + "/" + _chgId + ",rep:" + _vRepaired + ",ctr:" + _hasContainer + "} ";
+        } catch (_eR5D) {
+          _err += String(_eR5D);
+        } finally {
+          if (_vehTmp) { try { _vehTmp.discard(); } catch (_eDv5) {} }
+          _pl.inventory.clearContent();
+          let _curBal = Number(_VE.getBalance(_pl));
+          if (_curBal > _prevBal) _VE.deductBalance(_pl, _curBal - _prevBal);
+          else if (_curBal < _prevBal) _VE.addBalance(_pl, _prevBal - _curBal);
+          if (_op0) {
+            _p.putString("sb_wf_owner_" + _op0.idx, _prevOwner);
+            _p.putInt("sb_wf_ammo_lv_" + _op0.idx, _prevAmmoLv);
+            _p.putInt("sb_wf_ammo_stock_" + _op0.idx, _prevAmmoSt);
+            _p.putInt("sb_wf_veh_depot_lv_" + _op0.idx, _prevVehLv);
+            _p.putInt("sb_wf_veh_cd_" + _op0.idx, _prevVehCd);
+          }
+          _p.putBoolean("sb_paused", _prevPaused);
+          _p.putBoolean("sb_empty_paused", _prevEmpty);
+          _p.putBoolean("sb_victory", _prevVic);
+        }
+        let _okR5D = Boolean(_ammoOk && _vehDepotOk);
+        _e2e_reply(_ctx, { ok: _okR5D, ammoOk: _ammoOk, vehDepotOk: _vehDepotOk, err: _err });
+        return 1;
+      }
+
+      if (_action === "r6_cbc_blockade_and_turrets_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _Cbc = _sb_cls("com.starfall.bridge.StarfallCbcTurretBridge");
+        let _TDF = _sb_cls("com.starfall.bridge.StarfallTrashDropFilter");
+        let _BuiltIn = _sb_cls("net.minecraft.core.registries.BuiltInRegistries");
+        let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+        let _BP = _sb_cls("net.minecraft.core.BlockPos");
+        let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+        let _ItemStack = _sb_cls("net.minecraft.world.item.ItemStack");
+        let _Hand = _sb_cls("net.minecraft.world.InteractionHand");
+        let _Dir = _sb_cls("net.minecraft.core.Direction");
+        let _Vec3 = _sb_cls("net.minecraft.world.phys.Vec3");
+        let _BHR = _sb_cls("net.minecraft.world.phys.BlockHitResult");
+        let _GameType = _sb_cls("net.minecraft.world.level.GameType");
+        let _PceCls = _sb_cls("rbasamoyai.createbigcannons.cannon_control.contraption.PitchOrientedContraptionEntity");
+        let _FallCls = _sb_cls("net.minecraft.world.entity.item.FallingBlockEntity");
+
+        let _err = "";
+        let _recipeBlockadeOk = false;
+        let _playerBlockadeOk = false;
+        let _rolesAssembleOk = false;
+        let _combatZeroFfOk = false;
+        let _despawnOk = false;
+        let _enemyDestroyLifecycleOk = false;
+
+        let _cx = _p.getInt("sb_core_x");
+        let _cy = _p.getInt("sb_core_y");
+        let _cz = _p.getInt("sb_core_z");
+        let _tx = _cx + 76;
+        let _tz = _cz - 76;
+        let _ty = Math.max(70, _cy + 4);
+        let _prevMain = _pl.getMainHandItem().copy();
+        let _prevPx = Number(_pl.x), _prevPy = Number(_pl.y), _prevPz = Number(_pl.z);
+        let _prevBlockedOps = _p.getInt("sb_cbc_blocked_player_ops");
+        let _prevPaused = _p.getBoolean("sb_paused");
+        let _prevEmpty = _p.getBoolean("sb_empty_paused");
+        let _prevVic = _p.getBoolean("sb_victory");
+        let _tmpEnts = [];
+
+        try {
+          _srv.runCommandSilent("forceload add " + (_tx - 16) + " " + (_tz - 16) + " " + (_tx + 48) + " " + (_tz + 28));
+          for (let _clx = _tx - 8; _clx <= _tx + 40; _clx += 10) {
+            _lvl.getBlock(_clx, _ty, _tz).id;
+            _lvl.getBlock(_clx, _ty, _tz + 18).id;
+          }
+
+          // 1. Recipe blockade: 0 craftable recipes for create / createbigcannons / ritchiesprojectilelib
+          let _cbcRecs = [];
+          let _cbcCraftable = [];
+          let _itR = _srv.recipeManager.getRecipes().iterator();
+          while (_itR.hasNext()) {
+            let _h = _itR.next();
+            let _idStr = String(_h.id());
+            let _out = _h.value().getResultItem(_srv.registryAccess());
+            let _outId = (_out && !_out.isEmpty()) ? String(_out.id) : "";
+            if (_idStr.indexOf("create:") === 0 || _idStr.indexOf("createbigcannons:") === 0 || _idStr.indexOf("ritchiesprojectilelib:") === 0) {
+              _cbcRecs.push(_idStr + "->" + (_outId || "empty"));
+              if (_outId) _cbcCraftable.push(_idStr + "->" + _outId);
+            } else if (_out && !_out.isEmpty() && _Cbc.isBlockedItemStack(_out)) {
+              _cbcRecs.push(_idStr + "->" + _outId);
+              _cbcCraftable.push(_idStr + "->" + _outId);
+            }
+          }
+          let _dropBlocked = Boolean(
+            _TDF.isBlockedCbcOrCreateNamespace(new _ItemStack(_BuiltIn.ITEM.get(_RL.parse("create:cogwheel")), 1)) &&
+            _TDF.isBlockedCbcOrCreateNamespace(new _ItemStack(_BuiltIn.ITEM.get(_RL.parse("createbigcannons:cannon_mount")), 1))
+          );
+          _recipeBlockadeOk = (_cbcCraftable.length === 0 && _dropBlocked);
+          if (!_recipeBlockadeOk) _err += "recBlock={craft:" + _cbcCraftable.slice(0, 5) + ",all:" + _cbcRecs.slice(0, 5) + ",drop:" + _dropBlocked + "} ";
+          else if (_cbcRecs.length > 0) _err += "specialRecs=" + _cbcRecs.slice(0, 5).join(",") + " ";
+
+          // 2. Survival player blockade: inventory confiscation + place/use cancellation
+          _pl.setGameMode(_GameType.SURVIVAL);
+          _pl.setPos(_tx + 0.5, _ty + 2.0, _tz + 4.5);
+          _lvl.getBlock(_tx, _ty - 1, _tz + 4).set("minecraft:stone");
+          _lvl.getBlock(_tx, _ty, _tz + 4).set("minecraft:air");
+          let _opsBeforeJava = Number(_Cbc.getBlockedOpsCount());
+          let _cogItem = _BuiltIn.ITEM.get(_RL.parse("create:cogwheel"));
+          let _barrelItem = _BuiltIn.ITEM.get(_RL.parse("createbigcannons:steel_cannon_barrel"));
+          _pl.setItemInHand(_Hand.MAIN_HAND, new _ItemStack(_cogItem, 1));
+          _pl.gameMode.useItem(_pl, _lvl, _pl.getMainHandItem(), _Hand.MAIN_HAND);
+          let _confiscatedCog = _pl.getMainHandItem().isEmpty();
+
+          _pl.setItemInHand(_Hand.MAIN_HAND, new _ItemStack(_barrelItem, 1));
+          let _hitPlace = new _BHR(new _Vec3(_tx + 0.5, _ty, _tz + 4.5), _Dir.UP, new _BP(_tx, _ty - 1, _tz + 4), false);
+          _pl.gameMode.useItemOn(_pl, _lvl, _pl.getMainHandItem(), _Hand.MAIN_HAND, _hitPlace);
+          let _notPlaced = String(_lvl.getBlock(_tx, _ty, _tz + 4).id) === "minecraft:air";
+          let _opsAfterJava = Number(_Cbc.getBlockedOpsCount());
+
+          // 2b. BuildingGadgets2 6-36m RightClickItem raycast blockade & PistonEvent.Pre protection around CBC turret
+          _sb_registerOrSpawnCbcTurret(_lvl, _p, "r6_tmp_aa", "friendly_aa", _tx, _ty, _tz, "north", "r6_tmp");
+          for (let _czClr = 2; _czClr <= 18; _czClr++) {
+            for (let _cyClr = 0; _cyClr <= 3; _cyClr++) {
+              _lvl.getBlock(_tx, _ty + _cyClr, _tz + _czClr).set("minecraft:air");
+            }
+          }
+          let _Anchor = _sb_cls("net.minecraft.commands.arguments.EntityAnchorArgument$Anchor");
+          let _gadgetItem = _BuiltIn.ITEM.get(_RL.parse("buildinggadgets2:gadget_exchanging"));
+          _pl.setPos(_tx + 0.5, _ty + 1.0, _tz + 18.0);
+          _pl.lookAt(_Anchor.EYES, new _Vec3(_tx + 0.5, _ty + 2.2, _tz + 0.5));
+          _pl.setItemInHand(_Hand.MAIN_HAND, new _ItemStack(_gadgetItem, 1));
+          let _opsBeforeGadget = Number(_Cbc.getBlockedOpsCount());
+          let _gadgetRes = String(_pl.gameMode.useItem(_pl, _lvl, _pl.getMainHandItem(), _Hand.MAIN_HAND));
+          let _opsAfterGadget = Number(_Cbc.getBlockedOpsCount());
+          let _gadgetBlockedOk = Boolean(_gadgetRes.indexOf("FAIL") !== -1 && _opsAfterGadget > _opsBeforeGadget);
+
+          let _NeoForge = _sb_cls("net.neoforged.neoforge.common.NeoForge");
+          let _PistonPre = _sb_cls("net.neoforged.neoforge.event.level.PistonEvent$Pre");
+          let _PistonMoveType = _sb_cls("net.neoforged.neoforge.event.level.PistonEvent$PistonMoveType");
+          _lvl.getBlock(_tx + 3, _ty, _tz).set("minecraft:piston");
+          _lvl.getBlock(_tx + 2, _ty, _tz).set("minecraft:stone");
+          let _pEv = new _PistonPre(_lvl, new _BP(_tx + 3, _ty, _tz), _Dir.WEST, _PistonMoveType.EXTEND);
+          _NeoForge.EVENT_BUS.post(_pEv);
+          let _pistonBlockedOk = Boolean(_pEv.isCanceled());
+          _sb_despawnCbcTurretsBySource(_lvl, _p, "r6_tmp");
+          _lvl.getBlock(_tx + 3, _ty, _tz).set("minecraft:air");
+          _lvl.getBlock(_tx + 2, _ty, _tz).set("minecraft:air");
+
+          _playerBlockadeOk = Boolean(_confiscatedCog && _notPlaced && _opsAfterJava > _opsBeforeJava && _p.getInt("sb_cbc_blocked_player_ops") > _prevBlockedOps && _gadgetBlockedOk && _pistonBlockedOk);
+          if (!_playerBlockadeOk) _err += "plBlock={conf:" + _confiscatedCog + ",notPl:" + _notPlaced + ",ops:" + _opsBeforeJava + "->" + _opsAfterJava + ",gadget:" + _gadgetBlockedOk + "(" + _gadgetRes + "),piston:" + _pistonBlockedOk + "} ";
+
+          // 3. All 4 turret roles assemble, glue, have distinct modern military palettes, zero steampunk blocks & rotate on aim
+          let _roles = ["friendly_aa", "friendly_ag", "enemy_aa", "enemy_ag"];
+          let _palettes = {
+            friendly_aa: "oritech:iron_plating_block",
+            friendly_ag: "oritech:carbon_plating_block",
+            enemy_aa: "minecraft:obsidian",
+            enemy_ag: "minecraft:polished_blackstone_bricks"
+          };
+          let _steampunkIds = [
+            "create:cogwheel", "create:large_cogwheel", "create:shaft", "create:creative_motor",
+            "create:brass_casing", "create:copper_casing", "create:water_wheel"
+          ];
+          let _allRolesOk = true;
+          for (let _ri = 0; _ri < _roles.length; _ri++) {
+            let _role = _roles[_ri];
+            let _mx = _tx + (_ri * 10);
+            let _my = _ty;
+            let _mz = _tz;
+            let _asm = Boolean(_Cbc.spawnAndAssembleCbcTurret(_lvl, _mx, _my, _mz, _role, "north", 0.0, _role.endsWith("_aa") ? 40.0 : 0.0));
+            let _intact = Boolean(_Cbc.isTurretMountIntact(_lvl, _mx, _my, _mz));
+            let _be = _lvl.getBlockEntity(new _BP(_mx, _my, _mz));
+            let _running = Boolean(_be && typeof _be.isRunning === "function" && _be.isRunning());
+            let _contr = (_be && typeof _be.getContraption === "function") ? _be.getContraption() : null;
+            let _contrOk = Boolean(_contr && (_contr instanceof _PceCls) && _contr.isAlive());
+            let _pceBox = new _AABB(_mx - 5, _my - 2, _mz - 5, _mx + 5, _my + 7, _mz + 5);
+            let _fallList = _lvl.getEntitiesOfClass(_FallCls, _pceBox);
+
+            // Check palette & zero steampunk blocks
+            let _hasPal = false;
+            let _hasSteam = false;
+            for (let _dx = -2; _dx <= 2; _dx++) {
+              for (let _dz = -2; _dz <= 2; _dz++) {
+                for (let _dy = -2; _dy <= 4; _dy++) {
+                  let _bid = String(_lvl.getBlock(_mx + _dx, _my + _dy, _mz + _dz).id || "");
+                  if (_bid === _palettes[_role]) _hasPal = true;
+                  if (_steampunkIds.indexOf(_bid) !== -1) _hasSteam = true;
+                }
+              }
+            }
+
+            // Aim rotation check
+            let _aim1 = _Cbc.aimTurretAtTarget(_lvl, _mx, _my, _mz, _mx + 25.0, _my + (_role.endsWith("_aa") ? 30.0 : 1.0), _mz + 18.0);
+            let _y1 = _contr ? Number(_contr.yaw) : 0;
+            let _p1 = _contr ? Number(_contr.pitch) : 0;
+            let _aim2 = _Cbc.aimTurretAtTarget(_lvl, _mx, _my, _mz, _mx - 22.0, _my + (_role.endsWith("_aa") ? 36.0 : -1.0), _mz - 18.0);
+            let _y2 = _contr ? Number(_contr.yaw) : 0;
+            let _p2 = _contr ? Number(_contr.pitch) : 0;
+            let _rotated = Boolean(_aim1 && _aim2 && (Math.abs(_y2 - _y1) > 5.0 || Math.abs(_p2 - _p1) > 2.0));
+
+            if (!_asm || !_intact || !_running || !_contrOk || _fallList.size() !== 0 || !_hasPal || _hasSteam || !_rotated) {
+              _allRolesOk = false;
+              _err += _role + "={asm:" + _asm + ",run:" + _running + ",contr:" + _contrOk + ",fall:" + _fallList.size() + ",pal:" + _hasPal + ",stm:" + _hasSteam + ",rot:" + _rotated + "} ";
+            }
+          }
+          _rolesAssembleOk = _allRolesOk;
+
+          // 4. Combat firing, zero friendly fire & zero block griefing
+          let _ph = _lvl.createEntity("minecraft:phantom");
+          let _guard = _lvl.createEntity("minecraft:iron_golem");
+          let _zb = _lvl.createEntity("minecraft:zombie");
+          if (_ph && _guard && _zb) {
+            _ph.setPos(_tx + 12, _ty + 18, _tz + 12);
+            _guard.setPos(_tx + 2, _ty, _tz + 2);
+            _guard.addTag("sb_base_guard");
+            _zb.setPos(_tx + 22, _ty, _tz + 14);
+            _zb.addTag("sb_night_raider");
+            _ph.spawn(); _guard.spawn(); _zb.spawn();
+            _tmpEnts.push(_ph, _guard, _zb);
+
+            let _phHp0 = Number(_ph.getHealth());
+            let _gHp0 = Number(_guard.getHealth());
+            let _zbHp0 = Number(_zb.getHealth());
+            _Cbc.fireTurretVolley(_lvl, _tx, _ty, _tz, "friendly_aa", _ph, _tx + 12.0, _ty + 18.0, _tz + 12.0, 12.0, Number(_srv.tickCount));
+            _Cbc.fireTurretVolley(_lvl, _tx + 10, _ty, _tz, "friendly_ag", _zb, _tx + 22.0, _ty + 1.0, _tz + 14.0, 28.0, Number(_srv.tickCount));
+            // Also verify firing at a friendly guard does 0 friendly fire
+            _Cbc.fireTurretVolley(_lvl, _tx, _ty, _tz, "friendly_aa", _guard, _tx + 2.0, _ty + 1.0, _tz + 2.0, 12.0, Number(_srv.tickCount));
+            let _gHpAfterFf = Number(_guard.getHealth());
+            // Verify enemy_ag schedules pending shell & ticks safely without destroying blocks
+            _Cbc.fireTurretVolley(_lvl, _tx + 30, _ty, _tz, "enemy_ag", _pl, _tx + 30.0, _ty + 1.0, _tz + 14.0, 6.0, Number(_srv.tickCount));
+            _Cbc.tickPendingEnemyShells(_lvl, Number(_srv.tickCount) + 24);
+
+            let _pedestalIntact = String(_lvl.getBlock(_tx, _ty - 1, _tz).id) === "minecraft:cyan_concrete"
+              && String(_lvl.getBlock(_tx - 1, _ty - 1, _tz - 1).id) === "oritech:iron_plating_block";
+            _combatZeroFfOk = Boolean(
+              Number(_ph.getHealth()) < _phHp0 &&
+              Number(_zb.getHealth()) < _zbHp0 &&
+              _gHpAfterFf === _gHp0 &&
+              _pedestalIntact
+            );
+            if (!_combatZeroFfOk) _err += "combat={ph:" + _phHp0 + "->" + _ph.getHealth() + ",zb:" + _zbHp0 + "->" + _zb.getHealth() + ",g:" + _gHp0 + "->" + _gHpAfterFf + ",ped:" + _pedestalIntact + "} ";
+          }
+
+          // 5. Clean despawn
+          for (let _di = 0; _di < _roles.length; _di++) {
+            _Cbc.despawnAndClearTurret(_lvl, _tx + (_di * 10), _ty, _tz);
+          }
+          let _remPce = _lvl.getEntitiesOfClass(_PceCls, new _AABB(_tx - 8, _ty - 4, _tz - 8, _tx + 40, _ty + 10, _tz + 8));
+          let _mountGone = String(_lvl.getBlock(_tx, _ty, _tz).id) === "minecraft:air";
+          _despawnOk = Boolean(_remPce.size() === 0 && _mountGone);
+          if (!_despawnOk) _err += "despawn={remPce:" + _remPce.size() + ",mountGone:" + _mountGone + "} ";
+
+          // 6. Enemy outpost CBC turret destruction lifecycle: stays alive=false across >= 100 watchdog ticks
+          _p.putBoolean("sb_paused", false);
+          _p.putBoolean("sb_empty_paused", false);
+          _p.putBoolean("sb_victory", false);
+          let _testOp = { idx: 99, id: "wf_outpost_99", owner: "enemy", tier: 4, x: _tx + 20, z: _tz, links: [] };
+          _sb_syncOutpostCbcTurrets(_lvl, _p, _testOp, _ty, "materialize");
+          let _findTurret99 = function () {
+            let _tl = _sb_loadCbcTurrets(_p);
+            for (let _ti9 = 0; _ti9 < _tl.length; _ti9++) {
+              if (_tl[_ti9] && _tl[_ti9].id === "outpost_99_eaa") return _tl[_ti9];
+            }
+            return null;
+          };
+          let _t99Before = _findTurret99();
+          let _aliveBefore = Boolean(_t99Before && _t99Before.alive === true);
+          let _aliveAfterBoom = true;
+          let _aliveAfterWatchdog = true;
+          let _mountGoneAfterBoom = false;
+          if (_t99Before) {
+            let _ExpInt = _sb_cls("net.minecraft.world.level.Level$ExplosionInteraction");
+            _lvl.explode(null, Number(_t99Before.mx) + 0.5, Number(_t99Before.my) + 1.0, Number(_t99Before.mz) + 0.5, 3.5, _ExpInt.TNT);
+            let _t99Boom = _findTurret99();
+            _aliveAfterBoom = Boolean(_t99Boom && _t99Boom.alive === true);
+            // Run >= 100 watchdog ticks
+            _sb_tickCbcTurretNetwork(_srv, _lvl, _p, 100);
+            _sb_syncOutpostCbcTurrets(_lvl, _p, _testOp, _ty, "watchdog");
+            _sb_tickCbcTurretNetwork(_srv, _lvl, _p, 200);
+            _sb_syncOutpostCbcTurrets(_lvl, _p, _testOp, _ty, "watchdog");
+            let _t99Watch = _findTurret99();
+            _aliveAfterWatchdog = Boolean(_t99Watch && _t99Watch.alive === true);
+            _mountGoneAfterBoom = String(_lvl.getBlock(Number(_t99Before.mx), Number(_t99Before.my), Number(_t99Before.mz)).id) === "minecraft:air";
+          }
+          _enemyDestroyLifecycleOk = Boolean(_aliveBefore && (!_aliveAfterBoom) && (!_aliveAfterWatchdog) && _mountGoneAfterBoom);
+          if (!_enemyDestroyLifecycleOk) {
+            _err += "enemyLifecycle={before:" + _aliveBefore + ",afterBoom:" + _aliveAfterBoom + ",afterWatch:" + _aliveAfterWatchdog + ",mountGone:" + _mountGoneAfterBoom + "} ";
+          }
+        } catch (_eR6) {
+          _err += String(_eR6);
+        } finally {
+          for (let _ti = 0; _ti < _tmpEnts.length; _ti++) {
+            try { _tmpEnts[_ti].discard(); } catch (_eDt) {}
+          }
+          try { _sb_despawnCbcTurretsBySource(_lvl, _p, "r6_tmp"); } catch (_eDr6) {}
+          try { _sb_despawnCbcTurretsBySource(_lvl, _p, "outpost_99"); } catch (_eD99) {}
+          try {
+            let _tlClean = _sb_loadCbcTurrets(_p);
+            let _tlFiltered = [];
+            for (let _tci = 0; _tci < _tlClean.length; _tci++) {
+              if (_tlClean[_tci] && _tlClean[_tci].source !== "outpost_99" && _tlClean[_tci].source !== "r6_tmp") _tlFiltered.push(_tlClean[_tci]);
+            }
+            _sb_saveCbcTurrets(_p, _tlFiltered);
+          } catch (_eTf) {}
+          for (let _di2 = 0; _di2 < 4; _di2++) {
+            try { _Cbc.despawnAndClearTurret(_lvl, _tx + (_di2 * 10), _ty, _tz); } catch (_eDc) {}
+          }
+          for (let _dx = -4; _dx <= 36; _dx++) {
+            for (let _dz = -12; _dz <= 12; _dz++) {
+              for (let _dy = -2; _dy <= 6; _dy++) {
+                _lvl.getBlock(_tx + _dx, _ty + _dy, _tz + _dz).set("minecraft:air");
+              }
+            }
+          }
+          try { _pl.setItemInHand(_Hand.MAIN_HAND, _prevMain); } catch (_eHm6) {}
+          try { _pl.setPos(_prevPx, _prevPy, _prevPz); } catch (_eTp6) {}
+          _p.putInt("sb_cbc_blocked_player_ops", _prevBlockedOps);
+          _p.putBoolean("sb_paused", _prevPaused);
+          _p.putBoolean("sb_empty_paused", _prevEmpty);
+          _p.putBoolean("sb_victory", _prevVic);
+          _srv.runCommandSilent("forceload remove " + (_tx - 16) + " " + (_tz - 16) + " " + (_tx + 48) + " " + (_tz + 28));
+        }
+        let _okR6 = Boolean(_recipeBlockadeOk && _playerBlockadeOk && _rolesAssembleOk && _combatZeroFfOk && _despawnOk && _enemyDestroyLifecycleOk);
+        _e2e_reply(_ctx, {
+          ok: _okR6,
+          recipeBlockadeOk: _recipeBlockadeOk,
+          playerBlockadeOk: _playerBlockadeOk,
+          rolesAssembleOk: _rolesAssembleOk,
+          combatZeroFfOk: _combatZeroFfOk,
+          despawnOk: _despawnOk,
+          enemyDestroyLifecycleOk: _enemyDestroyLifecycleOk,
+          err: _err
+        });
         return 1;
       }
 

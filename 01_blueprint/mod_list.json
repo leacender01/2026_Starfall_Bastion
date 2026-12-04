@@ -4,7 +4,7 @@
     "terrain_lock_rule": "Only ONE mod with category 'worldgen_terrain' is allowed (thin-crust surface worldgen handled by Datapack).",
     "mc_version": "1.21.1",
     "loader": "neoforge",
-    "total_mods": 138
+    "total_mods": 141
   },
   "mods": [
     {
@@ -1132,11 +1132,11 @@
       "name": "Starfall Structurize Coin Builder",
       "source": "local",
       "filename": "starfall_structurize_bridge-1.0.0.jar",
-      "sha1": "1b3290d4d504e5d992e4d74f1228936bbb1f8551",
+      "sha1": "ba5110be049976bad67f28e1655f4030e574fde5",
       "side": "both",
       "category": "building",
       "author": "StarfallBastion",
-      "sha512": "79a3cd0174d69e76fd771d7e0ec0698c1598c9f98e473f07214b92c1d010e1737847c676aa2366490c3b8d8f22e2da330f6deddce2ac483e3b682d2515a73a26"
+      "sha512": "b20b9ffaeb147790ca572c956d5b62642a8c631db4ada63fd2c365cc1e99fcfe04ffb5db9ba5a3f28b741cb06235a744facf445438d44b66d9e269a37e6e043a"
     },
     {
       "slug": "frontline-combat-pack",
@@ -1937,6 +1937,45 @@
       "side": "client",
       "category": "optimization",
       "author": "thosea"
+    },
+    {
+      "slug": "create",
+      "name": "Create",
+      "source": "modrinth",
+      "project_id": "LNytGWDc",
+      "version_id": "UjX6dr61",
+      "filename": "create-1.21.1-6.0.10.jar",
+      "download_url": "https://cdn.modrinth.com/data/LNytGWDc/versions/UjX6dr61/create-1.21.1-6.0.10.jar",
+      "sha1": "0e97e49837bed766e6f28a4c95b04885d6acc353",
+      "side": "both",
+      "category": "dependency",
+      "author": "simibubi"
+    },
+    {
+      "slug": "rpl",
+      "name": "Ritchie's Projectile Library",
+      "source": "modrinth",
+      "project_id": "B3pb093D",
+      "version_id": "hZ6B2Z0x",
+      "filename": "ritchiesprojectilelib-2.1.2+mc.1.21.1-neoforge.jar",
+      "download_url": "https://cdn.modrinth.com/data/B3pb093D/versions/hZ6B2Z0x/ritchiesprojectilelib-2.1.2%2Bmc.1.21.1-neoforge.jar",
+      "sha1": "ec2e4996f8bee8714173e603e379fef8a6901765",
+      "side": "both",
+      "category": "dependency",
+      "author": "rbasamoyai"
+    },
+    {
+      "slug": "create-big-cannons",
+      "name": "Create Big Cannons",
+      "source": "modrinth",
+      "project_id": "GWp4jCJj",
+      "version_id": "bOiDu0LS",
+      "filename": "createbigcannons-5.11.7+mc.1.21.1.jar",
+      "download_url": "https://cdn.modrinth.com/data/GWp4jCJj/versions/bOiDu0LS/createbigcannons-5.11.7%2Bmc.1.21.1.jar",
+      "sha1": "c90ee0b2142e2c58d233e150cb3a24c7cb07eb2d",
+      "side": "both",
+      "category": "turret_structures",
+      "author": "rbasamoyai"
     }
   ]
 }

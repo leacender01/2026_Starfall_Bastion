@@ -566,20 +566,21 @@ function _sb_spawnTriMob(_sb_lvl, _sb_entityId, _sb_x, _sb_y, _sb_z, _sb_tags, _
     let _dCfg = (typeof _sb_getDiffConfig === "function") ? _sb_getDiffConfig(_diffId) : { mobHpMult: 1.0 };
     let _mobHpMult = Number(_dCfg.mobHpMult || 1.0);
     let _dayM = Math.max(1, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1);
-    let _dayScale = 1.0 + Math.min(1.4, Math.max(0, _dayM - 1) * 0.06);
-    let _isApex = _sb_tags.indexOf("sb_apex_boss") !== -1 || _sb_tags.indexOf("sb_citadel_boss") !== -1;
-    if (!_isApex && _dayM >= 2) {
-      let _hpAttr = _sb_mob.getAttribute(_sb_attrClass.MAX_HEALTH);
-      if (_hpAttr) {
-        let _newHp = Math.min(1024, Math.max(16, Math.round(_hpAttr.getBaseValue() * _dayScale * _mobHpMult)));
-        _hpAttr.setBaseValue(_newHp);
-        _sb_mob.setHealth(_newHp);
-      }
-      if (_dayM >= 3) {
-        let _armAttr = _sb_mob.getAttribute(_sb_attrClass.ARMOR);
-        if (_armAttr) {
-          let _bonusArm = Math.min(10, Math.floor(_dayM / 3));
-          if (_armAttr.getBaseValue() < _bonusArm) _armAttr.setBaseValue(_bonusArm);
+    let _isElite = (_sb_entityId.indexOf("mutantmonsters:") === 0 || _sb_entityId.indexOf("undead_revamp2:") === 0);
+    let _curveOk = false;
+    try {
+      let _HPc = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+      _curveOk = Boolean(_HPc.applyDayMobCurve(_sb_mob, _dayM, _mobHpMult, _isElite));
+    } catch (_eCurve) {}
+    if (!_curveOk) {
+      let _dayScale = 1.0 + Math.min(1.4, Math.max(0, _dayM - 1) * 0.06);
+      let _isApex = _sb_tags.indexOf("sb_apex_boss") !== -1 || _sb_tags.indexOf("sb_citadel_boss") !== -1;
+      if (!_isApex && _dayM >= 2) {
+        let _hpAttr = _sb_mob.getAttribute(_sb_attrClass.MAX_HEALTH);
+        if (_hpAttr) {
+          let _newHp = Math.min(1024, Math.max(16, Math.round(_hpAttr.getBaseValue() * _dayScale * _mobHpMult)));
+          _hpAttr.setBaseValue(_newHp);
+          _sb_mob.setHealth(_newHp);
         }
       }
     }
@@ -634,24 +635,33 @@ function _sb_isHostileEnemy(_sb_ent) {
 function _sb_getDayStageConfig(_sb_dayNum) {
   let _sb_d = Math.max(1, Number(_sb_dayNum || 1));
   if (_sb_d === 1) {
-    return { id: 1, name: "初期警戒 (精銳前哨屍群)", mobCap: 20, waveSize: 8, nightQuota: 24, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
+    return { id: 1, name: "初期警戒 (緩慢前哨屍群)", mobCap: 14, waveSize: 6, nightQuota: 18, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
   }
   if (_sb_d <= 3) {
-    return { id: 1, name: "初期警戒 (精銳前哨屍群)", mobCap: 28, waveSize: 10, nightQuota: 42, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: false, allowHeavyUndead: false };
+    return { id: 1, name: "初期警戒 (緩慢前哨屍群)", mobCap: 18, waveSize: 8, nightQuota: 30, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
   }
   if (_sb_d <= 7) {
-    return { id: 2, name: "腐蝕擴散 (高威脅特感小隊)", mobCap: 38, waveSize: 13, nightQuota: 72, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: false, allowHeavyUndead: false };
+    return { id: 2, name: "腐蝕擴散 (輕裝特感小隊)", mobCap: 24, waveSize: 10, nightQuota: 54, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: false, allowHeavyUndead: false };
   }
   if (_sb_d <= 10) {
-    return { id: 3, name: "特感增援 (重裝突破陣線)", mobCap: 48, waveSize: 16, nightQuota: 105, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: false };
+    return { id: 3, name: "特感增援 (中階突破陣線)", mobCap: 30, waveSize: 12, nightQuota: 80, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: false };
   }
   if (_sb_d <= 14) {
-    return { id: 4, name: "制空威脅 (立體特感壓境)", mobCap: 56, waveSize: 18, nightQuota: 140, allowAir: true, allowSea: true, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+    return { id: 4, name: "制空威脅 (立體特感壓境)", mobCap: 38, waveSize: 14, nightQuota: 110, allowAir: true, allowSea: true, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
   }
-  if (_sb_d <= 24) {
-    return { id: 5, name: "武裝突變 (重裝異變軍團)", mobCap: 64, waveSize: 20, nightQuota: 175, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  if (_sb_d === 15) {
+    return { id: 5, name: "武裝突變 (突變異種先鋒)", mobCap: 38, waveSize: 16, nightQuota: 130, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
   }
-  return { id: 6, name: "全面末日 (終極重甲軍團)", mobCap: 72, waveSize: 22, nightQuota: 210, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  if (_sb_d <= 30) {
+    return { id: 5, name: "武裝突變 (重裝異變軍團)", mobCap: 48, waveSize: 18, nightQuota: 160, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  }
+  if (_sb_d <= 60) {
+    return { id: 6, name: "鋼鐵圍城 (重甲精銳屍潮)", mobCap: 56, waveSize: 20, nightQuota: 185, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  }
+  if (_sb_d <= 99) {
+    return { id: 7, name: "煉獄總攻 (高壓破防軍團)", mobCap: 64, waveSize: 22, nightQuota: 210, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  }
+  return { id: 8, name: "全面末日 (終極apex軍團)", mobCap: 68, waveSize: 24, nightQuota: 240, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
 }
 
 function _sb_getActivePlayerCount(_sb_srv, _sb_p) {
@@ -692,7 +702,7 @@ function _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p, _sb_overrideCount)
     id: _base.id,
     name: _base.name,
     baseMobCap: _base.mobCap,
-    mobCap: Math.min(96, Math.max(_base.mobCap, Math.round(_base.mobCap * _sc.capMult))),
+    mobCap: Math.min(68, Math.max(_base.mobCap, Math.round(_base.mobCap * _sc.capMult))),
     waveSize: Math.min(32, Math.max(_base.waveSize, Math.round(_base.waveSize * _sc.quotaMult))),
     nightQuota: Math.max(_base.nightQuota, Math.round(_base.nightQuota * _sc.quotaMult)),
     allowAir: _base.allowAir,
@@ -902,7 +912,26 @@ function _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p) {
     _sb_hostileCacheTick = Number(_sb_srv.tickCount);
   }
   _sb_hostileCacheCount = _sb_liveCount;
+  try {
+    _sb_p.putInt("sb_night_active_cap", _sb_stage.mobCap);
+    _sb_p.putInt("sb_night_active_last", _sb_liveCount);
+  } catch (_eNac) {}
   return { count: _sb_liveCount, cap: _sb_stage.mobCap, stage: _sb_stage, dayNum: _sb_dayNum, isNight: _sb_isNight };
+}
+
+function _sb_getStageMobReport(_sb_srv, _sb_overworld, _sb_p) {
+  let _dayTime = _sb_overworld ? Number(_sb_overworld.dayTime()) : 0;
+  let _dayNum = Math.max(1, Math.floor(_dayTime / 24000) + 1);
+  let _st = _sb_getScaledStageConfig(_dayNum, _sb_srv, _sb_p);
+  let _cap = (_sb_p && _sb_p.contains("sb_night_active_cap")) ? _sb_p.getInt("sb_night_active_cap") : _st.mobCap;
+  let _last = (_sb_p && _sb_p.contains("sb_night_active_last")) ? _sb_p.getInt("sb_night_active_last") : 0;
+  return {
+    dayNum: _dayNum,
+    stageId: _st.id,
+    stageName: _st.name,
+    cap: _cap,
+    last: _last
+  };
 }
 
 function _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum) {
@@ -1007,7 +1036,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
       _sb_triCount++;
     }
   }
-  let _sb_triCap = Math.min(130, Math.max(10, Math.floor(_sb_stage.mobCap * 0.85)));
+  let _sb_triCap = Math.min(16, Math.max(6, Math.floor(_sb_stage.mobCap * 0.65)));
   if (!_sb_force && _sb_triCount >= _sb_triCap) return 0;
 
   let _sb_budget = _sb_force
@@ -1061,13 +1090,13 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     }
   }
 
-  // 3. Land Domain (cohesive tactical squads: higher elite/special ratio, fewer cannon-fodder zombies)
-  let _sb_landPool = ["minecraft:zombie", "minecraft:skeleton", "minecraft:spider"];
-  if (_sb_dayNum >= 11) {
+  // 3. Land Domain (cohesive tactical squads: slow vanilla start Day 1-3, scaling into elites)
+  let _sb_landPool = ["minecraft:zombie", "minecraft:husk", "minecraft:spider", "minecraft:zombie"];
+  if (_sb_dayNum >= 15) {
     _sb_landPool = ["undead_revamp2:theheavy", "undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "minecraft:zombie"];
-  } else if (_sb_dayNum >= 6) {
-    _sb_landPool = ["undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "undead_revamp2:neocrorines", "minecraft:zombie"];
-  } else if (_sb_dayNum >= 3) {
+  } else if (_sb_dayNum >= 8) {
+    _sb_landPool = ["undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "undead_revamp2:neocrorines", "minecraft:skeleton", "minecraft:zombie"];
+  } else if (_sb_dayNum >= 4) {
     _sb_landPool = ["minecraft:zombie", "minecraft:skeleton", "undead_revamp2:neocrorines", "undead_revamp2:thehunter", "undead_revamp2:thespitter"];
   }
 
@@ -1112,7 +1141,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
       _sb_spawned++;
     }
   }
-  let _eliteSlots = (_sb_dayNum >= 15) ? 3 : ((_sb_dayNum >= 6) ? 2 : ((_sb_dayNum >= 3) ? 1 : 0));
+  let _eliteSlots = (_sb_dayNum >= 15) ? 3 : ((_sb_dayNum >= 6) ? 2 : ((_sb_dayNum >= 4) ? 1 : 0));
   for (let _ei = 0; _ei < _eliteSlots && _sb_spawned < _sb_budget; _ei++) {
     let _sb_mp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 4, _sb_dirs);
     let _sb_my = _sb_findSurfaceY(_sb_lvl, _sb_mp.x, _sb_mp.z);
@@ -1144,4 +1173,77 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   _sb_hostileCacheTick = -1;
   return _sb_spawned;
 }
+
+ServerEvents.loaded(_sb_ev => {
+  try {
+    let _sb_p = _sb_ev.server ? _sb_ev.server.persistentData : null;
+    if (!_sb_p) return;
+    if (!_sb_p.contains("sb_night_active_cap")) _sb_p.putInt("sb_night_active_cap", 14);
+    if (!_sb_p.contains("sb_night_active_last")) _sb_p.putInt("sb_night_active_last", 0);
+  } catch (_eLdW) {}
+});
+
+ServerEvents.tick(_sb_ev => {
+  try {
+    let _srv = _sb_ev.server;
+    if (!_srv || (_srv.tickCount % 40 !== 20)) return;
+    let _p = _srv.persistentData;
+    if (!_p || _p.getBoolean("sb_paused") || _p.getBoolean("sb_empty_paused")) return;
+    let _ow = _srv.overworld();
+    if (!_ow) return;
+    let _cx = _p.getInt("sb_core_x");
+    let _cz = _p.getInt("sb_core_z");
+    _sb_cls("com.starfall.bridge.StarfallServerHotpaths").enforceGlobalHostileCap(_ow, _cx, _cz, 92);
+  } catch (_eGCapT) {}
+});
+
+EntityEvents.spawned(_sb_ev => {
+  try {
+    let _ent = _sb_ev.entity;
+    let _lvl = _sb_ev.level;
+    let _srv = _sb_ev.server;
+    if (!_ent || !_lvl || !_srv || _lvl.isClientSide()) return;
+    if (String(_lvl.dimension) !== "minecraft:overworld") return;
+    if (!_sb_isHostileEnemy(_ent)) return;
+    if (typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_ent)) return;
+    let _p = _srv.persistentData;
+    if (!_p) return;
+    let _dayNum = Math.max(1, Math.floor(Number(_lvl.dayTime()) / 24000) + 1);
+    let _diffId = String(_p.getString("sb_difficulty") || "standard");
+    let _dCfg = (typeof _sb_getDiffConfig === "function") ? _sb_getDiffConfig(_diffId) : { mobHpMult: 1.0 };
+    let _mobHpMult = Number(_dCfg.mobHpMult || 1.0);
+    let _eid = String(_ent.type || "");
+    let _isElite = (_eid.indexOf("mutantmonsters:") === 0 || _eid.indexOf("undead_revamp2:") === 0 || (typeof _sb_isSpecialInfected === "function" && _sb_isSpecialInfected(_ent)));
+    let _HP = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+    _HP.applyDayMobCurve(_ent, _dayNum, _mobHpMult, _isElite);
+    if (_dayNum < 15) {
+      _srv.scheduleInTicks(2, () => {
+        try {
+          if (_ent && _ent.isAlive()) {
+            _HP.stripEarlyBurstGoals(_ent);
+          }
+        } catch (_eSt2) {}
+      });
+    }
+  } catch (_eSpCurve) {}
+});
+
+EntityEvents.beforeHurt(_sb_ev => {
+  try {
+    let _vic = _sb_ev.entity;
+    let _src = _sb_ev.source;
+    if (!_vic || !_src || !_vic.level || _vic.level.isClientSide()) return;
+    if (String(_vic.level.dimension) !== "minecraft:overworld") return;
+    let _srv = _sb_ev.server;
+    let _p = _srv ? _srv.persistentData : null;
+    if (_p && _p.getBoolean("sb_paused")) return;
+    let _dayNum = Math.max(1, Math.floor(Number(_vic.level.dayTime()) / 24000) + 1);
+    if (_dayNum >= 15) return;
+    let _HP = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+    if (Boolean(_HP.shouldThrottleEarlyMobAttack(_vic, _src, _dayNum))) {
+      _sb_ev.setDamage(0.0);
+      _sb_ev.cancel();
+    }
+  } catch (_eAtkCd) {}
+});
 

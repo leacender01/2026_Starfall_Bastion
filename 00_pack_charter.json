@@ -1,6 +1,6 @@
 {
   "pack_name": "2026_Starfall_Bastion",
-  "version": "0.75.1",
+  "version": "0.75.2",
   "github_repo": "leacender01/2026_Starfall_Bastion",
   "charter_locked": true,
   "mc_version": "1.21.1",
@@ -14,7 +14,7 @@
   ],
   "design_redlines": [
     "嚴禁魔法類模組與奇幻法術體系（維持純科幻星際重工畫風）",
-    "嚴禁蒸氣龐克／齒輪風格（不納入Create）",
+    "嚴禁蒸氣龐克／齒輪風格與玩家端 Create 機械遊玩（僅允許系統端自動生成並驅動 Create Big Cannons 現代軍工風格多方塊砲塔結構作為戰鬥與視覺補充；嚴禁玩家取得、合成、放置、拆解或手動操作任何 Create／CBC 物品與方塊）",
     "嚴禁語音模組（不納入Simple Voice Chat）",
     "嚴禁怪物破壞CelesTech大型機器、發射台、AE2儲物核心、物流與電力傳輸線（僅允許攻擊Bastion Core、外圍城牆/門、誘餌塔、兵營與露天鑽礦機）",
     "嚴禁友軍傷害（砲塔、兵營士兵、MFFS護盾、空投小隊與槍械絕不誤傷隊友）",
@@ -126,6 +126,12 @@
       ],
       "enemy_citadel_ending": "Distant Enemy Hivemind Citadel (800-1200 blocks out); Tier 5 CelesTech Penrose Black Hole Engine unlocks strategic nuke (zero block-drop shockwave) to obliterate the Citadel for campaign victory",
       "endgame_nuke_targeting": "Charge Tier 5 strategic nuke at base, then push to Enemy Citadel perimeter to plant laser targeting beacon and hold for 60s before orbital impact"
+    },
+    "cbc_system_turrets": {
+      "system_only": true,
+      "player_craft_obtain_interact_blocked": true,
+      "aesthetic": "modern_military_steel_carbon_obsidian",
+      "roles": ["friendly_aa", "friendly_anti_ground", "enemy_aa", "enemy_anti_ground"]
     }
   }
 }

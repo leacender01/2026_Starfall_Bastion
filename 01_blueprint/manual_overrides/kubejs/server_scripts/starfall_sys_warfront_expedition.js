@@ -829,7 +829,19 @@ function _sb_cmdRoadStatus(_srv, _p, _pl) {
   } catch (_eSg) {}
   let _gapCard = (typeof _sb_isOutpostRoadGap === "function") ? _sb_isOutpostRoadGap(0, -11, "east") : false;
   let _gapDiag = (typeof _sb_isOutpostRoadGap === "function") ? _sb_isOutpostRoadGap(-11, -11, "center") : false;
-  let _snap = "grade=1:3|slab=bidirectional|gap_card=" + _gapCard + "|gap_diag=" + _gapDiag + "|lanes=" + _lanes.length;
+  let _circOk = false;
+  try {
+    let _opsRs = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+    if (_opsRs && _opsRs.length > 0 && typeof _sb_getOutpostGateBearings === "function") {
+      let _b0 = _sb_getOutpostGateBearings(_p, _opsRs[0]);
+      if (_b0 && _b0.length >= 2 && typeof _sb_isCircularOutpostRoadAngle === "function") {
+        let _gx0 = Math.round(Math.cos(_b0[0]) * 12);
+        let _gz0 = Math.round(Math.sin(_b0[0]) * 12);
+        _circOk = Boolean(_sb_isCircularOutpostRoadAngle(_p, _opsRs[0], _gx0, _gz0));
+      }
+    }
+  } catch (_eCircRs) {}
+  let _snap = "grade=1:3|slab=bidirectional|circular_gate=" + _circOk + "|gap_card=" + _gapCard + "|gap_diag=" + _gapDiag + "|edges=" + _segsTotal;
   let _aud = null;
   try {
     if (typeof _sb_auditRoadClearance === "function") _aud = _sb_auditRoadClearance(_srv, _srv.overworld(), _p, false, 0);
@@ -1064,12 +1076,13 @@ function _sb_isProtectedRoadBlock(_p, _bx, _by, _bz, _id, _perp, _dy, _isBridge,
     }
   }
   if (Math.abs(_bx - _cx) <= 2 && Math.abs(_bz - _cz) <= 2) return true;
-  if (Math.abs(_bx - (_cx - 5)) <= 1 && Math.abs(_bz - (_cz + 5)) <= 1) return true; // Commander booth
-  if (Math.abs(_bx - (_cx + 5)) <= 1 && Math.abs(_bz - (_cz - 5)) <= 1) return true; // Quartermaster booth
-  if (_bx >= (_cx + 2) && _bx <= (_cx + 4) && _bz >= (_cz + 2) && _bz <= (_cz + 7) && _by >= (_cy - 6) && _by <= (_cy + 3)) return true; // B1 Stairwell Hood
+  if (Math.abs(_bx - (_cx - 7)) <= 2 && Math.abs(_bz - (_cz + 7)) <= 2) return true; // Commander booth
+  if (Math.abs(_bx - (_cx + 7)) <= 2 && Math.abs(_bz - (_cz - 7)) <= 2) return true; // Quartermaster booth
+  if (_bx >= (_cx + 4) && _bx <= (_cx + 8) && _bz >= (_cz + 4) && _bz <= (_cz + 10) && _by >= (_cy - 6) && _by <= (_cy + 3)) return true; // B1 Stairwell Hood
   if (typeof _sb_isVaultProtectedBlock === "function" && _sb_isVaultProtectedBlock(_p, _bx, _by, _bz)) return true;
   if (_p.getInt("sb_power_lv") > 0 && _p.getInt("sb_power_built_lv") > 0) {
-    if (Math.abs(_bx - _p.getInt("sb_power_x")) <= 3 && Math.abs(_bz - _p.getInt("sb_power_z")) <= 3) return true;
+    let _prx = (_p.getInt("sb_power_lv") >= 4) ? 5 : 3;
+    if (Math.abs(_bx - _p.getInt("sb_power_x")) <= _prx && Math.abs(_bz - _p.getInt("sb_power_z")) <= 4) return true;
   }
   if (typeof _sb_isProtectedMinerRigCoord === "function" && _sb_isProtectedMinerRigCoord(_p, _bx, _bz)) return true;
   if (typeof _sb_isInnerOrePad === "function" && _sb_isInnerOrePad(_bx - _cx, _bz - _cz)) return true;
@@ -1083,8 +1096,13 @@ function _sb_isProtectedRoadBlock(_p, _bx, _by, _bz, _id, _perp, _dy, _isBridge,
     if (_ops) {
       for (let _oiS = 0; _oiS < _ops.length; _oiS++) {
         let _opS = _ops[_oiS];
-        if (Math.max(Math.abs(_bx - _opS.x), Math.abs(_bz - _opS.z)) === 12) {
-          if (typeof _sb_isOutpostRoadGap === "function" && !_sb_isOutpostRoadGap(_bx - _opS.x, _bz - _opS.z, _opS.lane)) {
+        let _dxS = _bx - _opS.x;
+        let _dzS = _bz - _opS.z;
+        let _dS = Math.hypot(_dxS, _dzS);
+        if (_dS >= 11.2 && _dS <= 13.8) {
+          if (typeof _sb_isCircularOutpostRoadAngle === "function") {
+            if (!_sb_isCircularOutpostRoadAngle(_p, _opS, _dxS, _dzS)) return true;
+          } else if (typeof _sb_isOutpostRoadGap === "function" && !_sb_isOutpostRoadGap(_dxS, _dzS, _opS.lane)) {
             return true;
           }
         }
@@ -1094,9 +1112,14 @@ function _sb_isProtectedRoadBlock(_p, _bx, _by, _bz, _id, _perp, _dy, _isBridge,
   if (_ops) {
     for (let _oi = 0; _oi < _ops.length; _oi++) {
       let _op = _ops[_oi];
-      if (Math.abs(_bx - _op.x) <= 1 && Math.abs(_bz - _op.z) <= 1) return true;
-      if (_bx === (_op.x + 4) && _bz === (_op.z - 4)) return true;
-      if (_bx >= (_op.x - 7) && _bx <= (_op.x - 6) && _bz >= (_op.z - 7) && _bz <= (_op.z - 6)) return true;
+      let _dxO = _bx - _op.x;
+      let _dzO = _bz - _op.z;
+      if (Math.abs(_dxO) <= 1 && Math.abs(_dzO) <= 1) return true;
+      if (_dxO === 4 && _dzO === -4) return true;
+      if (_dxO >= -6 && _dxO <= -5 && _dzO >= -6 && _dzO <= -5) return true;
+      if (_dxO >= 4 && _dxO <= 6 && _dzO >= -6 && _dzO <= -4) return true;
+      if (_dxO >= 3 && _dxO <= 6 && _dzO >= 3 && _dzO <= 6) return true;
+      if (_dxO >= -7 && _dxO <= -2 && _dzO >= 2 && _dzO <= 7) return true;
     }
   }
   return false;
@@ -1335,21 +1358,21 @@ function _sb_stepRoadCleanV1(_srv, _lvl, _p) {
     }
 
     if (_populatedLanes > 0 && _ops && _ops.length > 0) {
-      let _expectedLanes = ["center", "east", "south", "north", "west"];
-      for (let _ei = 0; _ei < _expectedLanes.length; _ei++) {
-        let _eln = _expectedLanes[_ei];
+      let _expectedLaneSet = {};
+      for (let _oiE = 0; _oiE < _ops.length; _oiE++) {
+        let _eln = String(_ops[_oiE].lane || "center");
+        if (_expectedLaneSet[_eln]) continue;
         let _earr = _colsObj[_eln];
-        if (_earr && _earr.length > 0) continue;
-        for (let _oi = 0; _oi < _ops.length; _oi++) {
-          let _op = _ops[_oi];
-          if (_op.lane === _eln && Math.hypot(_op.x - _cx, _op.z - _cz) <= 265.0) {
-            if (_lvl.isLoaded(new _Pos(_op.x, 64, _op.z))) {
-              _waitingUnbuiltLoadedLane = true;
-            }
+        if (_earr && _earr.length > 0) {
+          _expectedLaneSet[_eln] = true;
+          continue;
+        }
+        if (Math.hypot(_ops[_oiE].x - _cx, _ops[_oiE].z - _cz) <= 265.0) {
+          if (_lvl.isLoaded(new _Pos(_ops[_oiE].x, 64, _ops[_oiE].z))) {
+            _waitingUnbuiltLoadedLane = true;
             break;
           }
         }
-        if (_waitingUnbuiltLoadedLane) break;
       }
     }
 
@@ -1357,70 +1380,47 @@ function _sb_stepRoadCleanV1(_srv, _lvl, _p) {
       let _segsObj = _sb_wfSegmentCache.segs;
       let _segKeys = Object.keys(_segsObj);
       if (_segKeys.length > 0) {
-        let _matchedSegKeys = {};
+        let _pls = _srv ? _srv.players : null;
+        let _isPointNearActive = function (_px0, _pz0) {
+          if (Math.hypot(_px0 - _cx, _pz0 - _cz) <= 360.0) return true;
+          if (_pls) {
+            for (let _pi = 0; _pi < _pls.size(); _pi++) {
+              let _pl = _pls.get(_pi);
+              if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+              let _d2 = Math.pow(Number(_pl.x) - _px0, 2) + Math.pow(Number(_pl.z) - _pz0, 2);
+              if (_d2 <= (360 * 360)) return true;
+            }
+          }
+          return false;
+        };
+        let _edgeMap = {};
         if (typeof _sb_getWarfrontLaneRoutes === "function") {
           let _rx = _p.getInt("sb_citadel_x");
           let _rz = _p.getInt("sb_citadel_z");
           let _routes = _sb_getWarfrontLaneRoutes(_p, _ops, _cx, _cy, _cz, _rx, _rz, _lvl);
-          let _pls = _srv ? _srv.players : null;
-          let _isPointNearActive = function (_pt) {
-            if (Math.hypot(_pt.x - _cx, _pt.z - _cz) <= 360.0) return true;
-            if (_pls) {
-              for (let _pi = 0; _pi < _pls.size(); _pi++) {
-                let _pl = _pls.get(_pi);
-                if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
-                let _d2 = Math.pow(Number(_pl.x) - _pt.x, 2) + Math.pow(Number(_pl.z) - _pt.z, 2);
-                if (_d2 <= (360 * 360)) return true;
-              }
-            }
-            return false;
-          };
-          let _routeLanes = ["center", "east", "south", "north", "west"];
-          for (let _rli = 0; _rli < _routeLanes.length && !_waitingUnbuiltLoadedLane; _rli++) {
-            let _rln = _routeLanes[_rli];
-            let _pts = _routes[_rln];
-            if (!_pts || _pts.length < 2) continue;
-            for (let _rsi = 0; _rsi < _pts.length - 1; _rsi++) {
-              let _segKey = _rln + "_" + _rsi;
-              let _seg = _segsObj[_segKey];
-              if (!_seg) continue;
-              _matchedSegKeys[_segKey] = true;
-              if (_seg.done === true) continue;
-              let _A = _pts[_rsi];
-              let _B = _pts[_rsi + 1];
-              let _steps = (_seg.steps !== undefined && _seg.steps !== null)
-                ? Math.max(1, Number(_seg.steps))
-                : Math.max(1, Math.round(Math.hypot(_B.x - _A.x, _B.z - _A.z)));
-              let _cur = Number(_seg.cursor || 0);
-              if (_cur > _steps) continue;
-              if (!_isPointNearActive(_A) && !_isPointNearActive(_B)) continue;
-              if (_A.opIdx >= 0 && (_A.yHint === null || _A.yHint === undefined) && !_p.contains("sb_wf_y_" + _A.opIdx)) {
-                if (!_lvl.isLoaded(new _Pos(_A.x, 64, _A.z))) continue;
-              }
-              let _remSteps = _steps - _cur;
-              if (_B.opIdx >= 0 && (_B.yHint === null || _B.yHint === undefined) && !_p.contains("sb_wf_y_" + _B.opIdx) && _remSteps <= 64) {
-                if (!_lvl.isLoaded(new _Pos(_B.x, 64, _B.z))) continue;
-              }
-              let _t = _cur / _steps;
-              let _wx = Math.round(_A.x + (_B.x - _A.x) * _t);
-              let _wz = Math.round(_A.z + (_B.z - _A.z) * _t);
-              if (_lvl.isLoaded(new _Pos(_wx, 64, _wz)) &&
-                  _lvl.isLoaded(new _Pos(_wx + 3, 64, _wz + 3)) &&
-                  _lvl.isLoaded(new _Pos(_wx - 3, 64, _wz - 3))) {
-                _waitingUnbuiltLoadedLane = true;
-                break;
-              }
-            }
+          let _edArr = (_routes && Array.isArray(_routes.edges)) ? _routes.edges : [];
+          for (let _edi = 0; _edi < _edArr.length; _edi++) {
+            _edgeMap[_edArr[_edi].key] = _edArr[_edi];
           }
         }
-        if (!_waitingUnbuiltLoadedLane) {
-          for (let _ski = 0; _ski < _segKeys.length; _ski++) {
-            let _sk = _segKeys[_ski];
-            if (_matchedSegKeys[_sk]) continue;
-            let _seg = _segsObj[_sk];
-            if (!_seg || _seg.done === true || typeof _seg.steps !== "number") continue;
-            let _cur = Number(_seg.cursor || 0);
-            if (_cur > _seg.steps) continue;
+        for (let _ski = 0; _ski < _segKeys.length; _ski++) {
+          let _sk = _segKeys[_ski];
+          let _seg = _segsObj[_sk];
+          if (!_seg || _seg.done === true) continue;
+          let _steps = (typeof _seg.steps === "number") ? Math.max(1, Number(_seg.steps)) : 0;
+          let _cur = Number(_seg.cursor || 0);
+          if (_steps > 0 && _cur > _steps) continue;
+          let _edGeom = _edgeMap[_sk] || null;
+          if (_edGeom) {
+            if (!_isPointNearActive(_edGeom.A.x, _edGeom.A.z) && !_isPointNearActive(_edGeom.B.x, _edGeom.B.z)) continue;
+            let _sm = _edGeom.samples[Math.min(_edGeom.steps, _cur)];
+            if (_sm && _lvl.isLoaded(new _Pos(_sm.rx, 64, _sm.rz)) &&
+                _lvl.isLoaded(new _Pos(_sm.rx + 4, 64, _sm.rz + 4)) &&
+                _lvl.isLoaded(new _Pos(_sm.rx - 4, 64, _sm.rz - 4))) {
+              _waitingUnbuiltLoadedLane = true;
+              break;
+            }
+          } else {
             if (_seg.x !== undefined && _seg.z !== undefined) {
               if (!_lvl.isLoaded(new _Pos(Math.round(_seg.x), 64, Math.round(_seg.z)))) continue;
             }

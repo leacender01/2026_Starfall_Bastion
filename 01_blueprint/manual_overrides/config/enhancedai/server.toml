@@ -501,10 +501,10 @@
 		#How much is enhancedai:spawn_reinforcements_chance reduced by each time a reinforcement is spawned.
 		# Default: 0.05
 		# Range: -1.7976931348623157E308 ~ 1.7976931348623157E308
-		"Charge per spawn" = 0.05
+		"Charge per spawn" = 0.25
 		# Default: 1.0
 		# Range: -1.7976931348623157E308 ~ 1.7976931348623157E308
-		"Leader spawn reinforcements chance" = 1.0
+		"Leader spawn reinforcements chance" = 0.35
 		"Reinforces can spawn as leader" = false
 		#If true, leader mobs will have 4x health and +10 armor.
 		"Bonus stats" = true
@@ -723,7 +723,7 @@
 		#Chance for a mob to be able to lunge. Rolled when the mob spawns.
 		# Default: 1.0
 		# Range: 0.0 ~ 1.0
-		Chance = 1.0
+		Chance = 0.35
 		#Minimum distance from the target to lunge
 		# Default: 3.0
 		# Range: 0.0 ~ 32.0
@@ -749,13 +749,13 @@
 		[Mobs."Lunge at target".Cooldown]
 			# Default: 160.0
 			# Range: 0.0 ~ 6000.0
-			"Easy/Peaceful" = 160.0
+			"Easy/Peaceful" = 180.0
 			# Default: 100.0
 			# Range: 0.0 ~ 6000.0
-			Normal = 100.0
+			Normal = 140.0
 			# Default: 80.0
 			# Range: 0.0 ~ 6000.0
-			Hard = 80.0
+			Hard = 100.0
 
 	#Mobs can mine blocks to reach the target. Uses off-hand item to mine by default, can be changed with the config or Data Keys. Only mobs in the entity type tag enhancedai:mobs/can_mine can spawn with the ability to mine and blocks in the tag enhancedai:miner_blacklist cannot be mined. This feature also adds the block reach attribute to all entities.
 	[Mobs."Miner mobs"]
@@ -1005,10 +1005,10 @@
 		[Mobs."Web thrower".Cooldown]
 			# Default: 40.0
 			# Range: 1.0 ~ 1200.0
-			Minimum = 40.0
+			Minimum = 60.0
 			# Default: 60.0
 			# Range: 1.0 ~ 1200.0
-			Maximum = 60.0
+			Maximum = 90.0
 
 		#Distance Required for the mobs to throw webs. Setting 'Minimum' to 0 will make the mob throw webs even when attacking the player.
 		[Mobs."Web thrower".Distance]
@@ -1097,10 +1097,10 @@
 		[Illagers."Pillager shoot"."Shooting cooldown"]
 			# Default: 20.0
 			# Range: 0.0 ~ 1.7976931348623157E308
-			Minimum = 20.0
+			Minimum = 25.0
 			# Default: 40.0
 			# Range: 0.0 ~ 1.7976931348623157E308
-			Maximum = 40.0
+			Maximum = 45.0
 
 		#How much inaccuracy does the arrow fired by pillagers have. Vanilla pillagers have 10/6/2 inaccuracy in easy/normal/hard difficulty.
 		[Illagers."Pillager shoot".Inaccuracy]
@@ -1257,16 +1257,16 @@
 			Minimum = 35.0
 			# Default: 40.0
 			# Range: 0.0 ~ 1.7976931348623157E308
-			Maximum = 40.0
+			Maximum = 45.0
 
 		#The ticks the skeleton charges the bow. at least 20 ticks for a full charge.
 		[Skeletons."Skeleton shoot"."Bow charge ticks"]
 			# Default: 15.0
 			# Range: 0.0 ~ 1.7976931348623157E308
-			Minimum = 15.0
+			Minimum = 20.0
 			# Default: 30.0
 			# Range: 0.0 ~ 1.7976931348623157E308
-			Maximum = 30.0
+			Maximum = 35.0
 
 		#How much inaccuracy does the arrow fired by skeletons have. Vanilla skeletons have 10/6/2 inaccuracy in easy/normal/hard difficulty.
 		[Skeletons."Skeleton shoot".Inaccuracy]
