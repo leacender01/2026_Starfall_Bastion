@@ -4530,15 +4530,18 @@ ServerEvents.commandRegistry(_ev => {
           let _hasReal38 = Boolean(_srv.players && _srv.players.size() > 0);
           let _sqX38 = _hasReal38 ? 76 : 24;
           let _sqZ38 = 12;
-          let _clX38 = -92;
-          let _clZ38 = -12;
+          let _clX38 = 90;
+          let _clZ38 = 12;
           if (_hasReal38) {
             let _pl0 = _srv.players.get(0);
-            if (_pl0 && Math.hypot(Number(_pl0.x) - (_cx38s + _sqX38), Number(_pl0.z) - (_cz38s + _sqZ38)) < 20.0) {
+            if (_pl0 && (
+              Math.hypot(Number(_pl0.x) - (_cx38s + _sqX38), Number(_pl0.z) - (_cz38s + _sqZ38)) < 20.0 ||
+              Math.hypot(Number(_pl0.x) - (_cx38s + _clX38), Number(_pl0.z) - (_cz38s + _clZ38)) < 20.0
+            )) {
               _sqX38 = -76;
               _sqZ38 = -12;
-              _clX38 = 92;
-              _clZ38 = 12;
+              _clX38 = -90;
+              _clZ38 = -12;
             }
           }
           let _zxC = _hasReal38 ? (_cx38s + _clX38) : (_cx38s + 5);
@@ -4633,6 +4636,9 @@ ServerEvents.commandRegistry(_ev => {
         let _swarmOk = false;
         let _swarmErr = "";
         let _found38 = 0;
+        let _closeAlive = false;
+        let _closeY = -999;
+        let _plAlive = false;
         try {
           let _Swarm38 = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
           let _AABB38 = _sb_cls("net.minecraft.world.phys.AABB");
@@ -4648,7 +4654,10 @@ ServerEvents.commandRegistry(_ev => {
             }
           }
           _found38 = _toDiscard.length;
+          _closeAlive = Boolean(_closeEnt38 && _closeEnt38.isAlive());
+          _closeY = _closeEnt38 ? Number(_closeEnt38.y) : -999;
           let _pl38 = (_srv.players && _srv.players.size() > 0) ? _srv.players.get(0) : null;
+          _plAlive = Boolean(_pl38 && _pl38.isAlive());
           let _px38 = _pl38 ? Number(_pl38.x) : 0, _py38 = _pl38 ? Number(_pl38.y) : 0, _pz38 = _pl38 ? Number(_pl38.z) : 0;
           let _yaw38 = _pl38 ? Number(typeof _pl38.getYRot === "function" ? _pl38.getYRot() : 0.0) : 0.0;
           let _pit38 = _pl38 ? Number(typeof _pl38.getXRot === "function" ? _pl38.getXRot() : 0.0) : 0.0;
@@ -4656,10 +4665,11 @@ ServerEvents.commandRegistry(_ev => {
           if (!isFinite(_pit38)) _pit38 = 0.0;
           try {
             if (_pl38 && _closeEnt38) {
+              let _tpDx38 = (Number(_closeEnt38.x) >= _cx38) ? 2.0 : -2.0;
               try {
-                _pl38.teleportTo(_lvl, Number(_closeEnt38.x) + 2.0, Number(_closeEnt38.y), Number(_closeEnt38.z), _yaw38, _pit38);
+                _pl38.teleportTo(_lvl, Number(_closeEnt38.x) + _tpDx38, Number(_closeEnt38.y), Number(_closeEnt38.z), _yaw38, _pit38);
               } catch (_eTpL38) {
-                _pl38.teleportTo("minecraft:overworld", Number(_closeEnt38.x) + 2.0, Number(_closeEnt38.y), Number(_closeEnt38.z), _yaw38, _pit38);
+                _pl38.teleportTo("minecraft:overworld", Number(_closeEnt38.x) + _tpDx38, Number(_closeEnt38.y), Number(_closeEnt38.z), _yaw38, _pit38);
               }
             }
             _Swarm38.tickSwarm(_lvl, _cx38, _cy38, _cz38, _tick38);
@@ -4713,6 +4723,9 @@ ServerEvents.commandRegistry(_ev => {
           swarmOk: _swarmOk,
           swarmErr: _swarmErr,
           found38: _found38,
+          closeAlive: _closeAlive,
+          closeY: _closeY,
+          plAlive: _plAlive,
           activeSquads: _activeSquads,
           leaders: _leaders,
           followersSteered: _followersSteered,
