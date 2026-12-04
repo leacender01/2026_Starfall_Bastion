@@ -1132,11 +1132,11 @@
       "name": "Starfall Structurize Coin Builder",
       "source": "local",
       "filename": "starfall_structurize_bridge-1.0.0.jar",
-      "sha1": "ba5110be049976bad67f28e1655f4030e574fde5",
+      "sha1": "f72cacaae9549a932cc3d6267021e8c031293ae3",
       "side": "both",
       "category": "building",
       "author": "StarfallBastion",
-      "sha512": "b20b9ffaeb147790ca572c956d5b62642a8c631db4ada63fd2c365cc1e99fcfe04ffb5db9ba5a3f28b741cb06235a744facf445438d44b66d9e269a37e6e043a"
+      "sha512": "ff240198b59e9f3b2fc8885abf5f7faf14effe6211529430a7071f92157190e68fe606d96ce0fe5e1089eba21340265d6e68564f3d987589bf50dee4cc6c7555"
     },
     {
       "slug": "frontline-combat-pack",

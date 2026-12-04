@@ -479,20 +479,69 @@ function _sb_cmdBloodMoon(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub) {
 // R6: System-Only Create Big Cannons (CBC) Turrets & Player Blockade
 // =========================================================================
 
+var _sb_cbcTurretsCache = null;
+var _sb_cbcTurretsCacheRaw = null;
+var _sb_cbcClassCache = null;
+var _sb_cbcPosClass = null;
+var _sb_cbcAabbClass = null;
+
+function _sb_invalidateCbcTurretsCache() {
+  _sb_cbcTurretsCache = null;
+  _sb_cbcTurretsCacheRaw = null;
+}
+
+globalThis._sb_invalidateCbcTurretsCache = _sb_invalidateCbcTurretsCache;
+
+function _sb_getCbcBridge() {
+  if (_sb_cbcClassCache !== null) return _sb_cbcClassCache;
+  try {
+    _sb_cbcClassCache = _sb_cls("com.starfall.bridge.StarfallCbcTurretBridge");
+  } catch (_eCbcGet) {
+    _sb_cbcClassCache = null;
+  }
+  return _sb_cbcClassCache;
+}
+
+function _sb_getCbcPosClass() {
+  if (_sb_cbcPosClass === null) {
+    _sb_cbcPosClass = _sb_cls("net.minecraft.core.BlockPos");
+  }
+  return _sb_cbcPosClass;
+}
+
+function _sb_getCbcAabbClass() {
+  if (_sb_cbcAabbClass === null) {
+    _sb_cbcAabbClass = _sb_cls("net.minecraft.world.phys.AABB");
+  }
+  return _sb_cbcAabbClass;
+}
+
 function _sb_loadCbcTurrets(_sb_p) {
-  let _raw = _sb_p ? String(_sb_p.getString("sb_cbc_turrets_json") || "[]") : "[]";
+  if (!_sb_p) return [];
+  let _raw = String(_sb_p.getString("sb_cbc_turrets_json") || "[]");
+  if (_sb_cbcTurretsCache !== null && _sb_cbcTurretsCacheRaw === _raw) {
+    return _sb_cbcTurretsCache;
+  }
   try {
     let _arr = JSON.parse(_raw);
-    return Array.isArray(_arr) ? _arr : [];
+    _sb_cbcTurretsCache = Array.isArray(_arr) ? _arr : [];
+    _sb_cbcTurretsCacheRaw = _raw;
+    return _sb_cbcTurretsCache;
   } catch (_eCt) {
-    return [];
+    _sb_cbcTurretsCache = [];
+    _sb_cbcTurretsCacheRaw = "[]";
+    return _sb_cbcTurretsCache;
   }
 }
 
 function _sb_saveCbcTurrets(_sb_p, _list) {
   if (!_sb_p) return;
   try {
-    _sb_p.putString("sb_cbc_turrets_json", JSON.stringify(_list || []));
+    let _arr = Array.isArray(_list) ? _list : [];
+    let _raw = JSON.stringify(_arr);
+    _sb_p.putString("sb_cbc_turrets_json", _raw);
+    _sb_cbcTurretsCache = _arr;
+    _sb_cbcTurretsCacheRaw = _raw;
   } catch (_eSct) {}
 }
 
@@ -762,18 +811,22 @@ function _sb_isCbcAirHostile(_ent, _mountY) {
 
 function _sb_tickCbcTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return;
-  let _Cbc = null;
-  try { _Cbc = _sb_cls("com.starfall.bridge.StarfallCbcTurretBridge"); } catch (_eCc) { return; }
-  if (!_Cbc) return;
-
-  try { _Cbc.tickPendingEnemyShells(_sb_lvl, _sb_tick); } catch (_ePs) {}
-  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return;
-
-  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
-  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+  let _evenTick = ((_sb_tick % 2) === 0);
   let _doWatchdog = ((_sb_tick % 100) === 0);
   let _doCombat = ((_sb_tick % 10) === 0);
+  if (!_evenTick && !_doWatchdog && !_doCombat) return;
+
+  let _Cbc = _sb_getCbcBridge();
+  if (!_Cbc) return;
+
+  if (_evenTick) {
+    try { _Cbc.tickPendingEnemyShells(_sb_lvl, _sb_tick); } catch (_ePs) {}
+  }
   if (!_doWatchdog && !_doCombat) return;
+  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return;
+
+  let _Pos = _sb_getCbcPosClass();
+  let _AABB = _sb_getCbcAabbClass();
 
   if (_doWatchdog) {
     // Cleanup destroyed enemy mounts BEFORE watchdog sync so dead turrets are marked alive=false and never respawned
@@ -813,6 +866,15 @@ function _sb_tickCbcTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
 
   let _list = _sb_loadCbcTurrets(_sb_p);
   if (_list.length === 0) return;
+
+  let _plCoords = [];
+  if (_doCombat && _sb_srv.players) {
+    for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
+      let _pl = _sb_srv.players.get(_pi);
+      if (!_pl || !_pl.isAlive() || _pl.isSpectator()) continue;
+      _plCoords.push({ x: Number(_pl.x), z: Number(_pl.z) });
+    }
+  }
 
   let _basePowered = (_sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
   let _citadelAlive = _sb_p.getBoolean("sb_citadel_alive");
@@ -863,6 +925,28 @@ function _sb_tickCbcTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
         _Cbc.despawnAndClearTurret(_sb_lvl, _mx, _my, _mz);
         _dirty = true;
         continue;
+      }
+    }
+
+    if (_t.role === "enemy_aa" || _t.role === "enemy_ag") {
+      let _nearPlayer = false;
+      for (let _pci = 0; _pci < _plCoords.length; _pci++) {
+        let _pc = _plCoords[_pci];
+        let _pdx = _pc.x - _mx;
+        let _pdz = _pc.z - _mz;
+        if ((_pdx * _pdx + _pdz * _pdz) <= 19600.0) {
+          _nearPlayer = true;
+          break;
+        }
+      }
+      if (!_nearPlayer) {
+        if (_t.role === "enemy_aa") continue;
+        let _opCombat = false;
+        if (_t.source && _t.source.indexOf("outpost_") === 0) {
+          let _opCapKey = "sb_wf_cap_pct_" + _t.source.substring(8);
+          if (_sb_p.contains(_opCapKey) && _sb_p.getInt(_opCapKey) > 0) _opCombat = true;
+        }
+        if (!_opCombat) continue;
       }
     }
 
@@ -972,6 +1056,14 @@ PlayerEvents.inventoryChanged(_sb_ev => {
       _sb_recordCbcBlockedOp(_p, _pl, "§c[系統禁制] Create／CBC 物件僅供系統砲塔驅動，已自動回收。");
     }
   } catch (_eCbcInv) {}
+});
+
+ServerEvents.unloaded(_evUnl => {
+  _sb_invalidateCbcTurretsCache();
+  try {
+    let _CbcU = _sb_getCbcBridge();
+    if (_CbcU) _CbcU.clearPendingEnemyShells();
+  } catch (_eUnl) {}
 });
 
 

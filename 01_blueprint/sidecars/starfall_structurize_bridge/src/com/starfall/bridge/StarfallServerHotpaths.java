@@ -483,7 +483,6 @@ public final class StarfallServerHotpaths {
         }
 
         int cap = Math.max(0, mobCap);
-        int stageCount = kept.size();
         if (kept.size() > cap) {
             kept.sort(Comparator
                     .comparing(KeptHostile::nearPlayer)
@@ -496,16 +495,9 @@ public final class StarfallServerHotpaths {
                 } catch (Throwable ignored) {
                 }
             }
-            stageCount = cap;
+            return cap;
         }
-        enforceGlobalHostileCap(level, cx, cz, 92);
-        int aliveStage = 0;
-        for (int i = kept.size() - stageCount; i < kept.size(); i++) {
-            if (i >= 0 && kept.get(i).ent().isAlive()) {
-                aliveStage++;
-            }
-        }
-        return aliveStage;
+        return kept.size();
     }
 
     private record GlobalHostileEntry(
@@ -520,6 +512,17 @@ public final class StarfallServerHotpaths {
     public static int enforceGlobalHostileCap(ServerLevel level, int cx, int cz, int maxTotalHostiles) {
         if (level == null) return 0;
         int cap = Math.max(1, maxTotalHostiles);
+        List<LivingEntity> hostiles = new ArrayList<>(96);
+        for (Entity ent : level.getAllEntities()) {
+            if (!(ent instanceof LivingEntity le) || !le.isAlive() || (ent instanceof Player)) continue;
+            if (isFriendlyDefender(ent) || !isHostileEnemy(ent)) continue;
+            hostiles.add(le);
+        }
+        int total = hostiles.size();
+        if (total <= cap) {
+            return total;
+        }
+
         List<ServerPlayer> players = new ArrayList<>();
         for (ServerPlayer sp : level.players()) {
             if (sp != null && sp.isAlive() && !sp.isSpectator()) {
@@ -528,12 +531,10 @@ public final class StarfallServerHotpaths {
         }
 
         int bossCount = 0;
-        List<GlobalHostileEntry> trimmables = new ArrayList<>();
-        for (Entity ent : level.getAllEntities()) {
-            if (!(ent instanceof LivingEntity le) || !le.isAlive()) continue;
-            if (ent instanceof Player || isFriendlyDefender(ent)) continue;
-            if (!isHostileEnemy(ent)) continue;
-            Set<String> tags = ent.getTags();
+        List<GlobalHostileEntry> trimmables = new ArrayList<>(total);
+        for (int i = 0; i < total; i++) {
+            LivingEntity le = hostiles.get(i);
+            Set<String> tags = le.getTags();
             boolean isProtectedBoss = tags != null && (tags.contains("sb_apex_boss")
                     || tags.contains("sb_citadel_boss")
                     || tags.contains("sb_contract_target")
@@ -542,8 +543,8 @@ public final class StarfallServerHotpaths {
                 bossCount++;
                 continue;
             }
-            double ex = ent.getX();
-            double ez = ent.getZ();
+            double ex = le.getX();
+            double ez = le.getZ();
             boolean nearPlayer = false;
             double minDistSq = Double.MAX_VALUE;
             if (!players.isEmpty()) {
@@ -565,20 +566,21 @@ public final class StarfallServerHotpaths {
             boolean keepPriority = tags != null && (tags.contains("sb_citadel_guard")
                     || tags.contains("sb_citadel_aa")
                     || tags.contains("sb_bm_sapper")
-                    || tags.contains("sb_poi_guard"));
+                    || tags.contains("sb_poi_guard")
+                    || tags.contains("sb_cap_defender"));
             boolean isLaneEnemy = tags != null && (tags.contains("sb_lane_enemy")
                     || tags.contains("sb_cap_defender"));
             trimmables.add(new GlobalHostileEntry(le, nearPlayer, keepPriority, isLaneEnemy, minDistSq));
         }
 
-        int total = bossCount + trimmables.size();
-        if (total > cap && !trimmables.isEmpty()) {
+        int effectiveTotal = bossCount + trimmables.size();
+        if (effectiveTotal > cap && !trimmables.isEmpty()) {
             trimmables.sort(Comparator
                     .comparing(GlobalHostileEntry::nearPlayer)
                     .thenComparing(GlobalHostileEntry::keepPriority)
-                    .thenComparing((GlobalHostileEntry g) -> !g.isLaneEnemy())
+                    .thenComparing(GlobalHostileEntry::isLaneEnemy)
                     .thenComparingDouble((GlobalHostileEntry g) -> -g.minDistSq()));
-            int toDiscard = Math.min(trimmables.size(), total - cap);
+            int toDiscard = Math.min(trimmables.size(), effectiveTotal - cap);
             int discarded = 0;
             for (int i = 0; i < toDiscard; i++) {
                 try {
@@ -587,9 +589,9 @@ public final class StarfallServerHotpaths {
                 } catch (Throwable ignored) {
                 }
             }
-            total -= discarded;
+            effectiveTotal -= discarded;
         }
-        return total;
+        return effectiveTotal;
     }
 
     private static final ResourceLocation DAY_CURVE_HP_MOD = ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "day_curve_hp");

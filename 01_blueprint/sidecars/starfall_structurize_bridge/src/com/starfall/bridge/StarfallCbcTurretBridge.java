@@ -43,7 +43,9 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.level.PistonEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +73,7 @@ public final class StarfallCbcTurretBridge {
     private static final AtomicInteger BLOCKED_OPS = new AtomicInteger(0);
     private static final Map<UUID, Long> LAST_BLOCK_WARN_MS = new ConcurrentHashMap<>();
     private static final List<PendingEnemyShell> PENDING_SHELLS = new ArrayList<>();
+    private static volatile boolean hasPendingShells = false;
 
     private static volatile Class<?> MOUNT_BE_CLASS;
     private static volatile Class<?> CANNON_BE_INTERFACE;
@@ -122,6 +125,33 @@ public final class StarfallCbcTurretBridge {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onBlockPlace);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onExplosionDetonate);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onPistonPre);
+        NeoForge.EVENT_BUS.addListener(StarfallCbcTurretBridge::onLevelUnload);
+        NeoForge.EVENT_BUS.addListener(StarfallCbcTurretBridge::onServerStopped);
+    }
+
+    public static void clearPendingEnemyShells() {
+        synchronized (PENDING_SHELLS) {
+            PENDING_SHELLS.clear();
+            hasPendingShells = false;
+        }
+    }
+
+    private static void onLevelUnload(LevelEvent.Unload event) {
+        if (!(event.getLevel() instanceof ServerLevel sl)) return;
+        synchronized (PENDING_SHELLS) {
+            for (int i = PENDING_SHELLS.size() - 1; i >= 0; i--) {
+                if (PENDING_SHELLS.get(i).level == sl) {
+                    PENDING_SHELLS.remove(i);
+                }
+            }
+            hasPendingShells = !PENDING_SHELLS.isEmpty();
+        }
+        LAST_BLOCK_WARN_MS.clear();
+    }
+
+    private static void onServerStopped(ServerStoppedEvent event) {
+        clearPendingEnemyShells();
+        LAST_BLOCK_WARN_MS.clear();
     }
 
     private static void ensureReflection() {
@@ -885,12 +915,18 @@ public final class StarfallCbcTurretBridge {
         float normYaw = Mth.wrapDegrees(yawDeg);
         float clampedPitch = Mth.clamp(pitchDeg, -contraption.maximumDepression(), contraption.maximumElevation());
 
+        Direction dir = contraption.getInitialOrientation();
+        float sign = ((dir.getAxisDirection() == Direction.AxisDirection.POSITIVE) == (dir.getAxis() == Direction.Axis.X)) ? 1.0f : -1.0f;
+        float prevYaw = contraption.yaw;
+        float prevPitch = contraption.pitch * sign;
+        if (Math.abs(Mth.wrapDegrees(normYaw - prevYaw)) < 0.5f && Math.abs(clampedPitch - prevPitch) < 0.5f) {
+            return true;
+        }
+
         try {
             if (SET_YAW_METHOD != null) SET_YAW_METHOD.invoke(be, normYaw);
             if (SET_PITCH_METHOD != null) SET_PITCH_METHOD.invoke(be, clampedPitch);
 
-            Direction dir = contraption.getInitialOrientation();
-            float sign = ((dir.getAxisDirection() == Direction.AxisDirection.POSITIVE) == (dir.getAxis() == Direction.Axis.X)) ? 1.0f : -1.0f;
             contraption.yaw = normYaw;
             contraption.pitch = clampedPitch * sign;
 
@@ -927,28 +963,39 @@ public final class StarfallCbcTurretBridge {
         float elevDeg = (float) Math.toDegrees(Math.atan2(dy, Math.max(0.05, horiz)));
 
         Direction initDir = contraption.getInitialOrientation();
+        float sign = ((initDir.getAxisDirection() == Direction.AxisDirection.POSITIVE) == (initDir.getAxis() == Direction.Axis.X)) ? 1.0f : -1.0f;
+        float origYaw = contraption.yaw;
+        float origPitch = contraption.pitch;
+        float maxDep = contraption.maximumDepression();
+        float maxElev = contraption.maximumElevation();
+
         Vec3 localFwd = Vec3.atLowerCornerOf(initDir.getNormal());
-        float bestYaw = relYaw;
-        float bestPitch = elevDeg;
+        float bestYaw = Mth.wrapDegrees(relYaw);
+        float bestPitch = Mth.clamp(elevDeg, -maxDep, maxElev);
         Vec3 targetDir = new Vec3(dx, dy, dz).normalize();
 
         double bestDot = -2.0;
         float[] yawCands = new float[] { relYaw, Mth.wrapDegrees(-relYaw), Mth.wrapDegrees(worldYaw) };
         float[] pitchCands = new float[] { elevDeg, -elevDeg };
         for (float yc : yawCands) {
+            float ny = Mth.wrapDegrees(yc);
             for (float pc : pitchCands) {
-                if (!rotateAndAimTurret(level, mx, my, mz, yc, pc)) continue;
+                float cp = Mth.clamp(pc, -maxDep, maxElev);
+                contraption.yaw = ny;
+                contraption.pitch = cp * sign;
                 Vec3 rotated = contraption.applyRotation(localFwd, 1.0f);
                 if (rotated.lengthSqr() > 1.0E-6) {
                     double dot = rotated.normalize().dot(targetDir);
                     if (dot > bestDot) {
                         bestDot = dot;
-                        bestYaw = yc;
-                        bestPitch = pc;
+                        bestYaw = ny;
+                        bestPitch = cp;
                     }
                 }
             }
         }
+        contraption.yaw = origYaw;
+        contraption.pitch = origPitch;
         rotateAndAimTurret(level, mx, my, mz, bestYaw, bestPitch);
         return new float[] { bestYaw, bestPitch };
     }
@@ -1073,14 +1120,19 @@ public final class StarfallCbcTurretBridge {
         spawnWarningRing(level, tx, ty, tz, 2.8);
         synchronized (PENDING_SHELLS) {
             PENDING_SHELLS.add(new PendingEnemyShell(level, tickNow + 24, muzX, muzY, muzZ, tx, ty, tz, damage));
+            hasPendingShells = true;
         }
         return true;
     }
 
     public static int tickPendingEnemyShells(ServerLevel level, int tickNow) {
-        if (level == null || level.isClientSide()) return 0;
+        if (!hasPendingShells || level == null || level.isClientSide()) return 0;
         int detonated = 0;
         synchronized (PENDING_SHELLS) {
+            if (PENDING_SHELLS.isEmpty()) {
+                hasPendingShells = false;
+                return 0;
+            }
             for (int i = PENDING_SHELLS.size() - 1; i >= 0; i--) {
                 PendingEnemyShell s = PENDING_SHELLS.get(i);
                 if (s.level != level || (s.impactTick - tickNow) > 120 || (tickNow - s.impactTick) > 60) {
@@ -1115,6 +1167,7 @@ public final class StarfallCbcTurretBridge {
                     }
                 }
             }
+            hasPendingShells = !PENDING_SHELLS.isEmpty();
         }
         return detonated;
     }
@@ -1152,6 +1205,7 @@ public final class StarfallCbcTurretBridge {
         int cleared = 0;
         synchronized (PENDING_SHELLS) {
             PENDING_SHELLS.clear();
+            hasPendingShells = false;
         }
         if (pdata != null && pdata.contains("sb_cbc_turrets_json")) {
             try {

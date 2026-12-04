@@ -273,8 +273,12 @@ class PrismClientRunner:
         roadweaver_cfg = PRISM_MINECRAFT_DIR / "config" / "roadweaver" / "roadweaver.json"
         soundphys_cfg = PRISM_MINECRAFT_DIR / "config" / "sound_physics_remastered" / "soundphysics.properties"
         enhancedai_cfg = PRISM_MINECRAFT_DIR / "config" / "enhancedai" / "server.toml"
+        create_common_cfg = PRISM_MINECRAFT_DIR / "config" / "create-common.toml"
+        hordes_common_cfg = PRISM_MINECRAFT_DIR / "config" / "hordes-common.toml"
+        improvedmobs_cfg = PRISM_MINECRAFT_DIR / "config" / "improvedmobs" / "common.toml"
         cli_scripts_dir = PRISM_MINECRAFT_DIR / "kubejs" / "client_scripts"
         srv_scripts_dir = PRISM_MINECRAFT_DIR / "kubejs" / "server_scripts"
+        startup_scripts_dir = PRISM_MINECRAFT_DIR / "kubejs" / "startup_scripts"
         assets_dir = PRISM_MINECRAFT_DIR / "kubejs" / "assets"
         ss_dir = PRISM_MINECRAFT_DIR / "screenshots"
 
@@ -295,8 +299,12 @@ class PrismClientRunner:
             "roadweaver_cfg": _read_bytes_long(roadweaver_cfg),
             "soundphys_cfg": _read_bytes_long(soundphys_cfg),
             "enhancedai_cfg": _read_bytes_long(enhancedai_cfg),
+            "create_common_cfg": _read_bytes_long(create_common_cfg),
+            "hordes_common_cfg": _read_bytes_long(hordes_common_cfg),
+            "improvedmobs_cfg": _read_bytes_long(improvedmobs_cfg),
             "client_scripts": _snapshot_tree_bytes(cli_scripts_dir),
             "server_scripts": _snapshot_tree_bytes(srv_scripts_dir),
+            "startup_scripts": _snapshot_tree_bytes(startup_scripts_dir),
             "kubejs_assets": _snapshot_tree_bytes(assets_dir),
         }
 
@@ -521,7 +529,7 @@ class PrismClientRunner:
         if is_file(src_jar):
             copy_file_long(src_jar, PRISM_MINECRAFT_DIR / "mods" / "starfall_structurize_bridge-1.0.0.jar")
 
-        for folder in ("client_scripts", "server_scripts", "assets"):
+        for folder in ("client_scripts", "server_scripts", "startup_scripts", "assets"):
             src_sub = SOURCE_CLIENT_DIR / "kubejs" / folder
             dst_sub = PRISM_MINECRAFT_DIR / "kubejs" / folder
             if is_dir(src_sub):
@@ -533,9 +541,12 @@ class PrismClientRunner:
             ("roadweaver", "roadweaver.json"),
             ("sound_physics_remastered", "soundphysics.properties"),
             ("enhancedai", "server.toml"),
+            ("create-common.toml",),
+            ("hordes-common.toml",),
+            ("improvedmobs", "common.toml"),
         ):
-            src_cfg = SOURCE_CLIENT_DIR / "config" / rel_cfg[0] / rel_cfg[1]
-            dst_cfg = PRISM_MINECRAFT_DIR / "config" / rel_cfg[0] / rel_cfg[1]
+            src_cfg = SOURCE_CLIENT_DIR.joinpath("config", *rel_cfg)
+            dst_cfg = PRISM_MINECRAFT_DIR.joinpath("config", *rel_cfg)
             if is_file(src_cfg):
                 copy_file_long(src_cfg, dst_cfg)
 
@@ -600,6 +611,9 @@ class PrismClientRunner:
         roadweaver_cfg = PRISM_MINECRAFT_DIR / "config" / "roadweaver" / "roadweaver.json"
         soundphys_cfg = PRISM_MINECRAFT_DIR / "config" / "sound_physics_remastered" / "soundphysics.properties"
         enhancedai_cfg = PRISM_MINECRAFT_DIR / "config" / "enhancedai" / "server.toml"
+        create_common_cfg = PRISM_MINECRAFT_DIR / "config" / "create-common.toml"
+        hordes_common_cfg = PRISM_MINECRAFT_DIR / "config" / "hordes-common.toml"
+        improvedmobs_cfg = PRISM_MINECRAFT_DIR / "config" / "improvedmobs" / "common.toml"
 
         single_files = [
             ("instance.cfg", cfg_path),
@@ -612,6 +626,9 @@ class PrismClientRunner:
             ("roadweaver_cfg", roadweaver_cfg),
             ("soundphys_cfg", soundphys_cfg),
             ("enhancedai_cfg", enhancedai_cfg),
+            ("create_common_cfg", create_common_cfg),
+            ("hordes_common_cfg", hordes_common_cfg),
+            ("improvedmobs_cfg", improvedmobs_cfg),
         ]
         for key, target in single_files:
             raw = self._backups.get(key)
@@ -642,6 +659,7 @@ class PrismClientRunner:
 
         _restore_tree_bytes(PRISM_MINECRAFT_DIR / "kubejs" / "client_scripts", self._backups.get("client_scripts", {}))
         _restore_tree_bytes(PRISM_MINECRAFT_DIR / "kubejs" / "server_scripts", self._backups.get("server_scripts", {}))
+        _restore_tree_bytes(PRISM_MINECRAFT_DIR / "kubejs" / "startup_scripts", self._backups.get("startup_scripts", {}))
         _restore_tree_bytes(PRISM_MINECRAFT_DIR / "kubejs" / "assets", self._backups.get("kubejs_assets", {}))
 
         # Remove any temp _e2e_* saves or screenshots created during run

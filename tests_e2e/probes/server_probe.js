@@ -681,7 +681,11 @@ ServerEvents.commandRegistry(_ev => {
         // 1. Check qm_defense now holds armor plates & ladders, and NO firearms (moved to Gunsmith NPC)
         let _qmDef = (typeof _sb_getCategoryShop === "function") ? _sb_getCategoryShop(_p, "qm_defense", _pl) : null;
         let _qmJoined = (_qmDef && Array.isArray(_qmDef.recipes)) ? _qmDef.recipes.join("\n") : "";
-        let _hasPlates = (_qmJoined.indexOf("superbwarfare:armor_plate") !== -1 && _qmJoined.indexOf("minecraft:ladder") !== -1);
+        let _hasPlates = (
+          _qmJoined.indexOf("superbwarfare:armor_plate") !== -1 &&
+          _qmJoined.indexOf("superbwarfare:sandbag") !== -1 &&
+          _qmJoined.indexOf("minecraft:ladder") === -1
+        );
         let _noGunsInQm = (_qmJoined.indexOf("tacz:modern_kinetic_gun") === -1);
         let _gsDef = (typeof _sb_getCategoryShop === "function") ? _sb_getCategoryShop(_p, "gs_guns", _pl) : null;
         let _gsJoined = (_gsDef && Array.isArray(_gsDef.recipes)) ? _gsDef.recipes.join("\n") : "";
@@ -4010,13 +4014,27 @@ ServerEvents.commandRegistry(_ev => {
           let _cy72 = Number(_p.getInt("sb_core_y"));
           let _cz72 = Number(_p.getInt("sb_core_z"));
           if (typeof _sb_applyWeatherShieldAura === "function") {
-            let _prevAu = Number(_p.getInt("sb_weather_shield_aura_ticks"));
-            let _auRes = _sb_applyWeatherShieldAura(_srv, _lvl, _p, _cx72, _cy72, _cz72);
             let _hasRealPl = Boolean(_srv.players && _srv.players.size() > 0);
-            let _plAuraOk = (!_hasRealPl || Number(_auRes.buffedPlayers) >= 1);
-            let _anyAuraOk = (Number(_auRes.buffedPlayers) + Number(_auRes.buffedGuards)) >= 1;
-            _weatherAuraOk = Boolean(_auRes && _auRes.ok && _plAuraOk && _anyAuraOk && Number(_p.getInt("sb_weather_shield_aura_ticks")) >= (_prevAu + 1));
-            if (!_weatherAuraOk) _err702 += "aura=" + JSON.stringify(_auRes) + " ";
+            let _prevPx72 = _pl ? Number(_pl.x) : 0;
+            let _prevPy72 = _pl ? Number(_pl.y) : 0;
+            let _prevPz72 = _pl ? Number(_pl.z) : 0;
+            let _prevYaw72 = _pl ? Number(_pl.yRot) : 0;
+            let _prevPitch72 = _pl ? Number(_pl.xRot) : 0;
+            try {
+              if (_hasRealPl && _pl) {
+                _pl.teleportTo("minecraft:overworld", _cx72 + 1.5, _cy72 + 1.0, _cz72 + 1.5, _prevYaw72, _prevPitch72);
+              }
+              let _prevAu = Number(_p.getInt("sb_weather_shield_aura_ticks"));
+              let _auRes = _sb_applyWeatherShieldAura(_srv, _lvl, _p, _cx72, _cy72, _cz72);
+              let _plAuraOk = (!_hasRealPl || Number(_auRes.buffedPlayers) >= 1);
+              let _anyAuraOk = (Number(_auRes.buffedPlayers) + Number(_auRes.buffedGuards)) >= 1;
+              _weatherAuraOk = Boolean(_auRes && _auRes.ok && _plAuraOk && _anyAuraOk && Number(_p.getInt("sb_weather_shield_aura_ticks")) >= (_prevAu + 1));
+              if (!_weatherAuraOk) _err702 += "aura=" + JSON.stringify(_auRes) + " ";
+            } finally {
+              if (_hasRealPl && _pl) {
+                try { _pl.teleportTo("minecraft:overworld", _prevPx72, _prevPy72, _prevPz72, _prevYaw72, _prevPitch72); } catch (_eTpBack72) {}
+              }
+            }
           }
 
 
@@ -4506,8 +4524,15 @@ ServerEvents.commandRegistry(_ev => {
         try {
           let _Swarm38s = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
           _Swarm38s.resetStats();
+          let _zOff38 = 68;
+          if (_srv.players && _srv.players.size() > 0) {
+            let _pl0 = _srv.players.get(0);
+            if (_pl0 && Math.hypot(Number(_pl0.x) - (_cx38s + 68), Number(_pl0.z) - _cz38s) < 18.0) {
+              _zOff38 = -68;
+            }
+          }
           for (let _zi = 0; _zi < 6; _zi++) {
-            let _zx = _cx38s + 28;
+            let _zx = _cx38s + _zOff38;
             let _zz = _cz38s + _zi;
             let _zy = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _zx, _zz) : _cy38s;
             let _zm = _lvl.createEntity("minecraft:zombie");
@@ -5958,14 +5983,30 @@ ServerEvents.commandRegistry(_ev => {
       }
 
       if (_action === "check_bridge_along_lane") {
+        let _laneReq = String(_a1 || "center").toLowerCase();
         let _cx = _p.getInt("sb_core_x");
+        let _cy = _p.getInt("sb_core_y");
         let _cz = _p.getInt("sb_core_z");
+        let _rx = _p.getInt("sb_citadel_x");
+        let _rz = _p.getInt("sb_citadel_z");
+        let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(Math.max(1, _p.getInt("sb_wall_lv") || 1)) : 22;
         let _bridgeBlocks = 0;
         let _waterCols = 0;
         let _BP = Java.loadClass("net.minecraft.core.BlockPos");
-        for (let _d = 60; _d <= 220; _d += 2) {
-          let _x = _cx + _d;
-          let _z = _cz + _d;
+        let _seenCols = {};
+        let _opsBr = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+        let _isOutpostBody = function (_x, _z) {
+          if (Math.abs(_x - _cx) <= (_wallR + 6) && Math.abs(_z - _cz) <= (_wallR + 6)) return true;
+          for (let _oi = 0; _oi < _opsBr.length; _oi++) {
+            if (Math.hypot(_x - Number(_opsBr[_oi].x), _z - Number(_opsBr[_oi].z)) <= 12.5) return true;
+          }
+          return false;
+        };
+        let _scanCol = function (_x, _z) {
+          let _k = _x + "," + _z;
+          if (_seenCols[_k] || _isOutpostBody(_x, _z)) return;
+          _seenCols[_k] = true;
+          if (!_lvl.isLoaded(new _BP(_x, 64, _z))) return;
           let _sy = _sb_findSurfaceY(_lvl, _x, _z);
           for (let _dy = -1; _dy <= 4; _dy++) {
             let _bid = String(_lvl.getBlockState(new _BP(_x, _sy + _dy, _z)).block.id);
@@ -5973,6 +6014,30 @@ ServerEvents.commandRegistry(_ev => {
             if (_bid.indexOf("polished_deepslate") !== -1 || _bid.indexOf("deepslate_brick") !== -1 || _bid.indexOf("deepslate_tile") !== -1 || _bid.indexOf("steel") !== -1 || _bid.indexOf("concrete") !== -1 || _bid.indexOf("mcwbridges:") === 0 || _bid.indexOf("chipped:") === 0 || _bid.indexOf("factory_blocks:") === 0) {
               _bridgeBlocks++;
             }
+          }
+        };
+        let _routesBr = (typeof _sb_getWarfrontLaneRoutes === "function") ? _sb_getWarfrontLaneRoutes(_p, _opsBr, _cx, _cy, _cz, _rx, _rz, _lvl) : null;
+        if (_routesBr && Array.isArray(_routesBr.edges) && _routesBr.edges.length > 0) {
+          for (let _ei = 0; _ei < _routesBr.edges.length; _ei++) {
+            let _ed = _routesBr.edges[_ei];
+            if (_laneReq !== "all" && String(_ed.lane || "center").toLowerCase() !== _laneReq) continue;
+            let _sams = _ed.samples || [];
+            for (let _si = 0; _si < _sams.length; _si += 2) {
+              _scanCol(Math.round(Number(_sams[_si].rx)), Math.round(Number(_sams[_si].rz)));
+            }
+          }
+          if (_bridgeBlocks < 10) {
+            for (let _ei2 = 0; _ei2 < _routesBr.edges.length; _ei2++) {
+              let _sams2 = _routesBr.edges[_ei2].samples || [];
+              for (let _si2 = 0; _si2 < _sams2.length; _si2 += 2) {
+                _scanCol(Math.round(Number(_sams2[_si2].rx)), Math.round(Number(_sams2[_si2].rz)));
+              }
+            }
+          }
+        }
+        if (_bridgeBlocks < 10) {
+          for (let _d = 60; _d <= 220; _d += 2) {
+            _scanCol(_cx + _d, _cz + _d);
           }
         }
         _e2e_reply(_ctx, { ok: true, waterCols: _waterCols, bridgeBlocks: _bridgeBlocks });
@@ -6855,13 +6920,31 @@ ServerEvents.commandRegistry(_ev => {
               for (let _si = 1; _si < _prof.deck.length; _si++) {
                 _maxStepDelta = Math.max(_maxStepDelta, Math.abs(_prof.deck[_si] - _prof.deck[_si - 1]));
               }
+              // A2 regression: short len=34 edge with |deltaY|=23 (> transition span) must never leave a vertical cliff
+              let _sams34 = [];
+              for (let _k34 = 0; _k34 < 34; _k34++) {
+                _sams34.push({ rx: _cx + _k34, rz: _cz, prof: { isWater: false, groundY: 68 } });
+              }
+              let _edge34 = { A: { kind: "outpost" }, B: { kind: "outpost" }, samples: _sams34 };
+              let _p34Up = _sb_computeSlopeLimitedDeckProfile(_lvl, _edge34, 51, 74, true);
+              let _p34Dn = _sb_computeSlopeLimitedDeckProfile(_lvl, _edge34, 84, 61, true);
+              let _max34 = 0;
+              for (let _j34 = 1; _j34 < 34; _j34++) {
+                _max34 = Math.max(_max34, Math.abs(_p34Up.deck[_j34] - _p34Up.deck[_j34 - 1]), Math.abs(_p34Dn.deck[_j34] - _p34Dn.deck[_j34 - 1]));
+              }
+              let _boundary34Ok = Boolean(
+                _p34Up.deck.length === 34 && _p34Dn.deck.length === 34 &&
+                _max34 <= 1 && _p34Up.deck[0] === 51 && _p34Up.deck[33] === 74 &&
+                _p34Dn.deck[0] === 84 && _p34Dn.deck[33] === 61
+              );
               _roadContOk = Boolean(
                 _prof.deck.length === _sampleEdge.samples.length &&
                 _maxStepDelta <= 1 &&
                 _prof.deck[0] === _yA &&
-                Math.abs(_prof.deck[_prof.deck.length - 1] - _yB) <= 2
+                Math.abs(_prof.deck[_prof.deck.length - 1] - _yB) <= 2 &&
+                _boundary34Ok
               );
-              if (!_roadContOk) _err += "roadCont={len:" + _prof.deck.length + ",maxStep:" + _maxStepDelta + ",end:" + _prof.deck[_prof.deck.length - 1] + " vs " + _yB + "} ";
+              if (!_roadContOk) _err += "roadCont={len:" + _prof.deck.length + ",maxStep:" + _maxStepDelta + ",end:" + _prof.deck[_prof.deck.length - 1] + " vs " + _yB + ",max34:" + _max34 + "} ";
             }
           }
         } catch (_eR5) {

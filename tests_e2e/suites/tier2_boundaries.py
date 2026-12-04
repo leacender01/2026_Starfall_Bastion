@@ -452,20 +452,26 @@ def run_tier2_suite(
         # ---- Area E: Outposts & Bridges (F10) ----
         def t2_e1() -> tuple[bool, str]:
             # Outpost capture boundary: advance inside 18m then move outside 18m -> cap_fp decays
+            run_probe(srv, "ensure_outpost 4")
             op4 = run_probe(srv, "outpost_info 4")
-            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
-            run_probe(srv, f"tp {TEST_PLAYER_P1} {op4['x']} {op4['y'] + 1} {op4['z']}")
-            run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 8")
-            mid = run_probe(srv, "outpost_info 4")
-            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
-            run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 4")
-            dec = run_probe(srv, "outpost_info 4")
-            ok = mid["cap_fp"] > 0 and (dec["cap_fp"] < mid["cap_fp"] or mid["owner"] == "friendly")
-            return ok, f"mid={mid['cap_fp']}, after_leave={dec['cap_fp']}, owner={dec['owner']}"
+            srv.rcon_command(f"forceload add {op4['x'] - 32} {op4['z'] - 32} {op4['x'] + 32} {op4['z'] + 32}")
+            try:
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+                run_probe(srv, f"tp {TEST_PLAYER_P1} {op4['x']} {op4['y'] + 1} {op4['z']}")
+                run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 8")
+                mid = run_probe(srv, "outpost_info 4")
+                run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
+                run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 4")
+                dec = run_probe(srv, "outpost_info 4")
+                ok = mid["cap_fp"] > 0 and (dec["cap_fp"] < mid["cap_fp"] or mid["owner"] == "friendly")
+                return ok, f"mid={mid['cap_fp']}, after_leave={dec['cap_fp']}, owner={dec['owner']}"
+            finally:
+                srv.rcon_command(f"forceload remove {op4['x'] - 32} {op4['z'] - 32} {op4['x'] + 32} {op4['z'] + 32}")
 
         def t2_e2() -> tuple[bool, str]:
             # Contested outpost on built A1 (idx=4): ensure chunk forceloaded so entities register even with --no-real-client
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            run_probe(srv, "ensure_outpost 4")
             op4_0 = run_probe(srv, "outpost_info 4")
             srv.rcon_command(f"forceload add {op4_0['x'] - 32} {op4_0['z'] - 32} {op4_0['x'] + 32} {op4_0['z'] + 32}")
             wait_server_ticks(srv, 2)
@@ -499,46 +505,50 @@ def run_tier2_suite(
 
         def t2_e3() -> tuple[bool, str]:
             run_probe(srv, "set_test_players 1")
-            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
-            run_probe(srv, "ensure_outpost 0")
-            op0_0 = run_probe(srv, "outpost_info 0")
-            ox, oy, oz = op0_0["x"], op0_0["y"], op0_0["z"]
-            srv.rcon_command(f"forceload add {ox - 48} {oz - 48} {ox + 48} {oz + 48}")
-            wait_server_ticks(srv, 4)
-            srv.rcon_command(f"kill @e[tag=sb_lane_friendly,x={ox},y={oy},z={oz},distance=..48]")
-            srv.rcon_command(f"kill @e[tag=sb_base_guard,x={ox},y={oy},z={oz},distance=..48]")
-            srv.rcon_command(f"kill @e[tag=sb_hired_guard,x={ox},y={oy},z={oz},distance=..48]")
-            srv.rcon_command(f"kill @e[tag=sb_cap_defender,x={ox},y={oy},z={oz},distance=..48]")
-            if op0_0["owner"] == "friendly":
-                run_probe(srv, f"tp {TEST_PLAYER_P1} {ox + 26} {oy + 12} {oz + 26}")
-                for i in range(10):
-                    run_probe(
-                        srv,
-                        f"spawn_mob minecraft:husk {ox + 1 + (i % 3)} {oy + 2} {oz + 1 + (i // 3)} sb_cap_defender",
-                    )
-                wait_server_ticks(srv, 2)
+            ox = oy = oz = 0
+            try:
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+                run_probe(srv, "ensure_outpost 0")
+                op0_0 = run_probe(srv, "outpost_info 0")
+                ox, oy, oz = op0_0["x"], op0_0["y"], op0_0["z"]
+                srv.rcon_command(f"forceload add {ox - 48} {oz - 48} {ox + 48} {oz + 48}")
+                wait_server_ticks(srv, 4)
                 srv.rcon_command(f"kill @e[tag=sb_lane_friendly,x={ox},y={oy},z={oz},distance=..48]")
                 srv.rcon_command(f"kill @e[tag=sb_base_guard,x={ox},y={oy},z={oz},distance=..48]")
                 srv.rcon_command(f"kill @e[tag=sb_hired_guard,x={ox},y={oy},z={oz},distance=..48]")
-                op0_mid = run_probe(srv, "outpost_info 0")
-                run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 6")
+                srv.rcon_command(f"kill @e[tag=sb_cap_defender,x={ox},y={oy},z={oz},distance=..48]")
+                if op0_0["owner"] == "friendly":
+                    run_probe(srv, f"tp {TEST_PLAYER_P1} {ox + 26} {oy + 12} {oz + 26}")
+                    for i in range(10):
+                        run_probe(
+                            srv,
+                            f"spawn_mob minecraft:husk {ox + 1 + (i % 3)} {oy + 2} {oz + 1 + (i // 3)} sb_cap_defender",
+                        )
+                    wait_server_ticks(srv, 2)
+                    srv.rcon_command(f"kill @e[tag=sb_lane_friendly,x={ox},y={oy},z={oz},distance=..48]")
+                    srv.rcon_command(f"kill @e[tag=sb_base_guard,x={ox},y={oy},z={oz},distance=..48]")
+                    srv.rcon_command(f"kill @e[tag=sb_hired_guard,x={ox},y={oy},z={oz},distance=..48]")
+                    op0_mid = run_probe(srv, "outpost_info 0")
+                    run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 6")
+                    op0_1 = run_probe(srv, "outpost_info 0")
+                    srv.rcon_command("kill @e[tag=sb_cap_defender]")
+                    run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
+                    ok = bool(op0_0["built"]) and (op0_1["ecap_fp"] > op0_0["ecap_fp"] or op0_1["owner"] == "enemy")
+                    return ok, (
+                        f"built={op0_0['built']}, paused=({op0_0.get('paused')},{op0_0.get('empty_paused')}), "
+                        f"mid_cnt=({op0_mid.get('fIn')},{op0_mid.get('eIn')}), "
+                        f"owner={op0_0['owner']}->{op0_1['owner']}, ecap_fp={op0_0['ecap_fp']}->{op0_1['ecap_fp']}"
+                    )
+                run_probe(srv, f"tp {TEST_PLAYER_P1} {ox} {oy + 1} {oz}")
+                run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 3")
                 op0_1 = run_probe(srv, "outpost_info 0")
-                srv.rcon_command("kill @e[tag=sb_cap_defender]")
                 run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
-                srv.rcon_command(f"forceload remove {ox - 48} {oz - 48} {ox + 48} {oz + 48}")
-                ok = bool(op0_0["built"]) and (op0_1["ecap_fp"] > op0_0["ecap_fp"] or op0_1["owner"] == "enemy")
-                return ok, (
-                    f"built={op0_0['built']}, paused=({op0_0.get('paused')},{op0_0.get('empty_paused')}), "
-                    f"mid_cnt=({op0_mid.get('fIn')},{op0_mid.get('eIn')}), "
-                    f"owner={op0_0['owner']}->{op0_1['owner']}, ecap_fp={op0_0['ecap_fp']}->{op0_1['ecap_fp']}"
-                )
-            run_probe(srv, f"tp {TEST_PLAYER_P1} {ox} {oy + 1} {oz}")
-            run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 3")
-            op0_1 = run_probe(srv, "outpost_info 0")
-            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
-            srv.rcon_command(f"forceload remove {ox - 48} {oz - 48} {ox + 48} {oz + 48}")
-            ok = bool(op0_0["built"]) and (op0_1["cap_fp"] > op0_0["cap_fp"] or op0_1["owner"] == "friendly")
-            return ok, f"built={op0_0['built']}, owner={op0_0['owner']}->{op0_1['owner']}, cap_fp={op0_0['cap_fp']}->{op0_1['cap_fp']}"
+                ok = bool(op0_0["built"]) and (op0_1["cap_fp"] > op0_0["cap_fp"] or op0_1["owner"] == "friendly")
+                return ok, f"built={op0_0['built']}, owner={op0_0['owner']}->{op0_1['owner']}, cap_fp={op0_0['cap_fp']}->{op0_1['cap_fp']}"
+            finally:
+                if ox != 0 or oz != 0:
+                    srv.rcon_command(f"forceload remove {ox - 48} {oz - 48} {ox + 48} {oz + 48}")
+                run_probe(srv, "set_test_players 0")
 
         def t2_e4() -> tuple[bool, str]:
             br = run_probe(srv, "check_bridge_along_lane center")

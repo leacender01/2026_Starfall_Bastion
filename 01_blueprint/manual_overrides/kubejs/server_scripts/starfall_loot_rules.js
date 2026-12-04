@@ -87,7 +87,7 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
 
       let _LootType = _sb_cls("com.almostreliable.lootjs.core.LootType");
       try {
-        let _entityMod = _sl_event.addTypeModifier(_LootType.ENTITY);
+        let _entityMod = _sl_event.addTableModifier(_LootType.ENTITY);
         for (let _ei = 0; _ei < _sl_junk.length; _ei++) {
           _entityMod.removeLoot(_sl_junk[_ei]);
         }
@@ -134,7 +134,7 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
         _sl_event.disableLootModification("tacz:loot_table_injector");
       } catch (_eDisTacz) {}
       try {
-        let _chestMod = _sl_event.addTypeModifier(_LootType.CHEST);
+        let _chestMod = _sl_event.addTableModifier(_LootType.CHEST);
         let _stripChestItems = [
           "tacz:modern_kinetic_gun",
           "tacz:ammo",

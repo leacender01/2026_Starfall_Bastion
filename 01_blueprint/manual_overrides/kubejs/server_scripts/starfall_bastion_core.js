@@ -7198,6 +7198,7 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
   _sb_p.putString("sb_cbc_turrets_json", "[]");
   _sb_p.putInt("sb_cbc_shots_total", 0);
   _sb_p.putInt("sb_cbc_blocked_player_ops", 0);
+  if (typeof _sb_invalidateCbcTurretsCache === "function") _sb_invalidateCbcTurretsCache();
   _sb_p.putString("sb_wf_coords_json", "");
   _sb_p.putString("sb_wf_topology_json", "");
   _sb_p.putBoolean("sb_wf_v4_circular", false);
@@ -7332,6 +7333,7 @@ function _sb_relocateCampaign(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
   _sb_p.putString("sb_cbc_turrets_json", "[]");
   _sb_p.putInt("sb_cbc_shots_total", 0);
   _sb_p.putInt("sb_cbc_blocked_player_ops", 0);
+  if (typeof _sb_invalidateCbcTurretsCache === "function") _sb_invalidateCbcTurretsCache();
 
   let _relocCnt = _sb_p.getInt("sb_relocate_count") + 1;
   _sb_p.putInt("sb_relocate_count", _relocCnt);

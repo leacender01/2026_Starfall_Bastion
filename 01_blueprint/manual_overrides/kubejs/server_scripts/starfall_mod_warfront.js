@@ -2226,7 +2226,7 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
   }
 }
 
-var _sb_wfSegmentCache = { worldKey: "", segs: {}, waypointsByLane: {}, colsByLane: {}, stuckByUuid: {} };
+var _sb_wfSegmentCache = { worldKey: "", routesKey: "", routes: null, lanesPopulated: false, segs: {}, waypointsByLane: {}, colsByLane: {}, stuckByUuid: {} };
 
 function _sb_isProtectedInfraCoord(_sb_p, _sb_wx, _sb_wz, _sb_ops) {
   let _cx = _sb_p.getInt("sb_core_x");
@@ -2303,8 +2303,50 @@ function _sb_findCausewayEndSurfaceY(_sb_lvl, _cwX, _cwZ, _fallbackY) {
 }
 
 function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_rx, _sb_rz, _sb_lvlOpt) {
+  let _wallLv = Math.max(1, _sb_p.getInt("sb_wall_lv") || 1);
+  let _seedNow = _sb_p.contains("sb_wf_seed") ? _sb_p.getInt("sb_wf_seed") : 0;
+  let _routeKey = _sb_cx + "," + _sb_cz + "," + _sb_rx + "," + _sb_rz + "," + _seedNow + "," + _wallLv;
+  let _cacheObj = (typeof _sb_wfSegmentCache === "object" && _sb_wfSegmentCache) ? _sb_wfSegmentCache : null;
+  let _cachedRoutes = (_cacheObj && _cacheObj.routes && _cacheObj.routesKey === _routeKey) ? _cacheObj.routes : null;
+  let _citY = _sb_p.contains("sb_citadel_y") ? _sb_p.getInt("sb_citadel_y") : null;
+
+  if (_cachedRoutes) {
+    let _cEdges = _cachedRoutes.edges || [];
+    for (let _ei = 0; _ei < _cEdges.length; _ei++) {
+      let _cg = _cEdges[_ei];
+      if (_cg.A) {
+        if (_cg.A.opIdx >= 0) {
+          _cg.A.yHint = _sb_p.contains("sb_wf_y_" + _cg.A.opIdx) ? _sb_p.getInt("sb_wf_y_" + _cg.A.opIdx) : null;
+        } else if (_cg.A.kind === "citadel") {
+          _cg.A.yHint = _citY;
+        }
+      }
+      if (_cg.B) {
+        if (_cg.B.opIdx >= 0) {
+          _cg.B.yHint = _sb_p.contains("sb_wf_y_" + _cg.B.opIdx) ? _sb_p.getInt("sb_wf_y_" + _cg.B.opIdx) : null;
+        } else if (_cg.B.kind === "citadel") {
+          _cg.B.yHint = _citY;
+        }
+      }
+    }
+    let _cLanes = ["center", "east", "south", "north", "west"];
+    for (let _cli = 0; _cli < _cLanes.length; _cli++) {
+      let _cln = _cLanes[_cli];
+      let _carr = _cachedRoutes[_cln] || [];
+      for (let _ci = 0; _ci < _carr.length; _ci++) {
+        let _cpt = _carr[_ci];
+        if (_cpt.opIdx >= 0) {
+          _cpt.yHint = _sb_p.contains("sb_wf_y_" + _cpt.opIdx) ? _sb_p.getInt("sb_wf_y_" + _cpt.opIdx) : null;
+        } else if (_ci === _carr.length - 1 && (_cln === "center" || _cln === "east" || _cln === "south")) {
+          _cpt.yHint = _citY;
+        }
+      }
+    }
+    return _cachedRoutes;
+  }
+
   let _topo = _sb_loadWarfrontTopology(_sb_p, _sb_lvlOpt);
-  let _wallR = _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv") || 1));
+  let _wallR = _sb_getWallRadius(_wallLv);
   let _byLane = { center: [], east: [], south: [], north: [], west: [] };
   for (let _oi = 0; _oi < _sb_ops.length; _oi++) {
     let _op = _sb_ops[_oi];
@@ -2333,7 +2375,6 @@ function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_r
       _routes[_ln].push({ x: _op.x, z: _op.z, yHint: _oy, opIdx: _op.idx });
     }
   }
-  let _citY = _sb_p.contains("sb_citadel_y") ? _sb_p.getInt("sb_citadel_y") : null;
   _routes.center.push({ x: _sb_rx - 26, z: _sb_rz - 26, yHint: _citY, opIdx: -1 });
   _routes.east.push({ x: _sb_rx - 26, z: _sb_rz - 12, yHint: _citY, opIdx: -1 });
   _routes.south.push({ x: _sb_rx - 12, z: _sb_rz - 26, yHint: _citY, opIdx: -1 });
@@ -2360,6 +2401,10 @@ function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_r
       _routes.edges.push(_geom);
     }
   }
+  if (_cacheObj) {
+    _cacheObj.routesKey = _routeKey;
+    _cacheObj.routes = _routes;
+  }
   return _routes;
 }
 
@@ -2367,11 +2412,17 @@ function _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _sb_geom, _yA, _yB, _hasB) 
   let _Pos = _sb_cls("net.minecraft.core.BlockPos");
   let _samples = _sb_geom.samples;
   let _S = _samples.length - 1;
+  let _targetEndY = _hasB ? _yB : Math.max(63, Math.min(84, _yA));
+  let _reqSpan = _hasB ? Math.abs(_targetEndY - _yA) : 0;
+  let _avail = Math.max(0, _S - _reqSpan);
   let _apronA = (!_sb_geom.A || _sb_geom.A.kind === "outpost") ? Math.min(14, Math.floor(_S * 0.25)) : Math.min(3, Math.floor(_S * 0.1));
   let _apronB = (!_sb_geom.B || _sb_geom.B.kind === "outpost") ? Math.min(14, Math.floor(_S * 0.25)) : Math.min(3, Math.floor(_S * 0.1));
+  if ((_apronA + _apronB) > _avail) {
+    _apronA = Math.min(_apronA, Math.floor(_avail / 2));
+    _apronB = Math.min(_apronB, _avail - _apronA);
+  }
   let _raw = new Array(_S + 1);
   let _profs = new Array(_S + 1);
-  let _targetEndY = _hasB ? _yB : Math.max(63, Math.min(84, _yA));
 
   for (let _s = 0; _s <= _S; _s++) {
     let _sm = _samples[_s];
@@ -2409,7 +2460,7 @@ function _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _sb_geom, _yA, _yB, _hasB) 
   let _lastStepIdx = _apronA;
   let _spanSteps = Math.max(1, _endPinStart - _apronA);
   let _needSlope = Math.abs(_targetEndY - _yA) / _spanSteps;
-  let _minHorizPerVert = (_needSlope > 0.33) ? 2 : 3;
+  let _minHorizPerVert = (_needSlope > 0.50) ? 1 : ((_needSlope > 0.33) ? 2 : 3);
 
   for (let _s = _apronA + 1; _s <= _S; _s++) {
     if (_hasB && _s >= _endPinStart) {
@@ -2484,11 +2535,13 @@ function _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _sb_geom, _yA, _yB, _hasB) 
     _deck[_s] = Math.max(_prev - 1, Math.min(_prev + 1, _next));
   }
   if (_hasB) {
-    for (let _bs = _endPinStart - 1; _bs >= _apronA + 1; _bs--) {
+    _deck[0] = _yA;
+    _deck[_S] = _targetEndY;
+    for (let _bs = _S - 1; _bs >= 1; _bs--) {
       if (_deck[_bs] > _deck[_bs + 1] + 1) _deck[_bs] = _deck[_bs + 1] + 1;
       else if (_deck[_bs] < _deck[_bs + 1] - 1) _deck[_bs] = _deck[_bs + 1] - 1;
     }
-    for (let _sCheck = _apronA + 1; _sCheck < _endPinStart; _sCheck++) {
+    for (let _sCheck = 1; _sCheck <= _S; _sCheck++) {
       let _prevC = _deck[_sCheck - 1];
       if (_deck[_sCheck] > _prevC + 1) _deck[_sCheck] = _prevC + 1;
       else if (_deck[_sCheck] < _prevC - 1) _deck[_sCheck] = _prevC - 1;
@@ -2532,7 +2585,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
   let _seedNow = _sb_p.contains("sb_wf_seed") ? _sb_p.getInt("sb_wf_seed") : 0;
   let _wKey = _sb_cx + "," + _sb_cz + "," + _sb_rx + "," + _sb_rz + "," + _seedNow;
   if (_sb_wfSegmentCache.worldKey !== _wKey) {
-    _sb_wfSegmentCache = { worldKey: _wKey, segs: {}, waypointsByLane: {}, colsByLane: {}, stuckByUuid: {} };
+    _sb_wfSegmentCache = { worldKey: _wKey, routesKey: "", routes: null, lanesPopulated: false, segs: {}, waypointsByLane: {}, colsByLane: {}, stuckByUuid: {} };
   }
   if (!_sb_wfSegmentCache.colsByLane) _sb_wfSegmentCache.colsByLane = {};
   let _routes = _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_rx, _sb_rz, _sb_lvl);
@@ -2542,11 +2595,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
   let _mp = new _n.MBP();
   let _pls = _sb_srv.players;
   let _budget = 48;
-  let _lanes = ["center", "east", "south", "north", "west"];
-  for (let _li0 = 0; _li0 < _lanes.length; _li0++) {
-    _sb_wfSegmentCache.waypointsByLane[_lanes[_li0]] = [];
-    _sb_wfSegmentCache.colsByLane[_lanes[_li0]] = [];
-  }
+  let _lanesDirty = !_sb_wfSegmentCache.lanesPopulated;
 
   let _isPointNearActive = function (_pt) {
     if (Math.hypot(_pt.x - _sb_cx, _pt.z - _sb_cz) <= 360.0) return true;
@@ -2578,7 +2627,6 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
     let _A = _geom.A;
     let _B = _geom.B;
     let _segKey = _geom.key;
-    let _ln = _geom.lane || "center";
     let _steps = _geom.steps;
     let _curKey = "sb_wf_seg_cur_" + _segKey;
     let _yKey = "sb_wf_seg_y_" + _segKey;
@@ -2586,13 +2634,34 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
     if (!_segState) {
       let _savedCur = _sb_p.contains(_curKey) ? _sb_p.getInt(_curKey) : 0;
       let _savedY = _sb_p.contains(_yKey) ? _sb_p.getInt(_yKey) : null;
-      _segState = { cursor: _savedCur, lastDeckY: _savedY, steps: _steps, done: (_savedCur > _steps), wps: [], cols: [], x: _A.x, z: _A.z };
+      _segState = { cursor: _savedCur, lastDeckY: _savedY, steps: _steps, done: (_savedCur > _steps), wps: [], cols: [], x: _A.x, z: _A.z, elev: null, elevHasB: null, elevYA: null, elevYB: null, elevCursor: -1 };
       _sb_wfSegmentCache.segs[_segKey] = _segState;
     }
     _segState.steps = _steps;
     if (!_segState.cols) _segState.cols = [];
 
-    if (_A.opIdx >= 0 && (_A.yHint === null || _A.yHint === undefined)) {
+    // Finished edges cost O(1) once cols/wps are populated
+    if (_segState.cursor > _steps) {
+      _segState.done = true;
+      if (_segState.cols.length > 0) continue;
+    }
+
+    let _canBuildThisEdge = (_segState.cursor <= _steps && _budget > 0 && (_isPointNearActive(_A) || _isPointNearActive(_B)));
+    if (!_canBuildThisEdge && (_segState.cols.length > 0 || _segState.cursor === 0)) {
+      continue;
+    }
+
+    if (_canBuildThisEdge) {
+      // Check cursor chunk load BEFORE resolving outposts or computing slope profile
+      let _smProbe = _geom.samples[_segState.cursor];
+      if (!_sb_lvl.isLoaded(new _Pos(_smProbe.rx, 64, _smProbe.rz)) ||
+          !_sb_lvl.isLoaded(new _Pos(_smProbe.rx + 4, 64, _smProbe.rz + 4)) ||
+          !_sb_lvl.isLoaded(new _Pos(_smProbe.rx - 4, 64, _smProbe.rz - 4))) {
+        _canBuildThisEdge = false;
+      }
+    }
+
+    if (_canBuildThisEdge && _A.opIdx >= 0 && (_A.yHint === null || _A.yHint === undefined)) {
       let _opA = _findOpByIdx(_A.opIdx);
       if (_opA) {
         if (_sb_p.contains("sb_wf_y_" + _opA.idx)) {
@@ -2600,11 +2669,11 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
         } else if (_sb_isOutpostFootprintLoaded(_sb_lvl, _A.x, _A.z)) {
           _A.yHint = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _opA);
         } else {
-          continue;
+          _canBuildThisEdge = false;
         }
       }
     }
-    if (_B.opIdx >= 0 && (_B.yHint === null || _B.yHint === undefined)) {
+    if (_canBuildThisEdge && _B.opIdx >= 0 && (_B.yHint === null || _B.yHint === undefined)) {
       let _opB = _findOpByIdx(_B.opIdx);
       if (_opB) {
         if (_sb_p.contains("sb_wf_y_" + _opB.idx)) {
@@ -2620,8 +2689,20 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
     let _yA = _hasA ? Number(_A.yHint) : Math.max(63, Math.min(84, _sb_cy));
     let _yB = _hasB ? Number(_B.yHint) : _yA;
 
-    if (_segState.cursor <= _steps && _budget > 0 && (_isPointNearActive(_A) || _isPointNearActive(_B))) {
-      let _elev = _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _geom, _yA, _yB, _hasB);
+    if (_canBuildThisEdge && _segState.cursor <= _steps && _budget > 0) {
+      let _stepsSinceElev = (_segState.elevCursor >= 0) ? (_segState.cursor - _segState.elevCursor) : 999;
+      if (!_segState.elev ||
+          _segState.elevHasB !== _hasB ||
+          _segState.elevYA !== _yA ||
+          _segState.elevYB !== _yB ||
+          _stepsSinceElev >= 16) {
+        _segState.elev = _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _geom, _yA, _yB, _hasB);
+        _segState.elevHasB = _hasB;
+        _segState.elevYA = _yA;
+        _segState.elevYB = _yB;
+        _segState.elevCursor = _segState.cursor;
+      }
+      let _elev = _segState.elev;
       while (_segState.cursor <= _steps && _budget > 0) {
         let _s = _segState.cursor;
         let _sm = _geom.samples[_s];
@@ -2649,6 +2730,10 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                 _hasB = true;
                 _yB = Number(_B.yHint);
                 _elev = _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _geom, _yA, _yB, true);
+                _segState.elev = _elev;
+                _segState.elevHasB = true;
+                _segState.elevYB = _yB;
+                _segState.elevCursor = _s;
               }
             }
           } else if ((_steps - _s) <= 24) {
@@ -2819,6 +2904,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
         _segState.lastDeckY = _deckY;
         _segState.cursor++;
         _budget--;
+        _lanesDirty = true;
       }
       _segState.done = (_segState.cursor > _steps);
       _sb_p.putInt("sb_wf_seg_cur_" + _segKey, _segState.cursor);
@@ -2861,14 +2947,29 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
           _segState.wps.push({ x: _smR.rx, y: _wpy, z: _smR.rz });
         }
       }
+      if (_segState.cols.length > 0) _lanesDirty = true;
     }
+  }
 
-    let _laneWps = _sb_wfSegmentCache.waypointsByLane[_ln] || [];
-    let _laneCols = _sb_wfSegmentCache.colsByLane[_ln] || [];
-    for (let _wi = 0; _wi < _segState.wps.length; _wi++) _laneWps.push(_segState.wps[_wi]);
-    for (let _ci = 0; _ci < _segState.cols.length; _ci++) _laneCols.push(_segState.cols[_ci]);
-    _sb_wfSegmentCache.waypointsByLane[_ln] = _laneWps;
-    _sb_wfSegmentCache.colsByLane[_ln] = _laneCols;
+  if (_lanesDirty) {
+    let _lanes = ["center", "east", "south", "north", "west"];
+    for (let _li0 = 0; _li0 < _lanes.length; _li0++) {
+      _sb_wfSegmentCache.waypointsByLane[_lanes[_li0]] = [];
+      _sb_wfSegmentCache.colsByLane[_lanes[_li0]] = [];
+    }
+    for (let _ei2 = 0; _ei2 < _edges.length; _ei2++) {
+      let _g2 = _edges[_ei2];
+      let _st2 = _sb_wfSegmentCache.segs[_g2.key];
+      if (!_st2) continue;
+      let _ln2 = _g2.lane || "center";
+      let _laneWps = _sb_wfSegmentCache.waypointsByLane[_ln2] || [];
+      let _laneCols = _sb_wfSegmentCache.colsByLane[_ln2] || [];
+      for (let _wi = 0; _wi < _st2.wps.length; _wi++) _laneWps.push(_st2.wps[_wi]);
+      for (let _ci = 0; _ci < _st2.cols.length; _ci++) _laneCols.push(_st2.cols[_ci]);
+      _sb_wfSegmentCache.waypointsByLane[_ln2] = _laneWps;
+      _sb_wfSegmentCache.colsByLane[_ln2] = _laneCols;
+    }
+    _sb_wfSegmentCache.lanesPopulated = true;
   }
 }
 

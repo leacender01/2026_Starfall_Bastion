@@ -125,7 +125,27 @@ def rmtree_long(path: Union[str, os.PathLike[str]]) -> None:
                 keep_dirs.append(d)
         dirs[:] = keep_dirs
     if os.path.lexists(lp):
-        shutil.rmtree(lp)
+        def _clear_ro_retry(func: Any, target_p: str, exc: BaseException) -> None:
+            try:
+                os.chmod(target_p, 0o777)
+                func(target_p)
+                return
+            except PermissionError:
+                raise exc
+
+        last_exc: PermissionError | None = None
+        for attempt in range(10):
+            try:
+                shutil.rmtree(lp, onexc=_clear_ro_retry)
+                last_exc = None
+                break
+            except PermissionError as exc:
+                last_exc = exc
+                if attempt == 9:
+                    raise
+                time.sleep(0.5)
+        if last_exc is not None:
+            raise last_exc
 
 
 def assert_not_protected_target(path: Union[str, os.PathLike[str]]) -> None:
