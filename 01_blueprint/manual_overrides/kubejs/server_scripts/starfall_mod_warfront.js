@@ -2264,7 +2264,9 @@ function _sb_isProtectedInfraCoord(_sb_p, _sb_wx, _sb_wz, _sb_ops) {
   if (_sb_ops) {
     for (let _oi = 0; _oi < _sb_ops.length; _oi++) {
       let _op = _sb_ops[_oi];
-      if (Math.hypot(_sb_wx - _op.x, _sb_wz - _op.z) <= 11.5) return true;
+      let _dOp = Math.hypot(_sb_wx - _op.x, _sb_wz - _op.z);
+      if (_dOp <= 11.5) return true;
+      if (_dOp <= 12.6 && !_sb_isCircularOutpostRoadAngle(_sb_p, _op, _sb_wx - _op.x, _sb_wz - _op.z)) return true;
     }
   }
   if (_sb_p.contains("sb_citadel_x") && _sb_p.contains("sb_citadel_z")) {

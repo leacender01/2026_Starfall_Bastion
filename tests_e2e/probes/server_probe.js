@@ -4673,8 +4673,15 @@ ServerEvents.commandRegistry(_ev => {
         try {
           let _Swarm39s = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
           _Swarm39s.resetStats();
+          let _xOff39 = 68;
+          if (_srv.players && _srv.players.size() > 0) {
+            let _pl39 = _srv.players.get(0);
+            if (_pl39 && Math.hypot(Number(_pl39.x) - (_cx39s + 71), Number(_pl39.z) - _cz39s) < 22.0) {
+              _xOff39 = -74;
+            }
+          }
           for (let _sq = 0; _sq < 3; _sq++) {
-            let _bx = _cx39s + 22 + (_sq * 3);
+            let _bx = _cx39s + _xOff39 + (_sq * 3);
             for (let _mi = 0; _mi < 10; _mi++) {
               let _bz = _cz39s - 4 + _mi;
               let _by = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _bx, _bz) : _cy39s;
@@ -7391,6 +7398,15 @@ ServerEvents.commandRegistry(_ev => {
           enemyDestroyLifecycleOk: _enemyDestroyLifecycleOk,
           err: _err
         });
+        return 1;
+      }
+
+      if (_action === "vqa_sync") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _cnt = Math.max(1, Math.min(64, Math.floor(Number(_a2 || 1))));
+        _pl.inventory.setItem(35, Item.of("minecraft:barrier", _cnt));
+        try { _pl.containerMenu.broadcastChanges(); } catch (_eSync) {}
+        _e2e_reply(_ctx, { ok: true, count: _cnt });
         return 1;
       }
 

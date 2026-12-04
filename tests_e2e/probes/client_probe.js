@@ -4,6 +4,8 @@ let _e2e_joinedOnce = false;
 let _e2e_shotIdx = -1;
 let _e2e_shotStage = 0;
 let _e2e_shotWait = 0;
+let _e2e_syncWait = 0;
+let _e2e_joinTick = 0;
 let _e2e_allShotsDone = false;
 let _e2e_deathWait = 0;
 let _e2e_finishWait = 0;
@@ -192,6 +194,7 @@ function _e2e_prepareShot(_mc, _shot) {
     _e2e_sendCmd(_mc, "e2e_probe set_daytime 6000");
     _e2e_sendCmd(_mc, "e2e_probe tp_citadel leacender 0 12 -26 0 18");
   }
+  _e2e_sendCmd(_mc, "e2e_probe vqa_sync leacender " + (_e2e_shotIdx + 1));
 }
 
 ClientEvents.tick(_ev => {
@@ -263,16 +266,19 @@ ClientEvents.tick(_ev => {
     if (_mc.level && _mc.player) {
       if (!_e2e_joinedOnce) {
         _e2e_joinedOnce = true;
+        _e2e_joinTick = 0;
         console.info("[E2E_CLI] JOINED_WORLD " + String(_mc.player.scoreboardName));
       }
+      _e2e_joinTick++;
       if (!_e2e_captureEnabled || _e2e_allShotsDone) return;
 
       if (_e2e_shotIdx < 0) {
-        // Wait 60 ticks after world join for initial chunks + HUD sync
-        if (_e2e_tick > 140) {
+        // Wait 90 ticks (~4.5s) AFTER world join so visual_qa.py op + initial chunks/HUD finish
+        if (_e2e_joinTick >= 90) {
           _e2e_shotIdx = 0;
           _e2e_shotStage = 0;
           _e2e_shotWait = 0;
+          _e2e_syncWait = 0;
         }
         return;
       }
@@ -312,18 +318,31 @@ ClientEvents.tick(_ev => {
         _e2e_prepareShot(_mc, _shot);
         _e2e_shotStage = 1;
         _e2e_shotWait = 0;
+        _e2e_syncWait = 0;
       } else if (_e2e_shotStage === 1) {
+        let _synced = false;
+        try {
+          let _st35 = (_mc.player && _mc.player.inventory) ? _mc.player.inventory.getItem(35) : null;
+          _synced = Boolean(_st35 && !_st35.isEmpty() && Number(_st35.getCount()) === (_e2e_shotIdx + 1));
+        } catch (_eSy) {}
+        if (!_synced && _e2e_syncWait < 400) {
+          _e2e_syncWait++;
+          if (_e2e_syncWait === 200) {
+            _e2e_sendCmd(_mc, "e2e_probe vqa_sync leacender " + (_e2e_shotIdx + 1));
+          }
+          return;
+        }
         _e2e_shotWait++;
-        if (_shot.prep === "cat5_radial" && _e2e_shotWait === 27) {
+        if (_shot.prep === "cat5_radial" && _e2e_shotWait === 14) {
           _e2e_prepareShot(_mc, _shot);
         }
-        if (_shot.prep === "cat5_merchant" && (_e2e_shotWait === 12 || _e2e_shotWait === 20)) {
+        if (_shot.prep === "cat5_merchant" && (_e2e_shotWait === 12 || _e2e_shotWait === 30)) {
           let _curS = _mc.screen ? String(_mc.screen) : "";
           if (_curS.indexOf("StarfallBuyShopScreen") === -1) {
             _e2e_sendCmd(_mc, "bastion shop qm_ammo");
           }
         }
-        if (_shot.prep === "cat2_holo" && _e2e_shotWait === 16) {
+        if (_shot.prep === "cat2_holo" && _e2e_shotWait === 10) {
           try {
             let _HoloR = Java.loadClass("com.starfall.bridge.client.StarfallHoloBuilderClient");
             let _WPR = Java.loadClass("com.starfall.bridge.StarfallWallPresets");
@@ -333,21 +352,26 @@ ClientEvents.tick(_ev => {
         }
         let _isTpShot = (_shot.prep === "cat3_miners" || _shot.prep === "cat3_outpost_bar" || _shot.prep === "cat4_cliff_npc" || _shot.prep === "cat4_hud" || _shot.prep === "cat6_vehicles_combat" || _shot.prep === "cat6_citadel_hud");
         let _movedFar = _mc.player ? (Math.hypot(Number(_mc.player.x) - _e2e_prevX, Number(_mc.player.z) - _e2e_prevZ) > 8.0) : false;
-        let _ready = _isTpShot ? ((_e2e_shotWait >= 95 && _movedFar) || _e2e_shotWait >= 120) : (_e2e_shotWait >= 28);
-        if (_shot.prep === "cat5_merchant" && _e2e_shotWait < 90) {
+        let _ready = _isTpShot ? ((_e2e_shotWait >= 30 && _movedFar) || _e2e_shotWait >= 50) : (_e2e_shotWait >= 20);
+        if (_shot.prep === "cat5_merchant") {
           let _ms = _mc.screen ? String(_mc.screen) : "";
-          if (_ms.indexOf("StarfallBuyShopScreen") === -1) _ready = false;
+          if (_ms.indexOf("StarfallBuyShopScreen") !== -1 && _e2e_shotWait >= 8) {
+            _ready = true;
+          } else if (_e2e_shotWait < 80) {
+            _ready = false;
+          }
         }
-        if (_e2e_shotWait >= 24) {
+        if (_e2e_shotWait >= 16 && _shot.prep !== "cat5_merchant") {
           _e2e_clearChat(_mc);
         }
         if (_ready) {
           let _scrName = _mc.screen ? String(_mc.screen) : "null";
-          console.info("[E2E_CLI] SHOT_SCREEN " + _shot.id + " " + _scrName);
+          console.info("[E2E_CLI] SHOT_SCREEN " + _shot.id + " syncWait=" + _e2e_syncWait + " scr=" + _scrName);
           _e2e_grabShot(_mc, _shot.id);
           _e2e_shotIdx++;
           _e2e_shotStage = 0;
           _e2e_shotWait = 0;
+          _e2e_syncWait = 0;
         }
       }
     }

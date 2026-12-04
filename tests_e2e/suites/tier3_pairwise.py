@@ -262,10 +262,15 @@ def run_tier3_suite(
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:instant_health 1 5 true")
             run_probe(srv, "set_daytime 14500")
+            run_probe(srv, "ensure_outpost 4")
             op4 = run_probe(srv, "outpost_info 4")
-            run_probe(srv, f"tp {TEST_PLAYER_P1} {op4['x']} {op4['y'] + 1} {op4['z']}")
-            run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 8")
-            op4_after = run_probe(srv, "outpost_info 4")
+            srv.rcon_command(f"forceload add {op4['x'] - 32} {op4['z'] - 32} {op4['x'] + 32} {op4['z'] + 32}")
+            try:
+                run_probe(srv, f"tp {TEST_PLAYER_P1} {op4['x']} {op4['y'] + 1} {op4['z']}")
+                run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 8")
+                op4_after = run_probe(srv, "outpost_info 4")
+            finally:
+                srv.rcon_command(f"forceload remove {op4['x'] - 32} {op4['z'] - 32} {op4['x'] + 32} {op4['z'] + 32}")
             # Return player within 128m of base before triggering triwave so hostiles do not despawn
             run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
             srv.rcon_command("bastion triwave")
