@@ -1,5 +1,7 @@
 {
   "schema_version": 1,
+  "feature_freeze": true,
+  "feature_freeze_note": "自 v0.73.0 起專注修 Bug 與穩定度打磨，不再新增系統",
   "polls": [
     {
       "id": "POLL-001",
@@ -22,7 +24,7 @@
       ],
       "voters": [],
       "ideas": [],
-      "decision": "pending_owner_review_no_votes"
+      "decision": "closed_v0730_v1_implemented_v2_v3_rejected_feature_freeze"
     },
     {
       "id": "POLL-002",
@@ -45,7 +47,7 @@
       ],
       "voters": [],
       "ideas": [],
-      "decision": "pending_owner_review_no_votes"
+      "decision": "closed_v0730_all_implemented"
     }
   ]
 }

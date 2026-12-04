@@ -4960,7 +4960,14 @@ BlockEvents.broken(_sb_ev => {
         }
       } else if (!_isCreat) {
         let _bid = String(_sb_ev.block.id);
-        if (!_sb_isPlayerPlacedBlock(_sb_p, _bx, _by, _bz, _sb_ev.server) && !_sb_isBreakableNaturalClutter(_bid)) {
+        let _isEnemyCitadelBeacon = (
+          _bid === "minecraft:beacon" &&
+          _sb_p.getBoolean("sb_citadel_alive") &&
+          _bx === _sb_p.getInt("sb_citadel_x") &&
+          _by === _sb_p.getInt("sb_citadel_y") &&
+          _bz === _sb_p.getInt("sb_citadel_z")
+        );
+        if (!_isEnemyCitadelBeacon && !_sb_isPlayerPlacedBlock(_sb_p, _bx, _by, _bz, _sb_ev.server) && !_sb_isBreakableNaturalClutter(_bid)) {
           _sb_cancelBroken = true;
           if (_sb_pl && typeof _sb_pl.displayClientMessage === "function") {
             _sb_pl.displayClientMessage(Component.literal("§e[防拆保護] §f地圖建築與礦脈不可挖掘，請用資金部署挖礦機與全息建牆！（僅可拆除自建方塊）"), true);
