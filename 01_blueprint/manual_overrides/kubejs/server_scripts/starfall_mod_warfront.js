@@ -2432,11 +2432,28 @@ function _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _sb_geom, _yA, _yB, _hasB) 
   let _targetEndY = _hasB ? _yB : Math.max(63, Math.min(84, _yA));
   let _reqSpan = _hasB ? Math.abs(_targetEndY - _yA) : 0;
   let _avail = Math.max(0, _S - _reqSpan);
-  let _apronA = (!_sb_geom.A || _sb_geom.A.kind === "outpost") ? Math.min(14, Math.floor(_S * 0.25)) : Math.min(3, Math.floor(_S * 0.1));
-  let _apronB = (!_sb_geom.B || _sb_geom.B.kind === "outpost") ? Math.min(14, Math.floor(_S * 0.25)) : Math.min(3, Math.floor(_S * 0.1));
+  let _isOutA = (!_sb_geom.A || _sb_geom.A.kind === "outpost");
+  let _isOutB = (!_sb_geom.B || _sb_geom.B.kind === "outpost");
+  let _targetA = _isOutA ? 15 : 3;
+  let _targetB = _isOutB ? 15 : 3;
+  let _apronA = Math.min(_targetA, Math.floor(_S * 0.45));
+  let _apronB = Math.min(_targetB, Math.floor(_S * 0.45));
   if ((_apronA + _apronB) > _avail) {
-    _apronA = Math.min(_apronA, Math.floor(_avail / 2));
-    _apronB = Math.min(_apronB, _avail - _apronA);
+    if (_isOutA && !_isOutB) {
+      let _minKeepA = (_S >= 30) ? Math.min(12, _avail) : 0;
+      _apronA = Math.min(_targetA, Math.max(_minKeepA, _avail - Math.min(_targetB, 1)));
+      if (_apronA > _avail) _apronA = _avail;
+      _apronB = Math.min(_targetB, Math.max(0, _avail - _apronA));
+    } else if (!_isOutA && _isOutB) {
+      let _minKeepB = (_S >= 30) ? Math.min(12, _avail) : 0;
+      _apronB = Math.min(_targetB, Math.max(_minKeepB, _avail - Math.min(_targetA, 1)));
+      if (_apronB > _avail) _apronB = _avail;
+      _apronA = Math.min(_targetA, Math.max(0, _avail - _apronB));
+    } else {
+      let _sumT = Math.max(1, _apronA + _apronB);
+      _apronA = Math.min(_apronA, Math.floor((_avail * _apronA) / _sumT));
+      _apronB = Math.min(_apronB, Math.max(0, _avail - _apronA));
+    }
   }
   let _raw = new Array(_S + 1);
   let _profs = new Array(_S + 1);

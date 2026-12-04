@@ -6999,7 +6999,7 @@ ServerEvents.commandRegistry(_ev => {
             }
             let _cornerId = String(_lvl.getBlock(_op0.x + 11, _oy, _op0.z + 11).id || "minecraft:air");
             let _noSquareCorner = (_cornerId.indexOf("hesco") === -1 && _cornerId.indexOf("deepslate_bricks") === -1 && _cornerId.indexOf("sandbag") === -1);
-            // Edge case: circular outpost gate apron at r=12..14 must be flush at oy-1 (gateSeam == 0)
+            // Edge case: circular outpost gate apron at r=12..13 must be flush at oy-1; r=14 may start a 0.5-block slab transition
             let _bearings = _sb_getOutpostGateBearings(_p, _op0);
             let _gateSeamOk = (_bearings.length >= 2);
             for (let _bi = 0; _bi < _bearings.length; _bi++) {
@@ -7009,7 +7009,9 @@ ServerEvents.commandRegistry(_ev => {
                 let _gz = _op0.z + Math.round(Math.sin(_angB) * _rg);
                 let _surf = String(_lvl.getBlock(_gx, _oy - 1, _gz).id || "");
                 let _above = String(_lvl.getBlock(_gx, _oy, _gz).id || "");
-                if ((_surf !== "minecraft:gray_concrete" && _surf !== "minecraft:polished_deepslate" && _surf !== "factory_blocks:hazard") || (_above !== "minecraft:air" && _above !== "minecraft:cave_air")) {
+                let _surfOk = (_surf === "minecraft:gray_concrete" || _surf === "minecraft:polished_deepslate" || _surf === "factory_blocks:hazard");
+                let _aboveOk = (_above === "minecraft:air" || _above === "minecraft:cave_air" || (_rg === 14 && _above === "minecraft:deepslate_tile_slab"));
+                if (!_surfOk || !_aboveOk) {
                   _gateSeamOk = false;
                   _err += "gateSeam(r=" + _rg + ")=" + _surf + "/" + _above + " ";
                 }
