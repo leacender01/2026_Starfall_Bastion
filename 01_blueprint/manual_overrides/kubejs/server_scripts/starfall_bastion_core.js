@@ -3633,7 +3633,7 @@ function _sb_sendHelp(_sb_target) {
   _sb_replyTarget(_sb_target, "§a  /bastion campaign reset §7- 通關後重置為 Day 1 備戰重玩新一輪戰役");
   _sb_replyTarget(_sb_target, "§a  /bastion brief   §7- 開啟戰備簡報捷徑面板 | §a/bastion tp_panel §7- 開啟 Tempad 可點擊傳送面板");
   _sb_replyTarget(_sb_target, "§a  /bastion ae2 stock §7- 查詢 B1 AE2 礦錠與晶片餘量 | §a/bastion repair all §7- 一鍵總修復城門＋電網＋防線");
-  _sb_replyTarget(_sb_target, "§a  /bastion drone_regroup §7- 召回天台無人機整隊 | §a/bastion airdrop_ping §7- 重發空投信標 | §a/bastion layout_check §7- 檢核設施佈局");
+  _sb_replyTarget(_sb_target, "§a  /bastion drone_regroup §7- 召回天台無人機整隊 | §a/bastion airdrop_ping §7- 重發空投信標");
   _sb_replyTarget(_sb_target, "§a  /bastion bug <描述> §7- 回報 BUG 進開發排程信箱 | §a/bastion idea <描述> §7- 提交遊玩改良建議");
   _sb_replyTarget(_sb_target, "§a  /bastion road_status §7- 檢查戰線道路是否有阻擋 | §a/bastion road_status fix §7- 一鍵清除路上的樹木土石（不動玩家方塊）");
 }
@@ -9051,12 +9051,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("digest")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdDigest === "function") _sb_cmdDigest(_s, _w, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("shuttle")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdShuttle === "function") _sb_cmdShuttle(_s, _w, _p, _pl, "status");
@@ -9267,12 +9261,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("audit")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdAudit === "function") _sb_cmdAudit(_s, _w, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("salvo")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdSalvo === "function") _sb_cmdSalvo(_s, _w, _p, _pl, false);
@@ -9331,12 +9319,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdHasteCmd === "function") _sb_cmdHasteCmd(_s, _w, _p, _pl, true);
             })))
-        )
-        .then(
-          _sb_Cmd.literal("alert_check")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdAlertCheck === "function") _sb_cmdAlertCheck(_s, _w, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("foundry")
@@ -9537,12 +9519,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("rating")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdRating === "function") _sb_cmdRating(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("boss_cue")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdBossCue === "function") _sb_cmdBossCue(_s, _w, _p, _pl, "status");
@@ -9639,12 +9615,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("forecast")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdForecast === "function") _sb_cmdForecast(_s, _w, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("power_boost")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdPowerBoost === "function") _sb_cmdPowerBoost(_s, _p, _pl, "status");
@@ -9690,12 +9660,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("gate_report")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdGateReport === "function") _sb_cmdGateReport(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("siren")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdSiren === "function") _sb_cmdSiren(_s, _w, _p, _pl, "status");
@@ -9739,12 +9703,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdTax === "function") _sb_cmdTax(_s, _w, _p, _pl, "force");
             })))
-        )
-        .then(
-          _sb_Cmd.literal("sitrep")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdSitrep === "function") _sb_cmdSitrep(_s, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("nanite")
@@ -9894,12 +9852,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("quick_audit")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdQuickAudit === "function") _sb_cmdQuickAudit(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("orbital_sweep")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdOrbitalSweep === "function") _sb_cmdOrbitalSweep(_s, _w, _p, _pl, "status");
@@ -9943,12 +9895,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdStipend === "function") _sb_cmdStipend(_s, _w, _p, _pl, "force");
             })))
-        )
-        .then(
-          _sb_Cmd.literal("health_check")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdHealthCheck === "function") _sb_cmdHealthCheck(_s, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("cryo_vent")
@@ -9996,12 +9942,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("treasury_check")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdTreasuryCheck === "function") _sb_cmdTreasuryCheck(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("mine_pulse")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdMinePulse === "function") _sb_cmdMinePulse(_s, _w, _p, _pl, "status");
@@ -10047,12 +9987,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("grid_report")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdGridReport === "function") _sb_cmdGridReport(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("arc_net")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdArcNet === "function") _sb_cmdArcNet(_s, _w, _p, _pl, "status");
@@ -10096,12 +10030,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdRepairCredit === "function") _sb_cmdRepairCredit(_s, _w, _p, _pl, "force");
             })))
-        )
-        .then(
-          _sb_Cmd.literal("readiness_idx")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdReadinessIdx === "function") _sb_cmdReadinessIdx(_s, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("nova_barrage")
@@ -10266,12 +10194,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("turret_audit")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdTurretAudit === "function") _sb_cmdTurretAudit(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("flak_screen")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdFlakScreen === "function") _sb_cmdFlakScreen(_s, _w, _p, _pl, "status");
@@ -10323,12 +10245,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("shield_log")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdShieldLog === "function") _sb_cmdShieldLog(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("citadel_jammer")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdCitadelJammer === "function") _sb_cmdCitadelJammer(_s, _w, _p, _pl, "status");
@@ -10372,12 +10288,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdDefenseStipend === "function") _sb_cmdDefenseStipend(_s, _w, _p, _pl, "force");
             })))
-        )
-        .then(
-          _sb_Cmd.literal("defense_milestone")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdDefenseMilestone === "function") _sb_cmdDefenseMilestone(_s, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("apex_counter")
@@ -10461,12 +10371,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("nuke_readiness")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdNukeReadiness === "function") _sb_cmdNukeReadiness(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("war_chest_grant")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdWarChestGrant === "function") _sb_cmdWarChestGrant(_s, _w, _p, _pl, "status");
@@ -10510,12 +10414,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdBastionFortitude === "function") _sb_cmdBastionFortitude(_s, _p, _pl, "force");
             })))
-        )
-        .then(
-          _sb_Cmd.literal("apex_telemetry")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdApexTelemetry === "function") _sb_cmdApexTelemetry(_s, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("endgame_kit")
@@ -10578,12 +10476,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("endgame_brief")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdEndgameBrief === "function") _sb_cmdEndgameBrief(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("console")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdConsole === "function") _sb_cmdConsole(_s, _p, _pl, "overview");
@@ -10615,12 +10507,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdDailyClaim === "function") _sb_cmdDailyClaim(_s, _w, _p, _pl, "force");
             })))
-        )
-        .then(
-          _sb_Cmd.literal("overview")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdOverview === "function") _sb_cmdOverview(_s, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("defense_hub")
@@ -10791,12 +10677,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("interact_log")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdInteractLog === "function") _sb_cmdInteractLog(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("quest_guide")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdQuestGuide === "function") _sb_cmdQuestGuide(_s, _w, _p, _pl, "status");
@@ -10908,12 +10788,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("ux_audit")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdUxAudit === "function") _sb_cmdUxAudit(_s, _w, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("ae2_ops")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdAe2Status === "function") _sb_cmdAe2Status(_s, _w, _p, _pl, "status");
@@ -10986,12 +10860,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("prod_summary")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdProdSummary === "function") _sb_cmdProdSummary(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("build_planner")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdBuildPlanner === "function") _sb_cmdBuildPlanner(_s, _w, _p, _pl, "status");
@@ -11025,12 +10893,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("build_log")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdBuildLog === "function") _sb_cmdBuildLog(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("factory_master")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdFactoryMaster === "function") _sb_cmdFactoryMaster(_s, _w, _p, _pl, "status");
@@ -11047,12 +10909,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdFactoryMaster === "function") _sb_cmdFactoryMaster(_s, _w, _p, _pl, "force");
             })))
-        )
-        .then(
-          _sb_Cmd.literal("factory_audit")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdFactoryAudit === "function") _sb_cmdFactoryAudit(_s, _w, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("exp_hub")
@@ -11175,12 +11031,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("convoy_log")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdConvoyLog === "function") _sb_cmdConvoyLog(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("warfront_master")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdWarfrontMaster === "function") _sb_cmdWarfrontMaster(_s, _w, _p, _pl, "status");
@@ -11197,12 +11047,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("force").requires(_sb_src => _sb_src.hasPermission(2)).executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdWarfrontMaster === "function") _sb_cmdWarfrontMaster(_s, _w, _p, _pl, "force");
             })))
-        )
-        .then(
-          _sb_Cmd.literal("warfront_audit")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdWarfrontAudit === "function") _sb_cmdWarfrontAudit(_s, _w, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("lane_balance")
@@ -11271,12 +11115,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("qol_check")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdQolCheck === "function") _sb_cmdQolCheck(_s, _p, _pl);
-            }))
-        )
-        .then(
           _sb_Cmd.literal("ae2_power")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdAe2Power === "function") _sb_cmdAe2Power(_s, _w, _p, _pl, "status");
@@ -11299,18 +11137,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("fix").executes(_sb_exec((_s, _w, _p, _pl) => {
               if (typeof _sb_cmdRoadClearanceFix === "function") _sb_cmdRoadClearanceFix(_s, _w, _p, _pl);
             })))
-        )
-        .then(
-          _sb_Cmd.literal("polish_audit")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdPolishAudit === "function") _sb_cmdPolishAudit(_s, _w, _p, _pl);
-            }))
-        )
-        .then(
-          _sb_Cmd.literal("layout_check")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdLayoutCheck === "function") _sb_cmdLayoutCheck(_s, _p, _pl);
-            }))
         )
         .then(
           _sb_Cmd.literal("tp_panel")
@@ -11395,25 +11221,6 @@ ServerEvents.commandRegistry(_sb_ev => {
                 .requires(_s => _s.hasPermission(2))
                 .executes(_sb_exec((_s, _w, _p, _pl) => {
                   if (typeof _sb_cmdAirdropPing === "function") _sb_cmdAirdropPing(_s, _w, _p, _pl, "force");
-                }))
-            )
-        )
-        .then(
-          _sb_Cmd.literal("mob_audit")
-            .executes(_sb_exec((_s, _w, _p, _pl) => {
-              if (typeof _sb_cmdMobAudit === "function") _sb_cmdMobAudit(_s, _w, _p, _pl, "status");
-            }))
-            .then(
-              _sb_Cmd.literal("status")
-                .executes(_sb_exec((_s, _w, _p, _pl) => {
-                  if (typeof _sb_cmdMobAudit === "function") _sb_cmdMobAudit(_s, _w, _p, _pl, "status");
-                }))
-            )
-            .then(
-              _sb_Cmd.literal("prune")
-                .requires(_s => _s.hasPermission(2))
-                .executes(_sb_exec((_s, _w, _p, _pl) => {
-                  if (typeof _sb_cmdMobAudit === "function") _sb_cmdMobAudit(_s, _w, _p, _pl, "prune");
                 }))
             )
         )

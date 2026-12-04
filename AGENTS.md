@@ -1,58 +1,69 @@
-# AGENTS.md — 雲端／手機 Antigravity Remote 協作規範
+# AGENTS.md — 開發協作規範（本機 Agent 與手機／雲端 Agent 共用）
 
-> 本文件專供 **Antigravity Remote（手機／雲端 Agent）** 讀取。當你在無 Prism GUI 與無本機 RTX 4090 的純 Linux 環境協助使用者修改本模組包時，請嚴格遵守下列規則。
-
----
-
-## 一、單一真實來源 (SSOT) 與可編輯範圍
-
-- **唯一可編輯區**：`01_blueprint/`（包含 `mod_list.json`、`extras_list.json`、`ores.json`、`structures.json`、`recipes_override.json`、`keybinds.json`、`chapters/*.json`、`manual_overrides/**`）與 `00_pack_charter.json`。
-- **嚴禁直接手改 `03_instance/`**：該目錄由 `tools/build_pack.py` 編譯產出且不入 Git。
-- **修改前強制核對真實 ID / 鍵名**：
-  - 所有物品、方塊、標籤、生態域、結構 ID 與 KubeJS 函式符號，**必須**先搜尋 `02_truth_dump/SYMBOL_MAP.md` 與 `01_blueprint/manual_overrides/kubejs/server_scripts/starfall_bastion_core.js` 核對實際名稱，禁止憑記憶猜測。
-  - 若需要為既有物品調整材質或配方，先用搜尋指令確認現存條目。
-- **語言與用語紅線**：
-  - 玩家可見文字（KubeJS、任務、Tooltip、商店名稱）一律使用**台灣繁體中文**（例如使用 **「地獄合金」**，禁止使用簡轉繁字眼「下界合金」）。
-  - 禁止引入魔法系統、Create（機械動力）或任何違反 `00_pack_charter.json` `design_redlines` 之模組。
+> 自 v0.73.0 起**功能凍結**：不新增玩法或新系統，只修 Bug、相容性問題、數值失衡與穩定度。需求來源是玩家回報（`/bastion bug`、`/bastion idea`）與實測。
 
 ---
 
-## 二、雲端驗證閘門（每次修改後必跑）
+## 一、可編輯範圍與單一真實來源
 
-在推送或打 Tag 前，於倉庫根目錄執行以下驗證（僅需 Python 3.12 + Node 20）：
-
-```bash
-python3 tools/ci_check.py
-python3 tools/export_github_release.py --tag ci-check --out /tmp/dist_ci --packwiz-out /tmp/packwiz_ci --dry-run
-```
-
-上述命令會自動驗證：
-1. `01_blueprint/` 內所有物品 ID 存在於 `02_truth_dump/SYMBOL_MAP.md`（Guardrail #5）。
-2. `build_pack.py` 編譯與 Node.js JS 語法檢查、JSON 合法性、FTB Quests SNBT 括號檢查（Guardrail #6）。
-3. `economy_sim.py` 確認 `loops=0`、`soft_locks=0`。
-4. 所有 `.js` / `.json` / `.snbt` / `.py` / `.ps1` 檔不含非法控制字元（`< 32` 且非 `\n\r\t`）。
-5. 跨平台差分包與 `packwiz` 產生器可正常打包且不損毀。
+- **可編輯**：`01_blueprint/`（`mod_list.json`、`chapters/*.json`、`manual_overrides/**` 等）、`00_pack_charter.json`、`tools/`、`tests_e2e/`、文件。
+- **不可手改**：`03_instance/`（由 `tools/build_pack.py` 產生，不入 Git）、`02_truth_dump/`（遊戲匯出）。
+- **伺服器腳本結構**（`01_blueprint/manual_overrides/kubejs/server_scripts/`）：
+  - `starfall_bastion_core.js`：核心狀態、所有 `/bastion` 指令樹、主 tick 迴圈。
+  - `starfall_mod_*.js`：基地、戰線、主堡、商店、礦機、天氣等大系統。
+  - `starfall_sys_*.js`：六個功能模組（基地防禦、工業物流、戰術行動、面板與 UX、戰線遠征、實測修正）。**修改請直接改這些檔案，不要再新增 `starfall_mod_v0xx_*.js` 這種一版一支的檔案。**
+- **修改前先核對真實名稱**：物品／方塊／標籤 ID 查 `02_truth_dump/SYMBOL_MAP.md`；函式、`sb_*` 狀態鍵、指令查 `SYMBOL_MAP.md`。禁止憑記憶猜。
+- **玩家可見文字一律台灣繁體中文**（例如「地獄合金」而非「下界合金」）；禁止魔法、Create 與違反 `00_pack_charter.json` `design_redlines` 的內容。
 
 ---
 
-## 三、如何應對「手機遠端發版」請求
+## 二、日常開發流程（修一個 Bug）
 
-當使用者在手機端告訴你「改完就幫我發新版」時：
-1. 更新 `00_pack_charter.json` 的 `"version"`（例如 `"0.8.1"`）。
-2. 跑過上述兩條雲端驗證指令並確認全部 `PASS`。
-3. 提交並建立新版 Tag 推送：
+1. 重現問題，找出原因（必要時先寫一條會失敗的探針或測試）。
+2. 修改程式。
+3. 跑閘門：
    ```bash
-   git add -A
-   git commit -m "release: v0.8.1 <修改摘要>"
-   git tag v0.8.1
-   git push origin main --follow-tags
+   python tools/ci_check.py                    # AST、控制字元、lint、經濟模擬、覆蓋率閘門
+   python tests_e2e/run_e2e.py --mode fast --probes state,verify_<模組>
    ```
-4. 提醒使用者：GitHub Actions（`release-pack.yml`）將於約 30–60 秒內自動更新 **GitHub Releases** 與 **GitHub Pages (`packwiz`)**，所有玩家下次啟動遊戲即可自動收到新版。
+   `--mode fast` 會沿用常駐測試服並熱重載腳本，日常改動用這個就好。
+4. **每個修好的 Bug 都要留下一條回歸檢查**：加進對應模組的驗證（`tests_e2e/probes/server_probe.js` 中 `_E2E_DOMAIN_CHECKS` 所列的檢查），讓全套 E2E 之後都會跑到。
+5. 提交到 `main`（或功能分支），在 `CHANGELOG.md` 最上方未發布的版本段落加一行。
+
+> 新增或改名 `starfall_sys_*.js` 模組時，必須在 `_E2E_DOMAIN_CHECKS` 加上 `verify_<模組>`，並在 `tests_e2e/suites/tier1_features.py` 的 Area K 呼叫它；否則 `ci_check.py` 的覆蓋率閘門會擋下。
 
 ---
 
-## 四、絕對禁止事項
+## 三、發版
 
-- 嚴禁將任何第三方 `.jar`（從 Modrinth / CurseForge 下載的模組）、`world/`、`saves/`、`.env` 或 API 金鑰提交進 Git。
-- 嚴禁修改 `tools/` 內的 Windows 長路徑保護 (`win_long_path`) 或跨平台路徑解析邏輯，以免破壞本機與雲端雙向相容性。
-- 若任務需要啟動 Minecraft 客戶端實機截圖或本機 RTX 4090 VLM 審圖，誠實告知使用者目前處於雲端無頭環境，已完成 `ci_check.py` 與打包驗證，實機視覺審查可回到桌面端進行。
+- **版號**：功能凍結期只遞增修補版（`0.74.1`、`0.74.2`…），依需求發版（累積修復或每週一次）。不再有「3 個 patch 後必跳中版」的規則。
+- **流程**：在 `main` 上更新 `00_pack_charter.json` 的 `version` 並提交，然後：
+  ```bash
+  python tools/release.py --tag v0.74.1 --dry-run   # 先檢查前置條件與靜態閘門
+  python tools/release.py --tag v0.74.1             # 全套 E2E + 4090 視覺驗收 → 附註標籤 → 推送 → 確認 6 項 Release 資產
+  ```
+  `release.py` 只在 `FAIL_REGRESSION=0`、`FAIL_HARNESS=0`、視覺驗收通過時才會推送。
+- **手機／雲端 Agent**（沒有 Prism 與 RTX 4090）：只能跑 `ci_check.py` 與
+  `python tools/export_github_release.py --tag ci-check --out /tmp/dist_ci --packwiz-out /tmp/packwiz_ci --dry-run`，
+  不能執行全套 E2E，因此**不要自行打標籤發版**；提交後請使用者回到桌機執行 `tools/release.py`。
+
+---
+
+## 四、正式服 `D:\server`（紅線）
+
+- 無論正式服在線或離線，**未經使用者明確指示，不得修改、更新、啟動、重啟或結束 `D:\server` 及其程序**。
+- 使用者要求部署時才執行：
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy_live_server.ps1 -Confirm            # 保留世界
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy_live_server.ps1 -Confirm -WipeWorld # 重置世界（舊世界先移到 _world_backups）
+  ```
+  腳本在 Port 25565 仍在監聽時會拒絕執行（請先在遊戲內 `/stop`），且從不結束任何程序。加 `-Start` 會順便開服；由 Agent 執行時必須以常駐（daemon）方式啟動，否則指令結束時伺服器會被一併關閉。
+- 所有測試只在 `tests_e2e/_tmp_server*`（Port 25577／25578）執行，並在前後比對 `D:\server` 檔案雜湊。
+
+---
+
+## 五、絕對禁止
+
+- 提交第三方 `.jar`、`world/`、`saves/`、`.env` 或 API 金鑰。
+- 移除 `tools/` 內的 Windows 長路徑保護（`win_long_path`）或跨平台路徑處理。
+- 在雲端無頭環境宣稱已完成實機或視覺驗收。

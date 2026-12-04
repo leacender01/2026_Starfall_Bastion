@@ -142,6 +142,20 @@ def run_tier2_suite(
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
             wait_ticks(16)
 
+        def _area_reset() -> None:
+            # Isolate each test area from state left by the previous one (e.g. T2-F5 leaving the base paused,
+            # which forces Adventure mode + 112m confinement and broke T2-G4 in v0.73.0).
+            st_r = run_probe(srv, "state")
+            if bool(st_r.get("sb_paused")):
+                run_probe(srv, "set_daytime 4000")
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
+            rv_r = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
+            if bool(rv_r.get("isBleeding")):
+                run_probe(srv, f"add_coins {TEST_PLAYER_P1} 20")
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive")
+                wait_ticks(4)
+            run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
+
         # ---- Area A: Core=0, Pause & Reconnect (F4, F6) ----
         def t2_a1() -> tuple[bool, str]:
             # Core HP exact 0 / overkill: must be started & unpaused for Core=0 handler to fire
@@ -291,6 +305,7 @@ def run_tier2_suite(
             ok = br["after"] == "minecraft:beacon"
             return ok, f"beacon_break_blocked={br}"
 
+        _area_reset()
         for tid, desc, fn in [
             ("T2-B1", "Upgrade prerequisite boundary blocked cleanly", t2_b1),
             ("T2-B2", "Upgrade at max cap (core=5, wall=5, gate=4) rejects overflow", t2_b2),
@@ -343,6 +358,7 @@ def run_tier2_suite(
             ok = not bool(res["ok"])
             return ok, f"insufficient_coins_rejected={ok}"
 
+        _area_reset()
         for tid, desc, fn in [
             ("T2-C1", "Gate HP=0 turns all door blocks to air (breached)", t2_c1),
             ("T2-C2", "Overkill gate damage clamps cleanly at 0 (no negative HP)", t2_c2),
@@ -422,6 +438,7 @@ def run_tier2_suite(
             ok = p1["virtualCopper"] == p0["virtualCopper"] - 10
             return ok, f"support_digital_debit: coins={p0['virtualCopper']}->{p1['virtualCopper']}"
 
+        _area_reset()
         for tid, desc, fn in [
             ("T2-D1", "Call miner beyond 28m rejects cleanly", t2_d1),
             ("T2-D2", "Upgrade miner missing materials does not deduct coins (atomicity)", t2_d2),
@@ -547,6 +564,7 @@ def run_tier2_suite(
             ok = br["bridgeBlocks"] >= 10 and len(disps) >= 1 and max_disp >= 1.5
             return ok, f"bridgeBlocks={br['bridgeBlocks']}, matched={len(disps)}, max_disp={max_disp}"
 
+        _area_reset()
         for tid, desc, fn in [
             ("T2-E1", "Outpost capture advances inside 18m & decays outside 18m", t2_e1),
             ("T2-E2", "Contested outpost slows capture under >=6 hostiles", t2_e2),
@@ -622,6 +640,7 @@ def run_tier2_suite(
             ok = g["count"] >= 1
             return ok, f"hired_guards_after_pause={g['count']}"
 
+        _area_reset()
         for tid, desc, fn in [
             ("T2-F1", "Night quota enforces upper spawn cap", t2_f1),
             ("T2-F2", "Hired guard cap boundary (5/5 allowed, 6th rejected)", t2_f2),
@@ -702,6 +721,7 @@ def run_tier2_suite(
             ok = not bool(pl["dead"])
             return ok, f"player_alive={not pl['dead']}"
 
+        _area_reset()
         for tid, desc, fn in [
             ("T2-G1", "Citadel beacon break blocked while shield pylons > 0", t2_g1),
             ("T2-G2", "Laser designator 98m (>96m) rejected vs 80m accepted", t2_g2),
@@ -790,6 +810,7 @@ def run_tier2_suite(
                 f"vqa_vp_ok={vqa_vp_ok}, id_parity={id_parity_ok}, ui_overlap_count={len(overlap_shots)}, overlap_shots={overlap_shots}"
             )
 
+        _area_reset()
         for tid, desc, fn in [
             ("T2-H1", "Plain echo_shard without sb_communicator distinction", t2_h1),
             ("T2-H2", "Invalid radial action rejected by Brigadier", t2_h2),
@@ -865,6 +886,7 @@ def run_tier2_suite(
             ok = (not p1) and (not p2)
             return ok, f"d_server_pending_markers={(p1, p2)}"
 
+        _area_reset()
         for tid, desc, fn in [
             ("T2-I1", "Remote version == local produces no update prompt", t2_i1),
             ("T2-I2", "HTTP 500 from manifest resets checking=false without deadlock", t2_i2),

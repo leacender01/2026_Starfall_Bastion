@@ -469,7 +469,7 @@ def lint_sb_persistent_keys(
     """Blind-Spot Check B: verify read sb_* persistentData keys have at least one writer or dynamic prefix."""
     kubejs_dir = pack_dir / "01_blueprint" / "manual_overrides" / "kubejs"
     sidecar_dir = pack_dir / "01_blueprint" / "sidecars"
-    probe_path = pack_dir / "tests_e2e" / "probe_bridge.py"
+    probe_dir = pack_dir / "tests_e2e" / "probes"
 
     js_sources: list[tuple[str, str]] = []
     if os.path.isdir(win_long_path(kubejs_dir)):
@@ -508,10 +508,13 @@ def lint_sb_persistent_keys(
                 else:
                     writes.add(k)
 
-    if os.path.isfile(win_long_path(probe_path)):
-        ptxt = read_utf8(probe_path)
-        for k in re.findall(r"""put(?:Int|Boolean|String|Double|Float)\(\s*["'](sb_[a-z0-9_]+)["']""", ptxt):
-            writes.add(k)
+    # E2E probes may only satisfy test-only keys (sb_test_*). Counting their save/restore writes for real
+    # gameplay keys used to mask orphaned readers after a writer feature was removed.
+    if os.path.isdir(win_long_path(probe_dir)):
+        for pfp in sorted(probe_dir.glob("*.js")):
+            ptxt = read_utf8(pfp)
+            for k in re.findall(r"""put(?:Int|Boolean|String|Double|Float)\(\s*["'](sb_test_[a-z0-9_]+)["']""", ptxt):
+                writes.add(k)
 
     errors: list[str] = []
     for k, locs in sorted(reads.items()):

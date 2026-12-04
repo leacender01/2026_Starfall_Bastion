@@ -499,6 +499,13 @@ def _sync_fast_server_scripts() -> int:
     fast_dst = FAST_TMP_DIR / "kubejs" / "server_scripts"
     ensure_dir(inst_dst)
     ensure_dir(fast_dst)
+    src_names = {fp.name for fp in src_dir.glob("*.js")}
+    keep_generated = {PROBE_SRV_FILENAME, "factory_recipes.js"}
+    for dst_dir in (inst_dst, fast_dst):
+        for stale in dst_dir.glob("*.js"):
+            # Renamed/merged scripts must not linger, or KubeJS would load them twice on reload.
+            if stale.name not in src_names and stale.name not in keep_generated:
+                os.remove(win_long_path(stale))
     copied = 0
     for fp in sorted(src_dir.glob("*.js")):
         copy_file_long(fp, inst_dst / fp.name)

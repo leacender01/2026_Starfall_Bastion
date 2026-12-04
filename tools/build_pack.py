@@ -249,11 +249,44 @@ def _is_client_only_override(rel: Path) -> bool:
     )
 
 
+GENERATED_KUBEJS_SCRIPTS: frozenset[str] = frozenset(
+    {
+        "kubejs/server_scripts/factory_recipes.js",
+        "kubejs/client_scripts/factory_tooltips_and_hide.js",
+    }
+)
+
+
+def _purge_stale_kubejs_scripts(bp_dir: Path, targets: Sequence[Path]) -> list[str]:
+    """Delete instance KubeJS scripts that no longer exist in manual_overrides (renamed/merged files).
+
+    Without this, a renamed or merged script would linger in 03_instance and be loaded twice
+    (duplicate function definitions and double-registered event handlers).
+    """
+    overrides_dir = bp_dir / "manual_overrides"
+    removed: list[str] = []
+    for target_root in targets:
+        for sub in ("server_scripts", "client_scripts"):
+            inst_dir = target_root / "kubejs" / sub
+            if not os.path.isdir(win_long_path(inst_dir)):
+                continue
+            for fp in sorted(inst_dir.glob("*.js")):
+                rel_posix = f"kubejs/{sub}/{fp.name}"
+                if rel_posix in GENERATED_KUBEJS_SCRIPTS:
+                    continue
+                if os.path.isfile(win_long_path(overrides_dir / "kubejs" / sub / fp.name)):
+                    continue
+                os.unlink(win_long_path(fp))
+                removed.append(f"{target_root.name}/{rel_posix}")
+    return removed
+
+
 def _overlay_manual_overrides(bp_dir: Path, targets: Sequence[Path]) -> int:
     """Copy 01_blueprint/manual_overrides/ verbatim over compiled instance outputs."""
     overrides_dir = bp_dir / "manual_overrides"
     if not os.path.isdir(win_long_path(overrides_dir)):
         return 0
+    _purge_stale_kubejs_scripts(bp_dir, targets)
     copied = 0
     for src_file in sorted(overrides_dir.rglob("*")):
         if not os.path.isfile(win_long_path(src_file)):
