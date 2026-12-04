@@ -209,8 +209,10 @@ _FAST_RELOAD_ERR_RE = re.compile(
     r"(\[KubeJS[^\]]*\]/ERROR|ReferenceError:|TypeError:|SyntaxError:|KubeJS.*(?:Exception|Script error))",
     re.IGNORECASE,
 )
+# KubeJS 2101 reloads server scripts as part of the vanilla `/reload` (there is NO `kubejs reload server_scripts`
+# subcommand in this version; using it silently kept the OLD scripts loaded from v0.57 until v0.74).
 _FAST_RELOAD_DONE_RE = re.compile(
-    r"(Reloaded with|server_scripts.*loaded|Done reloading|Reloaded server scripts|Loaded \d+ scripts)",
+    r"Loaded (\d+)/(\d+) KubeJS server scripts in [\d.]+ s with (\d+) errors",
     re.IGNORECASE,
 )
 
@@ -664,27 +666,34 @@ def _run_fast_mode(
             _run_fast_prechecks(changed_files, full_build=False)
             _sync_fast_server_scripts()
             cursor = proxy.log_cursor()
-            rcon_resp = proxy.rcon_command("kubejs reload server_scripts")
-            deadline = time.monotonic() + 10.0
+            rcon_resp = proxy.rcon_command("reload")
+            deadline = time.monotonic() + 45.0
             reload_err: str | None = None
             reload_done = False
-            while time.monotonic() < deadline:
+            if "reloading" not in (rcon_resp or "").lower():
+                reload_err = f"unexpected /reload response: {rcon_resp!r}"
+            while reload_err is None and time.monotonic() < deadline:
                 new_lines = proxy.get_logs_since(cursor)
                 for ln in new_lines:
                     if _FAST_RELOAD_ERR_RE.search(ln):
                         reload_err = ln.strip()[-220:]
                         break
-                    if _FAST_RELOAD_DONE_RE.search(ln):
-                        reload_done = True
+                    m_done = _FAST_RELOAD_DONE_RE.search(ln)
+                    if m_done:
+                        if m_done.group(1) != m_done.group(2) or m_done.group(3) != "0":
+                            reload_err = f"kubejs reload incomplete: {m_done.group(0)}"
+                        else:
+                            reload_done = True
+                        break
                 if reload_err or reload_done:
                     break
                 time.sleep(0.15)
 
-            if reload_err or (not reload_done and "error" in rcon_resp.lower()):
+            if reload_err or not reload_done:
                 # Circuit breaker on KubeJS reload error -> clean JVM restart (cold_boot)
                 use_hot = False
                 execution_path = "cold_boot"
-                fallback_reason = f"circuit_breaker_reload_error:{reload_err or rcon_resp}"
+                fallback_reason = f"circuit_breaker_reload_error:{reload_err or 'kubejs_reload_summary_timeout'}"
             else:
                 try:
                     probe_results = _execute_fast_probes(proxy, args.probes)
