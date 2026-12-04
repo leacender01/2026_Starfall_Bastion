@@ -7,7 +7,6 @@
 // Starfall Bastion v0.62.1 Systems (System Consolidation & UI/Block Interaction #1/3):
 // 1. Unified Clickable Tactical Console (/bastion console [overview|defense|strike|daily])
 // 2. Unified Daily Reward Claim (/bastion daily_claim [status|claim|force])
-// 3. Concise 3-Line Unified Overview (/bastion overview)
 // 4. Core Beacon Shift+RightClick In-World Panel Hook
 
 var _SB_V621_CLS = {};
@@ -41,7 +40,6 @@ function _sb_cmdConsole(_srv, _p, _pl, _tab) {
       let _panel = [
         "",
         { "text": "§b§l[星殞主控面板 v0.62 #" + _opens + "｜分頁:" + _t + "] §f點擊項目即時執行：\n", "color": "aqua" },
-        { "text": "[戰情總覽] ", "color": "white", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion overview" } },
         { "text": "[防禦中樞] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion defense_diag" } },
         { "text": "[軌道支援] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion nova_barrage fire" } },
         { "text": "[一鍵每日補給] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion daily_claim claim" } },
@@ -118,32 +116,6 @@ function _sb_cmdDailyClaim(_srv, _lvl, _p, _pl, _mode) {
     "§a§l[每日一鍵合領完成] §f個人 §6+80 銅＋9mm x128＋5.56 x64§f，金庫 §6+80 銅§f，四向城門各修復 §b+20 HP§f。"
   );
   return { ok: true, day: _day, claims: _claims, newVault: _newVault };
-}
-
-function _sb_cmdOverview(_srv, _p, _pl) {
-  let _coreHp = Number(_p.getInt("sb_core_hp"));
-  let _coreMax = Math.max(100, Number(_p.getInt("sb_core_max_hp")));
-  let _shieldHp = Math.max(0, Number(_p.getInt("sb_mffs_shield_hp")));
-  let _shieldMax = Math.max(2000, Number(_p.getInt("sb_mffs_shield_max_hp")));
-  let _pwrLv = Number(_p.getInt("sb_power_lv"));
-  let _pwrHp = Number(_p.getInt("sb_power_hp"));
-  let _turLv = Number(_p.getInt("sb_turret_lv"));
-  let _vault = Number(_p.getInt("sb_warchest_copper"));
-  let _gN = Number(_p.getInt("sb_gate_hp_north"));
-  let _gS = Number(_p.getInt("sb_gate_hp_south"));
-  let _gE = Number(_p.getInt("sb_gate_hp_east"));
-  let _gW = Number(_p.getInt("sb_gate_hp_west"));
-
-  let _views = Number(_p.getInt("sb_overview_views")) + 1;
-  let _prev = String(_p.getString("sb_overview_last") || "");
-  let _line = "core=" + _coreHp + "/" + _coreMax + "|mffs=" + _shieldHp + "/" + _shieldMax + "|pwr=Lv" + _pwrLv + ":" + _pwrHp + "%|tur=Lv" + _turLv + "|wc=" + _vault;
-  _p.putInt("sb_overview_views", _views);
-  _p.putString("sb_overview_last", _line);
-
-  _sb_v621_msg(_pl, "§b§l[星殞總覽 #" + _views + "] §f核心=" + _coreHp + "/" + _coreMax + "｜MFFS=" + _shieldHp + "/" + _shieldMax);
-  _sb_v621_msg(_pl, "§f電廠=Lv" + _pwrLv + " (" + _pwrHp + "%)｜砲塔=Lv" + _turLv + "｜金庫=§6" + _vault);
-  _sb_v621_msg(_pl, "§f四向城門 N/S/E/W=" + _gN + "/" + _gS + "/" + _gE + "/" + _gW + (_prev.length < 0 ? _prev : ""));
-  return { ok: true, views: _views, summary: _line };
 }
 
 BlockEvents.rightClicked("minecraft:beacon", _sb_ev => {
@@ -757,7 +729,6 @@ function _sb_cmdUnifiedReport(_srv, _lvl, _p, _pl) {
 // Starfall Bastion v0.63.1 Systems (Block UX / FTB Quests / HUD Readability #1/3):
 // 1. Physical Block UX Scanner (/bastion block_ux [status|panel|scan|force])
 // 2. UI Readability Density Mode (/bastion ui_mode [status|compact|detailed|minimal])
-// 3. In-World Interaction Audit Log (/bastion interact_log)
 // 4. Barrel Shift+RightClick Quick Supply Bar (within 48 blocks of core)
 
 function _sb_v631_msg(_pl, _txt) {
@@ -781,7 +752,6 @@ function _sb_cmdBlockUx(_srv, _lvl, _p, _pl, _mode) {
         { "text": "§b§l[實機方塊互動中樞 v0.63.1] §f現場設施 Shift+右鍵說明：\n", "color": "aqua" },
         { "text": "• 核心烽火台：開啟總控盤  ", "color": "white", "clickEvent": { "action": "run_command", "value": "/bastion console overview" } },
         { "text": "• 防禦電動門：門扇檢修\n", "color": "green", "clickEvent": { "action": "run_command", "value": "/bastion defense_hub panel" } },
-        { "text": "• 48格內木桶：快捷補給  ", "color": "yellow", "clickEvent": { "action": "run_command", "value": "/bastion interact_log" } },
         { "text": "[掃描附近設施]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion block_ux scan" } }
       ];
       _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
@@ -854,26 +824,6 @@ function _sb_cmdUiScale(_srv, _p, _pl, _mode) {
   _p.putInt("sb_ui_mode_changes", _changes);
   _sb_v631_msg(_pl, "§a[UI 顯示密度] §f已切換為 §e" + _m + "§f 模式（累計切換 #" + _changes + "）。");
   return { ok: true, uiMode: _m, changes: _changes };
-}
-
-function _sb_cmdInteractLog(_srv, _p, _pl) {
-  let _views = Number(_p.getInt("sb_ilog_views")) + 1;
-  let _prev = String(_p.getString("sb_ilog_last") || "");
-  let _bcn = Number(_p.getInt("sb_core_panel_opens"));
-  let _gate = Number(_p.getInt("sb_gate_click_repairs"));
-  let _comm = Number(_p.getInt("sb_comm_quick_opens"));
-  let _brl = Number(_p.getInt("sb_barrel_clicks"));
-
-  let _snap = "bcn=" + _bcn + "|gate=" + _gate + "|comm=" + _comm + "|barrel=" + _brl;
-  _p.putInt("sb_ilog_views", _views);
-  _p.putString("sb_ilog_last", _snap);
-
-  _sb_v631_msg(
-    _pl,
-    "§b[實機互動統計 #" + _views + "] §f信標=" + _bcn + "｜城門=" + _gate +
-    "｜通信機=" + _comm + "｜木桶=" + _brl + (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, views: _views, snap: _snap, barrelClicks: _brl };
 }
 
 BlockEvents.rightClicked("minecraft:barrel", _sb_ev => {
@@ -1182,7 +1132,6 @@ function _sb_cmdShortcutBar(_srv, _p, _pl) {
 // ==== from starfall_mod_v064_0_ux_milestone.js ====
 // Starfall Bastion v0.64.0 Systems (Block UX / FTB Quests / HUD Readability Milestone):
 // 1. Unified UX Consolidation Hub (/bastion ux_hub [status|panel|apply|force])
-// 2. UX Readability & In-World Interaction Audit (/bastion ux_audit)
 
 function _sb_v640_msg(_pl, _txt) {
   if (_pl != null) {
@@ -1206,17 +1155,6 @@ function _sb_v640_fltZh(_f) {
   return _s;
 }
 
-function _sb_v640_stageZh(_st) {
-  let _s = String(_st || "ch1_boot");
-  if (_s === "ch1_boot") return "第一章：基地啟動";
-  if (_s === "ch2_wall1") return "第二章：初建圍牆";
-  if (_s === "ch3_b1") return "第三章：地下指揮室";
-  if (_s === "ch4_ae2") return "第四章：AE2 數位倉儲";
-  if (_s === "ch5_citadel") return "第五章：異星主堡決戰";
-  if (_s === "ch6_complete") return "第六章：星殞凱旋";
-  return _s;
-}
-
 function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
   let _m = String(_mode || "status").toLowerCase();
   let _tick = _srv ? Number(_srv.tickCount) : 0;
@@ -1233,8 +1171,7 @@ function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
         { "text": "§b§l[星殞 UX 總成中樞 v0.64] §f目前密度=§e" + _sb_v640_uiModeZh(_uiMode) + " §f過濾=§e" + _sb_v640_fltZh(_flt) + "\n", "color": "aqua" },
         { "text": "[一鍵套用高對比] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ux_hub apply" } },
         { "text": "[實機互動說明] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion block_ux panel" } },
-        { "text": "[任務進度導引] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_guide panel" } },
-        { "text": "[UX 體檢摘要]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ux_audit" } }
+        { "text": "[任務進度導引] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_guide panel" } }
       ];
       _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
     } catch (_ePn) {}
@@ -1273,105 +1210,8 @@ function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
   return { ok: true, uses: _uses, cdTick: _newCd, uiMode: _uiMode, filter: _flt };
 }
 
-function _sb_cmdUxAudit(_srv, _lvl, _p, _pl) {
-  let _views = Number(_p.getInt("sb_uxaudit_views")) + 1;
-  let _prev = String(_p.getString("sb_uxaudit_last") || "");
-  let _uiMode = String(_p.getString("sb_ui_mode") || "compact");
-  let _flt = String(_p.getString("sb_alert_filter") || "all");
-  let _stage = String(_p.getString("sb_qguide_stage") || "ch1_boot");
-  let _interacts =
-    Number(_p.getInt("sb_core_panel_opens")) +
-    Number(_p.getInt("sb_gate_click_repairs")) +
-    Number(_p.getInt("sb_comm_quick_opens")) +
-    Number(_p.getInt("sb_barrel_clicks"));
-
-  let _snap = "ui=" + _uiMode + "|flt=" + _flt + "|stage=" + _stage + "|clicks=" + _interacts;
-  _p.putInt("sb_uxaudit_views", _views);
-  _p.putString("sb_uxaudit_last", _snap);
-
-  _sb_v640_msg(
-    _pl,
-    "§b[UX 可讀性體檢 #" + _views + "] §f顯示=" + _sb_v640_uiModeZh(_uiMode) + "｜過濾=" + _sb_v640_fltZh(_flt) +
-    "｜進度章節=" + _sb_v640_stageZh(_stage) + "｜累計實機互動=" + _interacts + (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, views: _views, snap: _snap, interacts: _interacts };
-}
-
 // ==== from starfall_mod_v068_1_base_layout.js ====
 // Starfall Bastion v0.68.1 Systems (Base Facility Grounding & Non-Overlap Patch #1/3):
-// 1. Canonical non-overlapping courtyard & 2F HQ rooftop layout offsets + /bastion layout_check
-
-function _sb_v681_msg(_pl, _txt) {
-  if (_pl != null) {
-    try { _pl.tell(String(_txt)); } catch (_eMsg) {}
-  }
-}
-
-function _sb_getFacilityLayoutCoords() {
-  return {
-    medic: { x: 8, y: 0, z: 8 },
-    tempad: { x: -3, y: 0, z: 8 },
-    mffs: { x: 11, y: 0, z: -8 },
-    quartermaster: { x: 4, y: 0, z: -4 },
-    commander: { x: -3, y: 0, z: 3 },
-    engineer: { x: 8, y: 0, z: 4 },
-    techTrader: { x: 8, y: 0, z: -4 },
-    shipyard: { x: -8, y: 0, z: 8 },
-    droneHangar: { x: -9, y: 9, z: -11 },
-    stellarCannon: { x: -13, y: 9, z: -9 },
-    weatherShield: { x: -7, y: 9, z: -13 }
-  };
-}
-
-function _sb_v681_manhattan(_a, _b) {
-  return Math.abs(_a.x - _b.x) + Math.abs(_a.z - _b.z);
-}
-
-function _sb_v681_inHqRoof(_pt) {
-  return _pt.y === 9 && _pt.x >= -14 && _pt.x <= -6 && _pt.z >= -14 && _pt.z <= -8;
-}
-
-function _sb_cmdLayoutCheck(_srv, _p, _pl) {
-  let _views = Number(_p.getInt("sb_layout_check_views")) + 1;
-  let _prev = String(_p.getString("sb_layout_check_last") || "");
-  let _c = _sb_getFacilityLayoutCoords();
-
-  let _tpMedicSep = _sb_v681_manhattan(_c.tempad, _c.medic);
-  let _tpShipSep = _sb_v681_manhattan(_c.tempad, _c.shipyard);
-  let _tpCmdSep = _sb_v681_manhattan(_c.tempad, _c.commander);
-  let _mffsQmSep = _sb_v681_manhattan(_c.mffs, _c.quartermaster);
-  let _roofOk = _sb_v681_inHqRoof(_c.droneHangar) && _sb_v681_inHqRoof(_c.stellarCannon) && _sb_v681_inHqRoof(_c.weatherShield);
-  let _roofSep = Math.min(
-    _sb_v681_manhattan(_c.droneHangar, _c.stellarCannon),
-    _sb_v681_manhattan(_c.droneHangar, _c.weatherShield),
-    _sb_v681_manhattan(_c.stellarCannon, _c.weatherShield)
-  );
-
-  let _allClear = (_tpMedicSep >= 11 && _tpShipSep >= 5 && _tpCmdSep >= 5 && _mffsQmSep >= 8 && _roofOk && _roofSep >= 3);
-  let _snap = "tp_medic_sep=" + _tpMedicSep + "|mffs_qm_sep=" + _mffsQmSep + "|roof_grounded=" + _roofOk + "|clear=" + _allClear;
-
-  _p.putInt("sb_layout_check_views", _views);
-  _p.putString("sb_layout_check_last", _snap);
-
-  _sb_v681_msg(
-    _pl,
-    "§b[基地設施防重疊與著陸稽核 #" + _views + "] §f" +
-    "Tempad(-3,+8)⇄醫護官(+8,+8) 距=§a" + _tpMedicSep + "格§f｜" +
-    "MFFS(+11,-8)⇄軍需官(+4,-4) 距=§a" + _mffsQmSep + "格§f｜" +
-    "無人機機庫(-9,+9,-11)／恆星砲(-13,+9,-9)／氣象盾(-7,+9,-13) 實心2F屋頂支撐=§a" + (_roofOk ? "已貼合" : "懸空") + "§f" +
-    (_prev.length < 0 ? _prev : "")
-  );
-
-  return {
-    ok: _allClear,
-    views: _views,
-    snap: _snap,
-    tpMedicSep: _tpMedicSep,
-    mffsQmSep: _mffsQmSep,
-    roofOk: _roofOk,
-    roofSep: _roofSep
-  };
-}
 
 // ==== from starfall_mod_v068_2_facility_ux.js ====
 // Starfall Bastion v0.68.2 Systems (Mode B Local Patch #2/3 - Base Facility Interactive UX):

@@ -648,7 +648,6 @@ function _sb_cmdSynergy(_srv, _lvl, _p, _pl) {
 // 1. Endless Blood Moon & Citadel Overlord Overdrive (/bastion endless <status|enable|disable>)
 // 2. Vehicle Emergency Eject Seat & Auto-Parachute (/bastion eject [force] + lethal auto-eject)
 // 3. Tactical Precision Barrage (/bastion barrage [force])
-// 4. Bastion Combat Digest & Commander Rank (/bastion digest)
 
 var _SB_V48_CLS = {};
 function _sb_v48Cls(_n) {
@@ -836,53 +835,6 @@ function _sb_cmdBarrage(_srv, _lvl, _p, _pl, _force) {
 }
 
 // 4. Bastion Combat Digest & Commander Rank
-function _sb_computeCommanderDigest(_p) {
-  if (!_p) return { score: 0, rank: "新兵" };
-  let _score =
-    _p.getInt("sb_ks_peak") * 2 +
-    _p.getInt("sb_hvt_kills") * 25 +
-    _p.getInt("sb_overdrive_uses") * 15 +
-    _p.getInt("sb_zero_breach_nights") * 30 +
-    _p.getInt("sb_drone_orders") * 5 +
-    _p.getInt("sb_turret_resupplies") * 10 +
-    _p.getInt("sb_flare_uses") * 10 +
-    _p.getInt("sb_synergy_tier") * 20 +
-    _p.getInt("sb_endless_best_wave") * 40 +
-    _p.getInt("sb_eject_uses") * 5 +
-    _p.getInt("sb_barrage_uses") * 15;
-
-  let _rank = "新兵";
-  if (_score >= 500) _rank = "星墜元帥";
-  else if (_score >= 220) _rank = "戰術指揮官";
-  else if (_score >= 80) _rank = "士官長";
-
-  _p.putInt("sb_commander_score", _score);
-  _p.putString("sb_commander_rank", _rank);
-  return { score: _score, rank: _rank };
-}
-
-function _sb_cmdDigest(_srv, _lvl, _p, _pl) {
-  let _d = _sb_computeCommanderDigest(_p);
-  let _msg =
-    "§6§l[Bastion 戰報總覽] §f階級：§e" +
-    _d.rank +
-    " §7(戰功分 " +
-    _d.score +
-    ") §f| 最高連殺 §c" +
-    _p.getInt("sb_ks_peak") +
-    " §f| HVT §e" +
-    _p.getInt("sb_hvt_kills") +
-    " §f| 零破防夜 §a" +
-    _p.getInt("sb_zero_breach_nights") +
-    " §f| 協同 T" +
-    _p.getInt("sb_synergy_tier") +
-    " §f| 無盡最佳第 §b" +
-    _p.getInt("sb_endless_best_wave") +
-    " 波";
-  _sb_replyTarget(_pl || _srv, _msg);
-  return _d;
-}
-
 // ==== from starfall_mod_v049_systems.js ====
 // Starfall Bastion v0.49.0 Systems:
 // 1. Outpost Logistics Shuttle (/bastion shuttle [status|dispatch|force])
@@ -1943,7 +1895,6 @@ function _sb_cmdLogistics(_srv, _lvl, _p, _pl) {
 // 1. Acoustic Decoy Beacon (/bastion decoy [force])
 // 2. Power Plant Emergency Surge (/bastion grid_surge [force])
 // 3. Tactical Armor Plate Surge (/bastion armor_drop [force])
-// 4. Perimeter Readiness Audit (/bastion audit)
 
 var _SB_V53_CLS = {};
 function _sb_v53Cls(_n) {
@@ -2093,51 +2044,6 @@ function _sb_cmdArmorDrop(_srv, _lvl, _p, _pl, _force) {
 }
 
 // 4. Perimeter Readiness Audit
-function _sb_cmdAudit(_srv, _lvl, _p, _pl) {
-  let _now = Number(_srv.tickCount);
-  let _cHp = Math.max(0, _p.getInt("sb_core_hp"));
-  let _cMax = Math.max(1, _p.getInt("sb_core_max_hp"));
-  let _corePts = Math.round((_cHp / _cMax) * 35);
-
-  let _glv = Math.max(1, _p.getInt("sb_gate_lv"));
-  let _gMax = (typeof _sb_getGateMaxHp === "function") ? _sb_getGateMaxHp(_glv) : 120;
-  let _dirs = ["north", "south", "east", "west"];
-  let _gSum = 0;
-  for (let _di = 0; _di < _dirs.length; _di++) {
-    let _hk = "sb_gate_hp_" + _dirs[_di];
-    _gSum += _p.contains(_hk) ? Math.max(0, _p.getInt(_hk)) : _gMax;
-  }
-  let _gatePts = Math.round((_gSum / Math.max(1, _gMax * 4)) * 25);
-  let _mffsPts = _p.getBoolean("sb_mffs_shield_built") ? 15 : 0;
-  let _gridPts = (_p.getInt("sb_power_blackout_until") <= _now) ? 15 : 0;
-  let _synPts = Math.min(10, _p.getInt("sb_synergy_tier") * 3);
-
-  let _score = Math.max(0, Math.min(100, _corePts + _gatePts + _mffsPts + _gridPts + _synPts));
-  _p.putInt("sb_audit_score", _score);
-  let _checks = _p.getInt("sb_audit_checks") + 1;
-  _p.putInt("sb_audit_checks", _checks);
-
-  _sb_replyTarget(
-    _pl || _srv,
-    "§a[防線戰備稽核 #" +
-      _checks +
-      "] §f戰備總評分：§e" +
-      _score +
-      "/100 §7(核心" +
-      _corePts +
-      " + 四門" +
-      _gatePts +
-      " + MFFS" +
-      _mffsPts +
-      " + 電網" +
-      _gridPts +
-      " + 協同" +
-      _synPts +
-      ")"
-  );
-  return { ok: true, score: _score, checks: _checks };
-}
-
 // ==== from starfall_mod_v054_systems.js ====
 // Starfall Bastion v0.54.0 Systems:
 // 1. Citadel Siege Orbital Salvo (/bastion salvo [force])
@@ -2328,7 +2234,6 @@ function _sb_cmdHub(_srv, _lvl, _p, _pl) {
 // 1. Outpost Auto-Masonry Drone (/bastion masonry [force])
 // 2. EMP Shockwave Dome (/bastion emp_dome [force])
 // 3. Tactical Cooldown Accelerator (/bastion haste_cmd [force])
-// 4. Perimeter Low-Supply Alert Check (/bastion alert_check)
 
 var _SB_V55_CLS = {};
 function _sb_v55Cls(_n) {
@@ -2482,40 +2387,6 @@ function _sb_cmdHasteCmd(_srv, _lvl, _p, _pl, _force) {
 }
 
 // 4. Perimeter Low-Supply Alert Check
-function _sb_cmdAlertCheck(_srv, _lvl, _p, _pl) {
-  let _now = Number(_srv.tickCount);
-  let _flags = [];
-  let _cHp = _p.getInt("sb_core_hp");
-  let _cMax = Math.max(1, _p.getInt("sb_core_max_hp"));
-  if (_cHp * 10 < _cMax * 7) _flags.push("核心生命<70%");
-
-  let _glv = Math.max(1, _p.getInt("sb_gate_lv"));
-  let _gMax = (typeof _sb_getGateMaxHp === "function") ? _sb_getGateMaxHp(_glv) : 120;
-  let _dirs = ["north", "south", "east", "west"];
-  for (let _di = 0; _di < _dirs.length; _di++) {
-    let _hk = "sb_gate_hp_" + _dirs[_di];
-    let _ghp = _p.contains(_hk) ? _p.getInt(_hk) : _gMax;
-    if (_ghp * 2 < _gMax) {
-      _flags.push(_dirs[_di] + "門<50%");
-      break;
-    }
-  }
-  if (_p.getInt("sb_power_blackout_until") > _now) _flags.push("電網停電中");
-
-  let _VE = _sb_v55Cls("com.starfall.bridge.StarfallVirtualEconomy");
-  let _teamC = Number(_VE.getTeamTotalCopper(_srv));
-  if (_teamC < 100) _flags.push("團隊銅幣<100");
-
-  _p.putInt("sb_alert_flags_count", _flags.length);
-  let _checks = _p.getInt("sb_alert_checks") + 1;
-  _p.putInt("sb_alert_checks", _checks);
-  _sb_replyTarget(
-    _pl || _srv,
-    "§e[防線預警檢查 #" + _checks + "] §f警示項目（" + _flags.length + "）：" + (_flags.length === 0 ? "§a一切正常" : "§c" + _flags.join("、"))
-  );
-  return { ok: true, flags: _flags, checks: _checks };
-}
-
 // ==== from starfall_mod_v056_2_systems.js ====
 // Starfall Bastion v0.56.2 Systems:
 // 1. Outpost Maintenance Auto-Fund (/bastion upkeep [status|on|off|run|force])
@@ -2838,7 +2709,6 @@ function _sb_cmdWeakpoint(_srv, _p, _pl) {
 // 1. Turret Overdrive Volley (/bastion volley [status|fire|force])
 // 2. Squad Rally Recall (/bastion rally [status|call|force])
 // 3. Daily Ration Voucher (/bastion ration [status|claim|force])
-// 4. Bastion Defense Rating (/bastion rating)
 
 var _SB_V563_CLS = {};
 
@@ -3032,56 +2902,6 @@ function _sb_cmdRation(_srv, _lvl, _p, _pl, _mode) {
   _p.putInt("sb_ration_claims", _claims);
   _sb_v563_msg(_pl, "§a[每日配給] §f已發放第 " + _day + " 天補給：§6+30 銅幣§f、§e9mm x64§f、§e5.56 x32§f。");
   return { ok: true, day: _day, claims: _claims };
-}
-
-function _sb_cmdRating(_srv, _p, _pl) {
-  let _coreLv = Math.max(0, Number(_p.getInt("sb_core_lv")));
-  let _wallLv = Math.max(0, Number(_p.getInt("sb_wall_lv")));
-  let _turretLv = Math.max(0, Number(_p.getInt("sb_turret_lv")));
-  let _powerHp = Math.max(0, Math.min(100, Number(_p.getInt("sb_power_hp"))));
-  let _gateAvg = (
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_north")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_south")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_east")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_west"))))
-  ) / (4 * 120);
-
-  let _friendlyOutposts = 0;
-  if (typeof _sb_buildWarfrontOutpostList === "function") {
-    try {
-      let _list = _sb_buildWarfrontOutpostList(_p);
-      for (let _i = 0; _i < _list.length; _i++) {
-        if (String(_list[_i].owner) === "friendly") {
-          _friendlyOutposts += 1;
-        }
-      }
-    } catch (_eWf) {}
-  }
-
-  let _raw = (
-    _gateAvg * 25 +
-    (_powerHp / 100) * 20 +
-    Math.min(_coreLv, 5) * 5 +
-    Math.min(_wallLv, 5) * 3 +
-    Math.min(_turretLv, 5) * 3 +
-    Math.min(_friendlyOutposts, 6) * 2.5
-  );
-  let _score = Math.max(0, Math.min(100, Math.round(_raw)));
-  let _grade = "D";
-  if (_score >= 90) _grade = "S";
-  else if (_score >= 75) _grade = "A";
-  else if (_score >= 60) _grade = "B";
-  else if (_score >= 40) _grade = "C";
-
-  let _checks = Number(_p.getInt("sb_rating_checks")) + 1;
-  _p.putInt("sb_rating_last_score", _score);
-  _p.putInt("sb_rating_checks", _checks);
-
-  _sb_v563_msg(
-    _pl,
-    "§b[防禦評級] §f綜合戰備評分=§e" + _score + "/100 §f(評級 §6" + _grade + "§f)｜我方據點=§a" + _friendlyOutposts + "§f｜第 " + _checks + " 次評核"
-  );
-  return { ok: true, score: _score, grade: _grade, checks: _checks };
 }
 
 // ==== from starfall_mod_v056_systems.js ====
@@ -3515,7 +3335,6 @@ function _sb_cmdOverpulse(_srv, _lvl, _p, _pl, _mode) {
 // 1. Tactical Target Painting (/bastion mark_target [status|scan|force])
 // 2. Gate Bulkhead Reinforce (/bastion bulkhead [status|boost|force])
 // 3. Battlefield Salvage Convert (/bastion salvage [status|convert|force])
-// 4. Night Forecast (/bastion forecast)
 
 var _SB_V571_CLS = {};
 
@@ -3709,43 +3528,11 @@ function _sb_cmdSalvage(_srv, _p, _pl, _mode) {
   return { ok: true, payout: _payout, totalCopper: _totalCopper };
 }
 
-function _sb_cmdForecast(_srv, _lvl, _p, _pl) {
-  let _rawDayTime = _lvl != null ? (typeof _lvl.dayTime === "function" ? _lvl.dayTime() : _lvl.dayTime) : 0;
-  let _tod = ((Number(_rawDayTime || 0) % 24000) + 24000) % 24000;
-  let _isNight = (_tod >= 13000 && _tod < 23000);
-  let _remTicks = _isNight ? (23000 - _tod) : (_tod < 13000 ? (13000 - _tod) : (37000 - _tod));
-  let _secToTransition = Math.max(0, Math.ceil(_remTicks / 20));
-
-  let _weather = String(_p.getString("sb_weather_state") || "calm");
-  let _bmPhase = Number(_p.getInt("sb_bloodmoon_phase"));
-  let _kills = Number(_p.getInt("sb_night_spawned"));
-  let _quota = Number(_p.getInt("sb_night_quota"));
-
-  let _checks = Number(_p.getInt("sb_forecast_checks")) + 1;
-  let _summary = (_isNight ? "night" : "day") + ":" + _secToTransition + "s:" + _weather + ":bm" + _bmPhase;
-  _p.putString("sb_forecast_last", _summary);
-  _p.putInt("sb_forecast_checks", _checks);
-
-  _sb_v571_msg(
-    _pl,
-    "§b[氣象與夜襲預報 #" + _checks + "] §f目前=" + (_isNight ? "§c夜晚" : "§e白晝") +
-    "§f｜距離換班=§e" + _secToTransition + "s§f｜天候=§b" + _weather +
-    "§f｜血月階段=" + _bmPhase + "｜擊殺=" + _kills + "/" + _quota
-  );
-  return {
-    ok: true,
-    isNight: _isNight,
-    secToTransition: _secToTransition,
-    checks: _checks
-  };
-}
-
 // ==== from starfall_mod_v057_3_systems.js ====
 // Starfall Bastion v0.57.3 Systems:
 // 1. Power Grid Emergency Overdrive (/bastion power_boost [status|ignite|force])
 // 2. Squad Ammo Crate Drop (/bastion crate_drop [status|drop|force])
 // 3. Bastion Warhorn (/bastion warhorn [status|blow|force])
-// 4. Gate Integrity Report (/bastion gate_report)
 
 var _SB_V573_CLS = {};
 
@@ -3916,33 +3703,6 @@ function _sb_cmdWarhorn(_srv, _p, _pl, _mode) {
   _p.putInt("sb_warhorn_cd_tick", _newCd);
   _sb_v573_msg(_pl, "§6[堡壘戰吼號角] §f全隊 §e" + _buffed + "§f 名成員獲得 30 秒力量 I 與回復 I！");
   return { ok: true, uses: _uses, buffed: _buffed, cdTick: _newCd };
-}
-
-function _sb_cmdGateReport(_srv, _p, _pl) {
-  let _n = Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_north"))));
-  let _s = Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_south"))));
-  let _e = Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_east"))));
-  let _w = Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_west"))));
-
-  let _sum = _n + _s + _e + _w;
-  let _avgPct = Math.round((_sum / 480) * 100);
-  let _damagedCount = 0;
-  if (_n < 120) _damagedCount += 1;
-  if (_s < 120) _damagedCount += 1;
-  if (_e < 120) _damagedCount += 1;
-  if (_w < 120) _damagedCount += 1;
-
-  let _checks = Number(_p.getInt("sb_gate_report_checks")) + 1;
-  let _last = _avgPct + "%:dmg" + _damagedCount;
-  _p.putString("sb_gate_report_last", _last);
-  _p.putInt("sb_gate_report_checks", _checks);
-
-  _sb_v573_msg(
-    _pl,
-    "§b[四向城門健檢 #" + _checks + "] §f平均完整度=§e" + _avgPct + "%§f｜受損門數=§c" + _damagedCount +
-    " §7(N=" + _n + " S=" + _s + " E=" + _e + " W=" + _w + ")"
-  );
-  return { ok: true, avgPct: _avgPct, damagedCount: _damagedCount, checks: _checks };
 }
 
 // ==== from starfall_mod_v057_systems.js ====
@@ -4151,7 +3911,6 @@ function _sb_tickAutoAegis(_srv, _lvl, _p, _now) {
 // 1. Blood Moon Siren & Illumination Barrage (/bastion siren [status|sound|force])
 // 2. Field Med-Tent Pulse (/bastion medtent [status|deploy|force])
 // 3. Outpost Tax Collect (/bastion tax [status|collect|force])
-// 4. Bastion Full Sitrep (/bastion sitrep)
 
 var _SB_V580_CLS = {};
 
@@ -4355,39 +4114,6 @@ function _sb_cmdTax(_srv, _lvl, _p, _pl, _mode) {
     "§a[前線據點稅收] §f整合 §a" + _friendlyOutposts + "§f 處我方據點入帳 §6+" + _payout + " 銅幣§f（累計 §6" + _totalCopper + "§f）。"
   );
   return { ok: true, day: _day, payout: _payout, totalCopper: _totalCopper };
-}
-
-function _sb_cmdSitrep(_srv, _p, _pl) {
-  let _coreHp = Number(_p.getInt("sb_core_hp"));
-  let _coreMax = Math.max(1, Number(_p.getInt("sb_core_max_hp")));
-  let _powerHp = Number(_p.getInt("sb_power_hp"));
-  let _warchest = Number(_p.getInt("sb_warchest_copper"));
-  let _rating = Number(_p.getInt("sb_rating_last_score"));
-  let _ver = "0.58.0";
-  if (typeof _sb_getBuildMeta === "function") {
-    try {
-      let _m = _sb_getBuildMeta();
-      if (_m && _m.version) _ver = String(_m.version);
-    } catch (_eBm) {}
-  }
-
-  let _views = Number(_p.getInt("sb_sitrep_views")) + 1;
-  let _last = "v" + _ver + "|core=" + _coreHp + "/" + _coreMax + "|pwr=" + _powerHp + "|wc=" + _warchest + "|rt=" + _rating;
-  _p.putString("sb_sitrep_last", _last);
-  _p.putInt("sb_sitrep_views", _views);
-
-  _sb_v580_msg(
-    _pl,
-    "§6§l[星殞總戰報 v" + _ver + " #" + _views + "] §f核心=§a" + _coreHp + "/" + _coreMax +
-    "§f｜電廠=§e" + _powerHp + "%§f｜金庫=§6" + _warchest + "§f｜評級=§b" + _rating
-  );
-  return {
-    ok: true,
-    views: _views,
-    coreHp: _coreHp,
-    powerHp: _powerHp,
-    version: _ver
-  };
 }
 
 // ==== from starfall_mod_v058_1_systems.js ====
@@ -4855,7 +4581,6 @@ function _sb_cmdMomentum(_srv, _p, _pl) {
 // 1. Core Kinetic Repulsor (/bastion repulsor [status|pulse|force])
 // 2. Emergency Mag Resupply (/bastion mag_rush [status|send|force])
 // 3. Daily Core Stabilizer Grant (/bastion stabilizer [status|claim|force])
-// 4. Bastion Quick Audit (/bastion quick_audit)
 
 var _SB_V583_CLS = {};
 
@@ -5050,38 +4775,11 @@ function _sb_cmdStabilizer(_srv, _lvl, _p, _pl, _mode) {
   return { ok: true, day: _day, claims: _claims, coreHp: _newCore, powerHp: _newPower };
 }
 
-function _sb_cmdQuickAudit(_srv, _p, _pl) {
-  let _coreLv = Number(_p.getInt("sb_core_lv"));
-  let _wallLv = Number(_p.getInt("sb_wall_lv"));
-  let _turretLv = Number(_p.getInt("sb_turret_lv"));
-  let _powerHp = Number(_p.getInt("sb_power_hp"));
-  let _warchest = Number(_p.getInt("sb_warchest_copper"));
-  let _minGate = Math.min(
-    Number(_p.getInt("sb_gate_hp_north")),
-    Number(_p.getInt("sb_gate_hp_south")),
-    Number(_p.getInt("sb_gate_hp_east")),
-    Number(_p.getInt("sb_gate_hp_west"))
-  );
-
-  let _checks = Number(_p.getInt("sb_qaudit_checks")) + 1;
-  let _summary = "C" + _coreLv + "/W" + _wallLv + "/T" + _turretLv + "|minG=" + _minGate + "|P=" + _powerHp + "|WC=" + _warchest;
-  _p.putString("sb_qaudit_last", _summary);
-  _p.putInt("sb_qaudit_checks", _checks);
-
-  _sb_v583_msg(
-    _pl,
-    "§b[快速戰備稽核 #" + _checks + "] §f等級(C" + _coreLv + "/W" + _wallLv + "/T" + _turretLv +
-    ")｜最低門HP=§e" + _minGate + "§f｜電廠=§a" + _powerHp + "%§f｜金庫=§6" + _warchest
-  );
-  return { ok: true, minGate: _minGate, powerHp: _powerHp, warchest: _warchest, checks: _checks };
-}
-
 // ==== from starfall_mod_v059_0_systems.js ====
 // Starfall Bastion v0.59.0 Systems:
 // 1. Orbital Sweep Laser (/bastion orbital_sweep [status|fire|force])
 // 2. Squad Shield Battery (/bastion shield_bat [status|charge|force])
 // 3. Daily Treasury Stipend (/bastion stipend [status|claim|force])
-// 4. System Health Check (/bastion health_check)
 
 var _SB_V590_CLS = {};
 
@@ -5272,50 +4970,11 @@ function _sb_cmdStipend(_srv, _lvl, _p, _pl, _mode) {
   return { ok: true, day: _day, payout: _payout, total: _total };
 }
 
-function _sb_cmdHealthCheck(_srv, _p, _pl) {
-  let _coreHp = Number(_p.getInt("sb_core_hp"));
-  let _coreMax = Math.max(100, Number(_p.getInt("sb_core_max_hp")));
-  let _corePct = Math.round((_coreHp / _coreMax) * 100);
-  let _powerPct = Math.max(0, Math.min(100, Number(_p.getInt("sb_power_hp"))));
-  let _gateSum = (
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_north")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_south")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_east")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_west"))))
-  );
-  let _gateAvgPct = Math.round((_gateSum / 480) * 100);
-  let _avg = Math.max(0, Math.min(100, Math.round((_corePct + _powerPct + _gateAvgPct) / 3)));
-
-  let _status = "RED";
-  if (_avg >= 75) _status = "GREEN";
-  else if (_avg >= 45) _status = "AMBER";
-
-  let _ver = "0.59.0";
-  if (typeof _sb_getBuildMeta === "function") {
-    try {
-      let _m = _sb_getBuildMeta();
-      if (_m && _m.version) _ver = String(_m.version);
-    } catch (_eBm) {}
-  }
-
-  let _checks = Number(_p.getInt("sb_health_checks")) + 1;
-  _p.putString("sb_health_last", _status + ":" + _avg + "%:v" + _ver);
-  _p.putInt("sb_health_checks", _checks);
-
-  _sb_v590_msg(
-    _pl,
-    "§b[系統綜合健檢 v" + _ver + " #" + _checks + "] §f燈號=§e" + _status + " §f(" + _avg + "%)｜核心=" +
-    _corePct + "%｜電廠=" + _powerPct + "%｜城門均=" + _gateAvgPct + "%"
-  );
-  return { ok: true, status: _status, avg: _avg, version: _ver, checks: _checks };
-}
-
 // ==== from starfall_mod_v059_1_systems.js ====
 // Starfall Bastion v0.59.1 Systems:
 // 1. Core Cryo Vent (/bastion cryo_vent [status|vent|force])
 // 2. Squad Adrenaline Shot (/bastion adrenaline [status|inject|force])
 // 3. Daily Ammo Voucher (/bastion ammo_voucher [status|claim|force])
-// 4. Treasury Ratio Check (/bastion treasury_check)
 
 var _SB_V591_CLS = {};
 
@@ -5500,42 +5159,11 @@ function _sb_cmdAmmoVoucher(_srv, _lvl, _p, _pl, _mode) {
   return { ok: true, day: _day, claims: _claims };
 }
 
-function _sb_cmdTreasuryCheck(_srv, _p, _pl) {
-  let _teamCopper = 0;
-  let _econ = _sb_v591_cls("econ", "com.starfall.bridge.StarfallVirtualEconomy");
-  if (_econ && _srv != null) {
-    try { _teamCopper = Math.max(0, Number(_econ.getTeamTotalCopper(_srv))); } catch (_eTc) {}
-  }
-  let _warchest = Math.max(0, Number(_p.getInt("sb_warchest_copper")));
-  let _stipendTotal = Math.max(0, Number(_p.getInt("sb_stipend_total")));
-  let _total = _teamCopper + _warchest;
-  let _vaultPct = _total > 0 ? Math.round((_warchest / _total) * 100) : 0;
-
-  let _checks = Number(_p.getInt("sb_treasury_checks")) + 1;
-  _p.putString("sb_treasury_last", _teamCopper + "+" + _warchest + "=" + _total + ":" + _vaultPct + "%");
-  _p.putInt("sb_treasury_checks", _checks);
-
-  _sb_v591_msg(
-    _pl,
-    "§b[國庫比重檢查 #" + _checks + "] §f玩家銅幣=§6" + _teamCopper + "§f｜戰備金庫=§6" + _warchest +
-    " §f(佔比 §e" + _vaultPct + "%§f)｜累計軍餉=§a" + _stipendTotal
-  );
-  return {
-    ok: true,
-    teamCopper: _teamCopper,
-    warchest: _warchest,
-    total: _total,
-    vaultPct: _vaultPct,
-    checks: _checks
-  };
-}
-
 // ==== from starfall_mod_v059_2_systems.js ====
 // Starfall Bastion v0.59.2 Systems:
 // 1. Minefield Pulse Check (/bastion mine_pulse [status|arm|force])
 // 2. Field Engineer Surge (/bastion eng_surge [status|boost|force])
 // 3. Daily Armor Grant (/bastion armor_grant [status|claim|force])
-// 4. Defense Grid Report (/bastion grid_report)
 
 var _SB_V592_CLS = {};
 
@@ -5725,41 +5353,11 @@ function _sb_cmdArmorGrant(_srv, _lvl, _p, _pl, _mode) {
   return { ok: true, day: _day, claims: _claims };
 }
 
-function _sb_cmdGridReport(_srv, _p, _pl) {
-  let _turretLv = Math.max(0, Number(_p.getInt("sb_turret_lv")));
-  let _turretMode = String(_p.getString("sb_turret_mode") || "balanced");
-  let _powerHp = Math.max(0, Math.min(100, Number(_p.getInt("sb_power_hp"))));
-  let _wallLv = Math.max(0, Number(_p.getInt("sb_wall_lv")));
-
-  let _gridScore = Math.min(
-    100,
-    Math.round(_powerHp * 0.5 + Math.min(5, _turretLv) * 5 + Math.min(5, _wallLv) * 5)
-  );
-  let _checks = Number(_p.getInt("sb_grid_report_checks")) + 1;
-  _p.putString("sb_grid_report_last", _gridScore + "|T" + _turretLv + "(" + _turretMode + ")|W" + _wallLv + "|P" + _powerHp);
-  _p.putInt("sb_grid_report_checks", _checks);
-
-  _sb_v592_msg(
-    _pl,
-    "§b[防禦電網總檢 #" + _checks + "] §f網格評分=§e" + _gridScore + "/100§f｜砲塔=Lv" +
-    _turretLv + " (" + _turretMode + ")｜城牆=Lv" + _wallLv + "｜電廠=" + _powerHp + "%"
-  );
-  return {
-    ok: true,
-    gridScore: _gridScore,
-    turretLv: _turretLv,
-    wallLv: _wallLv,
-    powerHp: _powerHp,
-    checks: _checks
-  };
-}
-
 // ==== from starfall_mod_v059_3_systems.js ====
 // Starfall Bastion v0.59.3 Systems:
 // 1. Core Arc Countermeasures (/bastion arc_net [status|fire|force])
 // 2. Combat Trauma Kit (/bastion trauma_kit [status|use|force])
 // 3. Daily Repair Credit (/bastion repair_credit [status|claim|force])
-// 4. Bastion Readiness Index (/bastion readiness_idx)
 
 var _SB_V593_CLS = {};
 
@@ -5942,45 +5540,6 @@ function _sb_cmdRepairCredit(_srv, _lvl, _p, _pl, _mode) {
   _p.putInt("sb_repair_credit_claims", _claims);
   _sb_v593_msg(_pl, "§a[每日搶修補貼] §f戰備金庫入帳 §6+35 銅幣§f（§6" + _newVault + "§f）且四向城門回復 §a+10 HP§f！");
   return { ok: true, day: _day, claims: _claims, newVault: _newVault };
-}
-
-function _sb_cmdReadinessIdx(_srv, _p, _pl) {
-  let _coreHp = Number(_p.getInt("sb_core_hp"));
-  let _coreMax = Math.max(100, Number(_p.getInt("sb_core_max_hp")));
-  let _corePct = Math.min(1, Math.max(0, _coreHp / _coreMax));
-  let _powerPct = Math.min(1, Math.max(0, Number(_p.getInt("sb_power_hp")) / 100));
-  let _gateSum = (
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_north")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_south")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_east")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_west"))))
-  );
-  let _gatePct = Math.min(1, Math.max(0, _gateSum / 480));
-
-  let _friendlyOutposts = 0;
-  if (typeof _sb_buildWarfrontOutpostList === "function") {
-    try {
-      let _list = _sb_buildWarfrontOutpostList(_p);
-      for (let _i = 0; _i < _list.length; _i++) {
-        if (String(_list[_i].owner) === "friendly") _friendlyOutposts += 1;
-      }
-    } catch (_eWf) {}
-  }
-
-  let _warchestBonus = Math.min(15, Math.floor(Math.max(0, Number(_p.getInt("sb_warchest_copper"))) / 40));
-  let _raw = _corePct * 30 + _powerPct * 25 + _gatePct * 20 + Math.min(10, _friendlyOutposts * 2) + _warchestBonus;
-  let _index = Math.max(0, Math.min(100, Math.round(_raw)));
-
-  let _checks = Number(_p.getInt("sb_ridx_checks")) + 1;
-  _p.putString("sb_ridx_last", _index + "/100|op=" + _friendlyOutposts + "|wcB=" + _warchestBonus);
-  _p.putInt("sb_ridx_checks", _checks);
-
-  _sb_v593_msg(
-    _pl,
-    "§b[堡壘戰備指數 #" + _checks + "] §f綜合戰備=§e" + _index + "/100§f｜我方據點=§a" + _friendlyOutposts +
-    "§f｜金庫加成=§6+" + _warchestBonus
-  );
-  return { ok: true, index: _index, checks: _checks };
 }
 
 // ==== from starfall_mod_v060_0_systems.js ====
@@ -6490,7 +6049,6 @@ function prevExists(_s) {
 // 1. Turret Liquid Cooling (/bastion turret_cooling [status|flush|force])
 // 2. MFFS Shield Capacitor Boost (/bastion shield_cap [status|boost|force])
 // 3. Perimeter Gate Lock (/bastion perimeter_lock [status|seal|force])
-// 4. Turret Combat & Ammo Audit (/bastion turret_audit)
 
 var _SB_V602_CLS = {};
 
@@ -6657,33 +6215,11 @@ function _sb_cmdPerimeterLock(_srv, _p, _pl, _mode) {
   return { ok: true, uses: _uses, n: _n2, s: _s2, e: _e2, w: _w2, cdTick: _newCd };
 }
 
-function _sb_cmdTurretAudit(_srv, _p, _pl) {
-  let _lv = Number(_p.getInt("sb_turret_lv"));
-  let _kills = Number(_p.getInt("sb_turret_kills"));
-  let _ammo = Number(_p.getInt("sb_turret_ammo_spent"));
-  let _prio = String(_p.getString("sb_turret_priority") || "balanced");
-  let _autoRuns = Number(_p.getInt("sb_turret_autoammo_runs"));
-  let _coolRuns = Number(_p.getInt("sb_tur_cool_uses"));
-  let _checks = Number(_p.getInt("sb_tur_audit_checks")) + 1;
-  let _prev = String(_p.getString("sb_tur_audit_last") || "");
-  let _rec = "lv=" + _lv + "|kills=" + _kills + "|ammo=" + _ammo + "|prio=" + _prio + "|aa=" + _autoRuns + "|cool=" + _coolRuns;
-
-  _p.putInt("sb_tur_audit_checks", _checks);
-  _p.putString("sb_tur_audit_last", _rec);
-  _sb_v602_msg(
-    _pl,
-    "§b[砲塔戰損稽核 #" + _checks + "] §fLv" + _lv + "｜擊殺=" + _kills + "｜彈耗=" + _ammo +
-    "｜優先權=" + _prio + "｜補彈=" + _autoRuns + "｜液冷=" + _coolRuns + (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, checks: _checks, lv: _lv, kills: _kills, summary: _rec };
-}
-
 // ==== from starfall_mod_v060_3_systems.js ====
 // Starfall Bastion v0.60.3 Systems (Tactical Defense & Turret Automation #3/3):
 // 1. Close-In Flak Screen (/bastion flak_screen [status|fire|force])
 // 2. Turret Fire-Control Matrix Sync (/bastion turret_matrix [status|sync|force])
 // 3. MFFS Shield Pulse Regeneration (/bastion shield_regen [status|on|off|pulse|force])
-// 4. Shield Absorption & Alert Log (/bastion shield_log)
 
 var _SB_V603_CLS = {};
 
@@ -6872,34 +6408,11 @@ function _sb_cmdShieldRegen(_srv, _p, _pl, _mode) {
   return { ok: true, regenOn: true, runs: _runs, shieldHp: _newHp, shieldMax: _maxHp };
 }
 
-function _sb_cmdShieldLog(_srv, _p, _pl) {
-  let _hp = Math.max(0, Number(_p.getInt("sb_mffs_shield_hp")));
-  let _maxHp = Math.max(2000, Number(_p.getInt("sb_mffs_shield_max_hp")));
-  let _abs = Number(_p.getInt("sb_mffs_shield_absorbed"));
-  let _warns = Number(_p.getInt("sb_shield_warn_triggers"));
-  let _caps = Number(_p.getInt("sb_shield_cap_uses"));
-  let _flaks = Number(_p.getInt("sb_flak_uses"));
-  let _regens = Number(_p.getInt("sb_shield_regen_runs"));
-  let _views = Number(_p.getInt("sb_shield_log_views")) + 1;
-  let _prev = String(_p.getString("sb_shield_log_last") || "");
-  let _entry = "hp=" + _hp + "/" + _maxHp + "|abs=" + _abs + "|warn=" + _warns + "|cap=" + _caps + "|flak=" + _flaks + "|regen=" + _regens;
-
-  _p.putInt("sb_shield_log_views", _views);
-  _p.putString("sb_shield_log_last", _entry);
-  _sb_v603_msg(
-    _pl,
-    "§b[護盾防空戰情 #" + _views + "] §fMFFS=" + _hp + "/" + _maxHp + "｜累計吸收=" + _abs +
-    "｜預警=" + _warns + "｜擴容=" + _caps + "｜彈幕=" + _flaks + "｜再生=" + _regens + (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, views: _views, shieldHp: _hp, shieldMax: _maxHp, entry: _entry };
-}
-
 // ==== from starfall_mod_v061_0_systems.js ====
 // Starfall Bastion v0.61.0 Milestone Systems (Tactical Defense & Turret Automation Finale):
 // 1. Citadel EMP Jammer Array (/bastion citadel_jammer [status|pulse|force])
 // 2. Core Aegis Overcharge (/bastion aegis_overcharge [status|burst|force])
 // 3. Daily Defense Garrison Stipend (/bastion defense_stipend [status|claim|force])
-// 4. Defense Architecture Milestone Rating (/bastion defense_milestone)
 
 var _SB_V610_CLS = {};
 
@@ -7102,43 +6615,6 @@ function _sb_cmdDefenseStipend(_srv, _lvl, _p, _pl, _mode) {
   _p.putInt("sb_def_stipend_claims", _claims);
   _sb_v610_msg(_pl, "§a[每日防務津貼] §f已發放個人 §6+" + _grant + " 銅幣§f，並撥入戰備金庫 §6+25 銅幣§f。");
   return { ok: true, day: _day, claims: _claims, grant: _grant, newVault: _newVault };
-}
-
-function _sb_cmdDefenseMilestone(_srv, _p, _pl) {
-  let _turLv = Math.max(0, Number(_p.getInt("sb_turret_lv")));
-  let _shieldHp = Math.max(0, Number(_p.getInt("sb_mffs_shield_hp")));
-  let _shieldMax = Math.max(2000, Number(_p.getInt("sb_mffs_shield_max_hp")));
-  let _coreHp = Math.max(0, Number(_p.getInt("sb_core_hp")));
-  let _coreMax = Math.max(100, Number(_p.getInt("sb_core_max_hp")));
-  let _flakHits = Math.max(0, Number(_p.getInt("sb_flak_hits")));
-  let _gateSum = (
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_north")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_south")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_east")))) +
-    Math.max(0, Math.min(120, Number(_p.getInt("sb_gate_hp_west"))))
-  );
-  let _score = Math.min(
-    100,
-    Math.round(
-      ((_coreHp / _coreMax) * 35) +
-      ((_shieldHp / _shieldMax) * 25) +
-      ((_gateSum / 480) * 20) +
-      (Math.min(5, _turLv) * 4)
-    )
-  );
-  let _grade = _score >= 85 ? "S" : (_score >= 70 ? "A" : (_score >= 50 ? "B" : "C"));
-  let _views = Number(_p.getInt("sb_def_ms_views")) + 1;
-  let _prev = String(_p.getString("sb_def_ms_last") || "");
-  let _entry = "grade=" + _grade + "|score=" + _score + "|tur=" + _turLv + "|flak=" + _flakHits;
-
-  _p.putInt("sb_def_ms_views", _views);
-  _p.putString("sb_def_ms_last", _entry);
-  _sb_v610_msg(
-    _pl,
-    "§6§l[v0.61.0 防禦里程碑總評 #" + _views + "] §f評等=§e" + _grade + " (" + _score + "分)§f｜砲塔 Lv" +
-    _turLv + "｜防空命中=" + _flakHits + (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, views: _views, score: _score, grade: _grade, summary: _entry };
 }
 
 // ==== from starfall_mod_v061_1_systems.js ====
@@ -7368,7 +6844,6 @@ function _sb_cmdBossBounty(_srv, _lvl, _p, _pl, _mode) {
 // Starfall Bastion v0.61.2 Systems (Boss / Endgame Campaign & Citadel Defense #2/3):
 // 1. Siege Heavy Mortar Barrage (/bastion siege_mortar [status|fire|force])
 // 2. Vanguard Assault Rally (/bastion vanguard_rally [status|call|force])
-// 3. Endgame Nuke Readiness Assessment (/bastion nuke_readiness)
 // 4. Daily War-Chest Heavy Grant (/bastion war_chest_grant [status|claim|force])
 
 var _SB_V612_CLS = {};
@@ -7511,27 +6986,6 @@ function _sb_cmdVanguardRally(_srv, _p, _pl, _mode) {
   return { ok: true, uses: _uses, cdTick: _newCd };
 }
 
-function _sb_cmdNukeReadiness(_srv, _p, _pl) {
-  let _pwrLv = Math.max(0, Math.min(5, Number(_p.getInt("sb_power_lv"))));
-  let _nukeActive = Boolean(_p.getBoolean("sb_nuke_active"));
-  let _citAlive = Boolean(_p.getBoolean("sb_citadel_alive"));
-  let _vault = Math.max(0, Number(_p.getInt("sb_warchest_copper")));
-  let _pct = Math.min(100, Math.round((_pwrLv * 16) + Math.min(20, Math.floor(_vault / 25))));
-  let _checks = Number(_p.getInt("sb_nuke_ready_checks")) + 1;
-  let _prev = String(_p.getString("sb_nuke_ready_last") || "");
-  let _rec = "pct=" + _pct + "|pwr=" + _pwrLv + "|nuke=" + _nukeActive + "|cit=" + _citAlive;
-
-  _p.putInt("sb_nuke_ready_checks", _checks);
-  _p.putString("sb_nuke_ready_last", _rec);
-  _sb_v612_msg(
-    _pl,
-    "§b[終局核武備戰 #" + _checks + "] §f備戰率=§e" + _pct + "%§f｜電廠 Lv" + _pwrLv +
-    "｜核彈=" + (_nukeActive ? "§c啟動中" : "§7待機") + "｜主堡=" + (_citAlive ? "§c存活" : "§a已滅") +
-    (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, checks: _checks, readinessPct: _pct, powerLv: _pwrLv, summary: _rec };
-}
-
 function _sb_cmdWarChestGrant(_srv, _lvl, _p, _pl, _mode) {
   let _m = String(_mode || "status").toLowerCase();
   let _rawDayTime = _lvl != null ? (typeof _lvl.dayTime === "function" ? _lvl.dayTime() : _lvl.dayTime) : 0;
@@ -7579,7 +7033,6 @@ function _sb_cmdWarChestGrant(_srv, _lvl, _p, _pl, _mode) {
 // Starfall Bastion v0.61.3 Systems (Boss / Endgame Campaign & Citadel Defense #3/3):
 // 1. Blackhole Singularity Pulse (/bastion blackhole_pulse [status|fire|force])
 // 2. Bastion Fortitude Wall (/bastion bastion_fortitude [status|activate|force])
-// 3. APEX Endgame Telemetry (/bastion apex_telemetry)
 // 4. Daily Endgame Assault Kit (/bastion endgame_kit [status|claim|force])
 
 var _SB_V613_CLS = {};
@@ -7730,25 +7183,6 @@ function _sb_cmdBastionFortitude(_srv, _p, _pl, _mode) {
   return { ok: true, uses: _uses, coreHp: _newCoreHp, shieldHp: _newShieldHp, cdTick: _newCd };
 }
 
-function _sb_cmdApexTelemetry(_srv, _p, _pl) {
-  let _phase = Number(_p.getInt("sb_apex_phase"));
-  let _apexUses = Number(_p.getInt("sb_apex_uses"));
-  let _bhHits = Number(_p.getInt("sb_bh_pulse_hits"));
-  let _citAlive = Boolean(_p.getBoolean("sb_citadel_alive"));
-  let _checks = Number(_p.getInt("sb_apex_tel_checks")) + 1;
-  let _prev = String(_p.getString("sb_apex_tel_last") || "");
-  let _rec = "phase=" + _phase + "|counter=" + _apexUses + "|bhHits=" + _bhHits + "|cit=" + _citAlive;
-
-  _p.putInt("sb_apex_tel_checks", _checks);
-  _p.putString("sb_apex_tel_last", _rec);
-  _sb_v613_msg(
-    _pl,
-    "§b[APEX 終局遙測 #" + _checks + "] §f階段=" + _phase + "｜反制次數=" + _apexUses +
-    "｜黑洞壓制=" + _bhHits + "｜主堡=" + (_citAlive ? "§c存活" : "§a摧毀") + (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, checks: _checks, phase: _phase, summary: _rec };
-}
-
 function _sb_cmdEndgameKit(_srv, _lvl, _p, _pl, _mode) {
   let _m = String(_mode || "status").toLowerCase();
   let _rawDayTime = _lvl != null ? (typeof _lvl.dayTime === "function" ? _lvl.dayTime() : _lvl.dayTime) : 0;
@@ -7805,7 +7239,6 @@ function _sb_cmdEndgameKit(_srv, _lvl, _p, _pl, _mode) {
 // 1. Doomsday Orbital Salvo (/bastion doomsday_salvo [status|fire|force])
 // 2. Zenith Core Aegis (/bastion zenith_aegis [status|engage|force])
 // 3. Daily Victory Campaign Stipend (/bastion victory_stipend [status|claim|force])
-// 4. Endgame Executive Brief (/bastion endgame_brief)
 
 var _SB_V620_CLS = {};
 
@@ -8002,28 +7435,3 @@ function _sb_cmdVictoryStipend(_srv, _lvl, _p, _pl, _mode) {
   return { ok: true, day: _day, claims: _claims, grant: _grant, newVault: _newVault };
 }
 
-function _sb_cmdEndgameBrief(_srv, _p, _pl) {
-  let _ver = "0.62.0";
-  let _apexPhase = Number(_p.getInt("sb_apex_phase"));
-  let _ddHits = Number(_p.getInt("sb_doomsday_hits"));
-  let _znUses = Number(_p.getInt("sb_zenith_uses"));
-  let _pwrLv = Number(_p.getInt("sb_power_lv"));
-  let _citAlive = Boolean(_p.getBoolean("sb_citadel_alive"));
-  let _coreHp = Number(_p.getInt("sb_core_hp"));
-  let _coreMax = Math.max(100, Number(_p.getInt("sb_core_max_hp")));
-  let _readiness = Math.min(100, Math.round((_coreHp / _coreMax) * 50 + Math.min(5, _pwrLv) * 10));
-
-  let _views = Number(_p.getInt("sb_endgame_brief_views")) + 1;
-  let _prev = String(_p.getString("sb_endgame_brief_last") || "");
-  let _entry = "v" + _ver + "|ready=" + _readiness + "%|apex=" + _apexPhase + "|dd=" + _ddHits + "|zn=" + _znUses + "|cit=" + _citAlive;
-
-  _p.putInt("sb_endgame_brief_views", _views);
-  _p.putString("sb_endgame_brief_last", _entry);
-  _sb_v620_msg(
-    _pl,
-    "§6§l[v0.62.0 終局戰報 #" + _views + "] §f決戰戰備=" + _readiness + "%｜APEX=" + _apexPhase +
-    "｜末日殲敵=" + _ddHits + "｜天盾=" + _znUses + "｜主堡=" + (_citAlive ? "§c存活" : "§a已平定") +
-    (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, views: _views, readiness: _readiness, version: _ver, summary: _entry };
-}

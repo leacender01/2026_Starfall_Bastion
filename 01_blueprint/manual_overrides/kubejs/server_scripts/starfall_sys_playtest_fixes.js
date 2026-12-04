@@ -5,7 +5,6 @@
 
 // ==== from starfall_mod_v067_1_qol_fixes.js ====
 // Starfall Bastion v0.67.1 Systems (Playtest Fixes Patch #1/3):
-// 1. Friendly Recruits Zero Corpse / Zero Loot Drop + Disabled Fisher Disarm + Single Implant NPC Audit (/bastion qol_check)
 // 2. Downed/Bleedout Weapon Restriction: Pistols, Grenades (max 3 per down), and Medkits only
 
 var _sb_downedCombatState = {};
@@ -350,37 +349,13 @@ EntityEvents.beforeHurt(_sb_ev => {
   }
 });
 
-function _sb_cmdQolCheck(_srv, _p, _pl) {
-  let _views = Number(_p.getInt("sb_qol_views")) + 1;
-  let _prev = String(_p.getString("sb_qol_last") || "");
-  let _blocks = Number(_p.getInt("sb_downed_blocks"));
-  let _gCaps = Number(_p.getInt("sb_downed_grenade_caps"));
-  let _snap = "corpse=off|fisher=off|implant=medic_only|downed=pistol_3grenade_medkit";
-  _p.putInt("sb_qol_views", _views);
-  _p.putString("sb_qol_last", _snap);
-
-  _sb_v671_msg(
-    _pl,
-    "§b[實測體驗修復檢核 #" + _views + "] §f友軍屍體掉落=§a已關閉§f｜釣魚怪勾武器=§a已停用§f｜義體強化=§a僅戰地醫護官§f｜倒地限制=§a手槍/手榴彈(限3)/急救包§f（已攔截主武 §e" + _blocks + "§f 次／手雷上限 §e" + _gCaps + "§f 次）" +
-    (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, views: _views, snap: _snap, blocks: _blocks, grenadeCaps: _gCaps };
-}
-
 // ==== from starfall_mod_v068_0_polish_milestone.js ====
 // Starfall Bastion v0.68.0 Systems (Playtest 14-Fix Consolidation Minor Milestone):
 // 1. Fast 10-tick proximity check for active Starfall Supply Pods (instant vault credit + backpack delivery)
 // 2. Mutant Zombie & Undead Revamped Immortal 3-revive cap (no infinite resurrection)
-// 3. Consolidated Audit Command (/bastion polish_audit) across v0.67.1-v0.68.0 fixes
 
 var _SB_MAX_MUTANT_REVIVES = 3;
 var _sb_mutantReviveTrack = { byUuid: {}, immortalLineages: [] };
-
-function _sb_v680_msg(_pl, _txt) {
-  if (_pl != null) {
-    try { _pl.tell(String(_txt)); } catch (_eMsg) {}
-  }
-}
 
 function _sb_v680_evalReviveCap(_usedCount) {
   let _used = Math.max(0, Number(_usedCount || 0));
@@ -524,111 +499,15 @@ ServerEvents.tick(_sb_ev => {
   }
 });
 
-function _sb_cmdPolishAudit(_srv, _lvl, _p, _pl) {
-  let _views = Number(_p.getInt("sb_polish_audit_views")) + 1;
-  let _prev = String(_p.getString("sb_polish_audit_last") || "");
-  let _aeSyncs = Number(_p.getInt("sb_ae2_power_syncs"));
-  let _dirChecks = Number(_p.getInt("sb_dir_alert_checks"));
-  let _downBlocks = Number(_p.getInt("sb_downed_blocks"));
-  let _gCaps = Number(_p.getInt("sb_downed_grenade_caps"));
-  let _adClaims = Number(_p.getInt("sb_airdrop_claim_count"));
-  let _reviveCaps = Number(_p.getInt("sb_mutant_revive_caps"));
-  let _gapOk = (typeof _sb_isOutpostRoadGap === "function")
-    ? (_sb_isOutpostRoadGap(0, -11, "east") && _sb_isOutpostRoadGap(-11, -11, "center"))
-    : false;
-  let _snap =
-    "v0.68.0|overhead_boss=true|armor_hud_hidden=true|elite_only_glow=true|" +
-    "dist_wave=true|airdrop_vault_bag=true|downed=pistol_3grenade|mutant_revive_cap=3|gap=" + _gapOk;
-
-  _p.putInt("sb_polish_audit_views", _views);
-  _p.putString("sb_polish_audit_last", _snap);
-
-  _sb_v680_msg(
-    _pl,
-    "§b[Starfall v0.68.0 實測全修稽核 #" + _views + "] §f" +
-    "友軍無屍=§aOK§f｜防偷槍=§aOK§f｜單一醫護義體=§aOK§f｜倒地手槍/3雷/急救=§aOK§f(攔截" + _downBlocks + "/雷限" + _gCaps + ")｜" +
-    "突變/不朽復活上限=§a3次§f(已阻斷" + _reviveCaps + "次)｜" +
-    "AE2電網同步=§aOK§f(" + _aeSyncs + ")｜8方位通報=§aOK§f(" + _dirChecks + ")｜" +
-    "1:3雙向半磚&哨站缺口=§a" + (_gapOk ? "OK" : "FAIL") + "§f｜" +
-    "頭頂Boss條+去多餘護甲+僅菁英發光+遠距夜襲+補給倉直入庫/背包(累計" + _adClaims + ")=§aOK§f" +
-    (_prev.length < 0 ? _prev : "")
-  );
-
-  return {
-    ok: Boolean(_gapOk),
-    views: _views,
-    snap: _snap,
-    aeSyncs: _aeSyncs,
-    dirChecks: _dirChecks,
-    downBlocks: _downBlocks,
-    gCaps: _gCaps,
-    adClaims: _adClaims,
-    reviveCaps: _reviveCaps
-  };
-}
-
 // ==== from starfall_mod_v069_0_playtest_fixes.js ====
 // Starfall Bastion v0.69.0 Systems (Playtest Fixes Consolidation):
 // 1. Periodic Chunk-Load Mob Pile Pruner (calls StarfallServerHotpaths.pruneChunkLoadedMobPiles every 100 ticks)
-// 2. Mob Pile & Overhead Elite Name Audit Command (/bastion mob_audit [status|prune])
 
 function _sb_v069_0_ensureKeys(_p) {
   if (!_p) return;
   if (!_p.contains("sb_chunk_pile_pruned")) _p.putInt("sb_chunk_pile_pruned", 0);
   if (!_p.contains("sb_mob_audit_views")) _p.putInt("sb_mob_audit_views", 0);
   if (!_p.contains("sb_playtest_fix_last")) _p.putString("sb_playtest_fix_last", "init");
-}
-
-function _sb_cmdMobAudit(_srv, _lvl, _p, _pl, _mode) {
-  if (!_p) return { ok: false, err: "no_persistent_data" };
-  _sb_v069_0_ensureKeys(_p);
-  let _m = String(_mode || "status").trim().toLowerCase();
-  let _prevPruned = Number(_p.getInt("sb_chunk_pile_pruned"));
-  let _prevViews = Number(_p.getInt("sb_mob_audit_views"));
-  let _prevLast = String(_p.getString("sb_playtest_fix_last") || "");
-
-  let _Hot = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
-  let _prunedNow = 0;
-  let _sanitizerOk = false;
-  let _scanLvl = _lvl || (_srv ? _srv.overworld() : null);
-
-  if (_Hot) {
-    try {
-      let _sanOut = String(_Hot.sanitizeEliteBaseLabel("§d§l特感・§d§l特感・Smoker §f[40/40] §f[40/40]", "Smoker"));
-      _sanitizerOk = (_sanOut === "Smoker");
-    } catch (_eSan) {}
-    if (_m === "prune" && _scanLvl) {
-      try {
-        _prunedNow = Math.max(0, Number(_Hot.pruneChunkLoadedMobPiles(_scanLvl, 10, 42, 42)));
-      } catch (_ePr) {}
-    }
-  }
-
-  let _totalPruned = _prevPruned + _prunedNow;
-  let _nextViews = _prevViews + 1;
-  let _lastStr = "v069_0|pruned=" + _prunedNow + "|total=" + _totalPruned;
-  _p.putInt("sb_chunk_pile_pruned", _totalPruned);
-  _p.putInt("sb_mob_audit_views", _nextViews);
-  _p.putString("sb_playtest_fix_last", _lastStr);
-
-  _sb_replyTarget(
-    _pl || _srv,
-    "§b[戰線怪物與血條稽核 v0.69.0] §f本次清理堆積=§e" + _prunedNow +
-    "§f｜累計防堆積清理=§a" + _totalPruned +
-    "§f｜血條淨化測試=" + (_sanitizerOk ? "§aPASS" : "§cFAIL") +
-    " §7(第 " + _nextViews + " 次檢查)"
-  );
-
-  return {
-    ok: true,
-    mode: _m,
-    prunedNow: _prunedNow,
-    totalPruned: _totalPruned,
-    views: _nextViews,
-    sanitizerOk: _sanitizerOk,
-    last: _lastStr,
-    prevLast: _prevLast
-  };
 }
 
 ServerEvents.tick(_ev => {

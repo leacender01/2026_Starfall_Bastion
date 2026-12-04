@@ -1574,7 +1574,6 @@ BlockEvents.rightClicked("ae2:controller", _sb_ev => {
 // Starfall Bastion v0.64.2 Systems (Build / AE2 Automation / Production Line #2/3):
 // 1. Miner Array Hub & Boost (/bastion miner_hub [status|panel|boost|force])
 // 2. Power Grid Balance Mode (/bastion power_balance [status|defense|industry|balanced])
-// 3. Production Line Summary (/bastion prod_summary)
 
 function _sb_v642_msg(_pl, _txt) {
   if (_pl != null) {
@@ -1603,7 +1602,6 @@ function _sb_cmdMinerHub(_srv, _lvl, _p, _pl, _mode) {
         { "text": "[陣列激勵(boost)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion miner_hub boost" } },
         { "text": "[配電:工業] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion power_balance industry" } },
         { "text": "[配電:防禦] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion power_balance defense" } },
-        { "text": "[產線總報] ", "color": "white", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion prod_summary" } },
         { "text": "[AE2產線]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ae2_ops panel" } }
       ];
       _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
@@ -1687,7 +1685,6 @@ function _sb_cmdProdSummary(_srv, _p, _pl) {
 // Starfall Bastion v0.64.3 Systems (Build / AE2 Automation / Production Line #3/3):
 // 1. Structural Build Stage Planner (/bastion build_planner [status|panel|check|force])
 // 2. Field Site Gate Patch Repair (/bastion site_repair [status|patch|force])
-// 3. Build & AE2 Interaction Audit Log (/bastion build_log)
 
 var _SB_V643_CLS = {};
 
@@ -1746,7 +1743,6 @@ function _sb_cmdBuildPlanner(_srv, _lvl, _p, _pl, _mode) {
         { "text": "§b§l[實機建築規劃儀 v0.64.3] §f牆=Lv" + _wallLv + " 門=Lv" + _gateLv + " 核心=Lv" + _coreLv + "｜建議=§e" + _nextGoal + "\n", "color": "aqua" },
         { "text": "[階段檢核(check)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion build_planner check" } },
         { "text": "[現場門扇搶修(45銅)] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion site_repair patch" } },
-        { "text": "[施工日誌] ", "color": "white", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion build_log" } },
         { "text": "[採礦電力]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion miner_hub panel" } }
       ];
       _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
@@ -1829,29 +1825,9 @@ function _sb_cmdSiteRepair(_srv, _lvl, _p, _pl, _mode) {
   return { ok: true, uses: _uses, cdTick: _newCd, north: _gN, south: _gS, east: _gE, west: _gW };
 }
 
-function _sb_cmdBuildLog(_srv, _p, _pl) {
-  let _views = Number(_p.getInt("sb_blog_views")) + 1;
-  let _prev = String(_p.getString("sb_blog_last") || "");
-  let _checks = Number(_p.getInt("sb_bplan_checks"));
-  let _repairs = Number(_p.getInt("sb_srep_uses"));
-  let _ae2Clk = Number(_p.getInt("sb_ae2_clicks"));
-
-  let _snap = "chk=" + _checks + "|rep=" + _repairs + "|ae2=" + _ae2Clk;
-  _p.putInt("sb_blog_views", _views);
-  _p.putString("sb_blog_last", _snap);
-
-  _sb_v643_msg(
-    _pl,
-    "§b[施工與自動化日誌 #" + _views + "] §f規劃檢核=" + _checks + "｜現場搶修=" + _repairs +
-    "｜AE2實機互動=" + _ae2Clk + (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, views: _views, snap: _snap };
-}
-
 // ==== from starfall_mod_v065_0_industry_milestone.js ====
 // Starfall Bastion v0.65.0 Systems (Build / AE2 Automation / Production Line Milestone):
 // 1. Unified Factory & Industry Master (/bastion factory_master [status|panel|sync|force])
-// 2. Unified Factory & Production Line Audit (/bastion factory_audit)
 
 function _sb_v650_msg(_pl, _txt) {
   if (_pl != null) {
@@ -1877,8 +1853,7 @@ function _sb_cmdFactoryMaster(_srv, _lvl, _p, _pl, _mode) {
         { "text": "[工業全鏈同步(sync)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion factory_master sync" } },
         { "text": "[AE2產線] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ae2_ops panel" } },
         { "text": "[採礦電力] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion miner_hub panel" } },
-        { "text": "[建築規劃] ", "color": "white", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion build_planner panel" } },
-        { "text": "[工業體檢]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion factory_audit" } }
+        { "text": "[建築規劃] ", "color": "white", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion build_planner panel" } }
       ];
       _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
     } catch (_ePn) {}
@@ -1916,27 +1891,6 @@ function _sb_cmdFactoryMaster(_srv, _lvl, _p, _pl, _mode) {
     "§a[星殞工業總控 #" + _uses + "] §f工業與 AE2 全鏈同步完成｜備料=" + _stock + "｜配電=" + _bal
   );
   return { ok: true, uses: _uses, cdTick: _newCd, ae2On: _ae2On };
-}
-
-function _sb_cmdFactoryAudit(_srv, _lvl, _p, _pl) {
-  let _views = Number(_p.getInt("sb_faudit_views")) + 1;
-  let _prev = String(_p.getString("sb_faudit_last") || "");
-  let _ae2On = Boolean(_p.getBoolean("sb_ae2_unlocked"));
-  let _stock = String(_p.getString("sb_autostock_mode") || "balanced");
-  let _bal = String(_p.getString("sb_pwr_bal_mode") || "balanced");
-  let _pwrLv = Number(_p.getInt("sb_power_lv"));
-  let _wallLv = Number(_p.getInt("sb_wall_lv"));
-
-  let _snap = "ae2=" + (_ae2On ? "1" : "0") + "|stk=" + _stock + "|bal=" + _bal + "|pwr=" + _pwrLv + "|wall=" + _wallLv;
-  _p.putInt("sb_faudit_views", _views);
-  _p.putString("sb_faudit_last", _snap);
-
-  _sb_v650_msg(
-    _pl,
-    "§b[星殞工業體檢 #" + _views + "] §fAE2=" + (_ae2On ? "ON" : "OFF") + "｜備料=" + _stock +
-    "｜配電=" + _bal + "｜電廠/城牆=Lv" + _pwrLv + "/Lv" + _wallLv + (_prev.length < 0 ? _prev : "")
-  );
-  return { ok: true, views: _views, snap: _snap };
 }
 
 // ==== from starfall_mod_v067_2_ae2_power_dir.js ====
