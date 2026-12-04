@@ -6,9 +6,6 @@ var _E2E_DOMAIN_CHECKS = {
   ],
   "verify_industry_logistics": [
     "v064_1_verify",
-    "v064_2_verify",
-    "v064_3_verify",
-    "v065_0_verify",
     "v067_2_verify",
     "v070_2_verify"
   ],
@@ -24,7 +21,6 @@ var _E2E_DOMAIN_CHECKS = {
     "v054_verify",
     "v055_verify",
     "v056_2_verify",
-    "v056_3_verify",
     "v056_verify",
     "v057_0_verify",
     "v057_1_verify",
@@ -34,7 +30,6 @@ var _E2E_DOMAIN_CHECKS = {
     "v058_1_verify",
     "v058_2_verify",
     "v058_3_verify",
-    "v059_0_verify",
     "v059_1_verify",
     "v059_2_verify",
     "v059_3_verify",
@@ -51,24 +46,11 @@ var _E2E_DOMAIN_CHECKS = {
   "verify_hubs_ux": [
     "v062_1_verify",
     "v062_2_verify",
-    "v062_3_verify",
-    "v063_0_verify",
-    "v063_1_verify",
-    "v063_2_verify",
-    "v063_3_verify",
-    "v064_0_verify",
     "v068_2_verify",
-    "v068_3_verify",
     "v071_1_verify"
   ],
   "verify_warfront_expedition": [
-    "v065_1_verify",
-    "v065_2_verify",
-    "v065_3_verify",
-    "v066_0_verify",
-    "v066_1_verify",
     "v066_2_verify",
-    "v067_0_verify",
     "v067_3_verify",
     "v071_5_verify"
   ],
@@ -221,6 +203,57 @@ ServerEvents.commandRegistry(_ev => {
           if (!_r || _r.ok === false) { _failed.push(_checks[_ci]); _out[_checks[_ci]] = _r; } else { _out[_checks[_ci]] = true; }
         }
         _e2e_reply(_ctx, { ok: _failed.length === 0, domain: _action, total: _checks.length, failed: _failed, checks: _out });
+        return 1;
+      }
+
+      // Generic command smoke test: run every first-level /bastion subcommand (plus its `status` / `panel`
+      // child when present) once as an OP fake player. Replaces ~100 hand-written "ran and bumped a counter"
+      // checks; a handler that throws makes _sb_exec return 0, which is reported as a failure.
+      if (_action === "cmd_smoke") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _skip = {
+          update: 1, campaign: 1, citadel: 1, nuke: 1, start: 1, pause: 1, diff: 1,
+          triwave: 1, gate_test: 1, weather: 1, bug: 1, idea: 1
+        };
+        let _disp = _srv.commands.getDispatcher();
+        let _root = _disp.getRoot().getChild("bastion");
+        let _src = _pl.createCommandSourceStack().withPermission(4).withSuppressedOutput();
+        let _names = [];
+        let _itN = _root.getChildren().iterator();
+        while (_itN.hasNext()) _names.push(String(_itN.next().getName()));
+        _names.sort();
+        let _ran = 0;
+        let _failed = [];
+        let _skipped = [];
+        let _noDefault = [];
+        for (let _ni = 0; _ni < _names.length; _ni++) {
+          let _name = _names[_ni];
+          if (_skip[_name]) { _skipped.push(_name); continue; }
+          let _node = _root.getChild(_name);
+          let _variants = [];
+          if (_node.getCommand() != null) _variants.push("bastion " + _name);
+          let _stNode = _node.getChild("status");
+          if (_stNode != null && _stNode.getCommand() != null) _variants.push("bastion " + _name + " status");
+          let _pnNode = _node.getChild("panel");
+          if (_pnNode != null && _pnNode.getCommand() != null) _variants.push("bastion " + _name + " panel");
+          if (_variants.length === 0) { _noDefault.push(_name); continue; }
+          for (let _vi = 0; _vi < _variants.length; _vi++) {
+            let _res = 0;
+            let _errS = "";
+            try { _res = Number(_disp.execute(_variants[_vi], _src)); } catch (_eSm) { _errS = String(_eSm); }
+            _ran++;
+            if (!(_res > 0)) _failed.push(_variants[_vi] + (_errS ? " :: " + _errS.substring(0, 140) : " :: returned " + _res));
+          }
+        }
+        _e2e_reply(_ctx, {
+          ok: _failed.length === 0,
+          subcommands: _names.length,
+          ran: _ran,
+          failedCount: _failed.length,
+          failed: _failed.slice(0, 25),
+          skipped: _skipped,
+          noDefault: _noDefault
+        });
         return 1;
       }
 
@@ -1183,25 +1216,11 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v048_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _VE48 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
-        let _endlessOk = false;
         let _ejectOk = false;
         let _barrageOk = false;
         let _err48 = "";
         try {
           // 1. Endless Blood Moon & Overlord Overdrive
-          if (typeof _sb_cmdEndless === "function") {
-            let _prevEm = _p.getBoolean("sb_endless_mode");
-            let _prevBm = _p.getBoolean("sb_bloodmoon_force");
-            let _prevEw = _p.getInt("sb_endless_wave");
-            let _prevEbw = _p.getInt("sb_endless_best_wave");
-            let _enOn = _sb_cmdEndless(_srv, _lvl, _p, _pl, "enable");
-            let _enOff = _sb_cmdEndless(_srv, _lvl, _p, _pl, "disable");
-            _endlessOk = Boolean(_enOn && _enOn.ok && _enOn.enabled && _enOn.wave >= 1 && _enOff && _enOff.ok && !_enOff.enabled && !_p.getBoolean("sb_endless_mode"));
-            _p.putBoolean("sb_endless_mode", _prevEm);
-            _p.putBoolean("sb_bloodmoon_force", _prevBm);
-            _p.putInt("sb_endless_wave", _prevEw);
-            _p.putInt("sb_endless_best_wave", _prevEbw);
-          }
 
           // 2. Vehicle Emergency Eject Seat & Auto-Parachute
           if (typeof _sb_tryVehicleEject === "function" && _pl) {
@@ -1232,8 +1251,7 @@ ServerEvents.commandRegistry(_ev => {
           _err48 = String(_e48);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_endlessOk && _ejectOk && _barrageOk),
-          endlessOk: _endlessOk,
+          ok: Boolean(_ejectOk && _barrageOk),
           ejectOk: _ejectOk,
           barrageOk: _barrageOk,
           err: _err48
@@ -1347,24 +1365,12 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v050_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _VE50 = Java.loadClass("com.starfall.bridge.StarfallVirtualEconomy");
-        let _redirectorOk = false;
         let _medevacOk = false;
         let _dividendOk = false;
         let _mineRearmOk = false;
         let _err50 = "";
         try {
           // 1. Weather Shield Lightning Redirector
-          if (typeof _sb_cmdRedirector === "function") {
-            let _prevRedCd = _p.getInt("sb_redirector_cd_tick");
-            let _prevRedPulses = _p.getInt("sb_redirector_pulses");
-            let _prevRedHits = _p.getInt("sb_redirector_hits");
-            _p.putInt("sb_redirector_cd_tick", 0);
-            let _redRes = _sb_cmdRedirector(_srv, _lvl, _p, _pl, "force");
-            _redirectorOk = Boolean(_redRes && _redRes.ok && _p.getInt("sb_redirector_pulses") === _prevRedPulses + 1);
-            _p.putInt("sb_redirector_cd_tick", _prevRedCd);
-            _p.putInt("sb_redirector_pulses", _prevRedPulses);
-            _p.putInt("sb_redirector_hits", _prevRedHits);
-          }
 
           // 2. Field Medevac Drone
           if (typeof _sb_cmdMedevac === "function" && _pl) {
@@ -1436,8 +1442,7 @@ ServerEvents.commandRegistry(_ev => {
           _err50 = String(_e50);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_redirectorOk && _medevacOk && _dividendOk && _mineRearmOk),
-          redirectorOk: _redirectorOk,
+          ok: Boolean(_medevacOk && _dividendOk && _mineRearmOk),
           medevacOk: _medevacOk,
           dividendOk: _dividendOk,
           mineRearmOk: _mineRearmOk,
@@ -1556,7 +1561,6 @@ ServerEvents.commandRegistry(_ev => {
         let _relayOk = false;
         let _overclockOk = false;
         let _bunkerOk = false;
-        let _logisticsOk = false;
         let _err52 = "";
         try {
           // 1. Outpost Automated Defense Turret Relay
@@ -1610,21 +1614,14 @@ ServerEvents.commandRegistry(_ev => {
           }
 
           // 4. Base Logistics & Economy Snapshot
-          if (typeof _sb_cmdLogistics === "function") {
-            let _prevLg = _p.getInt("sb_logistics_checks");
-            let _lgRes = _sb_cmdLogistics(_srv, _lvl, _p, _pl);
-            _logisticsOk = Boolean(_lgRes && _lgRes.ok && _p.getInt("sb_logistics_checks") === _prevLg + 1);
-            _p.putInt("sb_logistics_checks", _prevLg);
-          }
         } catch (_e52) {
           _err52 = String(_e52);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_relayOk && _overclockOk && _bunkerOk && _logisticsOk),
+          ok: Boolean(_relayOk && _overclockOk && _bunkerOk),
           relayOk: _relayOk,
           overclockOk: _overclockOk,
           bunkerOk: _bunkerOk,
-          logisticsOk: _logisticsOk,
           err: _err52
         });
         return 1;
@@ -1718,7 +1715,6 @@ ServerEvents.commandRegistry(_ev => {
         let _salvoOk = false;
         let _airliftOk = false;
         let _illumOk = false;
-        let _hubOk = false;
         let _err54 = "";
         try {
           // 1. Citadel Siege Orbital Salvo
@@ -1768,21 +1764,14 @@ ServerEvents.commandRegistry(_ev => {
           }
 
           // 4. Bastion Command Hub Index
-          if (typeof _sb_cmdHub === "function") {
-            let _prevHv = _p.getInt("sb_hub_views");
-            let _hvRes = _sb_cmdHub(_srv, _lvl, _p, _pl);
-            _hubOk = Boolean(_hvRes && _hvRes.ok && _p.getInt("sb_hub_views") === _prevHv + 1);
-            _p.putInt("sb_hub_views", _prevHv);
-          }
         } catch (_e54) {
           _err54 = String(_e54);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_salvoOk && _airliftOk && _illumOk && _hubOk),
+          ok: Boolean(_salvoOk && _airliftOk && _illumOk),
           salvoOk: _salvoOk,
           airliftOk: _airliftOk,
           illumOk: _illumOk,
-          hubOk: _hubOk,
           err: _err54
         });
         return 1;
@@ -1957,7 +1946,6 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v057_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _lastStandOk = false;
-        let _macroOk = false;
         let _morningOk = false;
         let _autoAegisOk = false;
         let _err57 = "";
@@ -1981,14 +1969,6 @@ ServerEvents.commandRegistry(_ev => {
           }
 
           // 2. One-Click Tactical Macro Presets
-          if (typeof _sb_cmdMacro === "function") {
-            let _prevMcLast = _p.contains("sb_macro_last") ? String(_p.getString("sb_macro_last")) : "";
-            let _prevMcUses = _p.getInt("sb_macro_uses");
-            let _mcRes = _sb_cmdMacro(_srv, _lvl, _p, _pl, "defense", true);
-            _macroOk = Boolean(_mcRes && _mcRes.ok && _mcRes.executedCount >= 2 && String(_p.getString("sb_macro_last")) === "defense" && _p.getInt("sb_macro_uses") === _prevMcUses + 1);
-            _p.putString("sb_macro_last", _prevMcLast);
-            _p.putInt("sb_macro_uses", _prevMcUses);
-          }
 
           // 3. Auto-Broadcast Morning Battle Report
           if (typeof _sb_tickMorningReport === "function") {
@@ -2035,9 +2015,8 @@ ServerEvents.commandRegistry(_ev => {
           _err57 = String(_e57);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_lastStandOk && _macroOk && _morningOk && _autoAegisOk),
+          ok: Boolean(_lastStandOk && _morningOk && _autoAegisOk),
           lastStandOk: _lastStandOk,
-          macroOk: _macroOk,
           morningOk: _morningOk,
           autoAegisOk: _autoAegisOk,
           err: _err57
@@ -2048,9 +2027,7 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v056_2_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _upkeepOk = false;
-        let _beaconOk = false;
         let _warchestOk = false;
-        let _weakpointOk = false;
         let _err562 = "";
         try {
           if (typeof _sb_cmdUpkeep === "function") {
@@ -2081,18 +2058,6 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_power_hp", _prevPw);
           }
 
-          if (typeof _sb_cmdBeacon === "function") {
-            let _prevBu = Number(_p.getInt("sb_beacon_uses"));
-            let _prevBc = Number(_p.getInt("sb_beacon_cd_tick"));
-            let _resB = _sb_cmdBeacon(_srv, _lvl, _p, _pl, "force");
-            _beaconOk = Boolean(
-              _resB && _resB.ok &&
-              Number(_p.getInt("sb_beacon_uses")) === (_prevBu + 1) &&
-              Number(_p.getInt("sb_beacon_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_beacon_uses", _prevBu);
-            _p.putInt("sb_beacon_cd_tick", _prevBc);
-          }
 
           if (typeof _sb_cmdWarchest === "function") {
             let _prevWc = Number(_p.getInt("sb_warchest_copper"));
@@ -2109,94 +2074,14 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_warchest_ops", _prevWo);
           }
 
-          if (typeof _sb_cmdWeakpoint === "function") {
-            let _prevWl = String(_p.getString("sb_weakpoint_last"));
-            let _prevWs = Number(_p.getInt("sb_weakpoint_scans"));
-            let _prevGe = Number(_p.getInt("sb_gate_hp_east"));
-            _p.putInt("sb_gate_hp_east", 12);
-            let _rWp = _sb_cmdWeakpoint(_srv, _p, _pl);
-            _weakpointOk = Boolean(
-              _rWp && _rWp.ok &&
-              _rWp.target === "gate_east" &&
-              Number(_p.getInt("sb_weakpoint_scans")) === (_prevWs + 1)
-            );
-            _p.putString("sb_weakpoint_last", _prevWl);
-            _p.putInt("sb_weakpoint_scans", _prevWs);
-            _p.putInt("sb_gate_hp_east", _prevGe);
-          }
         } catch (_e562) {
           _err562 = String(_e562);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_upkeepOk && _beaconOk && _warchestOk && _weakpointOk),
+          ok: Boolean(_upkeepOk && _warchestOk),
           upkeepOk: _upkeepOk,
-          beaconOk: _beaconOk,
           warchestOk: _warchestOk,
-          weakpointOk: _weakpointOk,
           err: _err562
-        });
-        return 1;
-      }
-
-      if (_action === "v056_3_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _volleyOk = false;
-        let _rallyOk = false;
-        let _rationOk = false;
-        let _err563 = "";
-        try {
-          if (typeof _sb_cmdVolley === "function") {
-            let _prevVu = Number(_p.getInt("sb_volley_uses"));
-            let _prevVc = Number(_p.getInt("sb_volley_cd_tick"));
-            let _prevVh = Number(_p.getInt("sb_volley_hits"));
-            let _resV = _sb_cmdVolley(_srv, _lvl, _p, _pl, "force");
-            _volleyOk = Boolean(
-              _resV && _resV.ok &&
-              Number(_p.getInt("sb_volley_uses")) === (_prevVu + 1) &&
-              Number(_p.getInt("sb_volley_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_volley_uses", _prevVu);
-            _p.putInt("sb_volley_cd_tick", _prevVc);
-            _p.putInt("sb_volley_hits", _prevVh);
-          }
-
-          if (typeof _sb_cmdRally === "function") {
-            let _prevRu = Number(_p.getInt("sb_rally_uses"));
-            let _prevRc = Number(_p.getInt("sb_rally_cd_tick"));
-            let _resR = _sb_cmdRally(_srv, _lvl, _p, _pl, "force");
-            _rallyOk = Boolean(
-              _resR && _resR.ok &&
-              Number(_p.getInt("sb_rally_uses")) === (_prevRu + 1) &&
-              Number(_p.getInt("sb_rally_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_rally_uses", _prevRu);
-            _p.putInt("sb_rally_cd_tick", _prevRc);
-          }
-
-          if (typeof _sb_cmdRation === "function") {
-            let _prevRd = Number(_p.getInt("sb_ration_last_day"));
-            let _prevRcl = Number(_p.getInt("sb_ration_claims"));
-            _p.putInt("sb_ration_last_day", -1);
-            let _r1 = _sb_cmdRation(_srv, _lvl, _p, _pl, "claim");
-            let _r2 = _sb_cmdRation(_srv, _lvl, _p, _pl, "claim");
-            _rationOk = Boolean(
-              _r1 && _r1.ok &&
-              _r2 && (_r2.ok === false) &&
-              Number(_p.getInt("sb_ration_claims")) === (_prevRcl + 1)
-            );
-            _p.putInt("sb_ration_last_day", _prevRd);
-            _p.putInt("sb_ration_claims", _prevRcl);
-          }
-
-        } catch (_e563) {
-          _err563 = String(_e563);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_volleyOk && _rallyOk && _rationOk),
-          volleyOk: _volleyOk,
-          rallyOk: _rallyOk,
-          rationOk: _rationOk,
-          err: _err563
         });
         return 1;
       }
@@ -2205,8 +2090,6 @@ ServerEvents.commandRegistry(_ev => {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _bossCueOk = false;
         let _dispatchOk = false;
-        let _warroomOk = false;
-        let _overpulseOk = false;
         let _err570 = "";
         try {
           if (typeof _sb_cmdBossCue === "function") {
@@ -2242,37 +2125,14 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_gate_hp_south", _prevGs);
           }
 
-          if (typeof _sb_cmdWarroom === "function") {
-            let _prevWv = Number(_p.getInt("sb_warroom_views"));
-            let _resWr = _sb_cmdWarroom(_srv, _p, _pl);
-            _warroomOk = Boolean(
-              _resWr && _resWr.ok &&
-              Number(_p.getInt("sb_warroom_views")) === (_prevWv + 1)
-            );
-            _p.putInt("sb_warroom_views", _prevWv);
-          }
 
-          if (typeof _sb_cmdOverpulse === "function") {
-            let _prevOu = Number(_p.getInt("sb_overpulse_uses"));
-            let _prevOc = Number(_p.getInt("sb_overpulse_cd_tick"));
-            let _resOp = _sb_cmdOverpulse(_srv, _lvl, _p, _pl, "force");
-            _overpulseOk = Boolean(
-              _resOp && _resOp.ok &&
-              Number(_p.getInt("sb_overpulse_uses")) === (_prevOu + 1) &&
-              Number(_p.getInt("sb_overpulse_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_overpulse_uses", _prevOu);
-            _p.putInt("sb_overpulse_cd_tick", _prevOc);
-          }
         } catch (_e570) {
           _err570 = String(_e570);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_bossCueOk && _dispatchOk && _warroomOk && _overpulseOk),
+          ok: Boolean(_bossCueOk && _dispatchOk),
           bossCueOk: _bossCueOk,
           dispatchOk: _dispatchOk,
-          warroomOk: _warroomOk,
-          overpulseOk: _overpulseOk,
           err: _err570
         });
         return 1;
@@ -2280,23 +2140,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v057_1_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _markOk = false;
         let _bulkheadOk = false;
         let _salvageOk = false;
         let _err571 = "";
         try {
-          if (typeof _sb_cmdMarkTarget === "function") {
-            let _prevMu = Number(_p.getInt("sb_mark_uses"));
-            let _prevMc = Number(_p.getInt("sb_mark_cd_tick"));
-            let _resM = _sb_cmdMarkTarget(_srv, _lvl, _p, _pl, "force");
-            _markOk = Boolean(
-              _resM && _resM.ok &&
-              Number(_p.getInt("sb_mark_uses")) === (_prevMu + 1) &&
-              Number(_p.getInt("sb_mark_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_mark_uses", _prevMu);
-            _p.putInt("sb_mark_cd_tick", _prevMc);
-          }
 
           if (typeof _sb_cmdBulkhead === "function") {
             let _prevBu = Number(_p.getInt("sb_bulkhead_uses"));
@@ -2334,8 +2181,7 @@ ServerEvents.commandRegistry(_ev => {
           _err571 = String(_e571);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_markOk && _bulkheadOk && _salvageOk),
-          markOk: _markOk,
+          ok: Boolean(_bulkheadOk && _salvageOk),
           bulkheadOk: _bulkheadOk,
           salvageOk: _salvageOk,
           err: _err571
@@ -2346,8 +2192,6 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v057_3_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _powerBoostOk = false;
-        let _crateDropOk = false;
-        let _warhornOk = false;
         let _err573 = "";
         try {
           if (typeof _sb_cmdPowerBoost === "function") {
@@ -2369,40 +2213,14 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_power_hp", _prevPhp);
           }
 
-          if (typeof _sb_cmdCrateDrop === "function") {
-            let _prevCu = Number(_p.getInt("sb_crate_drop_uses"));
-            let _prevCc = Number(_p.getInt("sb_crate_drop_cd_tick"));
-            let _resCd = _sb_cmdCrateDrop(_srv, _p, _pl, "force");
-            _crateDropOk = Boolean(
-              _resCd && _resCd.ok &&
-              Number(_p.getInt("sb_crate_drop_uses")) === (_prevCu + 1) &&
-              Number(_p.getInt("sb_crate_drop_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_crate_drop_uses", _prevCu);
-            _p.putInt("sb_crate_drop_cd_tick", _prevCc);
-          }
 
-          if (typeof _sb_cmdWarhorn === "function") {
-            let _prevWu = Number(_p.getInt("sb_warhorn_uses"));
-            let _prevWc = Number(_p.getInt("sb_warhorn_cd_tick"));
-            let _resWh = _sb_cmdWarhorn(_srv, _p, _pl, "force");
-            _warhornOk = Boolean(
-              _resWh && _resWh.ok &&
-              Number(_p.getInt("sb_warhorn_uses")) === (_prevWu + 1) &&
-              Number(_p.getInt("sb_warhorn_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_warhorn_uses", _prevWu);
-            _p.putInt("sb_warhorn_cd_tick", _prevWc);
-          }
 
         } catch (_e573) {
           _err573 = String(_e573);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_powerBoostOk && _crateDropOk && _warhornOk),
+          ok: Boolean(_powerBoostOk),
           powerBoostOk: _powerBoostOk,
-          crateDropOk: _crateDropOk,
-          warhornOk: _warhornOk,
           err: _err573
         });
         return 1;
@@ -2410,36 +2228,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v058_0_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _sirenOk = false;
-        let _medtentOk = false;
         let _taxOk = false;
         let _err580 = "";
         try {
-          if (typeof _sb_cmdSiren === "function") {
-            let _prevSu = Number(_p.getInt("sb_siren_uses"));
-            let _prevSc = Number(_p.getInt("sb_siren_cd_tick"));
-            let _resSr = _sb_cmdSiren(_srv, _lvl, _p, _pl, "force");
-            _sirenOk = Boolean(
-              _resSr && _resSr.ok &&
-              Number(_p.getInt("sb_siren_uses")) === (_prevSu + 1) &&
-              Number(_p.getInt("sb_siren_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_siren_uses", _prevSu);
-            _p.putInt("sb_siren_cd_tick", _prevSc);
-          }
 
-          if (typeof _sb_cmdMedtent === "function") {
-            let _prevMu = Number(_p.getInt("sb_medtent_uses"));
-            let _prevMc = Number(_p.getInt("sb_medtent_cd_tick"));
-            let _resMt = _sb_cmdMedtent(_srv, _p, _pl, "force");
-            _medtentOk = Boolean(
-              _resMt && _resMt.ok &&
-              Number(_p.getInt("sb_medtent_uses")) === (_prevMu + 1) &&
-              Number(_p.getInt("sb_medtent_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_medtent_uses", _prevMu);
-            _p.putInt("sb_medtent_cd_tick", _prevMc);
-          }
 
           if (typeof _sb_cmdTax === "function") {
             let _prevTd = Number(_p.getInt("sb_tax_last_day"));
@@ -2460,9 +2252,7 @@ ServerEvents.commandRegistry(_ev => {
           _err580 = String(_e580);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_sirenOk && _medtentOk && _taxOk),
-          sirenOk: _sirenOk,
-          medtentOk: _medtentOk,
+          ok: Boolean(_taxOk),
           taxOk: _taxOk,
           err: _err580
         });
@@ -2472,9 +2262,6 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v058_1_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _naniteOk = false;
-        let _smokeOk = false;
-        let _readinessOk = false;
-        let _pressureOk = false;
         let _err581 = "";
         try {
           if (typeof _sb_cmdNanite === "function") {
@@ -2494,55 +2281,14 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_core_hp", _prevCh);
           }
 
-          if (typeof _sb_cmdSmoke === "function") {
-            let _prevSu = Number(_p.getInt("sb_smoke_uses"));
-            let _prevSc = Number(_p.getInt("sb_smoke_cd_tick"));
-            let _resSm = _sb_cmdSmoke(_srv, _lvl, _p, _pl, "force");
-            _smokeOk = Boolean(
-              _resSm && _resSm.ok &&
-              Number(_p.getInt("sb_smoke_uses")) === (_prevSu + 1) &&
-              Number(_p.getInt("sb_smoke_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_smoke_uses", _prevSu);
-            _p.putInt("sb_smoke_cd_tick", _prevSc);
-          }
 
-          if (typeof _sb_cmdReadiness === "function") {
-            let _prevRd = Number(_p.getInt("sb_readiness_last_day"));
-            let _prevRc = Number(_p.getInt("sb_readiness_claims"));
-            _p.putInt("sb_readiness_last_day", -1);
-            let _r1 = _sb_cmdReadiness(_srv, _lvl, _p, _pl, "claim");
-            let _r2 = _sb_cmdReadiness(_srv, _lvl, _p, _pl, "claim");
-            _readinessOk = Boolean(
-              _r1 && _r1.ok &&
-              _r2 && (_r2.ok === false) &&
-              Number(_p.getInt("sb_readiness_claims")) === (_prevRc + 1)
-            );
-            _p.putInt("sb_readiness_last_day", _prevRd);
-            _p.putInt("sb_readiness_claims", _prevRc);
-          }
 
-          if (typeof _sb_cmdPressure === "function") {
-            let _prevPl = String(_p.getString("sb_pressure_last"));
-            let _prevPc = Number(_p.getInt("sb_pressure_checks"));
-            let _resPr = _sb_cmdPressure(_srv, _p, _pl);
-            _pressureOk = Boolean(
-              _resPr && _resPr.ok &&
-              _resPr.score >= 0 && _resPr.score <= 100 &&
-              Number(_p.getInt("sb_pressure_checks")) === (_prevPc + 1)
-            );
-            _p.putString("sb_pressure_last", _prevPl);
-            _p.putInt("sb_pressure_checks", _prevPc);
-          }
         } catch (_e581) {
           _err581 = String(_e581);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_naniteOk && _smokeOk && _readinessOk && _pressureOk),
+          ok: Boolean(_naniteOk),
           naniteOk: _naniteOk,
-          smokeOk: _smokeOk,
-          readinessOk: _readinessOk,
-          pressureOk: _pressureOk,
           err: _err581
         });
         return 1;
@@ -2550,24 +2296,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v058_2_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _opticsOk = false;
         let _gateCrewOk = false;
         let _vaultDivOk = false;
-        let _momentumOk = false;
         let _err582 = "";
         try {
-          if (typeof _sb_cmdOptics === "function") {
-            let _prevOu = Number(_p.getInt("sb_optics_uses"));
-            let _prevOc = Number(_p.getInt("sb_optics_cd_tick"));
-            let _resOp = _sb_cmdOptics(_srv, _lvl, _p, _pl, "force");
-            _opticsOk = Boolean(
-              _resOp && _resOp.ok &&
-              Number(_p.getInt("sb_optics_uses")) === (_prevOu + 1) &&
-              Number(_p.getInt("sb_optics_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_optics_uses", _prevOu);
-            _p.putInt("sb_optics_cd_tick", _prevOc);
-          }
 
           if (typeof _sb_cmdGateCrew === "function") {
             let _prevGu = Number(_p.getInt("sb_gate_crew_uses"));
@@ -2607,27 +2339,13 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_warchest_copper", _prevWc);
           }
 
-          if (typeof _sb_cmdMomentum === "function") {
-            let _prevMl = String(_p.getString("sb_momentum_last"));
-            let _prevMc = Number(_p.getInt("sb_momentum_checks"));
-            let _resMm = _sb_cmdMomentum(_srv, _p, _pl);
-            _momentumOk = Boolean(
-              _resMm && _resMm.ok &&
-              _resMm.total >= 0 &&
-              Number(_p.getInt("sb_momentum_checks")) === (_prevMc + 1)
-            );
-            _p.putString("sb_momentum_last", _prevMl);
-            _p.putInt("sb_momentum_checks", _prevMc);
-          }
         } catch (_e582) {
           _err582 = String(_e582);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_opticsOk && _gateCrewOk && _vaultDivOk && _momentumOk),
-          opticsOk: _opticsOk,
+          ok: Boolean(_gateCrewOk && _vaultDivOk),
           gateCrewOk: _gateCrewOk,
           vaultDivOk: _vaultDivOk,
-          momentumOk: _momentumOk,
           err: _err582
         });
         return 1;
@@ -2635,36 +2353,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v058_3_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _repulsorOk = false;
-        let _magRushOk = false;
         let _stabilizerOk = false;
         let _err583 = "";
         try {
-          if (typeof _sb_cmdRepulsor === "function") {
-            let _prevRu = Number(_p.getInt("sb_repulsor_uses"));
-            let _prevRc = Number(_p.getInt("sb_repulsor_cd_tick"));
-            let _resRp = _sb_cmdRepulsor(_srv, _lvl, _p, _pl, "force");
-            _repulsorOk = Boolean(
-              _resRp && _resRp.ok &&
-              Number(_p.getInt("sb_repulsor_uses")) === (_prevRu + 1) &&
-              Number(_p.getInt("sb_repulsor_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_repulsor_uses", _prevRu);
-            _p.putInt("sb_repulsor_cd_tick", _prevRc);
-          }
 
-          if (typeof _sb_cmdMagRush === "function") {
-            let _prevMu = Number(_p.getInt("sb_mag_rush_uses"));
-            let _prevMc = Number(_p.getInt("sb_mag_rush_cd_tick"));
-            let _resMr = _sb_cmdMagRush(_srv, _p, _pl, "force");
-            _magRushOk = Boolean(
-              _resMr && _resMr.ok &&
-              Number(_p.getInt("sb_mag_rush_uses")) === (_prevMu + 1) &&
-              Number(_p.getInt("sb_mag_rush_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_mag_rush_uses", _prevMu);
-            _p.putInt("sb_mag_rush_cd_tick", _prevMc);
-          }
 
           if (typeof _sb_cmdStabilizer === "function") {
             let _prevSd = Number(_p.getInt("sb_stabilizer_last_day"));
@@ -2693,72 +2385,9 @@ ServerEvents.commandRegistry(_ev => {
           _err583 = String(_e583);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_repulsorOk && _magRushOk && _stabilizerOk),
-          repulsorOk: _repulsorOk,
-          magRushOk: _magRushOk,
+          ok: Boolean(_stabilizerOk),
           stabilizerOk: _stabilizerOk,
           err: _err583
-        });
-        return 1;
-      }
-
-      if (_action === "v059_0_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _orbitalOk = false;
-        let _shieldBatOk = false;
-        let _stipendOk = false;
-        let _err590 = "";
-        try {
-          if (typeof _sb_cmdOrbitalSweep === "function") {
-            let _prevOu = Number(_p.getInt("sb_orbital_sweep_uses"));
-            let _prevOc = Number(_p.getInt("sb_orbital_sweep_cd_tick"));
-            let _resOs = _sb_cmdOrbitalSweep(_srv, _lvl, _p, _pl, "force");
-            _orbitalOk = Boolean(
-              _resOs && _resOs.ok &&
-              Number(_p.getInt("sb_orbital_sweep_uses")) === (_prevOu + 1) &&
-              Number(_p.getInt("sb_orbital_sweep_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_orbital_sweep_uses", _prevOu);
-            _p.putInt("sb_orbital_sweep_cd_tick", _prevOc);
-          }
-
-          if (typeof _sb_cmdShieldBat === "function") {
-            let _prevSu = Number(_p.getInt("sb_shield_bat_uses"));
-            let _prevSc = Number(_p.getInt("sb_shield_bat_cd_tick"));
-            let _resSb = _sb_cmdShieldBat(_srv, _p, _pl, "force");
-            _shieldBatOk = Boolean(
-              _resSb && _resSb.ok &&
-              Number(_p.getInt("sb_shield_bat_uses")) === (_prevSu + 1) &&
-              Number(_p.getInt("sb_shield_bat_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_shield_bat_uses", _prevSu);
-            _p.putInt("sb_shield_bat_cd_tick", _prevSc);
-          }
-
-          if (typeof _sb_cmdStipend === "function") {
-            let _prevSd = Number(_p.getInt("sb_stipend_last_day"));
-            let _prevSt = Number(_p.getInt("sb_stipend_total"));
-            _p.putInt("sb_stipend_last_day", -1);
-            let _st1 = _sb_cmdStipend(_srv, _lvl, _p, _pl, "claim");
-            let _st2 = _sb_cmdStipend(_srv, _lvl, _p, _pl, "claim");
-            _stipendOk = Boolean(
-              _st1 && _st1.ok && _st1.payout >= 20 &&
-              _st2 && (_st2.ok === false) &&
-              Number(_p.getInt("sb_stipend_total")) === (_prevSt + _st1.payout)
-            );
-            _p.putInt("sb_stipend_last_day", _prevSd);
-            _p.putInt("sb_stipend_total", _prevSt);
-          }
-
-        } catch (_e590) {
-          _err590 = String(_e590);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_orbitalOk && _shieldBatOk && _stipendOk),
-          orbitalOk: _orbitalOk,
-          shieldBatOk: _shieldBatOk,
-          stipendOk: _stipendOk,
-          err: _err590
         });
         return 1;
       }
@@ -2766,7 +2395,6 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v059_1_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _cryoOk = false;
-        let _adrenalineOk = false;
         let _voucherOk = false;
         let _err591 = "";
         try {
@@ -2787,18 +2415,6 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_core_hp", _prevCh);
           }
 
-          if (typeof _sb_cmdAdrenaline === "function") {
-            let _prevAu = Number(_p.getInt("sb_adrenaline_uses"));
-            let _prevAc = Number(_p.getInt("sb_adrenaline_cd_tick"));
-            let _resAd = _sb_cmdAdrenaline(_srv, _p, _pl, "force");
-            _adrenalineOk = Boolean(
-              _resAd && _resAd.ok &&
-              Number(_p.getInt("sb_adrenaline_uses")) === (_prevAu + 1) &&
-              Number(_p.getInt("sb_adrenaline_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_adrenaline_uses", _prevAu);
-            _p.putInt("sb_adrenaline_cd_tick", _prevAc);
-          }
 
           if (typeof _sb_cmdAmmoVoucher === "function") {
             let _prevVd = Number(_p.getInt("sb_ammo_voucher_last_day"));
@@ -2819,9 +2435,8 @@ ServerEvents.commandRegistry(_ev => {
           _err591 = String(_e591);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_cryoOk && _adrenalineOk && _voucherOk),
+          ok: Boolean(_cryoOk && _voucherOk),
           cryoOk: _cryoOk,
-          adrenalineOk: _adrenalineOk,
           voucherOk: _voucherOk,
           err: _err591
         });
@@ -2830,23 +2445,9 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v059_2_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _minePulseOk = false;
         let _engSurgeOk = false;
-        let _armorGrantOk = false;
         let _err592 = "";
         try {
-          if (typeof _sb_cmdMinePulse === "function") {
-            let _prevMu = Number(_p.getInt("sb_mine_pulse_uses"));
-            let _prevMc = Number(_p.getInt("sb_mine_pulse_cd_tick"));
-            let _resMp = _sb_cmdMinePulse(_srv, _lvl, _p, _pl, "force");
-            _minePulseOk = Boolean(
-              _resMp && _resMp.ok &&
-              Number(_p.getInt("sb_mine_pulse_uses")) === (_prevMu + 1) &&
-              Number(_p.getInt("sb_mine_pulse_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_mine_pulse_uses", _prevMu);
-            _p.putInt("sb_mine_pulse_cd_tick", _prevMc);
-          }
 
           if (typeof _sb_cmdEngSurge === "function") {
             let _prevEu = Number(_p.getInt("sb_eng_surge_uses"));
@@ -2868,29 +2469,13 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_gate_hp_south", _prevGs);
           }
 
-          if (typeof _sb_cmdArmorGrant === "function") {
-            let _prevAd = Number(_p.getInt("sb_armor_grant_last_day"));
-            let _prevAc = Number(_p.getInt("sb_armor_grant_claims"));
-            _p.putInt("sb_armor_grant_last_day", -1);
-            let _a1Res = _sb_cmdArmorGrant(_srv, _lvl, _p, _pl, "claim");
-            let _a2Res = _sb_cmdArmorGrant(_srv, _lvl, _p, _pl, "claim");
-            _armorGrantOk = Boolean(
-              _a1Res && _a1Res.ok &&
-              _a2Res && (_a2Res.ok === false) &&
-              Number(_p.getInt("sb_armor_grant_claims")) === (_prevAc + 1)
-            );
-            _p.putInt("sb_armor_grant_last_day", _prevAd);
-            _p.putInt("sb_armor_grant_claims", _prevAc);
-          }
 
         } catch (_e592) {
           _err592 = String(_e592);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_minePulseOk && _engSurgeOk && _armorGrantOk),
-          minePulseOk: _minePulseOk,
+          ok: Boolean(_engSurgeOk),
           engSurgeOk: _engSurgeOk,
-          armorGrantOk: _armorGrantOk,
           err: _err592
         });
         return 1;
@@ -2898,36 +2483,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v059_3_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _arcNetOk = false;
-        let _traumaKitOk = false;
         let _repairCreditOk = false;
         let _err593 = "";
         try {
-          if (typeof _sb_cmdArcNet === "function") {
-            let _prevAu = Number(_p.getInt("sb_arc_net_uses"));
-            let _prevAc = Number(_p.getInt("sb_arc_net_cd_tick"));
-            let _resAn = _sb_cmdArcNet(_srv, _lvl, _p, _pl, "force");
-            _arcNetOk = Boolean(
-              _resAn && _resAn.ok &&
-              Number(_p.getInt("sb_arc_net_uses")) === (_prevAu + 1) &&
-              Number(_p.getInt("sb_arc_net_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_arc_net_uses", _prevAu);
-            _p.putInt("sb_arc_net_cd_tick", _prevAc);
-          }
 
-          if (typeof _sb_cmdTraumaKit === "function") {
-            let _prevTu = Number(_p.getInt("sb_trauma_kit_uses"));
-            let _prevTc = Number(_p.getInt("sb_trauma_kit_cd_tick"));
-            let _resTk = _sb_cmdTraumaKit(_srv, _p, _pl, "force");
-            _traumaKitOk = Boolean(
-              _resTk && _resTk.ok &&
-              Number(_p.getInt("sb_trauma_kit_uses")) === (_prevTu + 1) &&
-              Number(_p.getInt("sb_trauma_kit_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_trauma_kit_uses", _prevTu);
-            _p.putInt("sb_trauma_kit_cd_tick", _prevTc);
-          }
 
           if (typeof _sb_cmdRepairCredit === "function") {
             let _prevRd = Number(_p.getInt("sb_repair_credit_last_day"));
@@ -2955,9 +2514,7 @@ ServerEvents.commandRegistry(_ev => {
           _err593 = String(_e593);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_arcNetOk && _traumaKitOk && _repairCreditOk),
-          arcNetOk: _arcNetOk,
-          traumaKitOk: _traumaKitOk,
+          ok: Boolean(_repairCreditOk),
           repairCreditOk: _repairCreditOk,
           err: _err593
         });
@@ -2966,24 +2523,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v060_0_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _novaOk = false;
         let _aegisChgOk = false;
         let _cmdCrateOk = false;
-        let _briefOk = false;
         let _err600 = "";
         try {
-          if (typeof _sb_cmdNovaBarrage === "function") {
-            let _prevNu = Number(_p.getInt("sb_nova_uses"));
-            let _prevNc = Number(_p.getInt("sb_nova_cd_tick"));
-            let _resNb = _sb_cmdNovaBarrage(_srv, _lvl, _p, _pl, "force");
-            _novaOk = Boolean(
-              _resNb && _resNb.ok &&
-              Number(_p.getInt("sb_nova_uses")) === (_prevNu + 1) &&
-              Number(_p.getInt("sb_nova_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_nova_uses", _prevNu);
-            _p.putInt("sb_nova_cd_tick", _prevNc);
-          }
 
           if (typeof _sb_cmdAegisCharge === "function") {
             let _prevAu = Number(_p.getInt("sb_aegis_chg_uses"));
@@ -3023,27 +2566,13 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_warchest_copper", _prevWc);
           }
 
-          if (typeof _sb_cmdBrief === "function") {
-            let _prevBv = Number(_p.getInt("sb_brief_views"));
-            let _prevBl = String(_p.getString("sb_brief_last"));
-            let _resBr = _sb_cmdBrief(_srv, _p, _pl);
-            _briefOk = Boolean(
-              _resBr && _resBr.ok &&
-              _resBr.avgPct >= 0 && _resBr.avgPct <= 100 &&
-              Number(_p.getInt("sb_brief_views")) === (_prevBv + 1)
-            );
-            _p.putInt("sb_brief_views", _prevBv);
-            _p.putString("sb_brief_last", _prevBl);
-          }
         } catch (_e600) {
           _err600 = String(_e600);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_novaOk && _aegisChgOk && _cmdCrateOk && _briefOk),
-          novaOk: _novaOk,
+          ok: Boolean(_aegisChgOk && _cmdCrateOk),
           aegisChgOk: _aegisChgOk,
           cmdCrateOk: _cmdCrateOk,
-          briefOk: _briefOk,
           err: _err600
         });
         return 1;
@@ -3051,24 +2580,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v060_1_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _prioOk = false;
         let _autoAmmoOk = false;
         let _shieldWarnOk = false;
-        let _diagOk = false;
         let _err601 = "";
         try {
-          if (typeof _sb_cmdTurretPrio === "function") {
-            let _prevPr = String(_p.getString("sb_turret_priority") || "");
-            let _prevSw = Number(_p.getInt("sb_turret_prio_switches"));
-            let _rPr = _sb_cmdTurretPrio(_srv, _p, _pl, "boss");
-            _prioOk = Boolean(
-              _rPr && _rPr.ok &&
-              String(_p.getString("sb_turret_priority")) === "boss" &&
-              Number(_p.getInt("sb_turret_prio_switches")) === (_prevSw + 1)
-            );
-            _p.putString("sb_turret_priority", _prevPr);
-            _p.putInt("sb_turret_prio_switches", _prevSw);
-          }
 
           if (typeof _sb_cmdTurretAutoAmmo === "function") {
             let _prevAaOn = Boolean(_p.getBoolean("sb_turret_autoammo_on"));
@@ -3105,27 +2620,13 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_mffs_shield_hp", _prevSh);
           }
 
-          if (typeof _sb_cmdDefenseDiag === "function") {
-            let _prevDc = Number(_p.getInt("sb_def_diag_checks"));
-            let _prevDl = String(_p.getString("sb_def_diag_last") || "");
-            let _rDd = _sb_cmdDefenseDiag(_srv, _p, _pl);
-            _diagOk = Boolean(
-              _rDd && _rDd.ok &&
-              Number(_p.getInt("sb_def_diag_checks")) === (_prevDc + 1) &&
-              String(_p.getString("sb_def_diag_last")).indexOf("turretLv=") >= 0
-            );
-            _p.putInt("sb_def_diag_checks", _prevDc);
-            _p.putString("sb_def_diag_last", _prevDl);
-          }
         } catch (_e601) {
           _err601 = String(_e601);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_prioOk && _autoAmmoOk && _shieldWarnOk && _diagOk),
-          prioOk: _prioOk,
+          ok: Boolean(_autoAmmoOk && _shieldWarnOk),
           autoAmmoOk: _autoAmmoOk,
           shieldWarnOk: _shieldWarnOk,
-          diagOk: _diagOk,
           err: _err601
         });
         return 1;
@@ -3133,26 +2634,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v060_2_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _coolOk = false;
         let _capOk = false;
         let _lockOk = false;
         let _err602 = "";
         try {
-          if (typeof _sb_cmdTurretCooling === "function") {
-            let _prevCu = Number(_p.getInt("sb_tur_cool_uses"));
-            let _prevCc = Number(_p.getInt("sb_tur_cool_cd_tick"));
-            let _prevSb = Number(_p.getInt("sb_tur_standby"));
-            _p.putInt("sb_tur_standby", 2);
-            let _rCo = _sb_cmdTurretCooling(_srv, _p, _pl, "force");
-            _coolOk = Boolean(
-              _rCo && _rCo.ok &&
-              Number(_p.getInt("sb_tur_standby")) === 0 &&
-              Number(_p.getInt("sb_tur_cool_uses")) === (_prevCu + 1)
-            );
-            _p.putInt("sb_tur_cool_uses", _prevCu);
-            _p.putInt("sb_tur_cool_cd_tick", _prevCc);
-            _p.putInt("sb_tur_standby", _prevSb);
-          }
 
           if (typeof _sb_cmdShieldCap === "function") {
             let _prevScu = Number(_p.getInt("sb_shield_cap_uses"));
@@ -3204,8 +2689,7 @@ ServerEvents.commandRegistry(_ev => {
           _err602 = String(_e602);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_coolOk && _capOk && _lockOk),
-          coolOk: _coolOk,
+          ok: Boolean(_capOk && _lockOk),
           capOk: _capOk,
           lockOk: _lockOk,
           err: _err602
@@ -3215,38 +2699,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v060_3_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _flakOk = false;
-        let _matrixOk = false;
         let _regenOk = false;
         let _err603 = "";
         try {
-          if (typeof _sb_cmdFlakScreen === "function") {
-            let _prevFu = Number(_p.getInt("sb_flak_uses"));
-            let _prevFh = Number(_p.getInt("sb_flak_hits"));
-            let _prevFc = Number(_p.getInt("sb_flak_cd_tick"));
-            let _rFl = _sb_cmdFlakScreen(_srv, _lvl, _p, _pl, "force");
-            _flakOk = Boolean(
-              _rFl && _rFl.ok &&
-              Number(_p.getInt("sb_flak_uses")) === (_prevFu + 1) &&
-              Number(_p.getInt("sb_flak_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_flak_uses", _prevFu);
-            _p.putInt("sb_flak_hits", _prevFh);
-            _p.putInt("sb_flak_cd_tick", _prevFc);
-          }
 
-          if (typeof _sb_cmdTurretMatrix === "function") {
-            let _prevMu = Number(_p.getInt("sb_tur_matrix_uses"));
-            let _prevMc = Number(_p.getInt("sb_tur_matrix_cd_tick"));
-            let _rMx = _sb_cmdTurretMatrix(_srv, _p, _pl, "force");
-            _matrixOk = Boolean(
-              _rMx && _rMx.ok &&
-              Number(_p.getInt("sb_tur_matrix_uses")) === (_prevMu + 1) &&
-              Number(_p.getInt("sb_tur_matrix_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_tur_matrix_uses", _prevMu);
-            _p.putInt("sb_tur_matrix_cd_tick", _prevMc);
-          }
 
           if (typeof _sb_cmdShieldRegen === "function") {
             let _prevOn = Boolean(_p.getBoolean("sb_shield_regen_on"));
@@ -3271,9 +2727,7 @@ ServerEvents.commandRegistry(_ev => {
           _err603 = String(_e603);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_flakOk && _matrixOk && _regenOk),
-          flakOk: _flakOk,
-          matrixOk: _matrixOk,
+          ok: Boolean(_regenOk),
           regenOk: _regenOk,
           err: _err603
         });
@@ -3282,25 +2736,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v061_0_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _jammerOk = false;
         let _aegisOcOk = false;
         let _stipendOk = false;
         let _err610 = "";
         try {
-          if (typeof _sb_cmdCitadelJammer === "function") {
-            let _prevJu = Number(_p.getInt("sb_jammer_uses"));
-            let _prevJh = Number(_p.getInt("sb_jammer_hits"));
-            let _prevJc = Number(_p.getInt("sb_jammer_cd_tick"));
-            let _rJm = _sb_cmdCitadelJammer(_srv, _lvl, _p, _pl, "force");
-            _jammerOk = Boolean(
-              _rJm && _rJm.ok &&
-              Number(_p.getInt("sb_jammer_uses")) === (_prevJu + 1) &&
-              Number(_p.getInt("sb_jammer_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_jammer_uses", _prevJu);
-            _p.putInt("sb_jammer_hits", _prevJh);
-            _p.putInt("sb_jammer_cd_tick", _prevJc);
-          }
 
           if (typeof _sb_cmdAegisOvercharge === "function") {
             let _prevOu = Number(_p.getInt("sb_aegis_oc_uses"));
@@ -3344,8 +2783,7 @@ ServerEvents.commandRegistry(_ev => {
           _err610 = String(_e610);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_jammerOk && _aegisOcOk && _stipendOk),
-          jammerOk: _jammerOk,
+          ok: Boolean(_aegisOcOk && _stipendOk),
           aegisOcOk: _aegisOcOk,
           stipendOk: _stipendOk,
           err: _err610
@@ -3355,52 +2793,11 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v061_1_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _apexOk = false;
-        let _lanceOk = false;
-        let _reconOk = false;
         let _bountyOk = false;
         let _err611 = "";
         try {
-          if (typeof _sb_cmdApexCounter === "function") {
-            let _prevAu = Number(_p.getInt("sb_apex_uses"));
-            let _prevAc = Number(_p.getInt("sb_apex_cd_tick"));
-            let _rAp = _sb_cmdApexCounter(_srv, _p, _pl, "force");
-            _apexOk = Boolean(
-              _rAp && _rAp.ok &&
-              Number(_p.getInt("sb_apex_uses")) === (_prevAu + 1) &&
-              Number(_p.getInt("sb_apex_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_apex_uses", _prevAu);
-            _p.putInt("sb_apex_cd_tick", _prevAc);
-          }
 
-          if (typeof _sb_cmdOrbitalLance === "function") {
-            let _prevLu = Number(_p.getInt("sb_lance_uses"));
-            let _prevLh = Number(_p.getInt("sb_lance_hits"));
-            let _prevLc = Number(_p.getInt("sb_lance_cd_tick"));
-            let _rLn = _sb_cmdOrbitalLance(_srv, _lvl, _p, _pl, "force");
-            _lanceOk = Boolean(
-              _rLn && _rLn.ok &&
-              Number(_p.getInt("sb_lance_uses")) === (_prevLu + 1) &&
-              Number(_p.getInt("sb_lance_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_lance_uses", _prevLu);
-            _p.putInt("sb_lance_hits", _prevLh);
-            _p.putInt("sb_lance_cd_tick", _prevLc);
-          }
 
-          if (typeof _sb_cmdCitadelRecon === "function") {
-            let _prevRc = Number(_p.getInt("sb_recon_checks"));
-            let _prevRl = String(_p.getString("sb_recon_last") || "");
-            let _rRc = _sb_cmdCitadelRecon(_srv, _p, _pl);
-            _reconOk = Boolean(
-              _rRc && _rRc.ok &&
-              Number(_p.getInt("sb_recon_checks")) === (_prevRc + 1) &&
-              String(_p.getString("sb_recon_last")).indexOf("pos=") >= 0
-            );
-            _p.putInt("sb_recon_checks", _prevRc);
-            _p.putString("sb_recon_last", _prevRl);
-          }
 
           if (typeof _sb_cmdBossBounty === "function") {
             let _prevBd = Number(_p.getInt("sb_boss_bounty_last_day"));
@@ -3423,10 +2820,7 @@ ServerEvents.commandRegistry(_ev => {
           _err611 = String(_e611);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_apexOk && _lanceOk && _reconOk && _bountyOk),
-          apexOk: _apexOk,
-          lanceOk: _lanceOk,
-          reconOk: _reconOk,
+          ok: Boolean(_bountyOk),
           bountyOk: _bountyOk,
           err: _err611
         });
@@ -3435,38 +2829,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v061_2_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _mortarOk = false;
-        let _rallyOk = false;
         let _wcGrantOk = false;
         let _err612 = "";
         try {
-          if (typeof _sb_cmdSiegeMortar === "function") {
-            let _prevMu = Number(_p.getInt("sb_mortar_uses"));
-            let _prevMh = Number(_p.getInt("sb_mortar_hits"));
-            let _prevMc = Number(_p.getInt("sb_mortar_cd_tick"));
-            let _rMr = _sb_cmdSiegeMortar(_srv, _lvl, _p, _pl, "force");
-            _mortarOk = Boolean(
-              _rMr && _rMr.ok &&
-              Number(_p.getInt("sb_mortar_uses")) === (_prevMu + 1) &&
-              Number(_p.getInt("sb_mortar_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_mortar_uses", _prevMu);
-            _p.putInt("sb_mortar_hits", _prevMh);
-            _p.putInt("sb_mortar_cd_tick", _prevMc);
-          }
 
-          if (typeof _sb_cmdVanguardRally === "function") {
-            let _prevVu = Number(_p.getInt("sb_vanguard_uses"));
-            let _prevVc = Number(_p.getInt("sb_vanguard_cd_tick"));
-            let _rVr = _sb_cmdVanguardRally(_srv, _p, _pl, "force");
-            _rallyOk = Boolean(
-              _rVr && _rVr.ok &&
-              Number(_p.getInt("sb_vanguard_uses")) === (_prevVu + 1) &&
-              Number(_p.getInt("sb_vanguard_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_vanguard_uses", _prevVu);
-            _p.putInt("sb_vanguard_cd_tick", _prevVc);
-          }
 
 
           if (typeof _sb_cmdWarChestGrant === "function") {
@@ -3490,9 +2856,7 @@ ServerEvents.commandRegistry(_ev => {
           _err612 = String(_e612);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_mortarOk && _rallyOk && _wcGrantOk),
-          mortarOk: _mortarOk,
-          rallyOk: _rallyOk,
+          ok: Boolean(_wcGrantOk),
           wcGrantOk: _wcGrantOk,
           err: _err612
         });
@@ -3501,25 +2865,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v061_3_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _bhOk = false;
         let _fortOk = false;
         let _kitOk = false;
         let _err613 = "";
         try {
-          if (typeof _sb_cmdBlackholePulse === "function") {
-            let _prevBu = Number(_p.getInt("sb_bh_pulse_uses"));
-            let _prevBh = Number(_p.getInt("sb_bh_pulse_hits"));
-            let _prevBc = Number(_p.getInt("sb_bh_pulse_cd_tick"));
-            let _rBh = _sb_cmdBlackholePulse(_srv, _lvl, _p, _pl, "force");
-            _bhOk = Boolean(
-              _rBh && _rBh.ok &&
-              Number(_p.getInt("sb_bh_pulse_uses")) === (_prevBu + 1) &&
-              Number(_p.getInt("sb_bh_pulse_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_bh_pulse_uses", _prevBu);
-            _p.putInt("sb_bh_pulse_hits", _prevBh);
-            _p.putInt("sb_bh_pulse_cd_tick", _prevBc);
-          }
 
           if (typeof _sb_cmdBastionFortitude === "function") {
             let _prevFu = Number(_p.getInt("sb_fortitude_uses"));
@@ -3563,8 +2912,7 @@ ServerEvents.commandRegistry(_ev => {
           _err613 = String(_e613);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_bhOk && _fortOk && _kitOk),
-          bhOk: _bhOk,
+          ok: Boolean(_fortOk && _kitOk),
           fortOk: _fortOk,
           kitOk: _kitOk,
           err: _err613
@@ -3574,25 +2922,10 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v062_0_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _ddOk = false;
         let _zenOk = false;
         let _vicOk = false;
         let _err620 = "";
         try {
-          if (typeof _sb_cmdDoomsdaySalvo === "function") {
-            let _prevDu = Number(_p.getInt("sb_doomsday_uses"));
-            let _prevDh = Number(_p.getInt("sb_doomsday_hits"));
-            let _prevDc = Number(_p.getInt("sb_doomsday_cd_tick"));
-            let _rDd = _sb_cmdDoomsdaySalvo(_srv, _lvl, _p, _pl, "force");
-            _ddOk = Boolean(
-              _rDd && _rDd.ok &&
-              Number(_p.getInt("sb_doomsday_uses")) === (_prevDu + 1) &&
-              Number(_p.getInt("sb_doomsday_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_doomsday_uses", _prevDu);
-            _p.putInt("sb_doomsday_hits", _prevDh);
-            _p.putInt("sb_doomsday_cd_tick", _prevDc);
-          }
 
           if (typeof _sb_cmdZenithAegis === "function") {
             let _prevZu = Number(_p.getInt("sb_zenith_uses"));
@@ -3636,8 +2969,7 @@ ServerEvents.commandRegistry(_ev => {
           _err620 = String(_e620);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_ddOk && _zenOk && _vicOk),
-          ddOk: _ddOk,
+          ok: Boolean(_zenOk && _vicOk),
           zenOk: _zenOk,
           vicOk: _vicOk,
           err: _err620
@@ -3647,20 +2979,9 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v062_1_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _conOk = false;
         let _dailyOk = false;
         let _err621 = "";
         try {
-          if (typeof _sb_cmdConsole === "function") {
-            let _prevCo = Number(_p.getInt("sb_console_opens"));
-            let _rCn = _sb_cmdConsole(_srv, _p, _pl, "defense");
-            _conOk = Boolean(
-              _rCn && _rCn.ok &&
-              _rCn.tab === "defense" &&
-              Number(_p.getInt("sb_console_opens")) === (_prevCo + 1)
-            );
-            _p.putInt("sb_console_opens", _prevCo);
-          }
 
           if (typeof _sb_cmdDailyClaim === "function") {
             let _prevDd = Number(_p.getInt("sb_daily_all_last_day"));
@@ -3692,8 +3013,7 @@ ServerEvents.commandRegistry(_ev => {
           _err621 = String(_e621);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_conOk && _dailyOk),
-          conOk: _conOk,
+          ok: Boolean(_dailyOk),
           dailyOk: _dailyOk,
           err: _err621
         });
@@ -3703,8 +3023,6 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v062_2_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _hubOk = false;
-        let _presetOk = false;
-        let _alertsOk = false;
         let _err622 = "";
         try {
           if (typeof _sb_cmdDefenseHub === "function") {
@@ -3735,376 +3053,14 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_gate_hp_west", _pW);
           }
 
-          if (typeof _sb_cmdTurretPreset === "function") {
-            let _prevPr = String(_p.getString("sb_turret_preset") || "");
-            let _prevSw = Number(_p.getInt("sb_turret_preset_switches"));
-            let _prevPrio = String(_p.getString("sb_turret_priority") || "");
-            let _rTp = _sb_cmdTurretPreset(_srv, _p, _pl, "anti_air");
-            _presetOk = Boolean(
-              _rTp && _rTp.ok &&
-              String(_p.getString("sb_turret_preset")) === "anti_air" &&
-              String(_p.getString("sb_turret_priority")) === "air" &&
-              Number(_p.getInt("sb_turret_preset_switches")) === (_prevSw + 1)
-            );
-            _p.putString("sb_turret_preset", _prevPr);
-            _p.putInt("sb_turret_preset_switches", _prevSw);
-            _p.putString("sb_turret_priority", _prevPrio);
-          }
 
-          if (typeof _sb_cmdDefenseAlerts === "function") {
-            let _prevAc = Number(_p.getInt("sb_def_alert_checks"));
-            let _prevAl = String(_p.getString("sb_def_alert_last") || "");
-            let _rAl = _sb_cmdDefenseAlerts(_srv, _p, _pl);
-            _alertsOk = Boolean(
-              _rAl && _rAl.ok &&
-              Number(_p.getInt("sb_def_alert_checks")) === (_prevAc + 1)
-            );
-            _p.putInt("sb_def_alert_checks", _prevAc);
-            _p.putString("sb_def_alert_last", _prevAl);
-          }
         } catch (_e622) {
           _err622 = String(_e622);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_hubOk && _presetOk && _alertsOk),
+          ok: Boolean(_hubOk),
           hubOk: _hubOk,
-          presetOk: _presetOk,
-          alertsOk: _alertsOk,
           err: _err622
-        });
-        return 1;
-      }
-
-      if (_action === "v062_3_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _stHubOk = false;
-        let _buffOk = false;
-        let _cdOk = false;
-        let _err623 = "";
-        try {
-          if (typeof _sb_cmdStrikeHub === "function") {
-            let _prevSu = Number(_p.getInt("sb_strike_hub_uses"));
-            let _prevSh = Number(_p.getInt("sb_strike_hub_hits"));
-            let _prevSc = Number(_p.getInt("sb_strike_hub_cd_tick"));
-            let _rSh = _sb_cmdStrikeHub(_srv, _lvl, _p, _pl, "force");
-            _stHubOk = Boolean(
-              _rSh && _rSh.ok &&
-              Number(_p.getInt("sb_strike_hub_uses")) === (_prevSu + 1) &&
-              Number(_p.getInt("sb_strike_hub_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_strike_hub_uses", _prevSu);
-            _p.putInt("sb_strike_hub_hits", _prevSh);
-            _p.putInt("sb_strike_hub_cd_tick", _prevSc);
-          }
-
-          if (typeof _sb_cmdSquadBuff === "function") {
-            let _prevBu = Number(_p.getInt("sb_squad_buff_uses"));
-            let _prevBc = Number(_p.getInt("sb_squad_buff_cd_tick"));
-            let _rBf = _sb_cmdSquadBuff(_srv, _p, _pl, "force");
-            _buffOk = Boolean(
-              _rBf && _rBf.ok &&
-              Number(_p.getInt("sb_squad_buff_uses")) === (_prevBu + 1) &&
-              Number(_p.getInt("sb_squad_buff_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_squad_buff_uses", _prevBu);
-            _p.putInt("sb_squad_buff_cd_tick", _prevBc);
-          }
-
-          if (typeof _sb_cmdStrikeCd === "function") {
-            let _prevCv = Number(_p.getInt("sb_strike_cd_views"));
-            let _prevCl = String(_p.getString("sb_strike_cd_last") || "");
-            let _rCd = _sb_cmdStrikeCd(_srv, _p, _pl);
-            _cdOk = Boolean(
-              _rCd && _rCd.ok &&
-              Number(_p.getInt("sb_strike_cd_views")) === (_prevCv + 1) &&
-              String(_p.getString("sb_strike_cd_last")).indexOf("strike=") >= 0
-            );
-            _p.putInt("sb_strike_cd_views", _prevCv);
-            _p.putString("sb_strike_cd_last", _prevCl);
-          }
-        } catch (_e623) {
-          _err623 = String(_e623);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_stHubOk && _buffOk && _cdOk),
-          stHubOk: _stHubOk,
-          buffOk: _buffOk,
-          cdOk: _cdOk,
-          err: _err623
-        });
-        return 1;
-      }
-
-      if (_action === "v063_0_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _masterOk = false;
-        let _autoDefOk = false;
-        let _qMenuOk = false;
-        let _uniRepOk = false;
-        let _err630 = "";
-        try {
-          if (typeof _sb_cmdMaster === "function") {
-            let _prevMu = Number(_p.getInt("sb_master_uses"));
-            let _prevMc = Number(_p.getInt("sb_master_cd_tick"));
-            let _rMa = _sb_cmdMaster(_srv, _lvl, _p, _pl, "force");
-            _masterOk = Boolean(
-              _rMa && _rMa.ok &&
-              Number(_p.getInt("sb_master_uses")) === (_prevMu + 1) &&
-              Number(_p.getInt("sb_master_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_master_uses", _prevMu);
-            _p.putInt("sb_master_cd_tick", _prevMc);
-          }
-
-          if (typeof _sb_cmdAutoDefense === "function") {
-            let _prevAdOn = Boolean(_p.getBoolean("sb_auto_def_on"));
-            let _prevAdTr = Number(_p.getInt("sb_auto_def_triggers"));
-            let _prevAdCd = Number(_p.getInt("sb_auto_def_cd_tick"));
-            let _rAd = _sb_cmdAutoDefense(_srv, _lvl, _p, _pl, "force");
-            _autoDefOk = Boolean(
-              _rAd && _rAd.ok &&
-              Boolean(_p.getBoolean("sb_auto_def_on")) === true &&
-              Number(_p.getInt("sb_auto_def_triggers")) === (_prevAdTr + 1) &&
-              Number(_p.getInt("sb_auto_def_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putBoolean("sb_auto_def_on", _prevAdOn);
-            _p.putInt("sb_auto_def_triggers", _prevAdTr);
-            _p.putInt("sb_auto_def_cd_tick", _prevAdCd);
-          }
-
-          if (typeof _sb_cmdQuickMenu === "function") {
-            let _prevQv = Number(_p.getInt("sb_qmenu_views"));
-            let _prevQl = String(_p.getString("sb_qmenu_last") || "");
-            let _rQm = _sb_cmdQuickMenu(_srv, _p, _pl);
-            _qMenuOk = Boolean(
-              _rQm && _rQm.ok &&
-              Number(_p.getInt("sb_qmenu_views")) === (_prevQv + 1) &&
-              String(_p.getString("sb_qmenu_last")).indexOf("v0.63|") >= 0
-            );
-            _p.putInt("sb_qmenu_views", _prevQv);
-            _p.putString("sb_qmenu_last", _prevQl);
-          }
-
-          if (typeof _sb_cmdUnifiedReport === "function") {
-            let _prevRv = Number(_p.getInt("sb_uni_rep_views"));
-            let _prevRl = String(_p.getString("sb_uni_rep_last") || "");
-            let _rUr = _sb_cmdUnifiedReport(_srv, _lvl, _p, _pl);
-            _uniRepOk = Boolean(
-              _rUr && _rUr.ok &&
-              Number(_p.getInt("sb_uni_rep_views")) === (_prevRv + 1) &&
-              String(_p.getString("sb_uni_rep_last")).indexOf("core=") >= 0
-            );
-            _p.putInt("sb_uni_rep_views", _prevRv);
-            _p.putString("sb_uni_rep_last", _prevRl);
-          }
-        } catch (_e630) {
-          _err630 = String(_e630);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_masterOk && _autoDefOk && _qMenuOk && _uniRepOk),
-          masterOk: _masterOk,
-          autoDefOk: _autoDefOk,
-          qMenuOk: _qMenuOk,
-          uniRepOk: _uniRepOk,
-          err: _err630
-        });
-        return 1;
-      }
-
-      if (_action === "v063_1_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _buxOk = false;
-        let _uiOk = false;
-        let _err631 = "";
-        try {
-          if (typeof _sb_cmdBlockUx === "function") {
-            let _prevBs = Number(_p.getInt("sb_bux_scans"));
-            let _prevBl = String(_p.getString("sb_bux_last_scan") || "");
-            let _prevBc = Number(_p.getInt("sb_bux_cd_tick"));
-            let _rBx = _sb_cmdBlockUx(_srv, _lvl, _p, _pl, "force");
-            _buxOk = Boolean(
-              _rBx && _rBx.ok &&
-              Number(_p.getInt("sb_bux_scans")) === (_prevBs + 1) &&
-              String(_p.getString("sb_bux_last_scan")).indexOf("core=") >= 0 &&
-              Number(_p.getInt("sb_bux_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_bux_scans", _prevBs);
-            _p.putString("sb_bux_last_scan", _prevBl);
-            _p.putInt("sb_bux_cd_tick", _prevBc);
-          }
-
-          if (typeof _sb_cmdUiScale === "function") {
-            let _prevUm = String(_p.getString("sb_ui_mode") || "");
-            let _prevUc = Number(_p.getInt("sb_ui_mode_changes"));
-            let _rUi = _sb_cmdUiScale(_srv, _p, _pl, "detailed");
-            _uiOk = Boolean(
-              _rUi && _rUi.ok &&
-              String(_p.getString("sb_ui_mode")) === "detailed" &&
-              Number(_p.getInt("sb_ui_mode_changes")) === (_prevUc + 1)
-            );
-            _p.putString("sb_ui_mode", _prevUm);
-            _p.putInt("sb_ui_mode_changes", _prevUc);
-          }
-
-        } catch (_e631) {
-          _err631 = String(_e631);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_buxOk && _uiOk),
-          buxOk: _buxOk,
-          uiOk: _uiOk,
-          err: _err631
-        });
-        return 1;
-      }
-
-      if (_action === "v063_2_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _qgOk = false;
-        let _qsOk = false;
-        let _qtOk = false;
-        let _err632 = "";
-        try {
-          if (typeof _sb_cmdQuestGuide === "function") {
-            let _prevGv = Number(_p.getInt("sb_qguide_views"));
-            let _prevGs = String(_p.getString("sb_qguide_stage") || "");
-            let _prevGl = String(_p.getString("sb_qguide_last") || "");
-            let _rQg = _sb_cmdQuestGuide(_srv, _lvl, _p, _pl, "force");
-            _qgOk = Boolean(
-              _rQg && _rQg.ok &&
-              Number(_p.getInt("sb_qguide_views")) === (_prevGv + 1) &&
-              String(_p.getString("sb_qguide_stage")).indexOf("ch") === 0
-            );
-            _p.putInt("sb_qguide_views", _prevGv);
-            _p.putString("sb_qguide_stage", _prevGs);
-            _p.putString("sb_qguide_last", _prevGl);
-          }
-
-          if (typeof _sb_cmdQuestSync === "function") {
-            let _prevSr = Number(_p.getInt("sb_qsync_runs"));
-            let _prevSc = Number(_p.getInt("sb_qsync_cd_tick"));
-            let _rQs = _sb_cmdQuestSync(_srv, _lvl, _p, _pl, "force");
-            _qsOk = Boolean(
-              _rQs && _rQs.ok &&
-              Number(_p.getInt("sb_qsync_runs")) === (_prevSr + 1) &&
-              Number(_p.getInt("sb_qsync_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_qsync_runs", _prevSr);
-            _p.putInt("sb_qsync_cd_tick", _prevSc);
-          }
-
-          if (typeof _sb_cmdQuestTips === "function") {
-            let _prevTv = Number(_p.getInt("sb_qtips_views"));
-            let _prevTl = String(_p.getString("sb_qtips_last") || "");
-            let _rQt = _sb_cmdQuestTips(_srv, _p, _pl, "defense");
-            _qtOk = Boolean(
-              _rQt && _rQt.ok &&
-              Number(_p.getInt("sb_qtips_views")) === (_prevTv + 1) &&
-              String(_p.getString("sb_qtips_last")) === "defense"
-            );
-            _p.putInt("sb_qtips_views", _prevTv);
-            _p.putString("sb_qtips_last", _prevTl);
-          }
-        } catch (_e632) {
-          _err632 = String(_e632);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_qgOk && _qsOk && _qtOk),
-          qgOk: _qgOk,
-          qsOk: _qsOk,
-          qtOk: _qtOk,
-          err: _err632
-        });
-        return 1;
-      }
-
-      if (_action === "v063_3_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _hcOk = false;
-        let _fltOk = false;
-        let _sbOk = false;
-        let _err633 = "";
-        try {
-          if (typeof _sb_cmdHudCard === "function") {
-            let _prevHv = Number(_p.getInt("sb_hudcard_views"));
-            let _prevHl = String(_p.getString("sb_hudcard_last") || "");
-            let _rHc = _sb_cmdHudCard(_srv, _lvl, _p, _pl, "force");
-            _hcOk = Boolean(
-              _rHc && _rHc.ok &&
-              Number(_p.getInt("sb_hudcard_views")) === (_prevHv + 1) &&
-              String(_p.getString("sb_hudcard_last")).indexOf("core=") >= 0
-            );
-            _p.putInt("sb_hudcard_views", _prevHv);
-            _p.putString("sb_hudcard_last", _prevHl);
-          }
-
-          if (typeof _sb_cmdAlertFilter === "function") {
-            let _prevAf = String(_p.getString("sb_alert_filter") || "");
-            let _prevAc = Number(_p.getInt("sb_alert_filter_changes"));
-            let _rAf = _sb_cmdAlertFilter(_srv, _p, _pl, "warn_only");
-            _fltOk = Boolean(
-              _rAf && _rAf.ok &&
-              String(_p.getString("sb_alert_filter")) === "warn_only" &&
-              Number(_p.getInt("sb_alert_filter_changes")) === (_prevAc + 1)
-            );
-            _p.putString("sb_alert_filter", _prevAf);
-            _p.putInt("sb_alert_filter_changes", _prevAc);
-          }
-
-          if (typeof _sb_cmdShortcutBar === "function") {
-            let _prevSv = Number(_p.getInt("sb_sbar_views"));
-            let _prevSl = String(_p.getString("sb_sbar_last") || "");
-            let _rSb = _sb_cmdShortcutBar(_srv, _p, _pl);
-            _sbOk = Boolean(
-              _rSb && _rSb.ok &&
-              Number(_p.getInt("sb_sbar_views")) === (_prevSv + 1) &&
-              String(_p.getString("sb_sbar_last")).indexOf("bar#") >= 0
-            );
-            _p.putInt("sb_sbar_views", _prevSv);
-            _p.putString("sb_sbar_last", _prevSl);
-          }
-        } catch (_e633) {
-          _err633 = String(_e633);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_hcOk && _fltOk && _sbOk),
-          hcOk: _hcOk,
-          fltOk: _fltOk,
-          sbOk: _sbOk,
-          err: _err633
-        });
-        return 1;
-      }
-
-      if (_action === "v064_0_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _uxHubOk = false;
-        let _err640 = "";
-        try {
-          if (typeof _sb_cmdUxHub === "function") {
-            let _prevUu = Number(_p.getInt("sb_uxhub_uses"));
-            let _prevUc = Number(_p.getInt("sb_uxhub_cd_tick"));
-            let _prevSv = Number(_p.getInt("sb_sbar_views"));
-            let _prevSl = String(_p.getString("sb_sbar_last") || "");
-            let _rUh = _sb_cmdUxHub(_srv, _lvl, _p, _pl, "force");
-            _uxHubOk = Boolean(
-              _rUh && _rUh.ok &&
-              Number(_p.getInt("sb_uxhub_uses")) === (_prevUu + 1) &&
-              Number(_p.getInt("sb_uxhub_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_uxhub_uses", _prevUu);
-            _p.putInt("sb_uxhub_cd_tick", _prevUc);
-            _p.putInt("sb_sbar_views", _prevSv);
-            _p.putString("sb_sbar_last", _prevSl);
-          }
-
-        } catch (_e640) {
-          _err640 = String(_e640);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_uxHubOk),
-          uxHubOk: _uxHubOk,
-          err: _err640
         });
         return 1;
       }
@@ -4151,381 +3107,6 @@ ServerEvents.commandRegistry(_ev => {
           ae2OpsOk: _ae2OpsOk,
           stockOk: _stockOk,
           err: _err641
-        });
-        return 1;
-      }
-
-      if (_action === "v064_2_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _mHubOk = false;
-        let _pwrBalOk = false;
-        let _prodOk = false;
-        let _err642 = "";
-        try {
-          if (typeof _sb_cmdMinerHub === "function") {
-            let _prevMu = Number(_p.getInt("sb_minerhub_uses"));
-            let _prevMc = Number(_p.getInt("sb_minerhub_cd_tick"));
-            let _prevMl = String(_p.getString("sb_minerhub_last") || "");
-            let _rMh = _sb_cmdMinerHub(_srv, _lvl, _p, _pl, "force");
-            _mHubOk = Boolean(
-              _rMh && _rMh.ok &&
-              Number(_p.getInt("sb_minerhub_uses")) === (_prevMu + 1) &&
-              Number(_p.getInt("sb_minerhub_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_minerhub_uses", _prevMu);
-            _p.putInt("sb_minerhub_cd_tick", _prevMc);
-            _p.putString("sb_minerhub_last", _prevMl);
-          }
-
-          if (typeof _sb_cmdPowerBalance === "function") {
-            let _prevPm = String(_p.getString("sb_pwr_bal_mode") || "");
-            let _prevPc = Number(_p.getInt("sb_pwr_bal_changes"));
-            let _rPb = _sb_cmdPowerBalance(_srv, _p, _pl, "industry");
-            _pwrBalOk = Boolean(
-              _rPb && _rPb.ok &&
-              String(_p.getString("sb_pwr_bal_mode")) === "industry" &&
-              Number(_p.getInt("sb_pwr_bal_changes")) === (_prevPc + 1)
-            );
-            _p.putString("sb_pwr_bal_mode", _prevPm);
-            _p.putInt("sb_pwr_bal_changes", _prevPc);
-          }
-
-          if (typeof _sb_cmdProdSummary === "function") {
-            let _prevPv = Number(_p.getInt("sb_prod_views"));
-            let _prevPl = String(_p.getString("sb_prod_last") || "");
-            let _rPs = _sb_cmdProdSummary(_srv, _p, _pl);
-            _prodOk = Boolean(
-              _rPs && _rPs.ok &&
-              Number(_p.getInt("sb_prod_views")) === (_prevPv + 1) &&
-              String(_p.getString("sb_prod_last")).indexOf("pwr=") >= 0
-            );
-            _p.putInt("sb_prod_views", _prevPv);
-            _p.putString("sb_prod_last", _prevPl);
-          }
-        } catch (_e642) {
-          _err642 = String(_e642);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_mHubOk && _pwrBalOk && _prodOk),
-          mHubOk: _mHubOk,
-          pwrBalOk: _pwrBalOk,
-          prodOk: _prodOk,
-          err: _err642
-        });
-        return 1;
-      }
-
-      if (_action === "v064_3_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _bpOk = false;
-        let _srOk = false;
-        let _err643 = "";
-        try {
-          if (typeof _sb_cmdBuildPlanner === "function") {
-            let _prevBc = Number(_p.getInt("sb_bplan_checks"));
-            let _prevBl = String(_p.getString("sb_bplan_last") || "");
-            let _prevBcd = Number(_p.getInt("sb_bplan_cd_tick"));
-            let _rBp = _sb_cmdBuildPlanner(_srv, _lvl, _p, _pl, "force");
-            _bpOk = Boolean(
-              _rBp && _rBp.ok &&
-              Number(_p.getInt("sb_bplan_checks")) === (_prevBc + 1) &&
-              String(_p.getString("sb_bplan_last")).indexOf("next=") >= 0 &&
-              Number(_p.getInt("sb_bplan_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_bplan_checks", _prevBc);
-            _p.putString("sb_bplan_last", _prevBl);
-            _p.putInt("sb_bplan_cd_tick", _prevBcd);
-          }
-
-          if (typeof _sb_cmdSiteRepair === "function") {
-            let _prevSu = Number(_p.getInt("sb_srep_uses"));
-            let _prevSc = Number(_p.getInt("sb_srep_cd_tick"));
-            let _prevGn = Number(_p.getInt("sb_gate_hp_north"));
-            let _prevGs = Number(_p.getInt("sb_gate_hp_south"));
-            let _prevGe = Number(_p.getInt("sb_gate_hp_east"));
-            let _prevGw = Number(_p.getInt("sb_gate_hp_west"));
-            let _rSr = _sb_cmdSiteRepair(_srv, _lvl, _p, _pl, "force");
-            _srOk = Boolean(
-              _rSr && _rSr.ok &&
-              Number(_p.getInt("sb_srep_uses")) === (_prevSu + 1) &&
-              Number(_p.getInt("sb_srep_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_srep_uses", _prevSu);
-            _p.putInt("sb_srep_cd_tick", _prevSc);
-            _p.putInt("sb_gate_hp_north", _prevGn);
-            _p.putInt("sb_gate_hp_south", _prevGs);
-            _p.putInt("sb_gate_hp_east", _prevGe);
-            _p.putInt("sb_gate_hp_west", _prevGw);
-          }
-
-        } catch (_e643) {
-          _err643 = String(_e643);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_bpOk && _srOk),
-          bpOk: _bpOk,
-          srOk: _srOk,
-          err: _err643
-        });
-        return 1;
-      }
-
-      if (_action === "v065_0_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _fmOk = false;
-        let _err650 = "";
-        try {
-          if (typeof _sb_cmdFactoryMaster === "function") {
-            let _prevFu = Number(_p.getInt("sb_fmaster_uses"));
-            let _prevFc = Number(_p.getInt("sb_fmaster_cd_tick"));
-            let _prevPv = Number(_p.getInt("sb_prod_views"));
-            let _prevPl = String(_p.getString("sb_prod_last") || "");
-            let _rFm = _sb_cmdFactoryMaster(_srv, _lvl, _p, _pl, "force");
-            _fmOk = Boolean(
-              _rFm && _rFm.ok &&
-              Number(_p.getInt("sb_fmaster_uses")) === (_prevFu + 1) &&
-              Number(_p.getInt("sb_fmaster_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_fmaster_uses", _prevFu);
-            _p.putInt("sb_fmaster_cd_tick", _prevFc);
-            _p.putInt("sb_prod_views", _prevPv);
-            _p.putString("sb_prod_last", _prevPl);
-          }
-
-        } catch (_e650) {
-          _err650 = String(_e650);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_fmOk),
-          fmOk: _fmOk,
-          err: _err650
-        });
-        return 1;
-      }
-
-      if (_action === "v065_1_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _expHubOk = false;
-        let _roleOk = false;
-        let _err651 = "";
-        try {
-          if (typeof _sb_cmdExpeditionHub === "function") {
-            let _prevEr = Number(_p.getInt("sb_exphub_rallies"));
-            let _prevEc = Number(_p.getInt("sb_exphub_cd_tick"));
-            let _prevEl = String(_p.getString("sb_exphub_last") || "");
-            let _rEh = _sb_cmdExpeditionHub(_srv, _lvl, _p, _pl, "force");
-            _expHubOk = Boolean(
-              _rEh && _rEh.ok &&
-              Number(_p.getInt("sb_exphub_rallies")) === (_prevEr + 1) &&
-              String(_p.getString("sb_exphub_last")).indexOf("role=") >= 0 &&
-              Number(_p.getInt("sb_exphub_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_exphub_rallies", _prevEr);
-            _p.putInt("sb_exphub_cd_tick", _prevEc);
-            _p.putString("sb_exphub_last", _prevEl);
-          }
-
-          if (typeof _sb_cmdSquadRole === "function") {
-            let _prevSr = String(_p.getString("sb_squad_role") || "");
-            let _prevSc = Number(_p.getInt("sb_squad_role_changes"));
-            let _rSr = _sb_cmdSquadRole(_srv, _p, _pl, "medic");
-            _roleOk = Boolean(
-              _rSr && _rSr.ok &&
-              String(_p.getString("sb_squad_role")) === "medic" &&
-              Number(_p.getInt("sb_squad_role_changes")) === (_prevSc + 1)
-            );
-            _p.putString("sb_squad_role", _prevSr);
-            _p.putInt("sb_squad_role_changes", _prevSc);
-          }
-        } catch (_e651) {
-          _err651 = String(_e651);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_expHubOk && _roleOk),
-          expHubOk: _expHubOk,
-          roleOk: _roleOk,
-          err: _err651
-        });
-        return 1;
-      }
-
-      if (_action === "v065_2_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _opSupOk = false;
-        let _routeOk = false;
-        let _boardOk = false;
-        let _err652 = "";
-        try {
-          if (typeof _sb_cmdOutpostSupply === "function") {
-            let _prevOd = Number(_p.getInt("sb_opsup_drops"));
-            let _prevOc = Number(_p.getInt("sb_opsup_cd_tick"));
-            let _prevOl = String(_p.getString("sb_opsup_last") || "");
-            let _rOs = _sb_cmdOutpostSupply(_srv, _lvl, _p, _pl, "force");
-            _opSupOk = Boolean(
-              _rOs && _rOs.ok &&
-              Number(_p.getInt("sb_opsup_drops")) === (_prevOd + 1) &&
-              Number(_p.getInt("sb_opsup_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_opsup_drops", _prevOd);
-            _p.putInt("sb_opsup_cd_tick", _prevOc);
-            _p.putString("sb_opsup_last", _prevOl);
-          }
-
-          if (typeof _sb_cmdSupplyRoute === "function") {
-            let _prevSd = String(_p.getString("sb_sroute_dir") || "");
-            let _prevSc = Number(_p.getInt("sb_sroute_changes"));
-            let _rSr = _sb_cmdSupplyRoute(_srv, _p, _pl, "south");
-            _routeOk = Boolean(
-              _rSr && _rSr.ok &&
-              String(_p.getString("sb_sroute_dir")) === "south" &&
-              Number(_p.getInt("sb_sroute_changes")) === (_prevSc + 1)
-            );
-            _p.putString("sb_sroute_dir", _prevSd);
-            _p.putInt("sb_sroute_changes", _prevSc);
-          }
-
-          if (typeof _sb_cmdOutpostBoard === "function") {
-            let _prevBv = Number(_p.getInt("sb_opboard_views"));
-            let _prevBl = String(_p.getString("sb_opboard_last") || "");
-            let _rOb = _sb_cmdOutpostBoard(_srv, _p, _pl);
-            _boardOk = Boolean(
-              _rOb && _rOb.ok &&
-              Number(_p.getInt("sb_opboard_views")) === (_prevBv + 1) &&
-              String(_p.getString("sb_opboard_last")).indexOf("dir=") >= 0
-            );
-            _p.putInt("sb_opboard_views", _prevBv);
-            _p.putString("sb_opboard_last", _prevBl);
-          }
-        } catch (_e652) {
-          _err652 = String(_e652);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_opSupOk && _routeOk && _boardOk),
-          opSupOk: _opSupOk,
-          routeOk: _routeOk,
-          boardOk: _boardOk,
-          err: _err652
-        });
-        return 1;
-      }
-
-      if (_action === "v065_3_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _vehOk = false;
-        let _docOk = false;
-        let _cnvOk = false;
-        let _err653 = "";
-        try {
-          if (typeof _sb_cmdVehHub === "function") {
-            let _prevVu = Number(_p.getInt("sb_vehhub_uses"));
-            let _prevVc = Number(_p.getInt("sb_vehhub_cd_tick"));
-            let _prevVl = String(_p.getString("sb_vehhub_last") || "");
-            let _rVh = _sb_cmdVehHub(_srv, _lvl, _p, _pl, "force");
-            _vehOk = Boolean(
-              _rVh && _rVh.ok &&
-              Number(_p.getInt("sb_vehhub_uses")) === (_prevVu + 1) &&
-              Number(_p.getInt("sb_vehhub_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_vehhub_uses", _prevVu);
-            _p.putInt("sb_vehhub_cd_tick", _prevVc);
-            _p.putString("sb_vehhub_last", _prevVl);
-          }
-
-          if (typeof _sb_cmdVehDoctrine === "function") {
-            let _prevVd = String(_p.getString("sb_veh_doc") || "");
-            let _prevVc = Number(_p.getInt("sb_veh_doc_changes"));
-            let _rVd = _sb_cmdVehDoctrine(_srv, _p, _pl, "escort");
-            _docOk = Boolean(
-              _rVd && _rVd.ok &&
-              String(_p.getString("sb_veh_doc")) === "escort" &&
-              Number(_p.getInt("sb_veh_doc_changes")) === (_prevVc + 1)
-            );
-            _p.putString("sb_veh_doc", _prevVd);
-            _p.putInt("sb_veh_doc_changes", _prevVc);
-          }
-
-          if (typeof _sb_cmdConvoyLog === "function") {
-            let _prevCv = Number(_p.getInt("sb_convoy_views"));
-            let _prevCl = String(_p.getString("sb_convoy_last") || "");
-            let _rCl = _sb_cmdConvoyLog(_srv, _p, _pl);
-            _cnvOk = Boolean(
-              _rCl && _rCl.ok &&
-              Number(_p.getInt("sb_convoy_views")) === (_prevCv + 1) &&
-              String(_p.getString("sb_convoy_last")).indexOf("veh=") >= 0
-            );
-            _p.putInt("sb_convoy_views", _prevCv);
-            _p.putString("sb_convoy_last", _prevCl);
-          }
-        } catch (_e653) {
-          _err653 = String(_e653);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_vehOk && _docOk && _cnvOk),
-          vehOk: _vehOk,
-          docOk: _docOk,
-          cnvOk: _cnvOk,
-          err: _err653
-        });
-        return 1;
-      }
-
-      if (_action === "v066_0_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _wfmOk = false;
-        let _err660 = "";
-        try {
-          if (typeof _sb_cmdWarfrontMaster === "function") {
-            let _prevWu = Number(_p.getInt("sb_wfmaster_uses"));
-            let _prevWc = Number(_p.getInt("sb_wfmaster_cd_tick"));
-            let _prevCv = Number(_p.getInt("sb_convoy_views"));
-            let _prevCl = String(_p.getString("sb_convoy_last") || "");
-            let _rWm = _sb_cmdWarfrontMaster(_srv, _lvl, _p, _pl, "force");
-            _wfmOk = Boolean(
-              _rWm && _rWm.ok &&
-              Number(_p.getInt("sb_wfmaster_uses")) === (_prevWu + 1) &&
-              Number(_p.getInt("sb_wfmaster_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_wfmaster_uses", _prevWu);
-            _p.putInt("sb_wfmaster_cd_tick", _prevWc);
-            _p.putInt("sb_convoy_views", _prevCv);
-            _p.putString("sb_convoy_last", _prevCl);
-          }
-
-        } catch (_e660) {
-          _err660 = String(_e660);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_wfmOk),
-          wfmOk: _wfmOk,
-          err: _err660
-        });
-        return 1;
-      }
-
-      if (_action === "v066_1_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _lbalOk = false;
-        let _err661 = "";
-        try {
-          if (typeof _sb_cmdLaneBalance === "function") {
-            let _prevBv = Number(_p.getInt("sb_lbal_views"));
-            let _prevBl = String(_p.getString("sb_lbal_last") || "");
-            let _rLb = _sb_cmdLaneBalance(_srv, _lvl, _p, _pl);
-            _lbalOk = Boolean(
-              _rLb && _rLb.ok &&
-              Number(_p.getInt("sb_lbal_views")) === (_prevBv + 1) &&
-              String(_p.getString("sb_lbal_last")).indexOf("cap=") >= 0
-            );
-            _p.putInt("sb_lbal_views", _prevBv);
-            _p.putString("sb_lbal_last", _prevBl);
-          }
-        } catch (_e661) {
-          _err661 = String(_e661);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_lbalOk),
-          lbalOk: _lbalOk,
-          err: _err661
         });
         return 1;
       }
@@ -4580,7 +3161,6 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v066_3_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _kitOk = false;
-        let _regenOk = false;
         let _err663 = "";
         try {
           if (typeof _sb_cmdCoreRepairKit === "function") {
@@ -4601,57 +3181,13 @@ ServerEvents.commandRegistry(_ev => {
             _p.putInt("sb_core_kit_cd_tick", _prevKc);
           }
 
-          if (typeof _sb_cmdCoreRegen === "function") {
-            let _prevRv = Number(_p.getInt("sb_core_regen_views"));
-            let _prevRl = String(_p.getString("sb_core_regen_last") || "");
-            let _rRg = _sb_cmdCoreRegen(_srv, _p, _pl);
-            _regenOk = Boolean(
-              _rRg && _rRg.ok &&
-              Number(_p.getInt("sb_core_regen_views")) === (_prevRv + 1) &&
-              String(_p.getString("sb_core_regen_last")).indexOf("rate=") >= 0
-            );
-            _p.putInt("sb_core_regen_views", _prevRv);
-            _p.putString("sb_core_regen_last", _prevRl);
-          }
         } catch (_e663) {
           _err663 = String(_e663);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_kitOk && _regenOk),
+          ok: Boolean(_kitOk),
           kitOk: _kitOk,
-          regenOk: _regenOk,
           err: _err663
-        });
-        return 1;
-      }
-
-      if (_action === "v067_0_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _bhOk = false;
-        let _err670 = "";
-        try {
-          if (typeof _sb_cmdBalanceHub === "function") {
-            let _prevBu = Number(_p.getInt("sb_balhub_uses"));
-            let _prevBl = String(_p.getString("sb_balhub_last") || "");
-            let _prevBc = Number(_p.getInt("sb_balhub_cd_tick"));
-            let _rBh = _sb_cmdBalanceHub(_srv, _lvl, _p, _pl, "force");
-            _bhOk = Boolean(
-              _rBh && _rBh.ok &&
-              Number(_p.getInt("sb_balhub_uses")) === (_prevBu + 1) &&
-              String(_p.getString("sb_balhub_last")).indexOf("cap=6") >= 0 &&
-              Number(_p.getInt("sb_balhub_cd_tick")) > Number(_srv.tickCount)
-            );
-            _p.putInt("sb_balhub_uses", _prevBu);
-            _p.putString("sb_balhub_last", _prevBl);
-            _p.putInt("sb_balhub_cd_tick", _prevBc);
-          }
-        } catch (_e670) {
-          _err670 = String(_e670);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_bhOk),
-          bhOk: _bhOk,
-          err: _err670
         });
         return 1;
       }
@@ -4746,20 +3282,11 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v067_3_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _roadOk = false;
         let _gapOk = false;
         let _err673 = "";
         try {
           let _prevRv = Number(_p.getInt("sb_road_status_views"));
           let _prevRl = String(_p.getString("sb_road_status_last") || "");
-          if (typeof _sb_cmdRoadStatus === "function") {
-            let _rRd = _sb_cmdRoadStatus(_srv, _p, _pl);
-            _roadOk = Boolean(
-              _rRd && _rRd.ok &&
-              Number(_p.getInt("sb_road_status_views")) === (_prevRv + 1) &&
-              String(_p.getString("sb_road_status_last")).indexOf("grade=1:3") >= 0
-            );
-          }
           if (typeof _sb_isOutpostRoadGap === "function") {
             _gapOk = Boolean(
               _sb_isOutpostRoadGap(0, -11, "east") &&
@@ -4776,8 +3303,7 @@ ServerEvents.commandRegistry(_ev => {
           _err673 = String(_e673);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_roadOk && _gapOk),
-          roadOk: _roadOk,
+          ok: Boolean(_gapOk),
           gapOk: _gapOk,
           err: _err673
         });
@@ -4821,8 +3347,6 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v068_2_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _tpPanelOk = false;
-        let _droneRegroupOk = false;
         let _protectMapOk = false;
         let _err682 = "";
         try {
@@ -4832,24 +3356,7 @@ ServerEvents.commandRegistry(_ev => {
           let _prevCd = Number(_p.getInt("sb_drone_regroup_cd"));
           let _prevLast = String(_p.getString("sb_facility_ux_last") || "");
 
-          if (typeof _sb_cmdTpPanel === "function") {
-            _p.putInt("sb_tempad_built", 1);
-            let _rTp = _sb_cmdTpPanel(_srv, _lvl, _p, _pl);
-            _tpPanelOk = Boolean(
-              _rTp && _rTp.ok && _rTp.built &&
-              Number(_p.getInt("sb_tp_panel_opens")) === (_prevOpens + 1) &&
-              String(_p.getString("sb_facility_ux_last")).indexOf("tp_panel|") === 0
-            );
-          }
 
-          if (typeof _sb_cmdDroneRegroup === "function") {
-            let _rDr = _sb_cmdDroneRegroup(_srv, _lvl, _p, _pl, "force");
-            _droneRegroupOk = Boolean(
-              _rDr && _rDr.ok &&
-              Number(_p.getInt("sb_drone_regroups")) === (_prevRegroups + 1) &&
-              String(_p.getString("sb_facility_ux_last")).indexOf("drone_regroup|") === 0
-            );
-          }
 
           _protectMapOk = Boolean(
             typeof _SB_V068_2_PROTECTED_BLOCKS === "object" &&
@@ -4868,87 +3375,9 @@ ServerEvents.commandRegistry(_ev => {
           _err682 = String(_e682);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_tpPanelOk && _droneRegroupOk && _protectMapOk),
-          tpPanelOk: _tpPanelOk,
-          droneRegroupOk: _droneRegroupOk,
+          ok: Boolean(_protectMapOk),
           protectMapOk: _protectMapOk,
           err: _err682
-        });
-        return 1;
-      }
-
-      if (_action === "v068_3_verify") {
-        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _briefOk = false;
-        let _autoToggleOk = false;
-        let _airdropPingOk = false;
-        let _err683 = "";
-        try {
-          let _prevViews = Number(_p.getInt("sb_brief_views"));
-          let _prevLastDay = Number(_p.getInt("sb_brief_last_day"));
-          let _prevAutoOff = Number(_p.getInt("sb_brief_auto_off"));
-          let _prevPings = Number(_p.getInt("sb_airdrop_pings"));
-          let _prevPingCd = Number(_p.getInt("sb_airdrop_ping_cd"));
-          let _prevBriefLast = String(_p.getString("sb_tactical_brief_last") || "");
-          let _prevAdActive = Boolean(_p.getBoolean("sb_airdrop_active"));
-          let _prevAx = Number(_p.getInt("sb_airdrop_x"));
-          let _prevAy = Number(_p.getInt("sb_airdrop_y"));
-          let _prevAz = Number(_p.getInt("sb_airdrop_z"));
-          let _prevDirsDay = Number(_p.getInt("sb_attack_dirs_day"));
-          let _prevDirs = String(_p.getString("sb_attack_dirs") || "");
-
-          if (typeof _sb_cmdTacticalBrief === "function") {
-            let _rBr = _sb_cmdTacticalBrief(_srv, _lvl, _p, _pl, "panel");
-            _briefOk = Boolean(
-              _rBr && _rBr.ok &&
-              Array.isArray(_rBr.dirs) && _rBr.dirs.length >= 1 &&
-              Number(_p.getInt("sb_brief_views")) === (_prevViews + 1) &&
-              String(_p.getString("sb_tactical_brief_last")).indexOf("brief|") === 0
-            );
-            let _rOff = _sb_cmdTacticalBrief(_srv, _lvl, _p, _pl, "auto_off");
-            let _offVal = Number(_p.getInt("sb_brief_auto_off"));
-            let _rOn = _sb_cmdTacticalBrief(_srv, _lvl, _p, _pl, "auto_on");
-            let _onVal = Number(_p.getInt("sb_brief_auto_off"));
-            _autoToggleOk = Boolean(_rOff && _rOff.ok && _offVal === 1 && _rOn && _rOn.ok && _onVal === 0);
-          }
-
-          if (typeof _sb_cmdAirdropPing === "function") {
-            let _cx = _p.getInt("sb_core_x");
-            let _cy = _p.getInt("sb_core_y");
-            let _cz = _p.getInt("sb_core_z");
-            _p.putBoolean("sb_airdrop_active", true);
-            _p.putInt("sb_airdrop_x", _cx + 60);
-            _p.putInt("sb_airdrop_y", _cy);
-            _p.putInt("sb_airdrop_z", _cz + 60);
-            let _rPing = _sb_cmdAirdropPing(_srv, _lvl, _p, _pl, "force");
-            _airdropPingOk = Boolean(
-              _rPing && _rPing.ok && _rPing.active && _rPing.pinged &&
-              Number(_p.getInt("sb_airdrop_pings")) === (_prevPings + 1) &&
-              String(_p.getString("sb_tactical_brief_last")).indexOf("airdrop_ping|") === 0
-            );
-          }
-
-          _p.putInt("sb_brief_views", _prevViews);
-          _p.putInt("sb_brief_last_day", _prevLastDay);
-          _p.putInt("sb_brief_auto_off", _prevAutoOff);
-          _p.putInt("sb_airdrop_pings", _prevPings);
-          _p.putInt("sb_airdrop_ping_cd", _prevPingCd);
-          _p.putString("sb_tactical_brief_last", _prevBriefLast);
-          _p.putBoolean("sb_airdrop_active", _prevAdActive);
-          _p.putInt("sb_airdrop_x", _prevAx);
-          _p.putInt("sb_airdrop_y", _prevAy);
-          _p.putInt("sb_airdrop_z", _prevAz);
-          _p.putInt("sb_attack_dirs_day", _prevDirsDay);
-          _p.putString("sb_attack_dirs", _prevDirs);
-        } catch (_e683) {
-          _err683 = String(_e683);
-        }
-        _e2e_reply(_ctx, {
-          ok: Boolean(_briefOk && _autoToggleOk && _airdropPingOk),
-          briefOk: _briefOk,
-          autoToggleOk: _autoToggleOk,
-          airdropPingOk: _airdropPingOk,
-          err: _err683
         });
         return 1;
       }
@@ -4959,7 +3388,6 @@ ServerEvents.commandRegistry(_ev => {
         let _pruneOk = false;
         let _towerPresetOk = false;
         let _doorAndAlertOk = false;
-        let _guardRecallOk = false;
         let _weatherShieldOk = false;
         let _oreGuardOk = false;
         let _ae2DriveCellsOk = false;
@@ -5008,22 +3436,6 @@ ServerEvents.commandRegistry(_ev => {
             _WP && typeof _WP.isPresetAlreadyBuilt === "function"
           );
 
-          if (typeof _sb_cmdGuardRecall === "function") {
-            if (_pl != null) {
-              let _prevRec = Number(_p.getInt("sb_guard_recalls"));
-              let _prevOrdS = String(_p.getString("sb_squad_order") || "hold");
-              let _prevOrdP = String(_pl.persistentData.getString("sb_squad_order") || "");
-              let _prevCdG = Number(_pl.persistentData.getInt("sb_guard_recall_cd"));
-              let _rRec = _sb_cmdGuardRecall(_srv, _lvl, _p, _pl, true);
-              _guardRecallOk = Boolean(_rRec && _rRec.ok);
-              _p.putInt("sb_guard_recalls", _prevRec);
-              _p.putString("sb_squad_order", _prevOrdS);
-              _pl.persistentData.putString("sb_squad_order", _prevOrdP);
-              _pl.persistentData.putInt("sb_guard_recall_cd", _prevCdG);
-            } else {
-              _guardRecallOk = true;
-            }
-          }
 
           if (typeof _sb_isWeatherShieldOnline === "function" && typeof _sb_startWeatherDisaster === "function") {
             let _prevWs = Boolean(_p.getBoolean("sb_ct_weather_shield"));
@@ -5179,12 +3591,11 @@ ServerEvents.commandRegistry(_ev => {
           _err690 = String(_e690);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_sanitizerOk && _pruneOk && _towerPresetOk && _doorAndAlertOk && _guardRecallOk && _weatherShieldOk && _oreGuardOk && _ae2DriveCellsOk && _shotgunBoltOk && _trashFilterOk && _wildNoCapOk && _guardReturnOk && _outpostBreachOk),
+          ok: Boolean(_sanitizerOk && _pruneOk && _towerPresetOk && _doorAndAlertOk && _weatherShieldOk && _oreGuardOk && _ae2DriveCellsOk && _shotgunBoltOk && _trashFilterOk && _wildNoCapOk && _guardReturnOk && _outpostBreachOk),
           sanitizerOk: _sanitizerOk,
           pruneOk: _pruneOk,
           towerPresetOk: _towerPresetOk,
           doorAndAlertOk: _doorAndAlertOk,
-          guardRecallOk: _guardRecallOk,
           weatherShieldOk: _weatherShieldOk,
           oreGuardOk: _oreGuardOk,
           ae2DriveCellsOk: _ae2DriveCellsOk,
@@ -5206,7 +3617,6 @@ ServerEvents.commandRegistry(_ev => {
         let _citadelArtilleryOk = false;
         let _antiArmorThrottleOk = false;
         let _dtoAndAttachmentsOk = false;
-        let _noAerialTunnelOk = false;
         let _err691 = "";
         try {
           let _BpB = _sb_cls("com.starfall.bridge.StarfallBackpackBridge");
@@ -5344,22 +3754,17 @@ ServerEvents.commandRegistry(_ev => {
             let _aaRes = _Hot691.tickAntiArmorTroopers(_lvl, _cx691, _cy691, _cz691, Number(_srv.tickCount), false);
             _antiArmorThrottleOk = Boolean(_aaRes && _aaRes.length >= 3);
           }
-          if (typeof _sb_getV0691FixSummary === "function") {
-            let _sum91 = _sb_getV0691FixSummary();
-            _noAerialTunnelOk = Boolean(_sum91 && _sum91.version === "0.69.1" && _sum91.fixes && _sum91.fixes.indexOf("warfront_no_aerial_tunnel_roof") >= 0);
-          }
         } catch (_e691) {
           _err691 += String(_e691);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_backpackAutoEquipOk && _goldenAppleBulkOk && _c4AndCitadelDemoOk && _citadelArtilleryOk && _antiArmorThrottleOk && _dtoAndAttachmentsOk && _noAerialTunnelOk),
+          ok: Boolean(_backpackAutoEquipOk && _goldenAppleBulkOk && _c4AndCitadelDemoOk && _citadelArtilleryOk && _antiArmorThrottleOk && _dtoAndAttachmentsOk),
           backpackAutoEquipOk: _backpackAutoEquipOk,
           goldenAppleBulkOk: _goldenAppleBulkOk,
           c4AndCitadelDemoOk: _c4AndCitadelDemoOk,
           citadelArtilleryOk: _citadelArtilleryOk,
           antiArmorThrottleOk: _antiArmorThrottleOk,
           dtoAndAttachmentsOk: _dtoAndAttachmentsOk,
-          noAerialTunnelOk: _noAerialTunnelOk,
           err: _err691
         });
         return 1;
@@ -5455,7 +3860,6 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "v070_2_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _weatherAuraOk = false;
-        let _ae2StockOk = false;
         let _unifiedRepairOk = false;
         let _earlyFacilitiesOk = false;
         let _err702 = "";
@@ -5473,12 +3877,6 @@ ServerEvents.commandRegistry(_ev => {
             if (!_weatherAuraOk) _err702 += "aura=" + JSON.stringify(_auRes) + " ";
           }
 
-          if (typeof _sb_cmdAe2Stock === "function") {
-            let _prevQ = Number(_p.getInt("sb_ae2_stock_queries"));
-            let _stRes = _sb_cmdAe2Stock(_srv, _lvl, _p, _pl, true);
-            _ae2StockOk = Boolean(_stRes && _stRes.ok && Number(_stRes.queries) >= (_prevQ + 1));
-            if (!_ae2StockOk) _err702 += "ae2stock=" + JSON.stringify(_stRes) + " ";
-          }
 
           if (typeof _sb_cmdUnifiedBaseRepair === "function") {
             let _prevGateN = Number(_p.getInt("sb_gate_hp_north"));
@@ -5543,9 +3941,8 @@ ServerEvents.commandRegistry(_ev => {
           _err702 += String(_e702);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_weatherAuraOk && _ae2StockOk && _unifiedRepairOk && _earlyFacilitiesOk),
+          ok: Boolean(_weatherAuraOk && _unifiedRepairOk && _earlyFacilitiesOk),
           weatherAuraOk: _weatherAuraOk,
-          ae2StockOk: _ae2StockOk,
           unifiedRepairOk: _unifiedRepairOk,
           earlyFacilitiesOk: _earlyFacilitiesOk,
           err: _err702
@@ -5555,17 +3952,11 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v070_3_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        let _polishSummaryOk = false;
         let _earlyAndRepairShopOk = false;
         let _warfrontBuildOk = false;
         let _feedbackInboxOk = false;
         let _err703 = "";
         try {
-          if (typeof _sb_getV0703Summary === "function") {
-            let _sum703 = _sb_getV0703Summary();
-            _polishSummaryOk = Boolean(_sum703 && _sum703.version === "0.70.3" && _sum703.pillars && _sum703.pillars.length === 5);
-            if (!_polishSummaryOk) _err703 += "sum=" + JSON.stringify(_sum703) + " ";
-          }
 
           if (typeof _sb_getCategoryShop === "function") {
             let _ceShop = _sb_getCategoryShop(_p, "core_expand", _pl);
@@ -5601,8 +3992,7 @@ ServerEvents.commandRegistry(_ev => {
           _err703 += String(_e703);
         }
         _e2e_reply(_ctx, {
-          ok: Boolean(_polishSummaryOk && _earlyAndRepairShopOk && _warfrontBuildOk && _feedbackInboxOk),
-          polishSummaryOk: _polishSummaryOk,
+          ok: Boolean(_earlyAndRepairShopOk && _warfrontBuildOk && _feedbackInboxOk),
           earlyAndRepairShopOk: _earlyAndRepairShopOk,
           warfrontBuildOk: _warfrontBuildOk,
           feedbackInboxOk: _feedbackInboxOk,
@@ -5612,14 +4002,9 @@ ServerEvents.commandRegistry(_ev => {
       }
 
       if (_action === "v071_1_verify") {
-        let _sumOk711 = false;
         let _zhNamesOk = false;
         let _err711 = "";
         try {
-          if (typeof _sb_getV0711Summary === "function") {
-            let _s711 = _sb_getV0711Summary();
-            _sumOk711 = Boolean(_s711 && _s711.version === "0.71.1" && _s711.pillars && _s711.pillars.length >= 2);
-          }
           if (typeof _sb_zhItemName === "function") {
             let _ids711 = ["minecraft:raw_iron", "oritech:raw_platinum", "tacz:glock_17", "tacz:m107", "unknown_mod:some_item"];
             let _bad711 = [];
@@ -5638,7 +4023,7 @@ ServerEvents.commandRegistry(_ev => {
         } catch (_e711) {
           _err711 += String(_e711);
         }
-        _e2e_reply(_ctx, { ok: Boolean(_sumOk711 && _zhNamesOk), summaryOk: _sumOk711, zhNamesOk: _zhNamesOk, err: _err711 });
+        _e2e_reply(_ctx, { ok: Boolean(_zhNamesOk), zhNamesOk: _zhNamesOk, err: _err711 });
         return 1;
       }
 

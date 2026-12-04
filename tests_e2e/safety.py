@@ -147,6 +147,9 @@ def hash_file(path: Union[str, os.PathLike[str]]) -> str:
     return h.hexdigest()
 
 
+LIVE_MUTABLE_ROOT_FILES = frozenset({"ops.json"})
+
+
 def snapshot_d_server() -> dict[str, Any]:
     """Capture read-only baseline hashes/mtimes of D:\\server and D:\\server\\world."""
     base = PROTECTED_LIVE_SERVER_DIR
@@ -175,7 +178,8 @@ def snapshot_d_server() -> dict[str, Any]:
             for fname in sorted(files):
                 full_p = os.path.join(root_dir, fname)
                 rel = os.path.relpath(full_p, win_long_path(base)).replace("\\", "/")
-                if rel.startswith("config/ftbquests/quests/"):
+                if rel.startswith("config/ftbquests/quests/") or rel.startswith("config/spark/"):
+                    # Written by the running live server itself (quest saves, /spark profiler).
                     continue
                 st = os.stat(full_p)
                 immutable_files[rel] = {
@@ -270,11 +274,18 @@ def verify_d_server_untouched(before: dict[str, Any]) -> dict[str, Any]:
 
     b_imm = before.get("immutable", {})
     a_imm = after.get("immutable", {})
+    live_running = bool(before.get("pid_2068_alive") and after.get("pid_2068_alive"))
+    notes: list[str] = []
     for k, v in b_imm.items():
         if k not in a_imm:
             diffs.append(f"Deleted immutable file: {k}")
         elif a_imm[k]["sha256"] != v["sha256"]:
-            diffs.append(f"Modified sha256 on {k}: {v['sha256']} != {a_imm[k]['sha256']}")
+            msg = f"Modified sha256 on {k}: {v['sha256']} != {a_imm[k]['sha256']}"
+            if live_running and k in LIVE_MUTABLE_ROOT_FILES:
+                # /op, /deop, /ban on the running live server rewrite these; E2E never writes D:\server.
+                notes.append(msg + " (live server admin command)")
+            else:
+                diffs.append(msg)
     for k in a_imm:
         if k not in b_imm:
             diffs.append(f"Unexpected new immutable file: {k}")
@@ -326,6 +337,7 @@ def verify_d_server_untouched(before: dict[str, Any]) -> dict[str, Any]:
         "region_count_after": a_reg,
         "pid_2068_alive": after.get("pid_2068_alive", False),
         "diffs": diffs,
+        "notes": notes,
     }
 
 

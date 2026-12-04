@@ -904,6 +904,18 @@ def run_tier1_suite(
         ]:
             results.append(execute_test_case(tid, feature_ids=["F16"], tier="T1", area="K", description=desc, fn=_make_module_check(probe_name)))
 
+        def t1_k7() -> tuple[bool, str]:
+            # Generic smoke: every /bastion subcommand (+ status/panel children) runs once without throwing.
+            _module_prep()
+            res = run_probe(srv, f"cmd_smoke {TEST_PLAYER_P1}", log_wait_sec=30.0)
+            ok = bool(res.get("ok")) and int(res.get("ran") or 0) >= 100
+            return ok, (
+                f"subcommands={res.get('subcommands')}, ran={res.get('ran')}, failed={res.get('failedCount')} "
+                f"{res.get('failed')}, skipped={res.get('skipped')}, no_default={res.get('noDefault')}"
+            )
+
+        results.append(execute_test_case("T1-K7", feature_ids=["F16"], tier="T1", area="K", description="Command smoke: every /bastion subcommand runs without error", fn=t1_k7))
+
         # Disconnect real client cleanly before T1-I4 / T1-I5 (T1-I5 stops the server via /bastion update now)
         if not defer_t1_i5 and owns_client and client is not None:
             client.cleanup()
