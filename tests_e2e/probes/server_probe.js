@@ -4527,16 +4527,39 @@ ServerEvents.commandRegistry(_ev => {
         try {
           let _Swarm38s = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
           _Swarm38s.resetStats();
-          let _zOff38 = 68;
-          if (_srv.players && _srv.players.size() > 0) {
+          let _hasReal38 = Boolean(_srv.players && _srv.players.size() > 0);
+          let _sqX38 = _hasReal38 ? 76 : 24;
+          let _sqZ38 = 12;
+          let _clX38 = -76;
+          let _clZ38 = -12;
+          if (_hasReal38) {
             let _pl0 = _srv.players.get(0);
-            if (_pl0 && Math.hypot(Number(_pl0.x) - (_cx38s + 68), Number(_pl0.z) - _cz38s) < 18.0) {
-              _zOff38 = -68;
+            if (_pl0 && Math.hypot(Number(_pl0.x) - (_cx38s + _sqX38), Number(_pl0.z) - (_cz38s + _sqZ38)) < 20.0) {
+              _sqX38 = -76;
+              _sqZ38 = -12;
+              _clX38 = 76;
+              _clZ38 = 12;
+            }
+          }
+          let _zxC = _hasReal38 ? (_cx38s + _clX38) : (_cx38s + 5);
+          let _zzC = _hasReal38 ? (_cz38s + _clZ38) : _cz38s;
+          let _flCoords38 = [
+            [_cx38s + _sqX38, _cz38s + _sqZ38],
+            [_zxC, _zzC]
+          ];
+          for (let _fi38 = 0; _fi38 < _flCoords38.length; _fi38++) {
+            let _fx38 = Math.floor(_flCoords38[_fi38][0]);
+            let _fz38 = Math.floor(_flCoords38[_fi38][1]);
+            try { _srv.runCommandSilent("forceload add " + (_fx38 - 16) + " " + (_fz38 - 16) + " " + (_fx38 + 16) + " " + (_fz38 + 16)); } catch (_eFl38) {}
+            for (let _dcx = -1; _dcx <= 1; _dcx++) {
+              for (let _dcz = -1; _dcz <= 1; _dcz++) {
+                try { _lvl.getChunk((_fx38 >> 4) + _dcx, (_fz38 >> 4) + _dcz); } catch (_eGc38) {}
+              }
             }
           }
           for (let _zi = 0; _zi < 6; _zi++) {
-            let _zx = _cx38s + _zOff38;
-            let _zz = _cz38s + _zi;
+            let _zx = _cx38s + _sqX38 + (_zi % 3) - 1;
+            let _zz = _cz38s + _sqZ38 + Math.floor(_zi / 3);
             let _zy = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _zx, _zz) : _cy38s;
             let _zm = _lvl.createEntity("minecraft:zombie");
             if (_zm) {
@@ -4552,9 +4575,6 @@ ServerEvents.commandRegistry(_ev => {
           }
           let _zClose = _lvl.createEntity("minecraft:zombie");
           if (_zClose) {
-            let _hasReal38 = Boolean(_srv.players && _srv.players.size() > 0);
-            let _zxC = _hasReal38 ? (_cx38s + _zOff38) : (_cx38s + 5);
-            let _zzC = _hasReal38 ? (_cz38s + 30) : _cz38s;
             let _zyC = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _zxC, _zzC) : _cy38s;
             _zClose.setPosition(_zxC + 0.5, _zyC, _zzC + 0.5);
             _zClose.addTag("sb_land_raider");
@@ -4644,6 +4664,7 @@ ServerEvents.commandRegistry(_ev => {
           for (let _di = 0; _di < _toDiscard.length; _di++) {
             try { _toDiscard[_di].discard(); } catch (_eDis38) {}
           }
+          try { _srv.runCommandSilent("forceload remove " + (_cx38 - 96) + " " + (_cz38 - 32) + " " + (_cx38 + 96) + " " + (_cz38 + 32)); } catch (_eFlRm38) {}
         } catch (_eSw38) {
           _swarmOk = false;
           _swarmErr = String(_eSw38);
