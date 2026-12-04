@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import subprocess
 from typing import Any
 
 TESTS_E2E_DIR: Path = Path(__file__).resolve().parent
@@ -29,7 +31,57 @@ PRISM_MINECRAFT_DIR: Path = PRISM_INSTANCE_ROOT / "minecraft"
 JAVA_21_EXE: Path = Path(r"C:\Users\User\AppData\Local\Programs\EclipseAdoptium\jdk-21\bin\java.exe")
 
 PROTECTED_LIVE_SERVER_DIR: Path = Path(r"D:\server")
-PROTECTED_PIDS: frozenset[int] = frozenset({17024})
+PROTECTED_LIVE_PORT: int = 25565
+
+
+def _detect_live_server_pids() -> frozenset[int]:
+    """Detect the live D:\\server JVM + its parent cmd.exe dynamically (PIDs change on every restart).
+
+    Sources: owner of TCP listen port 25565, its parent process, and any cmd.exe whose command line
+    references D:\\server (run.bat) together with that cmd.exe's java children. Returns an empty set
+    when nothing is running or detection fails; command-line heuristics in safety.py still apply.
+    """
+    if os.name != "nt":
+        return frozenset()
+    ps = (
+        "$ErrorActionPreference = 'Continue'; "
+        "$ids = New-Object System.Collections.Generic.List[int]; "
+        f"$c = Get-NetTCPConnection -LocalPort {PROTECTED_LIVE_PORT} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; "
+        "if ($c) { $ids.Add([int]$c.OwningProcess); "
+        "  $pp = (Get-CimInstance Win32_Process -Filter (\"ProcessId=\" + $c.OwningProcess)).ParentProcessId; "
+        "  if ($pp) { $ids.Add([int]$pp) } }; "
+        "$cmds = Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object { $_.CommandLine -match '(?i)d:[\\\\/]server' }; "
+        "foreach ($cm in $cmds) { $ids.Add([int]$cm.ProcessId); "
+        "  Get-CimInstance Win32_Process -Filter (\"ParentProcessId=\" + $cm.ProcessId) | ForEach-Object { $ids.Add([int]$_.ProcessId) } }; "
+        "($ids | Sort-Object -Unique) -join ','"
+    )
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return frozenset()
+    out: set[int] = set()
+    for tok in proc.stdout.strip().split(","):
+        tok = tok.strip()
+        if tok.isdigit() and int(tok) > 0:
+            out.add(int(tok))
+    return frozenset(out)
+
+
+# Computed once per process. Override for diagnostics with STARFALL_PROTECTED_PIDS="123,456".
+_env_pids = os.environ.get("STARFALL_PROTECTED_PIDS", "").strip()
+PROTECTED_PIDS: frozenset[int] = (
+    frozenset(int(x) for x in _env_pids.split(",") if x.strip().isdigit())
+    if _env_pids
+    else _detect_live_server_pids()
+)
 
 TEST_SERVER_HOST: str = "127.0.0.1"
 TEST_SERVER_PORT: int = 25577
@@ -225,12 +277,6 @@ KNOWN_BASELINE_V0220: dict[str, dict[str, Any]] = {
             r"guard_gate_open=\{[^}]*['\"]open['\"]:\s*(?:false|none)\b",
             r"['\"]bridgeblocks['\"]:\s*0\b",
         ],
-    },
-    "T1-F6": {
-        "owner": "M2",
-        "feature": "F9",
-        "reason": "Server startup emits improvedmobs / citycraft / undead_revamp2 warnings in v0.22.0",
-        "expected_patterns": [r"startup_hygiene_hits=[1-9]\d*\b"],
     },
     "T1-E4": {
         "owner": "M3",

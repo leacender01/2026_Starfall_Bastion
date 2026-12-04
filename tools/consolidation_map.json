@@ -1,0 +1,106 @@
+{
+  "_doc": "v0.74 consolidation map: each legacy starfall_mod_v0xx_*.js file is concatenated (in original alphabetical/chronological order) into exactly one starfall_sys_*.js module. Verified safe: the 70 legacy files contain only function declarations, literal-initialised top-level vars and KubeJS event registrations (no load-time statements), with zero duplicate function or top-level var names across files.",
+  "priority_header": "// Priority: 1",
+  "modules": {
+    "starfall_sys_base_defense.js": {
+      "title": "Base defense: MFFS gate shield, smart minefield, Tempad network, helipad, research, core heal & repair kit",
+      "sources": [
+        "starfall_mod_v032_systems.js",
+        "starfall_mod_v066_3_core_heal.js"
+      ]
+    },
+    "starfall_sys_industry_logistics.js": {
+      "title": "Industry & logistics: orbital drop pod, AE2 fabricator/ops/power, outpost specialisation & resupply, vehicle rearm, missiles, industry grid, build assist, early base facilities",
+      "sources": [
+        "starfall_mod_v035_systems.js",
+        "starfall_mod_v064_1_ae2_ops.js",
+        "starfall_mod_v064_2_industry_grid.js",
+        "starfall_mod_v064_3_build_assist.js",
+        "starfall_mod_v065_0_industry_milestone.js",
+        "starfall_mod_v067_2_ae2_power_dir.js",
+        "starfall_mod_v070_2_base_expansion.js"
+      ]
+    },
+    "starfall_sys_tactical_ops.js": {
+      "title": "Tactical ops: turrets, shields, aegis, strikes, barrages, drops, stipends and other /bastion tactical commands (v0.46-v0.62 series)",
+      "sources": [
+        "starfall_mod_v046_systems.js",
+        "starfall_mod_v047_systems.js",
+        "starfall_mod_v048_systems.js",
+        "starfall_mod_v049_systems.js",
+        "starfall_mod_v050_systems.js",
+        "starfall_mod_v051_systems.js",
+        "starfall_mod_v052_systems.js",
+        "starfall_mod_v053_systems.js",
+        "starfall_mod_v054_systems.js",
+        "starfall_mod_v055_systems.js",
+        "starfall_mod_v056_2_systems.js",
+        "starfall_mod_v056_3_systems.js",
+        "starfall_mod_v056_systems.js",
+        "starfall_mod_v057_0_systems.js",
+        "starfall_mod_v057_1_systems.js",
+        "starfall_mod_v057_3_systems.js",
+        "starfall_mod_v057_systems.js",
+        "starfall_mod_v058_0_systems.js",
+        "starfall_mod_v058_1_systems.js",
+        "starfall_mod_v058_2_systems.js",
+        "starfall_mod_v058_3_systems.js",
+        "starfall_mod_v059_0_systems.js",
+        "starfall_mod_v059_1_systems.js",
+        "starfall_mod_v059_2_systems.js",
+        "starfall_mod_v059_3_systems.js",
+        "starfall_mod_v060_0_systems.js",
+        "starfall_mod_v060_1_systems.js",
+        "starfall_mod_v060_2_systems.js",
+        "starfall_mod_v060_3_systems.js",
+        "starfall_mod_v061_0_systems.js",
+        "starfall_mod_v061_1_systems.js",
+        "starfall_mod_v061_2_systems.js",
+        "starfall_mod_v061_3_systems.js",
+        "starfall_mod_v062_0_systems.js"
+      ]
+    },
+    "starfall_sys_hubs_ux.js": {
+      "title": "Hubs & UX: tactical console, defense/strike hubs, unified menu, block/quest/HUD UX, base layout, facility panels, tactical brief, zh-TW display names",
+      "sources": [
+        "starfall_mod_v062_1_console.js",
+        "starfall_mod_v062_2_defense_hub.js",
+        "starfall_mod_v062_3_strike_hub.js",
+        "starfall_mod_v063_0_unified.js",
+        "starfall_mod_v063_1_block_ux.js",
+        "starfall_mod_v063_2_quest_ux.js",
+        "starfall_mod_v063_3_hud_readability.js",
+        "starfall_mod_v064_0_ux_milestone.js",
+        "starfall_mod_v068_1_base_layout.js",
+        "starfall_mod_v068_2_facility_ux.js",
+        "starfall_mod_v068_3_tactical_brief.js",
+        "starfall_mod_v071_1_polish.js"
+      ]
+    },
+    "starfall_sys_warfront_expedition.js": {
+      "title": "Warfront & expedition: expedition ops, outpost supply, vehicle combat, lane balance, citadel dispatch, balance hub, road polish & road audit",
+      "sources": [
+        "starfall_mod_v065_1_expedition_ops.js",
+        "starfall_mod_v065_2_outpost_supply.js",
+        "starfall_mod_v065_3_vehicle_combat.js",
+        "starfall_mod_v066_0_expedition_milestone.js",
+        "starfall_mod_v066_1_balance.js",
+        "starfall_mod_v066_2_citadel_dispatch.js",
+        "starfall_mod_v067_0_balance_milestone.js",
+        "starfall_mod_v067_3_road_polish.js",
+        "starfall_mod_v071_5_road_audit.js"
+      ]
+    },
+    "starfall_sys_playtest_fixes.js": {
+      "title": "Playtest fixes: downed loadout limits, supply pod/revive caps, mob pile pruner, revive grace shield, player feedback inbox",
+      "sources": [
+        "starfall_mod_v067_1_qol_fixes.js",
+        "starfall_mod_v068_0_polish_milestone.js",
+        "starfall_mod_v069_0_playtest_fixes.js",
+        "starfall_mod_v069_1_playtest_fixes.js",
+        "starfall_mod_v070_1_combat_qol.js",
+        "starfall_mod_v070_3_polish.js"
+      ]
+    }
+  }
+}
