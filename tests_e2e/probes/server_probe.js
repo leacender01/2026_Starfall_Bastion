@@ -219,7 +219,7 @@ ServerEvents.commandRegistry(_ev => {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _skip = {
           update: 1, campaign: 1, relocate: 1, citadel: 1, nuke: 1, start: 1, pause: 1, diff: 1,
-          triwave: 1, gate_test: 1, weather: 1, bug: 1, idea: 1
+          triwave: 1, gate_test: 1, weather: 1, bug: 1, idea: 1, pregen: 1
         };
         let _disp = _srv.commands.getDispatcher();
         let _root = _disp.getRoot().getChild("bastion");
@@ -4530,14 +4530,14 @@ ServerEvents.commandRegistry(_ev => {
           let _hasReal38 = Boolean(_srv.players && _srv.players.size() > 0);
           let _sqX38 = _hasReal38 ? 76 : 24;
           let _sqZ38 = 12;
-          let _clX38 = -76;
+          let _clX38 = -92;
           let _clZ38 = -12;
           if (_hasReal38) {
             let _pl0 = _srv.players.get(0);
             if (_pl0 && Math.hypot(Number(_pl0.x) - (_cx38s + _sqX38), Number(_pl0.z) - (_cz38s + _sqZ38)) < 20.0) {
               _sqX38 = -76;
               _sqZ38 = -12;
-              _clX38 = 76;
+              _clX38 = 92;
               _clZ38 = 12;
             }
           }
@@ -4576,6 +4576,16 @@ ServerEvents.commandRegistry(_ev => {
           let _zClose = _lvl.createEntity("minecraft:zombie");
           if (_zClose) {
             let _zyC = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _zxC, _zzC) : _cy38s;
+            try {
+              let _BP38 = Java.loadClass("net.minecraft.core.BlockPos");
+              let _Blk38 = Java.loadClass("net.minecraft.world.level.block.Blocks");
+              let _fSt = _lvl.getBlockState(new _BP38(_zxC, _zyC - 1, _zzC));
+              if (!_fSt || _fSt.isAir() || _fSt.liquid()) {
+                _lvl.setBlock(new _BP38(_zxC, _zyC - 1, _zzC), _Blk38.POLISHED_DEEPSLATE.defaultBlockState(), 3);
+              }
+              _lvl.setBlock(new _BP38(_zxC, _zyC, _zzC), _Blk38.AIR.defaultBlockState(), 3);
+              _lvl.setBlock(new _BP38(_zxC, _zyC + 1, _zzC), _Blk38.AIR.defaultBlockState(), 3);
+            } catch (_ePad38) {}
             _zClose.setPosition(_zxC + 0.5, _zyC, _zzC + 0.5);
             _zClose.addTag("sb_land_raider");
             _zClose.addTag("sb_tri_mob");
@@ -4646,13 +4656,21 @@ ServerEvents.commandRegistry(_ev => {
           if (!isFinite(_pit38)) _pit38 = 0.0;
           try {
             if (_pl38 && _closeEnt38) {
-              _pl38.teleportTo("minecraft:overworld", Number(_closeEnt38.x) + 2.0, Number(_closeEnt38.y), Number(_closeEnt38.z), _yaw38, _pit38);
+              try {
+                _pl38.teleportTo(_lvl, Number(_closeEnt38.x) + 2.0, Number(_closeEnt38.y), Number(_closeEnt38.z), _yaw38, _pit38);
+              } catch (_eTpL38) {
+                _pl38.teleportTo("minecraft:overworld", Number(_closeEnt38.x) + 2.0, Number(_closeEnt38.y), Number(_closeEnt38.z), _yaw38, _pit38);
+              }
             }
             _Swarm38.tickSwarm(_lvl, _cx38, _cy38, _cz38, _tick38);
             _Swarm38.tickSwarm(_lvl, _cx38, _cy38, _cz38, _tick38 + 4);
           } finally {
             if (_pl38 && _closeEnt38) {
-              try { _pl38.teleportTo("minecraft:overworld", _px38, _py38, _pz38, _yaw38, _pit38); } catch (_eTp38) {}
+              try {
+                _pl38.teleportTo(_lvl, _px38, _py38, _pz38, _yaw38, _pit38);
+              } catch (_eTp38) {
+                try { _pl38.teleportTo("minecraft:overworld", _px38, _py38, _pz38, _yaw38, _pit38); } catch (_eTp38b) {}
+              }
             }
           }
           _activeSquads = Number(_Swarm38.getLastActiveSquads());
@@ -4664,7 +4682,7 @@ ServerEvents.commandRegistry(_ev => {
           for (let _di = 0; _di < _toDiscard.length; _di++) {
             try { _toDiscard[_di].discard(); } catch (_eDis38) {}
           }
-          try { _srv.runCommandSilent("forceload remove " + (_cx38 - 96) + " " + (_cz38 - 32) + " " + (_cx38 + 96) + " " + (_cz38 + 32)); } catch (_eFlRm38) {}
+          try { _srv.runCommandSilent("forceload remove " + (_cx38 - 112) + " " + (_cz38 - 32) + " " + (_cx38 + 112) + " " + (_cz38 + 32)); } catch (_eFlRm38) {}
         } catch (_eSw38) {
           _swarmOk = false;
           _swarmErr = String(_eSw38);
