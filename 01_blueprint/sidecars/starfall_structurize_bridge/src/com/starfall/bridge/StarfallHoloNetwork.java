@@ -32,6 +32,16 @@ public final class StarfallHoloNetwork {
     private StarfallHoloNetwork() {
     }
 
+    private static String clampUtf(String s, int maxLen) {
+        if (s == null) return "";
+        if (s.length() <= maxLen) return s;
+        int end = maxLen;
+        if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) {
+            end--;
+        }
+        return s.substring(0, end);
+    }
+
     public static void setClientHudConsumer(Consumer<SyncHudStatePayload> consumer) {
         clientHudConsumer = consumer;
     }
@@ -320,7 +330,9 @@ public final class StarfallHoloNetwork {
             int ownedMat2,
             boolean isVirtualAmmo,
             boolean isInstantUpgrade,
-            boolean canFitBag
+            boolean canFitBag,
+            String description,
+            String prereqHint
     ) {
     }
 
@@ -333,7 +345,8 @@ public final class StarfallHoloNetwork {
             List<ShopTabEntry> tabs,
             List<ShopOfferEntry> offers,
             String feedbackMsg,
-            boolean feedbackError
+            boolean feedbackError,
+            String emptyHint
     ) implements CustomPacketPayload {
         public static final Type<SyncShopCatalogPayload> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_shop_catalog")
@@ -366,17 +379,20 @@ public final class StarfallHoloNetwork {
                     boolean vAmmo = buf.readBoolean();
                     boolean instUp = buf.readBoolean();
                     boolean fitBag = buf.readBoolean();
-                    offers.add(new ShopOfferEntry(idx, dname, sell, cost, m1, m2, om1, om2, vAmmo, instUp, fitBag));
+                    String desc = buf.readUtf(160);
+                    String prereq = buf.readUtf(128);
+                    offers.add(new ShopOfferEntry(idx, dname, sell, cost, m1, m2, om1, om2, vAmmo, instUp, fitBag, desc, prereq));
                 }
                 String fbMsg = buf.readUtf(256);
                 boolean fbErr = buf.readBoolean();
-                return new SyncShopCatalogPayload(activeCat, title, personal, team, freeSlots, tabs, offers, fbMsg, fbErr);
+                String emptyHint = buf.readUtf(320);
+                return new SyncShopCatalogPayload(activeCat, title, personal, team, freeSlots, tabs, offers, fbMsg, fbErr, emptyHint);
             }
 
             @Override
             public void encode(RegistryFriendlyByteBuf buf, SyncShopCatalogPayload val) {
-                buf.writeUtf(val.activeCat() == null ? "" : val.activeCat(), 64);
-                buf.writeUtf(val.title() == null ? "" : val.title(), 128);
+                buf.writeUtf(clampUtf(val.activeCat(), 64), 64);
+                buf.writeUtf(clampUtf(val.title(), 128), 128);
                 buf.writeVarLong(Math.max(0L, val.personalCopper()));
                 buf.writeVarLong(Math.max(0L, val.teamCopper()));
                 buf.writeVarInt(Math.max(0, val.freeSlots()));
@@ -385,8 +401,8 @@ public final class StarfallHoloNetwork {
                 buf.writeVarInt(tabCnt);
                 for (int i = 0; i < tabCnt; i++) {
                     ShopTabEntry t = tabs.get(i);
-                    buf.writeUtf(t.catId() == null ? "" : t.catId(), 64);
-                    buf.writeUtf(t.label() == null ? "" : t.label(), 64);
+                    buf.writeUtf(clampUtf(t == null ? "" : t.catId(), 64), 64);
+                    buf.writeUtf(clampUtf(t == null ? "" : t.label(), 64), 64);
                 }
                 List<ShopOfferEntry> offers = val.offers();
                 int offerCnt = (offers == null) ? 0 : Math.min(64, offers.size());
@@ -394,7 +410,7 @@ public final class StarfallHoloNetwork {
                 for (int i = 0; i < offerCnt; i++) {
                     ShopOfferEntry o = offers.get(i);
                     buf.writeVarInt(o.index());
-                    buf.writeUtf(o.displayName() == null ? "" : o.displayName(), 160);
+                    buf.writeUtf(clampUtf(o.displayName(), 160), 160);
                     ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, o.sellStack() == null ? ItemStack.EMPTY : o.sellStack());
                     buf.writeVarLong(Math.max(0L, o.copperCost()));
                     ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, o.buyMat1() == null ? ItemStack.EMPTY : o.buyMat1());
@@ -404,9 +420,12 @@ public final class StarfallHoloNetwork {
                     buf.writeBoolean(o.isVirtualAmmo());
                     buf.writeBoolean(o.isInstantUpgrade());
                     buf.writeBoolean(o.canFitBag());
+                    buf.writeUtf(clampUtf(o.description(), 160), 160);
+                    buf.writeUtf(clampUtf(o.prereqHint(), 128), 128);
                 }
-                buf.writeUtf(val.feedbackMsg() == null ? "" : val.feedbackMsg(), 256);
+                buf.writeUtf(clampUtf(val.feedbackMsg(), 256), 256);
                 buf.writeBoolean(val.feedbackError());
+                buf.writeUtf(clampUtf(val.emptyHint(), 320), 320);
             }
         };
 
@@ -433,6 +452,29 @@ public final class StarfallHoloNetwork {
             boolean isInstantUpgrade,
             boolean canFitBag
     ) {
+        return makeShopOffer(
+                index, displayName, sellStack, copperCost,
+                buyMat1, buyMat2, ownedMat1, ownedMat2,
+                isVirtualAmmo, isInstantUpgrade, canFitBag,
+                "", ""
+        );
+    }
+
+    public static ShopOfferEntry makeShopOffer(
+            int index,
+            String displayName,
+            ItemStack sellStack,
+            long copperCost,
+            ItemStack buyMat1,
+            ItemStack buyMat2,
+            int ownedMat1,
+            int ownedMat2,
+            boolean isVirtualAmmo,
+            boolean isInstantUpgrade,
+            boolean canFitBag,
+            String description,
+            String prereqHint
+    ) {
         return new ShopOfferEntry(
                 index,
                 displayName == null ? "" : displayName,
@@ -444,7 +486,9 @@ public final class StarfallHoloNetwork {
                 Math.max(0, ownedMat2),
                 isVirtualAmmo,
                 isInstantUpgrade,
-                canFitBag
+                canFitBag,
+                description == null ? "" : description,
+                prereqHint == null ? "" : prereqHint
         );
     }
 
@@ -460,17 +504,37 @@ public final class StarfallHoloNetwork {
             String feedbackMsg,
             boolean feedbackError
     ) {
+        sendShopCatalog(
+                sp, activeCat, title, personalCopper, teamCopper, freeSlots,
+                tabs, offers, feedbackMsg, feedbackError, ""
+        );
+    }
+
+    public static void sendShopCatalog(
+            ServerPlayer sp,
+            String activeCat,
+            String title,
+            long personalCopper,
+            long teamCopper,
+            int freeSlots,
+            List<ShopTabEntry> tabs,
+            List<ShopOfferEntry> offers,
+            String feedbackMsg,
+            boolean feedbackError,
+            String emptyHint
+    ) {
         if (sp == null || sp.isRemoved()) return;
         try {
             PacketDistributor.sendToPlayer(sp, new SyncShopCatalogPayload(
-                    activeCat, title, personalCopper, teamCopper, freeSlots, tabs, offers, feedbackMsg, feedbackError
+                    activeCat, title, personalCopper, teamCopper, freeSlots, tabs, offers, feedbackMsg, feedbackError,
+                    emptyHint == null ? "" : emptyHint
             ));
         } catch (Throwable ignored) {
         }
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("starfall_structurize_bridge").versioned("4");
+        PayloadRegistrar registrar = event.registrar("starfall_structurize_bridge").versioned("5");
         registrar.playToServer(
                 PlaceHoloWallPayload.TYPE,
                 PlaceHoloWallPayload.STREAM_CODEC,

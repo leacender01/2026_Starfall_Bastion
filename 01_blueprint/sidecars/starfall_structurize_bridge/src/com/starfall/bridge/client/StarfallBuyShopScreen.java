@@ -10,9 +10,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -159,13 +161,13 @@ public final class StarfallBuyShopScreen extends Screen {
         String subBadge = null;
         int subColor = StarfallCelesTheme.ACCENT;
         if (activeCat.startsWith("outpost_spec_")) {
-            subBadge = "OUTPOST SPEC";
+            subBadge = "前哨升級";
             subColor = StarfallCelesTheme.CYAN_INFO;
-        } else if (activeCat.startsWith("turret_")) {
-            subBadge = "TURRET SYS";
+        } else if (activeCat.startsWith("tur_")) {
+            subBadge = "砲塔系統";
             subColor = StarfallCelesTheme.ACCENT;
-        } else if (activeCat.startsWith("imp_")) {
-            subBadge = "CYBERNETICS";
+        } else if (activeCat.endsWith("_implants")) {
+            subBadge = "義體強化";
             subColor = StarfallCelesTheme.GREEN;
         }
         int subBadgeW = 0;
@@ -221,6 +223,30 @@ public final class StarfallBuyShopScreen extends Screen {
         if (scrollRows > maxScroll) scrollRows = maxScroll;
         int startIdx = scrollRows * COLS;
         int endIdx = Math.min(offers.size(), startIdx + COLS * VISIBLE_ROWS);
+        ShopOfferEntry hoveredOffer = null;
+
+        if (offers.isEmpty()) {
+            int ecX = left + 16;
+            int ecY = gridTop + 10;
+            int ecW = panelW - 32;
+            int ecH = Math.min(180, Math.max(96, gridH - 20));
+            gg.fill(ecX, ecY, ecX + ecW, ecY + ecH, StarfallCelesTheme.CARD_BG);
+            drawOutline(gg, ecX, ecY, ecW, ecH, StarfallCelesTheme.AMBER);
+            StarfallCelesTheme.drawCornerBrackets(gg, ecX, ecY, ecW, ecH, 7, StarfallCelesTheme.AMBER);
+            gg.fill(ecX, ecY, ecX + 3, ecY + ecH, StarfallCelesTheme.AMBER);
+            gg.drawCenteredString(this.font, "§e⚠ 此分頁目前沒有可購買項目", ecX + ecW / 2, ecY + 14, StarfallCelesTheme.AMBER);
+
+            String rawHint = (catalog != null && catalog.emptyHint() != null && !catalog.emptyHint().isEmpty())
+                    ? catalog.emptyHint()
+                    : "§f請先提升基地或商人等級；可點擊上方 [1]~[4] 切換分頁或輸入 §b/bastion guide§f。";
+            List<FormattedCharSequence> wrapped = this.font.split(Component.literal(rawHint), Math.max(120, ecW - 32));
+            int lineY = ecY + 36;
+            int maxLines = Math.max(1, (ecH - 64) / 12);
+            for (int li = 0; li < Math.min(maxLines, wrapped.size()); li++) {
+                gg.drawString(this.font, wrapped.get(li), ecX + 16, lineY + li * 12, StarfallCelesTheme.TEXT);
+            }
+            gg.drawCenteredString(this.font, "§7[1]~[4] 切換分頁  |  [ESC / 右鍵] 關閉", ecX + ecW / 2, ecY + ecH - 18, StarfallCelesTheme.GRAY);
+        }
 
         for (int idx = startIdx; idx < endIdx; idx++) {
             int rel = idx - startIdx;
@@ -231,7 +257,10 @@ public final class StarfallBuyShopScreen extends Screen {
 
             ShopOfferEntry o = offers.get(idx);
             boolean hov = (mouseX >= cx0 && mouseX < cx0 + cardW && mouseY >= cy0 && mouseY < cy0 + cardH);
-            if (hov) hoveredOfferIdx = idx;
+            if (hov) {
+                hoveredOfferIdx = idx;
+                hoveredOffer = o;
+            }
 
             boolean enoughCoins = (pCoins >= o.copperCost());
             boolean needM1 = o.buyMat1() != null && !o.buyMat1().isEmpty();
@@ -294,7 +323,7 @@ public final class StarfallBuyShopScreen extends Screen {
                 }
             }
 
-            // Right-aligned status pill + trimmed title + price + status line
+            // Right-aligned status pill + trimmed title + price + guidance line + status line
             int tx = cx0 + 34;
             int maxTW = cardW - 40;
             int badgeW = StarfallCelesTheme.drawPillBadge(gg, this.font, badgeTxt, cx0 + cardW - 5, cy0 + 4, accent, accent);
@@ -323,6 +352,15 @@ public final class StarfallBuyShopScreen extends Screen {
                         .append("×").append(o.buyMat2().getCount());
             }
             gg.drawString(this.font, trimToFit(priceSb.toString(), maxTW), tx, cy0 + 19, StarfallCelesTheme.TEXT);
+
+            String prereq = (o.prereqHint() != null) ? o.prereqHint().trim() : "";
+            String desc = (o.description() != null) ? o.description().trim() : "";
+            String cueLine = !prereq.isEmpty() ? prereq : desc;
+            if (cardH >= 52 && !cueLine.isEmpty()) {
+                int cueColor = !prereq.isEmpty() ? StarfallCelesTheme.AMBER : 0xFFB0BAC5;
+                gg.drawString(this.font, trimToFit(cueLine, maxTW), tx, cy0 + 31, cueColor);
+            }
+
             if (cardH >= 42) {
                 gg.drawString(this.font, trimToFit(statusText, maxTW), tx, cy0 + cardH - 11, StarfallCelesTheme.TEXT);
             }
@@ -352,9 +390,39 @@ public final class StarfallBuyShopScreen extends Screen {
         int fbColor = (catalog != null && catalog.feedbackError()) ? StarfallCelesTheme.RED : StarfallCelesTheme.GREEN;
         gg.drawString(this.font, trimToFit(fb, Math.max(80, panelW - 20)), left + 10, footBarY + 5, fbColor);
 
-        // Hover tooltip over item icon
+        // Hover tooltip over item icon or full offer card guidance
         if (!hoveredIconStack.isEmpty()) {
             gg.renderTooltip(this.font, hoveredIconStack, mouseX, mouseY);
+        } else if (hoveredOffer != null) {
+            String dStr = hoveredOffer.description() != null ? hoveredOffer.description().trim() : "";
+            String pStr = hoveredOffer.prereqHint() != null ? hoveredOffer.prereqHint().trim() : "";
+            if (!dStr.isEmpty() || !pStr.isEmpty()) {
+                List<Component> tip = new ArrayList<>();
+                tip.add(Component.literal("§f§l" + hoveredOffer.displayName()));
+                if (!dStr.isEmpty()) {
+                    tip.add(Component.literal("§7" + dStr));
+                }
+                if (!pStr.isEmpty()) {
+                    tip.add(Component.literal("§e前置/說明：§f" + pStr));
+                }
+                if (hoveredOffer.copperCost() > 0L) {
+                    boolean okC = (pCoins >= hoveredOffer.copperCost());
+                    tip.add(Component.literal((okC ? "§a" : "§c") + "費用：" + StarfallHudClient.formatCoins(hoveredOffer.copperCost())));
+                }
+                if (hoveredOffer.buyMat1() != null && !hoveredOffer.buyMat1().isEmpty()) {
+                    int need1 = hoveredOffer.buyMat1().getCount();
+                    boolean ok1 = hoveredOffer.ownedMat1() >= need1;
+                    tip.add(Component.literal((ok1 ? "§a" : "§c") + "材料：" + hoveredOffer.buyMat1().getHoverName().getString()
+                            + " ×" + need1 + " §7(持有 " + hoveredOffer.ownedMat1() + ")"));
+                }
+                if (hoveredOffer.buyMat2() != null && !hoveredOffer.buyMat2().isEmpty()) {
+                    int need2 = hoveredOffer.buyMat2().getCount();
+                    boolean ok2 = hoveredOffer.ownedMat2() >= need2;
+                    tip.add(Component.literal((ok2 ? "§a" : "§c") + "材料2：" + hoveredOffer.buyMat2().getHoverName().getString()
+                            + " ×" + need2 + " §7(持有 " + hoveredOffer.ownedMat2() + ")"));
+                }
+                gg.renderComponentTooltip(this.font, tip, mouseX, mouseY);
+            }
         }
     }
 

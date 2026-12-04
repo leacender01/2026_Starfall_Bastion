@@ -2708,6 +2708,14 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
   let _fTypes = (_troopLv >= 2)
     ? ["recruits:recruit_shieldman", "recruits:crossbowman", "recruits:recruit", "recruits:bowman"]
     : ["recruits:recruit", "recruits:bowman"];
+  let _garrisonBonusSum = 0;
+  for (let _giB = 0; _giB < _activeOps.length; _giB++) {
+    let _aoB = _activeOps[_giB];
+    if (_aoB.op.owner === "friendly" && _sb_p.getBoolean("sb_wf_built_" + _aoB.op.idx)) {
+      _garrisonBonusSum += Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _aoB.op.idx)));
+    }
+  }
+  let _effectiveLaneCap = _friendlyLaneCap + _garrisonBonusSum * 2;
   let _fGolemCnt = 0;
   for (let _fiG = 0; _fiG < _laneF.length; _fiG++) {
     if (String(_laneF[_fiG].type || "") === "minecraft:iron_golem") _fGolemCnt++;
@@ -2718,13 +2726,30 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     for (let _ai = 0; _ai < _activeOps.length; _ai++) {
       let _ao = _activeOps[_ai];
       if (_ao.op.owner === "friendly") {
-        let _fWant = _isDay ? _friendlyPerOutpost : Math.max(1, Math.floor(_friendlyPerOutpost / 2));
-        for (let _wiF = 0; _wiF < _fWant && _laneF.length < _friendlyLaneCap; _wiF++) {
-          let _ft = _fTypes[_wiF % _fTypes.length];
-          let _u = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _ft, _ao.op.x + 2 + (_wiF % 3), _ao.oy, _ao.op.z + 2 + Math.floor(_wiF / 3), true, "§a[戰線Lv" + _troopLv + "精兵 " + _ao.op.code + "]", _ao.op.lane, _sb_p, null);
-          if (_u) _laneF.push(_u);
+        let _gLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _ao.op.idx)));
+        let _localF = 0;
+        let _localGolems = 0;
+        for (let _lfi = 0; _lfi < _laneF.length; _lfi++) {
+          let _lfEnt = _laneF[_lfi];
+          if (_lfEnt && _lfEnt.isAlive() && Math.hypot(Number(_lfEnt.x) - _ao.op.x, Number(_lfEnt.z) - _ao.op.z) <= 36) {
+            _localF++;
+            if (String(_lfEnt.type || "") === "minecraft:iron_golem") _localGolems++;
+          }
         }
-        if (_troopLv >= 4 && _isDay && _fGolemCnt < 2 && _laneF.length < _friendlyLaneCap) {
+        let _localFCap = _friendlyPerOutpost + _gLv * 2 + 2;
+        let _fWant = (_isDay ? _friendlyPerOutpost : Math.max(1, Math.floor(_friendlyPerOutpost / 2))) + _gLv;
+        let _fTypesOp = (_gLv >= 2)
+          ? ["recruits:recruit_shieldman", "recruits:crossbowman", "recruits:recruit_shieldman", "recruits:crossbowman"]
+          : _fTypes;
+        for (let _wiF = 0; _wiF < _fWant && _localF < _localFCap && _laneF.length < _effectiveLaneCap; _wiF++) {
+          let _ft = _fTypesOp[_wiF % _fTypesOp.length];
+          let _u = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _ft, _ao.op.x + 2 + (_wiF % 3), _ao.oy, _ao.op.z + 2 + Math.floor(_wiF / 3), true, "§a[戰線Lv" + _troopLv + "精兵 " + _ao.op.code + "]", _ao.op.lane, _sb_p, null);
+          if (_u) { _laneF.push(_u); _localF++; }
+        }
+        if (_gLv >= 3 && _localGolems < 1 && _laneF.length < _effectiveLaneCap) {
+          let _og = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, "minecraft:iron_golem", _ao.op.x + 3, _ao.oy, _ao.op.z - 3, true, "§6[前哨重裝機兵 " + _ao.op.code + "]", _ao.op.lane, _sb_p, null);
+          if (_og) { _laneF.push(_og); _fGolemCnt++; _localGolems++; }
+        } else if (_troopLv >= 4 && _isDay && _fGolemCnt < 2 && _laneF.length < _effectiveLaneCap) {
           let _fg = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, "minecraft:iron_golem", _ao.op.x + 4, _ao.oy, _ao.op.z + 4, true, "§6[重裝推線機兵 " + _ao.op.code + "]", _ao.op.lane, _sb_p, null);
           if (_fg) { _laneF.push(_fg); _fGolemCnt++; }
         }
@@ -3074,13 +3099,16 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
       let _isF = (_wo.owner === "friendly");
       let _specTag = _isF ? String(_sb_p.getString("sb_wf_spec_" + _wo.idx) || "") : "";
       let _specSuffix = _specTag === "bunker" ? " [火力]" : (_specTag === "medbay" ? " [醫護]" : (_specTag === "ae2_hub" ? " [AE2]" : ""));
+      let _gLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _wo.idx))) : 0;
+      let _rLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_resupply_lv_" + _wo.idx))) : 0;
+      let _upgSuffix = (_isF && (_gLvW > 0 || _rLvW > 0)) ? (" [駐" + _gLvW + "/補" + _rLvW + "]") : "";
       _wps.push({
         origin: "warfront",
         id: _wo.id,
         x: _wo.x,
         y: _wy,
         z: _wo.z,
-        name: (_isF ? "我方前哨 " : "敵方據點 ") + _wo.code + " " + _wo.name + _specSuffix,
+        name: (_isF ? "我方前哨 " : "敵方據點 ") + _wo.code + " " + _wo.name + _specSuffix + _upgSuffix,
         symbol: _isF ? "友" : "營",
         color: _isF ? "GREEN" : "RED",
         vis: _isF ? "GLOBAL" : "WORLD_MAP_LOCAL",

@@ -556,39 +556,56 @@ function _sb_cmdMiner(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub) {
   _sb_callOrUpgradeMinerRig(_sb_srv, _sb_lvl, _sb_p, _sb_pl, null, false);
 }
 
-function _sb_cmdOutpostFortify(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
-  if (!_sb_srv || !_sb_lvl || !_sb_p || !_sb_pl) {
-    _sb_replyTarget(_sb_pl || _sb_srv, "§c[橋頭堡強化] 需由玩家於前哨旁執行。");
+function _sb_cmdOutpostFortify(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverride, _sb_force) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) {
+    _sb_replyTarget(_sb_pl || _sb_srv, "§c[橋頭堡強化] 需於有效伺服器環境下執行。");
     return false;
   }
   let _ops = _sb_buildWarfrontOutpostList(_sb_p);
-  let _px = Number(_sb_pl.x), _pz = Number(_sb_pl.z);
-  let _best = null, _bestD2 = 26 * 26;
-  for (let _i = 0; _i < _ops.length; _i++) {
-    let _op = _ops[_i];
-    if (_op.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
-    let _dx = _px - _op.x, _dz = _pz - _op.z;
-    let _d2 = _dx * _dx + _dz * _dz;
-    if (_d2 <= _bestD2) { _bestD2 = _d2; _best = _op; }
+  let _best = null;
+  if (_sb_opIdxOverride !== undefined && _sb_opIdxOverride !== null && Number(_sb_opIdxOverride) >= 0) {
+    let _wantF = Number(_sb_opIdxOverride);
+    for (let _fi = 0; _fi < _ops.length; _fi++) {
+      if (_ops[_fi].idx === _wantF && _ops[_fi].owner === "friendly" && _sb_p.getBoolean("sb_wf_built_" + _ops[_fi].idx)) {
+        _best = _ops[_fi];
+        break;
+      }
+    }
+  } else if (_sb_pl) {
+    let _px = Number(_sb_pl.x), _pz = Number(_sb_pl.z);
+    let _bestD2 = 28 * 28;
+    for (let _i = 0; _i < _ops.length; _i++) {
+      let _op = _ops[_i];
+      if (_op.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
+      let _dx = _px - _op.x, _dz = _pz - _op.z;
+      let _d2 = _dx * _dx + _dz * _dz;
+      if (_d2 <= _bestD2) { _bestD2 = _d2; _best = _op; }
+    }
   }
   if (!_best) {
-    _sb_pl.tell("§e[橋頭堡強化] §f請靠近任一已奪取的我方前哨（26m 內）後再使用此指令強化橋頭碉堡！");
+    if (_sb_pl) _sb_pl.tell("§e[橋頭堡強化] §f請靠近任一已奪取的我方前哨（28m 內）後再使用此指令強化橋頭碉堡！");
     return false;
   }
   if (_sb_p.getBoolean("sb_wf_fortified_" + _best.idx)) {
-    _sb_pl.tell("§a[橋頭堡強化] §f「" + _best.name + "」已完成橋頭堡現代化加固！");
+    if (_sb_pl) _sb_pl.tell("§a[橋頭堡強化] §f「" + _best.name + "」已完成橋頭堡現代化加固！");
     return false;
   }
-  let _cost = 30;
-  try {
-    let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
-    let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
-    if (!_Bridge.chargePlayerCopper(_sb_pl, _cost)) {
-      _sb_pl.tell("§c[信用幣不足] §f加固橋頭碉堡需 §e3 鐵幣 (30 銅)§f，目前持有 §7" + _VE.formatCoins(Number(_Bridge.queryPlayerCopper(_sb_pl))));
+  if (!_sb_force) {
+    if (!_sb_pl) {
+      _sb_replyTarget(_sb_srv, "§c[橋頭堡強化] 需由玩家於前哨旁執行。");
       return false;
     }
-    _VE.sendHudSync(_sb_pl);
-  } catch (_eFortC) {}
+    let _cost = 30;
+    try {
+      let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+      if (!_Bridge.chargePlayerCopper(_sb_pl, _cost)) {
+        _sb_pl.tell("§c[信用幣不足] §f加固橋頭碉堡需 §e3 鐵幣 (30 銅)§f，目前持有 §7" + _VE.formatCoins(Number(_Bridge.queryPlayerCopper(_sb_pl))));
+        return false;
+      }
+      _VE.sendHudSync(_sb_pl);
+    } catch (_eFortC) {}
+  }
 
   let _ox = _best.x, _oz = _best.z;
   let _oy = _sb_p.getInt("sb_wf_y_" + _best.idx) || _sb_findSurfaceY(_sb_lvl, _ox, _oz);
@@ -613,7 +630,8 @@ function _sb_cmdOutpostFortify(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   }
   _sb_p.putBoolean("sb_wf_fortified_" + _best.idx, true);
   _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _ox + " " + (_oy + 1) + " " + _oz + " 1.0 1.0");
-  _sb_srv.tell("§b§l[橋頭堡落成] §f" + String(_sb_pl.scoreboardName) + " 耗資 3 鐵幣於「§e" + _best.name + "§f」構築了鋼鐵裝甲橋頭碉堡與高桿探照燈！");
+  let _whoFort = _sb_pl ? String(_sb_pl.scoreboardName) : "指揮部";
+  _sb_srv.tell("§b§l[橋頭堡落成] §f" + _whoFort + " 耗資 3 鐵幣於「§e" + _best.name + "§f」構築了鋼鐵裝甲橋頭碉堡與高桿探照燈！");
   return true;
 }
 

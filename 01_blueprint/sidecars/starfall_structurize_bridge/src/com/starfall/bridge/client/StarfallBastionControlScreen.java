@@ -134,7 +134,8 @@ public final class StarfallBastionControlScreen extends Screen {
         if (bmAlert) {
             gg.drawString(this.font, "§c§l⚠ 血月警報", left + panelW - 76, top + 8, StarfallCelesTheme.RED);
         } else {
-            gg.drawString(this.font, "§a● SYNC", left + panelW - 52, top + 8, StarfallCelesTheme.GREEN);
+            String syncLbl = "§a● 同步";
+            gg.drawString(this.font, syncLbl, left + panelW - this.font.width(syncLbl) - 10, top + 8, StarfallCelesTheme.GREEN);
         }
 
         if (activeTab == 1 || activeTab == 2) {

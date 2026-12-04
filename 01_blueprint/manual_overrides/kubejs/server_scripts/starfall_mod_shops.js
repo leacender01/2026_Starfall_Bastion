@@ -120,7 +120,22 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
         _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"celestech:rocket_part",count:2},sell:{id:"celestech:hyperadvanced_neural_visor",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[軌道研發] 衛隊神經強化 (友兵常駐抗性I+迅捷I・需組件×2)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"res_guard_augments",sb_refund_iron:4,sb_refund_mat:"celestech:rocket_part",sb_refund_mat_cnt:2,sb_refund_mat_label:"火箭組件×2"}}},maxUses:1,xp:0,rewardExp:0b}');
       }
     }
-    let _stageCue = (_sb_wallLv === 0) ? " (可建T0急救/雷達・Lv1圍牆)" : ((_sb_wallLv === 1) ? " (可建拒馬/彈藥坊・升Lv2解鎖AE2/軍官)" : "");
+    let _stageCue = "";
+    if (_sb_wallLv === 0) {
+      _stageCue = " (下一步: 建 T0 急救站/雷達塔 ＋ Lv1 戰術圍牆)";
+    } else if (_sb_wallLv === 1) {
+      _stageCue = " (下一步: 拒馬/彈藥坊 ＋ 電網Lv1 ＋ 升Lv2圍牆開軍官/AE2)";
+    } else if (_sb_wallLv >= 2 && _sb_wallLv < 5) {
+      if (_sb_coreLv < _sb_wallLv || _sb_gateLv < _sb_wallLv) {
+        _stageCue = " (升Lv" + (_sb_wallLv + 1) + "圍牆前置: 需核心Lv" + _sb_wallLv + "＋城門Lv" + _sb_wallLv + ")";
+      } else {
+        _stageCue = " (已達擴建條件，可升Lv" + (_sb_wallLv + 1) + "圍牆或補齊電網/AE2)";
+      }
+    } else if (_sb_wallLv >= 5 && _sb_coreLv < 5) {
+      _stageCue = " (圍牆滿級・可補升核心至Lv5／軌道研發)";
+    } else {
+      _stageCue = " (基地擴建滿級・可專注軍備/軌道研發與攻略敵堡)";
+    }
     return { title: "§6§l[司令官] 核心擴建＆設施" + _stageCue, recipes: _r };
   }
 
@@ -188,9 +203,9 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     } catch (_eCntOp) {}
     let _pgTag = "防Lv" + _pgTiers.armorLv + "/武Lv" + _pgTiers.weaponLv;
     let _rOps = [
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:shield",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 盾衛兵 (上限5・目前 ' + _pgCounts.shieldman + '/5・' + _pgTag + ')\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_shieldman",sb_refund_iron:2}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:crossbow",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 連弩兵 (上限5・目前 ' + _pgCounts.crossbowman + '/5・' + _pgTag + ')\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_crossbowman",sb_refund_iron:2}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:bow",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 弓箭手 (上限5・目前 ' + _pgCounts.bowman + '/5・' + _pgTag + ')\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_bowman",sb_refund_iron:2}}},maxUses:9999,xp:0,rewardExp:0b}'
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:shield",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 盾衛兵 (各上限2・目前 ' + _pgCounts.shieldman + '/2・' + _pgTag + ')\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_shieldman",sb_refund_iron:2}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:crossbow",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 連弩兵 (各上限2・目前 ' + _pgCounts.crossbowman + '/2・' + _pgTag + ')\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_crossbowman",sb_refund_iron:2}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"minecraft:bow",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[招募隨從] 弓箭手 (各上限2・目前 ' + _pgCounts.bowman + '/2・' + _pgTag + ')\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"hire_bowman",sb_refund_iron:2}}},maxUses:9999,xp:0,rewardExp:0b}'
     ];
     let _aSpecPg = _sb_getPersonalGuardUpgradeSpec("armor", _pgTiers.armorLv);
     if (_aSpecPg) {
@@ -744,13 +759,52 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
   }
 
   if (_sb_key.indexOf("outpost_spec_") === 0) {
-    let _opIdxS = parseInt(_sb_key.substring(13), 10) || 0;
+    let _opIdxS = parseInt(_sb_key.substring(13), 10);
+    if (isNaN(_opIdxS) || _opIdxS < 0) _opIdxS = 0;
+    let _opsShop = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_sb_p) : [];
+    let _opObj = null;
+    for (let _oiS = 0; _oiS < _opsShop.length; _oiS++) {
+      if (_opsShop[_oiS].idx === _opIdxS) { _opObj = _opsShop[_oiS]; break; }
+    }
+    if (!_opObj || _opObj.owner !== "friendly" || !_sb_p.getBoolean("sb_wf_built_" + _opIdxS)) {
+      return { title: "§e[前哨站] 據點尚未奪還或未建成", recipes: [] };
+    }
+    let _gLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _opIdxS)));
+    let _rLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_resupply_lv_" + _opIdxS)));
     let _curSp = String(_sb_p.getString("sb_wf_spec_" + _opIdxS) || "");
-    return [
-      { item: "tacz_turrets:modern_turret", count: 1, cost: 40, upgradeKey: "outpost_spec:" + _opIdxS + ":bunker", isInstantUpgrade: true, name: (_curSp === "bunker" ? "§a[已啟用] " : "§c[火力掩體] ") + "碳纖碉堡＋自動砲塔" },
-      { item: "mffs:projector", count: 1, cost: 40, upgradeKey: "outpost_spec:" + _opIdxS + ":medbay", isInstantUpgrade: true, name: (_curSp === "medbay" ? "§a[已啟用] " : "§a[野戰醫護] ") + "回血防彈板＋戰車維修" },
-      { item: "ae2:controller", count: 1, cost: 40, upgradeKey: "outpost_spec:" + _opIdxS + ":ae2_hub", isInstantUpgrade: true, name: (_curSp === "ae2_hub" ? "§a[已啟用] " : "§b[AE2前哨] ") + "直連時間門＋無限補彈" }
+    let _fortified = Boolean(_sb_p.getBoolean("sb_wf_fortified_" + _opIdxS));
+    let _gCostTbl = [
+      { coin: "lightmanscurrency:coin_iron", cnt: 3, lbl: "3鐵幣(30銅)", bonus: "每波+1兵/上限+2/立即增援2兵" },
+      { coin: "lightmanscurrency:coin_iron", cnt: 6, lbl: "6鐵幣(60銅)", bonus: "每波+2兵/上限+4/精銳盾弩增援2兵" },
+      { coin: "lightmanscurrency:coin_gold", cnt: 1, lbl: "1金幣(100銅)", bonus: "每波+3兵/上限+6/增援2兵+專屬鐵傀儡" }
     ];
+    let _rCostTbl = [
+      { coin: "lightmanscurrency:coin_iron", cnt: 3, lbl: "3鐵幣(30銅)", bonus: "守衛Regen I+補箭/20s補彈+16(限128)+糧食" },
+      { coin: "lightmanscurrency:coin_iron", cnt: 6, lbl: "6鐵幣(60銅)", bonus: "守衛Regen I+抗性I/12s補彈+24(限192)+防彈板" },
+      { coin: "lightmanscurrency:coin_gold", cnt: 1, lbl: "1金幣(100銅)", bonus: "守衛Regen II/6s全口徑+32(限256)+修載具砲塔" }
+    ];
+    let _rOp = [];
+    if (_gLv >= 3) {
+      _rOp.push('{buy:{id:"lightmanscurrency:coin_copper",count:0},sell:{id:"minecraft:shield",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[駐軍擴編] 已滿級 Lv3/3 (專屬重裝機兵協防)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_garrison:' + _opIdxS + '",sb_desc:"前哨駐軍已達最高 Lv3/3：每波 +3 兵、駐軍上限 +6、維持 1 台重裝鐵傀儡",sb_prereq:"已滿級 Lv3/3"}}},maxUses:1,xp:0,rewardExp:0b}');
+    } else {
+      let _gc = _gCostTbl[_gLv];
+      _rOp.push('{buy:{id:"' + _gc.coin + '",count:' + _gc.cnt + '},sell:{id:"minecraft:shield",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[駐軍擴編 Lv' + _gLv + '→Lv' + (_gLv + 1) + '] ' + _gc.bonus + '\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_garrison:' + _opIdxS + '",sb_desc:"目前 Lv' + _gLv + '/3 → 升級後 ' + _gc.bonus + '",sb_prereq:"前哨駐軍擴編｜費用 ' + _gc.lbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    if (_rLv >= 3) {
+      _rOp.push('{buy:{id:"lightmanscurrency:coin_copper",count:0},sell:{id:"minecraft:chest",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[自動補給站] 已滿級 Lv3/3 (全口徑+載具砲塔維修)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_resupply:' + _opIdxS + '",sb_desc:"前哨自動補給已達最高 Lv3/3：20m 內自動補彈/防彈板/治療守衛並維修載具與砲塔",sb_prereq:"已滿級 Lv3/3"}}},maxUses:1,xp:0,rewardExp:0b}');
+    } else {
+      let _rc = _rCostTbl[_rLv];
+      _rOp.push('{buy:{id:"' + _rc.coin + '",count:' + _rc.cnt + '},sell:{id:"minecraft:chest",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[自動補給站 Lv' + _rLv + '→Lv' + (_rLv + 1) + '] 20m 自動補彈・回血・修甲\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_resupply:' + _opIdxS + '",sb_desc:"目前 Lv' + _rLv + '/3 → 升級後 ' + _rc.bonus + '",sb_prereq:"前哨自動補給｜費用 ' + _rc.lbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    _rOp.push(
+      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz_turrets:modern_turret",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "bunker" ? "[已啟用] " : "[火力掩體] ") + '碳纖碉堡＋自動砲塔\\",\\"color\\":\\"' + (_curSp === "bunker" ? "green" : "red") + '\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':bunker",sb_desc:"於前哨構築碳纖鋼鐵碉堡、尖刺與自動供電砲塔",sb_prereq:"前哨三選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"mffs:projector",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "medbay" ? "[已啟用] " : "[野戰醫護] ") + '回血防彈板＋戰車維修\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':medbay",sb_desc:"於前哨架設防護力場醫護棚：18m 持續回血、補防彈板並修補載具",sb_prereq:"前哨三選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"ae2:controller",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "ae2_hub" ? "[已啟用] " : "[AE2前哨] ") + '直連時間門＋無限補彈\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':ae2_hub",sb_desc:"於前哨架設 AE2 合成終端與時間門傳送點，供電時 18m 自動量子補彈",sb_prereq:"前哨三選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}'
+    );
+    if (!_fortified) {
+      _rOp.push('{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"superbwarfare:steel_block",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[橋頭堡鋼鐵加固] 四角裝甲柱＋探照燈＋沙包牆\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_fortify:' + _opIdxS + '",sb_desc:"加固前哨四隅鋼鐵裝甲防禦塔、雙探照燈與外圍沙包掩體",sb_prereq:"一次性據點加固（3 鐵幣）"}}},maxUses:1,xp:0,rewardExp:0b}');
+    }
+    return { title: "§b§l[前哨站 " + _opObj.code + "] 駐軍・補給・專精", recipes: _rOp };
   }
 
   if (_sb_key === "med_implants" || _sb_key === "tech_implants") {
@@ -1174,12 +1228,20 @@ function _sb_parseCachedRecipeTemplate(_sb_srv, _rawSnbt) {
   let _sellGunId = "";
   let _sellRefundCopper = 0;
   let _sellGunName = "";
+  let _sbDesc = "";
+  let _sbPrereq = "";
+  let _gunIdCd = "";
+  let _attIdCd = "";
   try {
     let _cd = _sellStack.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
     if (_cd) {
       let _cp = _cd.copyTag();
       if (_cp && _cp.contains("AmmoId")) _ammoId = String(_cp.getString("AmmoId"));
+      if (_cp && _cp.contains("GunId")) _gunIdCd = String(_cp.getString("GunId"));
+      if (_cp && _cp.contains("AttachmentId")) _attIdCd = String(_cp.getString("AttachmentId"));
       if (_cp && _cp.contains("sb_upgrade")) _upgradeKind = String(_cp.getString("sb_upgrade"));
+      if (_cp && _cp.contains("sb_desc")) _sbDesc = String(_cp.getString("sb_desc"));
+      if (_cp && _cp.contains("sb_prereq")) _sbPrereq = String(_cp.getString("sb_prereq"));
       if (_cp && _cp.contains("sb_sell_gun")) {
         _sellGunId = String(_cp.getString("sb_sell_gun"));
         _sellRefundCopper = Math.max(1, Number(_cp.getInt("sb_sell_refund") || 10));
@@ -1202,8 +1264,9 @@ function _sb_parseCachedRecipeTemplate(_sb_srv, _rawSnbt) {
       if (_be) {
         let _bt = _be.copyTag();
         if (_bt && _bt.contains("EntityType")) {
-          let _et = String(_bt.getString("EntityType")).replace("superbwarfare:", "").replace("fcp:", "").toUpperCase();
-          _dName = "[載具貨櫃] " + _et;
+          let _etRaw = String(_bt.getString("EntityType"));
+          let _etZh = (typeof _sb_zhItemName === "function") ? _sb_zhItemName(_etRaw) : _etRaw.replace("superbwarfare:", "").replace("fcp:", "").toUpperCase();
+          _dName = "[載具貨櫃] " + _etZh;
         }
       }
     } catch (_eBe) {}
@@ -1216,7 +1279,11 @@ function _sb_parseCachedRecipeTemplate(_sb_srv, _rawSnbt) {
     sellMaxStack: Math.max(1, Number(_sellStack.maxStackSize || 64)),
     sellId: _sellId,
     ammoId: _ammoId,
+    gunId: _gunIdCd,
+    attachmentId: _attIdCd,
     upgradeKind: _upgradeKind,
+    sbDesc: _sbDesc,
+    sbPrereq: _sbPrereq,
     copperCost: _copperCost,
     buyMat1: _buyMat1,
     buyMat2: _buyMat2,
@@ -1297,6 +1364,138 @@ function _sb_buildShopInvSnap(_sb_srv, _sb_pl) {
   };
 }
 
+function _sb_resolveOfferGuidance(_catKey, _tpl, _sb_p) {
+  let _desc = String((_tpl && _tpl.sbDesc) || "").trim();
+  let _prereq = String((_tpl && _tpl.sbPrereq) || "").trim();
+  if (_desc && _prereq) return { description: _desc, prereqHint: _prereq };
+
+  let _uk = String((_tpl && _tpl.upgradeKind) || "");
+  let _cat = String(_catKey || "").toLowerCase();
+  let _wallLv = (_sb_p && typeof _sb_p.getInt === "function") ? Number(_sb_p.getInt("sb_wall_lv")) : 0;
+  let _coreLv = (_sb_p && typeof _sb_p.getInt === "function") ? Math.max(1, Number(_sb_p.getInt("sb_core_lv"))) : 1;
+  let _gateLv = (_sb_p && typeof _sb_p.getInt === "function") ? Math.max(1, Number(_sb_p.getInt("sb_gate_lv"))) : 1;
+  let _powerLv = (_sb_p && typeof _sb_p.getInt === "function") ? Number(_sb_p.getInt("sb_power_lv")) : 0;
+
+  if (_uk) {
+    let _uMap = {
+      core_hp: { desc: "提升基地核心最大血量，確保耐受夜間破門與重型攻城傷害", prereq: "核心Lv不可超過圍牆Lv (目前核心Lv" + _coreLv + "/圍牆Lv" + _wallLv + ")" },
+      wall_gate: { desc: "自動展開/擴建基地主結構、外牆防線、城門與基地衛兵編制", prereq: (_wallLv >= 2 ? ("需核心Lv" + _wallLv + "＋城門Lv" + _wallLv) : "無額外建築前置・基地主進度關鍵") },
+      early_med_tent: { desc: "於基地建立戰地急救站：12m 內友方自動獲得生命再生", prereq: "T0 推薦優先建造・開局續戰" },
+      early_watch_radar: { desc: "於基地建立探照雷達塔：48m 夜間自動標記來襲敵軍位置", prereq: "T0 推薦優先建造・強化夜戰預警" },
+      early_barbed_ring: { desc: "於四門兩翼架設鐵絲網拒馬減速帶，延緩敵軍衝門", prereq: "需圍牆 Lv1・不阻擋車道通行" },
+      early_ammo_bench: { desc: "於基地建立彈藥整備作坊：每日破曉自動配發戰備虛擬彈藥", prereq: "需圍牆 Lv1・長期省錢首選" },
+      b1_ae2: { desc: "解鎖 B1 地下室自供電 AE2 終端機房，支援礦機入庫與商店直扣料", prereq: "需圍牆 Lv2・後續可升量子傳輸" },
+      ae2_lv2: { desc: "礦機產出直接量子傳輸至 B1 AE2 倉儲並啟用前線量子補彈", prereq: "需圍牆 Lv3＋電網 Lv2" },
+      ae2_lv3: { desc: "全員解鎖無線合成終端與 10×256k 超大容量倉儲網路", prereq: "需圍牆 Lv4＋電網 Lv3" },
+      power_grid: { desc: "供電基地砲塔、AE2、雷射礦機並提供全軍戰術增益", prereq: "需圍牆 Lv" + (_powerLv + 1) + "（停電將導致砲塔停機）" },
+      army_upgrade: { desc: "全面提升基地守衛與五路戰線士兵的裝備階級與出兵數量", prereq: "兵營階級不可超過圍牆 Lv" + _wallLv },
+      ct_drone_hangar: { desc: "部署防空戰鬥無人機巡航基地上空，自動截擊來襲敵機與空投威脅", prereq: "需圍牆 Lv2＋電網 Lv1" },
+      ct_weather_shield: { desc: "在基地 120m 範圍展開氣象護盾，免疫末日風暴與酸雨侵蝕", prereq: "需電網 Lv1" },
+      ct_stellar_cannon: { desc: "建造恆星軌道砲，可遠距轟擊並摧毀敵方主堡護盾塔", prereq: "需圍牆 Lv3＋電網 Lv2" },
+      ct_rocket_shipyard: { desc: "建造太空船塢以發射軌道礦產輸出合約換取高階遙測晶片", prereq: "需圍牆 Lv3＋電網 Lv2＋AE2" },
+      mffs_gate_shield: { desc: "於基地四門展開 2000 HP 優先抗傷 MFFS 力場護盾並自動回充", prereq: "需圍牆 Lv2＋電網 Lv2" },
+      security_minefield: { desc: "於外門周圍布設 12 組零誤傷智慧反步兵雷區", prereq: "需圍牆 Lv2" },
+      tempad_network: { desc: "連結核心、前哨與礦機的 Tempad 時間門瞬間調度傳送網", prereq: "需圍牆 Lv2＋電網 Lv1" },
+      res_miner_yield: { desc: "軌道研發：所有採礦機產出翻倍（×2）", prereq: "需太空船塢或圍牆 Lv3＋火箭組件×2" },
+      res_turret_overclock: { desc: "軌道研發：全體砲塔傷害 +35% 且額外鎖定 +1 目標", prereq: "需太空船塢或圍牆 Lv3＋火箭組件×2" },
+      res_guard_augments: { desc: "軌道研發：我方衛隊常駐抗性 I＋迅捷 I 強化", prereq: "需太空船塢或圍牆 Lv3＋火箭組件×2" },
+      gate_upgrade: { desc: "全面強化基地四座城門耐打度、防爆能力與自動近距感應", prereq: "下一階需圍牆 Lv" + _gateLv },
+      repair_gates: { desc: "立即修復破損城門與外圍受損圍牆方塊", prereq: "免材料快速搶修（5 銅）" },
+      repair_all_base: { desc: "掃描並統一修復四門、電網與基地內所有破損結構", prereq: "免材料全基地總搶修（1 銅）" },
+      gunsmith: { desc: "解鎖或升級戰術槍匠官，開放更高階槍械、瞄具與回收賣槍", prereq: "Lv2 需圍牆 Lv2・Lv3 需圍牆 Lv4" },
+      tech_trader: { desc: "解鎖科技物資商：收購多餘礦石並代工 CelesTech/AE2 元件", prereq: "T0 即可解鎖・換幣與科技核心" },
+      engineer: { desc: "解鎖基地工程師：販售挖礦機、供電設施、防爆建材與 MFFS", prereq: "需圍牆 Lv2" },
+      medic_trader: { desc: "解鎖戰地醫護官：藥劑、復活圖騰、個人背包與 CelesTech 義體", prereq: "需圍牆 Lv2" },
+      armorer: { desc: "解鎖或升級防具商，逐步開放現代防彈甲、地獄合金與動力外骨骼", prereq: "Lv1需圍牆Lv2・Lv2需圍牆Lv3・Lv3需圍牆Lv4" },
+      heavy_arms: { desc: "解鎖重裝軍火官：批發重型槍械、RPG、C4 與哨戒砲塔", prereq: "需圍牆 Lv2" },
+      vehicle: { desc: "解鎖軍武載具官與停機坪：裝甲戰車、武裝直升機與砲彈飛彈", prereq: "需圍牆 Lv4（Lv5 開頂級戰車/戰機）" },
+      hire_shieldman: { desc: "招募 1 名個人隨從盾衛兵（前排抗傷・各兵種上限 2 名，總計 6 名）", prereq: "免佔基地人數・可用戰術手機切換指令" },
+      hire_crossbowman: { desc: "招募 1 名個人隨從連弩兵（中距壓制・各兵種上限 2 名，總計 6 名）", prereq: "免佔基地人數・跟隨個人防裝/武器階級" },
+      hire_bowman: { desc: "招募 1 名個人隨從弓箭手（遠距支援・各兵種上限 2 名，總計 6 名）", prereq: "免佔基地人數・跟隨個人防裝/武器階級" },
+      hire_armor_up: { desc: "永久提升個人隨從衛隊防禦護甲階級（現有與新招士兵同步換裝）", prereq: "個人隨從專用強化" },
+      hire_weapon_up: { desc: "永久提升個人隨從衛隊武器火力階級（現有與新招士兵同步換裝）", prereq: "個人隨從專用強化" },
+      skip_to_night: { desc: "將時間推進至傍晚入夜以加速測試或提前迎戰夜晚波次", prereq: "消耗 1 銅幣・可連按快進" },
+      vehicle_rearm: { desc: "立即修復 14m 內所有 Superb Warfare 載具滿血並充滿電量", prereq: "免工具快速戰地整補" }
+    };
+    if (_uMap[_uk]) {
+      return { description: _desc || _uMap[_uk].desc, prereqHint: _prereq || _uMap[_uk].prereq };
+    }
+    if (_uk.indexOf("bp:") === 0) {
+      return { description: _desc || "自動裝備或升級個人戰術背包至背部欄位（完整保留原背包內物品）", prereqHint: _prereq || "免手動拆裝・自動繼承物資" };
+    }
+    if (_uk.indexOf("bp_upg:") === 0) {
+      return { description: _desc || "購買後直接嵌入你的個人戰術背包升級槽並立即生效", prereqHint: _prereq || "需已持有個人戰術背包" };
+    }
+    if (_uk.indexOf("imp:") === 0) {
+      return { description: _desc || "CelesTech 永久神經/機體強化，死亡與重生後永久保留效果", prereqHint: _prereq || "高階需遙測晶片/鋼板/火箭組件" };
+    }
+    if (_uk.indexOf("tur:") === 0) {
+      return { description: _desc || "即時套用於此座砲塔（換槍/強化火力/改裝座架/切換省電或回收）", prereqHint: _prereq || "砲塔需連接基地電網方能開火" };
+    }
+    if (_uk.indexOf("outpost_") === 0) {
+      return { description: _desc || "強化此我方前哨站的駐軍、補給或專精設施", prereqHint: _prereq || "僅限已奪取的我方前哨使用" };
+    }
+  }
+
+  if (_tpl && _tpl.isSellGun) {
+    return {
+      description: _desc || ("回收背包內的「" + _tpl.sellGunName + "」，按軍火原價 60% 退還銅幣至個人餘額"),
+      prereqHint: _prereq || "點擊立即回收並入帳"
+    };
+  }
+  if (_tpl && _tpl.isVirtualAmmo) {
+    let _cal = String(_tpl.ammoId || "").replace("tacz:", "").toUpperCase();
+    return {
+      description: _desc || ("購買後直接存入虛擬彈藥庫（" + _cal + " 口徑），裝彈時自動優先消耗"),
+      prereqHint: _prereq || "免佔背包格子・可按 [F1] 一鍵補滿"
+    };
+  }
+  let _gunCalHint = function (_gid) {
+    let _g = String(_gid || "").toLowerCase();
+    if (_g.indexOf("glock") >= 0 || _g.indexOf("mp5") >= 0 || _g.indexOf("hk45") >= 0) return "適用口徑 9mm / .45ACP・同型號限持 1 把";
+    if (_g.indexOf("ump45") >= 0 || _g.indexOf("vector45") >= 0) return "適用口徑 .45ACP・同型號限持 1 把";
+    if (_g.indexOf("spas") >= 0 || _g.indexOf("aa12") >= 0) return "適用口徑 12G 霰彈・同型號限持 1 把";
+    if (_g.indexOf("ak47") >= 0 || _g.indexOf("sks") >= 0 || _g.indexOf("rpk") >= 0 || _g.indexOf("aksopmod") >= 0 || _g.indexOf("rpd") >= 0 || _g.indexOf("pego762") >= 0) return "適用口徑 7.62×39mm・同型號限持 1 把";
+    if (_g.indexOf("m700") >= 0 || _g.indexOf("ai_awp") >= 0 || _g.indexOf("scar_h") >= 0 || _g.indexOf("hk417") >= 0 || _g.indexOf("nova6") >= 0 || _g.indexOf("migraine3") >= 0 || _g.indexOf("wawan2000") >= 0) return "適用口徑 .308 Win・同型號限持 1 把";
+    if (_g.indexOf("m107") >= 0) return "適用口徑 .50 BMG 反器材彈・同型號限持 1 把";
+    if (_g.indexOf("rpg7") >= 0) return "適用 RPG 火箭彈・對重裝/主堡護盾極有效";
+    if (_g.indexOf("p90") >= 0) return "適用口徑 5.7×28mm・50 發高速衝鋒槍";
+    return "適用口徑 5.56×45mm・同型號限持 1 把";
+  };
+
+  if (_cat === "gs_guns" || _cat === "gs_dto" || _cat === "ha_weapons") {
+    if (_tpl && _tpl.gunId) {
+      return { description: _desc || "購入制式火器，可配合 [F1 一鍵補彈] 自動對應所需口徑", prereqHint: _prereq || _gunCalHint(_tpl.gunId) };
+    }
+    return { description: _desc || "爆破／戰術武器補給（C4 可炸穿敵方主堡護盾與牆體）", prereqHint: _prereq || "重火力對主堡與精英敵軍極有效" };
+  }
+  if (_cat === "gs_sights" || _cat === "qm_sights" || _cat === "ha_attachments") {
+    return { description: _desc || "拿著槍枝按 [Z] 即可裝卸的戰術瞄具、消音器與擴容彈匣", prereqHint: _prereq || "支援 TaCZ / DTO 相容武器槽位" };
+  }
+  if (_cat.indexOf("arm_") === 0) {
+    return { description: _desc || "穿戴型戰術防具／護具，提升生存率與戰場機動性", prereqHint: _prereq || (_cat === "arm_iron" ? "防具商 Lv2 解鎖地獄合金與外骨骼" : "進階防具・注意檢查所需金屬錠") };
+  }
+  if (_cat === "ha_turrets") {
+    return { description: _desc || "部署於基地或前哨後右鍵即可配槍與升級火力（需基地電網供電）", prereqHint: _prereq || "高階彈頭與砲塔需基地圍牆 Lv4～Lv5" };
+  }
+  if (_cat.indexOf("veh_") === 0) {
+    return { description: _desc || "裝甲載具貨櫃／彈藥／維修裝備，放置後右鍵展開載具", prereqHint: _prereq || "請預留空曠地坪展開，可用撬棍回收" };
+  }
+  if (_cat.indexOf("tech_") === 0) {
+    return { description: _desc || "礦產換取銀幣或以硬幣＋礦錠代工高階科技/AE2/Tempad 元件", prereqHint: _prereq || "可用於基地擴建、載具與軌道研發" };
+  }
+  if (_cat.indexOf("eng_") === 0) {
+    return { description: _desc || "自動化採礦、供電網路、防爆建材與 MFFS 力場防禦零件", prereqHint: _prereq || "建議搭配 [挖礦機] 與基地電網使用" };
+  }
+  if (_cat.indexOf("med_") === 0) {
+    return { description: _desc || "戰地治療藥水、醫療包與復活圖騰，大幅降低倒地風險", prereqHint: _prereq || "戰鬥前建議常備醫療包與金蘋果" };
+  }
+  if (_cat.indexOf("qm_") === 0) {
+    return { description: _desc || "戰場基礎防禦、呼叫支援信標、口糧與三階硬幣兌換", prereqHint: _prereq || "左鍵買 1 組・Shift+左鍵買 5 組" };
+  }
+  return { description: _desc || "", prereqHint: _prereq || "" };
+}
+
 function _sb_parseShopOffers(_sb_srv, _sb_p, _sb_pl, _sb_cat) {
   let _shop = _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl);
   if (!_shop || !_shop.recipes) return null;
@@ -1308,6 +1507,7 @@ function _sb_parseShopOffers(_sb_srv, _sb_p, _sb_pl, _sb_cat) {
       let _tpl = _sb_parseCachedRecipeTemplate(_sb_srv, _shop.recipes[_i]);
       if (!_tpl) continue;
       let _canFit = (_tpl.isVirtualAmmo || _tpl.isInstantUpgrade) ? true : _snap.canFit(_tpl.sellStack, _tpl.sellMaxStack, _tpl.sellCount);
+      let _guide = _sb_resolveOfferGuidance(_sb_cat, _tpl, _sb_p);
       _parsed.push({
         index: _i,
         displayName: _tpl.displayName,
@@ -1315,6 +1515,8 @@ function _sb_parseShopOffers(_sb_srv, _sb_p, _sb_pl, _sb_cat) {
         sellId: _tpl.sellId,
         ammoId: _tpl.ammoId,
         upgradeKind: _tpl.upgradeKind,
+        description: _guide.description,
+        prereqHint: _guide.prereqHint,
         copperCost: _tpl.copperCost,
         buyMat1: _tpl.buyMat1.isEmpty() ? _tpl.buyMat1 : _tpl.buyMat1.copy(),
         buyMat2: _tpl.buyMat2.isEmpty() ? _tpl.buyMat2 : _tpl.buyMat2.copy(),
@@ -1344,13 +1546,14 @@ function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _s
     _sb_pl.tell("§c[商店] 找不到商店分類：" + _catKey);
     return false;
   }
+  let _emptyHint = "";
   if (_catalog.offers.length === 0) {
-    if (typeof _sb_emptyShopHint === "function") {
-      _sb_pl.tell("§e[商店] §f「" + _catalog.title + "§f」目前沒有可買項目。" + _sb_emptyShopHint(_catKey, _sb_p));
-    } else {
-      _sb_pl.tell("§e[商店] §f「" + _catalog.title + "§f」目前項目已全數解鎖或需更高基地／防具商階級！");
+    _emptyHint = (typeof _sb_emptyShopHint === "function")
+      ? String(_sb_emptyShopHint(_catKey, _sb_p, _sb_pl) || "")
+      : "§f這個分頁目前沒有可買項目：可能已全部解鎖，或需要更高的基地／商人等級。輸入 §b/bastion guide§f 查看解鎖條件。";
+    if (!_sb_fbMsg) {
+      _sb_pl.tell("§e[商店] §f「" + _catalog.title + "§f」目前沒有可買項目。" + _emptyHint);
     }
-    return false;
   }
   try {
     let _Net = _sb_shopCls("com.starfall.bridge.StarfallHoloNetwork");
@@ -1368,7 +1571,8 @@ function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _s
       _offersList.add(_Net.makeShopOffer(
         _o.index, _o.displayName, _o.sellStack, _o.copperCost,
         _o.buyMat1, _o.buyMat2, _o.ownedMat1, _o.ownedMat2,
-        _o.isVirtualAmmo, _o.isInstantUpgrade, _o.canFitBag
+        _o.isVirtualAmmo, _o.isInstantUpgrade, _o.canFitBag,
+        String(_o.description || ""), String(_o.prereqHint || "")
       ));
     }
 
@@ -1381,7 +1585,7 @@ function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _s
     }
     _Net.sendShopCatalog(
       _sb_pl, _catKey, _catalog.title, _pBal, _tBal, _free,
-      _tabsList, _offersList, String(_sb_fbMsg || ""), Boolean(_sb_fbErr)
+      _tabsList, _offersList, String(_sb_fbMsg || ""), Boolean(_sb_fbErr), _emptyHint
     );
     _VE.sendHudSync(_sb_pl);
     return true;
@@ -1590,7 +1794,7 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
   } else if (_offer.isInstantUpgrade) {
     let _dynRes = null;
     let _uOk = false;
-    if (_offer.upgradeKind.indexOf("imp:") === 0 || _offer.upgradeKind.indexOf("tur:") === 0 || _offer.upgradeKind.indexOf("outpost_spec:") === 0 || _offer.upgradeKind === "vehicle_rearm" || _offer.upgradeKind.indexOf("bp:") === 0 || _offer.upgradeKind.indexOf("bp_upg:") === 0) {
+    if (_offer.upgradeKind.indexOf("imp:") === 0 || _offer.upgradeKind.indexOf("tur:") === 0 || _offer.upgradeKind.indexOf("outpost_spec:") === 0 || _offer.upgradeKind.indexOf("outpost_garrison:") === 0 || _offer.upgradeKind.indexOf("outpost_resupply:") === 0 || _offer.upgradeKind.indexOf("outpost_fortify:") === 0 || _offer.upgradeKind === "vehicle_rearm" || _offer.upgradeKind.indexOf("bp:") === 0 || _offer.upgradeKind.indexOf("bp_upg:") === 0) {
       _dynRes = _sb_executeDynamicUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _offer.upgradeKind);
       _uOk = Boolean(_dynRes && _dynRes.ok);
     } else {
@@ -1788,6 +1992,37 @@ function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
       return { ok: Boolean(_rSp && _rSp.ok), closeAfter: Boolean(_rSp && _rSp.ok), message: String((_rSp && _rSp.message) || "§c前哨專精套用失敗") };
     }
     return { ok: false, message: "§c前哨專精系統尚未載入" };
+  }
+
+  if (_sb_kind.indexOf("outpost_garrison:") === 0) {
+    let _opIdxG = parseInt(_sb_kind.substring(17) || "0", 10);
+    if (typeof _sb_upgradeOutpostGarrison === "function") {
+      let _rUg = _sb_upgradeOutpostGarrison(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _opIdxG, true);
+      return { ok: Boolean(_rUg && _rUg.ok), closeAfter: false, message: String((_rUg && _rUg.message) || "§c前哨駐軍擴編失敗") };
+    }
+    return { ok: false, message: "§c前哨駐軍擴編系統尚未載入" };
+  }
+
+  if (_sb_kind.indexOf("outpost_resupply:") === 0) {
+    let _opIdxR = parseInt(_sb_kind.substring(17) || "0", 10);
+    if (typeof _sb_upgradeOutpostResupply === "function") {
+      let _rUr = _sb_upgradeOutpostResupply(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _opIdxR, true);
+      return { ok: Boolean(_rUr && _rUr.ok), closeAfter: false, message: String((_rUr && _rUr.message) || "§c前哨自動補給站升級失敗") };
+    }
+    return { ok: false, message: "§c前哨自動補給系統尚未載入" };
+  }
+
+  if (_sb_kind.indexOf("outpost_fortify:") === 0) {
+    let _opIdxF = parseInt(_sb_kind.substring(16) || "0", 10);
+    if (typeof _sb_cmdOutpostFortify === "function") {
+      let _okFort = Boolean(_sb_cmdOutpostFortify(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _opIdxF, true));
+      return {
+        ok: _okFort,
+        closeAfter: false,
+        message: _okFort ? "§a✔ 已完成橋頭堡鋼鐵加固！" : "§e此據點已完成橋頭堡加固或不符合條件"
+      };
+    }
+    return { ok: false, message: "§c前哨橋頭堡系統尚未載入" };
   }
 
   if (_sb_kind.indexOf("bp:") === 0) {

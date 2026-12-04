@@ -4444,6 +4444,8 @@ function _sb_cmdDiff(_sb_srv, _sb_p, _sb_target, _sb_diffInput) {
       for (let _wi = 0; _wi < 24; _wi++) {
         _sb_p.putBoolean("sb_wf_built_" + _wi, false);
         _sb_p.remove("sb_wf_owner_" + _wi);
+        _sb_p.putInt("sb_wf_garrison_lv_" + _wi, 0);
+        _sb_p.putInt("sb_wf_resupply_lv_" + _wi, 0);
       }
       if (_sb_srv.overworld()) {
         _sb_ensureCitadel(_sb_srv, _sb_srv.overworld(), _sb_p);
@@ -6217,7 +6219,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     let _newCnt = _curGuards.counts[_rMeta.role] + 1;
     let _isLv1Rookie = (_pgTiers.armorLv === 1 && _pgTiers.weaponLv === 1);
     _sb_srv.runCommandSilent("playsound minecraft:entity.villager.yes master @a " + Number(_sb_pl.x).toFixed(1) + " " + Number(_sb_pl.y).toFixed(1) + " " + Number(_sb_pl.z).toFixed(1) + " 1.0 1.0");
-    _sb_pl.tell("§a§l[衛隊報到] §f已招募 1 名「" + _rMeta.zh + "」（目前 §e" + _newCnt + "/5 名§f｜防Lv" + _pgTiers.armorLv + "/武Lv" + _pgTiers.weaponLv + "）！" + (_isLv1Rookie ? " §7(初始為菜兵裝備，可於司令官升級個人衛隊防裝＆武器)" : ""));
+    _sb_pl.tell("§a§l[衛隊報到] §f已招募 1 名「" + _rMeta.zh + "」（目前 §e" + _newCnt + "/2 名§f｜防Lv" + _pgTiers.armorLv + "/武Lv" + _pgTiers.weaponLv + "）！" + (_isLv1Rookie ? " §7(初始為菜兵裝備，可於司令官升級個人衛隊防裝＆武器)" : ""));
     return true;
   }
 
@@ -7001,7 +7003,12 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
     _sb_p.putInt("sb_wf_cap_stage_" + _wi, 0);
     _sb_p.putInt("sb_wf_ecap_fp_" + _wi, 0);
     _sb_p.putInt("sb_wf_ecap_alert_" + _wi, 0);
+    _sb_p.putInt("sb_wf_garrison_lv_" + _wi, 0);
+    _sb_p.putInt("sb_wf_resupply_lv_" + _wi, 0);
+    _sb_p.remove("sb_wf_spec_" + _wi);
+    _sb_p.putBoolean("sb_wf_fortified_" + _wi, false);
   }
+  _sb_p.putInt("sb_wf_resupply_ops", 0);
   _sb_p.putInt("sb_wf_last_wave_tick", 0);
   _sb_p.putBoolean("sb_wf_initial_built", false);
   _sb_p.putBoolean("sb_wf_v3_built", false);
@@ -7415,6 +7422,8 @@ ServerEvents.tick(_sb_ev => {
         _sb_p.remove("sb_wf_y_" + _ri0);
         _sb_p.putInt("sb_wf_cap_fp_" + _ri0, 0);
         _sb_p.putInt("sb_wf_cap_stage_" + _ri0, 0);
+        _sb_p.putInt("sb_wf_garrison_lv_" + _ri0, 0);
+        _sb_p.putInt("sb_wf_resupply_lv_" + _ri0, 0);
       }
       _wfOps0 = _sb_buildWarfrontOutpostList(_sb_p);
       let _builtInit = 0;
@@ -7753,6 +7762,9 @@ ServerEvents.tick(_sb_ev => {
       }
       if (typeof _sb_tickSpecializedOutposts === "function") {
         try { _sb_tickSpecializedOutposts(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eSo) {}
+      }
+      if (typeof _sb_tickOutpostResupply === "function") {
+        try { _sb_tickOutpostResupply(_sb_srv, _sb_overworld, _sb_p, _sb_base40); } catch (_eOrs) {}
       }
       return;
     }
@@ -8315,10 +8327,6 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
         )
         .then(
-          _sb_Cmd.literal("outpost")
-            .then(_sb_Cmd.literal("fortify").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdOutpostFortify(_s, _w, _p, _pl))))
-        )
-        .then(
           _sb_Cmd.literal("pregen")
             .requires(_sb_src => _sb_src.hasPermission(2))
             .executes(_sb_exec((_s, _w, _p, _pl) => {
@@ -8828,6 +8836,26 @@ ServerEvents.commandRegistry(_sb_ev => {
         )
         .then(
           _sb_Cmd.literal("outpost")
+            .executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOutpostStatus === "function") _sb_cmdOutpostStatus(_s, _w, _p, _pl);
+            }))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOutpostStatus === "function") _sb_cmdOutpostStatus(_s, _w, _p, _pl);
+            })))
+            .then(_sb_Cmd.literal("shop").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (!_pl) { _sb_replyTarget(_s, "§c[前哨商店] 需由玩家執行。"); return; }
+              let _opS = (typeof _sb_findNearestFriendlyOutpost === "function") ? _sb_findNearestFriendlyOutpost(_p, _pl, 28) : null;
+              if (!_opS || _opS.owner !== "friendly" || !_p.getBoolean("sb_wf_built_" + _opS.idx)) {
+                _pl.tell("§e[前哨商店] §f請靠近任一已奪取的我方前哨（28m 內）或直接右鍵前哨核心！");
+                return;
+              }
+              if (typeof _sb_openCategoryShop === "function") {
+                _sb_openCategoryShop(_s, _w, _p, _pl, "outpost_spec_" + _opS.idx, "", false);
+              }
+            })))
+            .then(_sb_Cmd.literal("fortify").executes(_sb_exec((_s, _w, _p, _pl) => {
+              if (typeof _sb_cmdOutpostFortify === "function") _sb_cmdOutpostFortify(_s, _w, _p, _pl);
+            })))
             .then(
               _sb_Cmd.literal("spec")
                 .then(_sb_Cmd.literal("bunker").executes(_sb_exec((_s, _w, _p, _pl) => {
@@ -8839,6 +8867,68 @@ ServerEvents.commandRegistry(_sb_ev => {
                 .then(_sb_Cmd.literal("ae2_hub").executes(_sb_exec((_s, _w, _p, _pl) => {
                   if (typeof _sb_applyOutpostSpec === "function") _sb_applyOutpostSpec(_s, _w, _p, _pl, "ae2_hub", null, false);
                 })))
+            )
+            .then(
+              _sb_Cmd.literal("upgrade")
+                .then(_sb_Cmd.literal("garrison").executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_upgradeOutpostGarrison === "function") _sb_upgradeOutpostGarrison(_s, _w, _p, _pl, null, false);
+                })))
+                .then(_sb_Cmd.literal("resupply").executes(_sb_exec((_s, _w, _p, _pl) => {
+                  if (typeof _sb_upgradeOutpostResupply === "function") _sb_upgradeOutpostResupply(_s, _w, _p, _pl, null, false);
+                })))
+                .then(
+                  _sb_Cmd.argument("idx", _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").integer(0, 23))
+                    .then(
+                      _sb_Cmd.literal("garrison")
+                        .executes(_sb_ctx => {
+                          let _s = _sb_ctx.source.server;
+                          let _p = _s.persistentData;
+                          _sb_ensureDefaults(_p);
+                          let _idx = Number(_sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").getInteger(_sb_ctx, "idx"));
+                          let _pl = _sb_ctx.source.player;
+                          if (typeof _sb_upgradeOutpostGarrison === "function") _sb_upgradeOutpostGarrison(_s, _s.overworld(), _p, _pl, _idx, false);
+                          return 1;
+                        })
+                        .then(
+                          _sb_Cmd.literal("force")
+                            .requires(_sb_src => _sb_src.hasPermission(2))
+                            .executes(_sb_ctx => {
+                              let _s = _sb_ctx.source.server;
+                              let _p = _s.persistentData;
+                              _sb_ensureDefaults(_p);
+                              let _idx = Number(_sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").getInteger(_sb_ctx, "idx"));
+                              let _pl = _sb_ctx.source.player;
+                              if (typeof _sb_upgradeOutpostGarrison === "function") _sb_upgradeOutpostGarrison(_s, _s.overworld(), _p, _pl, _idx, true);
+                              return 1;
+                            })
+                        )
+                    )
+                    .then(
+                      _sb_Cmd.literal("resupply")
+                        .executes(_sb_ctx => {
+                          let _s = _sb_ctx.source.server;
+                          let _p = _s.persistentData;
+                          _sb_ensureDefaults(_p);
+                          let _idx = Number(_sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").getInteger(_sb_ctx, "idx"));
+                          let _pl = _sb_ctx.source.player;
+                          if (typeof _sb_upgradeOutpostResupply === "function") _sb_upgradeOutpostResupply(_s, _s.overworld(), _p, _pl, _idx, false);
+                          return 1;
+                        })
+                        .then(
+                          _sb_Cmd.literal("force")
+                            .requires(_sb_src => _sb_src.hasPermission(2))
+                            .executes(_sb_ctx => {
+                              let _s = _sb_ctx.source.server;
+                              let _p = _s.persistentData;
+                              _sb_ensureDefaults(_p);
+                              let _idx = Number(_sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").getInteger(_sb_ctx, "idx"));
+                              let _pl = _sb_ctx.source.player;
+                              if (typeof _sb_upgradeOutpostResupply === "function") _sb_upgradeOutpostResupply(_s, _s.overworld(), _p, _pl, _idx, true);
+                              return 1;
+                            })
+                        )
+                    )
+                )
             )
         )
         .then(
