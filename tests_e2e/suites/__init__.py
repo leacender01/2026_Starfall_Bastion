@@ -74,6 +74,15 @@ def reset_shared_server_state(
         run_probe(server, f"reset_player_cds {player_name}")
     except Exception:
         pass
+    try:
+        p_chk = run_probe(server, f"player {player_name}")
+        for _ in range(16):
+            if p_chk.get("alive", False) is True and not p_chk.get("dead", False):
+                break
+            time.sleep(0.5)
+            p_chk = run_probe(server, f"player {player_name}")
+    except Exception:
+        pass
     run_probe(server, f"clear_inv {player_name}")
     run_probe(server, f"give_starter {player_name}")
     run_probe(server, f"set_gamemode {player_name} survival")

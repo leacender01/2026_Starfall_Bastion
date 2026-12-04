@@ -240,12 +240,22 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
 
   let _placeNode = function (_nomAng, _nomRad, _angJitDeg, _radJitFrac, _lane, _code, _tier, _defOwner, _labelBase) {
     let _idx = _nodes.length;
-    let _minRad = (_defOwner === "friendly") ? 95 : 175;
-    let _maxRad = (_defOwner === "friendly") ? 148 : Math.max(220, _citDist - 100);
+    let _minRad = (_defOwner === "friendly") ? 115 : 175;
+    let _maxRad = (_defOwner === "friendly") ? 165 : Math.max(220, _citDist - 100);
     let _bestX = Math.round(_cx + Math.cos(_nomAng) * _nomRad);
     let _bestZ = Math.round(_cz + Math.sin(_nomAng) * _nomRad);
     let _foundValid = false;
     let _angRad = (_angJitDeg * Math.PI) / 180.0;
+    let _isValidBaseEndDist = function (_px, _pz) {
+      if (_defOwner !== "friendly") return true;
+      return Math.min(
+        Math.hypot(_px - (_cx + 71), _pz - (_cz + 71)),
+        Math.hypot(_px - (_cx + 71), _pz - _cz),
+        Math.hypot(_px - _cx, _pz - (_cz + 71)),
+        Math.hypot(_px - _cx, _pz - (_cz - 71)),
+        Math.hypot(_px - (_cx - 71), _pz - _cz)
+      ) >= 34.0;
+    };
 
     for (let _try = 0; _try < 96; _try++) {
       let _jitA = (_rng() * 2.0 - 1.0) * _angRad * (_try >= 32 ? 1.45 : 1.0);
@@ -256,7 +266,7 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
       let _tz = Math.round(_cz + Math.sin(_a) * _r);
       let _dCore = Math.hypot(_tx - _cx, _tz - _cz);
       let _dCit = Math.hypot(_tx - _rx, _tz - _rz);
-      if (_dCore < 95 || _dCit < 95) continue;
+      if (_dCore < 115 || _dCit < 95 || !_isValidBaseEndDist(_tx, _tz)) continue;
       let _minSep = 1e9;
       for (let _ni = 0; _ni < _nodes.length; _ni++) {
         let _sep = Math.hypot(_tx - _nodes[_ni].x, _tz - _nodes[_ni].z);
@@ -285,7 +295,7 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
             let _tz2 = Math.round(_cz + Math.sin(_aTry) * _rTry);
             let _dCore2 = Math.hypot(_tx2 - _cx, _tz2 - _cz);
             let _dCit2 = Math.hypot(_tx2 - _rx, _tz2 - _rz);
-            if (_dCore2 < 95 || _dCit2 < 95) continue;
+            if (_dCore2 < 115 || _dCit2 < 95 || !_isValidBaseEndDist(_tx2, _tz2)) continue;
             let _minSep2 = 1e9;
             for (let _ni2 = 0; _ni2 < _nodes.length; _ni2++) {
               let _sep2 = Math.hypot(_tx2 - _nodes[_ni2].x, _tz2 - _nodes[_ni2].z);
@@ -317,15 +327,15 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
     return _idx;
   };
 
-  // 4 Friendly forward outposts spread across 4 separated perimeter sectors (guaranteed >= 95m separation)
-  let _idxF1 = _placeNode(_citAng, 118, 18, 0.14, "center", "[F1]", 1, "friendly", "友方中路前哨");
-  let _idxF2 = _placeNode(_citAng - Math.PI * 0.45, 122, 18, 0.14, "east", "[F2]", 1, "friendly", "友方東翼前哨");
-  let _idxF3 = _placeNode(_citAng + Math.PI * 0.45, 122, 18, 0.14, "south", "[F3]", 1, "friendly", "友方南翼前哨");
-  let _idxF4 = _placeNode(_citAng - Math.PI * 0.90, 120, 18, 0.14, "north", "[F4]", 1, "friendly", "友方北翼警戒哨");
+  // 4 Friendly forward outposts spread across 4 separated perimeter sectors (guaranteed >= 115m from core, >= 95m separation)
+  let _idxF1 = _placeNode(_citAng, 144, 16, 0.12, "center", "[F1]", 1, "friendly", "友方中路前哨");
+  let _idxF2 = _placeNode(_citAng - Math.PI * 0.45, 130, 18, 0.14, "east", "[F2]", 1, "friendly", "友方東翼前哨");
+  let _idxF3 = _placeNode(_citAng + Math.PI * 0.45, 130, 18, 0.14, "south", "[F3]", 1, "friendly", "友方南翼前哨");
+  let _idxF4 = _placeNode(_citAng - Math.PI * 0.90, 128, 18, 0.14, "north", "[F4]", 1, "friendly", "友方北翼警戒哨");
 
-  // Lane A: Center Spine Enemy Outposts (5..7 nodes from ~225m up to citadel - 140m)
+  // Lane A: Center Spine Enemy Outposts (5..7 nodes from ~245m up to citadel - 140m)
   let _cCnt = Math.max(4, Math.min(7, _cfg.centerEnemy));
-  let _aStart = 230;
+  let _aStart = 245;
   let _aEnd = Math.max(_aStart + 240, _citDist - 145);
   let _aIdxs = [];
   for (let _ci = 0; _ci < _cCnt; _ci++) {
@@ -823,6 +833,11 @@ function _sb_buildCircularOutpostGateFlares(_sb_lvl, _sb_p, _sb_op, _oy) {
   }
   for (let _ci = 0; _ci < _cellList.length; _ci++) {
     let _c = _cellList[_ci];
+    let _dxC = _c.x - _sb_op.x;
+    let _dzC = _c.z - _sb_op.z;
+    if (Math.hypot(_dxC, _dzC) <= 12.6 && !_sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _dxC, _dzC)) {
+      continue;
+    }
     let _curb = Boolean(_cellCurbMap[_c.k]);
     _sb_fillFoundationSkirt(_sb_lvl, _c.x, _oy, _c.z, _curb);
     _sb_safeSetBlock(_sb_lvl, _c.x, _oy - 1, _c.z, _curb ? "minecraft:polished_deepslate" : "minecraft:gray_concrete", "minecraft:polished_deepslate");
@@ -1037,7 +1052,7 @@ function _sb_tickOutpostGradualRepair(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
   // 1. Core pillar & sub-pillar support
   _queue.push({ x: _ox, y: _oy - 2, z: _oz, pref: "minecraft:deepslate_bricks", fb: "minecraft:stone_bricks" });
   _queue.push({ x: _ox, y: _oy - 1, z: _oz, pref: "minecraft:gray_concrete", fb: "minecraft:polished_deepslate" });
-  _queue.push({ x: _ox, y: _oy, z: _oz, pref: _isF ? "minecraft:iron_block" : "minecraft:crying_obsidian", fb: "minecraft:iron_block" });
+  _queue.push({ x: _ox, y: _oy, z: _oz, pref: _isF ? "oritech:iron_plating_block" : "minecraft:crying_obsidian", fb: "minecraft:iron_block" });
   _queue.push({ x: _ox, y: _oy + 1, z: _oz, pref: _isF ? "minecraft:emerald_block" : "minecraft:redstone_block", fb: "minecraft:emerald_block" });
 
   // 2. Circular deck floor (d <= 11.5) & perimeter wall (11.5 < d <= 12.5)
@@ -1065,7 +1080,7 @@ function _sb_tickOutpostGradualRepair(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
   for (let _px = -6; _px <= -5; _px++) {
     for (let _pz = -6; _pz <= -5; _pz++) {
       for (let _py = 0; _py <= _towerTop; _py++) {
-        let _tb = "superbwarfare:steel_block";
+        let _tb = (_py === 0) ? "oritech:machine_frame_block" : ((_py % 3 === 0) ? "oritech:carbon_plating_block" : "superbwarfare:steel_block");
         if (_py === _towerTop - 1) _tb = _isF ? "minecraft:emerald_block" : "minecraft:redstone_block";
         else if (_py === _towerTop) _tb = _isF ? "minecraft:sea_lantern" : "minecraft:shroomlight";
         _queue.push({ x: _ox + _px, y: _oy + _py, z: _oz + _pz, pref: _tb, fb: "minecraft:iron_block" });
@@ -2535,17 +2550,20 @@ function _sb_computeSlopeLimitedDeckProfile(_sb_lvl, _sb_geom, _yA, _yB, _hasB) 
     _deck[_s] = Math.max(_prev - 1, Math.min(_prev + 1, _next));
   }
   if (_hasB) {
+    let _maxStep = (_S > 0) ? Math.max(1, Math.ceil(Math.abs(_targetEndY - _yA) / _S)) : 1;
     _deck[0] = _yA;
     _deck[_S] = _targetEndY;
     for (let _bs = _S - 1; _bs >= 1; _bs--) {
-      if (_deck[_bs] > _deck[_bs + 1] + 1) _deck[_bs] = _deck[_bs + 1] + 1;
-      else if (_deck[_bs] < _deck[_bs + 1] - 1) _deck[_bs] = _deck[_bs + 1] - 1;
+      if (_deck[_bs] > _deck[_bs + 1] + _maxStep) _deck[_bs] = _deck[_bs + 1] + _maxStep;
+      else if (_deck[_bs] < _deck[_bs + 1] - _maxStep) _deck[_bs] = _deck[_bs + 1] - _maxStep;
     }
-    for (let _sCheck = 1; _sCheck <= _S; _sCheck++) {
+    for (let _sCheck = 1; _sCheck <= _S - 1; _sCheck++) {
       let _prevC = _deck[_sCheck - 1];
-      if (_deck[_sCheck] > _prevC + 1) _deck[_sCheck] = _prevC + 1;
-      else if (_deck[_sCheck] < _prevC - 1) _deck[_sCheck] = _prevC - 1;
+      if (_deck[_sCheck] > _prevC + _maxStep) _deck[_sCheck] = _prevC + _maxStep;
+      else if (_deck[_sCheck] < _prevC - _maxStep) _deck[_sCheck] = _prevC - _maxStep;
     }
+    _deck[0] = _yA;
+    _deck[_S] = _targetEndY;
   }
 
   // Identify contiguous true-tunnel spans (groundY - deckY >= 7 for >= 5 continuous steps)

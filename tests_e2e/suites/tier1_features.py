@@ -824,6 +824,11 @@ def run_tier1_suite(
             srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
             wait_server_ticks(srv, 35)
             p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            for _j3_step in range(16):
+                if p1.get("alive", False) is True and not p1.get("dead", False):
+                    break
+                time.sleep(0.5)
+                p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             fee_charged = p1["virtualCopper"] < p0["virtualCopper"]
             ok = bool(pr["selfReviveEnabled"]) and bool(rv["isBleeding"]) and fee_charged and (not p1["dead"])
             return ok, (

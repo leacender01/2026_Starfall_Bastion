@@ -331,10 +331,10 @@ ClientEvents.tick(_ev => {
             if (_pr && _pr.size() > 0) _HoloR.activate(_pr.get(0));
           } catch (_eHR) {}
         }
-        let _isTpShot = (_shot.prep === "cat3_miners" || _shot.prep === "cat3_outpost_bar" || _shot.prep === "cat4_cliff_npc" || _shot.prep === "cat4_hud" || _shot.prep === "cat6_citadel_hud");
+        let _isTpShot = (_shot.prep === "cat3_miners" || _shot.prep === "cat3_outpost_bar" || _shot.prep === "cat4_cliff_npc" || _shot.prep === "cat4_hud" || _shot.prep === "cat6_vehicles_combat" || _shot.prep === "cat6_citadel_hud");
         let _movedFar = _mc.player ? (Math.hypot(Number(_mc.player.x) - _e2e_prevX, Number(_mc.player.z) - _e2e_prevZ) > 8.0) : false;
         let _ready = _isTpShot ? ((_e2e_shotWait >= 95 && _movedFar) || _e2e_shotWait >= 120) : (_e2e_shotWait >= 28);
-        if (_shot.prep === "cat5_merchant" && _e2e_shotWait < 60) {
+        if (_shot.prep === "cat5_merchant" && _e2e_shotWait < 90) {
           let _ms = _mc.screen ? String(_mc.screen) : "";
           if (_ms.indexOf("StarfallBuyShopScreen") === -1) _ready = false;
         }

@@ -4018,8 +4018,10 @@ ServerEvents.commandRegistry(_ev => {
             let _prevPx72 = _pl ? Number(_pl.x) : 0;
             let _prevPy72 = _pl ? Number(_pl.y) : 0;
             let _prevPz72 = _pl ? Number(_pl.z) : 0;
-            let _prevYaw72 = _pl ? Number(_pl.yRot) : 0;
-            let _prevPitch72 = _pl ? Number(_pl.xRot) : 0;
+            let _prevYaw72 = _pl ? Number((typeof _pl.getYRot === "function") ? _pl.getYRot() : 0.0) : 0.0;
+            let _prevPitch72 = _pl ? Number((typeof _pl.getXRot === "function") ? _pl.getXRot() : 0.0) : 0.0;
+            if (!isFinite(_prevYaw72)) _prevYaw72 = 0.0;
+            if (!isFinite(_prevPitch72)) _prevPitch72 = 0.0;
             try {
               if (_hasRealPl && _pl) {
                 _pl.teleportTo("minecraft:overworld", _cx72 + 1.5, _cy72 + 1.0, _cz72 + 1.5, _prevYaw72, _prevPitch72);
@@ -5281,8 +5283,15 @@ ServerEvents.commandRegistry(_ev => {
         let _op = (_wf && _wf[_idx]) ? _wf[_idx] : null;
         let _okMat = false;
         if (_op) {
-          if (!_p.getBoolean("sb_wf_built_" + _idx) && typeof _sb_materializeWarfrontOutpost === "function") {
-            _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op);
+          let _flOp = "forceload add " + (_op.x - 24) + " " + (_op.z - 24) + " " + (_op.x + 24) + " " + (_op.z + 24);
+          let _rmOp = "forceload remove " + (_op.x - 24) + " " + (_op.z - 24) + " " + (_op.x + 24) + " " + (_op.z + 24);
+          _srv.runCommandSilent(_flOp);
+          try {
+            if (!_p.getBoolean("sb_wf_built_" + _idx) && typeof _sb_materializeWarfrontOutpost === "function") {
+              _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op);
+            }
+          } finally {
+            _srv.runCommandSilent(_rmOp);
           }
           _okMat = Boolean(_p.getBoolean("sb_wf_built_" + _idx));
         }
@@ -5510,12 +5519,20 @@ ServerEvents.commandRegistry(_ev => {
         let _cz = _p.getInt("sb_core_z");
         let _cy = _p.getInt("sb_core_y");
         let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
-        // Force-load center lane and pump _sb_ensureWarfrontLaneSegments + _sb_tickWarfrontLane
-        _srv.runCommandSilent("forceload add " + (_cx + 40) + " " + (_cz + 40) + " " + (_cx + 200) + " " + (_cz + 200));
+        let _citX = _p.getInt("sb_citadel_x");
+        let _citZ = _p.getInt("sb_citadel_z");
+        let _routesTp = (typeof _sb_getWarfrontLaneRoutes === "function") ? _sb_getWarfrontLaneRoutes(_p, _ops, _cx, _cy, _cz, _citX, _citZ, _lvl) : null;
+        let _focusEdge = (_routesTp && Array.isArray(_routesTp.edges) && _routesTp.edges.length > 0) ? _routesTp.edges[0] : null;
+        let _focusX = _cx + 75, _focusZ = _cz + 75;
+        if (_focusEdge && _focusEdge.samples && _focusEdge.samples.length > 0) {
+          let _fsm = _focusEdge.samples[Math.floor(_focusEdge.samples.length / 2)];
+          _focusX = Math.round(Number(_fsm.rx));
+          _focusZ = Math.round(Number(_fsm.rz));
+        }
+        // Focused ±24 forceload around the target road/bridge segment (avoids 160x160 chunk stall)
+        _srv.runCommandSilent("forceload add " + (_focusX - 24) + " " + (_focusZ - 24) + " " + (_focusX + 24) + " " + (_focusZ + 24));
         if (typeof _sb_ensureWarfrontLaneSegments === "function") {
-          let _citX = _p.getInt("sb_citadel_x");
-          let _citZ = _p.getInt("sb_citadel_z");
-          for (let _ri = 0; _ri < 12; _ri++) {
+          for (let _ri = 0; _ri < 3; _ri++) {
             try { _sb_ensureWarfrontLaneSegments(_srv, _lvl, _p, _ops, _cx, _cy, _cz, _citX, _citZ, _pl); } catch (_eR) {}
           }
         }
@@ -5530,34 +5547,48 @@ ServerEvents.commandRegistry(_ev => {
           return false;
         };
         let _BP = Java.loadClass("net.minecraft.core.BlockPos");
-        let _dirs = [[1, 1], [1, 0], [0, 1], [-1, 0], [0, -1]];
         let _elevatedHits = [];
         let _roadHits = [];
-        for (let _di = 0; _di < _dirs.length; _di++) {
-          let _dx = _dirs[_di][0], _dz = _dirs[_di][1];
-          for (let _d = 56; _d <= 190; _d += 2) {
-            let _bx = _cx + _dx * _d;
-            let _bz = _cz + _dz * _d;
-            if (_isNearOutpost(_bx, _bz)) continue;
-            let _sy = _sb_findSurfaceY(_lvl, _bx, _bz);
-            for (let _offY = -3; _offY <= 5; _offY++) {
-              let _yTry = _sy + _offY;
-              let _bid = String(_lvl.getBlockState(new _BP(_bx, _yTry, _bz)).block.id);
-              if (_bid === "factory_blocks:hazard" || _bid === "minecraft:gray_concrete") {
-                let _below = String(_lvl.getBlockState(new _BP(_bx, _yTry - 1, _bz)).block.id);
-                let _hasRail = false;
-                for (let _rx = -3; _rx <= 3 && !_hasRail; _rx++) {
-                  for (let _rz = -3; _rz <= 3 && !_hasRail; _rz++) {
-                    let _rid = String(_lvl.getBlockState(new _BP(_bx + _rx, _yTry + 1, _bz + _rz)).block.id);
-                    if (_rid === "minecraft:deepslate_brick_wall" || _rid === "minecraft:cobblestone_wall") _hasRail = true;
-                  }
-                }
-                if (_hasRail || _below === "minecraft:deepslate_bricks") {
-                  _elevatedHits.push({ x: _bx, y: _yTry, z: _bz, dx: _dx, dz: _dz });
-                } else {
-                  _roadHits.push({ x: _bx, y: _yTry, z: _bz, dx: _dx, dz: _dz });
+        let _checkBridgeCol = function (_bx, _bz, _dx, _dz) {
+          if (_isNearOutpost(_bx, _bz)) return;
+          if (!_lvl.isLoaded(new _BP(_bx, 64, _bz))) return;
+          let _sy = _sb_findSurfaceY(_lvl, _bx, _bz);
+          for (let _offY = -3; _offY <= 5; _offY++) {
+            let _yTry = _sy + _offY;
+            let _bid = String(_lvl.getBlockState(new _BP(_bx, _yTry, _bz)).block.id);
+            if (_bid === "factory_blocks:hazard" || _bid === "minecraft:gray_concrete" || _bid === "minecraft:deepslate_tile_slab") {
+              let _below = String(_lvl.getBlockState(new _BP(_bx, _yTry - 1, _bz)).block.id);
+              let _hasRail = false;
+              for (let _rx = -3; _rx <= 3 && !_hasRail; _rx++) {
+                for (let _rz = -3; _rz <= 3 && !_hasRail; _rz++) {
+                  let _rid = String(_lvl.getBlockState(new _BP(_bx + _rx, _yTry + 1, _bz + _rz)).block.id);
+                  if (_rid === "minecraft:deepslate_brick_wall" || _rid === "minecraft:cobblestone_wall") _hasRail = true;
                 }
               }
+              if (_hasRail || _below === "minecraft:deepslate_bricks") {
+                _elevatedHits.push({ x: _bx, y: _yTry, z: _bz, dx: _dx, dz: _dz });
+              } else {
+                _roadHits.push({ x: _bx, y: _yTry, z: _bz, dx: _dx, dz: _dz });
+              }
+            }
+          }
+        };
+        if (_routesTp && Array.isArray(_routesTp.edges)) {
+          for (let _eiTp = 0; _eiTp < _routesTp.edges.length; _eiTp++) {
+            let _edTp = _routesTp.edges[_eiTp];
+            let _samsTp = _edTp.samples || [];
+            for (let _siTp = 0; _siTp < _samsTp.length; _siTp += 2) {
+              let _smTp = _samsTp[_siTp];
+              _checkBridgeCol(Math.round(Number(_smTp.rx)), Math.round(Number(_smTp.rz)), Number(_smTp.tx || 1), Number(_smTp.tz || 1));
+            }
+          }
+        }
+        if (_elevatedHits.length === 0 && _roadHits.length === 0) {
+          let _dirs = [[1, 1], [1, 0], [0, 1], [-1, 0], [0, -1]];
+          for (let _di = 0; _di < _dirs.length; _di++) {
+            let _dx = _dirs[_di][0], _dz = _dirs[_di][1];
+            for (let _d = 56; _d <= 190; _d += 2) {
+              _checkBridgeCol(_cx + _dx * _d, _cz + _dz * _d, _dx, _dz);
             }
           }
         }
@@ -5629,7 +5660,7 @@ ServerEvents.commandRegistry(_ev => {
         }
         while (_yaw > 180) _yaw -= 360;
         while (_yaw < -180) _yaw += 360;
-        _srv.runCommandSilent("forceload add " + (Math.floor(_pick.x) - 48) + " " + (Math.floor(_pick.z) - 48) + " " + (Math.floor(_pick.x) + 48) + " " + (Math.floor(_pick.z) + 48));
+        _srv.runCommandSilent("forceload add " + (Math.floor(_pick.x) - 32) + " " + (Math.floor(_pick.z) - 32) + " " + (Math.floor(_pick.x) + 32) + " " + (Math.floor(_pick.z) + 32));
         try { _pl.teleportTo(_lvl, _tx, _ty, _tz, _yaw, _pitch); } catch (_eTpB) {
           try { _pl.teleportTo("minecraft:overworld", _tx, _ty, _tz, _yaw, _pitch); } catch (_eTpB2) {}
         }
