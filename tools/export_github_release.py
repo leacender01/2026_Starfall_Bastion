@@ -70,6 +70,31 @@ PRESERVE_USER_RELPATHS: set[str] = {
 }
 
 
+def _read_changelog_summary(path: Path, limit: int = 5) -> list[str]:
+    """Return '<version heading>：<first bullet>' for the newest `limit` sections of CHANGELOG.md."""
+    if not os.path.isfile(win_long_path(path)):
+        return []
+    with open(win_long_path(path), "r", encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    out: list[str] = []
+    i = 0
+    while i < len(lines) and len(out) < limit:
+        ln = lines[i].strip()
+        if ln.startswith("## "):
+            heading = ln[3:].strip()
+            first = ""
+            j = i + 1
+            while j < len(lines) and not lines[j].strip().startswith("## "):
+                s = lines[j].strip()
+                if s.startswith("- "):
+                    first = s[2:].strip()
+                    break
+                j += 1
+            out.append(f"{heading}：{first}" if first else heading)
+        i += 1
+    return out
+
+
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with open(win_long_path(path), "rb") as fh:
@@ -496,14 +521,8 @@ def export_github_release(
             if isinstance(ex, dict) and ex.get("url"):
                 extras_entries.append(ex)
 
-    # 6. Build manifest.json
-    changelog_lines = [
-        f"v{version}（伺服器零卡頓與商店即時回應全面優化）：實裝 KubeJS 商店 SNBT 範本快取＋單次背包快照（消除買槍與翻頁重複解析卡頓，並新增 60ms 連點防抖與 `outpost_spec:`/`vehicle_rearm` 動態升級路由）；全面錯開 `ServerEvents.tick` 相位避免 `%40` 峰值塞車；側邊欄 `sb_hud` 採動態倒數差量更新；側掛虛擬貨幣掃描降載 67%、虛擬彈藥改為奇數次僅掃手持槍；調整 Superb Warfare 超視距同步與拋射物強制載入區塊上限",
-        "v0.36.0（CelesTech UI 全面統一 × RTX 4090 實機視覺總檢 × 戰鬥載具手感優化）：統一戰術空投與全息藍圖選單/修復提示HUD至 CelesTech 工業深灰橘金設計語言並於高階採購新增子系統標章；調整 Superb Warfare 防爆毀建築、煙霧斷仇恨、載具自修與防彈插板規格；軌道空降倉高階冷卻縮短為 60 秒並附帶緩速震波與基地底座自動清理；反裝甲火箭兵實裝 2 秒雷射預警鎖定後發射載具破甲火箭，並於商店新增 M18 煙霧彈、RGO 手榴彈與一鍵載具整補",
-        "v0.35.0（CelesTech 軌道主軸 × AE2 自動產線 × 哨站專精 × 裝甲飛彈攻防 × 氣象電力策略）：新增「CelesTech 軌道空降倉」與 AE2 自動合成防彈板／電池／醫療包；已奪取我方前哨全面換裝碳纖重工建築並支援右鍵改裝【火力掩體 / 野戰醫護 / AE2前進點】；新增 Superb Warfare 載具整補與 T3+ 反裝甲敵兵、夜間 Ballistix 空襲飛彈（MFFS/砲塔防空攔截）；新增離子風暴電網降載與備用電池穩壓、酸雨腐蝕防線與殘敵雷達高光清掃",
-        "v0.34.1（緊急穩定性修復）：修正戰線士兵落水救援讀取未定義 _prof.y 產生 NaN 座標之 Watchdog 卡死崩潰；於 Java 側掛新增 EntityTickEvent.Pre 非有限座標防護，並將 LootJS 寶箱清理升級為 addTableModifier(LootType.CHEST)",
-        "v0.34.0（空砲塔自訂升級＋HUD重排＋山岳隧道道路＋戰鬥義體強化）：放置砲塔為空座架＋無限彈藥＋基地供電驅動，右鍵直開 Starfall 砲塔升級網、關閉 FTB Chunks 舊小地圖只留 Xaero、哨站道路線性錨點＋穿山隧道、世界寶箱淨空槍彈與戰鬥義體永久乘區",
-    ]
+    # 6. Build manifest.json (changelog = first line of the newest 5 sections in CHANGELOG.md)
+    changelog_lines = _read_changelog_summary(PACK_ROOT / "CHANGELOG.md", limit=5)
     manifest_obj = {
         "pack_id": str(charter["pack_name"]),
         "pack_name": "星殞堡壘 Starfall Bastion",
