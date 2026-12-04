@@ -89,10 +89,21 @@ def static_gates() -> None:
 
 
 def full_e2e() -> None:
-    run([PY, str(E2E_DIR / "run_e2e.py"), "--mode", "full"], check=False)
-    rep = json.loads((E2E_DIR / "artifacts" / "e2e_report.json").read_text(encoding="utf-8"))
+    # The verdict must come from a report written by THIS run. v0.74.0 was pushed after the Full E2E crashed
+    # at startup (a player's Minecraft client was open) because the previous run's report was read instead.
+    started = time.time()
+    proc = run([PY, str(E2E_DIR / "run_e2e.py"), "--mode", "full"], check=False)
+    rep_path = E2E_DIR / "artifacts" / "e2e_report.json"
+    vqa_path = E2E_DIR / "artifacts" / "visual_qa_report.json"
+    for pth in (rep_path, vqa_path):
+        if not pth.exists() or pth.stat().st_mtime < started:
+            raise SystemExit(
+                f"[FAIL] Full E2E did not produce a fresh {pth.name} (exit code {proc.returncode}); "
+                "nothing was tagged or pushed. Check the log above (e.g. close any running Minecraft client)."
+            )
+    rep = json.loads(rep_path.read_text(encoding="utf-8"))
     counts = rep["summary"]["counts"]
-    vqa = json.loads((E2E_DIR / "artifacts" / "visual_qa_report.json").read_text(encoding="utf-8"))
+    vqa = json.loads(vqa_path.read_text(encoding="utf-8"))
     problems = []
     if counts.get("FAIL_REGRESSION", 0):
         problems.append(f"FAIL_REGRESSION={counts['FAIL_REGRESSION']}")
@@ -112,6 +123,8 @@ def archive_vqa(tag: str) -> None:
     dst = Path(local) / "TaskMonitor" / "Shared_Data" / "vqa_archive" / tag
     os.makedirs(win_long_path(dst), exist_ok=True)
     shots = sorted((E2E_DIR / "artifacts" / "screenshots").glob("*.png"))
+    if not shots:
+        raise SystemExit("[FAIL] no Visual QA screenshots to archive; refusing to continue")
     for s in shots:
         shutil.copy2(win_long_path(s), win_long_path(dst / s.name))
     shutil.copy2(win_long_path(E2E_DIR / "artifacts" / "visual_qa_report.json"), win_long_path(dst / "visual_qa_report.json"))
