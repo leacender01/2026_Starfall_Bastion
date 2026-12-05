@@ -5774,8 +5774,22 @@ ServerEvents.commandRegistry(_ev => {
           return false;
         };
         let _BP = Java.loadClass("net.minecraft.core.BlockPos");
+        let _openBridgeHits = [];
+        let _openRoadHits = [];
         let _elevatedHits = [];
         let _roadHits = [];
+        let _hasClearForward = function (_bx, _yBase, _bz, _ux0, _uz0) {
+          for (let _k = 1; _k <= 8; _k++) {
+            let _fx = _bx + Math.round(_ux0 * _k);
+            let _fz = _bz + Math.round(_uz0 * _k);
+            if (!_lvl.isLoaded(new _BP(_fx, 64, _fz))) return false;
+            for (let _hy = 1; _hy <= 4; _hy++) {
+              let _st = _lvl.getBlockState(new _BP(_fx, _yBase + _hy, _fz));
+              if (!_st.isAir()) return false;
+            }
+          }
+          return true;
+        };
         let _checkBridgeCol = function (_bx, _bz, _dx, _dz) {
           if (_isNearOutpost(_bx, _bz)) return;
           if (!_lvl.isLoaded(new _BP(_bx, 64, _bz))) return;
@@ -5792,9 +5806,19 @@ ServerEvents.commandRegistry(_ev => {
                   if (_rid === "minecraft:deepslate_brick_wall" || _rid === "minecraft:cobblestone_wall") _hasRail = true;
                 }
               }
+              let _skyOk = Boolean(_lvl.canSeeSky(new _BP(_bx, _yTry + 2, _bz)));
+              let _l0 = Math.max(0.01, Math.hypot(_dx, _dz));
+              let _ux0 = _dx / _l0, _uz0 = _dz / _l0;
+              let _openDir = null;
+              if (_skyOk) {
+                if (_hasClearForward(_bx, _yTry, _bz, _ux0, _uz0)) _openDir = { dx: _ux0, dz: _uz0 };
+                else if (_hasClearForward(_bx, _yTry, _bz, -_ux0, -_uz0)) _openDir = { dx: -_ux0, dz: -_uz0 };
+              }
               if (_hasRail || _below === "minecraft:deepslate_bricks") {
+                if (_openDir) _openBridgeHits.push({ x: _bx, y: _yTry, z: _bz, dx: _openDir.dx, dz: _openDir.dz });
                 _elevatedHits.push({ x: _bx, y: _yTry, z: _bz, dx: _dx, dz: _dz });
               } else {
+                if (_openDir) _openRoadHits.push({ x: _bx, y: _yTry, z: _bz, dx: _openDir.dx, dz: _openDir.dz });
                 _roadHits.push({ x: _bx, y: _yTry, z: _bz, dx: _dx, dz: _dz });
               }
             }
@@ -5810,7 +5834,7 @@ ServerEvents.commandRegistry(_ev => {
             }
           }
         }
-        if (_elevatedHits.length === 0 && _roadHits.length === 0) {
+        if (_openBridgeHits.length === 0 && _openRoadHits.length === 0 && _elevatedHits.length === 0 && _roadHits.length === 0) {
           let _dirs = [[1, 1], [1, 0], [0, 1], [-1, 0], [0, -1]];
           for (let _di = 0; _di < _dirs.length; _di++) {
             let _dx = _dirs[_di][0], _dz = _dirs[_di][1];
@@ -5819,7 +5843,7 @@ ServerEvents.commandRegistry(_ev => {
             }
           }
         }
-        let _hits = _elevatedHits.length > 0 ? _elevatedHits : _roadHits;
+        let _hits = _openBridgeHits.length > 0 ? _openBridgeHits : (_openRoadHits.length > 0 ? _openRoadHits : (_elevatedHits.length > 0 ? _elevatedHits : _roadHits));
         let _pick = _hits.length > 0 ? _hits[Math.floor(_hits.length / 2)] : { x: _cx + 112, y: _sb_findSurfaceY(_lvl, _cx + 112, _cz + 112), z: _cz + 112, dx: 1, dz: 1 };
         let _Air = Java.loadClass("net.minecraft.world.level.block.Blocks").AIR.defaultBlockState();
         let _clearAirBox = function (_cx0, _cy0, _cz0, _rad) {
@@ -5845,8 +5869,11 @@ ServerEvents.commandRegistry(_ev => {
           _ty = _pick.y + 1.1;
           _tz = _pick.z + 0.5;
           _yaw = Math.atan2(-Number(_pick.dx || 1), Number(_pick.dz || 1)) * 180.0 / Math.PI;
-          _pitch = Math.max(-85, Math.min(85, _pitch));
+          _pitch = Math.max(-85, Math.min(85, Math.min(_pitch, 8)));
           _clearAirBox(_tx, _ty, _tz, 1);
+          for (let _fk = 1; _fk <= 4; _fk++) {
+            _clearAirBox(_pick.x + _ux * _fk + 0.5, _pick.y + 1, _pick.z + _uz * _fk + 0.5, 1);
+          }
         } else {
           let _aimX = _pick.x + _ux * 8.0 + 0.5;
           let _aimY = _pick.y + 0.5;
@@ -7184,9 +7211,12 @@ ServerEvents.commandRegistry(_ev => {
           if (_op0) {
             let _opR = (typeof _sb_getOutpostFootprintRadius === "function") ? _sb_getOutpostFootprintRadius(_p, _op0) : 17;
             _srv.runCommandSilent("forceload add " + (_op0.x - 32) + " " + (_op0.z - 32) + " " + (_op0.x + 32) + " " + (_op0.z + 32));
-            if (!_p.getBoolean("sb_wf_built_" + _op0.idx)) {
-              _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op0);
+            for (let _cxL5 = (_op0.x - 32) >> 4; _cxL5 <= (_op0.x + 32) >> 4; _cxL5++) {
+              for (let _czL5 = (_op0.z - 32) >> 4; _czL5 <= (_op0.z + 32) >> 4; _czL5++) {
+                _lvl.getChunk(_cxL5, _czL5);
+              }
             }
+            _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op0, false);
             let _oy = _p.getInt("sb_wf_y_" + _op0.idx);
             let _yClamped = (_oy >= 63 && _oy <= 160);
             let _structBlocks = 0;

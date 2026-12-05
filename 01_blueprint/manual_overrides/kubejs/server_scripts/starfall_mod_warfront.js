@@ -3226,6 +3226,18 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
     if (_fCitHas && Math.abs(_qx - _fCitX) <= 24 && Math.abs(_qz - _fCitZ) <= 24) return true;
     return false;
   };
+  let _isNearOutpostGateCone = function (_qx, _qz) {
+    if (!_sb_ops) return false;
+    for (let _oi3 = 0; _oi3 < _sb_ops.length; _oi3++) {
+      let _op3 = _sb_ops[_oi3];
+      let _dx3 = _qx - _op3.x;
+      let _dz3 = _qz - _op3.z;
+      if (_dx3 > 42 || _dx3 < -42 || _dz3 > 42 || _dz3 < -42) continue;
+      let _dOp3 = Math.hypot(_dx3, _dz3);
+      if (_dOp3 <= (_op3._cachedR + 4.5) && _sb_isCircularOutpostRoadAngle(_sb_p, _op3, _dx3, _dz3)) return true;
+    }
+    return false;
+  };
 
   let _isPointNearActive = function (_pt) {
     if (_buildAllMode) return true;
@@ -3571,7 +3583,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                       _colHigher = true;
                       break;
                     }
-                    if (_distS <= (_halfW + 0.85) && _colHigher) {
+                    if (!_isNearOutpostGateCone(_tx, _tz) && _distS <= (_halfW + 0.85) && _colHigher) {
                       _sb_fillFoundationSkirt(_sb_lvl, _tx, _deckY, _tz, true);
                       _sb_safeSetBlock(_sb_lvl, _tx, _deckY - 1, _tz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
                       if ((_s % 8 === 0) && _cutDepth >= 6) {
