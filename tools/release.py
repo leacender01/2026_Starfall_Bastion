@@ -61,7 +61,7 @@ def git(*args: str, capture: bool = True) -> str:
     return run(["git", "-C", str(PACK_DIR), *args], capture=capture).stdout.strip()
 
 
-def preconditions(tag: str) -> None:
+def preconditions(tag: str, *, dry_run: bool = False) -> None:
     branch = git("branch", "--show-current")
     if branch != "main":
         raise SystemExit(f"[FAIL] releases are cut from main (current branch: {branch})")
@@ -71,12 +71,16 @@ def preconditions(tag: str) -> None:
     charter = json.loads((PACK_DIR / "00_pack_charter.json").read_text(encoding="utf-8"))
     if f"v{charter['version']}" != tag:
         raise SystemExit(f"[FAIL] 00_pack_charter.json version is {charter['version']} but tag is {tag}")
-    if git("tag", "-l", tag):
-        raise SystemExit(f"[FAIL] tag {tag} already exists locally")
-    remote = run(["git", "-C", str(PACK_DIR), "ls-remote", "--tags", "origin", tag], capture=True).stdout.strip()
-    if remote:
-        raise SystemExit(f"[FAIL] tag {tag} already exists on origin")
-    print(f"[OK] preconditions: main clean, charter={charter['version']}, tag {tag} unused")
+    local_exists = bool(git("tag", "-l", tag))
+    remote_exists = bool(run(["git", "-C", str(PACK_DIR), "ls-remote", "--tags", "origin", tag], capture=True).stdout.strip())
+    if local_exists or remote_exists:
+        if dry_run:
+            print(f"[WARN] dry-run: tag {tag} already exists (local={local_exists}, origin={remote_exists}); continuing gate verification")
+        elif local_exists:
+            raise SystemExit(f"[FAIL] tag {tag} already exists locally")
+        else:
+            raise SystemExit(f"[FAIL] tag {tag} already exists on origin")
+    print(f"[OK] preconditions: main={'clean'}, charter={charter['version']}, tag={tag}")
 
 
 def static_gates() -> None:
@@ -86,6 +90,11 @@ def static_gates() -> None:
     if git("status", "--porcelain"):
         raise SystemExit("[FAIL] gates modified tracked files (e.g. stale SYMBOL_MAP.md); commit them first")
     print("[OK] static gates")
+
+
+def fast_domain_gate() -> None:
+    run([PY, str(E2E_DIR / "run_e2e.py"), "--mode", "fast", "--probes", "all_domains"])
+    print("[OK] fast domain gate (all 6 modules)")
 
 
 def full_e2e() -> None:
@@ -114,6 +123,25 @@ def full_e2e() -> None:
     if not rep.get("d_server_integrity", {}).get("ok", True):
         problems.append("D:\\server integrity check failed")
     if problems:
+        print("\n=== Full E2E Failure Summary ===", flush=True)
+        for item in rep.get("results", []):
+            st = str(item.get("status") or "")
+            if st in ("FAIL_REGRESSION", "FAIL_HARNESS"):
+                print(
+                    f"  [{st}] {item.get('test_id')}: {item.get('description')} -> {str(item.get('detail') or '')[:360]}",
+                    flush=True,
+                )
+        if not vqa.get("ok"):
+            for shot in vqa.get("results", []):
+                if not shot.get("ok", True):
+                    issues = ((shot.get("vlm_audit") or {}).get("issues") or []) if isinstance(shot.get("vlm_audit"), dict) else []
+                    print(
+                        f"  [VQA_FAIL] {shot.get('id')} ({shot.get('file')}): issues={issues or shot.get('opencv_defect')}",
+                        flush=True,
+                    )
+        print("Suggested re-verify commands:", flush=True)
+        print("  python tests_e2e/run_e2e.py --mode fast --probes all_domains", flush=True)
+        print("  python tests_e2e/run_e2e.py --mode full --only-failed", flush=True)
         raise SystemExit(f"[FAIL] Full E2E: {problems} counts={counts}")
     print(f"[OK] Full E2E: {counts} VQA {vqa.get('captured_shots')}/{vqa.get('total_expected_shots')}")
 
@@ -204,8 +232,9 @@ def main(argv: list[str] | None = None) -> int:
     if not args.tag.startswith("v"):
         raise SystemExit("[FAIL] tag must look like v0.74.0")
 
-    preconditions(args.tag)
+    preconditions(args.tag, dry_run=args.dry_run)
     static_gates()
+    fast_domain_gate()
     if args.dry_run:
         print(f"[DRY-RUN] would now run Full E2E, archive VQA, tag {args.tag}, push and verify the GitHub release")
         return 0

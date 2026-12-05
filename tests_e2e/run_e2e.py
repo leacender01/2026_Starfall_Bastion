@@ -605,11 +605,68 @@ def _launch_detached_fast_server(run_id: str) -> int:
     return int(proc.pid)
 
 
+def _expand_fast_probes(probes_csv: str) -> tuple[list[str], bool]:
+    raw_tokens = [p.strip() for p in probes_csv.split(",") if p.strip()] or ["state"]
+    expanded: list[str] = []
+    seen: set[str] = set()
+    used_all_domains = False
+    for tok in raw_tokens:
+        if tok.lower() == "all_domains":
+            used_all_domains = True
+            from coverage_gate import PROBE_SRV, RX_TABLE
+
+            probe_txt = read_text_utf8(PROBE_SRV)
+            m = RX_TABLE.search(probe_txt)
+            if not m:
+                raise AssertionError(f"Could not find _E2E_DOMAIN_CHECKS table in {PROBE_SRV}")
+            table = json.loads(m.group(1))
+            for domain_key in table.keys():
+                if domain_key not in seen:
+                    seen.add(domain_key)
+                    expanded.append(domain_key)
+        else:
+            if tok not in seen:
+                seen.add(tok)
+                expanded.append(tok)
+    return expanded, used_all_domains
+
+
+def _prepare_fast_domain_probe(proxy: _FastDaemonProxy) -> None:
+    """Mirror Area K _module_prep() so verify_* probes work identically on cold_boot or hot_reload."""
+    st_k = run_probe(proxy, "state", log_wait_sec=6.0)
+    if bool(st_k.get("sb_paused")):
+        run_probe(proxy, "set_daytime 4000", log_wait_sec=6.0)
+        run_probe(proxy, f"cmd_as {TEST_PLAYER_P1} bastion~pause", log_wait_sec=6.0)
+    rv_k = run_probe(proxy, f"player_revive_state {TEST_PLAYER_P1}", log_wait_sec=6.0)
+    if bool(rv_k.get("isBleeding")):
+        run_probe(proxy, f"add_coins {TEST_PLAYER_P1} 20", log_wait_sec=6.0)
+        run_probe(proxy, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive", log_wait_sec=6.0)
+        time.sleep(0.25)
+    run_probe(proxy, f"set_gamemode {TEST_PLAYER_P1} survival", log_wait_sec=6.0)
+    run_probe(proxy, f"add_coins {TEST_PLAYER_P1} 2000", log_wait_sec=6.0)
+
+
 def _execute_fast_probes(proxy: _FastDaemonProxy, probes_csv: str) -> dict[str, Any]:
-    probe_names = [p.strip() for p in probes_csv.split(",") if p.strip()] or ["state"]
+    probe_names, used_all_domains = _expand_fast_probes(probes_csv)
     probe_out: dict[str, Any] = {}
+    has_verify = any(p.startswith("verify_") for p in probe_names)
+    if used_all_domains:
+        try:
+            proxy.rcon_command("bastion campaign reset")
+        except Exception:
+            pass
+        time.sleep(0.35)
+    if has_verify or used_all_domains:
+        topo_res = run_probe(proxy, "set_test_topo_seed 20260101", log_wait_sec=6.0)
+        probe_out["_topo_seed"] = topo_res
+        print(f"  [FAST-TOPO] seed={topo_res.get('sb_wf_seed')} op0={topo_res.get('op0')}", flush=True)
     for pname in probe_names:
-        res = run_probe(proxy, pname, log_wait_sec=6.0)
+        if pname.startswith("verify_"):
+            _prepare_fast_domain_probe(proxy)
+            cmd = f"{pname} {TEST_PLAYER_P1}" if " " not in pname else pname
+            res = run_probe(proxy, cmd, log_wait_sec=20.0)
+        else:
+            res = run_probe(proxy, pname, log_wait_sec=6.0)
         probe_out[pname] = res
         if isinstance(res, dict) and ("ok" in res) and (not bool(res["ok"])):
             raise AssertionError(f"Probe '{pname}' returned ok=False: {res}")
@@ -738,9 +795,13 @@ def _run_fast_mode(
         fast_meta["changed_files"] = changed_files
         fast_meta["probe_results"] = probe_results
 
+        topo_info = probe_results.get("_topo_seed") if isinstance(probe_results, dict) else None
+        op0_info = topo_info.get("op0") if isinstance(topo_info, dict) else None
+        probe_list = [k for k in probe_results.keys() if not k.startswith("_")]
         summary_detail = (
             f"execution_path={execution_path}, reload_count={reload_count}/{max_reloads}, "
-            f"elapsed={elapsed_sec}s, probes={list(probe_results.keys())}"
+            f"elapsed={elapsed_sec}s, probes={probe_list}"
+            + (f", topo_seed={topo_info.get('sb_wf_seed')}, op0={op0_info}" if op0_info else "")
             + (f", fallback={fallback_reason}" if fallback_reason else "")
         )
         return [
@@ -803,7 +864,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--tmp-dir", default=str(TMP_SERVER_DIR), help="Isolated staging directory (default tests_e2e/_tmp_server)")
     parser.add_argument("--clean-tmp", action="store_true", help="Remove --tmp-dir after run completes")
     parser.add_argument("--report-path", default="", help="Override JSON report output path (default: e2e_report.json for full, e2e_<mode>_report.json for other modes)")
-    parser.add_argument("--probes", default="state", help="Comma-separated e2e_probe subcommands for --mode fast")
+    parser.add_argument("--probes", default="state", help="Comma-separated e2e_probe subcommands or 'all_domains' for --mode fast")
     parser.add_argument("--stop-fast-daemon", action="store_true", help="Gracefully stop persistent --mode fast daemon on port 25578")
     parser.add_argument("--force-cold", action="store_true", help="Force cold_boot even when hot_reload is eligible")
     parser.add_argument("--changed-files", default="", help="Comma-separated changed file paths for --mode fast router")

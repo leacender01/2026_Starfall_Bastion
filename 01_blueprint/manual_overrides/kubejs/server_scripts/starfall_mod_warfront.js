@@ -294,7 +294,8 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
     ? _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv") || 1))
     : 22;
 
-  let _seed = _sb_p.contains("sb_wf_seed") ? (_sb_p.getInt("sb_wf_seed") | 0) : 0;
+  let _testSeed = _sb_p.contains("sb_test_topo_seed") ? (_sb_p.getInt("sb_test_topo_seed") | 0) : 0;
+  let _seed = (_testSeed !== 0) ? _testSeed : (_sb_p.contains("sb_wf_seed") ? (_sb_p.getInt("sb_wf_seed") | 0) : 0);
   if (_seed === 0) {
     let _wSeed = 0;
     try {
@@ -307,8 +308,8 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
     let _entropy = (Math.floor(Math.random() * 0x7fffffff) ^ (_sb_wfTopologyGenCounter * 0x45d9f3b)) | 0;
     _seed = (_wSeed ^ (_cx * 73856093) ^ (_cz * 19349663) ^ (_reloc * 83492791) ^ _entropy) | 0;
     if (_seed === 0) _seed = 133742;
-    _sb_p.putInt("sb_wf_seed", _seed);
   }
+  _sb_p.putInt("sb_wf_seed", _seed);
   let _rng = _sb_wfPrng(_seed);
 
   let _nodes = [];

@@ -84,6 +84,10 @@ def reset_shared_server_state(
         pass
     wait_server_ticks(server, 6)
     try:
+        run_probe(server, "set_test_topo_seed 20260101")
+    except Exception:
+        pass
+    try:
         server.rcon_command(f"effect clear {player_name}")
         server.rcon_command(f"effect give {player_name} minecraft:resistance 1200 4 true")
     except Exception:

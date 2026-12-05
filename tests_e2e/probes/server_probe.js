@@ -431,6 +431,35 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "set_test_topo_seed") {
+        let _seedVal = Math.floor(Number(_a1 || 20260101)) | 0;
+        if (_seedVal === 0) _seedVal = 20260101;
+        _p.putInt("sb_test_topo_seed", _seedVal);
+        let _prevWfSeed = _p.contains("sb_wf_seed") ? (_p.getInt("sb_wf_seed") | 0) : 0;
+        let _hasTopo = Boolean(_p.getBoolean("sb_wf_v4_circular") && String(_p.getString("sb_wf_topology_json") || "").charAt(0) === "{");
+        if (_prevWfSeed !== _seedVal || !_hasTopo) {
+          _p.putString("sb_wf_coords_json", "");
+          _p.putString("sb_wf_topology_json", "");
+          _p.putBoolean("sb_wf_v4_circular", false);
+          _p.putInt("sb_wf_seed", _seedVal);
+          for (let _oiS = 0; _oiS < 16; _oiS++) {
+            _p.remove("sb_wf_built_" + _oiS);
+            _p.remove("sb_wf_y_" + _oiS);
+          }
+          if (typeof _sb_invalidateWarfrontCaches === "function") _sb_invalidateWarfrontCaches();
+        }
+        if (typeof _sb_loadWarfrontTopology === "function") _sb_loadWarfrontTopology(_p, _lvl);
+        let _opsS = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+        let _op0S = (_opsS && _opsS.length > 0) ? _opsS[0] : null;
+        _e2e_reply(_ctx, {
+          ok: true,
+          sb_test_topo_seed: _seedVal,
+          sb_wf_seed: _p.getInt("sb_wf_seed"),
+          op0: _op0S ? { x: Number(_op0S.x), z: Number(_op0S.z), code: String(_op0S.code || "") } : null
+        });
+        return 1;
+      }
+
       if (_action === "give_starter") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         _sb_giveStarterKit(_srv, _pl, false);
@@ -7829,6 +7858,12 @@ ServerEvents.commandRegistry(_ev => {
           let _ops = _sb_buildWarfrontOutpostList(_p);
           let _opF = _ops && _ops.length > 0 ? _ops[0] : null;
           if (_opF) {
+            _srv.runCommandSilent("forceload add " + (_opF.x - 32) + " " + (_opF.z - 32) + " " + (_opF.x + 32) + " " + (_opF.z + 32));
+            for (let _cx76 = (_opF.x - 32) >> 4; _cx76 <= (_opF.x + 32) >> 4; _cx76++) {
+              for (let _cz76 = (_opF.z - 32) >> 4; _cz76 <= (_opF.z + 32) >> 4; _cz76++) {
+                _lvl.getChunk(_cx76, _cz76);
+              }
+            }
             let _prevOwnF = _opF.owner;
             let _oyF = _p.getBoolean("sb_wf_built_" + _opF.idx)
               ? _p.getInt("sb_wf_y_" + _opF.idx)

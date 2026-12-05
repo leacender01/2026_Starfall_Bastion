@@ -8,8 +8,11 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 from typing import Sequence
+import zipfile
 
 TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
@@ -331,6 +334,146 @@ def _check_bat_and_ps1_compliance() -> list[str]:
     return errs
 
 
+def _collect_sidecar_mixin_targets() -> set[str]:
+    """Collect Mixin target class internal names (e.g. dev/su5ed/mffs/block/ProjectorBlock.class) from sidecar."""
+    targets: set[str] = set()
+    sidecar_dir = PACK_ROOT / "01_blueprint" / "sidecars" / "starfall_structurize_bridge"
+    mixins_json = sidecar_dir / "starfall_structurize_bridge.mixins.json"
+    if not os.path.isfile(win_long_path(mixins_json)):
+        return targets
+    cfg = read_json_utf8(mixins_json)
+    pkg = str(cfg.get("package") or "com.starfall.bridge.mixin").replace(".", "/")
+    mixin_names: list[str] = []
+    for k in ("mixins", "server", "client"):
+        vals = cfg.get(k) or []
+        if isinstance(vals, list):
+            mixin_names.extend(str(v) for v in vals)
+    src_root = sidecar_dir / "src"
+    for m_name in mixin_names:
+        java_path = src_root / pkg / f"{m_name}.java"
+        if not os.path.isfile(win_long_path(java_path)):
+            continue
+        src = read_utf8(java_path)
+        imports = {cls_name: pkg_name for pkg_name, cls_name in re.findall(r"import\s+([A-Za-z0-9_.]+)\.([A-Za-z0-9_]+)\s*;", src)}
+        for cls_tok in re.findall(r"@Mixin\s*\([^)]*?\b([A-Za-z0-9_.]+)\.class", src, re.S):
+            if "." in cls_tok:
+                fqcn = cls_tok
+            elif cls_tok in imports:
+                fqcn = f"{imports[cls_tok]}.{cls_tok}"
+            else:
+                continue
+            targets.add(fqcn.replace(".", "/") + ".class")
+    return targets
+
+
+_SAFE_NON_LIGHT_CAPABILITY_BLOCKS: set[str] = {
+    "com/simibubi/create/content/fluids/tank/FluidTankBlock.class",
+}
+
+
+def _find_javap_exe() -> str | None:
+    localappdata = os.environ.get("LOCALAPPDATA", "").strip()
+    if localappdata:
+        cand = Path(localappdata) / "Programs" / "EclipseAdoptium" / "jdk-21" / "bin" / ("javap.exe" if os.name == "nt" else "javap")
+        if os.path.isfile(win_long_path(cand)):
+            return str(cand)
+    return shutil.which("javap")
+
+
+def _get_light_emission_calls_unsafe(jar_path: Path, entry_class: str) -> bool:
+    javap = _find_javap_exe()
+    if not javap:
+        return entry_class not in _SAFE_NON_LIGHT_CAPABILITY_BLOCKS
+    fqcn = entry_class[:-len(".class")].replace("/", ".")
+    proc = subprocess.run(
+        [javap, "-c", "-p", "-cp", str(jar_path), fqcn],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    if proc.returncode != 0:
+        return entry_class not in _SAFE_NON_LIGHT_CAPABILITY_BLOCKS
+    in_method = False
+    method_lines: list[str] = []
+    for ln in proc.stdout.splitlines():
+        if not in_method:
+            if "getLightEmission(" in ln and not ln.strip().startswith("//"):
+                in_method = True
+                method_lines.append(ln)
+        else:
+            if not ln.strip():
+                break
+            method_lines.append(ln)
+    body = "\n".join(method_lines)
+    return ("getCapability" in body) or ("getChunk" in body)
+
+
+def _check_mod_light_thread_deadlocks() -> dict[str, int]:
+    """Scan KubeJS-referenced mod jars for block classes calling getCapability/getChunk inside getLightEmission."""
+    kubejs_root = PACK_ROOT / "01_blueprint" / "manual_overrides" / "kubejs"
+    namespaces: set[str] = set()
+    if os.path.isdir(win_long_path(kubejs_root)):
+        for sub in ("server_scripts", "startup_scripts"):
+            sub_dir = kubejs_root / sub
+            if not os.path.isdir(win_long_path(sub_dir)):
+                continue
+            for js_file in sorted(sub_dir.rglob("*.js")):
+                txt = read_utf8(js_file)
+                for ns in re.findall(r"""["']([a-z0-9_]+):[a-z0-9_./-]+["']""", txt):
+                    if ns not in ("minecraft", "starfall_bastion", "forge", "neoforge", "c"):
+                        namespaces.add(ns)
+
+    mixin_targets = _collect_sidecar_mixin_targets()
+    mods_dir = PACK_ROOT / "03_instance" / "server" / "mods"
+    if not os.path.isdir(win_long_path(mods_dir)):
+        return {"jars_scanned": 0, "guarded": len(mixin_targets), "unguarded": 0}
+
+    scanned = 0
+    guarded = 0
+    unguarded: list[str] = []
+    for jar_path in sorted(mods_dir.glob("*.jar")):
+        if jar_path.name.lower().startswith("starfall_structurize_bridge"):
+            continue
+        try:
+            with zipfile.ZipFile(win_long_path(jar_path), "r") as zf:
+                names = zf.namelist()
+                jar_modids: set[str] = set()
+                for meta_name in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
+                    if meta_name in names:
+                        meta_txt = zf.read(meta_name).decode("utf-8", errors="replace")
+                        jar_modids.update(re.findall(r'modId\s*=\s*["\']([a-z0-9_]+)["\']', meta_txt))
+                if not jar_modids:
+                    jar_modids.add(jar_path.stem.split("-")[0].lower())
+                if not (jar_modids & namespaces):
+                    continue
+                scanned += 1
+                for entry in names:
+                    if not entry.endswith(".class"):
+                        continue
+                    norm_entry = entry.replace("\\", "/")
+                    if "/block/" not in f"/{norm_entry}" and not norm_entry.endswith("Block.class"):
+                        continue
+                    raw = zf.read(entry)
+                    if b"getLightEmission" in raw and (b"getCapability" in raw or b"getChunk" in raw):
+                        if not _get_light_emission_calls_unsafe(jar_path, norm_entry):
+                            continue
+                        if norm_entry in mixin_targets:
+                            guarded += 1
+                        else:
+                            unguarded.append(f"{jar_path.name}::{norm_entry}")
+        except zipfile.BadZipFile:
+            continue
+
+    if unguarded:
+        raise RuntimeError(
+            "Potential ScalableLux lighting-thread AB-BA deadlock (getLightEmission calls getCapability/getChunk without sidecar Mixin guard): "
+            + ", ".join(unguarded)
+        )
+    return {"jars_scanned": scanned, "guarded": guarded, "unguarded": 0}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     configure_utf8_stdio()
     # 1. Scope-aware AST undefined-symbol scan on tools/**/*.py and sidecar build_sidecar.py
@@ -414,12 +557,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not cov_res["ok"]:
         raise RuntimeError(f"Coverage gate failed: {cov_res['errors']}")
 
+    # 8. Static Mod light-thread deadlock scan (getLightEmission + getCapability/getChunk)
+    light_scan = _check_mod_light_thread_deadlocks()
+
     print(
         f"[OK] ci_check passed: ast_checked={len(py_targets)}, mods={len(mods)}, "
         f"sidecar_sha1={dist_sha1[:12]}, server_lint={build_res['server_lint']}, "
         f"client_lint={build_res['client_lint']}, bp_gates={build_res.get('bp_gates')}, "
         f"soft_locks={len(econ_res.get('soft_locks', []))}, "
-        f"coverage={cov_res['modules']} modules/{cov_res['domain_checks']} checks"
+        f"coverage={cov_res['modules']} modules/{cov_res['domain_checks']} checks, "
+        f"light_deadlock_scan={light_scan}"
     )
     return 0
 

@@ -198,8 +198,13 @@ def snapshot_d_server() -> dict[str, Any]:
             for fname in sorted(files):
                 full_p = os.path.join(root_dir, fname)
                 rel = os.path.relpath(full_p, win_long_path(base)).replace("\\", "/")
-                if rel.startswith("config/ftbquests/quests/") or rel.startswith("config/spark/"):
-                    # Written by the running live server itself (quest saves, /spark profiler).
+                if (
+                    rel.startswith("config/ftbquests/quests/")
+                    or rel.startswith("config/spark/")
+                    or rel.startswith("config/chunky/tasks/")
+                    or rel.startswith("config/roadweaver/structure_cache")
+                ):
+                    # Written by the running live server itself (quest saves, /spark profiler, Chunky pregen, RoadWeaver cache).
                     continue
                 st = os.stat(full_p)
                 immutable_files[rel] = {
