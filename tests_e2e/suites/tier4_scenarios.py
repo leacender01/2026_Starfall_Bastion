@@ -140,24 +140,37 @@ def run_s1_s3_on_server(shared_srv: IsolatedServerManager) -> list[dict[str, Any
         run_probe(shared_srv, "set_daytime 28000")
         run_probe(shared_srv, "ensure_outpost 0")
         run_probe(shared_srv, "ensure_outpost 1")
-        wait_server_ticks(shared_srv, 45)
-        br = run_probe(shared_srv, "check_bridge_along_lane center")
-        lp0 = run_probe(shared_srv, "lane_progress")
-        if lp0["count"] < 6:
-            wait_server_ticks(shared_srv, 45)
+        op0 = run_probe(shared_srv, "outpost_info 0")
+        ox, oy, oz = int(op0["x"]), int(op0["y"]), int(op0["z"])
+        shared_srv.rcon_command(f"forceload add {ox - 64} {oz - 64} {ox + 64} {oz + 64}")
+        try:
+            run_probe(shared_srv, f"tp {TEST_PLAYER_P1} {ox} {oy + 1} {oz}")
+            wait_server_ticks(shared_srv, 4)
+            run_probe(shared_srv, f"tick_warfront_lane {TEST_PLAYER_P1} force")
+            wait_server_ticks(shared_srv, 10)
+            br = run_probe(shared_srv, "check_bridge_along_lane center")
             lp0 = run_probe(shared_srv, "lane_progress")
-        wait_server_ticks(shared_srv, 60)
-        lp1 = run_probe(shared_srv, "lane_progress")
-        e0_map = lp0.get("entities", {})
-        e1_map = lp1.get("entities", {})
-        disps = [
-            math.hypot(float(e1_map[uid]["x"]) - float(e0_map[uid]["x"]), float(e1_map[uid]["z"]) - float(e0_map[uid]["z"]))
-            for uid in e0_map
-            if uid in e1_map
-        ]
-        max_disp = round(max(disps), 2) if disps else 0.0
-        ok = br["bridgeBlocks"] >= 10 and len(disps) >= 1 and max_disp >= 1.5
-        return ok, f"bridge={br}, matched={len(disps)}, max_disp={max_disp}"
+            if lp0["count"] < 1:
+                run_probe(shared_srv, f"tick_warfront_lane {TEST_PLAYER_P1} force")
+                wait_server_ticks(shared_srv, 15)
+                lp0 = run_probe(shared_srv, "lane_progress")
+            wait_server_ticks(shared_srv, 30)
+            run_probe(shared_srv, f"tick_warfront_lane {TEST_PLAYER_P1}")
+            wait_server_ticks(shared_srv, 30)
+            lp1 = run_probe(shared_srv, "lane_progress")
+            e0_map = lp0.get("entities", {})
+            e1_map = lp1.get("entities", {})
+            disps = [
+                math.hypot(float(e1_map[uid]["x"]) - float(e0_map[uid]["x"]), float(e1_map[uid]["z"]) - float(e0_map[uid]["z"]))
+                for uid in e0_map
+                if uid in e1_map
+            ]
+            max_disp = round(max(disps), 2) if disps else 0.0
+            ok = br["bridgeBlocks"] >= 10 and len(disps) >= 1 and max_disp >= 1.5
+            return ok, f"bridge={br}, matched={len(disps)}, max_disp={max_disp}"
+        finally:
+            shared_srv.rcon_command(f"forceload remove {ox - 64} {oz - 64} {ox + 64} {oz + 64}")
+            run_probe(shared_srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
 
     out.append(
         execute_test_case(

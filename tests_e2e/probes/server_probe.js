@@ -5502,6 +5502,19 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "tick_warfront_lane") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        if (String(_a2 || "") === "force") {
+          _p.putInt("sb_wf_last_wave_tick", 0);
+        }
+        let _tod = Math.floor(Number(_lvl.dayTime()) % 24000);
+        if (typeof _sb_tickWarfrontLane === "function") {
+          _sb_tickWarfrontLane(_srv, _lvl, _p, Number(_srv.tickCount), _tod, _pl);
+        }
+        _e2e_reply(_ctx, { ok: true, tick: Number(_srv.tickCount), tod: _tod });
+        return 1;
+      }
+
       if (_action === "count_entities") {
         let _tag = String(_a1 || "");
         let _cnt = 0;
