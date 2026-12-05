@@ -28,8 +28,9 @@ function _sb_countIntactShieldPylons(_sb_p, _sb_lvl) {
     if (_t.kind !== "laser_pylon") continue;
     if ((_mask & (1 << _t.bit)) !== 0) continue;
     if (_sb_lvl) {
-      let _bid = String(_sb_lvl.getBlock(_rx + _t.dx, _ry + _t.dy, _rz + _t.dz).id);
-      if (_sb_isAirId(_bid)) {
+      let _bid10 = String(_sb_lvl.getBlock(_rx + _t.dx, _ry + _t.dy, _rz + _t.dz).id);
+      let _bid9 = String(_sb_lvl.getBlock(_rx + _t.dx, _ry + 9, _rz + _t.dz).id);
+      if (_sb_isAirId(_bid10) || _sb_isAirId(_bid9)) {
         _mask = _mask | (1 << _t.bit);
         _sb_p.putInt("sb_citadel_turret_dead_mask", _mask);
         continue;
@@ -133,12 +134,21 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   _sb_safeSetBlock(_sb_lvl, _sex + 1, _sb_ry + 11, _sez, "ballistix:airraidsiren", "minecraft:redstone_lamp");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _sex + 2, _sb_ry, _sez + 2, "north", "starfall_bastion:chests/poi_t4_vault");
 
-  // 4 Corner Shield Laser Pylons (+-11, +10, +-11)
+  // 4 Corner Shield Laser Pylons (+-11, +10, +-11) backed by real MFFS Capacitors (+8) & Projectors (+9)
+  let _BrCitMffs = null;
+  try { _BrCitMffs = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge"); } catch (_eBrCitM) {}
   for (let _pi = 0; _pi < _sb_cornerSign.length; _pi++) {
     let _px = _sb_rx + _sb_cornerSign[_pi][0] * 11;
     let _pz = _sb_rz + _sb_cornerSign[_pi][1] * 11;
-    _sb_lvl.getBlock(_px, _sb_ry + 9, _pz).set("minecraft:crying_obsidian");
+    _sb_safeSetBlock(_sb_lvl, _px, _sb_ry + 8, _pz, "mffs:fortron_capacitor", "minecraft:crying_obsidian");
+    _sb_safeSetBlock(_sb_lvl, _px, _sb_ry + 9, _pz, "mffs:projector", "minecraft:crying_obsidian");
     _sb_safeSetBlock(_sb_lvl, _px, _sb_ry + 10, _pz, "ballistix:laserturret", "minecraft:respawn_anchor");
+    if (_BrCitMffs) {
+      try {
+        _BrCitMffs.configureMffsBlock(_sb_lvl, _px, _sb_ry + 8, _pz, 2002, false, 0);
+        _BrCitMffs.configureMffsBlock(_sb_lvl, _px, _sb_ry + 9, _pz, 2002, true, 4);
+      } catch (_eCfgCitM) {}
+    }
   }
 
   // Central Beacon Core & Flanking Vault Chests
@@ -160,6 +170,8 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   _sb_p.putBoolean("sb_citadel_aa_offline_msg", false);
   _sb_p.putInt("sb_citadel_boss_phase", 1);
   _sb_p.putInt("sb_citadel_last_emp_tick", 0);
+  _sb_p.putBoolean("sb_citadel_outer_shield_on", false);
+  _sb_p.putBoolean("sb_citadel_inner_shield_on", false);
   _sb_p.putString("sb_citadel_pylon_hp_json", JSON.stringify({ "6": 2, "7": 2, "8": 2, "9": 2 }));
   try {
     let _BrCit = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
@@ -519,12 +531,118 @@ function _sb_spawnCitadelAirdropWave(_sb_srv, _sb_lvl, _sb_rx, _sb_ry, _sb_rz, _
   return _dropped;
 }
 
+function _sb_syncCitadelDualShields(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  let _rx = _sb_p.getInt("sb_citadel_x");
+  let _ry = _sb_p.getInt("sb_citadel_y");
+  let _rz = _sb_p.getInt("sb_citadel_z");
+  try {
+    let _PosC = _sb_cls("net.minecraft.core.BlockPos");
+    if (!_sb_lvl.isLoaded(new _PosC(_rx, _ry, _rz))) return;
+  } catch (_eLc) {}
+
+  let _linkOk = (typeof _sb_hasFriendlyCitadelLink === "function") ? _sb_hasFriendlyCitadelLink(_sb_p) : true;
+  let _pylonsLeft = _sb_countIntactShieldPylons(_sb_p, _sb_lvl);
+  let _wantOuter = !_linkOk;
+  let _wantInner = (_pylonsLeft > 0);
+  let _wasOuter = Boolean(_sb_p.getBoolean("sb_citadel_outer_shield_on"));
+  let _wasInner = Boolean(_sb_p.getBoolean("sb_citadel_inner_shield_on"));
+
+  let _setFieldRing = function (_rad, _minDy, _maxDy, _enable, _withRoofCap) {
+    let _n = _sb_nat();
+    let _mp = new _n.MBP();
+    for (let _dx = -_rad; _dx <= _rad; _dx++) {
+      for (let _dz = -_rad; _dz <= _rad; _dz++) {
+        let _cheb = Math.max(Math.abs(_dx), Math.abs(_dz));
+        let _isWall = (_cheb === _rad);
+        if (!_isWall && !_withRoofCap) continue;
+        for (let _dy = _minDy; _dy <= _maxDy; _dy++) {
+          if (!_isWall && _dy !== _maxDy) continue;
+          let _wx = _rx + _dx, _wy = _ry + _dy, _wz = _rz + _dz;
+          _mp.set(_wx, _wy, _wz);
+          if (!_sb_lvl.isLoaded(_mp)) continue;
+          let _blk = _sb_lvl.getBlock(_wx, _wy, _wz);
+          let _bid = String(_blk.id || "");
+          if (_enable) {
+            if (_bid === "minecraft:air" || _bid === "minecraft:cave_air") {
+              _blk.set("mffs:force_field");
+            }
+          } else {
+            if (_bid === "mffs:force_field") {
+              _blk.set("minecraft:air");
+            }
+          }
+        }
+      }
+    }
+  };
+
+  if (_wasOuter !== _wantOuter) {
+    _setFieldRing(34, 0, 5, _wantOuter, false);
+    _sb_p.putBoolean("sb_citadel_outer_shield_on", _wantOuter);
+    if (_wasOuter && !_wantOuter) {
+      _sb_srv.tell("§a§l[戰線護盾瓦解] §f友軍前哨連線已抵達敵方主堡，主堡外層力場封鎖已解除（進攻 4 座護盾塔吧）！");
+    }
+  }
+  if (_wasInner !== _wantInner) {
+    _setFieldRing(8, 0, 6, _wantInner, true);
+    _sb_p.putBoolean("sb_citadel_inner_shield_on", _wantInner);
+  }
+
+  // Keep Citadel inner MFFS projectors energized while pylons stand
+  if ((_sb_tick % 40) === 0 && _wantInner) {
+    try {
+      let _BrM = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      if (_BrM) {
+        let _mask = _sb_p.getInt("sb_citadel_turret_dead_mask");
+        for (let _ti = 0; _ti < _SB_CITADEL_TURRETS.length; _ti++) {
+          let _t = _SB_CITADEL_TURRETS[_ti];
+          if (_t.kind === "laser_pylon" && (_mask & (1 << _t.bit)) === 0) {
+            _BrM.tickMffsBlock(_sb_lvl, _rx + _t.dx, _ry + 9, _rz + _t.dz, true, 0);
+            _BrM.tickMffsBlock(_sb_lvl, _rx + _t.dx, _ry + 8, _rz + _t.dz, true, 0);
+          }
+        }
+      }
+    } catch (_eTickCMffs) {}
+  }
+
+  // Repel non-creative players breaching active outer / inner MFFS shells
+  if ((_sb_tick % 5) === 0 && (_wantOuter || _wantInner) && _sb_srv.players) {
+    for (let _pi = 0; _pi < _sb_srv.players.size(); _pi++) {
+      let _pl = _sb_srv.players.get(_pi);
+      if (!_pl || _pl.isSpectator() || (typeof _pl.isCreative === "function" && _pl.isCreative())) continue;
+      if (String(_pl.level.dimension) !== "minecraft:overworld") continue;
+      let _pdx = Number(_pl.x) - (_rx + 0.5);
+      let _pdz = Number(_pl.z) - (_rz + 0.5);
+      let _pdy = Number(_pl.y) - _ry;
+      if (_pdy < -4 || _pdy > 24) continue;
+      let _cheb = Math.max(Math.abs(_pdx), Math.abs(_pdz));
+      if (_wantOuter && _cheb <= 34.5) {
+        let _len = Math.max(0.5, Math.hypot(_pdx, _pdz));
+        _pl.teleportTo(_sb_lvl, _rx + (_pdx / _len) * 37.0, _ry + 1.2, _rz + (_pdz / _len) * 37.0, Number(_pl.yaw || 0), Number(_pl.pitch || 0));
+        if (typeof _pl.displayClientMessage === "function") {
+          _pl.displayClientMessage(Component.literal("§c§l[主堡外層戰線力場] §f須先建立直達敵方主堡的友軍前哨連線，才能突破外層 MFFS 封鎖！"), true);
+        }
+      } else if (_wantInner && _cheb <= 8.5) {
+        let _len2 = Math.max(0.5, Math.hypot(_pdx, _pdz));
+        _pl.teleportTo(_sb_lvl, _rx + (_pdx / _len2) * 10.5, _ry + 1.2, _rz + (_pdz / _len2) * 10.5, Number(_pl.yaw || 0), Number(_pl.pitch || 0));
+        if (typeof _pl.displayClientMessage === "function") {
+          _pl.displayClientMessage(Component.literal("§d§l[主堡核心內層力場] §f仍有 §e" + _pylonsLeft + "/4 §d座護盾雷射塔供能中，請先摧毀四角護盾塔！"), true);
+        }
+      }
+    }
+  }
+}
+
 function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_testPl) {
   if (!_sb_srv || !_sb_overworld || !_sb_p) return;
   if (!_sb_p.getBoolean("sb_citadel_alive") || _sb_p.getBoolean("sb_victory") || _sb_p.getBoolean("sb_paused")) return;
   if (!_sb_p.getBoolean("sb_citadel_built")) return;
   if ((_sb_tick % 40) === 0 && typeof _sb_syncCitadelLinkFlag === "function") {
     _sb_syncCitadelLinkFlag(_sb_p);
+  }
+  if ((_sb_tick % 5) === 0) {
+    _sb_syncCitadelDualShields(_sb_srv, _sb_overworld, _sb_p, _sb_tick);
   }
 
   let _rx = _sb_p.getInt("sb_citadel_x");

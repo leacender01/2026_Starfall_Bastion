@@ -302,7 +302,12 @@ function _sb_formatPublicResourcesLines(_sb_lvl, _sb_p) {
     let _ev = _cntMap[_esp.id] || 0;
     if (_ev > 0) _extraLineParts.push("§f" + _esp.lbl + " " + _esp.col + _ev);
   }
-  let _line3 = _extraLineParts.length > 0 ? ("§7其它：" + _extraLineParts.slice(0, 6).join(" §7| ")) : "";
+  let _extraLines = [];
+  for (let _eli = 0; _eli < _extraLineParts.length; _eli += 6) {
+    let _chunk = _extraLineParts.slice(_eli, _eli + 6).join(" §7| ");
+    _extraLines.push((_eli === 0 ? "§7其它：" : "§7      ") + _chunk);
+  }
+  let _line3 = _extraLines.length > 0 ? _extraLines[0] : "";
   let _compactParts = [];
   for (let _j = 0; _j < _allSpecs.length; _j++) {
     let _sp2 = _allSpecs[_j];
@@ -310,7 +315,7 @@ function _sb_formatPublicResourcesLines(_sb_lvl, _sb_p) {
     if (_v2 > 0) _compactParts.push("§f" + _sp2.lbl + " " + _sp2.col + _v2);
   }
   let _compact = _compactParts.length > 0 ? _compactParts.join(" §7| ") : "§7暫無存量";
-  return { sig: _sigParts.join(","), line1: _line1, line2: _line2, line3: _line3, compact: _compact, totalItems: _total };
+  return { sig: _sigParts.join(","), line1: _line1, line2: _line2, line3: _line3, extraLines: _extraLines, compact: _compact, totalItems: _total };
 }
 
 function _sb_sharedPoolInsert(_sb_srv, _sb_lvl, _sb_p, _sb_itemId, _sb_count) {

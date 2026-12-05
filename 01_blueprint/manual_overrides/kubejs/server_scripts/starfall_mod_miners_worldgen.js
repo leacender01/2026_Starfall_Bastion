@@ -2,15 +2,15 @@
 // Loaded alphabetically after starfall_bastion_core.js.
 
 var _SB_WORLD_FEATURES = [
-  // T1/T2 Ring 1: Safe Outer Starter Clusters (72-105m, clear of Lv5 60m walls)
-  { id: "R1_N", kind: "ore_r1", tierNum: 1, x: 0, z: -76, name: "T1 北區鐵煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_iron", nodeB: "oritech:resource_node_coal", oreA: "minecraft:iron_ore", oreB: "minecraft:coal_ore" },
-  { id: "R1_NE", kind: "ore_r1", tierNum: 1, x: 74, z: -74, name: "T1 東北銅煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_copper", nodeB: "oritech:resource_node_coal", oreA: "minecraft:copper_ore", oreB: "minecraft:coal_ore" },
-  { id: "R1_E", kind: "ore_r1", tierNum: 1, x: 82, z: 8, name: "T1 東區鐵銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_iron", nodeB: "oritech:resource_node_copper", oreA: "minecraft:iron_ore", oreB: "minecraft:copper_ore" },
-  { id: "R1_SE", kind: "ore_r1", tierNum: 2, x: 76, z: 78, name: "T2 東南紅石鐵礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_iron", oreA: "minecraft:redstone_ore", oreB: "minecraft:iron_ore" },
-  { id: "R1_S", kind: "ore_r1", tierNum: 1, x: -8, z: 82, name: "T1 南區煤銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_coal", nodeB: "oritech:resource_node_copper", oreA: "minecraft:coal_ore", oreB: "minecraft:copper_ore" },
-  { id: "R1_SW", kind: "ore_r1", tierNum: 2, x: -78, z: 76, name: "T2 西南青金銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_lapis", nodeB: "oritech:resource_node_copper", oreA: "minecraft:lapis_ore", oreB: "minecraft:copper_ore" },
-  { id: "R1_W", kind: "ore_r1", tierNum: 1, x: -84, z: -8, name: "T1 西區銅煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_copper", nodeB: "oritech:resource_node_coal", oreA: "minecraft:copper_ore", oreB: "minecraft:coal_ore" },
-  { id: "R1_NW", kind: "ore_r1", tierNum: 2, x: -76, z: -78, name: "T2 西北紅石鐵礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_iron", oreA: "minecraft:redstone_ore", oreB: "minecraft:iron_ore" },
+  // T1/T2 Ring 1: Safe Outer Starter Clusters (94-112m, clear of Lv5 60m walls & +-68 inner ores)
+  { id: "R1_N", kind: "ore_r1", tierNum: 1, x: 0, z: -96, name: "T1 北區鐵煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_iron", nodeB: "oritech:resource_node_coal", oreA: "minecraft:iron_ore", oreB: "minecraft:coal_ore" },
+  { id: "R1_NE", kind: "ore_r1", tierNum: 1, x: 94, z: -94, name: "T1 東北銅煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_copper", nodeB: "oritech:resource_node_coal", oreA: "minecraft:copper_ore", oreB: "minecraft:coal_ore" },
+  { id: "R1_E", kind: "ore_r1", tierNum: 1, x: 102, z: 8, name: "T1 東區鐵銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_iron", nodeB: "oritech:resource_node_copper", oreA: "minecraft:iron_ore", oreB: "minecraft:copper_ore" },
+  { id: "R1_SE", kind: "ore_r1", tierNum: 2, x: 96, z: 98, name: "T2 東南紅石鐵礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_iron", oreA: "minecraft:redstone_ore", oreB: "minecraft:iron_ore" },
+  { id: "R1_S", kind: "ore_r1", tierNum: 1, x: -8, z: 102, name: "T1 南區煤銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_coal", nodeB: "oritech:resource_node_copper", oreA: "minecraft:coal_ore", oreB: "minecraft:copper_ore" },
+  { id: "R1_SW", kind: "ore_r1", tierNum: 2, x: -98, z: 96, name: "T2 西南青金銅礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_lapis", nodeB: "oritech:resource_node_copper", oreA: "minecraft:lapis_ore", oreB: "minecraft:copper_ore" },
+  { id: "R1_W", kind: "ore_r1", tierNum: 1, x: -104, z: -8, name: "T1 西區銅煤礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_copper", nodeB: "oritech:resource_node_coal", oreA: "minecraft:copper_ore", oreB: "minecraft:coal_ore" },
+  { id: "R1_NW", kind: "ore_r1", tierNum: 2, x: -96, z: -98, name: "T2 西北紅石鐵礦點", symbol: "礦", color: "GREEN", vis: "LOCAL", nodeA: "oritech:resource_node_redstone", nodeB: "oritech:resource_node_iron", oreA: "minecraft:redstone_ore", oreB: "minecraft:iron_ore" },
 
   // T2-T4 Mid/Outer Ore Nodes (165-395m; T2 Gold/Redstone, T3 Nickel, T4 Diamond/Uranium)
   { id: "R2_NNE", kind: "ore_r2", tierNum: 2, x: 88, z: -158, name: "T2 金銅近郊礦場", symbol: "工", color: "YELLOW", vis: "WORLD_MAP_LOCAL", nodeA: "oritech:resource_node_gold", nodeB: "oritech:resource_node_copper", ores: ["minecraft:gold_ore", "minecraft:copper_ore", "minecraft:iron_ore"], guards: ["undead_revamp2:thehunter", "undead_revamp2:thespitter", "minecraft:skeleton"] },
@@ -77,13 +77,13 @@ function _sb_buildBaseMarkersAndStarterOres(_sb_lvl, _sb_cx, _sb_cz, _sb_p) {
   let _sb_cy = _sb_p ? _sb_p.getInt("sb_core_y") : _sb_findSurfaceY(_sb_lvl, _sb_cx, _sb_cz);
   let _srv = _sb_lvl ? _sb_lvl.server : null;
   if (_srv) {
-    _srv.runCommandSilent("forceload add " + (_sb_cx - 96) + " " + (_sb_cz - 96) + " " + (_sb_cx + 96) + " " + (_sb_cz + 96));
+    _srv.runCommandSilent("forceload add " + (_sb_cx - 124) + " " + (_sb_cz - 124) + " " + (_sb_cx + 124) + " " + (_sb_cz + 124));
   }
   let _innerSpecs = [
-    { id: "INNER_NW", dx: -36, dz: -36, nA: "oritech:resource_node_iron", nB: "oritech:resource_node_coal", oA: "minecraft:iron_ore", oB: "minecraft:coal_ore" },
-    { id: "INNER_NE", dx: 36, dz: -36, nA: "oritech:resource_node_copper", nB: "oritech:resource_node_coal", oA: "minecraft:copper_ore", oB: "minecraft:coal_ore" },
-    { id: "INNER_SW", dx: -36, dz: 36, nA: "oritech:resource_node_copper", nB: "oritech:resource_node_iron", oA: "minecraft:copper_ore", oB: "minecraft:iron_ore" },
-    { id: "INNER_SE", dx: 36, dz: 36, nA: "oritech:resource_node_iron", nB: "oritech:resource_node_coal", oA: "minecraft:iron_ore", oB: "minecraft:coal_ore" }
+    { id: "INNER_NW", dx: -68, dz: -68, nA: "oritech:resource_node_iron", nB: "oritech:resource_node_coal", oA: "minecraft:iron_ore", oB: "minecraft:coal_ore" },
+    { id: "INNER_NE", dx: 68, dz: -68, nA: "oritech:resource_node_copper", nB: "oritech:resource_node_coal", oA: "minecraft:copper_ore", oB: "minecraft:coal_ore" },
+    { id: "INNER_SW", dx: -68, dz: 68, nA: "oritech:resource_node_copper", nB: "oritech:resource_node_iron", oA: "minecraft:copper_ore", oB: "minecraft:iron_ore" },
+    { id: "INNER_SE", dx: 68, dz: 68, nA: "oritech:resource_node_iron", nB: "oritech:resource_node_coal", oA: "minecraft:iron_ore", oB: "minecraft:coal_ore" }
   ];
   for (let _ii = 0; _ii < _innerSpecs.length; _ii++) {
     let _is = _innerSpecs[_ii];
@@ -106,7 +106,7 @@ function _sb_buildBaseMarkersAndStarterOres(_sb_lvl, _sb_cx, _sb_cz, _sb_p) {
     if (_sb_p) _sb_p.putInt("sb_wfy_" + _is.id, _placedY);
   }
 
-  // Ring 1: 8 Safe Outer Starter Clusters (60-82m) built immediately at world boot
+  // Ring 1: 8 Safe Outer Starter Clusters (94-112m) built immediately at world boot
   for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
     let _f = _SB_WORLD_FEATURES[_i];
     if (_f.kind !== "ore_r1") continue;
@@ -119,7 +119,7 @@ function _sb_buildBaseMarkersAndStarterOres(_sb_lvl, _sb_cx, _sb_cz, _sb_p) {
     }
   }
   if (_srv) {
-    _srv.runCommandSilent("forceload remove " + (_sb_cx - 96) + " " + (_sb_cz - 96) + " " + (_sb_cx + 96) + " " + (_sb_cz + 96));
+    _srv.runCommandSilent("forceload remove " + (_sb_cx - 124) + " " + (_sb_cz - 124) + " " + (_sb_cx + 124) + " " + (_sb_cz + 124));
     if (_sb_p && _sb_p.getBoolean("sb_core_built")) {
       _srv.runCommandSilent("forceload add " + (_sb_cx - 24) + " " + (_sb_cz - 24) + " " + (_sb_cx + 24) + " " + (_sb_cz + 24));
     }
@@ -149,10 +149,10 @@ function _sb_getAllOreNodes(_sb_p) {
     return (_sb_p && _sb_p.contains("sb_wfy_" + _iid)) ? _sb_p.getInt("sb_wfy_" + _iid) : _cy;
   };
   let _nodes = [
-    { id: "INNER_NW", x: _cx - 36, z: _cz - 36, name: "T1 基地西北 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _innerY("INNER_NW"), feature: null },
-    { id: "INNER_NE", x: _cx + 36, z: _cz - 36, name: "T1 基地東北 銅煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:coal"], defaultY: _innerY("INNER_NE"), feature: null },
-    { id: "INNER_SW", x: _cx - 36, z: _cz + 36, name: "T1 基地西南 銅鐵礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:raw_iron"], defaultY: _innerY("INNER_SW"), feature: null },
-    { id: "INNER_SE", x: _cx + 36, z: _cz + 36, name: "T1 基地東南 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _innerY("INNER_SE"), feature: null }
+    { id: "INNER_NW", x: _cx - 68, z: _cz - 68, name: "T1 基地西北 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _innerY("INNER_NW"), feature: null },
+    { id: "INNER_NE", x: _cx + 68, z: _cz - 68, name: "T1 基地東北 銅煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:coal"], defaultY: _innerY("INNER_NE"), feature: null },
+    { id: "INNER_SW", x: _cx - 68, z: _cz + 68, name: "T1 基地西南 銅鐵礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:raw_iron"], defaultY: _innerY("INNER_SW"), feature: null },
+    { id: "INNER_SE", x: _cx + 68, z: _cz + 68, name: "T1 基地東南 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _innerY("INNER_SE"), feature: null }
   ];
   for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
     let _f = _SB_WORLD_FEATURES[_i];

@@ -3,6 +3,15 @@
 > 每個版本一段，最新在最上面。`tools/export_github_release.py` 會把最上面 5 段的第一行摘要寫進 `manifest.json` 的 `changelog`（遊戲內更新通知顯示用）。
 > v0.69 以前的逐版細節見 [docs/archive/](docs/archive/)。
 
+## v0.78.0 — 不規則多邊形主基地・全息建牆＆鐵槌手感重整・前哨建設商店・CelesTech 電網視覺化・雙層主堡力場與開服 Watchdog 防護
+- **不規則多邊形星殞主基地（Lv1–Lv5，敵方主堡維持 65×65 黑曜石母巢格局）**：導入由地圖種子決定的不規則稜角斜切（`45° / 2:1 / 1:2` 三種幾何）＋非對稱外突稜堡翼部（`maxExtent <= 64`，與外移礦點完全零重疊），四角八角樓與梯子自動貼合實際稜線頂點，同時 100% 對齊四向 7 格挑高裝甲城門樓與 SE 7×4 雙開機庫門。
+- **修復全息建築 Tab／右鍵建造並調整鐵槌按鍵**：修正 `StarfallHoloBuilderClient` 誤判手持通信機導致拿鐵槌進全息預覽時按 `Tab` 換牆與右鍵蓋牆失效的問題；維修／工程鐵槌操作全面重整為 **右鍵（或 R）開工程輪盤／建牆預覽中右鍵扣幣建造、Shift+右鍵即時搶修（含城牆／城門／機槍／載具／毀損前玩家建築）、左鍵退出預覽並支援敵襲同速速拆 `superbwarfare:sandbag` 與 `superbwarfare:barbed_wire`**。
+- **玩家自建工事預毀損追蹤與戰地搶修＋敵軍繞開鐵絲網**：透過 `StarfallPlayerBlocksSavedData` 持久化玩家方塊損耗血量與裂痕進度，遭破拆前可使用鐵槌 `Shift+右鍵` 搶修恢復；`StarfallHordeSwarm` 新增鐵絲網繞行邏輯（周邊低於 6 隻敵軍時左右橫移 `±2..4` 格繞道，大批屍潮集結時才硬闖踩網）。
+- **前哨建設輪盤直開商店（Lv0→Lv4 主堡擴建＋第 4 分支 `motor_depot`）**：修正鐵槌輪盤「據點建設」直接開啟 `/bastion outpost shop`，並在商店頂部補齊現金／軍工金屬雙軌 **Lv0→Lv4 前哨主堡擴建**（含歷史重建 5 折與主基地 T3/T4 把關）及第 4 專精分支 **裝甲車庫（`motor_depot`）**。
+- **戰術通信機互動式小地圖傳送 UI (`StarfallTpMapScreen`) ＋ 金庫完整顯示鉛在內全 35 種礦物**：通信機輪盤「傳送網路」與 `/bastion tp_panel` 改開 CelesTech OS 2D 互動式雷達小地圖面板（可點擊主基地／友方前哨／礦機傳送點一鍵傳送並同步顯示敵哨與敵主堡座標）；移除金庫 `extraLines` 的 6 種上限截斷並加寬至 `line_width:440`，完整顯示鉛錠等全 35 種公共資源池礦物。
+- **CelesTech 非互動發電站（Lv1–5）＋真運作 MFFS 基地／敵方主堡雙層護盾**：基地電廠換裝 `celestech:thermoelectric_generator`、`solar_panel`、`energy_bank`、`dwarf_reactor`、`penrose_engine` 並全部鎖定為不可開 GUI 的動態視覺裝飾（點擊反應爐核心仍可搶修電廠）；基地 MFFS 實際供能發射器陣列並於城門／投影機上方升起可防護／不可挖掘的 `mffs:force_field`；敵方主堡補齊 **外層 `r=34`（前哨連線後解除）＋ 內層 `r=8`（擊毀 4 座 `mffs:projector` 護盾塔後解除）雙層 MFFS 力場屏障**。
+- **礦點外推＋新世界開服／道路預載 Watchdog 防護（合入 0.78.0）**：內圈四角礦點外推至 `±68, ±68`（保護區 `65..71`），`R1` 外推至 `94–112m`；開局選點改用純噪音高度／生態域採樣＋時間預算，戰線道路預載加入 `±38` AABB 預先剔除、120ms 時間片與 `isAir()` 快跳＋每 2 tick 節流，徹底消除 60 秒 Watchdog 死鎖。
+
 ## v0.77.1 — 修復新圖開服預載前哨站與戰線道路區塊範圍
 - **修正開服 3 階段預載半徑卡住問題**：`_sb_tickBootPregenPipeline` 生成全部前哨站與戰線道路時，將 `forceload` 範圍由固定 `±24` 擴大為動態 `±max(40, _opRad + 8)`（並對齊 `_sb_isOutpostFootprintLoaded` 檢查半徑），避免 Lv3–Lv4／T3–T5 與 v2 哨站因外圈未載入而停在第 2 階段無法繼續鋪設道路。
 

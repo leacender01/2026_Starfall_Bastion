@@ -1316,51 +1316,16 @@ function _sb_cmdTpPanel(_srv, _lvl, _p, _pl) {
 
   if (_srv && _pl != null) {
     try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "========== [Tempad 前線傳送面板] ==========\n", "color": "aqua", "bold": true },
-        { "text": "點擊下方節點即可直接傳送（第 " + _nextOpens + " 次開啟）：\n", "color": "gray" },
-        {
-          "text": "[基地核心 (Core)] ",
-          "color": "green",
-          "bold": true,
-          "clickEvent": { "action": "run_command", "value": "/bastion tp core" },
-          "hoverEvent": { "action": "show_text", "contents": "傳送回基地核心廣場" }
-        }
-      ];
-
-      for (let _oi = 0; _oi < _targets.outposts.length; _oi++) {
-        let _o = _targets.outposts[_oi];
-        _panel.push({ "text": "\n" });
-        _panel.push({
-          "text": "[前哨 " + _o.idx1 + ":" + _o.code + " · " + _o.dirLabel + "] ",
-          "color": "yellow",
-          "bold": true,
-          "clickEvent": { "action": "run_command", "value": "/bastion tp outpost " + _o.idx1 },
-          "hoverEvent": { "action": "show_text", "contents": "傳送至友軍前哨 " + _o.code + " (" + _o.x + ", " + _o.z + ")" }
-        });
+      if (typeof _sb_syncWorldWaypoints === "function") {
+        _sb_syncWorldWaypoints(_srv, _p, _pl);
       }
-
-      for (let _mi = 0; _mi < _targets.miners.length; _mi++) {
-        let _m = _targets.miners[_mi];
-        _panel.push({ "text": "\n" });
-        _panel.push({
-          "text": "[礦機 " + _m.id + " Lv" + _m.lv + " · " + _m.dirLabel + "] ",
-          "color": "gold",
-          "bold": true,
-          "clickEvent": { "action": "run_command", "value": "/bastion tp miner " + _m.id },
-          "hoverEvent": { "action": "show_text", "contents": "傳送至已架設礦機 " + _m.id + " (" + _m.x + ", " + _m.y + ", " + _m.z + ")" }
-        });
-      }
-
-      if (_targets.outposts.length === 0 && _targets.miners.length === 0) {
-        _panel.push({ "text": "\n（目前尚無友軍前哨或已架設礦機）", "color": "dark_gray" });
-      }
-      _panel.push({ "text": "\n=========================================", "color": "aqua" });
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
+      _pl.sendData("sb_open_tp_map", {
+        built: true,
+        outposts: _targets.outposts.length,
+        miners: _targets.miners.length
+      });
     } catch (_eTell) {
-      _sb_replyTarget(_pl || _srv, "§b[Tempad 傳送面板] §f友軍前哨=" + _targets.outposts.length + "｜礦機=" + _targets.miners.length);
+      _sb_replyTarget(_pl || _srv, "§b[Tempad 傳送地圖] §f友軍前哨=" + _targets.outposts.length + "｜礦機=" + _targets.miners.length);
     }
   } else {
     _sb_replyTarget(_pl || _srv, "§b[Tempad 傳送面板] §f友軍前哨=" + _targets.outposts.length + "｜礦機=" + _targets.miners.length);

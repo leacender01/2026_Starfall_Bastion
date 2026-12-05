@@ -68,7 +68,7 @@ public final class StarfallRadialClient {
         if (StarfallHoloBuilderClient.isActive()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null || !event.isUseItem()) return;
-        if (isHoldingRepairHammer(mc.player) && mc.player.isShiftKeyDown()) {
+        if (isHoldingRepairHammer(mc.player) && !mc.player.isShiftKeyDown()) {
             event.setCanceled(true);
             event.setSwingHand(false);
             mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_USE, StarfallRadialScreen.WheelMode.HAMMER));

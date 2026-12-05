@@ -132,6 +132,67 @@ public final class StarfallHordeSwarm {
         return totalAStarSaved;
     }
 
+    private static boolean isBarbedWireAt(ServerLevel level, int x, int y, int z) {
+        for (int dy = 0; dy <= 1; dy++) {
+            BlockPos bp = new BlockPos(x, y + dy, z);
+            if (!level.isLoaded(bp)) continue;
+            ResourceLocation key = BuiltInRegistries.BLOCK.getKey(level.getBlockState(bp).getBlock());
+            if (key != null && "superbwarfare:barbed_wire".equals(key.toString())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** If a hostile mob is about to step into barbed wire and not jammed by >=6 peers, steer +-2..4 laterally. */
+    private static boolean steerAroundBarbedWire(ServerLevel level, Mob mob, double targetX, double targetY, double targetZ, double speed) {
+        if (level == null || mob == null || !mob.isAlive()) return false;
+        double mx = mob.getX();
+        double mz = mob.getZ();
+        int my = (int) Math.floor(mob.getY());
+        double vx = targetX - mx;
+        double vz = targetZ - mz;
+        double len = Math.sqrt(vx * vx + vz * vz);
+        if (len < 0.5) return false;
+        double ux = vx / len;
+        double uz = vz / len;
+
+        int aheadX = (int) Math.floor(mx + ux * 1.45);
+        int aheadZ = (int) Math.floor(mz + uz * 1.45);
+        int step2X = (int) Math.floor(mx + ux * 2.4);
+        int step2Z = (int) Math.floor(mz + uz * 2.4);
+        int feetX = (int) Math.floor(mx);
+        int feetZ = (int) Math.floor(mz);
+        boolean wireAhead = isBarbedWireAt(level, aheadX, my, aheadZ)
+                || isBarbedWireAt(level, step2X, my, step2Z)
+                || isBarbedWireAt(level, feetX, my, feetZ);
+        if (!wireAhead) return false;
+
+        List<Mob> nearby = level.getEntitiesOfClass(Mob.class, mob.getBoundingBox().inflate(3.5));
+        if (nearby.size() >= 6) {
+            return false; // Overwhelming crowd pushes through
+        }
+
+        double px = -uz;
+        double pz = ux;
+        int prefSign = ((mob.getId() & 1) == 0) ? 1 : -1;
+        int[] dists = new int[] { 2, 3, 4 };
+        for (int dist : dists) {
+            for (int s = 0; s < 2; s++) {
+                int sign = (s == 0) ? prefSign : -prefSign;
+                double candX = mx + px * (dist * sign) + ux * 0.6;
+                double candZ = mz + pz * (dist * sign) + uz * 0.6;
+                int cbx = (int) Math.floor(candX);
+                int cbz = (int) Math.floor(candZ);
+                if (!isBarbedWireAt(level, cbx, my, cbz)) {
+                    mob.getMoveControl().setWantedPosition(candX, targetY, candZ, speed);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public static boolean isEligibleGroundRaider(Mob mob) {
         if (mob == null || !mob.isAlive()) return false;
         Set<String> tags = mob.getTags();
@@ -317,6 +378,7 @@ public final class StarfallHordeSwarm {
                     state.waypoints.add(coreTarget);
                 }
             }
+            steerAroundBarbedWire(level, leader, cx + 0.5, cy, cz + 0.5, 1.15);
 
             UUID leaderId = leader.getUUID();
             for (int i = 0; i < members.size(); i++) {
@@ -350,7 +412,9 @@ public final class StarfallHordeSwarm {
                 double ty = wp.getY();
                 double tz = wp.getZ() + 0.5 + Math.sin(angle) * radius;
 
-                follower.getMoveControl().setWantedPosition(tx, ty, tz, 1.15);
+                if (!steerAroundBarbedWire(level, follower, tx, ty, tz, 1.15)) {
+                    follower.getMoveControl().setWantedPosition(tx, ty, tz, 1.15);
+                }
                 if (follower.horizontalCollision && follower.onGround()) {
                     follower.getJumpControl().jump();
                 }
@@ -442,7 +506,10 @@ public final class StarfallHordeSwarm {
 
         if (marching.isEmpty()) return 0;
         if (marching.size() == 1) {
-            marching.get(0).getNavigation().moveTo(targetX, targetY, targetZ, speed);
+            Mob single = marching.get(0);
+            if (!steerAroundBarbedWire(level, single, targetX, targetY, targetZ, speed)) {
+                single.getNavigation().moveTo(targetX, targetY, targetZ, speed);
+            }
             return 0;
         }
 
@@ -503,6 +570,7 @@ public final class StarfallHordeSwarm {
                 leader.getNavigation().moveTo(targetX, targetY, targetZ, speed);
             }
         }
+        steerAroundBarbedWire(level, leader, targetX, targetY, targetZ, speed);
 
         UUID leaderId = leader.getUUID();
         int steered = 0;
@@ -531,7 +599,9 @@ public final class StarfallHordeSwarm {
             double ty = wp.getY();
             double tz = wp.getZ() + 0.5 + Math.sin(angle) * radius;
 
-            follower.getMoveControl().setWantedPosition(tx, ty, tz, speed);
+            if (!steerAroundBarbedWire(level, follower, tx, ty, tz, speed)) {
+                follower.getMoveControl().setWantedPosition(tx, ty, tz, speed);
+            }
             if (follower.horizontalCollision && follower.onGround()) {
                 follower.getJumpControl().jump();
             }

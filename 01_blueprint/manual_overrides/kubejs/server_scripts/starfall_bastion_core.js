@@ -251,6 +251,9 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_mffs_shield_hp")) _sb_p.putInt("sb_mffs_shield_hp", 0);
   if (!_sb_p.contains("sb_mffs_shield_max_hp")) _sb_p.putInt("sb_mffs_shield_max_hp", 2000);
   if (!_sb_p.contains("sb_mffs_shield_absorbed")) _sb_p.putInt("sb_mffs_shield_absorbed", 0);
+  if (!_sb_p.contains("sb_mffs_field_on")) _sb_p.putBoolean("sb_mffs_field_on", false);
+  if (!_sb_p.contains("sb_citadel_outer_shield_on")) _sb_p.putBoolean("sb_citadel_outer_shield_on", false);
+  if (!_sb_p.contains("sb_citadel_inner_shield_on")) _sb_p.putBoolean("sb_citadel_inner_shield_on", false);
   if (!_sb_p.contains("sb_early_med_lv")) _sb_p.putInt("sb_early_med_lv", 0);
   if (!_sb_p.contains("sb_early_radar_lv")) _sb_p.putInt("sb_early_radar_lv", 0);
   if (!_sb_p.contains("sb_early_ammo_lv")) _sb_p.putInt("sb_early_ammo_lv", 0);
@@ -946,11 +949,11 @@ function _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_minR, _sb_maxR, _sb_dirsAr
 function _sb_getPowerSpec(_sb_plv) {
   let _specs = {
     0: { lv: 0, kw: 0, label: "尚未建置電網", dmgScale: 1.0, coreBlock: "minecraft:iron_block" },
-    1: { lv: 1, kw: 100, label: "應急柴油發電站", dmgScale: 1.0, coreBlock: "minecraft:copper_block" },
-    2: { lv: 2, kw: 300, label: "工業渦輪電廠", dmgScale: 0.9, coreBlock: "oritech:iron_plating_block" },
-    3: { lv: 3, kw: 800, label: "裂變反應爐陣列", dmgScale: 0.8, coreBlock: "superbwarfare:steel_block" },
-    4: { lv: 4, kw: 2000, label: "軌道聚變電網", dmgScale: 0.55, coreBlock: "minecraft:diamond_block" },
-    5: { lv: 5, kw: 5000, label: "星核彭羅斯電網", dmgScale: 0.4, coreBlock: "minecraft:netherite_block" }
+    1: { lv: 1, kw: 100, label: "CelesTech 熱電火力站", dmgScale: 1.0, coreBlock: "celestech:thermoelectric_generator" },
+    2: { lv: 2, kw: 300, label: "CelesTech 太陽能矩陣", dmgScale: 0.9, coreBlock: "celestech:solar_panel" },
+    3: { lv: 3, kw: 800, label: "CelesTech 光熱儲能電廠", dmgScale: 0.8, coreBlock: "celestech:energy_bank" },
+    4: { lv: 4, kw: 2000, label: "CelesTech 矮星反應爐", dmgScale: 0.55, coreBlock: "celestech:dwarf_reactor" },
+    5: { lv: 5, kw: 5000, label: "CelesTech 彭羅斯星核電網", dmgScale: 0.4, coreBlock: "celestech:penrose_engine" }
   };
   let _k = Math.max(0, Math.min(5, Number((_sb_plv !== undefined && _sb_plv !== null) ? _sb_plv : 0)));
   return _specs[_k] || _specs[0];
@@ -1332,7 +1335,7 @@ function _sb_isBaseInvincibleBlock(_sb_lvl, _sb_p, _sb_bx, _sb_by, _sb_bz) {
   if (_sb_isPlayerPlacedBlock(_sb_p, _bx, _by, _bz)) return false;
   if (Math.abs(_bx - _cx) <= 2 && Math.abs(_bz - _cz) <= 2 && _by >= _cy && _by <= (_cy + 3)) return false;
   let _wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
-  if (Math.abs(_bx - _cx) <= (_wallR + 1) && Math.abs(_bz - _cz) <= (_wallR + 1) && _by >= (_cy - 10) && _by <= (_cy + 32)) {
+  if (Math.abs(_bx - _cx) <= (_wallR + 5) && Math.abs(_bz - _cz) <= (_wallR + 5) && _by >= (_cy - 10) && _by <= (_cy + 32)) {
     return true;
   }
   let _px = _sb_p.getInt("sb_power_x");
@@ -1483,22 +1486,41 @@ function _sb_tryMobBreakPlayerBlock(_sb_srv, _sb_lvl, _sb_p, _sb_ent, _sb_eid, _
   let _hardness = Math.max(0.2, Number(_pickedState.getDestroySpeed(_sb_lvl, _pickedPos)));
   let _maxDur = Math.max(4.0, Math.min(220.0, _hardness * 6.0));
   let _power = _sb_getMobBreakPower(_sb_ent, _sb_eid, _sb_p.getString("sb_difficulty"));
-  let _entry = _sb_blockDamageMap[_key];
-  if (!_entry || (_sb_tick - _entry.lastTick) > 600) {
-    _entry = { dmg: 0.0, lastTick: _sb_tick, entityId: Number(_sb_ent.id || 1) };
+  let _destroyed = false;
+  let _handledPersisted = false;
+  try {
+    let _PbdDmgCls = _sb_cls("com.starfall.bridge.StarfallPlayerBlocksSavedData");
+    if (_PbdDmgCls) {
+      let _dmgRes = _PbdDmgCls.damageBlock(_sb_lvl, _picked[0], _picked[1], _picked[2], Math.max(1, Math.round(_power)), Math.max(8, Math.round(_maxDur)));
+      _destroyed = (_dmgRes && Number(_dmgRes[2]) === 1);
+      _handledPersisted = true;
+    }
+  } catch (_ePbdDmg) {}
+  if (!_handledPersisted) {
+    let _entry = _sb_blockDamageMap[_key];
+    if (!_entry || (_sb_tick - _entry.lastTick) > 600) {
+      _entry = { dmg: 0.0, lastTick: _sb_tick, entityId: Number(_sb_ent.id || 1) };
+    }
+    _entry.dmg += _power;
+    _entry.lastTick = _sb_tick;
+    let _entId = Number(_sb_ent.id || _entry.entityId || 1);
+    _entry.entityId = _entId;
+    _sb_blockDamageMap[_key] = _entry;
+    _destroyed = (_entry.dmg >= _maxDur);
+    if (!_destroyed) {
+      let _stage = Math.min(9, Math.max(0, Math.floor((_entry.dmg / _maxDur) * 10)));
+      try { _sb_lvl.destroyBlockProgress(_entId, _pickedPos, _stage); } catch (_eProg) {}
+    } else {
+      try { _sb_lvl.destroyBlockProgress(_entId, _pickedPos, -1); } catch (_eClrP) {}
+      delete _sb_blockDamageMap[_key];
+    }
   }
-  _entry.dmg += _power;
-  _entry.lastTick = _sb_tick;
-  let _entId = Number(_sb_ent.id || _entry.entityId || 1);
-  _entry.entityId = _entId;
-  _sb_blockDamageMap[_key] = _entry;
 
   try { _sb_ent.swing(_Hand.MAIN_HAND); } catch (_eSw) {}
-  if (_entry.dmg >= _maxDur) {
-    try { _sb_lvl.destroyBlockProgress(_entId, _pickedPos, -1); } catch (_eClrP) {}
+  if (_destroyed) {
     _sb_lvl.destroyBlock(_pickedPos, false);
     delete _sb_blockDamageMap[_key];
-    _sb_unmarkPlayerPlacedBlock(_sb_p, _picked[0], _picked[1], _picked[2]);
+    _sb_unmarkPlayerPlacedBlock(_sb_p, _picked[0], _picked[1], _picked[2], _sb_srv);
     _sb_srv.runCommandSilent("playsound minecraft:block.stone.break hostile @a " + _picked[0] + " " + _picked[1] + " " + _picked[2] + " 0.9 0.85");
     _sb_srv.runCommandSilent("particle minecraft:crit " + (_picked[0] + 0.5) + " " + (_picked[1] + 0.5) + " " + (_picked[2] + 0.5) + " 0.35 0.35 0.35 0.08 8 force");
     let _lastAlert = _sb_p.getInt("sb_last_player_fort_break_alert");
@@ -1508,8 +1530,6 @@ function _sb_tryMobBreakPlayerBlock(_sb_srv, _sb_lvl, _sb_p, _sb_ent, _sb_eid, _
     }
     return true;
   } else {
-    let _stage = Math.min(9, Math.max(0, Math.floor((_entry.dmg / _maxDur) * 10)));
-    try { _sb_lvl.destroyBlockProgress(_entId, _pickedPos, _stage); } catch (_eProg) {}
     _sb_srv.runCommandSilent("playsound minecraft:block.stone.hit hostile @a " + _picked[0] + " " + _picked[1] + " " + _picked[2] + " 0.65 0.9");
     return false;
   }
@@ -1629,7 +1649,9 @@ LevelEvents.afterExplosion("minecraft:overworld", _sb_ev => {
     for (let _j = 0; _j < _copy.length; _j++) {
       let _blk = _copy[_j];
       if (!_blk) continue;
-      if (_sb_isBaseInvincibleBlock(_sb_ev.level, _sb_p, _blk.x, _blk.y, _blk.z)) {
+      if (String(_blk.id || "") === "mffs:force_field") {
+        _sb_ev.removeAffectedBlock(_blk);
+      } else if (_sb_isBaseInvincibleBlock(_sb_ev.level, _sb_p, _blk.x, _blk.y, _blk.z)) {
         _sb_ev.removeAffectedBlock(_blk);
       } else if (typeof _sb_isOutpostCoreOrChestBlock === "function" && _sb_isOutpostCoreOrChestBlock(_sb_p, _blk.x, _blk.y, _blk.z)) {
         _sb_ev.removeAffectedBlock(_blk);
@@ -1986,11 +2008,8 @@ function _sb_fillFoundationSkirt(_sb_lvl, _sb_wx, _sb_cy, _sb_wz, _sb_isButtress
 function _sb_isInnerOrePad(_sb_dx, _sb_dz) {
   let _ax = Math.abs(_sb_dx);
   let _az = Math.abs(_sb_dz);
-  // Protect canonical (±36, ±36) 7x7 sanctuary pads (and legacy ±32 pads)
-  if (_ax >= 33 && _ax <= 39 && _az >= 33 && _az <= 39) return true;
-  if (_ax >= 30 && _ax <= 34 && _az >= 30 && _az <= 34) return true;
-  if ((_sb_dx === -29 || _sb_dx === -28 || _sb_dx === 35 || _sb_dx === 36) && _az >= 31 && _az <= 33) return true;
-  return false;
+  // Protect outward (±68, ±68) 7x7 sanctuary pads (clear of irregular Lv5 perimeter <= 64)
+  return (_ax >= 65 && _ax <= 71 && _az >= 65 && _az <= 71);
 }
 
 function _sb_isProtectedMinerRigCoord(_sb_p, _sb_wx, _sb_wz) {
@@ -2471,12 +2490,15 @@ function _sb_updateBaseVaultDisplay(_sb_srv, _sb_lvl, _sb_p, _sb_force) {
   }
 
   _sb_discardTaggedDisplays(_sb_lvl, "sb_vault_holo", _vx, _vy, _vz, 16);
+  let _extraPoolLines = Array.isArray(_poolInfo.extraLines)
+    ? _poolInfo.extraLines
+    : (_poolInfo.line3 ? [_poolInfo.line3] : []);
   let _vMsg = "§6§l[基地團隊金庫 & 公共資源池]\n§e團隊總資金：§f" + _formatted
     + "\n" + _poolInfo.line1
     + (_poolInfo.line2 ? ("\n" + _poolInfo.line2) : "")
-    + (_poolInfo.line3 ? ("\n" + _poolInfo.line3) : "")
+    + (_extraPoolLines.length > 0 ? ("\n" + _extraPoolLines.join("\n")) : "")
     + "\n§7(熔爐自動存入・右鍵金庫可手動存入礦物・商店自動扣用)";
-  let _vNbt = '{billboard:"center",alignment:"center",see_through:0b,background:1711276032,shadow:1b,line_width:340,text:' + _sb_snbtJsonText(_vMsg) + ',Tags:["sb_vault_holo"]}';
+  let _vNbt = '{billboard:"center",alignment:"center",see_through:0b,background:1711276032,shadow:1b,line_width:440,text:' + _sb_snbtJsonText(_vMsg) + ',Tags:["sb_vault_holo"]}';
   _sb_srv.runCommandSilent("summon minecraft:text_display " + (_vx + 0.5) + " " + (_vy + 4.55) + " " + (_vz + 0.5) + " " + _vNbt);
 }
 
@@ -3899,19 +3921,19 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
 
 function _sb_sendWallTutorial(_sb_target) {
   _sb_replyTarget(_sb_target, "§b§l========== 《戰術工程維修槌・全息即時建牆與路防》步驟教學 ==========");
-  _sb_replyTarget(_sb_target, "§f1. §a一鍵叫出 6 大分頁軍事與路防藍圖：§f手持「§b[戰術工程維修槌]§f」按 §eR§f 或 §eShift+右鍵§f 開啟工程輪盤 → 選「§e全息建牆／路防藍圖§f」切換 §bLv1～Lv5＋第 6 頁路防藍圖§f（龍牙拒馬／路旁機槍掩體／路檢哨）。");
+  _sb_replyTarget(_sb_target, "§f1. §a一鍵叫出 6 大分頁軍事與路防藍圖：§f手持「§b[戰術工程維修槌]§f」按 §e右鍵§f 或 §eR§f 開啟工程輪盤 → 選「§e城牆路防§f」切換 §bLv1～Lv5＋第 6 頁路防藍圖§f（龍牙拒馬／路旁機槍掩體／路檢哨）。");
   _sb_replyTarget(_sb_target, "§f2. §b準星水平移動與 3D 微調：§f移動§a準星方向§f即可水平定位投影位置；按 §bCtrl+滾輪§f 可調水平前後距離、§eR§f 轉 90°、§bShift+滾輪§f（或 [ / ]）調高低、§dTab§f 隨時換別款牆型。");
-  _sb_replyTarget(_sb_target, "§f3. §a右鍵扣幣秒建與即時維修：§f建牆模式下對地面按 §a右鍵§f 即直接從錢包扣銅幣建造；平時手持維修槌對城牆、城門、CBC 機槍陣地或戰車按 §a右鍵§f 可即刻免費搶修；按 §c左鍵§f 退出建牆模式。");
+  _sb_replyTarget(_sb_target, "§f3. §a右鍵扣幣秒建與 Shift+右鍵維修：§f建牆模式下對地面按 §a右鍵§f 即從錢包扣銅幣建造；平時手持維修槌對城牆、城門、CBC 機槍陣地、載具或受損玩家工事按 §eShift+右鍵§f 搶修；§e左鍵§f可退出建牆或速拆沙包／鐵絲網。");
   _sb_replyTarget(_sb_target, "§b====================================================================");
 }
 
 function _sb_sendGuide(_sb_target, _sb_p) {
   let _sb_cx = _sb_p.getInt("sb_core_x");
   let _sb_cz = _sb_p.getInt("sb_core_z");
-  _sb_replyTarget(_sb_target, "§b§l========== 《星殞堡壘 v0.77》三軌經濟＆作戰指南 ==========");
-  _sb_replyTarget(_sb_target, "§e【1. 雙輪盤分工＋基地熔爐補煤】 §f「§b戰術通信機§f」掌管支援／戰情／經濟／傳送；「§6戰術工程維修槌§f」按 §eR§f／§eShift+右鍵§f 開工程輪盤（建牆、基地升級、前哨、拓路、CBC 機槍陣地與整修），平按右鍵即刻修繕！基地熔爐燒礦時會自公共池自動補煤（亦可 §bShift+右鍵§f 手動補煤至 16 顆），燒成品自動匯入 35 礦公共資源池（或手持礦物右鍵金庫直存）。");
-  _sb_replyTarget(_sb_target, "§e【2. 5 大戰略礦與 3 突變核心來源】 §f近基地四角 (§b±36,±36§f) 與 §bR1(60-82m)§f 產 §f鐵・銅・煤・紅石・金§f；§eR2(204-252m)§f 出產§e鎳礦§f；§dR3(462-566m)§f 出產§d鉑礦§f。Lv3/Lv4/Lv5 科技核心須擊殺突變體或掃蕩 §eT2(苦力怕碎片)／T3(終界魂手)／T4(突變骷髏頭骨)§f POI！");
-  _sb_replyTarget(_sb_target, "§e【3. 哨站 v2 專精、道路拓寬與 7×4 機庫】 §f奪回敵營轉為 Lv0 廢墟（鎖定 10 分鐘雙向保護），可雙軌升至 Lv1–Lv4（Lv2 起擇一分化 §c火力／§a醫護／§bAE2／§6裝甲§f 附屬建築；失守後再奪回享 5 折）；§b/bastion road widen§f 可將 5 格道路拓為 7／9 格重坦大道（對接基地 7×4 雙開機庫門與南向裝甲延伸道）；庭院司令官 (" + (_sb_cx - 7) + "," + (_sb_cz + 7) + ") 與軍需官 (" + (_sb_cx + 7) + "," + (_sb_cz - 7) + ") 提供各階補給！");
+  _sb_replyTarget(_sb_target, "§b§l========== 《星殞堡壘 v0.78》三軌經濟＆作戰指南 ==========");
+  _sb_replyTarget(_sb_target, "§e【1. 雙輪盤分工＋CelesTech 電廠與金庫】 §f「§b戰術通信機§f」按 §eR／右鍵§f 開戰術輪盤（含小地圖點擊傳送介面）；「§6戰術工程維修槌§f」按 §e右鍵／R§f 開工程輪盤（全息建牆・主基地擴建・前哨建設商店・拓路・機槍陣地），建牆預覽按 §e右鍵§f 建造／§dTab§f 換牆，平時 §bShift+右鍵§f 搶修（可修毀損前玩家建築）、§e左鍵§f 速拆沙包／鐵絲網！不規則多邊形主基地搭配 CelesTech 非互動發電站，金庫全息完整顯示含鉛在內 35 種公共資源池礦物。");
+  _sb_replyTarget(_sb_target, "§e【2. 5 大戰略礦與 3 突變核心來源】 §f近基地外緣 (§b±68,±68§f) 與 §bR1(94-112m)§f 產 §f鐵・銅・煤・紅石・金§f；§eR2(204-252m)§f 出產§e鎳礦§f；§dR3(462-566m)§f 出產§d鉑礦§f。Lv3/Lv4/Lv5 科技核心須擊殺突變體或掃蕩 §eT2(苦力怕碎片)／T3(終界魂手)／T4(突變骷髏頭骨)§f POI！");
+  _sb_replyTarget(_sb_target, "§e【3. 哨站建設商店、敵主堡雙層力場與 7×4 機庫】 §f奪回敵營轉為 Lv0 廢墟（鎖定 10 分鐘雙向保護），對核心右鍵或維修槌輪盤「據點建設」開啟 §aLv1–Lv4 主堡擴建＋4大專精商店§f（失守後再奪回享 5 折）；敵方主堡具§b外層進攻鏈結力場＋內層 4 座力場發生器護盾§f（須逐層擊破）；庭院司令官 (" + (_sb_cx - 7) + "," + (_sb_cz + 7) + ") 與軍需官 (" + (_sb_cx + 7) + "," + (_sb_cz - 7) + ") 提供各階補給！");
   _sb_replyTarget(_sb_target, "§e【4. 智慧空投、夜間氣象與一鍵更新】 §f彈藥空投依身上攜帶槍枝自動匹配口徑生成 §6TaCZ 彈藥庫§f，搭配§a徒手即可開啟§f的軍需補給箱；第 2 晚起隨機出現濃霧／旋風／雷暴／酸雨（§a絕不摧毀方塊§f）。打 §b/bastion update§f 查新版，§b/bastion relocate§f 可異地搬遷重開戰場！");
   _sb_replyTarget(_sb_target, "§b======================================================");
 }
@@ -4945,9 +4967,9 @@ function _sb_cmdStart(_sb_srv, _sb_p) {
   }
   _sb_srv.runCommandSilent("title @a times 10 45 15");
   _sb_srv.runCommandSilent('title @a title {"text":"星殞堡壘 — 防衛戰開始！","color":"gold","bold":true}');
-  _sb_srv.runCommandSilent('title @a subtitle {"text":"已切換生存模式！先探索基地四角 (±36, ±36) 與 Ring 1 露天礦點！","color":"white"}');
+  _sb_srv.runCommandSilent('title @a subtitle {"text":"已切換生存模式！先探索基地外緣 (±68, ±68) 與 R1 露天礦點！","color":"white"}');
   _sb_srv.tell("§a[星殞堡壘] §f防衛協議啟動！時間已解除凍結並切換為§a生存模式§f（難度：" + ((typeof _sb_diffZh === "function") ? _sb_diffZh(_sb_p.getString("sb_difficulty")) : _sb_p.getString("sb_difficulty")) + "）。");
-  _sb_srv.tell("§e[採礦與卡關提示] §f基地四角 (±36,±36) 與 R1 產 §f鐵/銅/煤/紅石/金§f；§eR2(204m+)§f 採鎳、§dR3(462m+)§f 採鉑！Lv3/4/5 擴建需 T2/T3/T4 突變核心！");
+  _sb_srv.tell("§e[採礦與卡關提示] §f基地四角 (±68,±68) 與 R1(94-112m) 產 §f鐵/銅/煤/紅石/金§f；§eR2(204m+)§f 採鎳、§dR3(462m+)§f 採鉑！Lv3/4/5 擴建需 T2/T3/T4 突變核心！");
 }
 
 function _sb_cmdPause(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
@@ -5163,7 +5185,7 @@ PlayerEvents.loggedIn(_sb_ev => {
         if (_sb_isFirstLogin) {
           _sb_pl.tell("§a[開局前 60 秒・登陸必做]");
           _sb_pl.tell("§f  1. §e備戰安全鎖：§f目前為「冒險模式」，時間凍結且鎖定基地 " + _sb_prLogin + " 格，先安心看任務與組隊（按 §bE§f 左上角或點下方按鈕邀請隊友）。");
-          _sb_pl.tell("§f  2. §e通信＆工程雙輪盤：§f持「§b[戰術通信機]§f」按 §eR／右鍵§f開戰術輪盤（任務・空投・空襲・商店・傳送）；持「§6[修復鐵槌]§f」§e右鍵§f即時搶修，按 §eR／Shift+右鍵§f開工程輪盤（全息建牆＆路防・基地／據點／道路／機槍陣地）！");
+          _sb_pl.tell("§f  2. §e通信＆工程雙輪盤：§f持「§b[戰術通信機]§f」按 §eR／右鍵§f開戰術輪盤（任務・空投・空襲・商店・小地圖傳送）；持「§6[修復鐵槌]§f」§e右鍵／R§f開工程輪盤＆建造，按 §eShift+右鍵§f搶修（城牆・機槍・受損自建方塊），§e左鍵§f可速拆沙包／鐵絲網！");
           _sb_pl.tell("§f  3. §e選難度＆開戰：§f輸入 §b/bastion diff <Tab>§f 選難度，人齊後輸入 §a/bastion start§f 切換生存並啟動 Day 1！");
           _sb_pl.tell("§f  4. §e床鋪＆夜魅自救：§f西南庭院 4 張遮雨床§c不能跳過夜晚§f，但能設重生點與防野生夜魅；遭夜魅抓起時§a按 Shift（或撐 3 秒）立刻掙脫並獲 8 秒緩降！§f");
           let _sb_pname = String(_sb_pl.scoreboardName);
@@ -5302,7 +5324,15 @@ BlockEvents.rightClicked(_sb_ev => {
         let _byP = Math.floor(Number(_sb_ev.block.y));
         let _bzP = Math.floor(Number(_sb_ev.block.z));
         let _rcPl = _sb_ev.player;
-        if (_rcPl && !_rcPl.isCreative()) {
+        let _px = _sb_p.getInt("sb_power_x");
+        let _py = _sb_p.getInt("sb_power_y");
+        let _pz = _sb_p.getInt("sb_power_z");
+        if (_bxP === _px && (_byP === _py || _byP === _py + 1) && _bzP === _pz) {
+          _sb_repairPowerPlant(_sb_srv, _sb_ev.level, _sb_p, _sb_ev.player);
+          _sb_cancelRc = true;
+          _sb_handledRc = true;
+        }
+        if (!_sb_cancelRc && _rcPl && !_rcPl.isCreative()) {
           let _rcBid = String(_sb_ev.block.id || "");
           let _rcItemId = _sb_ev.item ? String(_sb_ev.item.id || "") : "";
           let _nearCbc = (typeof _sb_isCoordNearCbcTurret === "function") ? _sb_isCoordNearCbcTurret(_sb_p, _bxP, _byP, _bzP, (_rcItemId.indexOf("buildinggadgets2:") === 0 ? 5 : 3)) : null;
@@ -5318,15 +5348,6 @@ BlockEvents.rightClicked(_sb_ev => {
             }
             _sb_cancelRc = true;
             _sb_handledRc = true;
-          }
-        }
-        if (!_sb_cancelRc) {
-          let _px = _sb_p.getInt("sb_power_x");
-          let _py = _sb_p.getInt("sb_power_y");
-          let _pz = _sb_p.getInt("sb_power_z");
-          if (_bxP === _px && (_byP === _py || _byP === _py + 1) && _bzP === _pz) {
-            _sb_repairPowerPlant(_sb_srv, _sb_ev.level, _sb_p, _sb_ev.player);
-            _sb_cancelRc = true;
           }
         }
         if (!_sb_cancelRc && _sb_ev.player && typeof _sb_isOutpostCoreBlock === "function") {
@@ -5561,7 +5582,12 @@ BlockEvents.broken(_sb_ev => {
     let _sb_pl = _sb_ev.player;
     let _isCreat = Boolean(_sb_pl && _sb_pl.isCreative());
 
-    if (!_isCreat && ((typeof _sb_isBlockedCbcId === "function" && _sb_isBlockedCbcId(_sb_ev.block.id)) || (typeof _sb_isCoordNearCbcTurret === "function" && _sb_isCoordNearCbcTurret(_sb_p, _bx, _by, _bz, 3)))) {
+    if (!_isCreat && String(_sb_ev.block.id || "") === "mffs:force_field") {
+      _sb_cancelBroken = true;
+      if (_sb_pl && typeof _sb_pl.displayClientMessage === "function") {
+        _sb_pl.displayClientMessage(Component.literal("§b[MFFS 力場] §f防護力場屏障不可直接挖掘，請先摧毀周邊力場發生器！"), true);
+      }
+    } else if (!_isCreat && ((typeof _sb_isBlockedCbcId === "function" && _sb_isBlockedCbcId(_sb_ev.block.id)) || (typeof _sb_isCoordNearCbcTurret === "function" && _sb_isCoordNearCbcTurret(_sb_p, _bx, _by, _bz, 3)))) {
       _sb_cancelBroken = true;
       if (typeof _sb_recordCbcBlockedOp === "function") {
         _sb_recordCbcBlockedOp(_sb_p, _sb_pl, "§c[系統禁制] 系統 CBC 砲塔結構不可手工破壞！");
@@ -5595,6 +5621,9 @@ BlockEvents.broken(_sb_ev => {
         }
       } else if (!_isCreat) {
         let _bid = String(_sb_ev.block.id);
+        let _heldBreak = (_sb_pl && _sb_pl.mainHandItem) ? _sb_pl.mainHandItem : null;
+        let _heldBreakId = (_heldBreak && !_heldBreak.isEmpty()) ? String(_heldBreak.id || "") : "";
+        let _isHammerClearableFort = (_heldBreakId === "starfall_bastion:repair_hammer" && (_bid === "superbwarfare:sandbag" || _bid === "superbwarfare:barbed_wire"));
         let _isEnemyCitadelBeacon = (
           _bid === "minecraft:beacon" &&
           _sb_p.getBoolean("sb_citadel_alive") &&
@@ -5602,7 +5631,7 @@ BlockEvents.broken(_sb_ev => {
           _by === _sb_p.getInt("sb_citadel_y") &&
           _bz === _sb_p.getInt("sb_citadel_z")
         );
-        if (!_isEnemyCitadelBeacon && !_sb_isPlayerPlacedBlock(_sb_p, _bx, _by, _bz, _sb_ev.server) && !_sb_isBreakableNaturalClutter(_bid)) {
+        if (!_isEnemyCitadelBeacon && !_isHammerClearableFort && !_sb_isPlayerPlacedBlock(_sb_p, _bx, _by, _bz, _sb_ev.server) && !_sb_isBreakableNaturalClutter(_bid)) {
           _sb_cancelBroken = true;
           if (_sb_pl && typeof _sb_pl.displayClientMessage === "function") {
             _sb_pl.displayClientMessage(Component.literal("§e[防拆保護] §f地圖建築與礦脈不可挖掘，請用資金部署挖礦機與全息建牆！（僅可拆除自建方塊）"), true);
@@ -6955,7 +6984,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
       _sb_srv.tell("§6§l[基地擴建 Lv5 終極要塞] §f" + _sb_pname + " 建成§e121×121 鋼鐵終極要塞（包覆 4 座對角礦點＋4 座 7×7 發射井台）§f，並部署 §c10 名地獄合金禁衛駐軍§f！");
     }
     let _sb_newR = _sb_getWallRadius(_sb_nextW);
-    _sb_clearPlayerBlockMarksInBox(_sb_p, _sb_cx - _sb_newR - 2, _sb_cy - 8, _sb_cz - _sb_newR - 2, _sb_cx + _sb_newR + 2, _sb_cy + 32, _sb_cz + _sb_newR + 2);
+    _sb_clearPlayerBlockMarksInBox(_sb_p, _sb_cx - _sb_newR - 6, _sb_cy - 8, _sb_cz - _sb_newR - 6, _sb_cx + _sb_newR + 6, _sb_cy + 32, _sb_cz + _sb_newR + 6);
     if (typeof _sb_ensureBaseCbcTurrets === "function") {
       try { _sb_ensureBaseCbcTurrets(_sb_overworld, _sb_p); } catch (_eBaseCbcU) {}
     }
@@ -7884,6 +7913,9 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target, _
   _sb_p.putInt("sb_frozen_daytime", 1000);
   _sb_p.putBoolean("sb_citadel_alive", true);
   _sb_p.putBoolean("sb_citadel_link_unlocked", false);
+  _sb_p.putBoolean("sb_citadel_outer_shield_on", false);
+  _sb_p.putBoolean("sb_citadel_inner_shield_on", false);
+  _sb_p.putBoolean("sb_mffs_field_on", false);
   try {
     let _BridgeLinkR = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
     if (_BridgeLinkR && typeof _BridgeLinkR.setCitadelLinkUnlocked === "function") {
@@ -8052,6 +8084,9 @@ function _sb_relocateCampaign(_sb_srv, _sb_overworld, _sb_p, _sb_target) {
   _sb_p.putInt("sb_mffs_shield_hp", 0);
   _sb_p.putInt("sb_mffs_shield_max_hp", 2000);
   _sb_p.putInt("sb_mffs_shield_absorbed", 0);
+  _sb_p.putBoolean("sb_mffs_field_on", false);
+  _sb_p.putBoolean("sb_citadel_outer_shield_on", false);
+  _sb_p.putBoolean("sb_citadel_inner_shield_on", false);
   _sb_p.putBoolean("sb_minefield_built", false);
   _sb_p.putString("sb_minefield_json", "[]");
   _sb_p.putBoolean("sb_tempad_built", false);
@@ -8490,6 +8525,7 @@ function _sb_tickBootPregenPipeline(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   }
 
   if (_st.phase === "outposts") {
+    if ((_sb_tick % 2) !== 0) return;
     if (typeof _sb_buildWarfrontOutpostList !== "function") {
       _st.phase = "roads";
       return;
@@ -8527,6 +8563,7 @@ function _sb_tickBootPregenPipeline(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   }
 
   if (_st.phase === "roads") {
+    if ((_sb_tick % 2) !== 0) return;
     if (typeof _sb_buildWarfrontOutpostList !== "function" || typeof _sb_ensureWarfrontLaneSegments !== "function") {
       _st.phase = "cleanup";
       return;
@@ -8535,6 +8572,14 @@ function _sb_tickBootPregenPipeline(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
     let _roadsDone = _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_overworld, _sb_p, _opsR, _cx, _cy, _cz, _rx, _rz, null, true);
     if (_roadsDone) {
       _st.phase = "cleanup";
+    } else if ((_sb_tick % 60) === 0 && typeof _sb_wfSegmentCache === "object" && _sb_wfSegmentCache && _sb_wfSegmentCache.segs) {
+      let _sKeys = Object.keys(_sb_wfSegmentCache.segs);
+      let _doneEdges = 0;
+      for (let _ski = 0; _ski < _sKeys.length; _ski++) {
+        let _sg = _sb_wfSegmentCache.segs[_sKeys[_ski]];
+        if (_sg && _sg.done) _doneEdges++;
+      }
+      _sb_srv.tell("§b[伺服器啟動預載 3/3] §f戰線道路進度：" + _doneEdges + "/" + _sKeys.length + " 條");
     }
     return;
   }
@@ -10250,9 +10295,10 @@ ServerEvents.commandRegistry(_sb_ev => {
             })))
             .then(_sb_Cmd.literal("shop").executes(_sb_exec((_s, _w, _p, _pl) => {
               if (!_pl) { _sb_replyTarget(_s, "§c[前哨商店] 需由玩家執行。"); return; }
-              let _opS = (typeof _sb_findNearestFriendlyOutpost === "function") ? _sb_findNearestFriendlyOutpost(_p, _pl, 28) : null;
+              let _opS = (typeof _sb_findNearestFriendlyOutpost === "function") ? _sb_findNearestFriendlyOutpost(_p, _pl, 40) : null;
               if (!_opS || _opS.owner !== "friendly" || !_p.getBoolean("sb_wf_built_" + _opS.idx)) {
-                _pl.tell("§e[前哨商店] §f請靠近任一已奪取的我方前哨（28m 內）或直接右鍵前哨核心！");
+                _pl.tell("§e[前哨建設商店] §f請靠近任一已奪取的我方前哨（40m 內）後開啟，或直接右鍵前哨核心！");
+                if (typeof _sb_cmdOutpostStatus === "function") _sb_cmdOutpostStatus(_s, _w, _p, _pl);
                 return;
               }
               if (typeof _sb_openCategoryShop === "function") {
@@ -12791,9 +12837,9 @@ ServerEvents.commandRegistry(_sb_ev => {
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (_pl) {
                 _pl.tell("§6§l========== 《修復鐵槌工程中樞》 ==========");
-                _pl.tell("§f  • 右鍵城牆／載具／毀損機槍：即時戰地搶修");
-                _pl.tell("§f  • 按 §eR§f 或 §eShift+右鍵§f：開啟 8 向工程輪盤（3D 城牆路防・升級主基地・據點・道路・機槍）");
-                _pl.tell("§f  • 指令：§b/bastion upgrade §7| §b/bastion outpost §7| §b/bastion road §7| §b/bastion mg");
+                _pl.tell("§f  • 按 §e右鍵§f 或 §eR§f：開啟 8 向工程輪盤（3D 城牆路防・升級主基地・據點商店・道路・機槍）；建牆預覽按 §e右鍵§f 建造／§dTab§f 換牆");
+                _pl.tell("§f  • 按 §eShift+右鍵§f 城牆／載具／毀損機槍／受損自建方塊：即時戰地搶修｜§e左鍵§f 速拆沙包／鐵絲網");
+                _pl.tell("§f  • 指令：§b/bastion upgrade §7| §b/bastion outpost shop §7| §b/bastion road §7| §b/bastion mg");
               }
             }))
         )

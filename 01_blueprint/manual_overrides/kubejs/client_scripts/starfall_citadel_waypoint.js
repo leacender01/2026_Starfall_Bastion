@@ -127,7 +127,8 @@ function _sb_cwUpsertEntry(_raw) {
     symbol: _sb_cwReadStr(_raw, "symbol", "*").substring(0, 2),
     color: _sb_cwReadStr(_raw, "color", "WHITE"),
     vis: _sb_cwReadStr(_raw, "vis", "LOCAL"),
-    active: _sb_cwReadBool(_raw, "active", true)
+    active: _sb_cwReadBool(_raw, "active", true),
+    tpCmd: _sb_cwReadStr(_raw, "tpCmd", "")
   };
 }
 
@@ -293,6 +294,11 @@ NetworkEvents.dataReceived("sb_world_waypoints", _ev => {
     }
     if (!_list) return;
 
+    try {
+      let _PrefsW = _sb_cwCls("com.starfall.bridge.client.StarfallWaypointPrefs");
+      if (_PrefsW) _PrefsW.clearWaypoints();
+    } catch (_eClrWp) {}
+
     if (typeof _list.size === "function" && typeof _list.getCompound === "function") {
       let _n = Number(_list.size());
       for (let _i = 0; _i < _n; _i++) {
@@ -304,9 +310,45 @@ NetworkEvents.dataReceived("sb_world_waypoints", _ev => {
       }
     }
 
+    try {
+      let _PrefsSync = _sb_cwCls("com.starfall.bridge.client.StarfallWaypointPrefs");
+      if (_PrefsSync) {
+        let _okList = Object.keys(_sb_cwState);
+        for (let _oi = 0; _oi < _okList.length; _oi++) {
+          let _oKey = _okList[_oi];
+          let _grp = _sb_cwState[_oKey];
+          if (!_grp) continue;
+          let _ids = Object.keys(_grp);
+          for (let _ii = 0; _ii < _ids.length; _ii++) {
+            let _e = _grp[_ids[_ii]];
+            if (!_e) continue;
+            _PrefsSync.upsertWaypoint(
+              String(_e.origin || ""),
+              String(_e.id || ""),
+              String(_e.name || _e.id || ""),
+              String(_e.symbol || "*"),
+              String(_e.color || "WHITE"),
+              Math.round(Number(_e.x || 0)),
+              Math.round(Number(_e.y || 64)),
+              Math.round(Number(_e.z || 0)),
+              Boolean(_e.active),
+              String(_e.tpCmd || "")
+            );
+          }
+        }
+      }
+    } catch (_eSyncPrefs) {}
+
     _sb_cwHasWorldSync = true;
     _sb_cwDirty = true;
   } catch (_eNet) {}
+});
+
+NetworkEvents.dataReceived("sb_open_tp_map", _ev => {
+  try {
+    let _TpScreen = _sb_cwCls("com.starfall.bridge.client.StarfallTpMapScreen");
+    if (_TpScreen) _TpScreen.openScreen();
+  } catch (_eOpenTp) {}
 });
 
 NetworkEvents.dataReceived("sb_citadel_waypoint", _ev => {

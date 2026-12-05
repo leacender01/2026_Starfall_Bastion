@@ -7724,14 +7724,14 @@ ServerEvents.commandRegistry(_ev => {
           let _effPlv = Math.max(1, _p.getInt("sb_power_lv"));
           _sb_buildBasePowerPlant(_srv, _lvl, _p, _effPlv);
           let _px = _p.getInt("sb_power_x"), _py = _p.getInt("sb_power_y"), _pz = _p.getInt("sb_power_z");
-          let _pwrMotor = String(_lvl.getBlock(_px - (_effPlv >= 4 ? 3 : 1), _py - 1, _pz + (_effPlv >= 4 ? -1 : 1)).id);
+          let _pwrMotor = String(_lvl.getBlock(_px, _py, _pz).id);
           let _gateDoorOk = (_gateDoor === "minecraft:iron_door" || _gateDoor === "oritech:tech_door" || (_gateDoor !== "minecraft:air" && _gateJamb !== "minecraft:air" && _gateHeader !== "minecraft:air"));
           _baseArchOk = Boolean(
             _gateDoorOk &&
             _gateLintel !== "minecraft:air" &&
             _gatePier !== "minecraft:air" &&
             _stairId !== "minecraft:air" &&
-            _pwrMotor === "create:creative_motor"
+            (_pwrMotor === "celestech:thermoelectric_generator" || _pwrMotor === "celestech:dwarf_reactor" || _pwrMotor === "celestech:penrose_engine")
           );
           if (!_baseArchOk) _err += "base={door:" + _gateDoor + ",jamb:" + _gateJamb + ",hdr:" + _gateHeader + ",lintel:" + _gateLintel + ",pier:" + _gatePier + ",stair:" + _stairId + ",motor:" + _pwrMotor + "} ";
 

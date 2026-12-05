@@ -20,7 +20,7 @@ function _sb_getFeatureOffset(_sb_p, _sb_f) {
   return { x: _sb_f.x, z: _sb_f.z };
 }
 
-function _sb_checkDryFootprint(_sb_lvl, _sb_tx, _sb_tz) {
+function _sb_checkDryFootprint(_sb_lvl, _sb_tx, _sb_tz, _useNoise) {
   let _pts = [
     [0, 0], [12, 0], [-12, 0], [0, 12], [0, -12],
     [24, 0], [-24, 0], [0, 24], [0, -24]
@@ -30,7 +30,29 @@ function _sb_checkDryFootprint(_sb_lvl, _sb_tx, _sb_tz) {
     [36, 36], [-36, 36], [36, -36], [-36, -36],
     [48, 0], [-48, 0], [0, 48], [0, -48]
   ];
+  let _gen = null, _rs = null, _htTypes = null, _sea = 63;
+  if (_useNoise === true) {
+    try {
+      let _cs = _sb_lvl.getChunkSource();
+      _gen = _cs ? _cs.getGenerator() : null;
+      _rs = _cs ? _cs.randomState() : null;
+      _htTypes = _sb_cls("net.minecraft.world.level.levelgen.Heightmap$Types");
+      if (_gen && typeof _gen.getSeaLevel === "function") {
+        _sea = Number(_gen.getSeaLevel()) || 63;
+      }
+    } catch (_eNoiseInit) {
+      _gen = null; _rs = null; _htTypes = null;
+    }
+  }
   let _scanCol = function (_px, _pz) {
+    if (_gen && _rs && _htTypes) {
+      try {
+        let _oceanY = Number(_gen.getFirstFreeHeight(_px, _pz, _htTypes.OCEAN_FLOOR_WG, _sb_lvl, _rs));
+        let _surfY = Number(_gen.getFirstFreeHeight(_px, _pz, _htTypes.WORLD_SURFACE_WG, _sb_lvl, _rs));
+        let _isW = (_oceanY < _sea) || (_surfY > _oceanY + 1 && _oceanY <= _sea);
+        return { water: _isW, y: _isW ? Math.max(_sea, _surfY) : _oceanY };
+      } catch (_eNoiseSample) {}
+    }
     for (let _y = 180; _y >= 50; _y--) {
       let _bid = String(_sb_lvl.getBlock(_px, _y, _pz).id);
       if (_sb_isSurfaceIgnored(_bid)) continue;
@@ -87,12 +109,16 @@ function _sb_checkDryFootprint(_sb_lvl, _sb_tx, _sb_tz) {
 }
 
 function _sb_findPlainsSpawn(_sb_lvl, _originX, _originZ) {
+  let _t0 = Date.now();
+  let _budgetMs = 3500;
   let _ox0 = (typeof _originX === "number" && isFinite(_originX)) ? Math.round(_originX) : 0;
   let _oz0 = (typeof _originZ === "number" && isFinite(_originZ)) ? Math.round(_originZ) : 0;
   let _candX = _ox0;
   let _candZ = _oz0;
   let _BP = null;
   let _Biomes = null;
+  let _bioSrc = null;
+  let _sampler = null;
   let _isPlainsLike = function (_holder) {
     if (!_holder || !_Biomes) return false;
     return Boolean(
@@ -110,6 +136,15 @@ function _sb_findPlainsSpawn(_sb_lvl, _originX, _originZ) {
       _holder.is(_Biomes.COLD_OCEAN)
     );
   };
+  try {
+    let _csB = _sb_lvl.getChunkSource();
+    let _genB = _csB ? _csB.getGenerator() : null;
+    let _rsB = _csB ? _csB.randomState() : null;
+    if (_genB && typeof _genB.getBiomeSource === "function") _bioSrc = _genB.getBiomeSource();
+    if (_rsB && typeof _rsB.sampler === "function") _sampler = _rsB.sampler();
+  } catch (_eBioSrc) {
+    _bioSrc = null; _sampler = null;
+  }
   try {
     _BP = _sb_cls("net.minecraft.core.BlockPos");
     _Biomes = _sb_cls("net.minecraft.world.level.biome.Biomes");
@@ -132,24 +167,30 @@ function _sb_findPlainsSpawn(_sb_lvl, _originX, _originZ) {
 
   let _bestX = _candX;
   let _bestZ = _candZ;
-  let _bestY = _sb_findSurfaceY(_sb_lvl, _candX, _candZ);
+  let _bestY = 64;
   let _bestScore = 9999999;
+  let _getBiomeAt = function (_bx, _by, _bz) {
+    if (_bioSrc && _sampler) {
+      return _bioSrc.getNoiseBiome(_bx >> 2, Math.max(16, _by >> 2), _bz >> 2, _sampler);
+    }
+    return _sb_lvl.getBiome(new _BP(_bx, _by, _bz));
+  };
   let _evalCand = function (_tx, _tz) {
-    let _fp = _sb_checkDryFootprint(_sb_lvl, _tx, _tz);
+    let _fp = _sb_checkDryFootprint(_sb_lvl, _tx, _tz, true);
     let _dryOk = (_fp.dry && _fp.y >= 63);
     let _waterPen = _fp.waterHits * 5000 + (_dryOk ? 0 : 20000);
     let _cliffPen = (_fp.outerSpread > 10) ? ((_fp.outerSpread - 10) * 120) : 0;
     let _elevPen = (_fp.y > 82) ? ((_fp.y - 82) * 80) : 0;
     let _bioPen = 0;
-    if (_BP && _Biomes) {
+    if (_Biomes && (_bioSrc && _sampler || _BP)) {
       try {
-        let _ch = _sb_lvl.getBiome(new _BP(_tx, _fp.y, _tz));
+        let _ch = _getBiomeAt(_tx, _fp.y, _tz);
         if (_isWaterBiome(_ch)) _bioPen += 50000;
         else if (!_isPlainsLike(_ch)) _bioPen += 500;
-        if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx + 24, _fp.y, _tz)))) _bioPen += 35;
-        if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx - 24, _fp.y, _tz)))) _bioPen += 35;
-        if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx, _fp.y, _tz + 24)))) _bioPen += 35;
-        if (!_isPlainsLike(_sb_lvl.getBiome(new _BP(_tx, _fp.y, _tz - 24)))) _bioPen += 35;
+        if (!_isPlainsLike(_getBiomeAt(_tx + 24, _fp.y, _tz))) _bioPen += 35;
+        if (!_isPlainsLike(_getBiomeAt(_tx - 24, _fp.y, _tz))) _bioPen += 35;
+        if (!_isPlainsLike(_getBiomeAt(_tx, _fp.y, _tz + 24))) _bioPen += 35;
+        if (!_isPlainsLike(_getBiomeAt(_tx, _fp.y, _tz - 24))) _bioPen += 35;
       } catch (_eBchk) {}
     }
     let _score = _fp.spread * 10 + _fp.outerSpread * 4 + _cliffPen + _elevPen + _waterPen + _bioPen;
@@ -162,17 +203,25 @@ function _sb_findPlainsSpawn(_sb_lvl, _originX, _originZ) {
     return _dryOk && _bioPen === 0 && _fp.spread <= 6 && _fp.outerSpread <= 10;
   };
 
+  let _foundLocal = false;
   for (let _ox = -96; _ox <= 96; _ox += 16) {
     for (let _oz = -96; _oz <= 96; _oz += 16) {
-      if (_evalCand(_candX + _ox, _candZ + _oz)) break;
+      if ((Date.now() - _t0) >= _budgetMs) break;
+      if (_evalCand(_candX + _ox, _candZ + _oz)) {
+        _foundLocal = true;
+        break;
+      }
     }
+    if (_foundLocal || (Date.now() - _t0) >= _budgetMs) break;
   }
-  if (_bestScore >= 300) {
+  if (_bestScore >= 300 && (Date.now() - _t0) < _budgetMs) {
     let _radii = [160, 256, 384, 512, 768, 1024, 1536];
     for (let _ri = 0; _ri < _radii.length; _ri++) {
+      if ((Date.now() - _t0) >= _budgetMs) break;
       let _r = _radii[_ri];
       let _foundGood = false;
       for (let _ai = 0; _ai < 12; _ai++) {
+        if ((Date.now() - _t0) >= _budgetMs) break;
         let _ang = (_ai / 12) * Math.PI * 2;
         let _rx = Math.round(_candX + Math.cos(_ang) * _r);
         let _rz = Math.round(_candZ + Math.sin(_ang) * _r);
@@ -184,6 +233,13 @@ function _sb_findPlainsSpawn(_sb_lvl, _originX, _originZ) {
       if (_foundGood || _bestScore < 600) break;
     }
   }
+  try {
+    let _finalY = _sb_findSurfaceY(_sb_lvl, _bestX, _bestZ);
+    if (isFinite(_finalY)) _bestY = Math.max(63, Math.min(120, _finalY));
+  } catch (_eFinY) {}
+  try {
+    console.info("[StarfallBastion] Plains spawn selected: (" + _bestX + ", " + _bestY + ", " + _bestZ + ") score=" + _bestScore + " in " + (Date.now() - _t0) + "ms");
+  } catch (_eLogSp) {}
   return { x: _bestX, y: _bestY, z: _bestZ };
 }
 
@@ -2684,10 +2740,13 @@ function _sb_isProtectedInfraCoord(_sb_p, _sb_wx, _sb_wz, _sb_ops) {
   if (_sb_ops) {
     for (let _oi = 0; _oi < _sb_ops.length; _oi++) {
       let _op = _sb_ops[_oi];
-      let _opR = _sb_getOutpostFootprintRadius(_sb_p, _op, null);
-      let _dOp = Math.hypot(_sb_wx - _op.x, _sb_wz - _op.z);
+      let _dxO = _sb_wx - _op.x;
+      let _dzO = _sb_wz - _op.z;
+      if (_dxO > 38 || _dxO < -38 || _dzO > 38 || _dzO < -38) continue;
+      let _opR = (_op._cachedR !== undefined) ? _op._cachedR : _sb_getOutpostFootprintRadius(_sb_p, _op, null);
+      let _dOp = Math.hypot(_dxO, _dzO);
       if (_dOp <= (_opR - 2.5)) return true;
-      if (_dOp <= (_opR + 0.5) && !_sb_isCircularOutpostRoadAngle(_sb_p, _op, _sb_wx - _op.x, _sb_wz - _op.z)) return true;
+      if (_dOp <= (_opR + 0.5) && !_sb_isCircularOutpostRoadAngle(_sb_p, _op, _dxO, _dzO)) return true;
     }
   }
   if (_sb_p.contains("sb_citadel_x") && _sb_p.contains("sb_citadel_z")) {
@@ -3113,9 +3172,60 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
   let _n = _sb_nat();
   let _mp = new _n.MBP();
   let _pls = _sb_srv.players;
-  let _budget = _buildAllMode ? 64 : 48;
+  let _tRoad0 = Date.now();
+  let _roadMaxMs = _buildAllMode ? 120 : 25;
+  let _budget = _buildAllMode ? 24 : 32;
   let _lanesDirty = !_sb_wfSegmentCache.lanesPopulated;
   let _allEdgesDone = true;
+
+  let _fWallR = _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv") || 1));
+  let _fVaultOn = _sb_p.getBoolean("sb_vault_built");
+  let _fVaultX = _fVaultOn ? _sb_p.getInt("sb_vault_x") : 0;
+  let _fVaultZ = _fVaultOn ? _sb_p.getInt("sb_vault_z") : 0;
+  let _fPowOn = (_sb_p.getInt("sb_power_lv") > 0 && _sb_p.getInt("sb_power_built_lv") > 0);
+  let _fPowX = _fPowOn ? _sb_p.getInt("sb_power_x") : 0;
+  let _fPowZ = _fPowOn ? _sb_p.getInt("sb_power_z") : 0;
+  let _fCitHas = (_sb_p.contains("sb_citadel_x") && _sb_p.contains("sb_citadel_z"));
+  let _fCitX = _fCitHas ? _sb_p.getInt("sb_citadel_x") : 0;
+  let _fCitZ = _fCitHas ? _sb_p.getInt("sb_citadel_z") : 0;
+  let _fRigs = [];
+  let _fRigIds = ["INNER_NW", "INNER_NE", "INNER_SW", "INNER_SE"];
+  for (let _riF = 0; _riF < _fRigIds.length; _riF++) {
+    let _rkF = _fRigIds[_riF];
+    if (_sb_p.getInt("sb_rig_lv_" + _rkF) > 0) {
+      _fRigs.push({ x: _sb_p.getInt("sb_rig_x_" + _rkF), z: _sb_p.getInt("sb_rig_z_" + _rkF) });
+    }
+  }
+  if (_sb_ops) {
+    for (let _oiC = 0; _oiC < _sb_ops.length; _oiC++) {
+      let _opC = _sb_ops[_oiC];
+      if (_opC && _opC._cachedR === undefined) {
+        _opC._cachedR = _sb_getOutpostFootprintRadius(_sb_p, _opC, null);
+      }
+    }
+  }
+  let _isProtectedFast = function (_qx, _qz) {
+    if (Math.abs(_qx - _sb_cx) <= (_fWallR + 2) && Math.abs(_qz - _sb_cz) <= (_fWallR + 2)) return true;
+    if (_fVaultOn && Math.abs(_qx - _fVaultX) <= 3 && Math.abs(_qz - _fVaultZ) <= 3) return true;
+    if (_fPowOn && Math.abs(_qx - _fPowX) <= 3 && Math.abs(_qz - _fPowZ) <= 3) return true;
+    for (let _ri2 = 0; _ri2 < _fRigs.length; _ri2++) {
+      if (Math.abs(_qx - _fRigs[_ri2].x) <= 3 && Math.abs(_qz - _fRigs[_ri2].z) <= 3) return true;
+    }
+    if (_sb_ops) {
+      for (let _oi2 = 0; _oi2 < _sb_ops.length; _oi2++) {
+        let _op2 = _sb_ops[_oi2];
+        let _dx2 = _qx - _op2.x;
+        let _dz2 = _qz - _op2.z;
+        if (_dx2 > 38 || _dx2 < -38 || _dz2 > 38 || _dz2 < -38) continue;
+        let _opR2 = _op2._cachedR;
+        let _dOp2 = Math.hypot(_dx2, _dz2);
+        if (_dOp2 <= (_opR2 - 2.5)) return true;
+        if (_dOp2 <= (_opR2 + 0.5) && !_sb_isCircularOutpostRoadAngle(_sb_p, _op2, _dx2, _dz2)) return true;
+      }
+    }
+    if (_fCitHas && Math.abs(_qx - _fCitX) <= 24 && Math.abs(_qz - _fCitZ) <= 24) return true;
+    return false;
+  };
 
   let _isPointNearActive = function (_pt) {
     if (_buildAllMode) return true;
@@ -3168,7 +3278,11 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
       _allEdgesDone = false;
     }
 
-    let _canBuildThisEdge = (_segState.cursor <= _steps && _budget > 0 && (_isPointNearActive(_A) || _isPointNearActive(_B)));
+    if ((_budget <= 0 || (Date.now() - _tRoad0) >= _roadMaxMs) && (_segState.cursor <= _steps || _segState.cols.length > 0)) {
+      continue;
+    }
+
+    let _canBuildThisEdge = (_segState.cursor <= _steps && _budget > 0 && (Date.now() - _tRoad0) < _roadMaxMs && (_isPointNearActive(_A) || _isPointNearActive(_B)));
     if (!_canBuildThisEdge && (_segState.cols.length > 0 || _segState.cursor === 0)) {
       continue;
     }
@@ -3195,6 +3309,8 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
       let _smProbe = _geom.samples[_segState.cursor];
       if (!_ensureTempForceload(_smProbe.rx, _smProbe.rz)) {
         _canBuildThisEdge = false;
+        _budget = 0;
+        _allEdgesDone = false;
       }
     }
 
@@ -3239,6 +3355,10 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
       }
       let _elev = _segState.elev;
       while (_segState.cursor <= _steps && _budget > 0) {
+        if ((Date.now() - _tRoad0) >= _roadMaxMs) {
+          _budget = 0;
+          break;
+        }
         let _s = _segState.cursor;
         let _sm = _geom.samples[_s];
         let _wx = _sm.rx;
@@ -3296,7 +3416,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
         let _cutDepth = (!_prof.isWater) ? (_prof.groundY - _deckY) : 0;
         let _isShallowCut = (!_inTunnel && !_isBridgeSpan && _cutDepth >= 1);
 
-        let _skipCenterBuild = _sb_isProtectedInfraCoord(_sb_p, _wx, _wz, _sb_ops);
+        let _skipCenterBuild = _isProtectedFast(_wx, _wz);
         if (!_skipCenterBuild) {
           let _isDeckBlockId = function (_bidC) {
             return (_bidC === "minecraft:gray_concrete" || _bidC === "factory_blocks:hazard" || _bidC === "minecraft:deepslate_tile_slab");
@@ -3304,7 +3424,10 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
           let _hasOtherDeckAtDiffY = function (_cxT, _czT, _myY) {
             for (let _chkY = _myY - 4; _chkY <= _myY + 4; _chkY++) {
               if (_chkY === _myY - 1) continue;
-              let _chkId = String(_sb_lvl.getBlock(_cxT, _chkY, _czT).id || "");
+              _mp.set(_cxT, _chkY, _czT);
+              let _stChk = _sb_lvl.getBlockState(_mp);
+              if (_stChk.isAir()) continue;
+              let _chkId = String(_n.Reg.BLOCK.getKey(_stChk.getBlock()).toString());
               if (_isDeckBlockId(_chkId)) return true;
             }
             return false;
@@ -3334,7 +3457,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                 let _suz = Math.round(_smPrev.z) + _dzU;
                 let _dU = Math.hypot(_sux - _smPrev.x, _suz - _smPrev.z);
                 if (_dU > _halfW) continue;
-                if (_sb_isProtectedInfraCoord(_sb_p, _sux, _suz, _sb_ops)) continue;
+                if (_isProtectedFast(_sux, _suz)) continue;
                 let _isCurbU = (_dU >= _curbStart);
                 let _prevIdU = _isCurbU ? String(_sb_lvl.getBlock(_sux, _prevDeckY, _suz).id || "") : "";
                 let _keepRailU = _isCurbU && (_prevIdU.indexOf("_wall") >= 0 || _prevIdU === "minecraft:sea_lantern" || _prevIdU === "mcwlights:square_wall_lamp");
@@ -3353,7 +3476,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
               let _tz = _wz + _dzD;
               let _distS = Math.hypot(_tx - _sm.x, _tz - _sm.z);
               if (_distS > _outerWallMax) continue;
-              if (_sb_isProtectedInfraCoord(_sb_p, _tx, _tz, _sb_ops)) continue;
+              if (_isProtectedFast(_tx, _tz)) continue;
 
               if (_distS <= _halfW) {
                 let _curbFlag = (_distS >= _curbStart);
@@ -3437,8 +3560,17 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                 } else if (_isShallowCut) {
                   let _isTunWall = (_chkTopId === "minecraft:deepslate_bricks" || _chkFloorId === "minecraft:deepslate_bricks");
                   if (!_isTunWall && !_hasOtherDeckAtDiffY(_tx, _tz, _deckY)) {
-                    let _colProf = _sb_sampleTerrainProfile(_sb_lvl, _tx, _tz);
-                    let _colHigher = (_colProf && !_colProf.isWater && Number(_colProf.groundY) >= _deckY);
+                    let _colHigher = false;
+                    let _hiScan = Math.min(180, _deckY + 20);
+                    for (let _hy = _hiScan; _hy >= _deckY; _hy--) {
+                      _mp.set(_tx, _hy, _tz);
+                      let _stH = _sb_lvl.getBlockState(_mp);
+                      if (_stH.isAir()) continue;
+                      let _bidH = String(_n.Reg.BLOCK.getKey(_stH.getBlock()).toString());
+                      if (_sb_isSurfaceIgnored(_bidH) || _sb_isWaterLikeId(_bidH)) continue;
+                      _colHigher = true;
+                      break;
+                    }
                     if (_distS <= (_halfW + 0.85) && _colHigher) {
                       _sb_fillFoundationSkirt(_sb_lvl, _tx, _deckY, _tz, true);
                       _sb_safeSetBlock(_sb_lvl, _tx, _deckY - 1, _tz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
@@ -3473,7 +3605,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
               if (_dSw > (_halfW - 0.55)) continue;
               let _bxSw = _wx + _dxSw;
               let _bzSw = _wz + _dzSw;
-              if (_sb_isProtectedInfraCoord(_sb_p, _bxSw, _bzSw, _sb_ops) || _hasOtherDeckAtDiffY(_bxSw, _bzSw, _deckY)) continue;
+              if (_isProtectedFast(_bxSw, _bzSw) || _hasOtherDeckAtDiffY(_bxSw, _bzSw, _deckY)) continue;
               let _exSw = String(_sb_lvl.getBlock(_bxSw, _deckY, _bzSw).id || "");
               let _stSw = (_exSw === "minecraft:deepslate_tile_slab") ? (_deckY + 1) : _deckY;
               let _topSw = _inTunnel ? (_deckY + 4) : (_deckY + 6);
@@ -3488,7 +3620,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
                 if (_dB > (_halfW - 0.1)) continue;
                 let _bxB = _wx + _dxB;
                 let _bzB = _wz + _dzB;
-                if (_sb_isProtectedInfraCoord(_sb_p, _bxB, _bzB, _sb_ops) || _hasOtherDeckAtDiffY(_bxB, _bzB, _deckY)) continue;
+                if (_isProtectedFast(_bxB, _bzB) || _hasOtherDeckAtDiffY(_bxB, _bzB, _deckY)) continue;
                 let _exB = String(_sb_lvl.getBlock(_bxB, _deckY, _bzB).id || "");
                 let _stB = (_exB === "minecraft:deepslate_tile_slab") ? (_deckY + 1) : _deckY;
                 _sb_clearColumnAir(_sb_lvl, _bxB, _bzB, _stB, _deckY + 4, _mp);
@@ -3511,7 +3643,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
               let _pzL = Math.round(_sm.z + _vzL * 2.15);
               let _lxL = _pxL + _dxL;
               let _lzL = _pzL + _dzL;
-              if (_sb_isProtectedInfraCoord(_sb_p, _pxL, _pzL, _sb_ops) || _sb_isProtectedInfraCoord(_sb_p, _lxL, _lzL, _sb_ops)) continue;
+              if (_isProtectedFast(_pxL, _pzL) || _isProtectedFast(_lxL, _lzL)) continue;
               if (_isCellNearPathDeck(_lxL, _lzL) || _hasOtherDeckAtDiffY(_lxL, _lzL, _deckY)) continue;
               let _lProf = _sb_sampleTerrainProfile(_sb_lvl, _lxL, _lzL);
               let _ladBotY = (_lProf && _lProf.isWater)
@@ -4506,7 +4638,8 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
         symbol: "家",
         color: "AQUA",
         vis: "GLOBAL",
-        active: true
+        active: true,
+        tpCmd: "bastion tp core"
       },
       {
         origin: "citadel",
@@ -4518,7 +4651,8 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
         symbol: "敵",
         color: "RED",
         vis: "GLOBAL",
-        active: Boolean(_sb_p.getBoolean("sb_citadel_alive"))
+        active: Boolean(_sb_p.getBoolean("sb_citadel_alive")),
+        tpCmd: ""
       }
     ];
     for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
@@ -4537,7 +4671,8 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
           symbol: _f.symbol,
           color: _f.color,
           vis: "GLOBAL",
-          active: (_rigLv >= 1)
+          active: (_rigLv >= 1),
+          tpCmd: (_rigLv >= 1) ? ("bastion tp miner " + _f.id) : ""
         });
       } else {
         let _cleared = (_f.kind === "pois") && Boolean(_sb_p.getBoolean("sb_poi_cleared_" + _f.id));
@@ -4551,7 +4686,8 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
           symbol: _cleared ? "✓" : _f.symbol,
           color: _cleared ? "GRAY" : _f.color,
           vis: _cleared ? "WORLD_MAP_LOCAL" : _f.vis,
-          active: true
+          active: true,
+          tpCmd: ""
         });
       }
     }
@@ -4570,14 +4706,17 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
         symbol: "礦",
         color: "GREEN",
         vis: "GLOBAL",
-        active: (_inRigLv >= 1)
+        active: (_inRigLv >= 1),
+        tpCmd: (_inRigLv >= 1) ? ("bastion tp miner " + _nd.id) : ""
       });
     }
     let _wfOps = _sb_buildWarfrontOutpostList(_sb_p);
+    let _friendlyTpIdx = 0;
     for (let _wi = 0; _wi < _wfOps.length; _wi++) {
       let _wo = _wfOps[_wi];
       let _wy = _sb_p.contains("sb_wf_y_" + _wo.idx) ? _sb_p.getInt("sb_wf_y_" + _wo.idx) : _cy;
       let _isF = (_wo.owner === "friendly");
+      if (_isF) _friendlyTpIdx++;
       let _specTag = _isF ? String(_sb_p.getString("sb_wf_spec_" + _wo.idx) || "") : "";
       let _specSuffix = _specTag === "bunker" ? " [火力]" : (_specTag === "medbay" ? " [醫護]" : (_specTag === "ae2_hub" ? " [AE2]" : (_specTag === "motor_depot" ? " [裝甲]" : "")));
       let _gLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _wo.idx))) : 0;
@@ -4598,7 +4737,8 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
         symbol: _isF ? "友" : "營",
         color: _isF ? "GREEN" : "RED",
         vis: _isF ? "GLOBAL" : "WORLD_MAP_LOCAL",
-        active: true
+        active: true,
+        tpCmd: _isF ? ("bastion tp outpost " + _friendlyTpIdx) : ""
       });
     }
     let _payload = { waypoints: _wps };

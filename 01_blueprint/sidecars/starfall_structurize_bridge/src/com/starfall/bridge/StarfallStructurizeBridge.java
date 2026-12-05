@@ -169,6 +169,7 @@ public class StarfallStructurizeBridge {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onPlayerClone);
         NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onPlayerRespawn);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onBreakSpeed);
         StarfallVirtualAmmo.init();
         StarfallVirtualEconomy.init();
         StarfallHordeSwarm.init();
@@ -309,6 +310,49 @@ public class StarfallStructurizeBridge {
         }
     }
 
+    /** Keeps an MFFS Fortron array (CoercionDeriver / Capacitor / Projector) active & energized cleanly. */
+    public static boolean tickMffsBlock(ServerLevel level, int x, int y, int z, boolean active, int radiusScale) {
+        if (level == null) return false;
+        BlockPos pos = new BlockPos(x, y, z);
+        if (!level.isLoaded(pos)) return false;
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be == null) return false;
+        try {
+            Class<?> fortronBeCls = Class.forName("dev.su5ed.mffs.blockentity.FortronBlockEntity");
+            if (!fortronBeCls.isInstance(be)) return false;
+            try {
+                fortronBeCls.getMethod("setActive", boolean.class).invoke(be, active);
+            } catch (Throwable ignored) {
+            }
+            try {
+                fortronBeCls.getMethod("setMarkSendFortron", boolean.class).invoke(be, active);
+            } catch (Throwable ignored) {
+            }
+            Object fortronStorage = fortronBeCls.getField("fortronStorage").get(be);
+            if (fortronStorage != null) {
+                int cap = (Integer) fortronStorage.getClass().getMethod("getFortronCapacity").invoke(fortronStorage);
+                int target = active ? Math.max(1000, cap) : 0;
+                fortronStorage.getClass().getMethod("setStoredFortron", int.class).invoke(fortronStorage, target);
+            }
+            be.setChanged();
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean tickMffsArray(ServerLevel level, int px, int py, int pz, boolean active) {
+        if (level == null) return false;
+        boolean any = false;
+        any |= tickMffsBlock(level, px, py, pz, active, 0);
+        any |= tickMffsBlock(level, px + 1, py, pz, active, 0);
+        any |= tickMffsBlock(level, px, py, pz - 1, active, 0);
+        if (active) {
+            pushEnergyToAdjacent(level, px, py, pz - 1, 4, 4000);
+        }
+        return any;
+    }
+
     public static void sanitizeArrow(AbstractArrow arrow) {
         if (arrow == null) return;
         try {
@@ -387,12 +431,28 @@ public class StarfallStructurizeBridge {
         }
     }
 
-    private static boolean isHoldingRepairHammer(ServerPlayer sp) {
-        if (sp == null) return false;
-        ItemStack main = sp.getMainHandItem();
+    private static boolean isHoldingRepairHammer(Player pl) {
+        if (pl == null) return false;
+        ItemStack main = pl.getMainHandItem();
         if (main == null || main.isEmpty()) return false;
         ResourceLocation key = BuiltInRegistries.ITEM.getKey(main.getItem());
         return key != null && "starfall_bastion:repair_hammer".equals(key.toString());
+    }
+
+    public static void onBreakSpeed(PlayerEvent.BreakSpeed event) {
+        if (event == null || event.getEntity() == null) return;
+        Player player = event.getEntity();
+        if (!isHoldingRepairHammer(player)) return;
+        BlockState st = event.getState();
+        if (st == null) return;
+        ResourceLocation key = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+        if (key == null) return;
+        String id = key.toString();
+        if ("superbwarfare:sandbag".equals(id) || "superbwarfare:barbed_wire".equals(id)) {
+            if (event.getNewSpeed() < 24.0F) {
+                event.setNewSpeed(24.0F);
+            }
+        }
     }
 
     private static boolean isRepairableVehicleOrTurret(Entity target) {

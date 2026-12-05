@@ -466,7 +466,7 @@ public final class StarfallHoloBuilderClient {
     private static void onKeyInput(InputEvent.Key event) {
         if (activePreset == null || event.getAction() != GLFW.GLFW_PRESS) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) return;
+        if (mc.player == null || mc.screen != null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) return;
 
         int key = event.getKey();
         if (key == GLFW.GLFW_KEY_R) {
@@ -495,7 +495,7 @@ public final class StarfallHoloBuilderClient {
     private static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
         if (activePreset == null) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) return;
+        if (mc.player == null || mc.screen != null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) return;
 
         long win = mc.getWindow().getWindow();
         boolean shift = GLFW.glfwGetKey(win, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
@@ -519,7 +519,7 @@ public final class StarfallHoloBuilderClient {
     private static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
         if (activePreset == null) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) return;
+        if (mc.player == null || mc.screen != null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) return;
 
         if (event.isUseItem()) {
             event.setCanceled(true);

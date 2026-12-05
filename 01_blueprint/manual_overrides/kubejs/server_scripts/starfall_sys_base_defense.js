@@ -181,21 +181,79 @@ function _sb_buildSecurityMinefield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   return true;
 }
 
+function _sb_syncBaseMffsBarrier(_sb_srv, _sb_lvl, _sb_p, _wantActive) {
+  if (!_sb_lvl || !_sb_p) return;
+  let _wasActive = Boolean(_sb_p.getBoolean("sb_mffs_field_on"));
+  if (_wasActive === Boolean(_wantActive)) return;
+  _sb_p.putBoolean("sb_mffs_field_on", Boolean(_wantActive));
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _px = _cx + 18;
+  let _pz = _cz - 16;
+  let _wlv = Math.max(1, _sb_p.getInt("sb_wall_lv"));
+  let _r = _sb_getWallRadius(_wlv);
+
+  let _syncPos = function (_bx, _by, _bz) {
+    try {
+      let _blk = _sb_lvl.getBlock(_bx, _by, _bz);
+      let _bid = String(_blk.id || "");
+      if (_wantActive) {
+        if (_bid === "minecraft:air" || _bid === "minecraft:cave_air" || (typeof _sb_isReplaceable === "function" && _sb_isReplaceable(_bid))) {
+          _blk.set("mffs:force_field");
+        }
+      } else {
+        if (_bid === "mffs:force_field") {
+          _blk.set("minecraft:air");
+        }
+      }
+    } catch (_eFf) {}
+  };
+
+  // Visible MFFS projector ring halo above (+18, -16) & overhead gate crests
+  for (let _dx = -2; _dx <= 2; _dx++) {
+    for (let _dz = -2; _dz <= 2; _dz++) {
+      if (Math.abs(_dx) !== 2 && Math.abs(_dz) !== 2) continue;
+      _syncPos(_px + _dx, _cy + 2, _pz + _dz);
+      _syncPos(_px + _dx, _cy + 3, _pz + _dz);
+    }
+  }
+  if (_sb_p.getInt("sb_wall_lv") >= 1) {
+    for (let _g = -2; _g <= 2; _g++) {
+      _syncPos(_cx + _g, _cy + 6, _cz - _r);
+      _syncPos(_cx + _g, _cy + 6, _cz + _r);
+      _syncPos(_cx - _r, _cy + 6, _cz + _g);
+      _syncPos(_cx + _r, _cy + 6, _cz + _g);
+    }
+  }
+}
+
 function _sb_tickMffsAndMinefield(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return;
   let _powerOnline = (_sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
   let _paused = _sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory");
 
-  // 1. MFFS force-field shield recharge when powered
-  if (_sb_p.getBoolean("sb_mffs_shield_built") && _powerOnline && !_paused) {
-    let _mLv = Math.max(1, Math.min(5, _sb_p.getInt("sb_mffs_lv") || 1));
-    let _regen = (_SB_MFFS_TIERS[_mLv] && _SB_MFFS_TIERS[_mLv].regen) ? _SB_MFFS_TIERS[_mLv].regen : 100;
-    let _maxS = Math.max(100, _sb_p.getInt("sb_mffs_shield_max_hp"));
-    let _curS = Math.max(0, _sb_p.getInt("sb_mffs_shield_hp"));
-    if (_curS < _maxS) {
-      let _nextS = Math.min(_maxS, _curS + _regen);
-      _sb_p.putInt("sb_mffs_shield_hp", _nextS);
+  // 1. MFFS force-field shield recharge, block-entity Fortron feed & visible field barrier sync
+  if (_sb_p.getBoolean("sb_mffs_shield_built")) {
+    if (_powerOnline && !_paused) {
+      let _mLv = Math.max(1, Math.min(5, _sb_p.getInt("sb_mffs_lv") || 1));
+      let _regen = (_SB_MFFS_TIERS[_mLv] && _SB_MFFS_TIERS[_mLv].regen) ? _SB_MFFS_TIERS[_mLv].regen : 100;
+      let _maxS = Math.max(100, _sb_p.getInt("sb_mffs_shield_max_hp"));
+      let _curS = Math.max(0, _sb_p.getInt("sb_mffs_shield_hp"));
+      if (_curS < _maxS) {
+        let _nextS = Math.min(_maxS, _curS + _regen);
+        _sb_p.putInt("sb_mffs_shield_hp", _nextS);
+      }
     }
+    let _wantBaseMffs = Boolean(_powerOnline && !_paused && _sb_p.getInt("sb_mffs_shield_hp") > 0);
+    let _cxM = _sb_p.getInt("sb_core_x");
+    let _cyM = _sb_p.getInt("sb_core_y");
+    let _czM = _sb_p.getInt("sb_core_z");
+    try {
+      let _BrM = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      if (_BrM) _BrM.tickMffsArray(_sb_lvl, _cxM + 18, _cyM, _czM - 16, _wantBaseMffs);
+    } catch (_eTickMffs) {}
+    _sb_syncBaseMffsBarrier(_sb_srv, _sb_lvl, _sb_p, _wantBaseMffs);
   }
 
   // 2. Hostile-only SecurityCraft smart minefield scan
@@ -1463,7 +1521,7 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
   );
 
   // 0. Destroyed / Damaged Player CBC MG Emplacement Repair
-  if (!_pl.isShiftKeyDown() && typeof _sb_repairMgWithHammer === "function") {
+  if (typeof _sb_repairMgWithHammer === "function") {
     let _rxMg = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.x)) : Math.floor(Number(_pl.x));
     let _ryMg = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.y)) : Math.floor(Number(_pl.y));
     let _rzMg = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.z)) : Math.floor(Number(_pl.z));
@@ -1499,8 +1557,12 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
           _nearGate = _sp;
         }
       }
-      let _ringDist = Math.abs(Math.max(Math.abs(_bx - _cx), Math.abs(_bz - _cz)) - _r);
-      let _nearWallRing = (_ringDist <= 3 && _by >= (_cy - 2) && _by <= (_cy + 6));
+      let _polyRh = (typeof _sb_getBasePolyProfile === "function") ? _sb_getBasePolyProfile(_p, _r) : null;
+      let _nearWallRing = (_by >= (_cy - 2) && _by <= (_cy + 6)) && (
+        _polyRh
+          ? (_sb_isOnBasePolyWall(_bx - _cx, _bz - _cz, _polyRh) || _sb_isOnBasePolyWall((_bx - _cx) + 1, _bz - _cz, _polyRh) || _sb_isOnBasePolyWall((_bx - _cx) - 1, _bz - _cz, _polyRh) || _sb_isOnBasePolyWall(_bx - _cx, (_bz - _cz) + 1, _polyRh) || _sb_isOnBasePolyWall(_bx - _cx, (_bz - _cz) - 1, _polyRh))
+          : (Math.abs(Math.max(Math.abs(_bx - _cx), Math.abs(_bz - _cz)) - _r) <= 3)
+      );
 
       if (_nearGate || _isWallOrDoor || _nearWallRing) {
         let _wallBlk = (_wlv >= 4)
@@ -1539,7 +1601,8 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
             let _wz = _bz + _oz;
             let _dxC = _wx - _cx;
             let _dzC = _wz - _cz;
-            if (Math.max(Math.abs(_dxC), Math.abs(_dzC)) !== _r) continue;
+            let _onWallC = _polyRh ? _sb_isOnBasePolyWall(_dxC, _dzC, _polyRh) : (Math.max(Math.abs(_dxC), Math.abs(_dzC)) === _r);
+            if (!_onWallC) continue;
             let _isGateZone = (Math.abs(_dxC) <= 2 && Math.abs(_dzC) === _r) || (Math.abs(_dzC) <= 2 && Math.abs(_dxC) === _r);
             if (_isGateZone) continue;
             if (_wlv >= 4 && _dzC === _r && _dxC >= 12 && _dxC <= 16) continue;
@@ -1637,6 +1700,25 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
     }
   }
 
+  // 3. Pre-destruction repair for player-placed fortifications / blocks
+  try {
+    let _PbdCls = _sb_cls("com.starfall.bridge.StarfallPlayerBlocksSavedData");
+    if (_PbdCls) {
+      let _rxB = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.x)) : Math.floor(Number(_pl.x));
+      let _ryB = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.y)) : Math.floor(Number(_pl.y));
+      let _rzB = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.z)) : Math.floor(Number(_pl.z));
+      let _repairedCnt = Number(_PbdCls.repairNearbyDamagedBlocks(_lvl, _rxB, _ryB, _rzB, 4, 24));
+      if (_repairedCnt > 0) {
+        _srv.runCommandSilent("particle minecraft:happy_villager " + (_rxB + 0.5) + " " + (_ryB + 1.0) + " " + (_rzB + 0.5) + " 1.0 0.8 1.0 0.1 14");
+        _sb_recordRepairHammerSuccess(
+          _srv, _p, _pl, _rxB + 0.5, _ryB + 0.5, _rzB + 0.5, _tickNow,
+          "§a[維修槌] §f已搶修 §e" + _repairedCnt + " 格§f受損玩家工事！"
+        );
+        return true;
+      }
+    }
+  } catch (_ePbdRep) {}
+
   try {
     _pl.displayClientMessage(Component.literal("§e[維修槌] §f附近無受損城牆、城門或載具需要修復。"), true);
   } catch (_eNoDmg) {}
@@ -1650,6 +1732,7 @@ BlockEvents.rightClicked(_sb_ev => {
     let _item = _sb_ev.item;
     if (!_item || _item.isEmpty() || String(_item.id) !== "starfall_bastion:repair_hammer") return;
     let _pl = _sb_ev.player;
+    if (!_pl.isShiftKeyDown()) return;
     let _srv = _sb_ev.server;
     _sb_rhLastBlockClickTick[String(_pl.uuid)] = Number(_srv.tickCount);
     let _ok = _sb_useRepairHammer(_srv, _sb_ev.level, _srv.persistentData, _pl, {
@@ -1668,7 +1751,7 @@ ItemEvents.rightClicked("starfall_bastion:repair_hammer", _sb_ev => {
     if (!_sb_ev.level || _sb_ev.level.isClientSide() || !_sb_ev.server || !_sb_ev.player) return;
     if (String(_sb_ev.hand) !== "MAIN_HAND") return;
     let _pl = _sb_ev.player;
-    if (_pl.isShiftKeyDown()) return;
+    if (!_pl.isShiftKeyDown()) return;
     let _srv = _sb_ev.server;
     let _uuidKey = String(_pl.uuid);
     if (_sb_rhLastBlockClickTick[_uuidKey] === Number(_srv.tickCount)) return;

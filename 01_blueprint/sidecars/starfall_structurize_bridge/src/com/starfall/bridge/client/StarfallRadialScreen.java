@@ -22,7 +22,8 @@ public final class StarfallRadialScreen extends Screen {
         OPEN_QUESTS,
         OPEN_WALL_BUILDER,
         OPEN_AIRDROP_PICKER,
-        OPEN_COMMAND_MENU
+        OPEN_COMMAND_MENU,
+        OPEN_TP_MAP
     }
 
     private static final class Slice {
@@ -48,14 +49,14 @@ public final class StarfallRadialScreen extends Screen {
             new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", SliceAction.COMMAND),
             new Slice("商店總覽", "軍武・補給交易", 0xFB923C, "bastion shop", SliceAction.COMMAND),
             new Slice("戰情指揮", "戰報・開戰・搬遷", 0xA78BFA, "", SliceAction.OPEN_COMMAND_MENU),
-            new Slice("傳送網路", "前線 / 礦點傳送", 0x22D3EE, "bastion radial tp", SliceAction.COMMAND),
+            new Slice("傳送網路", "地圖點擊傳送", 0x22D3EE, "bastion radial tp", SliceAction.OPEN_TP_MAP),
             new Slice("更新檢查", "查新版 / 伺服器", 0x4ADE80, "bastion update check", SliceAction.COMMAND)
     };
 
     private static final Slice[] HAMMER_SLICES = new Slice[] {
             new Slice("城牆路防", "Lv1-5 與路防藍圖", 0xF59E0B, "", SliceAction.OPEN_WALL_BUILDER),
             new Slice("升級主基地", "基地擴編 / 防線進化", 0x38BDF8, "bastion upgrade", SliceAction.COMMAND),
-            new Slice("據點建設", "前哨升級 / 分支切換", 0x22D3EE, "bastion outpost", SliceAction.COMMAND),
+            new Slice("據點建設", "前哨擴建 / 分支商店", 0x22D3EE, "bastion outpost shop", SliceAction.COMMAND),
             new Slice("道路拓寬", "公路拓寬與平滑接軌", 0x94A3B8, "bastion road", SliceAction.COMMAND),
             new Slice("機槍陣地", "部署 / 補給 CBC 機槍", 0x4ADE80, "bastion mg", SliceAction.COMMAND),
             new Slice("回收陣地", "安全拆除保留路面", 0xF87171, "bastion mg reclaim", SliceAction.COMMAND),
@@ -273,6 +274,9 @@ public final class StarfallRadialScreen extends Screen {
             return;
         } else if (s.action == SliceAction.OPEN_COMMAND_MENU) {
             mc.setScreen(new StarfallBastionControlScreen());
+            return;
+        } else if (s.action == SliceAction.OPEN_TP_MAP) {
+            mc.setScreen(new StarfallTpMapScreen());
             return;
         }
         if (s.command != null && !s.command.isEmpty()) {

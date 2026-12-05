@@ -6,6 +6,9 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -125,5 +128,55 @@ public final class StarfallWaypointPrefs {
         showDeathPoints = false;
         save();
         VERSION.incrementAndGet();
+    }
+
+    public static final class MapWaypoint {
+        public final String origin;
+        public final String id;
+        public final String name;
+        public final String symbol;
+        public final String color;
+        public final int x;
+        public final int y;
+        public final int z;
+        public final boolean active;
+        public final String tpCmd;
+
+        public MapWaypoint(String origin, String id, String name, String symbol, String color,
+                           int x, int y, int z, boolean active, String tpCmd) {
+            this.origin = origin == null ? "" : origin;
+            this.id = id == null ? "" : id;
+            this.name = name == null ? "" : name;
+            this.symbol = symbol == null ? "*" : symbol;
+            this.color = color == null ? "WHITE" : color;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.active = active;
+            this.tpCmd = tpCmd == null ? "" : tpCmd;
+        }
+    }
+
+    private static final CopyOnWriteArrayList<MapWaypoint> WAYPOINTS = new CopyOnWriteArrayList<>();
+
+    public static void clearWaypoints() {
+        WAYPOINTS.clear();
+    }
+
+    public static void upsertWaypoint(String origin, String id, String name, String symbol, String color,
+                                      int x, int y, int z, boolean active, String tpCmd) {
+        if (id == null || id.isEmpty()) return;
+        for (int i = 0; i < WAYPOINTS.size(); i++) {
+            MapWaypoint old = WAYPOINTS.get(i);
+            if (old.origin.equals(origin) && old.id.equals(id)) {
+                WAYPOINTS.set(i, new MapWaypoint(origin, id, name, symbol, color, x, y, z, active, tpCmd));
+                return;
+            }
+        }
+        WAYPOINTS.add(new MapWaypoint(origin, id, name, symbol, color, x, y, z, active, tpCmd));
+    }
+
+    public static List<MapWaypoint> getWaypoints() {
+        return new ArrayList<>(WAYPOINTS);
     }
 }
