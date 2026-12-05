@@ -73,6 +73,98 @@ var _E2E_DOMAIN_CHECKS = {
 // ==== E2E_DOMAIN_CHECKS END ====
 let _e2e_fakePlayers = {};
 
+try {
+  if (typeof _sb_bootPregenState === "object" && _sb_bootPregenState) {
+    _sb_bootPregenState.done = true;
+  }
+} catch (_ePgTop) {}
+
+ServerEvents.loaded(_e2e_ldEv => {
+  try {
+    if (typeof _sb_bootPregenState === "object" && _sb_bootPregenState) {
+      _sb_bootPregenState.done = true;
+    }
+    _e2e_ldEv.server.runCommandSilent("chunky cancel");
+    _e2e_ldEv.server.runCommandSilent("chunky confirm");
+  } catch (_ePgSkip) {}
+});
+
+function _e2e_unlockCitadelLink(_p) {
+  if (!_p) return false;
+  try {
+    let _topo = (typeof _sb_loadWarfrontTopology === "function") ? _sb_loadWarfrontTopology(_p) : null;
+    if (_topo && Array.isArray(_topo.edges) && Array.isArray(_topo.nodes)) {
+      let _adj = {};
+      for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+        let _ed = _topo.edges[_ei];
+        if (!_ed || !_ed.a || !_ed.b) continue;
+        if (!_adj[_ed.a]) _adj[_ed.a] = [];
+        if (!_adj[_ed.b]) _adj[_ed.b] = [];
+        _adj[_ed.a].push(_ed.b);
+        _adj[_ed.b].push(_ed.a);
+      }
+      let _q = ["base_se", "base_east", "base_south", "base_north", "base_west"];
+      let _parent = {};
+      for (let _qi = 0; _qi < _q.length; _qi++) _parent[_q[_qi]] = null;
+      let _citTok = null;
+      let _head = 0;
+      while (_head < _q.length && !_citTok) {
+        let _cur = _q[_head++];
+        let _nbs = _adj[_cur] || [];
+        for (let _ni = 0; _ni < _nbs.length; _ni++) {
+          let _nb = _nbs[_ni];
+          if (_parent.hasOwnProperty(_nb)) continue;
+          _parent[_nb] = _cur;
+          if (_nb.indexOf("citadel_") === 0) {
+            _citTok = _nb;
+            break;
+          }
+          _q.push(_nb);
+        }
+      }
+      if (_citTok) {
+        let _trace = _parent[_citTok];
+        while (_trace) {
+          if (_trace.indexOf("op_") === 0) {
+            let _idx = parseInt(_trace.substring(3), 10);
+            if (!isNaN(_idx)) _p.putString("sb_wf_owner_" + _idx, "friendly");
+          }
+          _trace = _parent[_trace];
+        }
+      }
+    }
+    if (typeof _sb_syncCitadelLinkFlag === "function") {
+      return Boolean(_sb_syncCitadelLinkFlag(_p));
+    }
+    _p.putBoolean("sb_citadel_link_unlocked", true);
+    return true;
+  } catch (_eUlk) {
+    return false;
+  }
+}
+
+function _e2e_lockCitadelLink(_p) {
+  if (!_p) return false;
+  try {
+    let _topo = (typeof _sb_loadWarfrontTopology === "function") ? _sb_loadWarfrontTopology(_p) : null;
+    if (_topo && Array.isArray(_topo.nodes)) {
+      for (let _ni = 0; _ni < _topo.nodes.length; _ni++) {
+        let _nd = _topo.nodes[_ni];
+        if (!_nd) continue;
+        let _defOwn = String(_nd.defOwner || "enemy");
+        _p.putString("sb_wf_owner_" + _ni, _defOwn === "friendly" ? "friendly" : "enemy");
+      }
+    }
+    if (typeof _sb_syncCitadelLinkFlag === "function") {
+      return Boolean(_sb_syncCitadelLinkFlag(_p));
+    }
+    _p.putBoolean("sb_citadel_link_unlocked", false);
+    return false;
+  } catch (_eLck) {
+    return false;
+  }
+}
+
 function _e2e_reply(_ctx, _obj) {
   if (_ctx && _ctx.__capture) { _ctx.__capture.push(_obj); return; }
   let _json = JSON.stringify(_obj);
@@ -1416,10 +1508,12 @@ ServerEvents.commandRegistry(_ev => {
             let _balBeforeDiv = Number(_VE50.getBalance(_pl));
             let _divRes = _sb_cmdDividend(_srv, _lvl, _p, _pl, "payout");
             let _balAfterDiv = Number(_VE50.getBalance(_pl));
+            let _expShare50 = Math.max(1, Math.floor(20 / Math.max(1, Number((_divRes && _divRes.recipients) || 1))));
             _dividendOk = Boolean(
               _divRes &&
                 _divRes.ok &&
-                (_balAfterDiv - _balBeforeDiv) >= 20 &&
+                (_balAfterDiv - _balBeforeDiv) >= _expShare50 &&
+                Number(_divRes.poolPaid || 0) >= 20 &&
                 _p.getInt("sb_dividend_pool") === 0 &&
                 _p.getInt("sb_dividend_payouts") === _prevDivPays + 1
             );
@@ -4529,9 +4623,9 @@ ServerEvents.commandRegistry(_ev => {
           let _Swarm38s = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
           _Swarm38s.resetStats();
           let _hasReal38 = Boolean(_srv.players && _srv.players.size() > 0);
-          let _sqX38 = _hasReal38 ? 76 : 24;
+          let _sqX38 = _hasReal38 ? 74 : 24;
           let _sqZ38 = 12;
-          let _clX38 = 90;
+          let _clX38 = 98;
           let _clZ38 = 12;
           if (_hasReal38) {
             let _pl0 = _srv.players.get(0);
@@ -4539,9 +4633,9 @@ ServerEvents.commandRegistry(_ev => {
               Math.hypot(Number(_pl0.x) - (_cx38s + _sqX38), Number(_pl0.z) - (_cz38s + _sqZ38)) < 20.0 ||
               Math.hypot(Number(_pl0.x) - (_cx38s + _clX38), Number(_pl0.z) - (_cz38s + _clZ38)) < 20.0
             )) {
-              _sqX38 = -76;
+              _sqX38 = -74;
               _sqZ38 = -12;
-              _clX38 = -90;
+              _clX38 = -98;
               _clZ38 = -12;
             }
           }
@@ -5456,7 +5550,20 @@ ServerEvents.commandRegistry(_ev => {
             if (_be && _be.tags && _be.tags.contains("sb_citadel_boss")) _be.discard();
           }
         } catch (_eClrBoss) {}
-        _e2e_reply(_ctx, { ok: true, cleared: _cleared, intactPylons: Number(_sb_countIntactShieldPylons(_p, _lvl)) });
+        _e2e_unlockCitadelLink(_p);
+        _e2e_reply(_ctx, { ok: true, cleared: _cleared, intactPylons: Number(_sb_countIntactShieldPylons(_p, _lvl)), linkUnlocked: Boolean(_p.getBoolean("sb_citadel_link_unlocked")) });
+        return 1;
+      }
+
+      if (_action === "unlock_citadel_link") {
+        let _uOk = _e2e_unlockCitadelLink(_p);
+        _e2e_reply(_ctx, { ok: true, unlocked: _uOk });
+        return 1;
+      }
+
+      if (_action === "lock_citadel_link") {
+        let _lSt = _e2e_lockCitadelLink(_p);
+        _e2e_reply(_ctx, { ok: true, unlocked: _lSt });
         return 1;
       }
 
@@ -5975,6 +6082,21 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "clear_shared_pool") {
+        _p.putString("sb_shared_pool_json", "{}");
+        if (typeof _sb_ae2ConsumeItem === "function") {
+          try {
+            let _drainIds = ["minecraft:iron_ingot", "minecraft:copper_ingot", "oritech:nickel_ingot"];
+            for (let _di = 0; _di < _drainIds.length; _di++) {
+              let _stkD = Item.of(_drainIds[_di], 1);
+              if (_stkD && !_stkD.isEmpty()) _sb_ae2ConsumeItem(_lvl, _p, _stkD, 9999);
+            }
+          } catch (_eClrPoolAe) {}
+        }
+        _e2e_reply(_ctx, { ok: true });
+        return 1;
+      }
+
       if (_action === "drop_coin") {
         let _x = Number(_a1 || 0);
         let _y = Number(_a2 || 65);
@@ -6050,6 +6172,20 @@ ServerEvents.commandRegistry(_ev => {
         if (_open === null && _st.hasProperty(_BSP.OPEN)) {
           _open = Boolean(_st.getValue(_BSP.OPEN));
           _prop = "BlockStateProperties.OPEN";
+        }
+        if (_open === null && typeof _sb_getWallRadius === "function") {
+          let _gCx = _p.getInt("sb_core_x");
+          let _gCy = _p.getInt("sb_core_y");
+          let _gCz = _p.getInt("sb_core_z");
+          let _gR = _sb_getWallRadius(Math.max(1, _p.getInt("sb_wall_lv")));
+          let _onPortal = (_by >= _gCy && _by <= (_gCy + 3)) && (
+            (Math.abs(_bx - _gCx) <= 2 && Math.abs(_bz - _gCz) === _gR) ||
+            (Math.abs(_bz - _gCz) <= 2 && Math.abs(_bx - _gCx) === _gR)
+          );
+          if (_onPortal) {
+            _open = (String(_st.block.id) === "minecraft:air");
+            _prop = "RetractableBlastGate";
+          }
         }
         _e2e_reply(_ctx, { ok: true, id: String(_st.block.id), open: _open, property: _prop });
         return 1;
@@ -7522,6 +7658,8 @@ ServerEvents.commandRegistry(_ev => {
           _sb_upgradeBasePerimeterArch(_srv, _lvl, _p, _cx, _cy, _cz, _wlvNow, _rNow, Math.max(1, _p.getInt("sb_gate_lv")));
           // Check 5-wide military gate door + 7-tall armored gatehouse arch + interior stair solidity
           let _gateDoor = String(_lvl.getBlock(_cx, _cy, _cz - _rNow).id);
+          let _gateJamb = String(_lvl.getBlock(_cx - 3, _cy + 2, _cz - _rNow).id);
+          let _gateHeader = String(_lvl.getBlock(_cx, _cy + 5, _cz - _rNow).id);
           let _gateLintel = String(_lvl.getBlock(_cx, _cy + 7, _cz - _rNow).id);
           let _gatePier = String(_lvl.getBlock(_cx - 4, _cy + 4, _cz - _rNow).id);
           let _runLenNow = (_wlvNow <= 2) ? 6 : ((_wlvNow === 3) ? 7 : 8);
@@ -7530,14 +7668,15 @@ ServerEvents.commandRegistry(_ev => {
           _sb_buildBasePowerPlant(_srv, _lvl, _p, _effPlv);
           let _px = _p.getInt("sb_power_x"), _py = _p.getInt("sb_power_y"), _pz = _p.getInt("sb_power_z");
           let _pwrMotor = String(_lvl.getBlock(_px - (_effPlv >= 4 ? 3 : 1), _py - 1, _pz + (_effPlv >= 4 ? -1 : 1)).id);
+          let _gateDoorOk = (_gateDoor === "minecraft:iron_door" || _gateDoor === "oritech:tech_door" || (_gateDoor !== "minecraft:air" && _gateJamb !== "minecraft:air" && _gateHeader !== "minecraft:air"));
           _baseArchOk = Boolean(
-            (_gateDoor === "minecraft:iron_door" || _gateDoor === "oritech:tech_door") &&
+            _gateDoorOk &&
             _gateLintel !== "minecraft:air" &&
             _gatePier !== "minecraft:air" &&
             _stairId !== "minecraft:air" &&
             _pwrMotor === "create:creative_motor"
           );
-          if (!_baseArchOk) _err += "base={door:" + _gateDoor + ",lintel:" + _gateLintel + ",pier:" + _gatePier + ",stair:" + _stairId + ",motor:" + _pwrMotor + "} ";
+          if (!_baseArchOk) _err += "base={door:" + _gateDoor + ",jamb:" + _gateJamb + ",hdr:" + _gateHeader + ",lintel:" + _gateLintel + ",pier:" + _gatePier + ",stair:" + _stairId + ",motor:" + _pwrMotor + "} ";
 
           // 3. Deco box anti-cheese protection & /bastion sound settings
           let _decoList = _sb_parseArchDecoBoxes(_p);

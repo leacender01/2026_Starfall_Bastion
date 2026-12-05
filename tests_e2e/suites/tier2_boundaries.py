@@ -377,9 +377,10 @@ def run_tier2_suite(
             return ok, f"out_of_range_miner_rejected={ok}"
 
         def t2_d2() -> tuple[bool, str]:
-            # Upgrade miner R1_E with 0 iron ingots & verify coins are NOT deducted
+            # Upgrade miner R1_E with 0 iron ingots (bag + shared pool + AE2) & verify coins are NOT deducted
             run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_E true")
             run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
+            run_probe(srv, "clear_shared_pool")
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 500")
             p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             res = run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_E false")
@@ -689,11 +690,14 @@ def run_tier2_suite(
             return ok, f"pylons={pyl['intactPylons']}, citadel_still_alive={st2['sb_citadel_alive']}"
 
         def t2_g2() -> tuple[bool, str]:
-            # Laser designator at 97m (>96m) rejected vs 90m accepted
+            # Unlinked Citadel blocks laser designator; once linked, 98m (>96m) rejected vs 80m accepted
+            run_probe(srv, "lock_citadel_link")
+            unlinked80 = run_probe(srv, f"test_nuke_item {TEST_PLAYER_P1} 80")
+            run_probe(srv, "unlock_citadel_link")
             far = run_probe(srv, f"test_nuke_item {TEST_PLAYER_P1} 98")
             near = run_probe(srv, f"test_nuke_item {TEST_PLAYER_P1} 80")
-            ok = (not bool(far["nukeActive"])) and bool(near["nukeActive"])
-            return ok, f"far98={far['nukeActive']}, near80={near['nukeActive']}"
+            ok = (not bool(unlinked80["nukeActive"])) and (not bool(far["nukeActive"])) and bool(near["nukeActive"])
+            return ok, f"unlinked80={unlinked80['nukeActive']}, far98={far['nukeActive']}, near80={near['nukeActive']}"
 
         def t2_g3() -> tuple[bool, str]:
             # Duplicate nuke trigger while active stays cleanly at active countdown
