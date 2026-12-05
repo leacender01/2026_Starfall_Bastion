@@ -67,7 +67,7 @@ from safety import (
     write_json_utf8,
 )
 from server_manager import IsolatedServerManager, ensure_clean_world_snapshot
-from suites import execute_test_case, reset_shared_server_state, wait_ticks
+from suites import execute_test_case, reset_shared_server_state, set_case_filter, wait_ticks
 from suites.tier1_features import run_tier1_suite
 from suites.tier2_boundaries import run_tier2_suite
 from suites.tier3_pairwise import run_tier3_suite
@@ -809,6 +809,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--changed-files", default="", help="Comma-separated changed file paths for --mode fast router")
     parser.add_argument("--max-reloads", type=int, default=FAST_MAX_RELOADS, help="Circuit breaker threshold before automatic JVM restart (default 10)")
     parser.add_argument("--daemon-serve", action="store_true", help="Keep process alive monitoring fast daemon until stopped (for background daemon tasks)")
+    parser.add_argument("--cases", default="", help="Comma-separated test IDs (e.g. T2-E5,T2-J1) to run exclusively")
+    parser.add_argument("--only-failed", action="store_true", help="Phase 2: re-run only non-PASS cases from existing report_path")
+    parser.add_argument("--remaining", action="store_true", help="Phase 3: run only cases not yet marked PASS in existing report_path")
     args = parser.parse_args(argv)
 
     tmp_dir_arg = Path(args.tmp_dir)
@@ -834,6 +837,34 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.mode == "static":
         return 0
+
+    prev_report_results: list[dict[str, Any]] = []
+    if (args.only_failed or args.remaining) and is_file(report_path):
+        try:
+            prev_payload = read_json_utf8(report_path)
+            if isinstance(prev_payload, dict) and isinstance(prev_payload.get("results"), list):
+                prev_report_results = [r for r in prev_payload["results"] if isinstance(r, dict) and r.get("test_id")]
+        except Exception:
+            prev_report_results = []
+
+    include_cases: set[str] | None = None
+    exclude_cases: set[str] | None = None
+    if args.cases:
+        include_cases = {c.strip().upper() for c in str(args.cases).split(",") if c.strip()}
+    if args.only_failed and prev_report_results:
+        failed_ids = {
+            str(r["test_id"]).strip().upper()
+            for r in prev_report_results
+            if str(r.get("status", "")) != "PASS"
+        }
+        include_cases = failed_ids if include_cases is None else (include_cases | failed_ids)
+    if args.remaining and prev_report_results:
+        exclude_cases = {
+            str(r["test_id"]).strip().upper()
+            for r in prev_report_results
+            if str(r.get("status", "")) == "PASS"
+        }
+    set_case_filter(include_cases, exclude_cases)
 
     if args.stop_fast_daemon:
         stop_info = _stop_fast_daemon()
@@ -1200,6 +1231,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     finally:
         if args.clean_tmp and path_exists(tmp_dir_arg):
             rmtree_long(tmp_dir_arg)
+
+    all_results = [r for r in all_results if r.get("status") != "SKIPPED_FILTER"]
+    if (args.only_failed or args.remaining) and prev_report_results:
+        by_id: dict[str, dict[str, Any]] = {str(r["test_id"]): r for r in prev_report_results}
+        for r in all_results:
+            by_id[str(r["test_id"])] = r
+        merged: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        for r in prev_report_results:
+            tid = str(r["test_id"])
+            if tid not in seen_ids:
+                merged.append(by_id[tid])
+                seen_ids.add(tid)
+        for r in all_results:
+            tid = str(r["test_id"])
+            if tid not in seen_ids:
+                merged.append(r)
+                seen_ids.add(tid)
+        all_results = merged
 
     d_verify = verify_d_server_untouched(d_before)
     summary = summarize_results(all_results, args.baseline_policy)

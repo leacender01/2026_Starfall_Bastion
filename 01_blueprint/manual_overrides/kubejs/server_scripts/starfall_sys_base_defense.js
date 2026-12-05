@@ -1306,6 +1306,12 @@ ServerEvents.tick(_sb_ev => {
       let _lvl = _srv.overworld();
       if (_lvl) _sb_tickWave2TechBranches(_srv, _lvl, _p, _tick);
     }
+    if ((_tick % 40) === 20) {
+      let _lvlMg = _srv.overworld();
+      if (_lvlMg && typeof _sb_tickMgEmplacementBreach === "function") {
+        _sb_tickMgEmplacementBreach(_srv, _lvlMg, _p, _tick);
+      }
+    }
     if ((_tick % 200) !== 80) return;
     let _coreHp = Number(_p.getInt("sb_core_hp"));
     let _coreMax = Math.max(100, Number(_p.getInt("sb_core_max_hp")));
@@ -1455,6 +1461,16 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
     _targetPosOrEntity.y !== undefined &&
     _targetPosOrEntity.z !== undefined
   );
+
+  // 0. Destroyed / Damaged Player CBC MG Emplacement Repair
+  if (!_pl.isShiftKeyDown() && typeof _sb_repairMgWithHammer === "function") {
+    let _rxMg = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.x)) : Math.floor(Number(_pl.x));
+    let _ryMg = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.y)) : Math.floor(Number(_pl.y));
+    let _rzMg = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.z)) : Math.floor(Number(_pl.z));
+    if (_sb_repairMgWithHammer(_srv, _lvl, _p, _pl, _rxMg, _ryMg, _rzMg, _tickNow)) {
+      return true;
+    }
+  }
 
   // 1. Wall & Gate Block Repair
   if (_hasBlockTarget) {
@@ -1652,9 +1668,410 @@ ItemEvents.rightClicked("starfall_bastion:repair_hammer", _sb_ev => {
     if (!_sb_ev.level || _sb_ev.level.isClientSide() || !_sb_ev.server || !_sb_ev.player) return;
     if (String(_sb_ev.hand) !== "MAIN_HAND") return;
     let _pl = _sb_ev.player;
+    if (_pl.isShiftKeyDown()) return;
     let _srv = _sb_ev.server;
     let _uuidKey = String(_pl.uuid);
     if (_sb_rhLastBlockClickTick[_uuidKey] === Number(_srv.tickCount)) return;
     _sb_useRepairHammer(_srv, _sb_ev.level, _srv.persistentData, _pl, null);
   } catch (_eRhItm) {}
 });
+
+// ==== Phase 2: Player CBC Seated MG Emplacements ====
+function _sb_getMgEmplacementCap(_p) {
+  if (!_p) return 4;
+  let _lv = Math.max(Number(_p.getInt("sb_core_lv") || 1), Number(_p.getInt("sb_wall_lv") || 0));
+  if (_lv >= 4) return 10;
+  if (_lv === 3) return 8;
+  if (_lv === 2) return 6;
+  return 4;
+}
+
+function _sb_loadMgEmplacements(_p) {
+  if (!_p || !_p.contains("sb_mg_emplacements_json")) return [];
+  try {
+    let _raw = String(_p.getString("sb_mg_emplacements_json") || "[]");
+    let _arr = JSON.parse(_raw);
+    return Array.isArray(_arr) ? _arr : [];
+  } catch (_eLdMg) {
+    return [];
+  }
+}
+
+function _sb_saveMgEmplacements(_p, _arr) {
+  if (!_p) return;
+  try {
+    _p.putString("sb_mg_emplacements_json", JSON.stringify(Array.isArray(_arr) ? _arr : []));
+  } catch (_eSvMg) {}
+}
+
+function _sb_playerLookCardinal(_pl) {
+  try {
+    let _lk = _pl.lookAngle;
+    let _lx = Number(_lk.x), _lz = Number(_lk.z);
+    if (Math.abs(_lx) >= Math.abs(_lz)) {
+      return (_lx >= 0) ? "east" : "west";
+    }
+    return (_lz >= 0) ? "south" : "north";
+  } catch (_eFk) {
+    return "north";
+  }
+}
+
+function _sb_mgFacingVec(_f) {
+  if (_f === "south") return { x: 0, z: 1, rx: -1, rz: 0 };
+  if (_f === "east") return { x: 1, z: 0, rx: 0, rz: 1 };
+  if (_f === "west") return { x: -1, z: 0, rx: 0, rz: -1 };
+  return { x: 0, z: -1, rx: 1, rz: 0 };
+}
+
+function _sb_extractBlockPropsObj(_blk) {
+  let _out = {};
+  try {
+    let _pr = _blk.properties;
+    if (_pr) {
+      let _keys = Object.keys(_pr);
+      for (let _i = 0; _i < _keys.length; _i++) {
+        _out[_keys[_i]] = String(_pr[_keys[_i]]);
+      }
+    }
+  } catch (_ePr) {}
+  return _out;
+}
+
+function _sb_captureMgFootprintBlocks(_lvl, _mx, _my, _mz, _facing) {
+  let _saved = [];
+  if (!_lvl) return _saved;
+  let _v = _sb_mgFacingVec(_facing);
+  let _seen = {};
+  for (let _side = -2; _side <= 2; _side++) {
+    for (let _fwd = -2; _fwd <= 3; _fwd++) {
+      for (let _dy = -1; _dy <= 2; _dy++) {
+        let _wx = _mx + _v.rx * _side + _v.x * _fwd;
+        let _wy = _my + _dy;
+        let _wz = _mz + _v.rz * _side + _v.z * _fwd;
+        let _k = _wx + "," + _wy + "," + _wz;
+        if (_seen[_k]) continue;
+        _seen[_k] = true;
+        try {
+          let _blk = _lvl.getBlock(_wx, _wy, _wz);
+          let _bid = String(_blk.id || "minecraft:air");
+          if (_bid.indexOf("createbigcannons:") === 0 || _bid.indexOf("create:") === 0) continue;
+          let _props = _sb_extractBlockPropsObj(_blk);
+          _saved.push({ x: _wx, y: _wy, z: _wz, id: _bid, props: _props });
+        } catch (_eCap) {}
+      }
+    }
+  }
+  return _saved;
+}
+
+function _sb_restoreMgFootprintBlocks(_lvl, _saved) {
+  if (!_lvl || !Array.isArray(_saved)) return 0;
+  let _cnt = 0;
+  for (let _i = 0; _i < _saved.length; _i++) {
+    let _b = _saved[_i];
+    if (!_b || !_b.id) continue;
+    try {
+      let _blk = _lvl.getBlock(_b.x, _b.y, _b.z);
+      let _hasProps = _b.props && Object.keys(_b.props).length > 0;
+      if (_hasProps) {
+        try {
+          _blk.set(_b.id, _b.props);
+        } catch (_eSetP) {
+          _blk.set(_b.id);
+        }
+      } else {
+        _blk.set(_b.id);
+      }
+      _cnt++;
+    } catch (_eRst) {}
+  }
+  return _cnt;
+}
+
+function _sb_buildSandbagMgNest(_lvl, _mx, _my, _mz, _facing) {
+  if (!_lvl) return;
+  let _v = _sb_mgFacingVec(_facing);
+  let _setRel = function (_side, _dy, _fwd, _bid) {
+    let _wx = _mx + _v.rx * _side + _v.x * _fwd;
+    let _wy = _my + _dy;
+    let _wz = _mz + _v.rz * _side + _v.z * _fwd;
+    try { _lvl.getBlock(_wx, _wy, _wz).set(_bid); } catch (_eSbN) {}
+  };
+  for (let _side = -2; _side <= 2; _side++) {
+    for (let _fwd = -1; _fwd <= 2; _fwd++) {
+      let _curBase = String(_lvl.getBlock(_mx + _v.rx * _side + _v.x * _fwd, _my - 1, _mz + _v.rz * _side + _v.z * _fwd).id || "minecraft:air");
+      if (_curBase === "minecraft:air" || _curBase === "minecraft:water") {
+        _setRel(_side, -1, _fwd, "chipped:bolted_gray_concrete");
+      }
+      for (let _dy = 0; _dy <= 2; _dy++) {
+        _setRel(_side, _dy, _fwd, "minecraft:air");
+      }
+    }
+  }
+  // Clear barrel firing line forward +3
+  for (let _fwd = 0; _fwd <= 3; _fwd++) {
+    _setRel(0, 1, _fwd, "minecraft:air");
+    _setRel(0, 2, _fwd, "minecraft:air");
+  }
+  // U-shaped sandbag wall on front (+2) and sides (+/-2) leaving rear (-1, -2) open for gunner entry
+  for (let _side = -2; _side <= 2; _side++) {
+    if (Math.abs(_side) === 2) {
+      _setRel(_side, 0, 2, "minecraft:polished_deepslate");
+      _setRel(_side, 1, 2, "mcwlights:square_wall_lamp");
+    } else if (_side === 0) {
+      _setRel(_side, 0, 2, "superbwarfare:sandbag");
+    } else {
+      _setRel(_side, 0, 2, "superbwarfare:sandbag");
+      _setRel(_side, 1, 2, "minecraft:polished_deepslate_slab");
+    }
+  }
+  for (let _fwd = 0; _fwd <= 1; _fwd++) {
+    _setRel(-2, 0, _fwd, "superbwarfare:sandbag");
+    _setRel(2, 0, _fwd, "superbwarfare:sandbag");
+  }
+}
+
+function _sb_findNearestMgEntry(_list, _px, _py, _pz, _maxDist) {
+  let _best = null;
+  let _bestIdx = -1;
+  let _bestD = _maxDist + 0.001;
+  for (let _i = 0; _i < _list.length; _i++) {
+    let _e = _list[_i];
+    let _d = Math.hypot(Number(_e.mx) + 0.5 - _px, Number(_e.mz) + 0.5 - _pz);
+    if (_d <= _bestD && Math.abs(Number(_e.my) - _py) <= 5.0) {
+      _bestD = _d;
+      _best = _e;
+      _bestIdx = _i;
+    }
+  }
+  return (_best !== null) ? { entry: _best, index: _bestIdx, dist: _bestD } : null;
+}
+
+function _sb_repairMgWithHammer(_srv, _lvl, _p, _pl, _bx, _by, _bz, _tickNow) {
+  if (!_srv || !_lvl || !_p || !_pl) return false;
+  let _list = _sb_loadMgEmplacements(_p);
+  if (_list.length === 0) return false;
+  let _hit = _sb_findNearestMgEntry(_list, _bx + 0.5, _by, _bz + 0.5, 5.5);
+  if (!_hit) return false;
+  let _e = _hit.entry;
+  let _Cbc = null;
+  try { _Cbc = _sb_cls("com.starfall.bridge.StarfallCbcTurretBridge"); } catch (_eCbc) {}
+  if (!_Cbc) return false;
+  let _ammoCur = -1;
+  try { _ammoCur = Number(_Cbc.getPlayerMgAmmoCount(_lvl, _e.mx, _e.my, _e.mz)); } catch (_eAmmo) {}
+  let _needRebuild = (_e.state === "destroyed") || (Number(_e.hp || 0) < 100) || (_ammoCur < 0);
+  if (!_needRebuild) return false;
+
+  _sb_buildSandbagMgNest(_lvl, _e.mx, _e.my, _e.mz, _e.facing || "north");
+  let _targetAmmo = (_e.state === "destroyed" || _ammoCur < 0) ? Math.max(64, Number(_e.ammo || 96)) : Math.max(32, _ammoCur);
+  let _ok = Boolean(_Cbc.spawnPlayerMgEmplacement(_lvl, _e.mx, _e.my, _e.mz, _e.facing || "north", _targetAmmo));
+  if (_ok) {
+    _e.state = "alive";
+    _e.hp = 100;
+    _e.ammo = _targetAmmo;
+    _list[_hit.index] = _e;
+    _sb_saveMgEmplacements(_p, _list);
+    _sb_recordRepairHammerSuccess(
+      _srv, _p, _pl, _e.mx + 0.5, _e.my + 0.5, _e.mz + 0.5, _tickNow,
+      "§a[維修槌] §f已重建並修復 CBC 重機槍陣地（彈藥 " + _targetAmmo + " 發）！"
+    );
+    return true;
+  }
+  return false;
+}
+
+function _sb_cmdMgEmplacement(_srv, _lvl, _p, _pl, _sub) {
+  if (!_srv || !_lvl || !_p) return false;
+  let _mode = String(_sub || "auto").trim().toLowerCase();
+  let _list = _sb_loadMgEmplacements(_p);
+  let _cap = _sb_getMgEmplacementCap(_p);
+
+  if (_mode === "list" || !_pl) {
+    let _msgTarget = _pl || _srv;
+    let _aliveC = 0, _deadC = 0;
+    for (let _i = 0; _i < _list.length; _i++) {
+      if (_list[_i].state === "destroyed") _deadC++;
+      else _aliveC++;
+    }
+    _msgTarget.tell("§6[機槍陣地總覽] §f已部署 §e" + _list.length + "/" + _cap + "§f 座（存活 §a" + _aliveC + "§f / 損毀待修 §c" + _deadC + "§f）");
+    for (let _i = 0; _i < _list.length; _i++) {
+      let _m = _list[_i];
+      _msgTarget.tell("  §7#" + (_i + 1) + " §f(" + _m.mx + ", " + _m.my + ", " + _m.mz + ") 朝向=" + _m.facing + " 狀態=" + (_m.state === "destroyed" ? "§c損毀" : "§a正常(" + (_m.hp || 100) + "HP)"));
+    }
+    return true;
+  }
+
+  let _px = Number(_pl.x), _py = Number(_pl.y), _pz = Number(_pl.z);
+  let _Cbc = null;
+  try { _Cbc = _sb_cls("com.starfall.bridge.StarfallCbcTurretBridge"); } catch (_eCb) {}
+  if (!_Cbc) {
+    _pl.tell("§c[機槍陣地] 找不到 StarfallCbcTurretBridge！");
+    return false;
+  }
+
+  let _near = _sb_findNearestMgEntry(_list, _px, _py, _pz, 8.0);
+  if (_mode === "reclaim") {
+    if (!_near) {
+      _pl.tell("§e[機槍陣地] §f8 格內無已部署的機槍陣地可回收！");
+      return false;
+    }
+    let _e = _near.entry;
+    _Cbc.despawnPlayerMgEmplacement(_lvl, _e.mx, _e.my, _e.mz);
+    let _restored = _sb_restoreMgFootprintBlocks(_lvl, _e.savedBlocks);
+    _list.splice(_near.index, 1);
+    _sb_saveMgEmplacements(_p, _list);
+    try {
+      let _BrMg = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      _BrMg.rewardPlayerCopper(_pl, 30);
+    } catch (_eRf) {
+      _pl.give("3x lightmanscurrency:coin_iron");
+    }
+    _srv.runCommandSilent("playsound minecraft:block.anvil.break block @a " + _e.mx + " " + _e.my + " " + _e.mz + " 0.85 1.1");
+    _pl.tell("§a[機槍陣地回收] §f已拆除 §e(" + _e.mx + ", " + _e.my + ", " + _e.mz + ")§f，完整還原 §b" + _restored + "§f 格原有路面並退還 §e3 鐵幣（30 銅）§f！（剩餘 " + _list.length + "/" + _cap + " 座）");
+    return true;
+  }
+
+  if (_mode === "repair" || (_mode === "auto" && _near && _near.entry.state === "destroyed")) {
+    if (!_near) {
+      _pl.tell("§e[機槍陣地] §f附近無損毀的機槍陣地（直接右鍵修復鐵槌或輸入 /bastion mg deploy 部署）！");
+      return false;
+    }
+    let _e = _near.entry;
+    if (!_sb_chargeSupportOrCopper(_srv, _pl, 20)) return false;
+    _sb_buildSandbagMgNest(_lvl, _e.mx, _e.my, _e.mz, _e.facing || "north");
+    _Cbc.spawnPlayerMgEmplacement(_lvl, _e.mx, _e.my, _e.mz, _e.facing || "north", 128);
+    _e.state = "alive";
+    _e.hp = 100;
+    _e.ammo = 128;
+    _list[_near.index] = _e;
+    _sb_saveMgEmplacements(_p, _list);
+    _pl.tell("§a[機槍陣地修復] §f已消耗 §e2 鐵幣§f重建陣地並裝填 128 發機砲彈！");
+    return true;
+  }
+
+  if (_mode === "resupply" || (_mode === "auto" && _near && _near.entry.state === "alive")) {
+    if (!_near) {
+      _pl.tell("§e[機槍陣地] §f附近無存活的機槍陣地可補給（輸入 /bastion mg deploy 部署新陣地）！");
+      return false;
+    }
+    let _e = _near.entry;
+    let _curAmmo = Number(_Cbc.getPlayerMgAmmoCount(_lvl, _e.mx, _e.my, _e.mz));
+    if (_curAmmo >= 120) {
+      _pl.tell("§a[機槍補給] §f此座機槍彈藥已近全滿（§e" + _curAmmo + "/128 發§f），無需補給！");
+      return true;
+    }
+    if (!_sb_chargeSupportOrCopper(_srv, _pl, 15)) return false;
+    if (_curAmmo < 0) {
+      _Cbc.spawnPlayerMgEmplacement(_lvl, _e.mx, _e.my, _e.mz, _e.facing || "north", 128);
+    } else {
+      _Cbc.refillPlayerMgAmmo(_lvl, _e.mx, _e.my, _e.mz, 128);
+    }
+    _e.ammo = 128;
+    _list[_near.index] = _e;
+    _sb_saveMgEmplacements(_p, _list);
+    _srv.runCommandSilent("playsound minecraft:item.armor.equip_iron block @a " + _e.mx + " " + _e.my + " " + _e.mz + " 0.9 1.2");
+    _pl.tell("§a[機槍補給] §f已花費 §e15 銅§f為陣地裝滿 §e128 發 Create 機砲實彈§f！");
+    return true;
+  }
+
+  // Deploy new emplacement
+  if (_list.length >= _cap) {
+    _pl.tell("§c[機槍上限] §f目前已達基地上限 §e" + _list.length + "/" + _cap + " 座§f（基地升級可提升上限，或先使用「回收陣地」拆除舊座以保留路面）！");
+    return false;
+  }
+  let _facing = _sb_playerLookCardinal(_pl);
+  let _v = _sb_mgFacingVec(_facing);
+  let _mx = Math.floor(_px + _v.x * 2);
+  let _my = Math.floor(_py);
+  let _mz = Math.floor(_pz + _v.z * 2);
+
+  if (!_sb_chargeSupportOrCopper(_srv, _pl, 60)) return false;
+  let _saved = _sb_captureMgFootprintBlocks(_lvl, _mx, _my, _mz, _facing);
+  _sb_buildSandbagMgNest(_lvl, _mx, _my, _mz, _facing);
+  let _ok = Boolean(_Cbc.spawnPlayerMgEmplacement(_lvl, _mx, _my, _mz, _facing, 128));
+  if (!_ok) {
+    _sb_restoreMgFootprintBlocks(_lvl, _saved);
+    try { _sb_cls("com.starfall.bridge.StarfallStructurizeBridge").rewardPlayerCopper(_pl, 60); } catch (_eRfF) {}
+    _pl.tell("§c[機槍陣地] §f部署失敗（砲管空間受阻），已還原方塊並退還 §e6 鐵幣§f！");
+    return false;
+  }
+  let _rec = {
+    id: "mg_" + _mx + "_" + _my + "_" + _mz,
+    mx: _mx, my: _my, mz: _mz,
+    facing: _facing,
+    state: "alive",
+    hp: 100,
+    ammo: 128,
+    owner: String(_pl.scoreboardName),
+    savedBlocks: _saved
+  };
+  _list.push(_rec);
+  _sb_saveMgEmplacements(_p, _list);
+  _srv.runCommandSilent("playsound minecraft:block.anvil.use block @a " + _mx + " " + _my + " " + _mz + " 1.0 1.0");
+  _pl.tell("§a§l[機槍陣地部署完成] §f位於 §e(" + _mx + ", " + _my + ", " + _mz + ")§f（§b" + _list.length + "/" + _cap + " 座§f｜右鍵砲架即可就座射擊，損毀後可用修復鐵槌搶修，回收會完整還原路面！）");
+  return true;
+}
+
+function _sb_chargeSupportOrCopper(_srv, _pl, _copperCost) {
+  if (!_pl) return false;
+  try {
+    let _Br = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (Boolean(_Br.chargePlayerCopper(_pl, _copperCost))) return true;
+    let _have = Number(_Br.queryPlayerCopper(_pl));
+    _pl.tell("§c[信用幣不足] §f此操作需要 §e" + _copperCost + " 銅§f（目前持有 §7" + _have + " 銅§f）！");
+    return false;
+  } catch (_eChg) {
+    return false;
+  }
+}
+
+function _sb_tickMgEmplacementBreach(_srv, _lvl, _p, _tick) {
+  let _list = _sb_loadMgEmplacements(_p);
+  if (_list.length === 0) return;
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+  let _Cbc = null;
+  try { _Cbc = _sb_cls("com.starfall.bridge.StarfallCbcTurretBridge"); } catch (_eCbT) {}
+  let _changed = false;
+  for (let _i = 0; _i < _list.length; _i++) {
+    let _e = _list[_i];
+    if (_e.state !== "alive") continue;
+    if (!_lvl.isLoaded(new _Pos(_e.mx, _e.my, _e.mz))) continue;
+    let _box = new _AABB(_e.mx - 3.5, _e.my - 1.5, _e.mz - 3.5, _e.mx + 4.5, _e.my + 3.5, _e.mz + 4.5);
+    let _ents = _lvl.getEntitiesWithin(_box);
+    let _hostileCount = 0;
+    for (let _ei = 0; _ei < _ents.size(); _ei++) {
+      let _mob = _ents.get(_ei);
+      if (!_mob || !_mob.isAlive()) continue;
+      let _tags = _mob.tags;
+      let _isEnemy = (_tags && (_tags.contains("sb_lane_enemy") || _tags.contains("sb_night_raider") || _tags.contains("sb_bm_sapper") || _tags.contains("sb_citadel_guard")));
+      if (!_isEnemy) {
+        let _et = String(_mob.type || "");
+        if (_et === "minecraft:zombie" || _et === "minecraft:creeper" || _et === "minecraft:ravager" || _et === "minecraft:vindicator" || _et.indexOf("mutantmonsters:") === 0 || _et.indexOf("undead_revamp2:") === 0) {
+          _isEnemy = true;
+        }
+      }
+      if (_isEnemy) _hostileCount++;
+    }
+    if (_hostileCount <= 0) continue;
+    let _curHp = Number(_e.hp || 100);
+    let _nextHp = Math.max(0, _curHp - Math.min(45, _hostileCount * 15));
+    _e.hp = _nextHp;
+    _changed = true;
+    if (_nextHp <= 0) {
+      _e.state = "destroyed";
+      if (_Cbc) {
+        try { _Cbc.despawnPlayerMgEmplacement(_lvl, _e.mx, _e.my, _e.mz); } catch (_eDp) {}
+      }
+      let _v = _sb_mgFacingVec(_e.facing || "north");
+      try { _lvl.getBlock(_e.mx + _v.x * 2, _e.my, _e.mz + _v.z * 2).set("minecraft:air"); } catch (_eGap) {}
+      try { _lvl.getBlock(_e.mx + _v.rx * 2, _e.my, _e.mz + _v.rz * 2).set("minecraft:air"); } catch (_eGap2) {}
+      _srv.runCommandSilent("particle minecraft:large_smoke " + (_e.mx + 0.5) + " " + (_e.my + 0.8) + " " + (_e.mz + 0.5) + " 0.4 0.4 0.4 0.03 14 force");
+      _srv.tell("§c[機槍陣地遭摧毀] §f位於 §e(" + _e.mx + ", " + _e.my + ", " + _e.mz + ")§f 的 CBC 重機槍已被敵軍拆毀（可用§6修復鐵槌§f右鍵免費修復，或回收保留路面）！");
+    } else if (_nextHp <= 40 && _curHp > 40) {
+      _srv.tell("§e[機槍陣地告警] §f位於 §e(" + _e.mx + ", " + _e.my + ", " + _e.mz + ")§f 的機槍陣地耐久僅餘 §c" + _nextHp + "%§f！");
+    }
+  }
+  if (_changed) _sb_saveMgEmplacements(_p, _list);
+}

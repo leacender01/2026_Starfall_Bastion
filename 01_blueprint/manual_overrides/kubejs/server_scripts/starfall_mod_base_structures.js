@@ -80,6 +80,100 @@ function _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _wx, _wy, _wz, 
   return true;
 }
 
+function _sb_ensureBaseLayoutJson(_sb_p, _cx, _cy, _cz) {
+  if (!_sb_p) return { seed: 0, cx: _cx || 0, cy: _cy || 64, cz: _cz || 0, furnaces: [], districts: {} };
+  let _lay = null;
+  try {
+    let _raw = String(_sb_p.getString("sb_base_layout_json") || "{}");
+    if (_raw && _raw.charAt(0) === "{") _lay = JSON.parse(_raw);
+  } catch (_eLay) {}
+  if (!_lay || typeof _lay !== "object") _lay = {};
+  if (!Number.isFinite(Number(_lay.seed))) {
+    let _rel = _sb_p.contains("sb_relocate_count") ? _sb_p.getInt("sb_relocate_count") : 0;
+    _lay.seed = Math.abs((Number(_cx || 0) * 73856093) ^ (Number(_cz || 0) * 19349663) ^ (_rel * 83492791)) & 0x7fffffff;
+  }
+  _lay.cx = Number(_cx !== undefined ? _cx : (_lay.cx || _sb_p.getInt("sb_core_x")));
+  _lay.cy = Number(_cy !== undefined ? _cy : (_lay.cy || _sb_p.getInt("sb_core_y")));
+  _lay.cz = Number(_cz !== undefined ? _cz : (_lay.cz || _sb_p.getInt("sb_core_z")));
+  if (!Array.isArray(_lay.furnaces)) _lay.furnaces = [];
+  if (!_lay.districts || typeof _lay.districts !== "object") {
+    let _s = Number(_lay.seed || 0);
+    _lay.districts = {
+      variant: _s % 4,
+      hqSign: (_s & 1) ? 1 : -1
+    };
+  }
+  try { _sb_p.putString("sb_base_layout_json", JSON.stringify(_lay)); } catch (_ePutL) {}
+  return _lay;
+}
+
+function _sb_registerBaseFurnaceCoord(_sb_p, _fx, _fy, _fz) {
+  if (!_sb_p) return;
+  let _lay = _sb_ensureBaseLayoutJson(_sb_p);
+  let _x = Math.floor(Number(_fx)), _y = Math.floor(Number(_fy)), _z = Math.floor(Number(_fz));
+  for (let _i = 0; _i < _lay.furnaces.length; _i++) {
+    let _c = _lay.furnaces[_i];
+    if (_c && _c[0] === _x && _c[1] === _y && _c[2] === _z) return;
+  }
+  _lay.furnaces.push([_x, _y, _z]);
+  try { _sb_p.putString("sb_base_layout_json", JSON.stringify(_lay)); } catch (_ePutF) {}
+}
+
+function _sb_buildHangarExitRoad(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_r) {
+  if (!_sb_lvl) return;
+  try {
+    // 1. Interior tank approach corridor inside perimeter (dz = r - 6 .. r - 1, dx = 10..18)
+    for (let _dzI = Math.max(20, _sb_r - 6); _dzI <= _sb_r - 1; _dzI++) {
+      let _wzI = _sb_cz + _dzI;
+      for (let _dxI = 10; _dxI <= 18; _dxI++) {
+        let _wxI = _sb_cx + _dxI;
+        let _isCurbI = (_dxI === 10 || _dxI === 18);
+        let _isCenterI = (_dxI === 14 && (_dzI % 3 === 0));
+        _sb_fillFoundationSkirt(_sb_lvl, _wxI, _sb_cy, _wzI, _isCurbI);
+        _sb_safeSetBlock(_sb_lvl, _wxI, _sb_cy - 1, _wzI, _isCurbI ? "minecraft:polished_blackstone_bricks" : (_isCenterI ? "factory_blocks:hazard" : "minecraft:gray_concrete"), "minecraft:polished_deepslate");
+        _sb_clearColumnAir(_sb_lvl, _wxI, _wzI, _sb_cy, _sb_cy + 7);
+      }
+    }
+    // 2. Exterior 7-wide armored exit road + curbs running South to highway/plateau (max 56 blocks, <=1:2 slope)
+    let _curY = _sb_cy;
+    let _lastStep = -2;
+    let _n = _sb_nat();
+    let _mp = new _n.MBP();
+    for (let _step = 1; _step <= 56; _step++) {
+      let _wz = _sb_cz + _sb_r + _step;
+      let _centerX = _sb_cx + 14;
+      let _centerFloor = String(_sb_lvl.getBlock(_centerX, _curY - 1, _wz).id || "");
+      let _centerFloorUp = String(_sb_lvl.getBlock(_centerX, _curY, _wz).id || "");
+      if (_step >= 20 && (_centerFloor === "minecraft:gray_concrete" || _centerFloor === "factory_blocks:hazard" || _centerFloorUp === "minecraft:gray_concrete")) {
+        break;
+      }
+      if (_step >= 6 && (_step - _lastStep) >= 2) {
+        let _surf = _curY;
+        try {
+          let _p = _sb_sampleTerrainProfile(_sb_lvl, _centerX, _wz);
+          _surf = _p && !_p.isWater ? Number(_p.groundY) : _curY;
+        } catch (_ePrf) {}
+        if (_surf > _curY + 1) { _curY++; _lastStep = _step; }
+        else if (_surf < _curY - 1 && _curY > 63) { _curY--; _lastStep = _step; }
+      }
+      for (let _dx = 10; _dx <= 18; _dx++) {
+        let _wx = _sb_cx + _dx;
+        let _isCurb = (_dx === 10 || _dx === 18);
+        let _isHazard = (_dx === 14 && (_step % 4 === 0));
+        _sb_fillFoundationSkirt(_sb_lvl, _wx, _curY, _wz, _isCurb);
+        _sb_safeSetBlock(_sb_lvl, _wx, _curY - 1, _wz, _isCurb ? "minecraft:polished_blackstone_bricks" : (_isHazard ? "factory_blocks:hazard" : "minecraft:gray_concrete"), "minecraft:polished_deepslate");
+        _sb_clearColumnAir(_sb_lvl, _wx, _wz, _curY, _curY + 7, _mp);
+        if (_isCurb && (_step % 8 === 0)) {
+          _sb_safeSetBlock(_sb_lvl, _wx, _curY, _wz, "minecraft:polished_blackstone_bricks", "minecraft:deepslate_bricks");
+          _sb_safeSetBlock(_sb_lvl, _wx, _curY + 1, _wz, "minecraft:sea_lantern", "minecraft:glowstone");
+        }
+      }
+    }
+  } catch (_eHxr) {
+    console.warn("[StarfallBastion] Hangar exit road error: " + _eHxr);
+  }
+}
+
 function _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _wlv, _r, _glv) {
   let _lv = Math.max(1, Math.min(5, Number(_wlv || 1)));
   // 1. Grounded octagonal corner bastions (skip T3 r=36 to preserve +-36 inner ore sanctuaries)
@@ -114,6 +208,10 @@ function _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _w
   let _runLen = (_lv <= 2) ? 6 : ((_lv === 3) ? 7 : 8);
   _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_stair_t" + _lv, _cx - 10, _cy - 1, _cz + _r - _runLen, "none", "", true);
   _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_stair_t" + _lv, _cx + _r - _runLen, _cy - 1, _cz - 8, "counterclockwise_90", "", true);
+  _sb_ensureBaseLayoutJson(_sb_p, _cx, _cy, _cz);
+  if (typeof _sb_resyncRoadsForEndpoint === "function") {
+    _sb_resyncRoadsForEndpoint(_sb_lvl, _sb_p, "base", _r, 3, _cy, _sb_srv);
+  }
 }
 
 function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
@@ -560,6 +658,8 @@ function _sb_buildStarterCampT0(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz)
   _sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 19).set("minecraft:crafting_table");
   _sb_lvl.getBlock(_sb_cx - 18, _sb_cy, _sb_cz - 19).set("minecraft:furnace", { facing: "south" });
   _sb_lvl.getBlock(_sb_cx - 17, _sb_cy, _sb_cz - 19).set("minecraft:furnace", { facing: "south" });
+  _sb_registerBaseFurnaceCoord(_sb_p, _sb_cx - 18, _sb_cy, _sb_cz - 19);
+  _sb_registerBaseFurnaceCoord(_sb_p, _sb_cx - 17, _sb_cy, _sb_cz - 19);
   _sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 12).set("minecraft:chest", { facing: "north" });
   _sb_lvl.getBlock(_sb_cx - 18, _sb_cy, _sb_cz - 12).set("minecraft:chest", { facing: "north" });
 
@@ -724,28 +824,38 @@ function _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_
     let _Pos = _sb_cls("net.minecraft.core.BlockPos");
     let _wz = _sb_cz + _sb_dzWall;
     let _lintelId = _sb_wallId || "securitycraft:reinforced_deepslate_bricks";
-    for (let _dx = 12; _dx <= 16; _dx++) {
+    for (let _dx = 11; _dx <= 17; _dx++) {
       let _wx = _sb_cx + _dx;
-      for (let _dy = 0; _dy <= 4; _dy++) {
+      for (let _dy = 0; _dy <= 6; _dy++) {
         _sb_lvl.getBlock(_wx, _sb_cy + _dy, _wz).set("minecraft:air");
       }
       _sb_lvl.getBlock(_wx, _sb_cy - 1, _wz).set("minecraft:air");
       _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_cy, _wz, true);
+      // Bottom clamshell leaf (cy-1, helper cy+0, cy+1)
       _sb_lvl.getBlock(_wx, _sb_cy - 1, _wz).set("oritech:hangar_door", { facing: "up", rotated: "false", open: "false" });
-      let _pos = new _Pos(_wx, _sb_cy - 1, _wz);
-      let _st = _sb_lvl.getBlockState(_pos);
-      let _segDir = _Hangar.getSegmentDirection(_st);
-      let _dVec = ({ north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] })[String(_segDir).toLowerCase()] || [0, 1, 0];
+      let _posBot = new _Pos(_wx, _sb_cy - 1, _wz);
+      let _stBot = _sb_lvl.getBlockState(_posBot);
+      let _segDirBot = _Hangar.getSegmentDirection(_stBot);
+      let _dVecBot = ({ north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] })[String(_segDirBot).toLowerCase()] || [0, 1, 0];
       for (let _part = 1; _part <= 2; _part++) {
-        let _hp = _pos.offset(_dVec[0] * _part, _dVec[1] * _part, _dVec[2] * _part);
+        let _hp = _posBot.offset(_dVecBot[0] * _part, _dVecBot[1] * _part, _dVecBot[2] * _part);
         _sb_lvl.getBlock(_hp.getX(), _hp.getY(), _hp.getZ()).set("oritech:hangar_door_helper", { part: String(_part), facing: "up", rotated: "false", open: "false" });
       }
-      _sb_lvl.getBlock(_wx, _sb_cy + 2, _wz).set(_lintelId);
-      _sb_lvl.getBlock(_wx, _sb_cy + 3, _wz).set(_lintelId);
-      _sb_lvl.getBlock(_wx, _sb_cy + 4, _wz).set("minecraft:polished_blackstone_bricks");
+      // Top clamshell leaf (cy+4 facing=down, helper cy+3, cy+2)
+      _sb_lvl.getBlock(_wx, _sb_cy + 4, _wz).set("oritech:hangar_door", { facing: "down", rotated: "false", open: "false" });
+      let _posTop = new _Pos(_wx, _sb_cy + 4, _wz);
+      let _stTop = _sb_lvl.getBlockState(_posTop);
+      let _segDirTop = _Hangar.getSegmentDirection(_stTop);
+      let _dVecTop = ({ north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] })[String(_segDirTop).toLowerCase()] || [0, -1, 0];
+      for (let _partT = 1; _partT <= 2; _partT++) {
+        let _hpT = _posTop.offset(_dVecTop[0] * _partT, _dVecTop[1] * _partT, _dVecTop[2] * _partT);
+        _sb_lvl.getBlock(_hpT.getX(), _hpT.getY(), _hpT.getZ()).set("oritech:hangar_door_helper", { part: String(_partT), facing: "down", rotated: "false", open: "false" });
+      }
+      _sb_lvl.getBlock(_wx, _sb_cy + 5, _wz).set(_lintelId);
+      _sb_lvl.getBlock(_wx, _sb_cy + 6, _wz).set("minecraft:polished_blackstone_bricks");
     }
-    _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 14, _sb_cy + 3, _wz - 1, "north", ["§6[停機坪機庫門]", "§f戰機 / 坦克出口", "§e靠近或右鍵自動開啟", ""]);
-    _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 14, _sb_cy + 3, _wz + 1, "south", ["§6[停機坪機庫門]", "§f戰機 / 坦克入口", "§e靠近或右鍵自動開啟", ""]);
+    _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 14, _sb_cy + 5, _wz - 1, "north", ["§6[7×4 雙開機庫門]", "§f重型坦克 / 戰機出口", "§e靠近或右鍵自動開啟", ""]);
+    _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 14, _sb_cy + 5, _wz + 1, "south", ["§6[7×4 雙開機庫門]", "§f重型坦克 / 戰機入口", "§e靠近或右鍵自動開啟", ""]);
   } catch (_eHd) {
     console.warn("[StarfallBastion] Hangar door placement warning: " + _eHd);
   }
@@ -798,21 +908,24 @@ function _sb_setHangarDoor5WideOpen(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_dzWall,
     let _Bool = _sb_cls("java.lang.Boolean");
     let _hVal = _Bool.valueOf(Boolean(_sb_openBool));
     let _hz = _sb_cz + _sb_dzWall;
-    for (let _dx = 12; _dx <= 16; _dx++) {
-      let _ap = new _Pos(_sb_cx + _dx, _sb_cy - 1, _hz);
-      if (String(_sb_lvl.getBlock(_ap.getX(), _ap.getY(), _ap.getZ()).id) !== "oritech:hangar_door") continue;
-      let _ast = _sb_lvl.getBlockState(_ap);
-      if (_ast.hasProperty(_Hangar.OPENED)) {
-        _sb_lvl.setBlock(_ap, _ast.setValue(_Hangar.OPENED, _hVal), 18);
-        _hChanged = true;
-      }
-      let _segDir = _Hangar.getSegmentDirection(_ast);
-      let _dVec = ({ north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] })[String(_segDir).toLowerCase()] || [0, 1, 0];
-      for (let _part = 1; _part <= 2; _part++) {
-        let _hp = _ap.offset(_dVec[0] * _part, _dVec[1] * _part, _dVec[2] * _part);
-        let _hst = _sb_lvl.getBlockState(_hp);
-        if (_hst.hasProperty(_Hangar.OPENED)) {
-          _sb_lvl.setBlock(_hp, _hst.setValue(_Hangar.OPENED, _hVal), 18);
+    let _baseYs = [_sb_cy - 1, _sb_cy + 4];
+    for (let _dx = 11; _dx <= 17; _dx++) {
+      for (let _byi = 0; _byi < _baseYs.length; _byi++) {
+        let _ap = new _Pos(_sb_cx + _dx, _baseYs[_byi], _hz);
+        if (String(_sb_lvl.getBlock(_ap.getX(), _ap.getY(), _ap.getZ()).id) !== "oritech:hangar_door") continue;
+        let _ast = _sb_lvl.getBlockState(_ap);
+        if (_ast.hasProperty(_Hangar.OPENED)) {
+          _sb_lvl.setBlock(_ap, _ast.setValue(_Hangar.OPENED, _hVal), 18);
+          _hChanged = true;
+        }
+        let _segDir = _Hangar.getSegmentDirection(_ast);
+        let _dVec = ({ north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] })[String(_segDir).toLowerCase()] || (_byi === 0 ? [0, 1, 0] : [0, -1, 0]);
+        for (let _part = 1; _part <= 2; _part++) {
+          let _hp = _ap.offset(_dVec[0] * _part, _dVec[1] * _part, _dVec[2] * _part);
+          let _hst = _sb_lvl.getBlockState(_hp);
+          if (_hst.hasProperty(_Hangar.OPENED)) {
+            _sb_lvl.setBlock(_hp, _hst.setValue(_Hangar.OPENED, _hVal), 18);
+          }
         }
       }
     }
@@ -1066,14 +1179,15 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
       let _hdz = _dzRep[_hri];
       let _hz = _sb_cz + _hdz;
       let _needRebuild = false;
-      for (let _hdx = 12; _hdx <= 16; _hdx++) {
+      for (let _hdx = 11; _hdx <= 17; _hdx++) {
         let _hx = _sb_cx + _hdx;
         if (
           String(_sb_lvl.getBlock(_hx, _sb_cy - 1, _hz).id) !== "oritech:hangar_door" ||
           String(_sb_lvl.getBlock(_hx, _sb_cy, _hz).id) !== "oritech:hangar_door_helper" ||
           String(_sb_lvl.getBlock(_hx, _sb_cy + 1, _hz).id) !== "oritech:hangar_door_helper" ||
-          String(_sb_lvl.getBlock(_hx, _sb_cy + 2, _hz).id) !== "securitycraft:reinforced_deepslate_bricks" ||
-          String(_sb_lvl.getBlock(_hx, _sb_cy + 3, _hz).id) !== "securitycraft:reinforced_deepslate_bricks"
+          String(_sb_lvl.getBlock(_hx, _sb_cy + 2, _hz).id) !== "oritech:hangar_door_helper" ||
+          String(_sb_lvl.getBlock(_hx, _sb_cy + 3, _hz).id) !== "oritech:hangar_door_helper" ||
+          String(_sb_lvl.getBlock(_hx, _sb_cy + 4, _hz).id) !== "oritech:hangar_door"
         ) {
           _needRebuild = true;
           break;
@@ -1227,6 +1341,10 @@ function _sb_buildDecoratedRoomsAndSecondFloor(_sb_srv, _sb_lvl, _sb_cx, _sb_cy,
   _sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 19).set("minecraft:crafting_table");
   _sb_lvl.getBlock(_sb_cx - 18, _sb_cy, _sb_cz - 19).set("minecraft:furnace", { facing: "south" });
   _sb_lvl.getBlock(_sb_cx - 17, _sb_cy, _sb_cz - 19).set("minecraft:furnace", { facing: "south" });
+  if (_sb_srv && _sb_srv.persistentData) {
+    _sb_registerBaseFurnaceCoord(_sb_srv.persistentData, _sb_cx - 18, _sb_cy, _sb_cz - 19);
+    _sb_registerBaseFurnaceCoord(_sb_srv.persistentData, _sb_cx - 17, _sb_cy, _sb_cz - 19);
+  }
   if (String(_sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 12).id) !== "minecraft:chest") {
     _sb_lvl.getBlock(_sb_cx - 19, _sb_cy, _sb_cz - 12).set("minecraft:chest", { facing: "north" });
   }
@@ -1361,6 +1479,10 @@ function _sb_buildB1Bunker(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
   _sb_lvl.getBlock(_sb_cx - 7, _by, _sb_cz - 2).set("minecraft:anvil");
   _sb_lvl.getBlock(_sb_cx - 7, _by, _sb_cz - 1).set("minecraft:blast_furnace", { facing: "east" });
   _sb_lvl.getBlock(_sb_cx - 7, _by, _sb_cz).set("minecraft:smoker", { facing: "east" });
+  if (_sb_srv && _sb_srv.persistentData) {
+    _sb_registerBaseFurnaceCoord(_sb_srv.persistentData, _sb_cx - 7, _by, _sb_cz - 1);
+    _sb_registerBaseFurnaceCoord(_sb_srv.persistentData, _sb_cx - 7, _by, _sb_cz);
+  }
   for (let _czOff = 1; _czOff <= 4; _czOff++) {
     _sb_lvl.getBlock(_sb_cx - 7, _by, _sb_cz + _czOff).set("minecraft:chest", { facing: "east" });
   }
@@ -1647,7 +1769,7 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
   for (let _dx = -_r4; _dx <= _r4; _dx++) {
     for (let _dz = -_r4; _dz <= _r4; _dz++) {
       if (Math.abs(_dx) !== _r4 && Math.abs(_dz) !== _r4) continue;
-      if (_dz === _r4 && _dx >= 12 && _dx <= 16) continue;
+      if (_dz === _r4 && _dx >= 11 && _dx <= 17) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
       let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r4) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r4);
@@ -1666,20 +1788,21 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
   }
   _sb_buildHelipad13x13(_sb_lvl, _sb_cx, _sb_cy, _sb_cz);
   for (let _step = 1; _step <= 5; _step++) {
-    for (let _hx = 11; _hx <= 17; _hx++) {
-      _sb_fillFoundationSkirt(_sb_lvl, _sb_cx + _hx, _sb_cy, _sb_cz + _r4 + _step, _hx === 11 || _hx === 17);
-      _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy - 1, _sb_cz + _r4 + _step).set((_hx === 11 || _hx === 17) ? "minecraft:polished_blackstone_bricks" : "minecraft:gray_concrete");
+    for (let _hx = 10; _hx <= 18; _hx++) {
+      _sb_fillFoundationSkirt(_sb_lvl, _sb_cx + _hx, _sb_cy, _sb_cz + _r4 + _step, _hx === 10 || _hx === 18);
+      _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy - 1, _sb_cz + _r4 + _step).set((_hx === 10 || _hx === 18) ? "minecraft:polished_blackstone_bricks" : "minecraft:gray_concrete");
       for (let _ay = 0; _ay <= 10; _ay++) {
         _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy + _ay, _sb_cz + _r4 + _step).set("minecraft:air");
       }
     }
   }
   _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r4, "securitycraft:reinforced_deepslate_bricks");
-  // Gantry arch over SE Hangar Door
-  for (let _hy = 0; _hy <= 5; _hy++) {
-    _sb_safeSetBlock(_sb_lvl, _sb_cx + 11, _sb_cy + _hy, _sb_cz + _r4, "oritech:metal_girder_block", "superbwarfare:steel_block");
-    _sb_safeSetBlock(_sb_lvl, _sb_cx + 17, _sb_cy + _hy, _sb_cz + _r4, "oritech:metal_girder_block", "superbwarfare:steel_block");
+  // Gantry arch over 7x4 SE Hangar Door
+  for (let _hy = 0; _hy <= 6; _hy++) {
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 10, _sb_cy + _hy, _sb_cz + _r4, "oritech:metal_girder_block", "superbwarfare:steel_block");
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 18, _sb_cy + _hy, _sb_cz + _r4, "oritech:metal_girder_block", "superbwarfare:steel_block");
   }
+  _sb_buildHangarExitRoad(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r4);
   let _sb_corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
   for (let _ci = 0; _ci < _sb_corners.length; _ci++) {
     let _sx = _sb_corners[_ci][0];
@@ -1702,7 +1825,7 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     for (let _dz2 = -_sr4; _dz2 <= _sr4; _dz2++) {
       if (Math.abs(_dx2) !== _sr4 && Math.abs(_dz2) !== _sr4) continue;
       if (Math.abs(_dx2) <= 2 || Math.abs(_dz2) <= 2) continue;
-      if (_dz2 === _sr4 && _dx2 >= 11 && _dx2 <= 17) continue;
+      if (_dz2 === _sr4 && _dx2 >= 10 && _dx2 <= 18) continue;
       let _sx2 = _sb_cx + _dx2;
       let _sz2 = _sb_cz + _dz2;
       if (_sb_isInnerOrePad(_dx2, _dz2) || _sb_isProtectedMinerRigCoord(_sb_p, _sx2, _sz2)) continue;
@@ -1749,7 +1872,7 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
   for (let _dx = -_r5; _dx <= _r5; _dx++) {
     for (let _dz = -_r5; _dz <= _r5; _dz++) {
       if (Math.abs(_dx) !== _r5 && Math.abs(_dz) !== _r5) continue;
-      if (_dz === _r5 && _dx >= 12 && _dx <= 16) continue;
+      if (_dz === _r5 && _dx >= 11 && _dx <= 17) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
       let _isGate = (Math.abs(_dx) <= 2 && Math.abs(_dz) === _r5) || (Math.abs(_dz) <= 2 && Math.abs(_dx) === _r5);
@@ -1767,19 +1890,20 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     }
   }
   for (let _step = 1; _step <= 5; _step++) {
-    for (let _hx = 11; _hx <= 17; _hx++) {
-      _sb_fillFoundationSkirt(_sb_lvl, _sb_cx + _hx, _sb_cy, _sb_cz + _r5 + _step, _hx === 11 || _hx === 17);
-      _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy - 1, _sb_cz + _r5 + _step).set((_hx === 11 || _hx === 17) ? "minecraft:polished_blackstone_bricks" : "minecraft:gray_concrete");
+    for (let _hx = 10; _hx <= 18; _hx++) {
+      _sb_fillFoundationSkirt(_sb_lvl, _sb_cx + _hx, _sb_cy, _sb_cz + _r5 + _step, _hx === 10 || _hx === 18);
+      _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy - 1, _sb_cz + _r5 + _step).set((_hx === 10 || _hx === 18) ? "minecraft:polished_blackstone_bricks" : "minecraft:gray_concrete");
       for (let _ay = 0; _ay <= 10; _ay++) {
         _sb_lvl.getBlock(_sb_cx + _hx, _sb_cy + _ay, _sb_cz + _r5 + _step).set("minecraft:air");
       }
     }
   }
   _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r5, "securitycraft:reinforced_polished_blackstone_bricks");
-  for (let _hy = 0; _hy <= 5; _hy++) {
-    _sb_safeSetBlock(_sb_lvl, _sb_cx + 11, _sb_cy + _hy, _sb_cz + _r5, "oritech:metal_girder_block", "superbwarfare:steel_block");
-    _sb_safeSetBlock(_sb_lvl, _sb_cx + 17, _sb_cy + _hy, _sb_cz + _r5, "oritech:metal_girder_block", "superbwarfare:steel_block");
+  for (let _hy = 0; _hy <= 6; _hy++) {
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 10, _sb_cy + _hy, _sb_cz + _r5, "oritech:metal_girder_block", "superbwarfare:steel_block");
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 18, _sb_cy + _hy, _sb_cz + _r5, "oritech:metal_girder_block", "superbwarfare:steel_block");
   }
+  _sb_buildHangarExitRoad(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r5);
   // Avenue plasma conduit power pylons
   let _pylonCoords = [[-3, -44], [3, -44], [-3, 44], [3, 44], [-44, -3], [-44, 3], [44, -3], [44, 3]];
   for (let _pi = 0; _pi < _pylonCoords.length; _pi++) {
@@ -1832,7 +1956,7 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     for (let _dz2 = -_sr5; _dz2 <= _sr5; _dz2++) {
       if (Math.abs(_dx2) !== _sr5 && Math.abs(_dz2) !== _sr5) continue;
       if (Math.abs(_dx2) <= 2 || Math.abs(_dz2) <= 2) continue;
-      if (_dz2 === _sr5 && _dx2 >= 11 && _dx2 <= 17) continue;
+      if (_dz2 === _sr5 && _dx2 >= 10 && _dx2 <= 18) continue;
       let _sx2 = _sb_cx + _dx2;
       let _sz2 = _sb_cz + _dz2;
       if (_sb_isInnerOrePad(_dx2, _dz2) || _sb_isProtectedMinerRigCoord(_sb_p, _sx2, _sz2)) continue;

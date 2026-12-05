@@ -178,6 +178,9 @@ public final class StarfallWallPresets {
             register(buildGatehouse(s, gateCosts[idx]));
             register(buildWatchtower(s, towerCosts[idx]));
         }
+        register(buildRoadblockDragonTeeth());
+        register(buildRoadsideMgNest());
+        register(buildRoadsideCheckpoint());
     }
 
     private static void register(WallPreset p) {
@@ -361,6 +364,132 @@ public final class StarfallWallPresets {
                 s.label + "・上層射擊平台",
                 "5×" + (wallTop + 2) + "×5",
                 cost,
+                list
+        );
+    }
+
+    private static WallPreset buildRoadblockDragonTeeth() {
+        List<BlockPlacement> list = new ArrayList<>();
+        String footing = "chipped:bolted_gray_concrete";
+        String body = "minecraft:polished_deepslate";
+        String tooth = "minecraft:deepslate_brick_wall";
+        String hazard = "factory_blocks:hazard";
+        String light = "mcwlights:square_wall_lamp";
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                boolean staggered = ((dx + dz) & 1) == 0;
+                if (Math.abs(dx) == 3 && dz == 0) {
+                    list.add(new BlockPlacement(dx, -1, dz, footing, "minecraft:gray_concrete", ROLE_FRAME));
+                    list.add(new BlockPlacement(dx, 0, dz, hazard, "minecraft:polished_deepslate", ROLE_FRAME));
+                    list.add(new BlockPlacement(dx, 1, dz, light, "minecraft:sea_lantern", ROLE_LIGHT));
+                } else if (staggered) {
+                    list.add(new BlockPlacement(dx, -1, dz, footing, "minecraft:gray_concrete", ROLE_FRAME));
+                    list.add(new BlockPlacement(dx, 0, dz, body, "minecraft:polished_deepslate", ROLE_BODY));
+                    if (dz == 0 || Math.abs(dx) <= 2) {
+                        list.add(new BlockPlacement(dx, 1, dz, tooth, "minecraft:deepslate_brick_wall", ROLE_DEFENSE));
+                    }
+                    if (dz == -1) {
+                        list.add(new BlockPlacement(dx, 0, -2, "spikyspikes:iron_spike", "spikyspikes:iron_spike", ROLE_DEFENSE));
+                    }
+                }
+            }
+        }
+        return new WallPreset(
+                "lv6_dragon_teeth",
+                6,
+                "roadblock_dragon_teeth",
+                "反坦克龍齒路障",
+                "無 Create 路防・遲滯載具與屍潮",
+                "7×2×4",
+                60L,
+                list
+        );
+    }
+
+    private static WallPreset buildRoadsideMgNest() {
+        List<BlockPlacement> list = new ArrayList<>();
+        String footing = "chipped:bolted_gray_concrete";
+        String sandbag = "superbwarfare:sandbag";
+        String pillar = "minecraft:polished_deepslate";
+        String cap = "minecraft:polished_deepslate_slab";
+        String light = "mcwlights:square_wall_lamp";
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                list.add(new BlockPlacement(dx, -1, dz, footing, "minecraft:gray_concrete", ROLE_FRAME));
+                boolean isCorner = (Math.abs(dx) == 2 && Math.abs(dz) == 2);
+                boolean isFront = (dz == -2);
+                boolean isSide = (Math.abs(dx) == 2 && dz < 2);
+                boolean isRearWing = (dz == 2 && Math.abs(dx) == 2);
+                if (isCorner) {
+                    list.add(new BlockPlacement(dx, 0, dz, pillar, "minecraft:polished_deepslate", ROLE_FRAME));
+                    list.add(new BlockPlacement(dx, 1, dz, cap, "minecraft:polished_deepslate_slab", ROLE_FRAME));
+                    if (dz == -2) {
+                        list.add(new BlockPlacement(dx, 2, dz, light, "minecraft:sea_lantern", ROLE_LIGHT));
+                    }
+                } else if (isFront) {
+                    list.add(new BlockPlacement(dx, 0, dz, sandbag, "minecraft:deepslate_bricks", ROLE_BODY));
+                    if (Math.abs(dx) == 1) {
+                        list.add(new BlockPlacement(dx, 1, dz, cap, "minecraft:polished_deepslate_slab", ROLE_FRAME));
+                    }
+                } else if (isSide || isRearWing) {
+                    list.add(new BlockPlacement(dx, 0, dz, sandbag, "minecraft:deepslate_bricks", ROLE_BODY));
+                }
+            }
+        }
+        return new WallPreset(
+                "lv6_mg_nest",
+                6,
+                "roadside_mg_nest",
+                "路邊沙包機槍巢",
+                "無 Create 掩體・搭配 /bastion mg",
+                "5×3×5",
+                120L,
+                list
+        );
+    }
+
+    private static WallPreset buildRoadsideCheckpoint() {
+        List<BlockPlacement> list = new ArrayList<>();
+        String footing = "chipped:bolted_gray_concrete";
+        String pillar = "superbwarfare:steel_block";
+        String wall = "oritech:iron_plating_block";
+        String cap = "minecraft:polished_deepslate_slab";
+        String light = "mcwlights:white_ceiling_light";
+        String glass = "ae2:quartz_glass";
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                boolean isRoadClear = (Math.abs(dx) <= 2);
+                if (!isRoadClear) {
+                    list.add(new BlockPlacement(dx, -1, dz, footing, "minecraft:gray_concrete", ROLE_FRAME));
+                    boolean isPillar = (Math.abs(dx) == 3 && Math.abs(dz) == 2) || (Math.abs(dx) == 4 && Math.abs(dz) == 2);
+                    for (int dy = 0; dy <= 3; dy++) {
+                        if (dx == -3 && dz == 0 && dy <= 1) {
+                            list.add(new BlockPlacement(dx, dy, dz, "mcwdoors:metal_reinforced_door", "minecraft:iron_door", ROLE_ACCESS));
+                        } else if (Math.abs(dx) == 3 && dy == 1 && Math.abs(dz) == 1) {
+                            list.add(new BlockPlacement(dx, dy, dz, glass, "minecraft:tinted_glass", ROLE_ACCESS));
+                        } else if (isPillar) {
+                            list.add(new BlockPlacement(dx, dy, dz, pillar, "minecraft:polished_deepslate", ROLE_FRAME));
+                        } else if (Math.abs(dx) == 4 || Math.abs(dz) == 2) {
+                            list.add(new BlockPlacement(dx, dy, dz, wall, "minecraft:deepslate_bricks", ROLE_BODY));
+                        }
+                    }
+                }
+                if (Math.abs(dz) <= 1 || !isRoadClear) {
+                    list.add(new BlockPlacement(dx, 4, dz, cap, "minecraft:polished_deepslate_slab", ROLE_FRAME));
+                }
+                if (dz == 0 && (dx == -2 || dx == 0 || dx == 2)) {
+                    list.add(new BlockPlacement(dx, 3, dz, light, "minecraft:sea_lantern", ROLE_LIGHT));
+                }
+            }
+        }
+        return new WallPreset(
+                "lv6_checkpoint",
+                6,
+                "roadside_checkpoint",
+                "雙車道哨卡檢查站",
+                "5格車道淨空・裝甲哨亭頂棚",
+                "9×5×5",
+                240L,
                 list
         );
     }
@@ -652,7 +781,7 @@ public final class StarfallWallPresets {
             boolean atEastWestGate = (Math.abs(bx - (cx - wallRadius)) <= 1 || Math.abs(bx - (cx + wallRadius)) <= 1)
                     && Math.abs(bz - cz) <= 2 && by >= (cy - 1) && by <= (cy + 4);
             boolean atHangarDoor = Math.abs(bz - (cz + wallRadius)) <= 1
-                    && bx >= (cx + 11) && bx <= (cx + 17) && by >= (cy - 1) && by <= (cy + 4);
+                    && bx >= (cx + 11) && bx <= (cx + 17) && by >= (cy - 1) && by <= (cy + 6);
             if (atNorthSouthGate || atEastWestGate || atHangarDoor) {
                 return "基地城門與停機坪機庫門";
             }

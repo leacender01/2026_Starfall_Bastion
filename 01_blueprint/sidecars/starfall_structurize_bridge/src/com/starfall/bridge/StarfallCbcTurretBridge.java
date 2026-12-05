@@ -23,8 +23,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
@@ -41,6 +43,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
@@ -50,7 +53,11 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import rbasamoyai.createbigcannons.cannon_control.carriage.CannonCarriageBlock;
+import rbasamoyai.createbigcannons.cannon_control.carriage.CannonCarriageEntity;
 import rbasamoyai.createbigcannons.cannon_control.contraption.PitchOrientedContraptionEntity;
+import rbasamoyai.createbigcannons.munitions.autocannon.ammo_container.AutocannonAmmoContainerItem;
+import rbasamoyai.createbigcannons.munitions.autocannon.ammo_container.AutocannonAmmoContainerItemContainer;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -126,6 +133,7 @@ public final class StarfallCbcTurretBridge {
         if (!INITIALIZED.compareAndSet(false, true)) return;
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onEntityInteract);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onEntityInteractSpecific);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onAttackEntity);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onRightClickBlock);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onRightClickItem);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onLeftClickBlock);
@@ -279,11 +287,101 @@ public final class StarfallCbcTurretBridge {
 
     private static boolean isCbcContraptionOrGlueEntity(Entity target) {
         if (target == null) return false;
-        if (target instanceof PitchOrientedContraptionEntity || target instanceof SuperGlueEntity) {
+        if (target instanceof PitchOrientedContraptionEntity || target instanceof SuperGlueEntity || target instanceof CannonCarriageEntity) {
             return true;
         }
         ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
         return key != null && isBlockedNamespace(key.getNamespace());
+    }
+
+    private record MgCoord(String id, int mx, int my, int mz, String facing, String state) {
+        boolean isAlive() {
+            return "alive".equals(state);
+        }
+    }
+
+    private static List<MgCoord> loadPlayerMgEmplacements(MinecraftServer server) {
+        List<MgCoord> list = new ArrayList<>();
+        if (server == null) return list;
+        CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(server);
+        if (pdata == null || !pdata.contains("sb_mg_emplacements_json")) return list;
+        String raw = pdata.getString("sb_mg_emplacements_json");
+        if (raw == null || raw.isEmpty() || "[]".equals(raw)) return list;
+        try {
+            JsonElement el = JsonParser.parseString(raw);
+            if (!el.isJsonArray()) return list;
+            for (JsonElement item : el.getAsJsonArray()) {
+                if (!item.isJsonObject()) continue;
+                JsonObject obj = item.getAsJsonObject();
+                if (!obj.has("mx") || !obj.has("my") || !obj.has("mz")) continue;
+                String id = obj.has("id") ? obj.get("id").getAsString() : "";
+                String facing = obj.has("facing") ? obj.get("facing").getAsString() : "north";
+                String state = obj.has("state") ? obj.get("state").getAsString() : "alive";
+                list.add(new MgCoord(
+                        id,
+                        obj.get("mx").getAsInt(),
+                        obj.get("my").getAsInt(),
+                        obj.get("mz").getAsInt(),
+                        facing,
+                        state
+                ));
+            }
+        } catch (Throwable ignored) {
+        }
+        return list;
+    }
+
+    private static void markPlayerMgDestroyedInPdata(MinecraftServer server, int mx, int my, int mz) {
+        if (server == null) return;
+        CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(server);
+        if (pdata == null || !pdata.contains("sb_mg_emplacements_json")) return;
+        String raw = pdata.getString("sb_mg_emplacements_json");
+        if (raw == null || raw.isEmpty() || "[]".equals(raw)) return;
+        try {
+            JsonElement el = JsonParser.parseString(raw);
+            if (!el.isJsonArray()) return;
+            JsonArray arr = el.getAsJsonArray();
+            boolean changed = false;
+            for (JsonElement item : arr) {
+                if (!item.isJsonObject()) continue;
+                JsonObject obj = item.getAsJsonObject();
+                if (!obj.has("mx") || !obj.has("my") || !obj.has("mz")) continue;
+                if (obj.get("mx").getAsInt() == mx && obj.get("my").getAsInt() == my && obj.get("mz").getAsInt() == mz) {
+                    String curState = obj.has("state") ? obj.get("state").getAsString() : "alive";
+                    if (!"destroyed".equals(curState)) {
+                        obj.addProperty("state", "destroyed");
+                        obj.addProperty("hp", 0);
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
+                pdata.putString("sb_mg_emplacements_json", arr.toString());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isWhitelistedPlayerMgEntity(MinecraftServer server, Entity target) {
+        if (target == null) return false;
+        if (!(target instanceof CannonCarriageEntity || target instanceof PitchOrientedContraptionEntity)) {
+            return false;
+        }
+        if (target.getTags().contains("sb_player_mg")) {
+            return true;
+        }
+        if (server == null) return false;
+        List<MgCoord> mgs = loadPlayerMgEmplacements(server);
+        double ex = target.getX(), ey = target.getY(), ez = target.getZ();
+        for (int i = 0; i < mgs.size(); i++) {
+            MgCoord mg = mgs.get(i);
+            if (!mg.isAlive()) continue;
+            if (Math.abs(ex - (mg.mx + 0.5)) <= 3.5 && Math.abs(ez - (mg.mz + 0.5)) <= 3.5
+                    && ey >= (mg.my - 2.0) && ey <= (mg.my + 4.0)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<TurretCoord> loadRegisteredTurrets(MinecraftServer server) {
@@ -411,7 +509,12 @@ public final class StarfallCbcTurretBridge {
     private static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
         if (event.getLevel() == null || event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer sp) || sp.isCreative()) return;
-        if (isCbcContraptionOrGlueEntity(event.getTarget()) || isBlockedItemStack(event.getItemStack())) {
+        Entity target = event.getTarget();
+        ItemStack stack = event.getItemStack();
+        if (isWhitelistedPlayerMgEntity(sp.server, target) && !isBlockedItemStack(stack) && !isBuildingGadget(stack)) {
+            return;
+        }
+        if (isCbcContraptionOrGlueEntity(target) || isBlockedItemStack(stack)) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.FAIL);
             confiscateBlockedInventory(sp);
@@ -422,11 +525,29 @@ public final class StarfallCbcTurretBridge {
     private static void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
         if (event.getLevel() == null || event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer sp) || sp.isCreative()) return;
-        if (isCbcContraptionOrGlueEntity(event.getTarget()) || isBlockedItemStack(event.getItemStack())) {
+        Entity target = event.getTarget();
+        ItemStack stack = event.getItemStack();
+        if (isWhitelistedPlayerMgEntity(sp.server, target) && !isBlockedItemStack(stack) && !isBuildingGadget(stack)) {
+            return;
+        }
+        if (isCbcContraptionOrGlueEntity(target) || isBlockedItemStack(stack)) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.FAIL);
             confiscateBlockedInventory(sp);
             recordBlockedOp(sp, "§c[系統禁制] Create／CBC 砲塔為系統自動駕駛武裝，玩家無法手動操作！");
+        }
+    }
+
+    private static void onAttackEntity(AttackEntityEvent event) {
+        if (event.getEntity() == null || event.getEntity().level().isClientSide()) return;
+        if (!(event.getEntity() instanceof ServerPlayer sp) || sp.isCreative()) return;
+        Entity target = event.getTarget();
+        if (isWhitelistedPlayerMgEntity(sp.server, target)) {
+            event.setCanceled(true);
+            recordBlockedOp(sp, "§c[陣地保護] 請使用修復鐵槌選單「回收機槍陣地」指令安全回收，不可直接敲毀！");
+        } else if (isCbcContraptionOrGlueEntity(target)) {
+            event.setCanceled(true);
+            recordBlockedOp(sp, "§c[系統禁制] Create／CBC 砲塔為系統自動駕駛武裝，玩家無法摧毀！");
         }
     }
 
@@ -545,12 +666,21 @@ public final class StarfallCbcTurretBridge {
         }
     }
 
+    private static void destroyPlayerMgAt(ServerLevel sl, int mx, int my, int mz) {
+        despawnPlayerMgEmplacement(sl, mx, my, mz);
+        markPlayerMgDestroyedInPdata(sl.getServer(), mx, my, mz);
+        sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, mx + 0.5, my + 1.0, mz + 0.5, 1, 0.3, 0.3, 0.3, 0.0);
+        sl.sendParticles(ParticleTypes.LARGE_SMOKE, mx + 0.5, my + 1.0, mz + 0.5, 12, 0.4, 0.4, 0.4, 0.03);
+        sl.playSound(null, mx + 0.5, my + 1.0, mz + 0.5, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.1f, 0.85f);
+    }
+
     private static void onExplosionDetonate(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel sl)) return;
         List<TurretCoord> turrets = loadRegisteredTurrets(sl.getServer());
-        if (turrets.isEmpty()) return;
+        List<MgCoord> mgs = loadPlayerMgEmplacements(sl.getServer());
+        if (turrets.isEmpty() && mgs.isEmpty()) return;
         List<BlockPos> affected = event.getAffectedBlocks();
-        if (affected != null && !affected.isEmpty()) {
+        if (affected != null && !affected.isEmpty() && !turrets.isEmpty()) {
             Iterator<BlockPos> it = affected.iterator();
             while (it.hasNext()) {
                 BlockPos bp = it.next();
@@ -574,17 +704,30 @@ public final class StarfallCbcTurretBridge {
                 || (direct != null && BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType()).toString().contains("superbwarfare"))
                 || (direct != null && BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType()).toString().contains("c4"))
                 || (radius >= 2.5f);
-        if (playerOrFriendlyBlast) {
+        if (playerOrFriendlyBlast && !turrets.isEmpty()) {
             double killR2 = Math.max(16.0, (radius + 2.5) * (radius + 2.5));
             for (int i = 0; i < turrets.size(); i++) {
                 TurretCoord t = turrets.get(i);
                 if (t.isFriendly()) continue;
                 double d2 = center.distanceToSqr(t.mx + 0.5, t.my + 1.0, t.mz + 0.5);
-                    if (d2 <= killR2) {
+                if (d2 <= killR2) {
                     despawnAndClearTurret(sl, t.mx, t.my, t.mz);
                     markTurretDeadInPdata(sl.getServer(), t.mx, t.my, t.mz);
                     sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, t.mx + 0.5, t.my + 1.5, t.mz + 0.5, 1, 0.3, 0.3, 0.3, 0.0);
                     sl.playSound(null, t.mx + 0.5, t.my + 1.5, t.mz + 0.5, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.2f, 0.9f);
+                }
+            }
+        }
+        boolean enemyBlast = (indirect != null && !(indirect instanceof Player))
+                || (direct != null && (direct instanceof Enemy || isEnemyFactionEntity(direct)));
+        if (enemyBlast && !mgs.isEmpty()) {
+            double mgKillR2 = Math.max(16.0, (radius + 2.5) * (radius + 2.5));
+            for (int i = 0; i < mgs.size(); i++) {
+                MgCoord mg = mgs.get(i);
+                if (!mg.isAlive()) continue;
+                double d2 = center.distanceToSqr(mg.mx + 0.5, mg.my + 1.0, mg.mz + 0.5);
+                if (d2 <= mgKillR2) {
+                    destroyPlayerMgAt(sl, mg.mx, mg.my, mg.mz);
                 }
             }
         }
@@ -1251,6 +1394,14 @@ public final class StarfallCbcTurretBridge {
                         he.hurt(level.damageSources().generic(), s.damage);
                     }
                 }
+                List<MgCoord> mgs = loadPlayerMgEmplacements(level.getServer());
+                for (int mi = 0; mi < mgs.size(); mi++) {
+                    MgCoord mg = mgs.get(mi);
+                    if (!mg.isAlive()) continue;
+                    if (Math.hypot(mg.mx + 0.5 - s.ix, mg.mz + 0.5 - s.iz) <= 4.5 && Math.abs(mg.my - s.iy) <= 4.0) {
+                        destroyPlayerMgAt(level, mg.mx, mg.my, mg.mz);
+                    }
+                }
             }
             hasPendingShells = !PENDING_SHELLS.isEmpty();
         }
@@ -1327,5 +1478,195 @@ public final class StarfallCbcTurretBridge {
             e.discard();
         }
         return cleared;
+    }
+
+    private static BlockState applyFacing(BlockState state, Direction facing) {
+        if (state == null) return null;
+        if (state.hasProperty(CannonCarriageBlock.FACING)) {
+            state = state.setValue(CannonCarriageBlock.FACING, facing);
+        } else if (state.hasProperty(BlockStateProperties.FACING)) {
+            state = state.setValue(BlockStateProperties.FACING, facing);
+        } else if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            state = state.setValue(BlockStateProperties.HORIZONTAL_FACING, facing);
+        }
+        return state;
+    }
+
+    private static ItemStack buildMgMagazine(int ammoCount) {
+        int total = Math.max(0, Math.min(128, ammoCount));
+        var containerItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("createbigcannons:autocannon_ammo_container"));
+        var roundItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("createbigcannons:machine_gun_round"));
+        ItemStack mag = new ItemStack(containerItem, 1);
+        AutocannonAmmoContainerItemContainer cont = new AutocannonAmmoContainerItemContainer(mag);
+        int mainCnt = Math.min(64, total);
+        int traceCnt = Math.min(64, Math.max(0, total - mainCnt));
+        if (mainCnt > 0) cont.setItem(0, new ItemStack(roundItem, mainCnt));
+        if (traceCnt > 0) cont.setItem(1, new ItemStack(roundItem, traceCnt));
+        cont.setChanged();
+        return mag;
+    }
+
+    private static void applyBreechMagazineReflective(Object breechBe, ItemStack mag) {
+        if (breechBe == null || mag == null) return;
+        try {
+            Class<?> cls = breechBe.getClass();
+            cls.getMethod("setMagazine", ItemStack.class).invoke(breechBe, mag);
+            cls.getMethod("setSeatColor", DyeColor.class).invoke(breechBe, DyeColor.CYAN);
+            cls.getMethod("setFireRate", int.class).invoke(breechBe, 3);
+            cls.getMethod("setChanged").invoke(breechBe);
+        } catch (Throwable t) {
+            LOGGER.warn("[StarfallCbcTurretBridge] applyBreechMagazineReflective failed: " + t);
+        }
+    }
+
+    public static boolean spawnPlayerMgEmplacement(ServerLevel level, int mx, int my, int mz, String facingStr, int ammoCount) {
+        if (level == null || level.isClientSide()) return false;
+        ensureReflection();
+        despawnPlayerMgEmplacement(level, mx, my, mz);
+
+        Direction facing = parseHorizontalFacing(facingStr);
+        BlockPos carriagePos = new BlockPos(mx, my, mz);
+        Block carriageBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:cannon_carriage"));
+        Block breechBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:steel_autocannon_breech"));
+        Block recoilBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:steel_autocannon_recoil_spring"));
+        Block barrelBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:steel_autocannon_barrel"));
+
+        BlockState carriageState = applyFacing(carriageBlk.defaultBlockState(), facing);
+        if (carriageState.hasProperty(CannonCarriageBlock.SADDLED)) {
+            carriageState = carriageState.setValue(CannonCarriageBlock.SADDLED, true);
+        }
+        level.setBlock(carriagePos, carriageState, 2 | 16);
+
+        BlockPos p0 = carriagePos.above();
+        BlockPos p1 = p0.relative(facing, 1);
+        BlockPos p2 = p0.relative(facing, 2);
+        BlockPos p3 = p0.relative(facing, 3);
+        level.setBlock(p0, applyFacing(breechBlk.defaultBlockState(), facing), 2 | 16);
+        level.setBlock(p1, applyFacing(recoilBlk.defaultBlockState(), facing), 2 | 16);
+        level.setBlock(p2, applyFacing(barrelBlk.defaultBlockState(), facing), 2 | 16);
+        level.setBlock(p3, applyFacing(barrelBlk.defaultBlockState(), facing), 2 | 16);
+
+        connectCannonBlockPair(level, p0, p1, facing);
+        connectCannonBlockPair(level, p1, p2, facing);
+        connectCannonBlockPair(level, p2, p3, facing);
+
+        BlockEntity be0 = level.getBlockEntity(p0);
+        if (be0 != null) {
+            ItemStack mag = buildMgMagazine(ammoCount <= 0 ? 128 : ammoCount);
+            applyBreechMagazineReflective(be0, mag);
+        }
+
+        BlockEntity cBe = level.getBlockEntity(carriagePos);
+        if (cBe != null) {
+            try {
+                cBe.getClass().getMethod("tryAssemble").invoke(cBe);
+            } catch (Throwable t) {
+                LOGGER.warn("[StarfallCbcTurretBridge] tryAssemble failed for player MG at " + mx + "," + my + "," + mz + ": " + t);
+            }
+        }
+
+        String posTag = "sb_mg_" + mx + "_" + my + "_" + mz;
+        AABB box = new AABB(mx - 3, my - 2, mz - 3, mx + 4, my + 4, mz + 4);
+        boolean foundCarriage = false;
+        for (CannonCarriageEntity ce : level.getEntitiesOfClass(CannonCarriageEntity.class, box)) {
+            ce.addTag("sb_player_mg");
+            ce.addTag(posTag);
+            foundCarriage = true;
+        }
+        for (PitchOrientedContraptionEntity pce : level.getEntitiesOfClass(PitchOrientedContraptionEntity.class, box)) {
+            pce.addTag("sb_player_mg");
+            pce.addTag(posTag);
+        }
+        return foundCarriage;
+    }
+
+    private static Object findMountedMgBreechReflective(ServerLevel level, int mx, int my, int mz) {
+        if (level == null || level.isClientSide()) return null;
+        AABB box = new AABB(mx - 4, my - 2, mz - 4, mx + 5, my + 5, mz + 5);
+        List<PitchOrientedContraptionEntity> cList = level.getEntitiesOfClass(PitchOrientedContraptionEntity.class, box);
+        for (int i = 0; i < cList.size(); i++) {
+            PitchOrientedContraptionEntity pce = cList.get(i);
+            try {
+                Object contraption = pce.getClass().getMethod("getContraption").invoke(pce);
+                if (contraption == null) continue;
+                Object beMapObj = null;
+                for (Class<?> c = contraption.getClass(); c != null; c = c.getSuperclass()) {
+                    try {
+                        var fld = c.getField("presentBlockEntities");
+                        beMapObj = fld.get(contraption);
+                        break;
+                    } catch (NoSuchFieldException ignored) {
+                    }
+                }
+                if (beMapObj instanceof Map<?, ?> map) {
+                    for (Object be : map.values()) {
+                        if (be != null && "AbstractAutocannonBreechBlockEntity".equals(be.getClass().getSuperclass().getSimpleName())
+                                || (be != null && be.getClass().getName().contains("AutocannonBreechBlockEntity"))) {
+                            return be;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    public static int getPlayerMgAmmoCount(ServerLevel level, int mx, int my, int mz) {
+        Object breech = findMountedMgBreechReflective(level, mx, my, mz);
+        if (breech == null) return -1;
+        try {
+            Object res = breech.getClass().getMethod("getMagazine").invoke(breech);
+            if (!(res instanceof ItemStack mag) || mag.isEmpty()) return 0;
+            return AutocannonAmmoContainerItem.getTotalAmmoCount(mag);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    public static boolean refillPlayerMgAmmo(ServerLevel level, int mx, int my, int mz, int targetAmmo) {
+        Object breech = findMountedMgBreechReflective(level, mx, my, mz);
+        if (breech == null) return false;
+        ItemStack mag = buildMgMagazine(targetAmmo <= 0 ? 128 : targetAmmo);
+        applyBreechMagazineReflective(breech, mag);
+        return true;
+    }
+
+    public static boolean despawnPlayerMgEmplacement(ServerLevel level, int mx, int my, int mz) {
+        if (level == null || level.isClientSide()) return false;
+        AABB box = new AABB(mx - 4, my - 2, mz - 4, mx + 5, my + 5, mz + 5);
+        for (CannonCarriageEntity ce : level.getEntitiesOfClass(CannonCarriageEntity.class, box)) {
+            ce.ejectPassengers();
+            ce.discard();
+        }
+        for (PitchOrientedContraptionEntity pce : level.getEntitiesOfClass(PitchOrientedContraptionEntity.class, box)) {
+            pce.ejectPassengers();
+            try {
+                pce.disassemble();
+            } catch (Throwable ignored) {
+            }
+            pce.discard();
+        }
+        for (SuperGlueEntity glue : level.getEntitiesOfClass(SuperGlueEntity.class, box)) {
+            glue.discard();
+        }
+        BlockPos center = new BlockPos(mx, my, mz);
+        if (level.isLoaded(center)) {
+            BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    for (int dy = -1; dy <= 3; dy++) {
+                        mpos.set(mx + dx, my + dy, mz + dz);
+                        BlockState st = level.getBlockState(mpos);
+                        if (st.isAir()) continue;
+                        ResourceLocation rk = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+                        if (rk != null && "createbigcannons".equals(rk.getNamespace())) {
+                            level.setBlock(mpos, Blocks.AIR.defaultBlockState(), 2 | 16);
+                        }
+                    }
+                }
+            }
+        }
+        return true;
     }
 }

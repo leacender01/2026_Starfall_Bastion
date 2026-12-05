@@ -4123,7 +4123,23 @@ ServerEvents.commandRegistry(_ev => {
                 _pl.teleportTo("minecraft:overworld", _cx72 + 1.5, _cy72 + 1.0, _cz72 + 1.5, _prevYaw72, _prevPitch72);
               }
               let _prevAu = Number(_p.getInt("sb_weather_shield_aura_ticks"));
-              let _auRes = _sb_applyWeatherShieldAura(_srv, _lvl, _p, _cx72, _cy72, _cz72);
+              let _tmpGuard72 = null;
+              if (!_hasRealPl) {
+                try {
+                  _tmpGuard72 = _lvl.createEntity("recruits:recruit_shieldman");
+                  if (_tmpGuard72) {
+                    _tmpGuard72.setPosition(_cx72 + 2.5, _cy72 + 1.0, _cz72 + 2.5);
+                    _tmpGuard72.addTag("sb_base_guard");
+                    _tmpGuard72.spawn();
+                  }
+                } catch (_eTg72) {}
+              }
+              let _auRes = null;
+              try {
+                _auRes = _sb_applyWeatherShieldAura(_srv, _lvl, _p, _cx72, _cy72, _cz72);
+              } finally {
+                if (_tmpGuard72) { try { _tmpGuard72.discard(); } catch (_eDg72) {} }
+              }
               let _plAuraOk = (!_hasRealPl || Number(_auRes.buffedPlayers) >= 1);
               let _anyAuraOk = (Number(_auRes.buffedPlayers) + Number(_auRes.buffedGuards)) >= 1;
               _weatherAuraOk = Boolean(_auRes && _auRes.ok && _plAuraOk && _anyAuraOk && Number(_p.getInt("sb_weather_shield_aura_ticks")) >= (_prevAu + 1));
@@ -7146,50 +7162,47 @@ ServerEvents.commandRegistry(_ev => {
           _multiCurvedOk = Boolean(_liveMinLinks >= 2 && _liveMinPairDist >= 95.0 && _curvedEdges >= 10 && _rwDisabled);
           if (!_multiCurvedOk) _err += "curved={minLinks:" + _liveMinLinks + ",liveMinPair:" + _liveMinPairDist.toFixed(1) + ",curved:" + _curvedEdges + ",rwOff:" + _rwDisabled + "} ";
 
-          // 3. Circular geometry r=12 & clamped Y [63..84] on F1 (idx 0)
+          // 3. v2 outpost geometry, dynamic footprint & clamped Y [63..160] on F1 (idx 0)
           let _ops = _sb_buildWarfrontOutpostList(_p);
           let _op0 = _ops && _ops.length > 0 ? _ops[0] : null;
           if (_op0) {
-            _srv.runCommandSilent("forceload add " + (_op0.x - 24) + " " + (_op0.z - 24) + " " + (_op0.x + 24) + " " + (_op0.z + 24));
+            let _opR = (typeof _sb_getOutpostFootprintRadius === "function") ? _sb_getOutpostFootprintRadius(_p, _op0) : 17;
+            _srv.runCommandSilent("forceload add " + (_op0.x - 32) + " " + (_op0.z - 32) + " " + (_op0.x + 32) + " " + (_op0.z + 32));
             if (!_p.getBoolean("sb_wf_built_" + _op0.idx)) {
               _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op0);
             }
             let _oy = _p.getInt("sb_wf_y_" + _op0.idx);
-            let _yClamped = (_oy >= 63 && _oy <= 84);
-            let _ringWallHits = 0;
-            let _ringWallTotal = 0;
-            for (let _dx = -13; _dx <= 13; _dx++) {
-              for (let _dz = -13; _dz <= 13; _dz++) {
-                let _d = Math.hypot(_dx, _dz);
-                if (_d <= 11.5 || _d > 12.5) continue;
-                if (_sb_isCircularOutpostRoadAngle(_p, _op0, _dx, _dz)) continue;
-                _ringWallTotal++;
+            let _yClamped = (_oy >= 63 && _oy <= 160);
+            let _structBlocks = 0;
+            for (let _dx = -_opR; _dx <= _opR; _dx += 2) {
+              for (let _dz = -_opR; _dz <= _opR; _dz += 2) {
                 let _bid = String(_lvl.getBlock(_op0.x + _dx, _oy, _op0.z + _dz).id || "minecraft:air");
-                if (_bid !== "minecraft:air" && _bid !== "minecraft:cave_air") _ringWallHits++;
+                let _bid1 = String(_lvl.getBlock(_op0.x + _dx, _oy + 1, _op0.z + _dz).id || "minecraft:air");
+                if ((_bid !== "minecraft:air" && _bid !== "minecraft:cave_air") || (_bid1 !== "minecraft:air" && _bid1 !== "minecraft:cave_air")) {
+                  _structBlocks++;
+                }
               }
             }
-            let _cornerId = String(_lvl.getBlock(_op0.x + 11, _oy, _op0.z + 11).id || "minecraft:air");
-            let _noSquareCorner = (_cornerId.indexOf("hesco") === -1 && _cornerId.indexOf("deepslate_bricks") === -1 && _cornerId.indexOf("sandbag") === -1);
-            // Edge case: circular outpost gate apron at r=12..13 must be flush at oy-1; r=14 may start a 0.5-block slab transition
+            // Outer gate apron along road bearings at r = _opR .. _opR + 2 must be flush & clear
             let _bearings = _sb_getOutpostGateBearings(_p, _op0);
             let _gateSeamOk = (_bearings.length >= 2);
             for (let _bi = 0; _bi < _bearings.length; _bi++) {
               let _angB = _bearings[_bi];
-              for (let _rg = 12; _rg <= 14; _rg++) {
+              for (let _rg = _opR; _rg <= _opR + 2; _rg++) {
                 let _gx = _op0.x + Math.round(Math.cos(_angB) * _rg);
                 let _gz = _op0.z + Math.round(Math.sin(_angB) * _rg);
                 let _surf = String(_lvl.getBlock(_gx, _oy - 1, _gz).id || "");
                 let _above = String(_lvl.getBlock(_gx, _oy, _gz).id || "");
-                let _surfOk = (_surf === "minecraft:gray_concrete" || _surf === "minecraft:polished_deepslate" || _surf === "factory_blocks:hazard");
-                let _aboveOk = (_above === "minecraft:air" || _above === "minecraft:cave_air" || (_rg === 14 && _above === "minecraft:deepslate_tile_slab"));
+                let _surfOk = (_surf === "minecraft:gray_concrete" || _surf === "minecraft:polished_deepslate" || _surf === "factory_blocks:hazard" || _surf === "minecraft:deepslate_bricks");
+                let _aboveOk = (_above === "minecraft:air" || _above === "minecraft:cave_air" || (_rg >= _opR + 2 && _above === "minecraft:deepslate_tile_slab"));
                 if (!_surfOk || !_aboveOk) {
                   _gateSeamOk = false;
                   _err += "gateSeam(r=" + _rg + ")=" + _surf + "/" + _above + " ";
                 }
               }
             }
-            _circularGeoOk = Boolean(_yClamped && _ringWallTotal >= 20 && _ringWallHits >= Math.floor(_ringWallTotal * 0.9) && _noSquareCorner && _gateSeamOk);
-            if (!_circularGeoOk) _err += "circ={oy:" + _oy + ",hits:" + _ringWallHits + "/" + _ringWallTotal + ",corner:" + _cornerId + ",gateSeam:" + _gateSeamOk + "} ";
+            _circularGeoOk = Boolean(_yClamped && _p.getBoolean("sb_wf_built_" + _op0.idx) && _structBlocks >= 20 && _gateSeamOk);
+            if (!_circularGeoOk) _err += "circ={oy:" + _oy + ",r:" + _opR + ",blk:" + _structBlocks + ",gateSeam:" + _gateSeamOk + "} ";
 
             // 4. Road continuity & zero floating road slabs along primary segment from F1
             let _cx = _p.getInt("sb_core_x"), _cy = _p.getInt("sb_core_y"), _cz = _p.getInt("sb_core_z");
@@ -7256,6 +7269,7 @@ ServerEvents.commandRegistry(_ev => {
         let _op0 = (_ops && _ops.length > 0) ? _ops[0] : null;
         let _prevBuilt = _op0 ? _p.getBoolean("sb_wf_built_" + _op0.idx) : false;
         let _prevOwner = (_op0 && _p.contains("sb_wf_owner_" + _op0.idx)) ? String(_p.getString("sb_wf_owner_" + _op0.idx)) : "friendly";
+        let _prevMainLv = (_op0 && _p.contains("sb_wf_main_lv_" + _op0.idx)) ? _p.getInt("sb_wf_main_lv_" + _op0.idx) : 1;
         let _prevAmmoLv = _op0 ? _p.getInt("sb_wf_ammo_lv_" + _op0.idx) : 0;
         let _prevAmmoSt = _op0 ? _p.getInt("sb_wf_ammo_stock_" + _op0.idx) : 0;
         let _prevVehLv = _op0 ? _p.getInt("sb_wf_veh_depot_lv_" + _op0.idx) : 0;
@@ -7267,9 +7281,15 @@ ServerEvents.commandRegistry(_ev => {
         let _vehTmp = null;
         try {
           if (!_op0) throw "no_outpost_0";
-          _srv.runCommandSilent("forceload add " + (_op0.x - 24) + " " + (_op0.z - 24) + " " + (_op0.x + 24) + " " + (_op0.z + 24));
+          _srv.runCommandSilent("forceload add " + (_op0.x - 32) + " " + (_op0.z - 32) + " " + (_op0.x + 32) + " " + (_op0.z + 32));
+          for (let _cxL = (_op0.x - 24) >> 4; _cxL <= (_op0.x + 24) >> 4; _cxL++) {
+            for (let _czL = (_op0.z - 24) >> 4; _czL <= (_op0.z + 24) >> 4; _czL++) {
+              _lvl.getChunk(_cxL, _czL);
+            }
+          }
           if (!_prevBuilt) _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op0);
           _p.putString("sb_wf_owner_" + _op0.idx, "friendly");
+          _p.putInt("sb_wf_main_lv_" + _op0.idx, 1);
           _p.putInt("sb_wf_ammo_lv_" + _op0.idx, 0);
           _p.putInt("sb_wf_ammo_stock_" + _op0.idx, 0);
           _p.putInt("sb_wf_veh_depot_lv_" + _op0.idx, 0);
@@ -7298,8 +7318,10 @@ ServerEvents.commandRegistry(_ev => {
           );
           if (!_ammoOk) _err += "ammo={up:" + (_upA && _upA.ok) + ",c:" + _stockAfterCash + ",r:" + _stockAfterRes + "} ";
 
-          // 2. Vehicle depot upgrade Lv1 -> Lv2, tick repair, deploy light vehicle
+          // 2. Vehicle depot Lv1 bay-cap gate -> upgrade outpost main Lv2 -> Vehicle depot Lv2 -> tick repair & light vehicle
           let _upV1 = _sb_upgradeOutpostVehDepot(_srv, _lvl, _p, _pl, _op0.idx, false);
+          let _upV2Capped = _sb_upgradeOutpostVehDepot(_srv, _lvl, _p, _pl, _op0.idx, false);
+          _p.putInt("sb_wf_main_lv_" + _op0.idx, 2);
           let _upV2 = _sb_upgradeOutpostVehDepot(_srv, _lvl, _p, _pl, _op0.idx, false);
           let _rearmId = String(_lvl.getBlock(_op0.x - 5, _oy, _op0.z + 5).id || "");
           let _chgId = String(_lvl.getBlock(_op0.x - 4, _oy, _op0.z + 5).id || "");
@@ -7320,11 +7342,11 @@ ServerEvents.commandRegistry(_ev => {
             if (_st && !_st.isEmpty() && String(_st.id) === "superbwarfare:container") { _hasContainer = true; break; }
           }
           _vehDepotOk = Boolean(
-            _upV1 && _upV1.ok && _upV2 && _upV2.ok && _p.getInt("sb_wf_veh_depot_lv_" + _op0.idx) === 2 &&
+            _upV1 && _upV1.ok && _upV2Capped && !_upV2Capped.ok && _upV2 && _upV2.ok && _p.getInt("sb_wf_veh_depot_lv_" + _op0.idx) === 2 &&
             _rearmId === "fcp:rearm_station" && _chgId === "superbwarfare:charging_station" &&
             _vRepaired && _depL && _depL.ok && _hasContainer && _p.getInt("sb_wf_veh_cd_" + _op0.idx) > Number(_srv.tickCount)
           );
-          if (!_vehDepotOk) _err += "vehDepot={lv:" + _p.getInt("sb_wf_veh_depot_lv_" + _op0.idx) + ",blk:" + _rearmId + "/" + _chgId + ",rep:" + _vRepaired + ",ctr:" + _hasContainer + "} ";
+          if (!_vehDepotOk) _err += "vehDepot={lv:" + _p.getInt("sb_wf_veh_depot_lv_" + _op0.idx) + ",cap:" + (_upV2Capped && _upV2Capped.error) + ",blk:" + _rearmId + "/" + _chgId + ",rep:" + _vRepaired + ",ctr:" + _hasContainer + "} ";
         } catch (_eR5D) {
           _err += String(_eR5D);
         } finally {
@@ -7335,6 +7357,7 @@ ServerEvents.commandRegistry(_ev => {
           else if (_curBal < _prevBal) _VE.addBalance(_pl, _prevBal - _curBal);
           if (_op0) {
             _p.putString("sb_wf_owner_" + _op0.idx, _prevOwner);
+            _p.putInt("sb_wf_main_lv_" + _op0.idx, _prevMainLv);
             _p.putInt("sb_wf_ammo_lv_" + _op0.idx, _prevAmmoLv);
             _p.putInt("sb_wf_ammo_stock_" + _op0.idx, _prevAmmoSt);
             _p.putInt("sb_wf_veh_depot_lv_" + _op0.idx, _prevVehLv);

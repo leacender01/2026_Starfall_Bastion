@@ -3,6 +3,14 @@
 > 每個版本一段，最新在最上面。`tools/export_github_release.py` 會把最上面 5 段的第一行摘要寫進 `manifest.json` 的 `changelog`（遊戲內更新通知顯示用）。
 > v0.69 以前的逐版細節見 [docs/archive/](docs/archive/)。
 
+## v0.77.0 — 哨站 v2 雙向變體系統・維修槌工程輪盤・CBC 座式機槍陣地・智慧口徑彈藥庫空投・熔爐補煤與 7×4 雙開機庫門
+- **星海附屬式 v2 哨站全面上線（88 座系統樣板＋147 份零 Create 藍圖）**：攻下敵營後轉為 `Lv0 戰損接管營地`（鎖定附屬建築需先升 `Lv1`），雙軌支援現金或建材升級至 `Lv1–Lv4`（`Lv3/Lv4` 受主基地 `T3/T4` 門檻把關；子設施受主堡等級天花板 `0/1/2/3` 管制），`Lv2` 起分化為 `bunker / medbay / ae2_hub / motor_depot` 四大專精，敵方對應 `bastion / artillery / bio_relay / motor_pool`（隨戰局威脅強度 `max(baseTier, stageTier)` 反攻重建），且重奪已開發據點享 50% 歷史重建折抵與 **12000-tick（10 分鐘）雙向對稱護盾鎖定＋倒數 Bossbar ＋ Xaero `[護盾鎖定]` 標記**。
+- **維修槌工程輪盤 & 新手裝備重整**：初始裝備移除 `celestech:holotablet`，改發 **戰術工程維修槌（`starfall_bastion:repair_hammer`）**；平按右鍵即刻修繕城牆／城門／機槍陣地／載具，按 `R` 或 `Shift+右鍵` 開啟工程輪盤（全息建牆＋第 6 頁「路防藍圖」：`roadblock_dragon_teeth / roadside_mg_nest / roadside_checkpoint`）；戰術通信機專責戰鬥／戰情／經濟／載具／傳送／更新；同步更新遊戲內教學、`/bastion guide / wall / help / support` 與文件。
+- **CBC 座式機槍陣地生命週期**：依基地等級動態上限（Lv0/1=4、Lv2=6、Lv3=8、Lv4+=10），自動記錄腳印原方塊以在 `/bastion mg reclaim` 時 **100% 無損還原道路**；敵軍近身／砲擊／爆炸可破壞為 `destroyed` 狀態，持維修槌免費搶修複原，並鎖定白名單僅允許乘座射擊、全面防堵掉落物白嫖。
+- **智慧口徑匹配空投（Scheme 1）＋徒手開啟軍需箱**：彈藥空投落地為依玩家身上攜帶 TaCZ 槍枝急需口徑自動填入的 **`tacz:ammo_storage`**（Lv2–3 金庫／Lv4+ 鑽庫），搭配並排 **`superbwarfare:small_container`** 存放 SuperbWarfare 彈藥／手榴彈／補給；所有戰術與野外 `small_container` 均已開放 **徒手直接右鍵開啟**（免帶撬棍），照常播 20t 開箱動畫並發放補給。
+- **熔爐自動補煤＋基地 7×4 雙開機庫門＆南向出口通道**：基地與 B1 熔爐每 40t 偵測到可燒物且燃料不足 16 時自動從公共池補充煤炭（保留非煤燃料，亦可 `Shift+右鍵` 手動補至 16 顆）；Lv4–Lv5 基地東南機庫門拓寬加高為 **7 格寬 × 4 格高雙開 `oritech:hangar_door`**，接通 7 格裝甲出口通道直連戰線公路。
+- **道路拓寬與地形穿透修復**：清除彎道中線殘牆／誤植鐵尖刺、僅對深山（`>=18` 格高差）開啟真隧道其餘改走敞開山坡路塹／之字線、支援 `/bastion road widen`（Lv1=5w → Lv2=7w → Lv3=9w 重坦大道）、主基地與哨站升級後自動平滑重整端點道路，並修正所有哨站守軍貼地可通行出生點與三段式 E2E 測試過濾機制。
+
 ## v0.76.1 — 戰線礦點地形修復・T1–T5 裝甲城門板・5 秒砲擊預警・全礦物虛擬化・呼叫機異地搬遷與 Create 防崩
 - **Create 6.0.10 動態結構防崩護欄**：於 `starfall_structurize_bridge` 新增 `CreateObbNullGuardMixin`，攔截 Create / CBC 動態機械結構與實體碰撞時的 `ContinuousOBBCollider.collideMany`（`mf.axis == null`）空指標崩潰，防止伺服端與客戶端閃退或重啟崩潰迴圈。
 - **鎳礦與全礦物公共資源池虛擬化＋商店／金庫全面顯示**：統一 AlmostUnified 跨模組礦錠別名（`celestech:nickel_ingot` → `oritech:nickel_ingot`、各模組鋼錠 → `oritech:steel_ingot`），擴充熔爐自動回收與精煉廠至 35 種原版／模組礦物（含紅石、鑽石、煤、鎳、鉑、鈾、鈦、鋰、鋅、鎢、銀、鉛等），補入初期營地熔爐常駐偵測；新增**手持礦物右鍵金庫直存（Shift+右鍵整包同類存入）**，並同步在金庫浮空字、容器 HUD 與商店頁完整顯示及自動扣用公共資源池。

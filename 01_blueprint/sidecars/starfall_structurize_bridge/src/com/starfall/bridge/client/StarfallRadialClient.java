@@ -2,6 +2,8 @@ package com.starfall.bridge.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -34,12 +36,31 @@ public final class StarfallRadialClient {
         return isCommunicatorStack(player.getMainHandItem()) || isCommunicatorStack(player.getOffhandItem());
     }
 
+    public static boolean isRepairHammerStack(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (key != null && "starfall_bastion:repair_hammer".equals(key.toString())) {
+            return true;
+        }
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        return cd != null && cd.copyTag().getBoolean("sb_repair_hammer");
+    }
+
+    public static boolean isHoldingRepairHammer(Player player) {
+        if (player == null) return false;
+        return isRepairHammerStack(player.getMainHandItem()) || isRepairHammerStack(player.getOffhandItem());
+    }
+
     private static void onKeyInput(InputEvent.Key event) {
         if (StarfallHoloBuilderClient.isActive()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null) return;
-        if (event.getKey() == GLFW.GLFW_KEY_R && event.getAction() == GLFW.GLFW_PRESS && isHoldingCommunicator(mc.player)) {
-            mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_R));
+        if (event.getKey() == GLFW.GLFW_KEY_R && event.getAction() == GLFW.GLFW_PRESS) {
+            if (isHoldingRepairHammer(mc.player)) {
+                mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_R, StarfallRadialScreen.WheelMode.HAMMER));
+            } else if (isHoldingCommunicator(mc.player)) {
+                mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_R, StarfallRadialScreen.WheelMode.COMMUNICATOR));
+            }
         }
     }
 
@@ -47,10 +68,14 @@ public final class StarfallRadialClient {
         if (StarfallHoloBuilderClient.isActive()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null || !event.isUseItem()) return;
-        if (isHoldingCommunicator(mc.player)) {
+        if (isHoldingRepairHammer(mc.player) && mc.player.isShiftKeyDown()) {
             event.setCanceled(true);
             event.setSwingHand(false);
-            mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_USE));
+            mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_USE, StarfallRadialScreen.WheelMode.HAMMER));
+        } else if (isHoldingCommunicator(mc.player)) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_USE, StarfallRadialScreen.WheelMode.COMMUNICATOR));
         }
     }
 }

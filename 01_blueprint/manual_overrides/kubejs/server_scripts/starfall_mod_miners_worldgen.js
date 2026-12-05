@@ -627,6 +627,10 @@ function _sb_cmdOutpostFortify(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverrid
     _sb_replyTarget(_sb_pl || _sb_srv, "§c[橋頭堡強化] 需於有效伺服器環境下執行。");
     return false;
   }
+  if (typeof _sb_upgradeOutpostMain === "function") {
+    let _resMain = _sb_upgradeOutpostMain(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverride, "cash", Boolean(_sb_force));
+    return Boolean(_resMain && _resMain.ok);
+  }
   let _ops = _sb_buildWarfrontOutpostList(_sb_p);
   let _best = null;
   if (_sb_opIdxOverride !== undefined && _sb_opIdxOverride !== null && Number(_sb_opIdxOverride) >= 0) {

@@ -2,16 +2,15 @@
 
 Minecraft 1.21.1 · NeoForge 21.1.268 · 多人合作軍武科技塔防模組包
 
-- **倉庫原則**：全文字化、零第三方 `.jar`、零密鑰。139 個模組（114 個雙端、24 個純客戶端）全部直連 Modrinth／CurseForge 官方 CDN 下載；倉庫只收錄自製橋接模組 `starfall_structurize_bridge` 與內嵌光影包。
-- **開發狀態**：自 v0.73.0 起**功能凍結**，只修 Bug、調整數值與打磨穩定度。每版變更請看 [CHANGELOG.md](CHANGELOG.md)。
+- **倉庫原則**：全文字化、零第三方 `.jar`、零密鑰。141 個模組（116 個雙端、25 個純客戶端）全部直連 Modrinth／CurseForge 官方 CDN 下載；倉庫只收錄自製橋接模組 `starfall_structurize_bridge` 與內嵌光影包。
+- **開發狀態**：積極擴建中（現版本 **`v0.77.0`**），全面導入 `_architect_engine` v2 星海附屬前哨、雙輪盤工程建牆與現代軍武聯防。每版變更請看 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 玩法概要
 
-- **防守核心**：白天在 Factorio 式露天礦點部署挖礦機、用全息藍圖建牆與砲塔，夜晚抵抗逐日增強的陸、空、海三棲屍潮；核心被毀或全隊陣亡會回溯到當日黎明。
-- **科技與經濟**：信用幣（彈藥、補給、建築）與突變核心／加密晶片（科技解鎖）雙軌經濟；CelesTech 五階恆星電網、AE2 物流、Oritech 自動開採。
-- **戰線與載具**：五條戰線上的前哨可駐守佔領、升級駐軍與自動補給；Superb Warfare 與 FCP 軍用載具、TaCZ／DTO 槍械、C4 破城。
-- **終局**：升滿第 5 階以戰略核彈或正面強襲摧毀遠方的敵方異變主堡；Day 120 未通關時超強主宰 Boss 降臨。
-- **多人體驗**：倒地救援（隊友免費、單人可自救）、零友傷、核心可在白天暫停、全繁體中文介面，遊戲內 `/bastion bug`、`/bastion idea` 直接回報問題。
+- **防守核心與雙輪盤工程**：白天在 Factorio 式露天礦點部署挖礦機、持 **戰術工程維修槌（`starfall_bastion:repair_hammer`）** 按 `R` / `Shift+右鍵` 開啟全息建牆（含第 6 頁路防藍圖：龍牙拒馬／機槍掩體／路檢哨）、道路拓寬、前哨管理與 **CBC 座式機槍陣地** 部署／無損回收（平按右鍵即刻修繕城牆與戰車）；「戰術通信機」專責戰情／空襲／經濟／傳送；核心被毀或全隊陣亡會回溯到當日黎明。
+- **科技、全礦物池與智慧補給**：信用幣與 35 種全礦物公共資源池（含基底與 HQ/B1 熔爐 40t 自動從公共池補煤＋`Shift+右鍵`手動補煤、手持礦物右鍵金庫直存）、CelesTech 五階恆星電網、AE2 物流、Oritech 自動開採；呼叫補給空投會依玩家攜帶武器智慧匹配口徑產生 **TaCZ 彈藥庫（`tacz:ammo_storage`）** ＋ **徒手即可開啟** 的 `superbwarfare:small_container` 軍需箱。
+- **戰線 v2 哨站、道路拓寬與 7×4 機庫**：五條戰線具備隨山坡地形展開的 **Lv0–Lv4 我方哨站 & T1–T5 敵方要塞**（雙向 4 大變體：`火力/醫護/AE2/裝甲` vs `碉堡/防空砲陣/蟲巢中繼/裝甲集結場`），含 10 分鐘雙向護盾鎖定、歷史重建 5 折、5→7→9 格重坦大道分階拓寬，以及基地東南角升級 **7×4 雙開機庫門與南向裝甲延伸道**；支援無地底 7 格挑高 T1–T5 城門與 `/bastion relocate` 異地搬遷重開。
+- **終局與多人體驗**：升滿第 5 階以戰略核彈或正面強襲摧毀具備直連解除保護的敵方異變主堡（Day 120 未通關時超強主宰 Boss 降臨）；倒地救援（隊友免費、單人可自救）、零友傷、白天暫停、全繁體中文介面，遊戲內 `/bastion bug`、`/bastion idea` 直接回報。
 
 舊版逐版功能說明已移到 [docs/archive/README_feature_history.md](docs/archive/README_feature_history.md)。
 
@@ -45,7 +44,7 @@ Minecraft 1.21.1 · NeoForge 21.1.268 · 多人合作軍武科技塔防模組包
 ```bash
 python tools/ci_check.py                      # 靜態閘門（含覆蓋率閘門）
 python tests_e2e/run_e2e.py --mode fast       # 日常改動用的熱重載快驗
-python tools/release.py --tag v0.74.1         # 發版：全套 E2E → 打標籤 → 推送 → 確認 Release 資產
+python tools/release.py --tag v0.77.0         # 發版：全套 E2E → 打標籤 → 推送 → 確認 Release 資產
 ```
 
 推上 `v*` 標籤後，GitHub Actions 會自動建立 Release 差分包並更新 GitHub Pages 的 packwiz 站，玩家下次啟動即自動更新。

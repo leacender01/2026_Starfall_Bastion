@@ -18,7 +18,8 @@ public final class StarfallWallPickerScreen extends Screen {
             "Lv2 Hesco",
             "Lv3 深板岩",
             "Lv4 裝甲牆",
-            "Lv5 星核堡"
+            "Lv5 星核堡",
+            "路防藍圖"
     };
 
     private static final int[] TIER_COLORS = {
@@ -26,7 +27,8 @@ public final class StarfallWallPickerScreen extends Screen {
             0x38BDF8,
             0xA78BFA,
             0xF59E0B,
-            0xF43F5E
+            0xF43F5E,
+            0x22D3EE
     };
 
     private static int selectedTier = 1;
@@ -66,16 +68,16 @@ public final class StarfallWallPickerScreen extends Screen {
 
         int segW = 48;
         int segX = left + panelW - segW - 10;
-        StarfallCelesTheme.drawSegmentedBar(gg, segX, top + 9, segW, 7, 5, selectedTier / 5.0F, accent, StarfallCelesTheme.CARD_DIM);
+        StarfallCelesTheme.drawSegmentedBar(gg, segX, top + 9, segW, 7, 6, selectedTier / 6.0F, accent, StarfallCelesTheme.CARD_DIM);
         gg.drawString(this.font, trimToFit("§6§l[CelesTech 戰術工程] §f防線藍圖（準星即時鋪設）", Math.max(80, segX - left - 18)), left + 10, top + 9, StarfallCelesTheme.TEXT_BRIGHT);
 
-        // 5 Tier Tabs
+        // 6 Tier Tabs
         hoveredTab = -1;
-        int tabGap = 6;
-        int tabW = (panelW - 20 - tabGap * 4) / 5;
+        int tabGap = 5;
+        int tabW = (panelW - 20 - tabGap * 5) / 6;
         int tabY = top + 32;
         int tabH = 20;
-        for (int t = 1; t <= 5; t++) {
+        for (int t = 1; t <= 6; t++) {
             int tx = left + 10 + (t - 1) * (tabW + tabGap);
             boolean active = (t == selectedTier);
             boolean hov = (mouseX >= tx && mouseX < tx + tabW && mouseY >= tabY && mouseY < tabY + tabH);
@@ -159,7 +161,7 @@ public final class StarfallWallPickerScreen extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
         Minecraft mc = this.minecraft;
-        if (hoveredTab >= 1 && hoveredTab <= 5) {
+        if (hoveredTab >= 1 && hoveredTab <= 6) {
             selectedTier = hoveredTab;
             playClick(mc);
             return true;
@@ -190,7 +192,7 @@ public final class StarfallWallPickerScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_5) {
+        if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_6) {
             selectedTier = (keyCode - GLFW.GLFW_KEY_1) + 1;
             playClick(this.minecraft);
             return true;

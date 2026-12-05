@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "pack": "starfall_architect",
-  "template_count": 51,
+  "template_count": 88,
   "templates": {
     "base/command_hub_t1": {
       "size": [
@@ -1449,383 +1449,2736 @@
         ]
       ]
     },
-    "outposts/friendly_t1": {
+    "outposts/friendly_lv0_ruins": {
       "size": [
-        25,
-        10,
-        25
+        57,
+        16,
+        53
       ],
-      "multi_tile": false,
+      "multi_tile": true,
       "tiles": [
         {
-          "template": "starfall_architect:outposts/friendly_t1",
+          "template": "starfall_architect:outposts/friendly_lv0_ruins/tile_0",
           "offset": [
             0,
             0,
             0
           ],
           "size": [
-            25,
-            10,
+            36,
+            16,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_lv0_ruins/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            21,
+            13,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_lv0_ruins/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            9,
+            17
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_lv0_ruins/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            21,
+            8,
+            17
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        27,
+        0,
+        25
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_lv1_standard": {
+      "size": [
+        35,
+        19,
+        35
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_lv1_standard",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            35,
+            19,
+            35
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        21,
+        0,
+        17
+      ],
+      "gate_clear_width": 5
+    },
+    "outposts/friendly_bunker_lv2": {
+      "size": [
+        48,
+        24,
+        45
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv2",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            48,
+            24,
+            45
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        24,
+        0,
+        22
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_bunker_lv3": {
+      "size": [
+        63,
+        27,
+        59
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv3/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            27,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            27,
+            15,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            16,
+            23
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            27,
+            9,
+            23
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        31,
+        0,
+        29
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_bunker_lv4": {
+      "size": [
+        73,
+        32,
+        69
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            32,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            16,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            24,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            13,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
             25
           ]
         }
       ],
-      "deco_boxes": [
-        [
-          5,
-          0,
-          17,
-          7,
-          2,
-          18
-        ]
-      ]
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
+    },
+    "outposts/friendly_medbay_lv2": {
+      "size": [
+        48,
+        18,
+        45
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv2",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            48,
+            18,
+            45
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        24,
+        0,
+        22
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_medbay_lv3": {
+      "size": [
+        63,
+        21,
+        59
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv3/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            21,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            27,
+            18,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            15,
+            23
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            27,
+            9,
+            23
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        31,
+        0,
+        29
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_medbay_lv4": {
+      "size": [
+        73,
+        26,
+        69
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv4/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            26,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            19,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv4/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv4/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            24,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv4/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            12,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_medbay_lv4/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
+    },
+    "outposts/friendly_ae2_hub_lv2": {
+      "size": [
+        48,
+        25,
+        45
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv2",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            48,
+            25,
+            45
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        24,
+        0,
+        22
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_ae2_hub_lv3": {
+      "size": [
+        63,
+        28,
+        59
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv3/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            28,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            27,
+            18,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            16,
+            23
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            27,
+            9,
+            23
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        31,
+        0,
+        29
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_ae2_hub_lv4": {
+      "size": [
+        73,
+        33,
+        69
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv4/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            33,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            19,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv4/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv4/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            31,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv4/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            10,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_ae2_hub_lv4/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
+    },
+    "outposts/friendly_motor_depot_lv2": {
+      "size": [
+        48,
+        18,
+        45
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv2",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            48,
+            18,
+            45
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        24,
+        0,
+        22
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_motor_depot_lv3": {
+      "size": [
+        63,
+        20,
+        59
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv3/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            20,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            27,
+            14,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            19,
+            23
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            27,
+            9,
+            23
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        31,
+        0,
+        29
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_motor_depot_lv4": {
+      "size": [
+        73,
+        24,
+        69
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv4/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            24,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            14,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv4/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv4/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            23,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv4/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            11,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_motor_depot_lv4/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
+    },
+    "outposts/enemy_bastion_t1": {
+      "size": [
+        35,
+        16,
+        33
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t1",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            35,
+            16,
+            33
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        21,
+        0,
+        16
+      ],
+      "gate_clear_width": 5
+    },
+    "outposts/enemy_bastion_t2": {
+      "size": [
+        46,
+        18,
+        43
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t2",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            46,
+            18,
+            43
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        23,
+        0,
+        21
+      ],
+      "gate_clear_width": 5
+    },
+    "outposts/enemy_bastion_t3": {
+      "size": [
+        57,
+        20,
+        53
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t3/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            20,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            21,
+            15,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            9,
+            17
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            21,
+            9,
+            17
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        28,
+        0,
+        26
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/enemy_bastion_t4": {
+      "size": [
+        65,
+        20,
+        61
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t4/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            20,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            29,
+            19,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t4/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            19,
+            25
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t4/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            29,
+            9,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        32,
+        0,
+        30
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/enemy_bastion_t5": {
+      "size": [
+        73,
+        24,
+        69
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            24,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            20,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            23,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            13,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
+    },
+    "outposts/enemy_artillery_t1": {
+      "size": [
+        35,
+        18,
+        33
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t1",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            35,
+            18,
+            33
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        21,
+        0,
+        16
+      ],
+      "gate_clear_width": 5
+    },
+    "outposts/enemy_artillery_t2": {
+      "size": [
+        46,
+        20,
+        43
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t2",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            46,
+            20,
+            43
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        23,
+        0,
+        21
+      ],
+      "gate_clear_width": 5
+    },
+    "outposts/enemy_artillery_t3": {
+      "size": [
+        57,
+        23,
+        53
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t3/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            23,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            21,
+            13,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            9,
+            17
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            21,
+            9,
+            17
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        28,
+        0,
+        26
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/enemy_artillery_t4": {
+      "size": [
+        65,
+        24,
+        61
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t4/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            24,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            29,
+            13,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t4/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            18,
+            25
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t4/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            29,
+            9,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        32,
+        0,
+        30
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/enemy_artillery_t5": {
+      "size": [
+        73,
+        29,
+        69
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t5/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            29,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t5/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            13,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t5/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t5/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            23,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t5/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            13,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_artillery_t5/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
+    },
+    "outposts/enemy_bio_relay_t1": {
+      "size": [
+        35,
+        20,
+        33
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t1",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            35,
+            20,
+            33
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        21,
+        0,
+        16
+      ],
+      "gate_clear_width": 5
+    },
+    "outposts/enemy_bio_relay_t2": {
+      "size": [
+        46,
+        23,
+        43
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t2",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            46,
+            23,
+            43
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        23,
+        0,
+        21
+      ],
+      "gate_clear_width": 5
+    },
+    "outposts/enemy_bio_relay_t3": {
+      "size": [
+        57,
+        26,
+        53
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t3/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            26,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            21,
+            18,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            9,
+            17
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            21,
+            9,
+            17
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        28,
+        0,
+        26
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/enemy_bio_relay_t4": {
+      "size": [
+        65,
+        27,
+        61
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t4/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            27,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            29,
+            19,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t4/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            26,
+            25
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t4/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            29,
+            9,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        32,
+        0,
+        30
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/enemy_bio_relay_t5": {
+      "size": [
+        73,
+        32,
+        69
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t5/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            32,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t5/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            20,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t5/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t5/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            31,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t5/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            11,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bio_relay_t5/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
+    },
+    "outposts/enemy_motor_pool_t1": {
+      "size": [
+        35,
+        19,
+        33
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t1",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            35,
+            19,
+            33
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        21,
+        0,
+        16
+      ],
+      "gate_clear_width": 5
+    },
+    "outposts/enemy_motor_pool_t2": {
+      "size": [
+        46,
+        21,
+        43
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t2",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            46,
+            21,
+            43
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        23,
+        0,
+        21
+      ],
+      "gate_clear_width": 5
+    },
+    "outposts/enemy_motor_pool_t3": {
+      "size": [
+        57,
+        23,
+        53
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t3/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            23,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            21,
+            14,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            9,
+            17
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            21,
+            9,
+            17
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        28,
+        0,
+        26
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/enemy_motor_pool_t4": {
+      "size": [
+        65,
+        23,
+        61
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t4/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            23,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            29,
+            14,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t4/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            20,
+            25
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t4/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            29,
+            11,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        32,
+        0,
+        30
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/enemy_motor_pool_t5": {
+      "size": [
+        73,
+        27,
+        69
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t5/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            27,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t5/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            14,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t5/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t5/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            27,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t5/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            14,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_motor_pool_t5/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
+    },
+    "outposts/friendly_t1": {
+      "size": [
+        35,
+        19,
+        35
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_lv1_standard",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            35,
+            19,
+            35
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        21,
+        0,
+        17
+      ],
+      "gate_clear_width": 5
     },
     "outposts/friendly_t2": {
       "size": [
-        25,
-        11,
-        25
+        48,
+        24,
+        45
       ],
       "multi_tile": false,
       "tiles": [
         {
-          "template": "starfall_architect:outposts/friendly_t2",
+          "template": "starfall_architect:outposts/friendly_bunker_lv2",
           "offset": [
             0,
             0,
             0
           ],
           "size": [
-            25,
-            11,
+            48,
+            24,
+            45
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        24,
+        0,
+        22
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_t3": {
+      "size": [
+        63,
+        27,
+        59
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv3/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            27,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            27,
+            15,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            16,
+            23
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            27,
+            9,
+            23
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        31,
+        0,
+        29
+      ],
+      "gate_clear_width": 7
+    },
+    "outposts/friendly_t4": {
+      "size": [
+        73,
+        32,
+        69
+      ],
+      "multi_tile": true,
+      "tiles": [
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_0",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            32,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            16,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            24,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            13,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
             25
           ]
         }
       ],
-      "deco_boxes": [
-        [
-          5,
-          0,
-          17,
-          7,
-          2,
-          18
-        ]
-      ]
-    },
-    "outposts/friendly_t3": {
-      "size": [
-        27,
-        12,
-        27
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
       ],
-      "multi_tile": false,
-      "tiles": [
-        {
-          "template": "starfall_architect:outposts/friendly_t3",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "size": [
-            27,
-            12,
-            27
-          ]
-        }
-      ],
-      "deco_boxes": [
-        [
-          6,
-          0,
-          18,
-          8,
-          2,
-          19
-        ],
-        [
-          6,
-          2,
-          7,
-          6,
-          3,
-          7
-        ]
-      ]
-    },
-    "outposts/friendly_t4": {
-      "size": [
-        27,
-        13,
-        27
-      ],
-      "multi_tile": false,
-      "tiles": [
-        {
-          "template": "starfall_architect:outposts/friendly_t4",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "size": [
-            27,
-            13,
-            27
-          ]
-        }
-      ],
-      "deco_boxes": [
-        [
-          6,
-          0,
-          18,
-          8,
-          2,
-          19
-        ],
-        [
-          6,
-          2,
-          7,
-          6,
-          3,
-          7
-        ]
-      ]
+      "gate_clear_width": 9
     },
     "outposts/friendly_t5": {
       "size": [
-        27,
-        14,
-        27
+        73,
+        32,
+        69
       ],
-      "multi_tile": false,
+      "multi_tile": true,
       "tiles": [
         {
-          "template": "starfall_architect:outposts/friendly_t5",
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_0",
           "offset": [
             0,
             0,
             0
           ],
           "size": [
-            27,
-            14,
-            27
+            36,
+            32,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            16,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            24,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            13,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/friendly_bunker_lv4/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
+            25
           ]
         }
       ],
-      "deco_boxes": [
-        [
-          6,
-          0,
-          18,
-          8,
-          2,
-          19
-        ],
-        [
-          6,
-          2,
-          7,
-          6,
-          3,
-          7
-        ]
-      ]
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
     },
     "outposts/enemy_t1": {
       "size": [
-        27,
-        10,
-        27
+        35,
+        16,
+        33
       ],
       "multi_tile": false,
       "tiles": [
         {
-          "template": "starfall_architect:outposts/enemy_t1",
+          "template": "starfall_architect:outposts/enemy_bastion_t1",
           "offset": [
             0,
             0,
             0
           ],
           "size": [
-            27,
-            10,
-            27
+            35,
+            16,
+            33
           ]
         }
       ],
-      "deco_boxes": [
-        [
-          6,
-          0,
-          18,
-          9,
-          3,
-          19
-        ]
-      ]
+      "deco_boxes": [],
+      "center_rel": [
+        21,
+        0,
+        16
+      ],
+      "gate_clear_width": 5
     },
     "outposts/enemy_t2": {
       "size": [
-        27,
-        11,
-        27
+        46,
+        18,
+        43
       ],
       "multi_tile": false,
       "tiles": [
         {
-          "template": "starfall_architect:outposts/enemy_t2",
+          "template": "starfall_architect:outposts/enemy_bastion_t2",
           "offset": [
             0,
             0,
             0
           ],
           "size": [
-            27,
-            11,
-            27
+            46,
+            18,
+            43
           ]
         }
       ],
-      "deco_boxes": [
-        [
-          6,
-          0,
-          18,
-          9,
-          3,
-          19
-        ]
-      ]
+      "deco_boxes": [],
+      "center_rel": [
+        23,
+        0,
+        21
+      ],
+      "gate_clear_width": 5
     },
     "outposts/enemy_t3": {
       "size": [
-        27,
-        12,
-        27
+        57,
+        20,
+        53
       ],
-      "multi_tile": false,
+      "multi_tile": true,
       "tiles": [
         {
-          "template": "starfall_architect:outposts/enemy_t3",
+          "template": "starfall_architect:outposts/enemy_bastion_t3/tile_0",
           "offset": [
             0,
             0,
             0
           ],
           "size": [
-            27,
-            12,
-            27
+            36,
+            20,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t3/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            21,
+            15,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t3/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            9,
+            17
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t3/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            21,
+            9,
+            17
           ]
         }
       ],
-      "deco_boxes": [
-        [
-          6,
-          0,
-          18,
-          9,
-          3,
-          19
-        ],
-        [
-          6,
-          2,
-          7,
-          6,
-          3,
-          7
-        ]
-      ]
+      "deco_boxes": [],
+      "center_rel": [
+        28,
+        0,
+        26
+      ],
+      "gate_clear_width": 7
     },
     "outposts/enemy_t4": {
       "size": [
-        27,
-        13,
-        27
+        65,
+        20,
+        61
       ],
-      "multi_tile": false,
+      "multi_tile": true,
       "tiles": [
         {
-          "template": "starfall_architect:outposts/enemy_t4",
+          "template": "starfall_architect:outposts/enemy_bastion_t4/tile_0",
           "offset": [
             0,
             0,
             0
           ],
           "size": [
-            27,
-            13,
-            27
+            36,
+            20,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t4/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            29,
+            19,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t4/tile_2",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            19,
+            25
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t4/tile_3",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            29,
+            9,
+            25
           ]
         }
       ],
-      "deco_boxes": [
-        [
-          6,
-          0,
-          18,
-          9,
-          3,
-          19
-        ],
-        [
-          6,
-          2,
-          7,
-          6,
-          3,
-          7
-        ]
-      ]
+      "deco_boxes": [],
+      "center_rel": [
+        32,
+        0,
+        30
+      ],
+      "gate_clear_width": 7
     },
     "outposts/enemy_t5": {
       "size": [
-        27,
-        14,
-        27
+        73,
+        24,
+        69
       ],
-      "multi_tile": false,
+      "multi_tile": true,
       "tiles": [
         {
-          "template": "starfall_architect:outposts/enemy_t5",
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_0",
           "offset": [
             0,
             0,
             0
           ],
           "size": [
-            27,
-            14,
-            27
+            36,
+            24,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_1",
+          "offset": [
+            36,
+            0,
+            0
+          ],
+          "size": [
+            36,
+            20,
+            36
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_2",
+          "offset": [
+            72,
+            2,
+            1
+          ],
+          "size": [
+            1,
+            1,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_3",
+          "offset": [
+            0,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            23,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_4",
+          "offset": [
+            36,
+            0,
+            36
+          ],
+          "size": [
+            36,
+            13,
+            33
+          ]
+        },
+        {
+          "template": "starfall_architect:outposts/enemy_bastion_t5/tile_5",
+          "offset": [
+            72,
+            2,
+            41
+          ],
+          "size": [
+            1,
+            1,
+            25
           ]
         }
       ],
-      "deco_boxes": [
-        [
-          6,
-          0,
-          18,
-          9,
-          3,
-          19
-        ],
-        [
-          6,
-          2,
-          7,
-          6,
-          3,
-          7
-        ]
-      ]
+      "deco_boxes": [],
+      "center_rel": [
+        36,
+        0,
+        34
+      ],
+      "gate_clear_width": 9
+    },
+    "roadforts/roadblock_dragon_teeth": {
+      "size": [
+        17,
+        10,
+        11
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:roadforts/roadblock_dragon_teeth",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            17,
+            10,
+            11
+          ]
+        }
+      ],
+      "deco_boxes": []
+    },
+    "roadforts/roadside_mg_nest": {
+      "size": [
+        13,
+        7,
+        13
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:roadforts/roadside_mg_nest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            13,
+            7,
+            13
+          ]
+        }
+      ],
+      "deco_boxes": []
+    },
+    "roadforts/roadside_checkpoint": {
+      "size": [
+        19,
+        10,
+        11
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:roadforts/roadside_checkpoint",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            19,
+            10,
+            11
+          ]
+        }
+      ],
+      "deco_boxes": []
     }
   }
 }

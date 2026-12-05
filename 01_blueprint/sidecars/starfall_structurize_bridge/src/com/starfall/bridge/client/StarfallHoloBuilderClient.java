@@ -315,7 +315,7 @@ public final class StarfallHoloBuilderClient {
         if (mc.options != null && mc.options.keyPlayerList != null) {
             mc.options.keyPlayerList.setDown(false);
         }
-        if (mc.player == null || mc.level == null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) {
+        if (mc.player == null || mc.level == null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) {
             activePreset = null;
         }
     }
@@ -352,7 +352,7 @@ public final class StarfallHoloBuilderClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
 
-        boolean hasWall = (activePreset != null && StarfallRadialClient.isHoldingCommunicator(mc.player));
+        boolean hasWall = (activePreset != null && StarfallRadialClient.isHoldingRepairHammer(mc.player));
         List<DamagedGhost> dmgList = damagedGhosts;
         boolean hasDamaged = (dmgList != null && !dmgList.isEmpty());
         if (!hasWall && !hasDamaged) return;
@@ -445,7 +445,7 @@ public final class StarfallHoloBuilderClient {
             gg.drawCenteredString(mc.font, dText, sw / 2, dy + 4, StarfallCelesTheme.TEXT_BRIGHT);
         }
 
-        if (activePreset == null || !StarfallRadialClient.isHoldingCommunicator(mc.player)) return;
+        if (activePreset == null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) return;
 
         String line1 = "§b§l[全息實景投影] §f" + activePreset.title
                 + " §7| §e" + StarfallWallPresets.formatCoins(activePreset.copperCost)

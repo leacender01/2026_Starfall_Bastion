@@ -953,6 +953,7 @@ def run_tier2_suite(
             srv.rcon_command(f"effect clear {TEST_PLAYER_P1}")
             run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
+            srv.rcon_command(f"clear {TEST_PLAYER_P1} superbwarfare:medical_kit")
             run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
             p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")

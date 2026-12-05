@@ -12,6 +12,24 @@ from typing import Any, Callable
 from config import KNOWN_BASELINE_V0220, PACK_DIR, TOOLS_DIR
 
 _CI_CHECK_CACHE: tuple[bool, str] | None = None
+_ACTIVE_INCLUDE_CASES: set[str] | None = None
+_ACTIVE_EXCLUDE_CASES: set[str] | None = None
+
+
+def set_case_filter(include_ids: set[str] | None = None, exclude_ids: set[str] | None = None) -> None:
+    """Restrict execute_test_case() for targeted Phase 2 / Phase 3 re-runs."""
+    global _ACTIVE_INCLUDE_CASES, _ACTIVE_EXCLUDE_CASES
+    _ACTIVE_INCLUDE_CASES = {str(x).strip().upper() for x in include_ids if str(x).strip()} if include_ids else None
+    _ACTIVE_EXCLUDE_CASES = {str(x).strip().upper() for x in exclude_ids if str(x).strip()} if exclude_ids else None
+
+
+def is_case_selected(test_id: str) -> bool:
+    tid = str(test_id).strip().upper()
+    if _ACTIVE_INCLUDE_CASES is not None and tid not in _ACTIVE_INCLUDE_CASES:
+        return False
+    if _ACTIVE_EXCLUDE_CASES is not None and tid in _ACTIVE_EXCLUDE_CASES:
+        return False
+    return True
 
 
 def get_cached_ci_check_result(force_refresh: bool = False) -> tuple[bool, str]:
@@ -149,6 +167,19 @@ def execute_test_case(
     fn: Callable[[], tuple[bool, str]],
 ) -> dict[str, Any]:
     """Run a single test callable and catch unexpected harness exceptions cleanly."""
+    if not is_case_selected(test_id):
+        return {
+            "test_id": test_id,
+            "tier": tier,
+            "area": area,
+            "feature_ids": feature_ids,
+            "description": description,
+            "status": "SKIPPED_FILTER",
+            "passed": True,
+            "detail": "Skipped by --cases/--only-failed/--remaining filter",
+            "error": "",
+            "duration_sec": 0.0,
+        }
     t0 = time.monotonic()
     try:
         passed, detail = fn()

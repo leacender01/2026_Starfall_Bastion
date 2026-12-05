@@ -12,6 +12,11 @@ public final class StarfallRadialScreen extends Screen {
         HOLD_USE
     }
 
+    public enum WheelMode {
+        COMMUNICATOR,
+        HAMMER
+    }
+
     public enum SliceAction {
         COMMAND,
         OPEN_QUESTS,
@@ -36,25 +41,45 @@ public final class StarfallRadialScreen extends Screen {
         }
     }
 
-    private static final Slice[] SLICES = new Slice[] {
+    private static final Slice[] COMMUNICATOR_SLICES = new Slice[] {
             new Slice("任務書", "開啟 FTB Quests", 0x38BDF8, "ftbquests open_book", SliceAction.OPEN_QUESTS),
-            new Slice("全息建牆", "Lv1-5 準星即時鋪設", 0xF59E0B, "", SliceAction.OPEN_WALL_BUILDER),
             new Slice("精準空襲", "2 鐵幣 / 信標", 0xF87171, "bastion radial airstrike", SliceAction.COMMAND),
             new Slice("緊急空投", "挑選 4 種補給箱", 0x2DD4BF, "", SliceAction.OPEN_AIRDROP_PICKER),
             new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", SliceAction.COMMAND),
-            new Slice("礦點挖機", "呼叫建設 / 升級", 0xFB923C, "bastion radial miner", SliceAction.COMMAND),
+            new Slice("商店總覽", "軍武・補給交易", 0xFB923C, "bastion shop", SliceAction.COMMAND),
             new Slice("戰情指揮", "戰報・開戰・搬遷", 0xA78BFA, "", SliceAction.OPEN_COMMAND_MENU),
             new Slice("傳送網路", "前線 / 礦點傳送", 0x22D3EE, "bastion radial tp", SliceAction.COMMAND),
-            new Slice("搶修 / 更新", "修電廠 / 查新版", 0x4ADE80, "bastion radial ops", SliceAction.COMMAND)
+            new Slice("更新檢查", "查新版 / 伺服器", 0x4ADE80, "bastion update check", SliceAction.COMMAND)
+    };
+
+    private static final Slice[] HAMMER_SLICES = new Slice[] {
+            new Slice("城牆路防", "Lv1-5 與路防藍圖", 0xF59E0B, "", SliceAction.OPEN_WALL_BUILDER),
+            new Slice("升級主基地", "基地擴編 / 防線進化", 0x38BDF8, "bastion upgrade", SliceAction.COMMAND),
+            new Slice("據點建設", "前哨升級 / 分支切換", 0x22D3EE, "bastion outpost", SliceAction.COMMAND),
+            new Slice("道路拓寬", "公路拓寬與平滑接軌", 0x94A3B8, "bastion road", SliceAction.COMMAND),
+            new Slice("機槍陣地", "部署 / 補給 CBC 機槍", 0x4ADE80, "bastion mg", SliceAction.COMMAND),
+            new Slice("回收陣地", "安全拆除保留路面", 0xF87171, "bastion mg reclaim", SliceAction.COMMAND),
+            new Slice("搶修防線", "總修復城牆機槍電網", 0xFBBF24, "bastion repair all", SliceAction.COMMAND),
+            new Slice("礦點挖機", "呼叫建設 / 升級礦機", 0xFB923C, "bastion radial miner", SliceAction.COMMAND)
     };
 
     private final TriggerMode mode;
+    private final WheelMode wheelMode;
     private int hoveredIndex = -1;
     private boolean executed = false;
 
     public StarfallRadialScreen(TriggerMode mode) {
-        super(Component.literal("戰術通信輪盤"));
+        this(mode, WheelMode.COMMUNICATOR);
+    }
+
+    public StarfallRadialScreen(TriggerMode mode, WheelMode wheelMode) {
+        super(Component.literal(wheelMode == WheelMode.HAMMER ? "修復鐵槌工程輪盤" : "戰術通信輪盤"));
         this.mode = mode;
+        this.wheelMode = (wheelMode != null) ? wheelMode : WheelMode.COMMUNICATOR;
+    }
+
+    private Slice[] activeSlices() {
+        return (this.wheelMode == WheelMode.HAMMER) ? HAMMER_SLICES : COMMUNICATOR_SLICES;
     }
 
     @Override
@@ -94,23 +119,24 @@ public final class StarfallRadialScreen extends Screen {
                 ? Math.min(82.0, Math.max(54.0, (this.height / 2.0) - cardHalfH - 22.0))
                 : Math.min(116.0, Math.max(82.0, (this.height / 2.0) - cardHalfH - 30.0));
 
-        hoveredIndex = computeHoveredSector(mouseX - cx, mouseY - cy, orbitRX, orbitRY, cardHalfW, cardHalfH);
+        Slice[] slices = activeSlices();
+        hoveredIndex = computeHoveredSector(mouseX - cx, mouseY - cy, orbitRX, orbitRY, cardHalfW, cardHalfH, slices.length);
 
         int hubR = compactViewport ? 28 : 34;
         int hubH = compactViewport ? 17 : 20;
 
         gg.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
-        drawRingRect(gg, cx, cy, hubR + 4, hubH + 4, 0x99FF9A3A);
+        drawRingRect(gg, cx, cy, hubR + 4, hubH + 4, (this.wheelMode == WheelMode.HAMMER) ? 0x9938BDF8 : 0x99FF9A3A);
         drawEllipseOutline(gg, cx, cy, orbitRX, orbitRY, 0x665A626D);
 
-        double stepRad = (Math.PI * 2.0) / SLICES.length;
+        double stepRad = (Math.PI * 2.0) / slices.length;
         boolean compactText = (cardHalfW < 48 || cardHalfH < 18);
 
-        for (int i = 0; i < SLICES.length; i++) {
+        for (int i = 0; i < slices.length; i++) {
             double ang = -Math.PI / 2.0 + i * stepRad;
             int bx = (int) Math.round(cx + Math.cos(ang) * orbitRX);
             int by = (int) Math.round(cy + Math.sin(ang) * orbitRY);
-            Slice s = SLICES[i];
+            Slice s = slices[i];
             boolean hov = (i == hoveredIndex);
 
             int bg = hov ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG;
@@ -144,15 +170,15 @@ public final class StarfallRadialScreen extends Screen {
 
         gg.fill(cx - hubR, cy - hubH, cx + hubR, cy + hubH, StarfallCelesTheme.CHASSIS_BG);
         StarfallCelesTheme.drawOutline(gg, cx - hubR, cy - hubH, hubR * 2, hubH * 2, StarfallCelesTheme.STEEL_BORDER);
-        int hubAccent = (hoveredIndex >= 0) ? (0xFF000000 | SLICES[hoveredIndex].accentRgb) : StarfallCelesTheme.ACCENT;
+        int hubAccent = (hoveredIndex >= 0) ? (0xFF000000 | slices[hoveredIndex].accentRgb) : StarfallCelesTheme.ACCENT;
         gg.fill(cx - hubR, cy - hubH, cx + hubR, cy - hubH + 3, hubAccent);
         gg.fill(cx - hubR, cy + hubH - 3, cx + hubR, cy + hubH, hubAccent);
         StarfallCelesTheme.drawCornerBrackets(gg, cx - hubR, cy - hubH, hubR * 2, hubH * 2, 7, hubAccent);
         if (hoveredIndex >= 0) {
-            gg.drawCenteredString(this.font, SLICES[hoveredIndex].title, cx, cy - 10, StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawCenteredString(this.font, slices[hoveredIndex].title, cx, cy - 10, StarfallCelesTheme.TEXT_BRIGHT);
             gg.drawCenteredString(this.font, "放開執行", cx, cy + 3, StarfallCelesTheme.ACCENT_2);
         } else {
-            gg.drawCenteredString(this.font, "戰術輪盤", cx, cy - 10, StarfallCelesTheme.ACCENT);
+            gg.drawCenteredString(this.font, (this.wheelMode == WheelMode.HAMMER) ? "工程輪盤" : "戰術輪盤", cx, cy - 10, StarfallCelesTheme.ACCENT);
             gg.drawCenteredString(this.font, "放開取消", cx, cy + 3, StarfallCelesTheme.TEXT);
         }
 
@@ -177,11 +203,11 @@ public final class StarfallRadialScreen extends Screen {
         }
     }
 
-    private static int computeHoveredSector(double dx, double dy, double orbitRX, double orbitRY, int cardHalfW, int cardHalfH) {
+    private static int computeHoveredSector(double dx, double dy, double orbitRX, double orbitRY, int cardHalfW, int cardHalfH, int sliceCount) {
         double dist = Math.hypot(dx, dy);
-        if (dist < 22.0) return -1;
-        double stepRad = (Math.PI * 2.0) / SLICES.length;
-        for (int i = 0; i < SLICES.length; i++) {
+        if (dist < 22.0 || sliceCount <= 0) return -1;
+        double stepRad = (Math.PI * 2.0) / sliceCount;
+        for (int i = 0; i < sliceCount; i++) {
             double ang = -Math.PI / 2.0 + i * stepRad;
             int bx = (int) Math.round(Math.cos(ang) * orbitRX);
             int by = (int) Math.round(Math.sin(ang) * orbitRY);
@@ -191,9 +217,9 @@ public final class StarfallRadialScreen extends Screen {
         }
         double deg = Math.toDegrees(Math.atan2(dx / Math.max(1.0, orbitRX), -dy / Math.max(1.0, orbitRY)));
         if (deg < 0.0) deg += 360.0;
-        double sectorSize = 360.0 / SLICES.length;
+        double sectorSize = 360.0 / sliceCount;
         int idx = (int) Math.floor(((deg + sectorSize * 0.5) % 360.0) / sectorSize);
-        if (idx < 0 || idx >= SLICES.length) return -1;
+        if (idx < 0 || idx >= sliceCount) return -1;
         return idx;
     }
 
@@ -209,7 +235,7 @@ public final class StarfallRadialScreen extends Screen {
             double orbitRY = compactViewport
                     ? Math.min(82.0, Math.max(54.0, (this.height / 2.0) - cardHalfH - 22.0))
                     : Math.min(116.0, Math.max(82.0, (this.height / 2.0) - cardHalfH - 30.0));
-            hoveredIndex = computeHoveredSector(mouseX - (this.width / 2.0), mouseY - (this.height / 2.0), orbitRX, orbitRY, cardHalfW, cardHalfH);
+            hoveredIndex = computeHoveredSector(mouseX - (this.width / 2.0), mouseY - (this.height / 2.0), orbitRX, orbitRY, cardHalfW, cardHalfH, activeSlices().length);
             triggerAndClose();
             return true;
         }
@@ -228,9 +254,10 @@ public final class StarfallRadialScreen extends Screen {
         int idx = hoveredIndex;
         Minecraft mc = this.minecraft;
         this.onClose();
-        if (idx < 0 || idx >= SLICES.length || mc == null || mc.player == null) return;
+        Slice[] slices = activeSlices();
+        if (idx < 0 || idx >= slices.length || mc == null || mc.player == null) return;
 
-        Slice s = SLICES[idx];
+        Slice s = slices[idx];
         if (s.action == SliceAction.OPEN_QUESTS) {
             try {
                 Class<?> cls = Class.forName("dev.ftb.mods.ftbquests.client.FTBQuestsClient");

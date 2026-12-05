@@ -378,16 +378,36 @@ function _sb_findNearestFriendlyOutpost(_sb_p, _sb_pl, _maxDist) {
   return _best;
 }
 
+function _sb_checkOutpostBayCap(_sb_p, _op, _curLv, _bayLabel, _sb_pl, _sb_force) {
+  if (_sb_force) return null;
+  let _mainLv = _sb_p.contains("sb_wf_main_lv_" + _op.idx)
+    ? Math.max(0, Math.min(4, _sb_p.getInt("sb_wf_main_lv_" + _op.idx)))
+    : Number(_op.mainLv || 0);
+  if (_mainLv <= 0) {
+    let _msgRuin = "§c[戰損接管營地] §fLv0 據點無法建造附屬設施（" + _bayLabel + "），請先使用 §e/bastion outpost main_upgrade §f升至 Lv1！";
+    if (_sb_pl) _sb_pl.tell(_msgRuin);
+    return { ok: false, error: "outpost_ruins_locked", message: _msgRuin };
+  }
+  let _cap = (typeof _sb_getOutpostBayCap === "function") ? _sb_getOutpostBayCap(_mainLv) : 3;
+  if ((_curLv + 1) > _cap) {
+    let _msgCap = "§c[設施上限] §f此哨站目前主堡 Lv" + _mainLv + "，「" + _bayLabel + "」最高上限為 §eLv" + _cap + "§f，請先升級哨站主堡！";
+    if (_sb_pl) _sb_pl.tell(_msgCap);
+    return { ok: false, error: "bay_cap_reached", cap: _cap, message: _msgCap };
+  }
+  return null;
+}
+
 function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opIdxOverride, _sb_force) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, error: "missing_context" };
   let _spec = String(_sb_spec || "").trim().toLowerCase();
   let _meta = {
     bunker: { zh: "火力掩體哨站", color: "§c", desc: "架設自動供電砲塔碉堡與外圍尖刺陣" },
     medbay: { zh: "野戰機庫／醫護站", color: "§a", desc: "掛載微縮 MFFS 防護架＋站內自動回血補甲＋修補戰車" },
-    ae2_hub: { zh: "AE2／Tempad 前進補網點", color: "§b", desc: "無冷卻量子補彈補甲＋Tempad 時間門直連＋砲塔供電中繼" }
+    ae2_hub: { zh: "AE2／Tempad 前進補網點", color: "§b", desc: "無冷卻量子補彈補甲＋Tempad 時間門直連＋砲塔供電中繼" },
+    motor_depot: { zh: "裝甲整備基地", color: "§6", desc: "載具維修塢效率強化＋重型裝甲整備＋野戰油料補給" }
   }[_spec];
   if (!_meta) {
-    let _err = "§c用法：/bastion outpost spec <bunker|medbay|ae2_hub>";
+    let _err = "§c用法：/bastion outpost spec <bunker|medbay|ae2_hub|motor_depot>";
     if (_sb_pl) _sb_pl.tell(_err);
     return { ok: false, error: "invalid_spec", message: _err };
   }
@@ -508,9 +528,29 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
     _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 1, _oz + 4, "ae2:crafting_terminal", "minecraft:sea_lantern");
     _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 1, _oz + 4, "tempad:timedoor_projector", "minecraft:crying_obsidian");
     _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 2, _oz + 4, "celestech:star_radar", "minecraft:sea_lantern");
+  } else if (_spec === "motor_depot") {
+    for (let _dx = 3; _dx <= 6; _dx++) {
+      for (let _dz = 3; _dz <= 6; _dz++) {
+        let _isPillar = ((_dx === 3 || _dx === 6) && (_dz === 3 || _dz === 6));
+        if (_isPillar) {
+          for (let _py = 0; _py <= 3; _py++) {
+            _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy + _py, _oz + _dz, "oritech:metal_girder_block", "superbwarfare:steel_block");
+          }
+        }
+        _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy + 4, _oz + _dz, "factory_blocks:hazard", "minecraft:polished_deepslate_slab");
+      }
+    }
+    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy, _oz + 4, "superbwarfare:charging_station", "minecraft:anvil");
+    _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy, _oz + 4, "superbwarfare:ammo_box", "minecraft:barrel");
+    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 3, _oz + 4, "minecraft:sea_lantern", "minecraft:glowstone");
   }
 
   _sb_p.putString(_specKey, _spec);
+  let _curMainLvSp = _sb_p.contains("sb_wf_main_lv_" + _op.idx) ? _sb_p.getInt("sb_wf_main_lv_" + _op.idx) : Number(_op.mainLv || 0);
+  if (_curMainLvSp >= 2 && typeof _sb_materializeWarfrontOutpost === "function") {
+    _op.branch = _spec;
+    _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _op, true);
+  }
   if (typeof _sb_syncWorldWaypoints === "function") {
     _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
   }
@@ -1294,6 +1334,8 @@ function _sb_upgradeOutpostAmmo(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverri
     return { ok: false, error: "not_friendly_outpost", message: _msgNo };
   }
   let _curLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _op.idx)));
+  let _capErrA = _sb_checkOutpostBayCap(_sb_p, _op, _curLv, "彈藥補給站", _sb_pl, _sb_force);
+  if (_capErrA) return _capErrA;
   if (_curLv >= 3) {
     let _msgMax = "§a[前哨彈藥補給站] §f「" + _op.code + " " + _op.name + "」彈藥庫已達最高 §eLv3/3§f！";
     if (_sb_pl) _sb_pl.tell(_msgMax);
@@ -1419,6 +1461,8 @@ function _sb_upgradeOutpostVehDepot(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOv
     return { ok: false, error: "not_friendly_outpost", message: _msgNo };
   }
   let _curLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_veh_depot_lv_" + _op.idx)));
+  let _capErrV = _sb_checkOutpostBayCap(_sb_p, _op, _curLv, "載具維修塢", _sb_pl, _sb_force);
+  if (_capErrV) return _capErrV;
   if (_curLv >= 3) {
     let _msgMax = "§a[前哨載具維修塢] §f「" + _op.code + " " + _op.name + "」載具塢已達最高 §eLv3/3§f！";
     if (_sb_pl) _sb_pl.tell(_msgMax);
@@ -1554,6 +1598,8 @@ function _sb_upgradeOutpostGarrison(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOv
     return { ok: false, error: "not_friendly_outpost", message: _msgNo };
   }
   let _curLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _op.idx)));
+  let _capErrG = _sb_checkOutpostBayCap(_sb_p, _op, _curLv, "駐軍擴編", _sb_pl, _sb_force);
+  if (_capErrG) return _capErrG;
   if (_curLv >= 3) {
     let _msgMax = "§a[駐軍擴編] §f「" + _op.code + " " + _op.name + "」駐軍已達最高 §eLv3/3§f！";
     if (_sb_pl) _sb_pl.tell(_msgMax);
@@ -1612,6 +1658,8 @@ function _sb_upgradeOutpostResupply(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOv
     return { ok: false, error: "not_friendly_outpost", message: _msgNo };
   }
   let _curLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_resupply_lv_" + _op.idx)));
+  let _capErrR = _sb_checkOutpostBayCap(_sb_p, _op, _curLv, "自動補給站", _sb_pl, _sb_force);
+  if (_capErrR) return _capErrR;
   if (_curLv >= 3) {
     let _msgMax = "§a[自動補給站] §f「" + _op.code + " " + _op.name + "」補給站已達最高 §eLv3/3§f！";
     if (_sb_pl) _sb_pl.tell(_msgMax);
@@ -3109,9 +3157,31 @@ ServerEvents.tick(_ev => {
         let _posF = new _PosF(_fx, _fy, _fz);
         if (!_lvl.isLoaded(_posF)) return;
         let _bidF = String(_lvl.getBlock(_fx, _fy, _fz).id || "");
-        if (_bidF !== "minecraft:furnace" && _bidF !== "minecraft:blast_furnace") return;
+        if (_bidF !== "minecraft:furnace" && _bidF !== "minecraft:blast_furnace" && _bidF !== "minecraft:smoker") return;
         let _beF = _lvl.getBlockEntity(_posF);
         if (!_beF || typeof _beF.getItem !== "function" || typeof _beF.setItem !== "function") return;
+        // Auto-feed minecraft:coal up to 16 when input slot 0 is occupied and slot 1 is empty or already holds coal
+        if (typeof _sb_sharedPoolConsume === "function") {
+          try {
+            let _inSt = _beF.getItem(0);
+            if (_inSt && !_inSt.isEmpty()) {
+              let _fuelSt = _beF.getItem(1);
+              let _isEmptyFuel = (!_fuelSt || _fuelSt.isEmpty());
+              let _isCoalFuel = (!_isEmptyFuel && String(_fuelSt.id || "") === "minecraft:coal");
+              if (_isEmptyFuel || _isCoalFuel) {
+                let _curFuel = _isEmptyFuel ? 0 : Number(_fuelSt.count || 0);
+                if (_curFuel < 16) {
+                  let _needFuel = 16 - _curFuel;
+                  let _tookCoal = Number(_sb_sharedPoolConsume(_lvl, _p, "minecraft:coal", _needFuel));
+                  if (_tookCoal > 0) {
+                    _beF.setItem(1, Item.of("minecraft:coal", _curFuel + _tookCoal));
+                    if (typeof _beF.setChanged === "function") _beF.setChanged();
+                  }
+                }
+              }
+            }
+          } catch (_eAutoCoal) {}
+        }
         let _outSt = _beF.getItem(2);
         if (!_outSt || _outSt.isEmpty()) return;
         let _itemId = String(_outSt.id || "");
@@ -3131,6 +3201,20 @@ ServerEvents.tick(_ev => {
       _tryDrainFurnace(_cx - 11, _cy, _cz - 14);
       _tryDrainFurnace(_cx - 21, _cy, _cz + 6);
       _tryDrainFurnace(_cx - 7, _cy - 6, _cz - 1);
+      if (_p.contains("sb_base_layout_json")) {
+        try {
+          let _layStr = String(_p.getString("sb_base_layout_json") || "");
+          if (_layStr && _layStr.charAt(0) === "{") {
+            let _layObj = JSON.parse(_layStr);
+            if (_layObj && Array.isArray(_layObj.furnaces)) {
+              for (let _fiL = 0; _fiL < _layObj.furnaces.length; _fiL++) {
+                let _fEnt = _layObj.furnaces[_fiL];
+                if (_fEnt) _tryDrainFurnace(Number(_fEnt.x), Number(_fEnt.y), Number(_fEnt.z));
+              }
+            }
+          }
+        } catch (_eLayF) {}
+      }
       if (_srv.players) {
         for (let _piF = 0; _piF < _srv.players.size(); _piF++) {
           let _plF = _srv.players.get(_piF);
@@ -3151,6 +3235,61 @@ ServerEvents.tick(_ev => {
     } catch (_eFurn) {}
   }
 });
+
+function _sb_handleFurnaceManualCoal(_sb_ev) {
+  try {
+    if (!_sb_ev.level || _sb_ev.level.isClientSide() || !_sb_ev.server || !_sb_ev.player || !_sb_ev.block) return;
+    if (String(_sb_ev.hand || "MAIN_HAND") !== "MAIN_HAND") return;
+    let _pl = _sb_ev.player;
+    if (!_pl.isCrouching()) return;
+    let _srv = _sb_ev.server;
+    let _lvl = _sb_ev.level;
+    let _p = _srv.persistentData;
+    if (!_p.getBoolean("sb_core_built")) return;
+    let _cx = _p.getInt("sb_core_x");
+    let _cz = _p.getInt("sb_core_z");
+    let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_p.getInt("sb_wall_lv")) : 28;
+    let _fx = Math.floor(Number(_sb_ev.block.x));
+    let _fy = Math.floor(Number(_sb_ev.block.y));
+    let _fz = Math.floor(Number(_sb_ev.block.z));
+    if (Math.abs(_fx - _cx) > (_wallR + 6) || Math.abs(_fz - _cz) > (_wallR + 6)) return;
+    if (typeof _sb_sharedPoolConsume !== "function") return;
+
+    let _PosF = _sb_v070_2_cls("net.minecraft.core.BlockPos");
+    let _be = _lvl.getBlockEntity(new _PosF(_fx, _fy, _fz));
+    if (!_be || typeof _be.getItem !== "function" || typeof _be.setItem !== "function") return;
+    let _fuelSt = _be.getItem(1);
+    let _isEmpty = (!_fuelSt || _fuelSt.isEmpty());
+    let _isCoal = (!_isEmpty && String(_fuelSt.id || "") === "minecraft:coal");
+    if (!_isEmpty && !_isCoal) {
+      _pl.displayClientMessage(Component.literal("§e[燃料補給] §f該熔爐目前使用非煤炭燃料，已保留原燃料不覆蓋！"), true);
+      _sb_ev.cancel();
+      return;
+    }
+    let _cur = _isEmpty ? 0 : Number(_fuelSt.count || 0);
+    if (_cur >= 16) {
+      _pl.displayClientMessage(Component.literal("§a[燃料補給] §f此熔爐煤炭已滿（" + _cur + "/16）！"), true);
+      _sb_ev.cancel();
+      return;
+    }
+    let _need = 16 - _cur;
+    let _took = Number(_sb_sharedPoolConsume(_lvl, _p, "minecraft:coal", _need));
+    if (_took <= 0) {
+      _pl.displayClientMessage(Component.literal("§e[燃料補給] §f基地公共資源池目前無剩餘煤炭可用！"), true);
+      _sb_ev.cancel();
+      return;
+    }
+    _be.setItem(1, Item.of("minecraft:coal", _cur + _took));
+    if (typeof _be.setChanged === "function") _be.setChanged();
+    _srv.runCommandSilent("playsound minecraft:item.firecharge.use block @a " + _fx + " " + _fy + " " + _fz + " 0.6 1.2");
+    _pl.displayClientMessage(Component.literal("§a[燃料補給] §f已從基地資源池手動補充 §e煤炭 ×" + _took + "§f（共 " + (_cur + _took) + "/16）！"), true);
+    _sb_ev.cancel();
+  } catch (_eMc) {}
+}
+
+BlockEvents.rightClicked("minecraft:furnace", _sb_handleFurnaceManualCoal);
+BlockEvents.rightClicked("minecraft:blast_furnace", _sb_handleFurnaceManualCoal);
+BlockEvents.rightClicked("minecraft:smoker", _sb_handleFurnaceManualCoal);
 
 function _sb_getV0702Summary() {
   return {

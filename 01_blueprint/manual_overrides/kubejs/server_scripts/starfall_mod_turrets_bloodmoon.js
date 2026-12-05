@@ -828,14 +828,15 @@ function _sb_syncOutpostCbcTurrets(_sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_phase) {
     return;
   }
 
-  // Friendly outpost CBC turrets (bunker spec, fortified, or Lv3+ ammo depot)
+  // Friendly outpost CBC turrets (bunker spec, Lv2+ main outpost, fortified, or Lv3+ ammo depot)
   let _spec = String(_sb_p.getString("sb_wf_spec_" + _sb_op.idx) || "");
   let _fort = Boolean(_sb_p.getBoolean("sb_wf_fortified_" + _sb_op.idx));
+  let _mainLv = _sb_p.contains("sb_wf_main_lv_" + _sb_op.idx) ? _sb_p.getInt("sb_wf_main_lv_" + _sb_op.idx) : Number(_sb_op.mainLv || 0);
   let _ammoLv = _sb_p.getInt("sb_wf_ammo_lv_" + _sb_op.idx);
-  if (_spec === "bunker" || _fort || _ammoLv >= 3) {
+  if (_spec === "bunker" || _fort || _mainLv >= 2 || _ammoLv >= 3) {
     let _sf0 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 0);
     _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_faa", "friendly_aa", _sb_op.x + _sf0.dx, _sb_oy + 2, _sb_op.z + _sf0.dz, _sf0.facing, _src, _allowRespawnDead);
-    if (_fort) {
+    if (_fort || _mainLv >= 3 || (_spec === "bunker" && _mainLv >= 2)) {
       let _sf1 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 1);
       _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_fag", "friendly_ag", _sb_op.x + _sf1.dx, _sb_oy + 2, _sb_op.z + _sf1.dz, _sf1.facing, _src, _allowRespawnDead);
     }
