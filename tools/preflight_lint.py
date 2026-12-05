@@ -304,7 +304,7 @@ _KUBEJS_GLOBAL_ALLOWLIST: frozenset[str] = frozenset({
     "Java", "Packages", "java", "net", "com", "org",
     # KubeJS globals & event buses
     "ServerEvents", "StartupEvents", "ClientEvents", "BlockEvents", "EntityEvents",
-    "ItemEvents", "LevelEvents", "PlayerEvents", "NetworkEvents", "LootJS",
+    "ItemEvents", "LevelEvents", "PlayerEvents", "NetworkEvents", "NativeEvents", "LootJS",
     "LootType", "RecipeViewerEvents", "JEIEvents", "REIEvents", "WorldgenEvents",
     "MoreJSEvents", "Item", "Block", "Fluid", "Ingredient", "Utils", "Text",
     "Component", "JsonIO", "NBT", "Vec3d", "Vec3i", "Vec3f", "BlockPos", "AABB",

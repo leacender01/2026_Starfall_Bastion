@@ -1,0 +1,13 @@
+{
+  "icon": "starfall_architect.png",
+  "name": "星殞重工藍圖庫 (Starfall Architect)",
+  "authors": [
+    "Starfall Architect Engine"
+  ],
+  "desc": "星殞堡壘跨世代模組化建築、斜角城防與前哨藍圖庫（支援戰術信用幣扣款建造，無可白嫖科技機）。",
+  "mods": [
+    "structurize"
+  ],
+  "version": 1,
+  "pack-format": 1
+}

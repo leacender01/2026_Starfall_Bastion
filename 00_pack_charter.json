@@ -1,6 +1,6 @@
 {
   "pack_name": "2026_Starfall_Bastion",
-  "version": "0.75.2",
+  "version": "0.76.0",
   "github_repo": "leacender01/2026_Starfall_Bastion",
   "charter_locked": true,
   "mc_version": "1.21.1",
@@ -14,7 +14,7 @@
   ],
   "design_redlines": [
     "嚴禁魔法類模組與奇幻法術體系（維持純科幻星際重工畫風）",
-    "嚴禁蒸氣龐克／齒輪風格與玩家端 Create 機械遊玩（僅允許系統端自動生成並驅動 Create Big Cannons 現代軍工風格多方塊砲塔結構作為戰鬥與視覺補充；嚴禁玩家取得、合成、放置、拆解或手動操作任何 Create／CBC 物品與方塊）",
+    "嚴禁蒸氣龐克／齒輪風格與玩家端 Create 機械遊玩（僅允許系統端自動生成並驅動 Create Big Cannons 現代軍工風格多方塊砲塔結構，以及系統建築內的 Create 動態視覺輔助與裝飾機構（含防白嫖鎖定＋玩家端音量衰減／靜音控制）；嚴禁玩家取得、合成、放置、拆解或手動操作任何 Create／CBC 物品與方塊）",
     "嚴禁語音模組（不納入Simple Voice Chat）",
     "嚴禁怪物破壞CelesTech大型機器、發射台、AE2儲物核心、物流與電力傳輸線（僅允許攻擊Bastion Core、外圍城牆/門、誘餌塔、兵營與露天鑽礦機）",
     "嚴禁友軍傷害（砲塔、兵營士兵、MFFS護盾、空投小隊與槍械絕不誤傷隊友）",
@@ -92,7 +92,7 @@
         "frontline-combat-pack (Heavy Military Vehicles)",
         "automobility (Base Utility Vehicles)"
       ],
-      "building_blueprints": "Structurize 3-style 214 clean blueprints (cavern: 115, fortress: 42, spacewars: 57) + starfall_structurize_bridge coin-paid survival construction + Building Gadgets",
+      "building_blueprints": "Structurize 4-style clean blueprints (cavern: 115, fortress: 42, spacewars: 57, starfall_architect: 0-Create vanilla_furnished 跨世代基地/前哨/斜角城防) + starfall_structurize_bridge coin-paid survival construction + Building Gadgets",
       "tri_domain_enemies": "Land (Zombies/Mutants/Boss) + Air (Phantoms/Blazes/Ghasts) + Sea (Trident Drowned/Guardians)",
       "weather_by_difficulty": "relaxed (calm) -> standard (ion_storm) -> nightmare (high_energy_storm) -> apocalypse (acid_storm)",
       "anti_cheese": "Sky-bridge placement denied above surface+18 outside 112-block base; Citadel 240-block AA radar net + airborne flak + interceptors; loose open victory (Tier 5 Nuke OR direct Citadel core breach)",

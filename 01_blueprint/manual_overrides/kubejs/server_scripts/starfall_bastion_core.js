@@ -352,6 +352,189 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_contract_y")) _sb_p.putInt("sb_contract_y", 64);
   if (!_sb_p.contains("sb_contract_z")) _sb_p.putInt("sb_contract_z", 0);
   if (!_sb_p.contains("sb_contract_offered_day")) _sb_p.putInt("sb_contract_offered_day", 0);
+  if (!_sb_p.contains("sb_arch_deco_boxes_json")) _sb_p.putString("sb_arch_deco_boxes_json", "{}");
+}
+
+let _sb_archDecoBoxesRaw = "";
+let _sb_archDecoBoxesFlat = [];
+
+function _sb_parseArchDecoBoxes(_sb_p) {
+  if (!_sb_p) return [];
+  let _raw = _sb_p.contains("sb_arch_deco_boxes_json") ? String(_sb_p.getString("sb_arch_deco_boxes_json") || "{}") : "{}";
+  if (_raw === _sb_archDecoBoxesRaw) return _sb_archDecoBoxesFlat;
+  _sb_archDecoBoxesRaw = _raw;
+  _sb_archDecoBoxesFlat = [];
+  try {
+    let _obj = JSON.parse(_raw);
+    if (_obj && typeof _obj === "object") {
+      let _keys = Object.keys(_obj);
+      for (let _ki = 0; _ki < _keys.length; _ki++) {
+        let _k = _keys[_ki];
+        let _arr = _obj[_k];
+        if (!Array.isArray(_arr)) continue;
+        for (let _bi = 0; _bi < _arr.length; _bi++) {
+          let _b = _arr[_bi];
+          if (Array.isArray(_b) && _b.length >= 6) {
+            _sb_archDecoBoxesFlat.push({ key: _k, x0: Number(_b[0]), y0: Number(_b[1]), z0: Number(_b[2]), x1: Number(_b[3]), y1: Number(_b[4]), z1: Number(_b[5]) });
+          }
+        }
+      }
+    }
+  } catch (_eParseArch) {}
+  return _sb_archDecoBoxesFlat;
+}
+
+function _sb_isInArchDecoBox(_sb_p, _x, _y, _z) {
+  let _list = _sb_parseArchDecoBoxes(_sb_p);
+  for (let _i = 0; _i < _list.length; _i++) {
+    let _b = _list[_i];
+    if (_x >= _b.x0 && _x <= _b.x1 && _y >= _b.y0 && _y <= _b.y1 && _z >= _b.z0 && _z <= _b.z1) {
+      return _b;
+    }
+  }
+  return null;
+}
+
+function _sb_archRotateVec(_rx, _rz, _rot) {
+  let _r = String(_rot || "none");
+  if (_r === "clockwise_90") return [-_rz, _rx];
+  if (_r === "180") return [-_rx, -_rz];
+  if (_r === "counterclockwise_90") return [_rz, -_rx];
+  return [_rx, _rz];
+}
+
+function _sb_registerArchDecoBoxes(_sb_p, _tagKey, _relBoxes, _wx, _wy, _wz, _rot) {
+  if (!_sb_p || !_tagKey) return;
+  let _obj = {};
+  try {
+    let _raw = _sb_p.contains("sb_arch_deco_boxes_json") ? String(_sb_p.getString("sb_arch_deco_boxes_json") || "{}") : "{}";
+    let _parsed = JSON.parse(_raw);
+    if (_parsed && typeof _parsed === "object" && !Array.isArray(_parsed)) _obj = _parsed;
+  } catch (_eReg) {
+    _obj = {};
+  }
+  let _worldArr = [];
+  if (Array.isArray(_relBoxes)) {
+    for (let _i = 0; _i < _relBoxes.length; _i++) {
+      let _rb = _relBoxes[_i];
+      if (!Array.isArray(_rb) || _rb.length < 6) continue;
+      let _c0 = _sb_archRotateVec(Number(_rb[0]), Number(_rb[2]), _rot);
+      let _c1 = _sb_archRotateVec(Number(_rb[3]), Number(_rb[5]), _rot);
+      let _wx0 = _wx + Math.min(_c0[0], _c1[0]);
+      let _wx1 = _wx + Math.max(_c0[0], _c1[0]);
+      let _wz0 = _wz + Math.min(_c0[1], _c1[1]);
+      let _wz1 = _wz + Math.max(_c0[1], _c1[1]);
+      _worldArr.push([_wx0, _wy + Number(_rb[1]), _wz0, _wx1, _wy + Number(_rb[4]), _wz1]);
+    }
+  }
+  if (_worldArr.length > 0) _obj[String(_tagKey)] = _worldArr;
+  else delete _obj[String(_tagKey)];
+  _sb_p.putString("sb_arch_deco_boxes_json", JSON.stringify(_obj));
+  _sb_parseArchDecoBoxes(_sb_p);
+}
+
+function _sb_isFunctionalProtectedBlock(_bid) {
+  let _id = String(_bid || "");
+  if (!_id) return false;
+  if (_id.indexOf("create:") === 0 || _id.indexOf("createbigcannons:") === 0 || _id.indexOf("ritchiesprojectilelib:") === 0) return false;
+  if (_id.indexOf("ae2:") === 0 || _id.indexOf("superbwarfare:") === 0 || _id.indexOf("lightmanscurrency:") === 0) return true;
+  if (_id === "oritech:tech_door" || _id === "oritech:tech_door_hinge" || _id === "oritech:hangar_door" || _id === "oritech:hangar_door_helper") return true;
+  if (_id.indexOf("_bed") !== -1 || _id.indexOf("_door") !== -1 || _id.indexOf("_trapdoor") !== -1 || _id.indexOf("_button") !== -1 || _id.indexOf("_sign") !== -1) return true;
+  return (
+    _id === "minecraft:chest" || _id === "minecraft:trapped_chest" || _id === "minecraft:barrel" ||
+    _id === "minecraft:furnace" || _id === "minecraft:blast_furnace" || _id === "minecraft:smoker" ||
+    _id === "minecraft:crafting_table" || _id === "minecraft:anvil" || _id === "minecraft:cartography_table" ||
+    _id === "minecraft:lectern" || _id === "minecraft:beacon" || _id === "minecraft:lever" ||
+    _id === "minecraft:ladder" || _id === "lootr:lootr_chest" || _id.indexOf("waystones:") === 0 || _id.indexOf("tempad:") === 0
+  );
+}
+
+function _sb_syncArchSound(_sb_p, _sb_pl) {
+  if (!_sb_pl || !_sb_pl.persistentData) return;
+  let _pd = _sb_pl.persistentData;
+  if (!_pd.contains("sb_arch_sound_mode")) _pd.putString("sb_arch_sound_mode", "low");
+  if (!_pd.contains("sb_arch_sound_vol")) _pd.putInt("sb_arch_sound_vol", 20);
+  let _mode = String(_pd.getString("sb_arch_sound_mode") || "low");
+  let _vol = Math.max(0, Math.min(100, Number(_pd.getInt("sb_arch_sound_vol"))));
+  let _boxesRaw = (_sb_p && _sb_p.contains("sb_arch_deco_boxes_json")) ? String(_sb_p.getString("sb_arch_deco_boxes_json") || "{}") : "{}";
+  try {
+    _sb_pl.sendData("architect_sound_cfg", {
+      mode: _mode,
+      vol: _vol,
+      volume: Number((_vol / 100.0).toFixed(2)),
+      muted: (_mode === "mute" || _vol <= 0),
+      maxPerRoom: 2,
+      boxesJson: _boxesRaw
+    });
+  } catch (_eSndSync) {}
+}
+
+function _sb_cmdArchSound(_sb_s, _sb_p, _sb_pl, _argStr) {
+  let _raw = String(_argStr || "status").trim().toLowerCase();
+  if (!_sb_pl || !_sb_pl.persistentData) {
+    _sb_replyTarget(_sb_pl, "§e[裝飾音效] §f此指令請由玩家在遊戲內執行（/bastion sound <mute|low|medium|full|0..100>）。");
+    return 1;
+  }
+  let _pd = _sb_pl.persistentData;
+  if (!_pd.contains("sb_arch_sound_mode")) _pd.putString("sb_arch_sound_mode", "low");
+  if (!_pd.contains("sb_arch_sound_vol")) _pd.putInt("sb_arch_sound_vol", 20);
+  if (_raw === "" || _raw === "status") {
+    _sb_syncArchSound(_sb_p, _sb_pl);
+    let _m = String(_pd.getString("sb_arch_sound_mode") || "low");
+    let _v = Number(_pd.getInt("sb_arch_sound_vol"));
+    _sb_replyTarget(_sb_pl, "§b[系統裝飾音效] §f目前模式=§e" + _m + "§f，音量=§a" + _v + "%§f（可用 /bastion sound <mute|low|medium|full|0..100> 調整）");
+    return 1;
+  }
+  let _presets = { mute: 0, low: 20, medium: 55, full: 100 };
+  let _newMode = _raw;
+  let _newVol = 20;
+  if (_presets[_raw] !== undefined) {
+    _newVol = _presets[_raw];
+  } else {
+    let _parsed = parseInt(_raw, 10);
+    if (isNaN(_parsed)) {
+      _sb_replyTarget(_sb_pl, "§c[系統裝飾音效] §f無效參數「" + _raw + "」。請輸入 mute / low / medium / full / status 或 0..100 數值。");
+      return 0;
+    }
+    _newVol = Math.max(0, Math.min(100, _parsed));
+    _newMode = (_newVol === 0) ? "mute" : ("custom_" + _newVol);
+  }
+  _pd.putString("sb_arch_sound_mode", _newMode);
+  _pd.putInt("sb_arch_sound_vol", _newVol);
+  _sb_syncArchSound(_sb_p, _sb_pl);
+  _sb_replyTarget(_sb_pl, "§a[系統裝飾音效] §f已更新為模式=§e" + _newMode + "§f，音量=§a" + _newVol + "%§f（3D 動態齒輪／風扇／飛輪維持運轉）。");
+  return 1;
+}
+
+function _sb_cmdArchitect(_sb_s, _sb_lvl, _sb_p, _sb_pl, _sub) {
+  let _m = String(_sub || "list").trim().toLowerCase();
+  if (_m === "" || _m === "list") {
+    let _keys = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? Object.keys(_SB_ARCH_MANIFEST) : [];
+    let _boxCnt = _sb_parseArchDecoBoxes(_sb_p).length;
+    _sb_replyTarget(_sb_pl || _sb_s, "§b[星殞建築師] §f已載入 §e" + _keys.length + "§f 組系統結構模板｜防白嫖裝飾鎖定區=§a" + _boxCnt + "§f 個（例：citadel/complex, outposts/friendly_t1..5, base/wall_bastion_t1..5）。");
+    return 1;
+  }
+  if (_m === "citadel_rebuild") {
+    if (!_sb_lvl || typeof _sb_ensureCitadel !== "function") return 0;
+    _sb_ensureCitadel(_sb_s, _sb_lvl, _sb_p);
+    _sb_replyTarget(_sb_pl || _sb_s, "§a[星殞建築師] §f已以新版黑曜石母巢主堡套件重建敵方主堡（v2，含全部砲塔／護盾塔與動畫裝飾）。");
+    return 1;
+  }
+  if (_m === "outpost_rebuild") {
+    if (!_sb_lvl || typeof _sb_buildWarfrontOutpostList !== "function" || typeof _sb_materializeWarfrontOutpost !== "function") return 0;
+    let _ops = _sb_buildWarfrontOutpostList(_sb_p);
+    let _cnt = 0;
+    for (let _oi = 0; _oi < _ops.length; _oi++) {
+      let _op = _ops[_oi];
+      _sb_s.runCommandSilent("forceload add " + (_op.x - 20) + " " + (_op.z - 20) + " " + (_op.x + 20) + " " + (_op.z + 20));
+      let _resY = _sb_materializeWarfrontOutpost(_sb_s, _sb_lvl, _sb_p, _op);
+      if (_resY !== null) _cnt++;
+    }
+    _sb_replyTarget(_sb_pl || _sb_s, "§a[星殞建築師] §f已重建 §e" + _cnt + "/" + _ops.length + "§f 座前線陣營前哨站與動態路網入口。");
+    return 1;
+  }
+  _sb_replyTarget(_sb_pl || _sb_s, "§e[星殞建築師] §f用法：/bastion architect <list|citadel_rebuild|outpost_rebuild>");
+  return 1;
 }
 
 function _sb_playRadioAlert(_sb_srv, _sb_kind) {
@@ -1446,6 +1629,8 @@ LevelEvents.afterExplosion("minecraft:overworld", _sb_ev => {
       if (_sb_isBaseInvincibleBlock(_sb_ev.level, _sb_p, _blk.x, _blk.y, _blk.z)) {
         _sb_ev.removeAffectedBlock(_blk);
       } else if (typeof _sb_isOutpostCoreOrChestBlock === "function" && _sb_isOutpostCoreOrChestBlock(_sb_p, _blk.x, _blk.y, _blk.z)) {
+        _sb_ev.removeAffectedBlock(_blk);
+      } else if (_sb_isInArchDecoBox(_sb_p, _blk.x, _blk.y, _blk.z) && !_sb_isFunctionalProtectedBlock(String(_blk.id || ""))) {
         _sb_ev.removeAffectedBlock(_blk);
       } else {
         _sb_unmarkPlayerPlacedBlock(_sb_p, _blk.x, _blk.y, _blk.z);
@@ -4725,6 +4910,7 @@ PlayerEvents.loggedIn(_sb_ev => {
     if (_sb_ow) {
       _sb_pushTelemetryToPlayer(_sb_srv, _sb_ow, _sb_p, _sb_pl);
     }
+    _sb_syncArchSound(_sb_p, _sb_pl);
 
     // Delay welcome card 40 ticks so it prints AFTER TaCZ client login notices
     _sb_srv.scheduleInTicks(40, () => {
@@ -4885,6 +5071,12 @@ BlockEvents.rightClicked(_sb_ev => {
           if (_nearCbc || (typeof _sb_isBlockedCbcId === "function" && (_sb_isBlockedCbcId(_rcBid) || _sb_isBlockedCbcId(_rcItemId)))) {
             if (typeof _sb_recordCbcBlockedOp === "function") {
               _sb_recordCbcBlockedOp(_sb_p, _rcPl, "§c[系統禁制] 系統自動砲塔與 Create／CBC 方塊禁止玩家操作！");
+            }
+            _sb_cancelRc = true;
+            _sb_handledRc = true;
+          } else if (_sb_isInArchDecoBox(_sb_p, _bxP, _byP, _bzP) && !_sb_isFunctionalProtectedBlock(_rcBid)) {
+            if (typeof _rcPl.displayClientMessage === "function") {
+              _rcPl.displayClientMessage(Component.literal("§e[建築裝飾] 此為系統動力裝飾方塊，已鎖定防拆解（音量調整：/bastion sound）"), true);
             }
             _sb_cancelRc = true;
             _sb_handledRc = true;
@@ -5089,6 +5281,11 @@ BlockEvents.broken(_sb_ev => {
       _sb_cancelBroken = true;
       if (typeof _sb_recordCbcBlockedOp === "function") {
         _sb_recordCbcBlockedOp(_sb_p, _sb_pl, "§c[系統禁制] 系統 CBC 砲塔結構不可手工破壞！");
+      }
+    } else if (!_isCreat && _sb_isInArchDecoBox(_sb_p, _bx, _by, _bz) && !_sb_isFunctionalProtectedBlock(String(_sb_ev.block.id || ""))) {
+      _sb_cancelBroken = true;
+      if (_sb_pl && typeof _sb_pl.displayClientMessage === "function") {
+        _sb_pl.displayClientMessage(Component.literal("§e[建築裝飾] 此為系統動力裝飾方塊，已鎖定防拆解！"), true);
       }
     } else if (_sb_isVaultProtectedBlock(_sb_p, _bx, _by, _bz) && !_isCreat) {
       _sb_cancelBroken = true;
@@ -8517,6 +8714,35 @@ ServerEvents.commandRegistry(_sb_ev => {
       _sb_Cmd.literal("bastion")
         .executes(_sb_exec((_s, _w, _p, _pl) => _sb_sendHelp(_pl)))
         .then(_sb_Cmd.literal("help").executes(_sb_exec((_s, _w, _p, _pl) => _sb_sendHelp(_pl))))
+        .then(
+          _sb_Cmd.literal("sound")
+            .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchSound(_s, _p, _pl, "status")))
+            .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchSound(_s, _p, _pl, "status"))))
+            .then(_sb_Cmd.literal("mute").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchSound(_s, _p, _pl, "mute"))))
+            .then(_sb_Cmd.literal("low").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchSound(_s, _p, _pl, "low"))))
+            .then(_sb_Cmd.literal("medium").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchSound(_s, _p, _pl, "medium"))))
+            .then(_sb_Cmd.literal("full").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchSound(_s, _p, _pl, "full"))))
+            .then(
+              _sb_Cmd.argument("percent", _sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").integer(0, 100))
+                .executes(_sb_ctx => {
+                  let _s = _sb_ctx.source.server;
+                  let _p = _s.persistentData;
+                  _sb_ensureDefaults(_p);
+                  let _pl = null;
+                  try { _pl = _sb_ctx.source.player; } catch (_e) {}
+                  let _pct = Number(_sb_cls("com.mojang.brigadier.arguments.IntegerArgumentType").getInteger(_sb_ctx, "percent"));
+                  return _sb_cmdArchSound(_s, _p, _pl, String(_pct));
+                })
+            )
+        )
+        .then(
+          _sb_Cmd.literal("architect")
+            .requires(_sb_src => _sb_src.hasPermission(2))
+            .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchitect(_s, _w, _p, _pl, "list")))
+            .then(_sb_Cmd.literal("list").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchitect(_s, _w, _p, _pl, "list"))))
+            .then(_sb_Cmd.literal("citadel_rebuild").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchitect(_s, _w, _p, _pl, "citadel_rebuild"))))
+            .then(_sb_Cmd.literal("outpost_rebuild").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchitect(_s, _w, _p, _pl, "outpost_rebuild"))))
+        )
         .then(_sb_Cmd.literal("guide").executes(_sb_exec((_s, _w, _p, _pl) => _sb_sendGuide(_pl, _p))))
         .then(_sb_Cmd.literal("wall").executes(_sb_exec((_s, _w, _p, _pl) => _sb_sendWallTutorial(_pl))))
         .then(_sb_Cmd.literal("status").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdStatus(_w, _p, _pl))))

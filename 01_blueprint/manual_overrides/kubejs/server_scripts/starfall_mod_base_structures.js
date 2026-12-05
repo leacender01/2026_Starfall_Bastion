@@ -1,6 +1,127 @@
 // Starfall Bastion Module: Base Camp T0, Lv1-Lv5 Fortifications, B1/AE2 & Power Plant Structures
 // Loaded alphabetically after starfall_bastion_core.js.
 
+function _sb_setCreateProp(_sb_lvl, _x, _y, _z, _id, _props) {
+  if (!_sb_lvl) return false;
+  try {
+    if (_props) _sb_lvl.getBlock(_x, _y, _z).set(_id, _props);
+    else _sb_lvl.getBlock(_x, _y, _z).set(_id);
+    return true;
+  } catch (_eCr) {
+    try {
+      _sb_lvl.getBlock(_x, _y, _z).set(_id);
+      return true;
+    } catch (_eCr2) {
+      return false;
+    }
+  }
+}
+
+function _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _wx, _wy, _wz, _rot, _decoTag, _clearSky) {
+  if (!_sb_srv || !_sb_lvl) return false;
+  let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_tplKey] : null;
+  if (!_man || !Array.isArray(_man.tiles) || _man.tiles.length === 0) return false;
+  let _r = String(_rot || "none");
+  let _sz = Array.isArray(_man.size) ? _man.size : [16, 12, 16];
+  if (_clearSky) {
+    let _c0 = _sb_archRotateVec(0, 0, _r);
+    let _c1 = _sb_archRotateVec(_sz[0] - 1, _sz[2] - 1, _r);
+    let _xMin = _wx + Math.min(_c0[0], _c1[0]);
+    let _xMax = _wx + Math.max(_c0[0], _c1[0]);
+    let _zMin = _wz + Math.min(_c0[1], _c1[1]);
+    let _zMax = _wz + Math.max(_c0[1], _c1[1]);
+    _sb_clearVolumeAir(_sb_lvl, _xMin, _xMax, _zMin, _zMax, _wy + 1, _wy + Math.min(14, Number(_sz[1] || 12) + 2));
+  }
+  let _sm = null;
+  let _RL = null;
+  let _Pos = null;
+  let _SPS = null;
+  let _rotEnum = null;
+  try {
+    _sm = _sb_lvl.getStructureManager();
+    _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+    _Pos = _sb_cls("net.minecraft.core.BlockPos");
+    _SPS = _sb_cls("net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings");
+    let _RotCls = _sb_cls("net.minecraft.world.level.block.Rotation");
+    _rotEnum = (_r === "clockwise_90") ? _RotCls.CLOCKWISE_90
+      : (_r === "180" ? _RotCls.CLOCKWISE_180
+      : (_r === "counterclockwise_90" ? _RotCls.COUNTERCLOCKWISE_90 : _RotCls.NONE));
+  } catch (_eInitSt) {
+    _sm = null;
+  }
+  for (let _ti = 0; _ti < _man.tiles.length; _ti++) {
+    let _t = _man.tiles[_ti];
+    let _off = Array.isArray(_t.offset) ? _t.offset : [0, 0, 0];
+    let _rotOff = _sb_archRotateVec(Number(_off[0] || 0), Number(_off[2] || 0), _r);
+    let _tx = Math.floor(_wx + _rotOff[0]);
+    let _ty = Math.floor(_wy + Number(_off[1] || 0));
+    let _tz = Math.floor(_wz + _rotOff[1]);
+    let _placedSync = false;
+    if (_sm && _RL && _Pos && _SPS && _rotEnum) {
+      try {
+        let _opt = _sm.get(_RL.tryParse(String(_t.template)));
+        if (_opt && _opt.isPresent()) {
+          let _cfg = (new _SPS()).setRotation(_rotEnum).setIgnoreEntities(true);
+          let _pPos = new _Pos(_tx, _ty, _tz);
+          _opt.get().placeInWorld(_sb_lvl, _pPos, _pPos, _cfg, _sb_lvl.getRandom(), 2);
+          _placedSync = true;
+        }
+      } catch (_ePlaceSync) {
+        console.warn("[StarfallBastion] Synchronous structure place fallback (" + _t.template + "): " + _ePlaceSync);
+      }
+    }
+    if (!_placedSync) {
+      _sb_srv.runCommandSilent("place template " + _t.template + " " + _tx + " " + _ty + " " + _tz + " " + _r + " none 1.0 0");
+    }
+  }
+  if (_decoTag && _sb_p && typeof _sb_registerArchDecoBoxes === "function" && Array.isArray(_man.deco_boxes)) {
+    _sb_registerArchDecoBoxes(_sb_p, _decoTag, _man.deco_boxes, _wx, _wy, _wz, _r);
+  }
+  return true;
+}
+
+function _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _wlv, _r, _glv) {
+  let _lv = Math.max(1, Math.min(5, Number(_wlv || 1)));
+  // 1. Grounded octagonal corner bastions (skip T3 r=36 to preserve +-36 inner ore sanctuaries)
+  if (_r !== 36) {
+    let _signs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+    for (let _si = 0; _si < _signs.length; _si++) {
+      let _bx = _cx + _signs[_si][0] * _r - 4;
+      let _bz = _cz + _signs[_si][1] * _r - 4;
+      _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_bastion_t" + _lv, _bx, _cy - 1, _bz, "none", "", true);
+    }
+  }
+  // 2. 7-tall Armored Cardinal Gatehouses framing the 5-wide military automatic gates
+  _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_gate_t" + _lv, _cx - 5, _cy - 1, _cz - _r - 3, "none", "", true);
+  _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_gate_t" + _lv, _cx - 5, _cy - 1, _cz + _r - 3, "none", "", true);
+  _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_gate_t" + _lv, _cx - _r + 3, _cy - 1, _cz - 5, "clockwise_90", "", true);
+  _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_gate_t" + _lv, _cx + _r + 3, _cy - 1, _cz - 5, "clockwise_90", "", true);
+  // 3. Re-stamp 5-wide operable military gate leaves / doors inside all 4 cardinal portals
+  let _wallBlk = (_lv >= 4)
+    ? ((_lv >= 5) ? "securitycraft:reinforced_polished_blackstone_bricks" : "securitycraft:reinforced_deepslate_bricks")
+    : ((_lv === 1) ? "minecraft:polished_deepslate" : "minecraft:deepslate_bricks");
+  let _topDy = (_lv >= 4) ? 5 : ((_lv === 3) ? 4 : 3);
+  let _capBlk = (_lv >= 4) ? "oritech:carbon_plating_block" : ((_lv === 3) ? "oritech:machine_plating_block" : null);
+  let _dirs = [
+    { face: "north", axis: "x", dx: 0, dz: -1 },
+    { face: "south", axis: "x", dx: 0, dz: 1 },
+    { face: "west", axis: "z", dx: -1, dz: 0 },
+    { face: "east", axis: "z", dx: 1, dz: 0 }
+  ];
+  for (let _di = 0; _di < _dirs.length; _di++) {
+    let _d = _dirs[_di];
+    for (let _off = -2; _off <= 2; _off++) {
+      let _gx = _cx + _d.dx * _r + (_d.axis === "x" ? _off : 0);
+      let _gz = _cz + _d.dz * _r + (_d.axis === "z" ? _off : 0);
+      _sb_placeOrPreserveBreachedGate(_sb_srv, _sb_lvl, _sb_p, _gx, _cy, _gz, _d.face, _wallBlk, _topDy, _capBlk, _glv);
+    }
+  }
+  // 4. Two grounded 3-wide interior battlement staircases (South & East sectors, clear of roads/gates/rigs/helipad)
+  let _runLen = (_lv <= 2) ? 6 : ((_lv === 3) ? 7 : 8);
+  _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_stair_t" + _lv, _cx - 10, _cy - 1, _cz + _r - _runLen, "none", "", true);
+  _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_stair_t" + _lv, _cx + _r - _runLen, _cy - 1, _cz - 8, "counterclockwise_90", "", true);
+}
+
 function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
   if (!_sb_lvl || !_sb_p) return false;
   let _lv = Math.max(1, Math.min(5, Number(_sb_plv || 1)));
@@ -66,7 +187,7 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
         }
       }
     }
-    // Dual Reactor Cores (-2 & +2 along X) + glowing magnetic coils & cooling vents
+    // Dual Reactor Cores (-2 & +2 along X) + Create animated flywheel/blaze kinetic drive (anti-cheese locked)
     let _cxs = [_px - 2, _px + 2];
     for (let _ci = 0; _ci < _cxs.length; _ci++) {
       let _rcx = _cxs[_ci];
@@ -75,6 +196,14 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
       _sb_safeSetBlock(_sb_lvl, _rcx, _py + 2, _pz, _lv >= 5 ? "celestech:plasma_conduit" : "oritech:energite_block", "minecraft:sea_lantern");
       _sb_safeSetBlock(_sb_lvl, _rcx, _py + 3, _pz, "oritech:ceiling_light_hanging", "minecraft:sea_lantern");
     }
+    _sb_setCreateProp(_sb_lvl, _px - 3, _py - 1, _pz - 1, "create:creative_motor", { facing: "up" });
+    _sb_setCreateProp(_sb_lvl, _px - 3, _py, _pz - 1, "create:shaft", { axis: "y" });
+    _sb_setCreateProp(_sb_lvl, _px - 3, _py + 1, _pz - 1, "create:large_cogwheel", { axis: "y" });
+    _sb_setCreateProp(_sb_lvl, _px + 3, _py - 1, _pz + 1, "create:creative_motor", { facing: "up" });
+    _sb_setCreateProp(_sb_lvl, _px + 3, _py, _pz + 1, "create:shaft", { axis: "y" });
+    _sb_setCreateProp(_sb_lvl, _px + 3, _py + 1, _pz + 1, "create:flywheel", { axis: "y" });
+    _sb_setCreateProp(_sb_lvl, _px, _py - 1, _pz + 1, "create:blaze_burner", { blaze: "smouldering" });
+    _sb_setCreateProp(_sb_lvl, _px, _py - 1, _pz - 1, "create:blaze_burner", { blaze: "smouldering" });
     _sb_lvl.getBlock(_px, _py, _pz).set("minecraft:blast_furnace", { facing: "east" });
     _sb_safeSetBlock(_sb_lvl, _px, _py + 1, _pz, _spec.coreBlock, "minecraft:netherite_block");
     _sb_safeSetBlock(_sb_lvl, _px, _py, _pz - 2, "oritech:reactor_vent", "minecraft:iron_block");
@@ -86,6 +215,9 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
     }
     _sb_lvl.getBlock(_px + 5, _py + 4, _pz).set("minecraft:lightning_rod");
     _sb_placeWallSign(_sb_srv, _sb_lvl, _px + 4, _py + 1, _pz - 2, "east", ["§b[融合反應爐大廳 Lv" + _lv + "]", "§e" + _spec.label, "§a出力: " + _spec.kw + " kW", "§7右鍵搶修/查看"]);
+    if (typeof _sb_registerArchDecoBoxes === "function") {
+      _sb_registerArchDecoBoxes(_sb_p, "power_plant", [[-4, -1, -3, 4, 3, 3]], _px, _py, _pz, "none");
+    }
   } else {
     // 7x5 Styled Generator Hall at NE Inner Ring (+14, -22)
     _sb_clearVolumeAir(_sb_lvl, _px - 3, _px + 3, _pz - 2, _pz + 2, _py, _py + 6);
@@ -113,14 +245,21 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
     _sb_safeSetBlock(_sb_lvl, _px - 1, _py, _pz, "oritech:reactor_vent", "minecraft:iron_block");
     _sb_lvl.getBlock(_px - 1, _py, _pz - 1).set("minecraft:redstone_block");
     _sb_lvl.getBlock(_px + 1, _py + 1, _pz - 1).set("minecraft:lightning_rod");
+    _sb_setCreateProp(_sb_lvl, _px - 1, _py - 1, _pz + 1, "create:creative_motor", { facing: "up" });
+    _sb_setCreateProp(_sb_lvl, _px - 1, _py, _pz + 1, "create:shaft", { axis: "y" });
+    _sb_setCreateProp(_sb_lvl, _px - 1, _py + 1, _pz + 1, "create:large_cogwheel", { axis: "y" });
     if (_lv >= 2) {
       _sb_safeSetBlock(_sb_lvl, _px + 2, _py, _pz, "oritech:framed_energy_pipe", "minecraft:copper_block");
       _sb_lvl.getBlock(_px + 1, _py + 1, _pz).set("minecraft:sea_lantern");
     }
     if (_lv >= 3) {
       _sb_safeSetBlock(_sb_lvl, _px - 2, _py, _pz, "oritech:magnetic_coil", "minecraft:sea_lantern");
+      _sb_setCreateProp(_sb_lvl, _px + 1, _py, _pz + 1, "create:blaze_burner", { blaze: "smouldering" });
     }
     _sb_placeWallSign(_sb_srv, _sb_lvl, _px - 2, _py, _pz, "west", ["§b[基地發電廠 Lv" + _lv + "]", "§e" + _spec.label, "§a出力: " + _spec.kw + " kW", "§7右鍵搶修/查看"]);
+    if (typeof _sb_registerArchDecoBoxes === "function") {
+      _sb_registerArchDecoBoxes(_sb_p, "power_plant", [[-2, -1, -1, 2, 2, 1]], _px, _py, _pz, "none");
+    }
   }
 
   _sb_p.putInt("sb_power_x", _px);
@@ -521,6 +660,7 @@ function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _s
   }
 
   _sb_buildFortressLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz);
+  _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz, 1, _r0, 1);
   _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 1);
   _sb_resetAllGateHp(_sb_srv, _sb_lvl, _sb_p);
   _sb_sweepStrayBuildDrops(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 32);
@@ -1009,6 +1149,7 @@ function _sb_upgradeWallsAndDoors(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_
       }
     }
   }
+  _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz, Math.max(1, Number(_sb_targetLv || 2)), _r0, _glv);
 }
 
 function _sb_buildDecoratedRoomsAndSecondFloor(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
@@ -1166,6 +1307,13 @@ function _sb_buildDecoratedRoomsAndSecondFloor(_sb_srv, _sb_lvl, _sb_cx, _sb_cy,
   _sb_safeSetBlock(_sb_lvl, _sb_cx - 20, _sb_cy + 9, _sb_cz - 20, "oritech:metal_beam_block", "minecraft:iron_bars");
   _sb_safeSetBlock(_sb_lvl, _sb_cx - 20, _sb_cy + 10, _sb_cz - 20, "oritech:metal_beam_block", "minecraft:iron_bars");
   _sb_safeSetBlock(_sb_lvl, _sb_cx - 20, _sb_cy + 11, _sb_cz - 20, "celestech:star_radar", "minecraft:lightning_rod");
+  // Decorative Create tactical display board in 2F War-Room & kinetic exhaust fan on HQ roof (anti-cheese locked)
+  _sb_setCreateProp(_sb_lvl, _sb_cx - 19, _sb_cy + 6, _sb_cz - 18, "create:display_board", { facing: "east" });
+  _sb_setCreateProp(_sb_lvl, _sb_cx - 14, _sb_cy + 9, _sb_cz - 18, "create:creative_motor", { facing: "down" });
+  _sb_setCreateProp(_sb_lvl, _sb_cx - 14, _sb_cy + 8, _sb_cz - 18, "create:encased_fan", { facing: "down" });
+  if (_sb_srv.persistentData && typeof _sb_registerArchDecoBoxes === "function") {
+    _sb_registerArchDecoBoxes(_sb_srv.persistentData, "base_hq", [[-20, 5, -20, -13, 9, -15]], _sb_cx, _sb_cy, _sb_cz, "none");
+  }
   _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 2);
   _sb_sweepStrayBuildDrops(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 32);
 }
@@ -1431,6 +1579,7 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     _sb_lvl.getBlock(_sb_cx + _sx * _r3, _sb_cy + 5, _sb_cz + _sz * _r3).set("minecraft:sea_lantern");
   }
   _sb_buildWallCornerLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r3, 3, "minecraft:deepslate_tiles");
+  _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz, 3, _r3, _glv);
   let _sr3 = _r3 + 1;
   for (let _dx2 = -_sr3; _dx2 <= _sr3; _dx2++) {
     for (let _dz2 = -_sr3; _dz2 <= _sr3; _dz2++) {
@@ -1474,6 +1623,18 @@ function _sb_buildHelipad13x13(_sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
   let _bcs = [[8, 29], [20, 29], [8, 41], [20, 41]];
   for (let _bi = 0; _bi < _bcs.length; _bi++) {
     _sb_safeSetBlock(_sb_lvl, _sb_cx + _bcs[_bi][0], _sb_cy, _sb_cz + _bcs[_bi][1], "celestech:surveillance_beacon", "minecraft:sea_lantern");
+  }
+  // Adjacent kinetic rotating ATC radar mast outside pad airspace (dx=21, dz=29)
+  let _hsrv = _sb_lvl ? _sb_lvl.server : null;
+  if (_hsrv) {
+    _sb_setCreateProp(_sb_lvl, _sb_cx + 21, _sb_cy - 1, _sb_cz + 29, "create:creative_motor", { facing: "up" });
+    _sb_setCreateProp(_sb_lvl, _sb_cx + 21, _sb_cy, _sb_cz + 29, "create:shaft", { axis: "y" });
+    _sb_setCreateProp(_sb_lvl, _sb_cx + 21, _sb_cy + 1, _sb_cz + 29, "create:shaft", { axis: "y" });
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 21, _sb_cy + 2, _sb_cz + 29, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+    _sb_safeSetBlock(_sb_lvl, _sb_cx + 21, _sb_cy + 3, _sb_cz + 29, "celestech:star_radar", "minecraft:sea_lantern");
+    if (_hsrv.persistentData && typeof _sb_registerArchDecoBoxes === "function") {
+      _sb_registerArchDecoBoxes(_hsrv.persistentData, "helipad_radar", [[21, -1, 29, 21, 3, 29]], _sb_cx, _sb_cy, _sb_cz, "none");
+    }
   }
 }
 
@@ -1555,6 +1716,7 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     _sb_lvl.getBlock(_sb_cx + _sx * _r4, _sb_cy + 5, _sb_cz + _sz * _r4).set("minecraft:sea_lantern");
   }
   _sb_buildWallCornerLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r4, 3, "minecraft:polished_blackstone_bricks");
+  _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz, 4, _r4, _glv);
   let _sr4 = _r4 + 1;
   for (let _dx2 = -_sr4; _dx2 <= _sr4; _dx2++) {
     for (let _dz2 = -_sr4; _dz2 <= _sr4; _dz2++) {
@@ -1684,6 +1846,7 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     _sb_lvl.getBlock(_sb_cx + _sx * _r5, _sb_cy + 5, _sb_cz + _sz * _r5).set("minecraft:sea_lantern");
   }
   _sb_buildWallCornerLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r5, 3, "minecraft:polished_blackstone_bricks");
+  _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz, 5, _r5, _glv);
   let _sr5 = _r5 + 1;
   for (let _dx2 = -_sr5; _dx2 <= _sr5; _dx2++) {
     for (let _dz2 = -_sr5; _dz2 <= _sr5; _dz2++) {

@@ -73,107 +73,27 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   let _n = _sb_nat();
   let _mp = new _n.MBP();
 
-  // 1. Foundation skirt, flooring & 18-high air clear across 65x65 (-32..32)
+  // 1. Clear surface foliage/debris & fill perimeter foundation skirts before stamping 65x65 Citadel complex quadrants
   for (let _dx = -32; _dx <= 32; _dx++) {
     for (let _dz = -32; _dz <= 32; _dz++) {
       let _wx = _sb_rx + _dx;
       let _wz = _sb_rz + _dz;
-      let _ax = Math.abs(_dx);
-      let _az = Math.abs(_dz);
-      let _r = Math.max(_ax, _az);
-      _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_ry, _wz, _r >= 27);
-      let _floorBlk = "minecraft:polished_deepslate";
-      if (_r >= 28) {
-        _floorBlk = "minecraft:cobbled_deepslate";
-      } else if (_r <= 10) {
-        _floorBlk = (_r === 10 || _r === 5) ? "minecraft:crimson_nylium" : "minecraft:blackstone";
-      } else if (_ax <= 2 || _az <= 2) {
-        _floorBlk = "minecraft:polished_blackstone_bricks";
+      let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
+      if (_r >= 26) {
+        _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_ry, _wz, true);
       }
-      _sb_lvl.getBlock(_wx, _sb_ry - 1, _wz).set(_floorBlk);
-      _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_ry, _sb_ry + 18, _mp);
+      _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_ry, _sb_ry + 20, _mp);
     }
   }
-
-  // 2. Outer Killzone Obstacles (r=32 dragon teeth, r=30 barbed wire / spikes / mines) & Outer Curtain Wall (r=27)
-  for (let _dx = -32; _dx <= 32; _dx++) {
-    for (let _dz = -32; _dz <= 32; _dz++) {
-      let _wx = _sb_rx + _dx;
-      let _wz = _sb_rz + _dz;
-      let _ax = Math.abs(_dx);
-      let _az = Math.abs(_dz);
-      let _r = Math.max(_ax, _az);
-      let _onRoad = (_ax <= 2 || _az <= 2);
-
-      if (_r === 32 && !_onRoad && ((_dx + _dz) % 2 === 0)) {
-        _sb_safeSetBlock(_sb_lvl, _wx, _sb_ry, _wz, "superbwarfare:dragon_teeth", "minecraft:cobbled_deepslate_wall");
-      } else if (_r === 30 && !_onRoad) {
-        if ((_dx + _dz) % 6 === 0) {
-          _sb_safeSetBlock(_sb_lvl, _wx, _sb_ry, _wz, "ballistix:landmine", "minecraft:red_terracotta");
-        } else if ((_dx + _dz) % 2 === 0) {
-          _sb_safeSetBlock(_sb_lvl, _wx, _sb_ry, _wz, "superbwarfare:barbed_wire", "minecraft:cobweb");
-        } else {
-          _sb_safeSetBlock(_sb_lvl, _wx, _sb_ry, _wz, "spikyspikes:diamond_spike", "minecraft:iron_bars");
-        }
-      } else if (_r === 27) {
-        if (_onRoad) {
-          for (let _gy = 0; _gy <= 3; _gy++) {
-            _sb_lvl.getBlock(_wx, _sb_ry + _gy, _wz).set("minecraft:iron_bars");
-          }
-          _sb_lvl.getBlock(_wx, _sb_ry + 4, _wz).set("minecraft:obsidian");
-          _sb_lvl.getBlock(_wx, _sb_ry + 5, _wz).set((_ax === 0 || _az === 0) ? "minecraft:shroomlight" : "minecraft:obsidian");
-        } else {
-          let _pilaster = (_ax % 4 === 0 || _az % 4 === 0);
-          _sb_lvl.getBlock(_wx, _sb_ry, _wz).set("minecraft:obsidian");
-          for (let _wy = 1; _wy <= 4; _wy++) {
-            _sb_safeSetBlock(_sb_lvl, _wx, _sb_ry + _wy, _wz, _pilaster ? "superbwarfare:steel_block" : "minecraft:polished_blackstone_bricks", "minecraft:polished_blackstone_bricks");
-          }
-          if ((_dx + _dz) % 2 === 0) {
-            _sb_lvl.getBlock(_wx, _sb_ry + 5, _wz).set("minecraft:polished_blackstone_bricks");
-          } else {
-            _sb_safeSetBlock(_sb_lvl, _wx, _sb_ry + 5, _wz, "superbwarfare:sandbag", "minecraft:deepslate_brick_slab");
-          }
-        }
-      } else if (_r === 28 && ((_ax === 4 && _az === 28) || (_az === 4 && _ax === 28))) {
-        // Flanking gatehouse pillboxes
-        _sb_lvl.getBlock(_wx, _sb_ry, _wz).set("minecraft:obsidian");
-        _sb_lvl.getBlock(_wx, _sb_ry + 1, _wz).set("minecraft:polished_blackstone_bricks");
-        _sb_lvl.getBlock(_wx, _sb_ry + 2, _wz).set("minecraft:shroomlight");
-      } else if ((_r === 25 || _r === 26) && !_onRoad && _ax < 23 && _az < 23) {
-        // Rampart catwalk on y+3 for ranged defenders
-        _sb_lvl.getBlock(_wx, _sb_ry + 3, _wz).set("minecraft:polished_deepslate");
-        if (_r === 25 && ((_dx + _dz) % 2 === 0)) {
-          _sb_lvl.getBlock(_wx, _sb_ry + 4, _wz).set("minecraft:iron_bars");
-        }
-      }
-    }
+  if (typeof _sb_placeArchTemplate === "function") {
+    _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "citadel/complex", _sb_rx, _sb_ry - 1, _sb_rz, "none", "citadel", false);
   }
 
-  // 3. Four 7x7 Corner Heavy CIWS Bastion Towers at (+-26, +-26)
+  // 2. Re-stamp & register ALL 18 gameplay sockets cleanly onto the Hivemind Citadel architecture
   let _sb_cornerSign = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   for (let _ci = 0; _ci < _sb_cornerSign.length; _ci++) {
     let _tcx = _sb_rx + _sb_cornerSign[_ci][0] * 26;
     let _tcz = _sb_rz + _sb_cornerSign[_ci][1] * 26;
-    for (let _tdx = -3; _tdx <= 3; _tdx++) {
-      for (let _tdz = -3; _tdz <= 3; _tdz++) {
-        let _tr = Math.max(Math.abs(_tdx), Math.abs(_tdz));
-        let _bx = _tcx + _tdx;
-        let _bz = _tcz + _tdz;
-        if (_tr === 3) {
-          for (let _ty = 0; _ty <= 8; _ty++) {
-            let _blk = (_ty <= 1) ? "minecraft:obsidian" : ((Math.abs(_tdx) === 3 && Math.abs(_tdz) === 3) ? "superbwarfare:steel_block" : "oritech:carbon_plating_block");
-            _sb_safeSetBlock(_sb_lvl, _bx, _sb_ry + _ty, _bz, _blk, "minecraft:polished_blackstone_bricks");
-          }
-          _sb_lvl.getBlock(_bx, _sb_ry + 9, _bz).set("minecraft:polished_blackstone_bricks");
-          if ((_tdx + _tdz) % 2 === 0) {
-            _sb_safeSetBlock(_sb_lvl, _bx, _sb_ry + 10, _bz, "superbwarfare:sandbag", "minecraft:deepslate_brick_slab");
-          }
-        } else {
-          _sb_lvl.getBlock(_bx, _sb_ry + 9, _bz).set("superbwarfare:steel_block");
-          _sb_lvl.getBlock(_bx, _sb_ry + 10, _bz).set("minecraft:air");
-        }
-      }
-    }
     _sb_safeSetBlock(_sb_lvl, _tcx, _sb_ry + 10, _tcz, "superbwarfare:tungsten_block", "minecraft:obsidian");
     _sb_safeSetBlock(_sb_lvl, _tcx, _sb_ry + 11, _tcz, "ballistix:ciwsturret", "superbwarfare:cannon_core");
     if (typeof _sb_registerOrSpawnCbcTurret === "function") {
@@ -182,47 +102,19 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
     }
   }
 
-  // 4. Mid-Ring Military Sector Buildings
-  // 4a. NW (-18, -18) Mutant Barracks & Bio-Vat
+  // NW (-18, -18) Bio-Vat crystal core & FOB chest
   let _nwx = _sb_rx - 18, _nwz = _sb_rz - 18;
-  for (let _dx = -4; _dx <= 4; _dx++) {
-    for (let _dz = -4; _dz <= 4; _dz++) {
-      let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_r === 4) {
-        if (_dx >= 2 && _dz >= 2) continue;
-        for (let _wy = 0; _wy <= 3; _wy++) {
-          let _blk = (_wy === 1 && (Math.abs(_dx) <= 1 || Math.abs(_dz) <= 1)) ? "minecraft:red_stained_glass" : "oritech:carbon_plating_block";
-          _sb_safeSetBlock(_sb_lvl, _nwx + _dx, _sb_ry + _wy, _nwz + _dz, _blk, "minecraft:polished_blackstone_bricks");
-        }
-        _sb_lvl.getBlock(_nwx + _dx, _sb_ry + 4, _nwz + _dz).set("minecraft:polished_blackstone_bricks");
-      } else {
-        _sb_lvl.getBlock(_nwx + _dx, _sb_ry + 4, _nwz + _dz).set((_r <= 1) ? "minecraft:red_stained_glass" : "oritech:carbon_plating_block");
-      }
-    }
-  }
   _sb_lvl.getBlock(_nwx, _sb_ry, _nwz).set("minecraft:crying_obsidian");
   _sb_lvl.getBlock(_nwx, _sb_ry + 1, _nwz).set("minecraft:shroomlight");
   _sb_lvl.getBlock(_nwx, _sb_ry + 2, _nwz).set("minecraft:red_stained_glass");
   _sb_lvl.getBlock(_nwx, _sb_ry + 3, _nwz).set("minecraft:crying_obsidian");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _nwx - 2, _sb_ry, _nwz - 2, "south", "starfall_bastion:chests/poi_t4_citadel_fob");
 
-  // 4b. NE (+18, -18) & SW (-18, +18) Heavy Artillery / Mortar Batteries
+  // NE (+18, -18) & SW (-18, +18) Railgun + CBC AG batteries & artillery chests
   let _artCoords = [[18, -18], [-18, 18]];
   for (let _ai = 0; _ai < _artCoords.length; _ai++) {
     let _ax0 = _sb_rx + _artCoords[_ai][0];
     let _az0 = _sb_rz + _artCoords[_ai][1];
-    for (let _dx = -4; _dx <= 4; _dx++) {
-      for (let _dz = -4; _dz <= 4; _dz++) {
-        let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-        if (_r === 4 && Math.abs(_dx) + Math.abs(_dz) <= 6) {
-          _sb_safeSetBlock(_sb_lvl, _ax0 + _dx, _sb_ry, _az0 + _dz, "fcp:hesco_dirt", "minecraft:polished_deepslate");
-          _sb_safeSetBlock(_sb_lvl, _ax0 + _dx, _sb_ry + 1, _az0 + _dz, "superbwarfare:sandbag", "minecraft:deepslate_brick_slab");
-        } else if (_r <= 1) {
-          _sb_lvl.getBlock(_ax0 + _dx, _sb_ry, _az0 + _dz).set("minecraft:obsidian");
-          _sb_lvl.getBlock(_ax0 + _dx, _sb_ry + 1, _az0 + _dz).set("minecraft:polished_blackstone_bricks");
-        }
-      }
-    }
     _sb_safeSetBlock(_sb_lvl, _ax0, _sb_ry + 2, _az0, "superbwarfare:cemented_carbide_block", "minecraft:obsidian");
     _sb_safeSetBlock(_sb_lvl, _ax0, _sb_ry + 3, _az0, "ballistix:railgunturret", "superbwarfare:cannon_core");
     if (typeof _sb_registerOrSpawnCbcTurret === "function") {
@@ -232,80 +124,21 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
     _sb_placePoiChest(_sb_srv, _sb_lvl, _ax0 + 2, _sb_ry, _az0 + 2, "north", "starfall_bastion:chests/poi_t3_artillery");
   }
 
-  // 4c. SE (+18, +18) AA Radar & Command Bunker
+  // SE (+18, +18) Fire Control Radar, Air Raid Siren & Vault chest
   let _sex = _sb_rx + 18, _sez = _sb_rz + 18;
-  for (let _dx = -4; _dx <= 4; _dx++) {
-    for (let _dz = -4; _dz <= 4; _dz++) {
-      let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_r === 4) {
-        if (_dx <= -2 && _dz <= -2) continue;
-        for (let _wy = 0; _wy <= 3; _wy++) {
-          _sb_safeSetBlock(_sb_lvl, _sex + _dx, _sb_ry + _wy, _sez + _dz, (_wy % 2 === 0) ? "superbwarfare:steel_block" : "oritech:iron_plating_block", "minecraft:iron_block");
-        }
-        _sb_lvl.getBlock(_sex + _dx, _sb_ry + 4, _sez + _dz).set("minecraft:polished_blackstone_bricks");
-      } else {
-        _sb_lvl.getBlock(_sex + _dx, _sb_ry + 4, _sez + _dz).set("superbwarfare:steel_block");
-      }
-    }
-  }
-  for (let _ry0 = 5; _ry0 <= 11; _ry0++) {
-    _sb_lvl.getBlock(_sex, _sb_ry + _ry0, _sez).set((_ry0 % 2 === 0) ? "minecraft:iron_bars" : "superbwarfare:steel_block");
-  }
   _sb_safeSetBlock(_sb_lvl, _sex, _sb_ry + 12, _sez, "ballistix:firecontrolradar", "celestech:star_radar");
   _sb_safeSetBlock(_sb_lvl, _sex + 1, _sb_ry + 11, _sez, "ballistix:airraidsiren", "minecraft:redstone_lamp");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _sex + 2, _sb_ry, _sez + 2, "north", "starfall_bastion:chests/poi_t4_vault");
 
-  // 5. Inner Sanctum Keep (r=11) & 4 Corner Shield Laser Pylons (+-11, +-11)
-  for (let _dx = -11; _dx <= 11; _dx++) {
-    for (let _dz = -11; _dz <= 11; _dz++) {
-      if (Math.abs(_dx) !== 11 && Math.abs(_dz) !== 11) continue;
-      if (Math.abs(_dx) <= 1 || Math.abs(_dz) <= 1) {
-        _sb_lvl.getBlock(_sb_rx + _dx, _sb_ry + 5, _sb_rz + _dz).set("minecraft:obsidian");
-        _sb_lvl.getBlock(_sb_rx + _dx, _sb_ry + 6, _sb_rz + _dz).set("minecraft:shroomlight");
-        continue;
-      }
-      for (let _wy = 0; _wy <= 6; _wy++) {
-        let _blk = (_wy <= 1) ? "minecraft:obsidian" : ((_wy % 2 === 0) ? "superbwarfare:cemented_carbide_block" : "oritech:carbon_plating_block");
-        _sb_safeSetBlock(_sb_lvl, _sb_rx + _dx, _sb_ry + _wy, _sb_rz + _dz, _blk, "minecraft:polished_blackstone_bricks");
-      }
-      if ((_dx + _dz) % 2 === 0) {
-        _sb_lvl.getBlock(_sb_rx + _dx, _sb_ry + 7, _sb_rz + _dz).set("minecraft:polished_blackstone_bricks");
-      }
-    }
-  }
+  // 4 Corner Shield Laser Pylons (+-11, +10, +-11)
   for (let _pi = 0; _pi < _sb_cornerSign.length; _pi++) {
     let _px = _sb_rx + _sb_cornerSign[_pi][0] * 11;
     let _pz = _sb_rz + _sb_cornerSign[_pi][1] * 11;
-    for (let _pdx = -1; _pdx <= 1; _pdx++) {
-      for (let _pdz = -1; _pdz <= 1; _pdz++) {
-        for (let _py = 0; _py <= 8; _py++) {
-          let _isMid = (_pdx === 0 && _pdz === 0);
-          let _blk = _isMid ? "minecraft:crying_obsidian" : ((_py === 8) ? "minecraft:obsidian" : "minecraft:polished_blackstone_bricks");
-          _sb_lvl.getBlock(_px + _pdx, _sb_ry + _py, _pz + _pdz).set(_blk);
-        }
-      }
-    }
     _sb_lvl.getBlock(_px, _sb_ry + 9, _pz).set("minecraft:crying_obsidian");
     _sb_safeSetBlock(_sb_lvl, _px, _sb_ry + 10, _pz, "ballistix:laserturret", "minecraft:respawn_anchor");
   }
 
-  // 6. Central Citadel Core Spire & Loot Vaults
-  for (let _dx = -2; _dx <= 2; _dx++) {
-    for (let _dz = -2; _dz <= 2; _dz++) {
-      _sb_lvl.getBlock(_sb_rx + _dx, _sb_ry - 1, _sb_rz + _dz).set("minecraft:obsidian");
-      if (Math.abs(_dx) === 2 || Math.abs(_dz) === 2) {
-        _sb_lvl.getBlock(_sb_rx + _dx, _sb_ry + 7, _sb_rz + _dz).set("minecraft:red_stained_glass");
-      }
-    }
-  }
-  let _sb_corners = [[-2, -2], [-2, 2], [2, -2], [2, 2]];
-  for (let _sb_c = 0; _sb_c < _sb_corners.length; _sb_c++) {
-    let _sb_ox = _sb_rx + _sb_corners[_sb_c][0];
-    let _sb_oz = _sb_rz + _sb_corners[_sb_c][1];
-    for (let _oy = 0; _oy <= 6; _oy++) {
-      _sb_lvl.getBlock(_sb_ox, _sb_ry + _oy, _sb_oz).set((_oy === 6) ? "minecraft:obsidian" : "minecraft:crying_obsidian");
-    }
-  }
+  // Central Beacon Core & Flanking Vault Chests
   _sb_lvl.getBlock(_sb_rx, _sb_ry - 1, _sb_rz).set("minecraft:redstone_block");
   _sb_lvl.getBlock(_sb_rx, _sb_ry, _sb_rz).set("minecraft:beacon");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _sb_rx - 5, _sb_ry, _sb_rz, "east", "starfall_bastion:chests/poi_t4_vault");

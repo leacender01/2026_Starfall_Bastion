@@ -3,6 +3,13 @@
 > 每個版本一段，最新在最上面。`tools/export_github_release.py` 會把最上面 5 段的第一行摘要寫進 `manifest.json` 的 `changelog`（遊戲內更新通知顯示用）。
 > v0.69 以前的逐版細節見 [docs/archive/](docs/archive/)。
 
+## v0.76.0 — 跨模組建築師引擎全面實裝：星隕基地城防升級、黑曜石母巢主堡、雙陣營戰術前哨與系統動態裝飾
+- 導入 `_architect_engine` 全面重構「星殞主基地（Lv1–Lv5）」建築體驗：四角全面換裝落地無懸浮八角角樓（`wall_bastion_t1..5`）、東西南北升級 **7 格挑高裝甲城門樓**（對齊 5 格自動軍工門，告別 2 格矮門壓迫感）、新增接地 3 格寬城牆上樓階梯（`wall_stair_t1..5`），並於發電廠、司令部二樓與停機坪雷達塔嵌入 Create 系統動力視覺機構。
+- 全面翻新 **敵方異變主堡（65×65 `hivemind_citadel` 四象限高階套件）**：黑曜石／哭泣黑曜石／黑石／碳纖／緋紅零魔法純科幻美學，並 100% 精準保留全部 18 個功能錨點（4 座 CIWS＋CBC 防空、2 座磁軌迫擊砲＋CBC 對地、4 座護盾雷射塔、NW 生物培育槽、SE 雷達警報塔、核心信標與 6 座戰利品箱）。
+- 實裝雙陣營輕量化 **前線戰術前哨站套件（`r=14`，`outposts/friendly_t1..5` 與 `outposts/enemy_t1..5`）**：刻意保留易突破野戰矮牆與清晰陣營輪廓差異（我方青鋼高塔 vs 敵方黑曜石紅脈尖刺哨塔），並支援戰線佔領翻轉時即時換裝外觀與動態貝茲道路缺口。
+- 新增 **系統動力裝飾防白嫖鎖定 ＋ 玩家端音效開關**：非創造模式玩家無法對系統建築內的 Create 齒輪／飛輪／風扇／燃燒室互動或拆解（並阻擋爆炸掉物），玩家可隨時以 `/bastion sound <mute|low|medium|full|status|0..100>`（預設 `low 20%`）透過新版 `starfall_architect_sound.js` 調整或靜音，不影響 CBC 砲火聲與 3D 動畫運轉；OP 可用 `/bastion architect <list|citadel_rebuild|outpost_rebuild>`。
+- 新增 **零 Create 玩家可建藍圖庫 `starfall_architect`（145 份 `.blueprint`）**：以 `vanilla_furnished` 模式匯出，完美接入 `StarfallStructurizeBridge` 戰術信用幣扣款建造，絕不外洩任何玩家端 Create 機械；章程同步更新明確界定系統端 Create 僅供 CBC 砲塔與建築動態視覺輔助。
+
 ## v0.75.2 — 基地大空間重劃・建築分階進化・10階段進程＆防軌道砲速通節奏
 - 基地格局大幅寬敞化（半徑擴為 `26 / 36 / 48 / 60`，外城最高達 `121×121`），全數 NPC 改建為 `5×5` / `7×5` / `7×7` 科幻工業建築且完全零重疊，核心紀念碑、二樓司令部、SW 宿舍、B1 地堡樓梯罩與 NE/NW 發電廠均依階段換裝 Oritech / CelesTech / SecurityCraft / AE2 科技材質。
 - 新增 10 階段基地戰役進程評估（`_sb_computeBaseStage`）並顯示於司令官選單、跑馬燈與 `/bastion status`；既有 5 座設施擴充多階升級：MFFS 護盾 `Lv1–5`（最高 16000 HP）、無人機機庫 `Lv1–5`（最高 10 架）、戰地急救站 / 探照雷達塔 / 彈藥整備作坊各 `Lv1–3`。

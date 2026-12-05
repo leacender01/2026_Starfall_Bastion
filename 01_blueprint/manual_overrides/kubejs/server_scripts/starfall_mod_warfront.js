@@ -861,26 +861,26 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
   let _n = _sb_nat();
   let _mp = new _n.MBP();
 
-  let _wallBlk = (_tier >= 4)
-    ? "securitycraft:reinforced_deepslate_bricks"
-    : (_tier === 3 ? "minecraft:deepslate_bricks" : (_isF ? "fcp:hesco_sand" : "fcp:hesco_dirt"));
-  let _wallFb = (_tier >= 3) ? "minecraft:deepslate_bricks" : "minecraft:polished_deepslate";
-  let _capBlk = (_tier >= 5) ? "oritech:carbon_plating_slab" : "superbwarfare:sandbag";
   let _outerDef = (_tier >= 5) ? "superbwarfare:dragon_teeth" : ((_tier >= 3) ? "spikyspikes:iron_spike" : null);
   let _outerFb = (_tier >= 5) ? "minecraft:obsidian" : "minecraft:iron_bars";
 
-  for (let _dx = -19; _dx <= 19; _dx++) {
-    for (let _dz = -19; _dz <= 19; _dz++) {
+  let _alreadyBuilt = _sb_p.getBoolean("sb_wf_built_" + _sb_op.idx);
+  let _ringMax = _alreadyBuilt ? 12 : 19;
+  for (let _dx = -_ringMax; _dx <= _ringMax; _dx++) {
+    for (let _dz = -_ringMax; _dz <= _ringMax; _dz++) {
       let _wx = _ox + _dx;
       let _wz = _oz + _dz;
       let _d = Math.hypot(_dx, _dz);
 
-      // Outer foliage trim band (18 < d <= 19.5)
+      // Outer foliage trim band (18 < d <= 19.5) — only on first build
       if (_d > 18.0) {
         for (let _cyT = _oy; _cyT <= _oy + 32; _cyT++) {
-          let _tbId = String(_sb_lvl.getBlock(_wx, _cyT, _wz).id);
+          _mp.set(_wx, _cyT, _wz);
+          let _bstT = _sb_lvl.getBlockState(_mp);
+          if (_bstT.isAir()) continue;
+          let _tbId = String(_n.Reg.BLOCK.getKey(_bstT.getBlock()).toString());
           if (_tbId.indexOf("leaves") !== -1 || _tbId.indexOf("vine") !== -1 || _tbId.indexOf("azalea") !== -1) {
-            _sb_lvl.getBlock(_wx, _cyT, _wz).set("minecraft:air");
+            _sb_lvl.setBlock(_mp, _n.AIR, 50);
           }
         }
         continue;
@@ -888,16 +888,20 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
 
       let _isGateAngle = _sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _dx, _dz);
 
-      // Smooth 1:2 terrace grading apron (12.5 < d <= 18.0)
+      // Smooth 1:2 terrace grading apron (12.5 < d <= 18.0) — only on first build
       if (_d > 12.5) {
+        if (_alreadyBuilt) continue;
         for (let _cyT = _oy - 1; _cyT <= _oy + 32; _cyT++) {
-          let _tbId = String(_sb_lvl.getBlock(_wx, _cyT, _wz).id);
+          _mp.set(_wx, _cyT, _wz);
+          let _bstT = _sb_lvl.getBlockState(_mp);
+          if (_bstT.isAir()) continue;
+          let _tbId = String(_n.Reg.BLOCK.getKey(_bstT.getBlock()).toString());
           if (_tbId.indexOf("leaves") !== -1 || _tbId.indexOf("log") !== -1 || _tbId.indexOf("wood") !== -1 ||
               _tbId.indexOf("vine") !== -1 || _tbId.indexOf("azalea") !== -1 || _tbId.indexOf("moss_carpet") !== -1 ||
               _tbId.indexOf("mangrove_roots") !== -1 || _tbId.indexOf("grass") !== -1 || _tbId.indexOf("fern") !== -1 ||
               _tbId.indexOf("flower") !== -1) {
             if (_tbId !== "minecraft:grass_block") {
-              _sb_lvl.getBlock(_wx, _cyT, _wz).set("minecraft:air");
+              _sb_lvl.setBlock(_mp, _n.AIR, 50);
             }
           }
         }
@@ -926,34 +930,41 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op) {
         continue;
       }
 
-      // Circular floor (d <= 11.5) & circular perimeter wall (11.5 < d <= 12.5)
+      // Clear circular interior columns & build skirts BEFORE placing outpost architectural template
       _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, _d > 11.5);
       _sb_lvl.getBlock(_wx, _oy - 1, _wz).set(_isGateAngle ? "minecraft:gray_concrete" : "minecraft:polished_deepslate");
       _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 28, _mp);
-
-      if (_d > 11.5 && !_isGateAngle) {
-        _sb_safeSetBlock(_sb_lvl, _wx, _oy, _wz, _wallBlk, _wallFb);
-        if (_tier >= 4 || ((_dx + _dz) % 2 === 0)) {
-          _sb_safeSetBlock(_sb_lvl, _wx, _oy + 1, _wz, (_tier >= 4 && ((_dx + _dz) % 2 !== 0)) ? _wallBlk : _capBlk, "minecraft:deepslate_brick_slab");
-        }
-      }
     }
   }
 
-  // Signal watchtower at (-6..-5, -6..-5) cleanly inside R_floor = 11
-  let _towerTop = 7 + _tier;
-  for (let _px = -6; _px <= -5; _px++) {
-    for (let _pz = -6; _pz <= -5; _pz++) {
-      for (let _py = 0; _py <= _towerTop; _py++) {
-        let _tb = (_py === 0) ? "oritech:machine_frame_block" : ((_py % 3 === 0) ? "oritech:carbon_plating_block" : "superbwarfare:steel_block");
-        if (_py === _towerTop - 1) _tb = _isF ? "minecraft:emerald_block" : "minecraft:redstone_block";
-        else if (_py === _towerTop) _tb = _isF ? "minecraft:sea_lantern" : "minecraft:shroomlight";
-        _sb_safeSetBlock(_sb_lvl, _ox + _px, _oy + _py, _oz + _pz, _tb, "minecraft:iron_block");
+  // Stamp lightweight architectural faction outpost template (25x25..27x27, centered accurately via halfX/halfZ)
+  let _opKey = "outposts/" + (_isF ? "friendly_t" : "enemy_t") + _tier;
+  let _opMan = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_opKey] : null;
+  let _opHalfX = (_opMan && Array.isArray(_opMan.size)) ? Math.floor(Number(_opMan.size[0]) / 2) : 14;
+  let _opHalfZ = (_opMan && Array.isArray(_opMan.size)) ? Math.floor(Number(_opMan.size[2]) / 2) : 14;
+  if (typeof _sb_placeArchTemplate === "function") {
+    _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _opKey, _ox - _opHalfX, _oy - 1, _oz - _opHalfZ, "none", "outpost_" + _sb_op.idx, false);
+  }
+
+  // Re-ensure dynamic Bézier road-angle gate cutouts & perimeter approach skirts after template stamp
+  for (let _dx = -14; _dx <= 14; _dx++) {
+    for (let _dz = -14; _dz <= 14; _dz++) {
+      let _wx = _ox + _dx;
+      let _wz = _oz + _dz;
+      let _d = Math.hypot(_dx, _dz);
+      if (_d > 14.0 || _d <= 11.0) continue;
+      if (!_sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _dx, _dz)) continue;
+      if (_d > 12.5) {
+        _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, false);
       }
+      _sb_lvl.getBlock(_wx, _oy - 1, _wz).set("minecraft:gray_concrete");
+      _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 6, _mp);
     }
   }
 
-  // Core beacon & reward chest
+  // Preserve exact tactical tower light beacon, core beacon & reward chest coordinates cleanly
+  let _towerTop = 6 + _tier;
+  _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy + _towerTop - 1, _oz - 5, _isF ? "minecraft:emerald_block" : "minecraft:redstone_block", "minecraft:iron_block");
   _sb_safeSetBlock(_sb_lvl, _ox, _oy, _oz, _isF ? "oritech:iron_plating_block" : "minecraft:crying_obsidian", "minecraft:iron_block");
   _sb_lvl.getBlock(_ox, _oy + 1, _oz).set(_isF ? "minecraft:emerald_block" : "minecraft:redstone_block");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _ox + 4, _oy, _oz - 4, "south", _isF ? "starfall_bastion:chests/poi_t2_armory" : "starfall_bastion:chests/poi_t2_airlift");
@@ -3492,13 +3503,29 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     }
     let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : _sb_findSurfaceY(_sb_lvl, _op.x, _op.z);
     if (_sb_isOutpostFootprintLoaded(_sb_lvl, _op.x, _op.z)) {
-      let _f1 = String(_sb_lvl.getBlock(_op.x + 3, _oy - 1, _op.z + 3).id || "");
-      let _f2 = String(_sb_lvl.getBlock(_op.x - 3, _oy - 1, _op.z - 3).id || "");
-      if (_f1 !== "minecraft:polished_deepslate" && _f1 !== "minecraft:gray_concrete" &&
-          _f2 !== "minecraft:polished_deepslate" && _f2 !== "minecraft:gray_concrete") {
-        _sb_p.putBoolean("sb_wf_built_" + _op.idx, false);
-        let _reY = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _op);
-        if (_reY !== null && _reY !== undefined) _oy = _reY;
+      let _coreBaseId = String(_sb_lvl.getBlock(_op.x, _oy, _op.z).id || "");
+      let _coreCapId = String(_sb_lvl.getBlock(_op.x, _oy + 1, _op.z).id || "");
+      let _hasCoreMarker = (
+        _coreBaseId === "oritech:iron_plating_block" || _coreBaseId === "minecraft:iron_block" || _coreBaseId === "minecraft:crying_obsidian" ||
+        _coreCapId === "minecraft:emerald_block" || _coreCapId === "minecraft:redstone_block"
+      );
+      if (!_hasCoreMarker) {
+        let _f1 = String(_sb_lvl.getBlock(_op.x + 3, _oy - 1, _op.z + 3).id || "");
+        let _f2 = String(_sb_lvl.getBlock(_op.x - 3, _oy - 1, _op.z - 3).id || "");
+        let _isArchFloor = function (_fid) {
+          return (
+            _fid === "minecraft:polished_deepslate" || _fid === "minecraft:gray_concrete" ||
+            _fid === "minecraft:deepslate_tiles" || _fid === "minecraft:deepslate_bricks" ||
+            _fid === "minecraft:polished_blackstone" || _fid === "minecraft:polished_blackstone_bricks" ||
+            _fid === "minecraft:cobbled_deepslate" || _fid === "minecraft:smooth_stone" ||
+            _fid === "minecraft:stone_bricks" || _fid.indexOf("oritech:") === 0 || _fid.indexOf("factory_blocks:") === 0
+          );
+        };
+        if (!_isArchFloor(_f1) && !_isArchFloor(_f2)) {
+          _sb_p.putBoolean("sb_wf_built_" + _op.idx, false);
+          let _reY = _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _op);
+          if (_reY !== null && _reY !== undefined) _oy = _reY;
+        }
       }
     }
     if (_sb_p.getBoolean("sb_wf_pending_eflip_" + _op.idx)) {
@@ -3507,10 +3534,10 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     }
 
     // Self-heal indestructible outpost cores (cannot capture by mining or explosions)
-    let _wantBase = (_op.owner === "friendly") ? "minecraft:iron_block" : "minecraft:crying_obsidian";
+    let _wantBase = (_op.owner === "friendly") ? "oritech:iron_plating_block" : "minecraft:crying_obsidian";
     let _wantTop = (_op.owner === "friendly") ? "minecraft:emerald_block" : "minecraft:redstone_block";
     if (_sb_isAirId(String(_sb_lvl.getBlock(_op.x, _oy, _op.z).id))) {
-      _sb_lvl.getBlock(_op.x, _oy, _op.z).set(_wantBase);
+      _sb_safeSetBlock(_sb_lvl, _op.x, _oy, _op.z, _wantBase, "minecraft:iron_block");
     }
     if (String(_sb_lvl.getBlock(_op.x, _oy + 1, _op.z).id) !== _wantTop) {
       _sb_lvl.getBlock(_op.x, _oy + 1, _op.z).set(_wantTop);

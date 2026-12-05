@@ -3,7 +3,8 @@
 var _E2E_DOMAIN_CHECKS = {
   "verify_base_defense": [
     "v066_3_verify",
-    "r4_repair_hammer_no_heal_verify"
+    "r4_repair_hammer_no_heal_verify",
+    "v076_0_verify"
   ],
   "verify_industry_logistics": [
     "v064_1_verify",
@@ -7479,6 +7480,147 @@ ServerEvents.commandRegistry(_ev => {
           combatZeroFfOk: _combatZeroFfOk,
           despawnOk: _despawnOk,
           enemyDestroyLifecycleOk: _enemyDestroyLifecycleOk,
+          err: _err
+        });
+        return 1;
+      }
+
+      if (_action === "v076_0_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _err = "";
+        let _manifestOk = false;
+        let _baseArchOk = false;
+        let _citadelOk = false;
+        let _outpostOk = false;
+        let _soundAndDecoOk = false;
+        let _blueprintsOk = false;
+
+        try {
+          // 1. Architect Manifest loaded & complete (>= 50 templates)
+          let _keys = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? Object.keys(_SB_ARCH_MANIFEST) : [];
+          _manifestOk = Boolean(
+            _keys.length >= 50 &&
+            _SB_ARCH_MANIFEST["citadel/complex"] &&
+            _SB_ARCH_MANIFEST["base/wall_bastion_t1"] &&
+            _SB_ARCH_MANIFEST["base/wall_gate_t5"] &&
+            _SB_ARCH_MANIFEST["base/wall_stair_t3"] &&
+            _SB_ARCH_MANIFEST["outposts/friendly_t1"] &&
+            _SB_ARCH_MANIFEST["outposts/enemy_t4"]
+          );
+          if (!_manifestOk) _err += "manifestKeys=" + _keys.length + " ";
+
+          // 2. Base walls, Bastions, Gatehouses, Stairs & Power Plant kinetic drive
+          let _cx = _p.getInt("sb_core_x");
+          let _cy = _p.getInt("sb_core_y");
+          let _cz = _p.getInt("sb_core_z");
+          if (_p.getInt("sb_wall_lv") < 1) {
+            _p.putInt("sb_wall_lv", 1);
+            _sb_buildFortressTier1Walls(_srv, _lvl, _p, _cx, _cy, _cz);
+          }
+          let _wlvNow = Math.max(1, _p.getInt("sb_wall_lv"));
+          let _rNow = _sb_getWallRadius(_wlvNow);
+          _sb_upgradeBasePerimeterArch(_srv, _lvl, _p, _cx, _cy, _cz, _wlvNow, _rNow, Math.max(1, _p.getInt("sb_gate_lv")));
+          // Check 5-wide military gate door + 7-tall armored gatehouse arch + interior stair solidity
+          let _gateDoor = String(_lvl.getBlock(_cx, _cy, _cz - _rNow).id);
+          let _gateLintel = String(_lvl.getBlock(_cx, _cy + 7, _cz - _rNow).id);
+          let _gatePier = String(_lvl.getBlock(_cx - 4, _cy + 4, _cz - _rNow).id);
+          let _runLenNow = (_wlvNow <= 2) ? 6 : ((_wlvNow === 3) ? 7 : 8);
+          let _stairId = String(_lvl.getBlock(_cx - 9, _cy + 1, _cz + _rNow - _runLenNow + 1).id);
+          let _effPlv = Math.max(1, _p.getInt("sb_power_lv"));
+          _sb_buildBasePowerPlant(_srv, _lvl, _p, _effPlv);
+          let _px = _p.getInt("sb_power_x"), _py = _p.getInt("sb_power_y"), _pz = _p.getInt("sb_power_z");
+          let _pwrMotor = String(_lvl.getBlock(_px - (_effPlv >= 4 ? 3 : 1), _py - 1, _pz + (_effPlv >= 4 ? -1 : 1)).id);
+          _baseArchOk = Boolean(
+            (_gateDoor === "minecraft:iron_door" || _gateDoor === "oritech:tech_door") &&
+            _gateLintel !== "minecraft:air" &&
+            _gatePier !== "minecraft:air" &&
+            _stairId !== "minecraft:air" &&
+            _pwrMotor === "create:creative_motor"
+          );
+          if (!_baseArchOk) _err += "base={door:" + _gateDoor + ",lintel:" + _gateLintel + ",pier:" + _gatePier + ",stair:" + _stairId + ",motor:" + _pwrMotor + "} ";
+
+          // 3. Deco box anti-cheese protection & /bastion sound settings
+          let _decoList = _sb_parseArchDecoBoxes(_p);
+          let _inPowerBox = Boolean(_sb_isInArchDecoBox(_p, _px, _py, _pz));
+          let _funcChestSafe = Boolean(_sb_isFunctionalProtectedBlock("minecraft:chest") && _sb_isFunctionalProtectedBlock("ae2:controller"));
+          let _createProtected = Boolean(!_sb_isFunctionalProtectedBlock("create:flywheel") && _sb_isBlockedCbcId("create:creative_motor"));
+          _sb_cmdArchSound(_srv, _p, _pl, "mute");
+          let _mMute = _pl && _pl.persistentData ? String(_pl.persistentData.getString("sb_arch_sound_mode")) : "";
+          let _vMute = _pl && _pl.persistentData ? Number(_pl.persistentData.getInt("sb_arch_sound_vol")) : -1;
+          _sb_cmdArchSound(_srv, _p, _pl, "low");
+          let _mLow = _pl && _pl.persistentData ? String(_pl.persistentData.getString("sb_arch_sound_mode")) : "";
+          let _vLow = _pl && _pl.persistentData ? Number(_pl.persistentData.getInt("sb_arch_sound_vol")) : -1;
+          _soundAndDecoOk = Boolean(
+            _decoList.length >= 1 &&
+            _inPowerBox &&
+            _funcChestSafe &&
+            _createProtected &&
+            _mMute === "mute" && _vMute === 0 &&
+            _mLow === "low" && _vLow === 20
+          );
+          if (!_soundAndDecoOk) _err += "soundDeco={boxes:" + _decoList.length + ",inPow:" + _inPowerBox + ",m:" + _mMute + "/" + _vMute + "->" + _mLow + "/" + _vLow + "} ";
+
+          // 4. Upgraded Hivemind Citadel (v2 + 18 sockets preserved)
+          let _rx = _p.getInt("sb_citadel_x"), _rz = _p.getInt("sb_citadel_z");
+          _srv.runCommandSilent("forceload add " + (_rx - 40) + " " + (_rz - 40) + " " + (_rx + 40) + " " + (_rz + 40));
+          if (!_p.getBoolean("sb_citadel_built") || _p.getInt("sb_citadel_version") < 2) {
+            _sb_ensureCitadel(_srv, _lvl, _p);
+          }
+          let _ry = _p.getInt("sb_citadel_y");
+          let _beaconId = String(_lvl.getBlock(_rx, _ry, _rz).id);
+          let _wallId = String(_lvl.getBlock(_rx + 27, _ry + 1, _rz + 6).id);
+          let _citGateLintel = String(_lvl.getBlock(_rx + 27, _ry + 5, _rz).id);
+          let _citGateOpen = String(_lvl.getBlock(_rx + 27, _ry + 1, _rz).id);
+          let _citDeco = Boolean(_sb_isInArchDecoBox(_p, _rx - 18, _ry + 1, _rz - 18));
+          _citadelOk = Boolean(
+            _p.getInt("sb_citadel_version") >= 2 &&
+            _beaconId === "minecraft:beacon" &&
+            _wallId !== "minecraft:air" &&
+            _citGateLintel !== "minecraft:air" &&
+            _citGateOpen === "minecraft:air" &&
+            _sb_countIntactShieldPylons(_p, _lvl) === 4 &&
+            _citDeco
+          );
+          if (!_citadelOk) _err += "citadel={ver:" + _p.getInt("sb_citadel_version") + ",beacon:" + _beaconId + ",wall:" + _wallId + ",gateLintel:" + _citGateLintel + ",gateOpen:" + _citGateOpen + ",pylons:" + _sb_countIntactShieldPylons(_p, _lvl) + ",deco:" + _citDeco + "} ";
+
+          // 5. Friendly & Enemy Faction Outposts + Capture Visual Flip on loaded outpost _opF
+          let _ops = _sb_buildWarfrontOutpostList(_p);
+          let _opF = _ops && _ops.length > 0 ? _ops[0] : null;
+          if (_opF) {
+            let _prevOwnF = _opF.owner;
+            let _oyF = _p.getBoolean("sb_wf_built_" + _opF.idx)
+              ? _p.getInt("sb_wf_y_" + _opF.idx)
+              : _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _opF);
+            let _fCore = (_oyF !== null) ? String(_lvl.getBlock(_opF.x, _oyF + 1, _opF.z).id) : "";
+            _opF.owner = "enemy";
+            _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _opF);
+            let _eCore = (_oyF !== null) ? String(_lvl.getBlock(_opF.x, _oyF + 1, _opF.z).id) : "";
+            _opF.owner = _prevOwnF;
+            _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _opF);
+            let _restoredCore = (_oyF !== null) ? String(_lvl.getBlock(_opF.x, _oyF + 1, _opF.z).id) : "";
+            _outpostOk = Boolean(_fCore === "minecraft:emerald_block" && _eCore === "minecraft:redstone_block" && _restoredCore === "minecraft:emerald_block");
+            if (!_outpostOk) _err += "outpost={f:" + _fCore + ",e:" + _eCore + ",restored:" + _restoredCore + "} ";
+          }
+
+          // 6. Player Structurize Blueprint pack present on instance (via KubeJS JsonIO)
+          let _bpPack = null;
+          try { _bpPack = JsonIO.read("blueprints/starfall_architect/pack.json"); } catch (_eJp) {}
+          let _bpMods = _bpPack ? String(_bpPack) : "";
+          _blueprintsOk = Boolean(_bpPack !== null && _bpMods.indexOf("starfall_architect") !== -1);
+          if (!_blueprintsOk) _err += "bp={pack:" + (_bpPack !== null) + "} ";
+        } catch (_e76) {
+          _err += String(_e76);
+        }
+
+        let _ok76 = Boolean(_manifestOk && _baseArchOk && _soundAndDecoOk && _citadelOk && _outpostOk && _blueprintsOk);
+        _e2e_reply(_ctx, {
+          ok: _ok76,
+          manifestOk: _manifestOk,
+          baseArchOk: _baseArchOk,
+          soundAndDecoOk: _soundAndDecoOk,
+          citadelOk: _citadelOk,
+          outpostOk: _outpostOk,
+          blueprintsOk: _blueprintsOk,
           err: _err
         });
         return 1;
