@@ -557,23 +557,40 @@ def run_tier2_suite(
             return ok, f"bridge_deck_blocks={br}"
 
         def t2_e5() -> tuple[bool, str]:
-            lp0 = run_probe(srv, "lane_progress")
-            if lp0["count"] < 6:
-                wait_server_ticks(srv, 50)
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            run_probe(srv, "set_daytime 28000")
+            run_probe(srv, "ensure_outpost 0")
+            op0 = run_probe(srv, "outpost_info 0")
+            ox, oy, oz = int(op0["x"]), int(op0["y"]), int(op0["z"])
+            srv.rcon_command(f"forceload add {ox - 64} {oz - 64} {ox + 64} {oz + 64}")
+            try:
+                run_probe(srv, f"tp {TEST_PLAYER_P1} {ox} {oy + 1} {oz}")
+                wait_server_ticks(srv, 4)
+                run_probe(srv, f"tick_warfront_lane {TEST_PLAYER_P1} force")
+                wait_server_ticks(srv, 10)
                 lp0 = run_probe(srv, "lane_progress")
-            wait_server_ticks(srv, 60)
-            lp1 = run_probe(srv, "lane_progress")
-            br = run_probe(srv, "check_bridge_along_lane center")
-            e0_map = lp0.get("entities", {})
-            e1_map = lp1.get("entities", {})
-            disps = [
-                math.hypot(float(e1_map[uid]["x"]) - float(e0_map[uid]["x"]), float(e1_map[uid]["z"]) - float(e0_map[uid]["z"]))
-                for uid in e0_map
-                if uid in e1_map
-            ]
-            max_disp = round(max(disps), 2) if disps else 0.0
-            ok = br["bridgeBlocks"] >= 10 and len(disps) >= 1 and max_disp >= 1.5
-            return ok, f"bridgeBlocks={br['bridgeBlocks']}, matched={len(disps)}, max_disp={max_disp}"
+                if lp0["count"] < 1:
+                    run_probe(srv, f"tick_warfront_lane {TEST_PLAYER_P1} force")
+                    wait_server_ticks(srv, 15)
+                    lp0 = run_probe(srv, "lane_progress")
+                wait_server_ticks(srv, 30)
+                run_probe(srv, f"tick_warfront_lane {TEST_PLAYER_P1}")
+                wait_server_ticks(srv, 30)
+                lp1 = run_probe(srv, "lane_progress")
+                br = run_probe(srv, "check_bridge_along_lane center")
+                e0_map = lp0.get("entities", {})
+                e1_map = lp1.get("entities", {})
+                disps = [
+                    math.hypot(float(e1_map[uid]["x"]) - float(e0_map[uid]["x"]), float(e1_map[uid]["z"]) - float(e0_map[uid]["z"]))
+                    for uid in e0_map
+                    if uid in e1_map
+                ]
+                max_disp = round(max(disps), 2) if disps else 0.0
+                ok = br["bridgeBlocks"] >= 10 and len(disps) >= 1 and max_disp >= 1.5
+                return ok, f"bridgeBlocks={br['bridgeBlocks']}, matched={len(disps)}, max_disp={max_disp}"
+            finally:
+                srv.rcon_command(f"forceload remove {ox - 64} {oz - 64} {ox + 64} {oz + 64}")
+                run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
 
         _area_reset()
         for tid, desc, fn in [
