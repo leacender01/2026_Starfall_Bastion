@@ -3700,7 +3700,7 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_getAllOreNodes === "function" && typeof _sb_isInnerOrePad === "function") {
             let _cx = _p.getInt("sb_core_x");
             let _nodes69 = _sb_getAllOreNodes(_p);
-            _oreGuardOk = Boolean(_nodes69 && _nodes69.length > 0 && _nodes69[0].x === (_cx - 36) && _sb_isInnerOrePad(-36, -36));
+            _oreGuardOk = Boolean(_nodes69 && _nodes69.length > 0 && _nodes69[0].x === (_cx - 68) && _sb_isInnerOrePad(-68, -68));
           }
 
           if (typeof _sb_ensureAe2DriveCells === "function") {
@@ -6703,11 +6703,27 @@ ServerEvents.commandRegistry(_ev => {
             _zLate.setPos(_cx + 14, _cy + 1, _cz + 12);
             _zEarly.addTag("sb_e2e_r2_tmp");
             _zLate.addTag("sb_e2e_r2_tmp");
+            let _RL2 = _sb_cls("net.minecraft.resources.ResourceLocation");
+            let _lzbMod = _RL2.parse("minecraft:leader_zombie_bonus");
+            let _babyMod = _RL2.parse("minecraft:baby");
+            let _cleanZ = function (_ze) {
+              try { if (typeof _ze.setBaby === "function") _ze.setBaby(false); } catch (_eB) {}
+              try {
+                let _ha = _ze.getAttribute(_Attributes.MAX_HEALTH);
+                if (_ha) _ha.removeModifier(_lzbMod);
+              } catch (_eH) {}
+              try {
+                let _sa = _ze.getAttribute(_Attributes.MOVEMENT_SPEED);
+                if (_sa) _sa.removeModifier(_babyMod);
+              } catch (_eS) {}
+            };
             _lvl.setDayTime(24000 + 14000); // Day 2
             _zEarly.spawn();
+            _cleanZ(_zEarly);
             _HP.applyDayMobCurve(_zEarly, 2, 1.0, false);
             _lvl.setDayTime(34 * 24000 + 14000); // Day 35
             _zLate.spawn();
+            _cleanZ(_zLate);
             _HP.applyDayMobCurve(_zLate, 35, 1.0, false);
             _spawnedTemp.push(_zEarly, _zLate);
 
