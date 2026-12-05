@@ -44,12 +44,32 @@ SCRIPTS_REL = "kubejs/server_scripts/"
 
 def marker_js(tag: str) -> str:
     # Logs once on the first server tick after (re)load, proving the new script runs and that
-    # persistentData written at startup survived the hot /reload.
+    # persistentData written at startup survived the hot /reload. Also disables Chunky boot pregen
+    # on the ephemeral _tmp_hot_server clone so worldgen cannot trigger ServerWatchdog during tests.
     return (
         "// HOT_E2E marker (tests_e2e/scenario_hot_update.py)\n"
-        "ServerEvents.loaded(event => { event.server.persistentData.putString(\"sb_test_hot_keep\", \"kept\"); });\n"
+        "try {\n"
+        "  if (typeof _sb_bootPregenState === \"object\" && _sb_bootPregenState) {\n"
+        "    _sb_bootPregenState.done = true;\n"
+        "  }\n"
+        "} catch (_eHotPg0) {}\n"
+        "ServerEvents.loaded(event => {\n"
+        "  event.server.persistentData.putString(\"sb_test_hot_keep\", \"kept\");\n"
+        "  try {\n"
+        "    if (typeof _sb_bootPregenState === \"object\" && _sb_bootPregenState) {\n"
+        "      _sb_bootPregenState.done = true;\n"
+        "    }\n"
+        "    event.server.runCommandSilent(\"chunky cancel\");\n"
+        "    event.server.runCommandSilent(\"chunky confirm\");\n"
+        "  } catch (_eHotPg1) {}\n"
+        "});\n"
         "var _sb_hotE2eLogged = false;\n"
         "ServerEvents.tick(event => {\n"
+        "  try {\n"
+        "    if (typeof _sb_bootPregenState === \"object\" && _sb_bootPregenState) {\n"
+        "      _sb_bootPregenState.done = true;\n"
+        "    }\n"
+        "  } catch (_eHotPg2) {}\n"
         "  if (_sb_hotE2eLogged) return;\n"
         "  _sb_hotE2eLogged = true;\n"
         f"  console.info(\"[HOT_E2E] loaded v={tag} keep=\" + event.server.persistentData.getString(\"sb_test_hot_keep\"));\n"
