@@ -1,5 +1,8 @@
 package com.starfall.bridge;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -330,12 +333,43 @@ public final class StarfallVirtualEconomy {
         return -1;
     }
 
+    private static Map<String, Integer> mergeSharedPoolIntoHudMap(MinecraftServer srv, Map<String, Integer> ammo) {
+        Map<String, Integer> merged = new LinkedHashMap<>();
+        if (ammo != null && !ammo.isEmpty()) {
+            merged.putAll(ammo);
+        }
+        if (srv != null) {
+            try {
+                CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(srv);
+                if (pdata != null && pdata.contains("sb_shared_pool_json")) {
+                    String raw = pdata.getString("sb_shared_pool_json");
+                    if (raw != null && raw.startsWith("{")) {
+                        JsonElement el = JsonParser.parseString(raw);
+                        if (el.isJsonObject()) {
+                            JsonObject obj = el.getAsJsonObject();
+                            for (Map.Entry<String, JsonElement> e : obj.entrySet()) {
+                                if (e.getKey() == null || e.getValue() == null || !e.getValue().isJsonPrimitive()) continue;
+                                int val = 0;
+                                try { val = e.getValue().getAsInt(); } catch (Throwable ignored) {}
+                                if (val > 0) {
+                                    merged.put("pool:" + e.getKey(), val);
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return merged;
+    }
+
     public static void sendHudSync(ServerPlayer sp) {
         if (sp == null || sp.isRemoved()) return;
         MinecraftServer srv = sp.getServer();
         long personal = getBalance(sp);
         long team = (srv != null) ? getTeamTotalCopper(srv) : personal;
-        Map<String, Integer> ammo = StarfallVirtualAmmo.getAmmoMap(sp);
+        Map<String, Integer> ammo = mergeSharedPoolIntoHudMap(srv, StarfallVirtualAmmo.getAmmoMap(sp));
         StarfallHoloNetwork.sendHudState(sp, personal, team, ammo);
     }
 
@@ -344,7 +378,8 @@ public final class StarfallVirtualEconomy {
         long team = getTeamTotalCopper(srv);
         for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
             if (sp == null || sp.isRemoved()) continue;
-            StarfallHoloNetwork.sendHudState(sp, getBalance(sp), team, StarfallVirtualAmmo.getAmmoMap(sp));
+            Map<String, Integer> merged = mergeSharedPoolIntoHudMap(srv, StarfallVirtualAmmo.getAmmoMap(sp));
+            StarfallHoloNetwork.sendHudState(sp, getBalance(sp), team, merged);
         }
     }
 

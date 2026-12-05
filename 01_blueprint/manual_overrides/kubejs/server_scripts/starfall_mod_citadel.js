@@ -6,8 +6,8 @@ var _SB_CITADEL_TURRETS = [
   { bit: 1, kind: "ciws", dx: 26, dy: 11, dz: -26, range: 64, minRange: 0, interval: 15, pref: "ballistix:ciwsturret", fb: "superbwarfare:cannon_core", name: "外城角樓 CIWS 機砲塔 (東北)" },
   { bit: 2, kind: "ciws", dx: -26, dy: 11, dz: 26, range: 64, minRange: 0, interval: 15, pref: "ballistix:ciwsturret", fb: "superbwarfare:cannon_core", name: "外城角樓 CIWS 機砲塔 (西南)" },
   { bit: 3, kind: "ciws", dx: 26, dy: 11, dz: 26, range: 64, minRange: 0, interval: 15, pref: "ballistix:ciwsturret", fb: "superbwarfare:cannon_core", name: "外城角樓 CIWS 機砲塔 (東南)" },
-  { bit: 4, kind: "artillery", dx: 18, dy: 3, dz: -18, range: 96, minRange: 16, interval: 60, pref: "ballistix:railgunturret", fb: "superbwarfare:cannon_core", name: "中城重型迫擊砲陣地 (東北)" },
-  { bit: 5, kind: "artillery", dx: -18, dy: 3, dz: 18, range: 96, minRange: 16, interval: 60, pref: "ballistix:railgunturret", fb: "superbwarfare:cannon_core", name: "中城重型迫擊砲陣地 (西南)" },
+  { bit: 4, kind: "artillery", dx: 18, dy: 3, dz: -18, range: 96, minRange: 16, interval: 140, pref: "ballistix:railgunturret", fb: "superbwarfare:cannon_core", name: "中城重型迫擊砲陣地 (東北)" },
+  { bit: 5, kind: "artillery", dx: -18, dy: 3, dz: 18, range: 96, minRange: 16, interval: 140, pref: "ballistix:railgunturret", fb: "superbwarfare:cannon_core", name: "中城重型迫擊砲陣地 (西南)" },
   { bit: 6, kind: "laser_pylon", dx: -11, dy: 10, dz: -11, range: 52, minRange: 0, interval: 25, pref: "ballistix:laserturret", fb: "minecraft:respawn_anchor", name: "內城護盾雷射塔 (西北)" },
   { bit: 7, kind: "laser_pylon", dx: 11, dy: 10, dz: -11, range: 52, minRange: 0, interval: 25, pref: "ballistix:laserturret", fb: "minecraft:respawn_anchor", name: "內城護盾雷射塔 (東北)" },
   { bit: 8, kind: "laser_pylon", dx: -11, dy: 10, dz: 11, range: 52, minRange: 0, interval: 25, pref: "ballistix:laserturret", fb: "minecraft:respawn_anchor", name: "內城護盾雷射塔 (西南)" },
@@ -52,6 +52,9 @@ function _sb_countActiveCitadelTurrets(_sb_p) {
 function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   let _sb_rx = _sb_p.contains("sb_citadel_x") ? _sb_p.getInt("sb_citadel_x") : 960;
   let _sb_rz = _sb_p.contains("sb_citadel_z") ? _sb_p.getInt("sb_citadel_z") : 960;
+  if (_sb_srv) {
+    _sb_srv.runCommandSilent("forceload add " + (_sb_rx - 40) + " " + (_sb_rz - 40) + " " + (_sb_rx + 40) + " " + (_sb_rz + 40));
+  }
   let _sb_ry = _sb_findSafeBuildY(_sb_lvl, _sb_rx, _sb_rz).y;
 
   // Clear old guards and Citadel CBC turrets if rebuilding
@@ -82,7 +85,7 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
       if (_r >= 26) {
         _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_ry, _wz, true);
       }
-      _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_ry, _sb_ry + 20, _mp);
+      _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_ry, _sb_ry + 44, _mp);
     }
   }
   if (typeof _sb_placeArchTemplate === "function") {
@@ -148,7 +151,7 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   _sb_p.putInt("sb_citadel_y", _sb_ry);
   _sb_p.putInt("sb_citadel_z", _sb_rz);
   _sb_p.putBoolean("sb_citadel_built", true);
-  _sb_p.putInt("sb_citadel_version", 2);
+  _sb_p.putInt("sb_citadel_version", 3);
   _sb_p.putBoolean("sb_citadel_garrison_spawned", false);
   _sb_p.putInt("sb_citadel_turret_dead_mask", 0);
   _sb_p.putInt("sb_citadel_reinforce_waves", 0);
@@ -163,7 +166,7 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
     if (_BrCit) _BrCit.setCitadelAnchor(true, _sb_rx, _sb_ry, _sb_rz);
   } catch (_eCitAnch) {}
   if (_sb_srv) {
-    _sb_srv.runCommandSilent("forceload add " + (_sb_rx - 40) + " " + (_sb_rz - 40) + " " + (_sb_rx + 40) + " " + (_sb_rz + 40));
+    _sb_srv.runCommandSilent("forceload remove " + (_sb_rx - 40) + " " + (_sb_rz - 40) + " " + (_sb_rx + 40) + " " + (_sb_rz + 40));
     _sb_syncCitadelWaypoint(_sb_srv, _sb_p, null);
   }
 }
@@ -292,21 +295,21 @@ function _sb_spawnCitadelGarrison(_sb_srv, _sb_lvl, _sb_p) {
   let _cnt = 0;
 
   let _roster = [
-    // 14 Outer Perimeter & Rampart Special Infected
-    { t: "undead_revamp2:theheavy", dx: 0, dy: 0, dz: -29, hp: 160, arm: 10, atk: 12, name: "§c[主堡重衛] 裝甲狂屍" },
-    { t: "undead_revamp2:theheavy", dx: 0, dy: 0, dz: 29, hp: 160, arm: 10, atk: 12, name: "§c[主堡重衛] 裝甲狂屍" },
-    { t: "undead_revamp2:theheavy", dx: -29, dy: 0, dz: 0, hp: 160, arm: 10, atk: 12, name: "§c[主堡重衛] 裝甲狂屍" },
-    { t: "undead_revamp2:theheavy", dx: 29, dy: 0, dz: 0, hp: 160, arm: 10, atk: 12, name: "§c[主堡重衛] 裝甲狂屍" },
+    // 14 Outer Perimeter & Rampart Special Infected (courtyard +-23 clear of r=30 landmines & r=27 wall)
+    { t: "undead_revamp2:theheavy", dx: 0, dy: 0, dz: -23, hp: 160, arm: 10, atk: 12, name: "§c[主堡重衛] 裝甲狂屍" },
+    { t: "undead_revamp2:theheavy", dx: 0, dy: 0, dz: 23, hp: 160, arm: 10, atk: 12, name: "§c[主堡重衛] 裝甲狂屍" },
+    { t: "undead_revamp2:theheavy", dx: -23, dy: 0, dz: 0, hp: 160, arm: 10, atk: 12, name: "§c[主堡重衛] 裝甲狂屍" },
+    { t: "undead_revamp2:theheavy", dx: 23, dy: 0, dz: 0, hp: 160, arm: 10, atk: 12, name: "§c[主堡重衛] 裝甲狂屍" },
     { t: "undead_revamp2:thespitter", dx: -16, dy: 4, dz: -25, hp: 90, arm: 4, atk: 8, name: "§2[城牆毒哨] 腐蝕噴吐者" },
     { t: "undead_revamp2:thespitter", dx: 16, dy: 4, dz: -25, hp: 90, arm: 4, atk: 8, name: "§2[城牆毒哨] 腐蝕噴吐者" },
     { t: "undead_revamp2:thespitter", dx: -16, dy: 4, dz: 25, hp: 90, arm: 4, atk: 8, name: "§2[城牆毒哨] 腐蝕噴吐者" },
     { t: "undead_revamp2:thespitter", dx: 16, dy: 4, dz: 25, hp: 90, arm: 4, atk: 8, name: "§2[城牆毒哨] 腐蝕噴吐者" },
-    { t: "undead_revamp2:thehunter", dx: -14, dy: 0, dz: -29, hp: 110, arm: 4, atk: 11, name: "§e[外廓獵殺] 嗜血獵手" },
-    { t: "undead_revamp2:thehunter", dx: 14, dy: 0, dz: 29, hp: 110, arm: 4, atk: 11, name: "§e[外廓獵殺] 嗜血獵手" },
-    { t: "undead_revamp2:thehunter", dx: 29, dy: 0, dz: -14, hp: 110, arm: 4, atk: 11, name: "§e[外廓獵殺] 嗜血獵手" },
-    { t: "undead_revamp2:bomber", dx: -10, dy: 0, dz: 29, hp: 80, arm: 2, atk: 10, name: "§6[外廓爆破] 自爆屍鬼" },
-    { t: "undead_revamp2:bomber", dx: 10, dy: 0, dz: -29, hp: 80, arm: 2, atk: 10, name: "§6[外廓爆破] 自爆屍鬼" },
-    { t: "undead_revamp2:bomber", dx: -29, dy: 0, dz: 14, hp: 80, arm: 2, atk: 10, name: "§6[外廓爆破] 自爆屍鬼" },
+    { t: "undead_revamp2:thehunter", dx: -14, dy: 0, dz: -23, hp: 110, arm: 4, atk: 11, name: "§e[外廓獵殺] 嗜血獵手" },
+    { t: "undead_revamp2:thehunter", dx: 14, dy: 0, dz: 23, hp: 110, arm: 4, atk: 11, name: "§e[外廓獵殺] 嗜血獵手" },
+    { t: "undead_revamp2:thehunter", dx: 23, dy: 0, dz: -14, hp: 110, arm: 4, atk: 11, name: "§e[外廓獵殺] 嗜血獵手" },
+    { t: "undead_revamp2:bomber", dx: -10, dy: 0, dz: 23, hp: 80, arm: 2, atk: 10, name: "§6[外廓爆破] 自爆屍鬼" },
+    { t: "undead_revamp2:bomber", dx: 10, dy: 0, dz: -23, hp: 80, arm: 2, atk: 10, name: "§6[外廓爆破] 自爆屍鬼" },
+    { t: "undead_revamp2:bomber", dx: -23, dy: 0, dz: 14, hp: 80, arm: 2, atk: 10, name: "§6[外廓爆破] 自爆屍鬼" },
     // 14 Mid-Ring Sector Special Infected
     { t: "undead_revamp2:thebeartamer", dx: -15, dy: 0, dz: -14, hp: 200, arm: 10, atk: 14, name: "§5[營區悍衛] 馴獸重屍" },
     { t: "undead_revamp2:thebeartamer", dx: 15, dy: 0, dz: 14, hp: 200, arm: 10, atk: 14, name: "§5[營區悍衛] 馴獸重屍" },
@@ -520,6 +523,9 @@ function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_tes
   if (!_sb_srv || !_sb_overworld || !_sb_p) return;
   if (!_sb_p.getBoolean("sb_citadel_alive") || _sb_p.getBoolean("sb_victory") || _sb_p.getBoolean("sb_paused")) return;
   if (!_sb_p.getBoolean("sb_citadel_built")) return;
+  if ((_sb_tick % 40) === 0 && typeof _sb_syncCitadelLinkFlag === "function") {
+    _sb_syncCitadelLinkFlag(_sb_p);
+  }
 
   let _rx = _sb_p.getInt("sb_citadel_x");
   let _ry = _sb_p.getInt("sb_citadel_y");
@@ -726,20 +732,48 @@ function _sb_citadelDefenseTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick, _sb_tes
         } catch (_eWk) {}
       } else if (_t.kind === "artillery") {
         let _ix = _bx, _iy = Number(_best.y), _iz = _bz;
-        let _ringCmd = function (_rad) {
-          for (let _ri = 0; _ri < 8; _ri++) {
-            let _a = (_ri * Math.PI * 2.0) / 8.0;
-            let _pxW = (_ix + Math.cos(_a) * _rad).toFixed(1);
-            let _pzW = (_iz + Math.sin(_a) * _rad).toFixed(1);
-            _sb_srv.runCommandSilent("particle minecraft:dust{color:[1.0,0.08,0.08],scale:1.7} " + _pxW + " " + (_iy + 0.35).toFixed(1) + " " + _pzW + " 0 0 0 0 1 force");
+        let _drawCitTelegraph = function (_fracC) {
+          let _fC = Math.max(0.0, Math.min(1.0, _fracC));
+          let _inR = Math.max(0.5, 4.2 * _fC);
+          let _gCol = (0.85 * _fC).toFixed(2);
+          for (let _ri = 0; _ri < 18; _ri++) {
+            let _a = (_ri * Math.PI * 2.0) / 18.0;
+            _sb_srv.runCommandSilent("particle minecraft:dust{color:[1.0,0.05,0.05],scale:2.5} " + (_ix + Math.cos(_a) * 4.2).toFixed(1) + " " + (_iy + 0.35).toFixed(1) + " " + (_iz + Math.sin(_a) * 4.2).toFixed(1) + " 0 0 0 0 1 force");
+          }
+          for (let _r2 = 0; _r2 < 14; _r2++) {
+            let _a2 = (_r2 * Math.PI * 2.0) / 14.0;
+            _sb_srv.runCommandSilent("particle minecraft:dust{color:[1.0," + _gCol + ",0.05],scale:2.3} " + (_ix + Math.cos(_a2) * _inR).toFixed(1) + " " + (_iy + 0.60).toFixed(1) + " " + (_iz + Math.sin(_a2) * _inR).toFixed(1) + " 0 0 0 0 1 force");
+          }
+          for (let _py = 0; _py < 10; _py++) {
+            _sb_srv.runCommandSilent("particle minecraft:dust{color:[1.0," + (0.55 * _fC).toFixed(2) + ",0.05],scale:2.8} " + _ix.toFixed(1) + " " + (_iy + 0.6 + _py * 1.4).toFixed(1) + " " + _iz.toFixed(1) + " 0.04 0.04 0.04 0 1 force");
+          }
+          _sb_srv.runCommandSilent("particle minecraft:flame " + _ix.toFixed(1) + " " + (_iy + 0.7).toFixed(1) + " " + _iz.toFixed(1) + " 0.15 0.4 0.15 0.01 3 force");
+        };
+        let _notifyCitSec = function (_secC) {
+          let _pitchC = (0.75 + (5 - Math.min(5, _secC)) * 0.18).toFixed(2);
+          _sb_srv.runCommandSilent("playsound minecraft:block.note_block.pling hostile @a " + _ix.toFixed(1) + " " + (_iy + 1.0).toFixed(1) + " " + _iz.toFixed(1) + " 1.6 " + _pitchC);
+          if (_secC <= 2) {
+            _sb_srv.runCommandSilent("playsound minecraft:entity.tnt.primed hostile @a " + _ix.toFixed(1) + " " + _iy.toFixed(1) + " " + _iz.toFixed(1) + " 1.4 " + (_secC === 1 ? "1.2" : "0.9"));
           }
         };
-        _ringCmd(2.6);
-        _sb_srv.runCommandSilent("playsound minecraft:entity.tnt.primed hostile @a " + _ix.toFixed(1) + " " + _iy.toFixed(1) + " " + _iz.toFixed(1) + " 1.1 0.8");
-        _sb_srv.scheduleInTicks(8, () => { try { _ringCmd(2.0); } catch (_eR8) {} });
-        _sb_srv.scheduleInTicks(16, () => { try { _ringCmd(1.2); } catch (_eR16) {} });
+        for (let _stC = 0; _stC <= 90; _stC += 10) {
+          let _fNow = (100 - _stC) / 100.0;
+          let _sNow = (_stC % 20 === 0) ? (5 - Math.floor(_stC / 20)) : 0;
+          if (_stC === 0) {
+            _drawCitTelegraph(_fNow);
+            if (_sNow > 0) _notifyCitSec(_sNow);
+          } else {
+            _sb_srv.scheduleInTicks(_stC, () => {
+              try {
+                if (!_sb_srv.persistentData.getBoolean("sb_citadel_alive")) return;
+                _drawCitTelegraph(_fNow);
+                if (_sNow > 0) _notifyCitSec(_sNow);
+              } catch (_eRc) {}
+            });
+          }
+        }
         let _artDmg = 16.0 * _dMult;
-        _sb_srv.scheduleInTicks(24, () => {
+        _sb_srv.scheduleInTicks(100, () => {
           try {
             let _ow = _sb_srv.overworld();
             if (!_ow || !_sb_srv.persistentData.getBoolean("sb_citadel_alive")) return;

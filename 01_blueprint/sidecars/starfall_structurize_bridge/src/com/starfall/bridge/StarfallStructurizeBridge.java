@@ -16,6 +16,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -55,6 +56,7 @@ import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -162,6 +164,7 @@ public class StarfallStructurizeBridge {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onCreeperShardRightClick);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onExplosionDetonate);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onTurretJoinLevel);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallStructurizeBridge::onLivingIncomingDamage);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onPlayerClone);
         NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onPlayerLoggedIn);
@@ -802,8 +805,49 @@ public class StarfallStructurizeBridge {
         return false;
     }
 
+    private static void onLivingChangeTarget(LivingChangeTargetEvent event) {
+        if (event == null || event.getEntity() == null || event.getEntity().level().isClientSide()) return;
+        LivingEntity entity = event.getEntity();
+        LivingEntity target = event.getNewAboutToBeSetTarget();
+        if (target == null) return;
+        if (entity instanceof Player || target instanceof Player) return;
+        if (StarfallServerHotpaths.isFriendlyDefender(entity) || StarfallServerHotpaths.isFriendlyDefender(target)) return;
+        if (StarfallServerHotpaths.isHostileEnemy(entity) && StarfallServerHotpaths.isHostileEnemy(target)) {
+            event.setNewAboutToBeSetTarget(null);
+            event.setCanceled(true);
+        }
+    }
+
     private static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() == null || event.getEntity().level().isClientSide() || event.getSource() == null) return;
+        if (StarfallServerHotpaths.shouldCancelFriendlyFire(event.getEntity(), event.getSource())) {
+            event.setAmount(0.0f);
+            event.setCanceled(true);
+            return;
+        }
+        if (citadelAliveCache && !citadelLinkUnlockedCache) {
+            Entity vic = event.getEntity();
+            java.util.Set<String> vTags = vic.getTags();
+            if (vTags != null && (vTags.contains("sb_citadel_boss") || vTags.contains("sb_citadel_guard"))) {
+                Entity attCit = event.getSource().getEntity();
+                if (attCit == null && event.getSource().getDirectEntity() instanceof Projectile prj && prj.getOwner() != null) {
+                    attCit = prj.getOwner();
+                }
+                if (attCit instanceof Player || StarfallServerHotpaths.isFriendlyDefender(attCit)) {
+                    event.setAmount(0.0f);
+                    event.setCanceled(true);
+                    if (attCit instanceof ServerPlayer spCit) {
+                        long nowMs = System.currentTimeMillis();
+                        Long prevMs = LAST_CITADEL_LOCK_MSG_MS.get(spCit.getUUID());
+                        if (prevMs == null || (nowMs - prevMs) >= 2000L) {
+                            LAST_CITADEL_LOCK_MSG_MS.put(spCit.getUUID(), nowMs);
+                            spCit.displayClientMessage(Component.literal("§c§l[戰線封鎖] 敵方主堡受戰線補給護盾保護！請先打通至少一條直達主堡的前哨站連線！"), true);
+                        }
+                    }
+                    return;
+                }
+            }
+        }
         float dmg = event.getAmount();
         Entity attacker = event.getSource().getEntity();
         if (isPlayerTurret(attacker)) {
@@ -957,15 +1001,21 @@ public class StarfallStructurizeBridge {
     }
 
     private static volatile boolean citadelAliveCache = false;
+    private static volatile boolean citadelLinkUnlockedCache = false;
     private static volatile int citadelXCache = 0;
     private static volatile int citadelYCache = 64;
     private static volatile int citadelZCache = 0;
+    private static final ConcurrentHashMap<UUID, Long> LAST_CITADEL_LOCK_MSG_MS = new ConcurrentHashMap<>();
 
     public static void setCitadelAnchor(boolean alive, int rx, int ry, int rz) {
         citadelAliveCache = alive;
         citadelXCache = rx;
         citadelYCache = ry;
         citadelZCache = rz;
+    }
+
+    public static void setCitadelLinkUnlocked(boolean unlocked) {
+        citadelLinkUnlockedCache = unlocked;
     }
 
     /**
@@ -1111,6 +1161,56 @@ public class StarfallStructurizeBridge {
         return broken;
     }
 
+    private static boolean isLandmineExplosion(ServerLevel level, ExplosionEvent.Detonate event) {
+        if (event == null || event.getExplosion() == null) return false;
+        Entity direct = event.getExplosion().getDirectSourceEntity();
+        Entity indirect = event.getExplosion().getIndirectSourceEntity();
+        for (Entity src : new Entity[]{direct, indirect}) {
+            if (src == null) continue;
+            ResourceLocation k = BuiltInRegistries.ENTITY_TYPE.getKey(src.getType());
+            String ks = k != null ? k.toString().toLowerCase() : "";
+            String cls = src.getClass().getName().toLowerCase();
+            if (ks.contains("landmine") || ks.contains("mine") || cls.contains("landmine")) {
+                return true;
+            }
+        }
+        if (direct == null && indirect == null) {
+            if (event.getAffectedBlocks() != null) {
+                for (BlockPos bp : event.getAffectedBlocks()) {
+                    if (bp == null) continue;
+                    ResourceLocation bk = BuiltInRegistries.BLOCK.getKey(level.getBlockState(bp).getBlock());
+                    if (bk != null && "ballistix:landmine".equals(bk.toString())) {
+                        return true;
+                    }
+                }
+            }
+            Vec3 center = event.getExplosion().center();
+            int cx = (int) Math.floor(center.x);
+            int cy = (int) Math.floor(center.y);
+            int cz = (int) Math.floor(center.z);
+            BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dy = -2; dy <= 2; dy++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        mpos.set(cx + dx, cy + dy, cz + dz);
+                        ResourceLocation bk = BuiltInRegistries.BLOCK.getKey(level.getBlockState(mpos).getBlock());
+                        if (bk != null && "ballistix:landmine".equals(bk.toString())) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            if (citadelAliveCache) {
+                double dxC = center.x - citadelXCache;
+                double dzC = center.z - citadelZCache;
+                if ((dxC * dxC + dzC * dzC) <= (56.0 * 56.0)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static void onExplosionDetonate(ExplosionEvent.Detonate event) {
         if (event.getLevel() == null || event.getLevel().isClientSide() || event.getExplosion() == null) return;
         boolean fromShard = false;
@@ -1143,7 +1243,44 @@ public class StarfallStructurizeBridge {
             return;
         }
         if (event.getLevel() instanceof ServerLevel srvLevel) {
+            boolean isLandmine = isLandmineExplosion(srvLevel, event);
+            boolean isHostileMobExplosion = (direct != null && StarfallServerHotpaths.isHostileEnemy(direct) && !StarfallServerHotpaths.isFriendlyDefender(direct))
+                    || (indirect != null && StarfallServerHotpaths.isHostileEnemy(indirect) && !StarfallServerHotpaths.isFriendlyDefender(indirect));
+            if (isLandmine || isHostileMobExplosion) {
+                MinecraftServer srv = srvLevel.getServer();
+                if (event.getAffectedBlocks() != null) {
+                    event.getAffectedBlocks().removeIf(pos -> pos == null || srv == null || !StarfallPlayerBlocksSavedData.isPlayerPlaced(srv, pos.getX(), pos.getY(), pos.getZ()));
+                }
+                if (event.getAffectedEntities() != null) {
+                    event.getAffectedEntities().removeIf(e -> e != null && StarfallServerHotpaths.isHostileEnemy(e) && !StarfallServerHotpaths.isFriendlyDefender(e));
+                }
+                return;
+            }
             Vec3 c = event.getExplosion().center();
+            if (citadelAliveCache && !citadelLinkUnlockedCache) {
+                double dxLock = c.x - citadelXCache;
+                double dzLock = c.z - citadelZCache;
+                if ((dxLock * dxLock + dzLock * dzLock) <= (56.0 * 56.0)) {
+                    MinecraftServer srvLock = srvLevel.getServer();
+                    if (event.getAffectedBlocks() != null) {
+                        event.getAffectedBlocks().removeIf(pos -> pos == null || srvLock == null || !StarfallPlayerBlocksSavedData.isPlayerPlaced(srvLock, pos.getX(), pos.getY(), pos.getZ()));
+                    }
+                    if (event.getAffectedEntities() != null) {
+                        event.getAffectedEntities().removeIf(e -> e != null && e.getTags() != null && (e.getTags().contains("sb_citadel_boss") || e.getTags().contains("sb_citadel_guard")));
+                    }
+                    Component lockMsg = Component.literal("§c§l[戰線封鎖] 必須先佔領至少一條由基地直達敵方主堡的據點連線，才能摧毀敵方主堡與護盾塔！");
+                    for (ServerPlayer sp : srvLevel.players()) {
+                        if (sp != null && sp.isAlive()) {
+                            double pdx = sp.getX() - c.x;
+                            double pdz = sp.getZ() - c.z;
+                            if ((pdx * pdx + pdz * pdz) <= (64.0 * 64.0)) {
+                                sp.displayClientMessage(lockMsg, true);
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
             applyCitadelExplosionDamage(
                     srvLevel,
                     c.x,

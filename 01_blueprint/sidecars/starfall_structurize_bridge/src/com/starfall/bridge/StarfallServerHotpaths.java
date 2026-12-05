@@ -4,6 +4,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -1783,6 +1784,19 @@ public final class StarfallServerHotpaths {
             }
             return true;
         }
+        boolean vicHostile = !vicIsPl && !vicFr && isHostileEnemy(victim);
+        boolean attHostile = !attIsPl && !attFr && isHostileEnemy(att);
+        if (vicHostile && attHostile && victim != att) {
+            if (victim instanceof Mob mob) mob.setTarget(null);
+            if (victim instanceof LivingEntity le) {
+                le.setLastHurtByMob(null);
+                le.setLastHurtByPlayer(null);
+            }
+            if (att instanceof Mob am && am.getTarget() == victim) {
+                am.setTarget(null);
+            }
+            return true;
+        }
         return false;
     }
 
@@ -2523,6 +2537,7 @@ public final class StarfallServerHotpaths {
         final float dmg;
         boolean ring8Done;
         boolean ring16Done;
+        int lastCountdownSec = 6;
 
         PendingCitadelArtillery(
                 ServerLevel level,
@@ -2652,6 +2667,20 @@ public final class StarfallServerHotpaths {
         }
     }
 
+    private static void sendLongParticle(ServerLevel level, ParticleOptions particle,
+                                         double x, double y, double z,
+                                         int count, double dx, double dy, double dz, double speed) {
+        if (level == null || particle == null) return;
+        for (ServerPlayer sp : level.players()) {
+            if (sp == null) continue;
+            double ddx = sp.getX() - x;
+            double ddz = sp.getZ() - z;
+            if ((ddx * ddx + ddz * ddz) <= 192.0 * 192.0) {
+                level.sendParticles(sp, particle, true, x, y, z, count, dx, dy, dz, speed);
+            }
+        }
+    }
+
     private static void spawnDustRing(
             ServerLevel level,
             double cx, double cy, double cz,
@@ -2664,8 +2693,33 @@ public final class StarfallServerHotpaths {
             double ang = (i * Math.PI * 2.0) / points;
             double px = cx + Math.cos(ang) * radius;
             double pz = cz + Math.sin(ang) * radius;
-            level.sendParticles(opts, px, cy, pz, 1, 0.0, 0.0, 0.0, 0.0);
+            sendLongParticle(level, opts, px, cy, pz, 1, 0.0, 0.0, 0.0, 0.0);
         }
+    }
+
+    private static void spawnCitadelArtilleryTelegraph(ServerLevel level, double ix, double iy, double iz, double frac) {
+        double f = Math.max(0.0, Math.min(1.0, frac));
+        // 1. Fixed outer blast perimeter ring (r = 4.2m, lower + elevated so terrain never hides it)
+        spawnDustRing(level, ix, iy + 0.35, iz, 4.2, 26, 1.0f, 0.05f, 0.05f, 2.5f);
+        spawnDustRing(level, ix, iy + 1.05, iz, 4.2, 12, 1.0f, 0.28f, 0.04f, 2.0f);
+        // 2. Shrinking inner countdown ring (yellow -> orange -> crimson)
+        double innerR = Math.max(0.5, 4.2 * f);
+        spawnDustRing(level, ix, iy + 0.55, iz, innerR, 18, 1.0f, (float) (0.85 * f), 0.05f, 2.4f);
+        if (f <= 0.4) {
+            for (int i = 0; i < 6; i++) {
+                double ang = (i * Math.PI * 2.0) / 6.0;
+                sendLongParticle(level, ParticleTypes.FLAME, ix + Math.cos(ang) * innerR, iy + 0.65, iz + Math.sin(ang) * innerR, 1, 0.02, 0.05, 0.02, 0.01);
+            }
+        }
+        // 3. Tall vertical target beacon pillar (14m high)
+        DustParticleOptions pillarDust = new DustParticleOptions(new Vector3f(1.0f, (float) (0.55 * f), 0.05f), 2.8f);
+        for (int p = 0; p < 10; p++) {
+            sendLongParticle(level, pillarDust, ix, iy + 0.6 + p * 1.4, iz, 1, 0.04, 0.04, 0.04, 0.0);
+        }
+        sendLongParticle(level, ParticleTypes.END_ROD, ix, iy + 2.0, iz, 1, 0.04, 0.1, 0.04, 0.01);
+        sendLongParticle(level, ParticleTypes.END_ROD, ix, iy + 6.5, iz, 1, 0.04, 0.1, 0.04, 0.01);
+        sendLongParticle(level, ParticleTypes.END_ROD, ix, iy + 11.0, iz, 1, 0.04, 0.1, 0.04, 0.01);
+        sendLongParticle(level, ParticleTypes.FLAME, ix, iy + 0.6, iz, 3, 0.15, 0.4, 0.15, 0.01);
     }
 
     private static int countCitadelPylonsFromMask(int mask) {
@@ -2713,10 +2767,11 @@ public final class StarfallServerHotpaths {
         }
 
         StarfallStructurizeBridge.setCitadelAnchor(true, rx, ry, rz);
+        List<ServerPlayer> pls = srv.getPlayerList().getPlayers();
         synchronized (PENDING_CITADEL_ARTILLERY) {
             for (int i = PENDING_CITADEL_ARTILLERY.size() - 1; i >= 0; i--) {
                 PendingCitadelArtillery p = PENDING_CITADEL_ARTILLERY.get(i);
-                if (p.level != level || (p.impactTick - tick) > 200 || (tick - p.impactTick) > 100) {
+                if (p.level != level || (p.impactTick - tick) > 260 || (tick - p.impactTick) > 100) {
                     PENDING_CITADEL_ARTILLERY.remove(i);
                     continue;
                 }
@@ -2727,16 +2782,35 @@ public final class StarfallServerHotpaths {
                     double ax = p.sx + (p.ix - p.sx) * u;
                     double az = p.sz + (p.iz - p.sz) * u;
                     double ay = p.sy + (p.iy - p.sy) * u + 16.0 * 4.0 * u * (1.0 - u);
-                    level.sendParticles(ParticleTypes.FLAME, ax, ay, az, 2, 0.08, 0.08, 0.08, 0.01);
-                    level.sendParticles(ParticleTypes.LARGE_SMOKE, ax, ay, az, 2, 0.12, 0.12, 0.12, 0.01);
+                    sendLongParticle(level, ParticleTypes.FLAME, ax, ay, az, 4, 0.08, 0.08, 0.08, 0.01);
+                    sendLongParticle(level, ParticleTypes.LARGE_SMOKE, ax, ay, az, 3, 0.12, 0.12, 0.12, 0.01);
+                    sendLongParticle(level, ParticleTypes.LAVA, ax, ay, az, 1, 0.06, 0.06, 0.06, 0.02);
                 }
                 if (rem > 0 && (tick % 4) == 0) {
                     double span = Math.max(1.0, (double) (p.impactTick - p.launchTick));
                     double frac = Math.max(0.0, Math.min(1.0, (double) rem / span));
-                    double ringR = 1.0 + 3.0 * frac;
-                    float gCol = (float) (0.45 * frac);
-                    spawnDustRing(level, p.ix, p.iy + 0.30, p.iz, ringR, 12, 1.0f, gCol, 0.08f, 1.6f);
+                    spawnCitadelArtilleryTelegraph(level, p.ix, p.iy, p.iz, frac);
                     artilleryWarningRingsSpawned++;
+                }
+                if (rem > 0) {
+                    int secLeft = (rem + 19) / 20;
+                    if (secLeft < p.lastCountdownSec && secLeft >= 1) {
+                        p.lastCountdownSec = secLeft;
+                        float pitch = 0.75f + (5 - Math.min(5, secLeft)) * 0.18f;
+                        level.playSound(null, p.ix, p.iy + 1.0, p.iz, SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.HOSTILE, 1.6f, pitch);
+                        if (secLeft <= 2) {
+                            level.playSound(null, p.ix, p.iy + 1.0, p.iz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.4f, 0.9f + (2 - secLeft) * 0.3f);
+                        }
+                        Component cdMsg = Component.literal("§4§l⚠ [主堡迫擊砲倒數] §e" + secLeft + " 秒後引爆！§f快找掩體或閃離紅圈光柱！");
+                        for (int pi = 0; pi < pls.size(); pi++) {
+                            ServerPlayer pl = pls.get(pi);
+                            if (pl != null && pl.isAlive() && !pl.isSpectator() && !pl.isCreative()) {
+                                if (Math.hypot(pl.getX() - p.ix, pl.getZ() - p.iz) <= 22.0) {
+                                    pl.displayClientMessage(cdMsg, true);
+                                }
+                            }
+                        }
+                    }
                 }
                 if (rem <= 36 && !p.ring8Done) {
                     p.ring8Done = true;
@@ -2803,7 +2877,6 @@ public final class StarfallServerHotpaths {
             }
         }
 
-        List<ServerPlayer> pls = srv.getPlayerList().getPlayers();
         double minPlDistSq = Double.MAX_VALUE;
         for (int pi = 0; pi < pls.size(); pi++) {
             ServerPlayer pl = pls.get(pi);
@@ -2948,11 +3021,11 @@ public final class StarfallServerHotpaths {
                     }
                 } else if (t.kind == 1) {
                     double iy = best.getY();
-                    spawnDustRing(level, bx, iy + 0.35, bz, 2.6, 10, 1.0f, 0.08f, 0.08f, 1.7f);
+                    spawnCitadelArtilleryTelegraph(level, bx, iy, bz, 1.0);
                     level.playSound(null, tx, ty + 1.0, tz, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 1.1f, 0.65f);
-                    level.playSound(null, bx, iy, bz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.1f, 0.8f);
-                    spawnParticleCloud(level, "minecraft:large_smoke", tx, ty + 1.5, tz, 0.4, 0.4, 0.4, 0.04, 6);
-                    Component artMsg = Component.literal("§c[主堡迫擊砲來襲] §f砲彈飛來！快找掩體或閃避紅圈！");
+                    level.playSound(null, bx, iy, bz, SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.HOSTILE, 1.6f, 0.75f);
+                    sendLongParticle(level, ParticleTypes.LARGE_SMOKE, tx, ty + 1.5, tz, 6, 0.4, 0.4, 0.4, 0.04);
+                    Component artMsg = Component.literal("§4§l⚠ [主堡迫擊砲來襲] §e5 秒後引爆！§f快找掩體或閃離紅圈光柱！");
                     for (int pi = 0; pi < pls.size(); pi++) {
                         ServerPlayer pl = pls.get(pi);
                         if (pl != null && pl.isAlive()) {
@@ -2965,7 +3038,7 @@ public final class StarfallServerHotpaths {
                     }
                     synchronized (PENDING_CITADEL_ARTILLERY) {
                         PENDING_CITADEL_ARTILLERY.add(new PendingCitadelArtillery(
-                                level, tick, tick + 44, tx, ty + 1.5, tz, bx, iy, bz, (float) (12.0 * diffMult)
+                                level, tick, tick + 100, tx, ty + 1.5, tz, bx, iy, bz, (float) (12.0 * diffMult)
                         ));
                     }
                     artilleryAlert = 1;
@@ -3023,7 +3096,7 @@ public final class StarfallServerHotpaths {
         if (valid < targets.size()) {
             coords = java.util.Arrays.copyOf(coords, valid * 3);
         }
-        return tickOutpostEnemyBlockBreachCore(level, ox, oy, oz, coords, notifyPlayers, difficulty, tickCount);
+        return tickOutpostEnemyBlockBreachCore(level, ox, oy, oz, coords, notifyPlayers, difficulty, tickCount, false);
     }
 
     public static int tickOutpostEnemyBlockBreachPoint(
@@ -3046,7 +3119,8 @@ public final class StarfallServerHotpaths {
                 new double[]{tx, ty, tz},
                 Collections.emptyList(),
                 difficulty,
-                tickCount
+                tickCount,
+                true
         );
     }
 
@@ -3058,7 +3132,8 @@ public final class StarfallServerHotpaths {
             double[] targetCoords,
             List<ServerPlayer> notifyPlayers,
             String difficulty,
-            int tickCount
+            int tickCount,
+            boolean allowUnmarkedBarricades
     ) {
         if (level == null || targetCoords == null || targetCoords.length < 3) return 0;
         if (OUTPOST_BLOCK_DAMAGE.size() > 128) {
@@ -3172,9 +3247,9 @@ public final class StarfallServerHotpaths {
                 float hd = st.getDestroySpeed(level, bp);
                 if (hd < 0.0f) continue;
 
-                boolean isBreachable = "superbwarfare:sandbag".equals(bid)
-                        || "superbwarfare:barbed_wire".equals(bid)
-                        || (srv != null && StarfallPlayerBlocksSavedData.isPlayerPlaced(srv, cxB, cyB, czB));
+                boolean isPlayerPlaced = (srv != null && StarfallPlayerBlocksSavedData.isPlayerPlaced(srv, cxB, cyB, czB));
+                boolean isBreachable = isPlayerPlaced
+                        || (allowUnmarkedBarricades && ("superbwarfare:sandbag".equals(bid) || "superbwarfare:barbed_wire".equals(bid)));
                 if (!isBreachable) continue;
 
                 pickedPos = bp;

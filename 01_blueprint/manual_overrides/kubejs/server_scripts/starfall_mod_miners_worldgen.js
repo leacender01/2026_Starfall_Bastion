@@ -75,11 +75,36 @@ function _sb_spawnFeatureGuards(_sb_lvl, _sb_p, _sb_fx, _sb_fy, _sb_fz, _sb_guar
 
 function _sb_buildBaseMarkersAndStarterOres(_sb_lvl, _sb_cx, _sb_cz, _sb_p) {
   let _sb_cy = _sb_p ? _sb_p.getInt("sb_core_y") : _sb_findSurfaceY(_sb_lvl, _sb_cx, _sb_cz);
-  // 4 inner diagonal 3x3 T1 basic Deep-Drill pads at (+-36, +-36) — purely Iron/Copper/Coal
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx - 36, _sb_cz - 36, "oritech:resource_node_iron", "oritech:resource_node_coal", "minecraft:iron_ore", "minecraft:coal_ore", 3, _sb_cy);
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx + 36, _sb_cz - 36, "oritech:resource_node_copper", "oritech:resource_node_coal", "minecraft:copper_ore", "minecraft:coal_ore", 3, _sb_cy);
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx - 36, _sb_cz + 36, "oritech:resource_node_copper", "oritech:resource_node_iron", "minecraft:copper_ore", "minecraft:iron_ore", 3, _sb_cy);
-  _sb_placeSurfaceVein(_sb_lvl, _sb_cx + 36, _sb_cz + 36, "oritech:resource_node_iron", "oritech:resource_node_coal", "minecraft:iron_ore", "minecraft:coal_ore", 3, _sb_cy);
+  let _srv = _sb_lvl ? _sb_lvl.server : null;
+  if (_srv) {
+    _srv.runCommandSilent("forceload add " + (_sb_cx - 96) + " " + (_sb_cz - 96) + " " + (_sb_cx + 96) + " " + (_sb_cz + 96));
+  }
+  let _innerSpecs = [
+    { id: "INNER_NW", dx: -36, dz: -36, nA: "oritech:resource_node_iron", nB: "oritech:resource_node_coal", oA: "minecraft:iron_ore", oB: "minecraft:coal_ore" },
+    { id: "INNER_NE", dx: 36, dz: -36, nA: "oritech:resource_node_copper", nB: "oritech:resource_node_coal", oA: "minecraft:copper_ore", oB: "minecraft:coal_ore" },
+    { id: "INNER_SW", dx: -36, dz: 36, nA: "oritech:resource_node_copper", nB: "oritech:resource_node_iron", oA: "minecraft:copper_ore", oB: "minecraft:iron_ore" },
+    { id: "INNER_SE", dx: 36, dz: 36, nA: "oritech:resource_node_iron", nB: "oritech:resource_node_coal", oA: "minecraft:iron_ore", oB: "minecraft:coal_ore" }
+  ];
+  for (let _ii = 0; _ii < _innerSpecs.length; _ii++) {
+    let _is = _innerSpecs[_ii];
+    let _ix = _sb_cx + _is.dx;
+    let _iz = _sb_cz + _is.dz;
+    let _sVals = [];
+    for (let _gx = -3; _gx <= 3; _gx += 3) {
+      for (let _gz = -3; _gz <= 3; _gz += 3) {
+        let _pf = _sb_sampleTerrainProfile(_sb_lvl, _ix + _gx, _iz + _gz);
+        if (_pf && !_pf.isWater && isFinite(Number(_pf.groundY))) _sVals.push(Number(_pf.groundY));
+      }
+    }
+    let _targetInnerY = _sb_cy;
+    if (_sVals.length > 0) {
+      _sVals.sort((a, b) => a - b);
+      let _medI = Math.round(_sVals[Math.floor(_sVals.length / 2)]);
+      _targetInnerY = Math.max(Math.max(60, _sb_cy - 3), Math.min(_sb_cy + 4, _medI));
+    }
+    let _placedY = _sb_placeSurfaceVein(_sb_lvl, _ix, _iz, _is.nA, _is.nB, _is.oA, _is.oB, 3, _targetInnerY);
+    if (_sb_p) _sb_p.putInt("sb_wfy_" + _is.id, _placedY);
+  }
 
   // Ring 1: 8 Safe Outer Starter Clusters (60-82m) built immediately at world boot
   for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
@@ -91,6 +116,12 @@ function _sb_buildBaseMarkersAndStarterOres(_sb_lvl, _sb_cx, _sb_cz, _sb_p) {
     if (_sb_p) {
       _sb_p.putBoolean("sb_wg_" + _f.id, true);
       _sb_p.putInt("sb_wfy_" + _f.id, _vy);
+    }
+  }
+  if (_srv) {
+    _srv.runCommandSilent("forceload remove " + (_sb_cx - 96) + " " + (_sb_cz - 96) + " " + (_sb_cx + 96) + " " + (_sb_cz + 96));
+    if (_sb_p && _sb_p.getBoolean("sb_core_built")) {
+      _srv.runCommandSilent("forceload add " + (_sb_cx - 24) + " " + (_sb_cz - 24) + " " + (_sb_cx + 24) + " " + (_sb_cz + 24));
     }
   }
 }
@@ -114,11 +145,14 @@ function _sb_getAllOreNodes(_sb_p) {
   let _cx = _sb_p ? _sb_p.getInt("sb_core_x") : 0;
   let _cy = _sb_p ? _sb_p.getInt("sb_core_y") : 64;
   let _cz = _sb_p ? _sb_p.getInt("sb_core_z") : 0;
+  let _innerY = function (_iid) {
+    return (_sb_p && _sb_p.contains("sb_wfy_" + _iid)) ? _sb_p.getInt("sb_wfy_" + _iid) : _cy;
+  };
   let _nodes = [
-    { id: "INNER_NW", x: _cx - 36, z: _cz - 36, name: "T1 基地西北 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _cy, feature: null },
-    { id: "INNER_NE", x: _cx + 36, z: _cz - 36, name: "T1 基地東北 銅煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:coal"], defaultY: _cy, feature: null },
-    { id: "INNER_SW", x: _cx - 36, z: _cz + 36, name: "T1 基地西南 銅鐵礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:raw_iron"], defaultY: _cy, feature: null },
-    { id: "INNER_SE", x: _cx + 36, z: _cz + 36, name: "T1 基地東南 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _cy, feature: null }
+    { id: "INNER_NW", x: _cx - 36, z: _cz - 36, name: "T1 基地西北 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _innerY("INNER_NW"), feature: null },
+    { id: "INNER_NE", x: _cx + 36, z: _cz - 36, name: "T1 基地東北 銅煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:coal"], defaultY: _innerY("INNER_NE"), feature: null },
+    { id: "INNER_SW", x: _cx - 36, z: _cz + 36, name: "T1 基地西南 銅鐵礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_copper", "minecraft:raw_iron"], defaultY: _innerY("INNER_SW"), feature: null },
+    { id: "INNER_SE", x: _cx + 36, z: _cz + 36, name: "T1 基地東南 鐵煤礦點", tier: "inner", tierNum: 1, outputs: ["minecraft:raw_iron", "minecraft:coal"], defaultY: _innerY("INNER_SE"), feature: null }
   ];
   for (let _i = 0; _i < _SB_WORLD_FEATURES.length; _i++) {
     let _f = _SB_WORLD_FEATURES[_i];
@@ -179,13 +213,28 @@ function _sb_formatMinerMissing(_sb_pl, _sb_spec, _sb_BridgeCls) {
 
 function _sb_countPlayerItem(_sb_pl, _sb_itemId) {
   if (!_sb_pl || !_sb_pl.inventory || !_sb_itemId) return 0;
+  let _canonItem = (typeof _sb_canonicalPoolItemId === "function") ? _sb_canonicalPoolItemId(String(_sb_itemId)) : String(_sb_itemId);
   let _tot = 0;
   try {
     let _inv = _sb_pl.inventory;
     for (let _s = 0; _s < 36; _s++) {
       let _st = _inv.getItem(_s);
-      if (_st && !_st.isEmpty() && String(_st.id) === _sb_itemId) {
+      if (!_st || _st.isEmpty()) continue;
+      let _sid = (typeof _sb_canonicalPoolItemId === "function") ? _sb_canonicalPoolItemId(String(_st.id)) : String(_st.id);
+      if (_sid === _canonItem) {
         _tot += Number(_st.count);
+      }
+    }
+    let _srv = _sb_pl.server;
+    if (_srv) {
+      if (typeof _sb_ae2CountItem === "function") {
+        let _probe = Item.of(String(_sb_itemId), 1);
+        if (_probe && !_probe.isEmpty()) {
+          _tot += _sb_ae2CountItem(_srv.overworld(), _srv.persistentData, _probe);
+        }
+      }
+      if (typeof _sb_sharedPoolCount === "function") {
+        _tot += _sb_sharedPoolCount(_srv.overworld(), _srv.persistentData, String(_sb_itemId));
       }
     }
   } catch (_eCnt) {}
@@ -196,11 +245,14 @@ function _sb_consumePlayerItem(_sb_pl, _sb_itemId, _sb_count) {
   let _rem = Math.floor(Number(_sb_count || 0));
   if (_rem <= 0) return true;
   if (!_sb_pl || !_sb_pl.inventory || _sb_countPlayerItem(_sb_pl, _sb_itemId) < _rem) return false;
+  let _canonItemC = (typeof _sb_canonicalPoolItemId === "function") ? _sb_canonicalPoolItemId(String(_sb_itemId)) : String(_sb_itemId);
   try {
     let _inv = _sb_pl.inventory;
     for (let _s = 0; _s < 36 && _rem > 0; _s++) {
       let _st = _inv.getItem(_s);
-      if (_st && !_st.isEmpty() && String(_st.id) === _sb_itemId) {
+      if (!_st || _st.isEmpty()) continue;
+      let _sidC = (typeof _sb_canonicalPoolItemId === "function") ? _sb_canonicalPoolItemId(String(_st.id)) : String(_st.id);
+      if (_sidC === _canonItemC) {
         let _take = Math.min(_rem, Number(_st.count));
         _st.shrink(_take);
         _rem -= _take;
@@ -208,6 +260,18 @@ function _sb_consumePlayerItem(_sb_pl, _sb_itemId, _sb_count) {
     }
     _inv.setChanged();
     if (_sb_pl.containerMenu) _sb_pl.containerMenu.broadcastChanges();
+    if (_rem > 0 && _sb_pl.server) {
+      let _srv = _sb_pl.server;
+      if (typeof _sb_ae2ConsumeItem === "function") {
+        let _probe = Item.of(String(_sb_itemId), 1);
+        if (_probe && !_probe.isEmpty()) {
+          _rem -= _sb_ae2ConsumeItem(_srv.overworld(), _srv.persistentData, _probe, _rem);
+        }
+      }
+      if (_rem > 0 && typeof _sb_sharedPoolConsume === "function") {
+        _rem -= _sb_sharedPoolConsume(_srv.overworld(), _srv.persistentData, String(_sb_itemId), _rem);
+      }
+    }
     return (_rem <= 0);
   } catch (_eCon) {
     return false;

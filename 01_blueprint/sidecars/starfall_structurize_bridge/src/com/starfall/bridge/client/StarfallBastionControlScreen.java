@@ -83,6 +83,12 @@ public final class StarfallBastionControlScreen extends Screen {
     private int hoveredPrefRange = -1;
     private boolean hoveredPurgeDeath = false;
     private boolean hoveredClose = false;
+    private boolean hoveredRelocate = false;
+    private long relocateConfirmUntilMs = 0L;
+
+    private boolean isRelocateArmed() {
+        return relocateConfirmUntilMs > System.currentTimeMillis();
+    }
 
     public StarfallBastionControlScreen() {
         super(Component.literal("戰術手機指揮終端 2.0"));
@@ -145,6 +151,7 @@ public final class StarfallBastionControlScreen extends Screen {
             hoveredTurret = -1;
             hoveredContract = -1;
             hoveredDiff = -1;
+            hoveredRelocate = false;
             if (activeTab == 1) {
                 hoveredPrefCat = -1;
                 hoveredPrefRange = -1;
@@ -347,13 +354,16 @@ public final class StarfallBastionControlScreen extends Screen {
             gg.drawCenteredString(this.font, trimToFit(cLabels[ci], conW - 8), px0 + conW / 2, contractY + 5, hovC ? StarfallCelesTheme.TEXT_BRIGHT : ac);
         }
 
-        // Row 4: Difficulty switcher
+        // Row 4: Difficulty switcher + Two-step Relocate-and-Restart button
         int footDiffY = top + panelH - 53;
         gg.drawString(this.font, "難度：", left + 10, footDiffY + 5, StarfallCelesTheme.TEXT);
         hoveredDiff = -1;
         int pillStartX = left + 46;
-        int pillGap = 6;
-        int pillW = Math.min(72, Math.max(44, (left + panelW - 10 - pillStartX - pillGap * 3) / 4));
+        int relocW = Math.min(138, Math.max(108, (left + panelW - 10 - pillStartX) / 3));
+        int relocX = left + panelW - 10 - relocW;
+        int diffAvailW = Math.max(160, relocX - pillStartX - 10);
+        int pillGap = 4;
+        int pillW = Math.min(68, Math.max(36, (diffAvailW - pillGap * 3) / 4));
         for (int di = 0; di < DIFFS.length; di++) {
             ActionPill d = DIFFS[di];
             int px0 = pillStartX + di * (pillW + pillGap);
@@ -365,6 +375,19 @@ public final class StarfallBastionControlScreen extends Screen {
             gg.drawCenteredString(this.font, d.label, px0 + pillW / 2, footDiffY + 5, hovD ? StarfallCelesTheme.TEXT_BRIGHT : accentD);
         }
 
+        boolean armed = isRelocateArmed();
+        hoveredRelocate = (mouseX >= relocX && mouseX < relocX + relocW && mouseY >= footDiffY && mouseY < footDiffY + 18);
+        if (armed) {
+            int remSec = Math.max(1, (int) Math.ceil((relocateConfirmUntilMs - System.currentTimeMillis()) / 1000.0));
+            gg.fill(relocX, footDiffY, relocX + relocW, footDiffY + 18, hoveredRelocate ? 0xFF5A161D : 0xFF3A1216);
+            drawOutline(gg, relocX, footDiffY, relocW, 18, StarfallCelesTheme.RED);
+            gg.drawCenteredString(this.font, trimToFit("⚠ 確認搬遷 (" + remSec + "s)", relocW - 8), relocX + relocW / 2, footDiffY + 5, StarfallCelesTheme.TEXT_BRIGHT);
+        } else {
+            gg.fill(relocX, footDiffY, relocX + relocW, footDiffY + 18, hoveredRelocate ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.SURFACE);
+            drawOutline(gg, relocX, footDiffY, relocW, 18, hoveredRelocate ? StarfallCelesTheme.RED : StarfallCelesTheme.AMBER);
+            gg.drawCenteredString(this.font, trimToFit("搬遷地圖重開", relocW - 8), relocX + relocW / 2, footDiffY + 5, hoveredRelocate ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.AMBER);
+        }
+
         // Footer bar
         int footY = top + panelH - 27;
         int closeW = 84;
@@ -374,7 +397,12 @@ public final class StarfallBastionControlScreen extends Screen {
         drawOutline(gg, closeX, footY, closeW, 20, StarfallCelesTheme.STEEL_BRIGHT);
         gg.drawCenteredString(this.font, "關閉終端", closeX + closeW / 2, footY + 6, StarfallCelesTheme.TEXT_BRIGHT);
         int maxHintW = Math.max(40, closeX - (left + 10) - 8);
-        gg.drawString(this.font, trimToFit("提示：按 1~6 快速執行・損毀掃描後可於世界內看見 3D 實景搶修投影", maxHintW), left + 10, footY + 6, StarfallCelesTheme.GRAY);
+        String footHint = armed
+                ? "§c⚠ 異地搬遷已解鎖：再點一次將平移 +3600 格重開全新基地、礦點、前哨站與敵方主堡！"
+                : (hoveredRelocate
+                        ? "§e提示：平移 +3600 格尋找新平原重開全新戰區（免手動刪檔，需點擊兩次確認）"
+                        : "提示：按 1~6 快速執行・損毀掃描後可於世界內看見 3D 實景搶修投影");
+        gg.drawString(this.font, trimToFit(footHint, maxHintW), left + 10, footY + 6, StarfallCelesTheme.GRAY);
     }
 
     private void renderMvpPage(
@@ -577,6 +605,7 @@ public final class StarfallBastionControlScreen extends Screen {
         if (hoveredTab >= 0 && hoveredTab <= 2) {
             playClick(mc);
             activeTab = hoveredTab;
+            relocateConfirmUntilMs = 0L;
             return true;
         }
         if (activeTab == 1 && hoveredMvpAction >= 0 && hoveredMvpAction <= 4) {
@@ -644,6 +673,23 @@ public final class StarfallBastionControlScreen extends Screen {
         }
         if (hoveredDiff >= 0 && hoveredDiff < DIFFS.length) {
             dispatchCommand(DIFFS[hoveredDiff].command);
+            return true;
+        }
+        if (activeTab == 0 && hoveredRelocate) {
+            if (!isRelocateArmed()) {
+                relocateConfirmUntilMs = System.currentTimeMillis() + 15000L;
+                playClick(mc);
+                if (mc != null) {
+                    StarfallClientCommands.sendBastionCommand("bastion relocate arm");
+                }
+                return true;
+            }
+            relocateConfirmUntilMs = 0L;
+            playSuccess(mc);
+            this.onClose();
+            if (mc != null) {
+                StarfallClientCommands.sendBastionCommand("bastion relocate confirm");
+            }
             return true;
         }
         if (hoveredClose) {

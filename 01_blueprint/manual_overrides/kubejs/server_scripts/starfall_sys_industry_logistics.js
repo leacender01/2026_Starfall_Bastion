@@ -3084,17 +3084,19 @@ ServerEvents.tick(_ev => {
   // 4. Base Furnace Smelted Ingots -> Shared Public Resource Pool (40t)
   if ((_tick % 40) === 0 && typeof _sb_sharedPoolInsert === "function") {
     try {
-      let _ingotSet = {
+      let _ingotSet = (typeof _SB_VIRTUAL_MINERAL_NAMES === "object" && _SB_VIRTUAL_MINERAL_NAMES) ? _SB_VIRTUAL_MINERAL_NAMES : {
         "minecraft:iron_ingot": "鐵錠",
         "minecraft:copper_ingot": "銅錠",
         "minecraft:gold_ingot": "金錠",
         "minecraft:netherite_scrap": "獄髓碎片",
         "minecraft:netherite_ingot": "地獄合金錠",
         "oritech:nickel_ingot": "鎳錠",
+        "celestech:nickel_ingot": "鎳錠",
         "oritech:platinum_ingot": "鉑錠",
         "oritech:steel_ingot": "鋼錠",
+        "celestech:steel_ingot": "鋼錠",
         "oritech:electrum_ingot": "琥珀金錠",
-        "mffs:steel_ingot": "MFFS 鋼錠"
+        "mffs:steel_ingot": "鋼錠"
       };
       let _wallR_f = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_p.getInt("sb_wall_lv")) : 26;
       let _PosF = _sb_v070_2_cls("net.minecraft.core.BlockPos");
@@ -3117,11 +3119,14 @@ ServerEvents.tick(_ev => {
         if (!_zhName) return;
         let _cntF = Number(_outSt.count || 0);
         if (_cntF <= 0) return;
+        let _canonId = (typeof _sb_canonicalPoolItemId === "function") ? _sb_canonicalPoolItemId(_itemId) : _itemId;
         _beF.setItem(2, _IS_f.EMPTY);
         if (typeof _beF.setChanged === "function") _beF.setChanged();
-        _sb_sharedPoolInsert(_srv, _lvl, _p, _itemId, _cntF);
+        _sb_sharedPoolInsert(_srv, _lvl, _p, _canonId, _cntF);
         _srv.tell("§b[公共資源池] §f熔爐產出 §e" + _zhName + "×" + _cntF + " §f已自動存入基地公共資源池！");
       };
+      _tryDrainFurnace(_cx - 18, _cy, _cz - 19);
+      _tryDrainFurnace(_cx - 17, _cy, _cz - 19);
       _tryDrainFurnace(_cx - 12, _cy, _cz - 14);
       _tryDrainFurnace(_cx - 11, _cy, _cz - 14);
       _tryDrainFurnace(_cx - 21, _cy, _cz + 6);
@@ -3134,9 +3139,9 @@ ServerEvents.tick(_ev => {
           let _pyF = Math.floor(Number(_plF.y));
           let _pzF = Math.floor(Number(_plF.z));
           if (Math.abs(_pxF - _cx) > (_wallR_f + 4) || Math.abs(_pzF - _cz) > (_wallR_f + 4)) continue;
-          for (let _dxF = -4; _dxF <= 4; _dxF++) {
-            for (let _dzF = -4; _dzF <= 4; _dzF++) {
-              for (let _dyF = -1; _dyF <= 2; _dyF++) {
+          for (let _dxF = -6; _dxF <= 6; _dxF++) {
+            for (let _dzF = -6; _dzF <= 6; _dzF++) {
+              for (let _dyF = -2; _dyF <= 3; _dyF++) {
                 _tryDrainFurnace(_pxF + _dxF, _pyF + _dyF, _pzF + _dzF);
               }
             }

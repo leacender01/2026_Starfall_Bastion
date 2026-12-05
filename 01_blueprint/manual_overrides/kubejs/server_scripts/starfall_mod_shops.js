@@ -1249,6 +1249,21 @@ function _sb_getShopTabsForCat(_sb_cat) {
   return _SB_SHOP_TAB_GROUPS[_p] || [{ catId: _k, label: "商品列表" }];
 }
 
+function _sb_sameMaterialOrAlias(_IS, _st, _target) {
+  if (!_st || _st.isEmpty() || !_target || _target.isEmpty()) return false;
+  if (_IS.isSameItemSameComponents(_st, _target)) return true;
+  if (typeof _sb_canonicalPoolItemId !== "function") return false;
+  let _idA = String(_st.id || "");
+  let _idB = String(_target.id || "");
+  if (!_idA || !_idB || _idA === _idB) return false;
+  if (_sb_canonicalPoolItemId(_idA) !== _sb_canonicalPoolItemId(_idB)) return false;
+  try {
+    let _DC = _sb_shopCls("net.minecraft.core.component.DataComponents");
+    if (_DC && _target.get(_DC.CUSTOM_NAME) != null) return false;
+  } catch (_eAliasCmp) {}
+  return true;
+}
+
 function _sb_countMatchingItem(_sb_pl, _sb_targetStack) {
   if (!_sb_pl || !_sb_pl.inventory || !_sb_targetStack || _sb_targetStack.isEmpty()) return 0;
   let _IS = _sb_cls("net.minecraft.world.item.ItemStack");
@@ -1256,12 +1271,12 @@ function _sb_countMatchingItem(_sb_pl, _sb_targetStack) {
   let _sum = 0;
   for (let _s = 0; _s < 36; _s++) {
     let _st = _inv.getItem(_s);
-    if (_st && !_st.isEmpty() && _IS.isSameItemSameComponents(_st, _sb_targetStack)) {
+    if (_sb_sameMaterialOrAlias(_IS, _st, _sb_targetStack)) {
       _sum += Number(_st.count);
     }
   }
   let _off = _inv.getItem(40);
-  if (_off && !_off.isEmpty() && _IS.isSameItemSameComponents(_off, _sb_targetStack)) {
+  if (_sb_sameMaterialOrAlias(_IS, _off, _sb_targetStack)) {
     _sum += Number(_off.count);
   }
   try {
@@ -1284,7 +1299,7 @@ function _sb_consumeMatchingItem(_sb_pl, _sb_targetStack, _sb_needCount) {
   let _rem = _sb_needCount;
   for (let _s = 0; _s < 36 && _rem > 0; _s++) {
     let _st = _inv.getItem(_s);
-    if (_st && !_st.isEmpty() && _IS.isSameItemSameComponents(_st, _sb_targetStack)) {
+    if (_sb_sameMaterialOrAlias(_IS, _st, _sb_targetStack)) {
       let _take = Math.min(_rem, Number(_st.count));
       _st.shrink(_take);
       _rem -= _take;
@@ -1292,7 +1307,7 @@ function _sb_consumeMatchingItem(_sb_pl, _sb_targetStack, _sb_needCount) {
   }
   if (_rem > 0) {
     let _off = _inv.getItem(40);
-    if (_off && !_off.isEmpty() && _IS.isSameItemSameComponents(_off, _sb_targetStack)) {
+    if (_sb_sameMaterialOrAlias(_IS, _off, _sb_targetStack)) {
       let _takeO = Math.min(_rem, Number(_off.count));
       _off.shrink(_takeO);
       _rem -= _takeO;
@@ -1465,6 +1480,7 @@ function _sb_buildShopInvSnap(_sb_srv, _sb_pl) {
   let _slots = [];
   let _freeSlots = 0;
   let _byId = {};
+  let _canonFn = (typeof _sb_canonicalPoolItemId === "function") ? _sb_canonicalPoolItemId : function (_x) { return String(_x || ""); };
   if (_inv) {
     for (let _s = 0; _s < 36; _s++) {
       let _st = _inv.getItem(_s);
@@ -1472,15 +1488,19 @@ function _sb_buildShopInvSnap(_sb_srv, _sb_pl) {
         _freeSlots++;
       } else {
         let _id = String(_st.id);
-        _slots.push({ id: _id, st: _st, cnt: Number(_st.count) });
+        let _cid = _canonFn(_id);
+        _slots.push({ id: _id, cid: _cid, st: _st, cnt: Number(_st.count) });
         _byId[_id] = (_byId[_id] || 0) + Number(_st.count);
+        if (_cid !== _id) _byId[_cid] = (_byId[_cid] || 0) + Number(_st.count);
       }
     }
     let _off = _inv.getItem(40);
     if (_off && !_off.isEmpty()) {
       let _oid = String(_off.id);
-      _slots.push({ id: _oid, st: _off, cnt: Number(_off.count), offhand: true });
+      let _ocid = _canonFn(_oid);
+      _slots.push({ id: _oid, cid: _ocid, st: _off, cnt: Number(_off.count), offhand: true });
       _byId[_oid] = (_byId[_oid] || 0) + Number(_off.count);
+      if (_ocid !== _oid) _byId[_ocid] = (_byId[_ocid] || 0) + Number(_off.count);
     }
   }
   let _ae2MatCache = {};
@@ -1489,24 +1509,28 @@ function _sb_buildShopInvSnap(_sb_srv, _sb_pl) {
     countMatching: function (_target) {
       if (!_target || _target.isEmpty()) return 0;
       let _tid = String(_target.id);
+      let _tcid = _canonFn(_tid);
       let _sum = 0;
-      if (_byId[_tid]) {
+      if (_byId[_tid] || _byId[_tcid]) {
         for (let _i = 0; _i < _slots.length; _i++) {
-          if (_slots[_i].id === _tid && _IS.isSameItemSameComponents(_slots[_i].st, _target)) {
+          if (_sb_sameMaterialOrAlias(_IS, _slots[_i].st, _target)) {
             _sum += _slots[_i].cnt;
           }
         }
       }
-      if (!_ae2MatCache.hasOwnProperty(_tid)) {
+      if (!_ae2MatCache.hasOwnProperty(_tcid)) {
         let _ae = 0;
         try {
           if (_sb_srv && typeof _sb_ae2CountItem === "function") {
-            _ae = _sb_ae2CountItem(_sb_srv.overworld(), _sb_srv.persistentData, _target);
+            _ae += _sb_ae2CountItem(_sb_srv.overworld(), _sb_srv.persistentData, _target);
+          }
+          if (_sb_srv && typeof _sb_sharedPoolCount === "function") {
+            _ae += _sb_sharedPoolCount(_sb_srv.overworld(), _sb_srv.persistentData, _tid);
           }
         } catch (_eAeS) {}
-        _ae2MatCache[_tid] = _ae;
+        _ae2MatCache[_tcid] = _ae;
       }
-      return _sum + _ae2MatCache[_tid];
+      return _sum + _ae2MatCache[_tcid];
     },
     canFit: function (_target, _maxSt, _needCnt) {
       if (_freeSlots > 0) return true;

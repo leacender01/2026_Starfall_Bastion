@@ -291,17 +291,66 @@ function _sb_tickEnemyMortarBatteries(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_day
       _sb_emitAlert(_sb_srv, _sb_p, "info", "§a§l[迫擊砲陣地摧毀！] §f已拔除敵軍砲陣地 (" + _b.x + ", " + _b.z + ")，獎勵 §e120 銅＋2 金幣§f！");
       continue;
     }
-    if ((_sb_isNight || _sb_p.getBoolean("sb_bloodmoon_force")) && (_sb_tick % 120 === 0)) {
+    if ((_sb_isNight || _sb_p.getBoolean("sb_bloodmoon_force")) && (_sb_tick % 200 === 0)) {
       let _dx = _b.x - _cx, _dz = _b.z - _cz;
       let _len = Math.max(1, Math.hypot(_dx, _dz));
       let _tx = Math.round(_cx + (_dx / _len) * (_wallR + 4));
       let _tz = Math.round(_cz + (_dz / _len) * (_wallR + 4));
       let _ty = _sb_findNaturalSurfaceY(_sb_lvl, _tx, _tz, -999);
-      for (let _k = 0; _k < 10; _k++) {
-        let _ang = (_k / 10) * Math.PI * 2;
-        _sb_srv.runCommandSilent("particle minecraft:dust{color:[1.0,0.12,0.12],scale:1.5} " + (_tx + Math.cos(_ang) * 3.0).toFixed(1) + " " + (_ty + 0.3) + " " + (_tz + Math.sin(_ang) * 3.0).toFixed(1) + " 0 0.05 0 0.01 1");
+      let _drawMortarTelegraph = function (_frac) {
+        let _f = Math.max(0.0, Math.min(1.0, _frac));
+        let _innerR = Math.max(0.45, 3.5 * _f);
+        let _gIn = (0.85 * _f).toFixed(2);
+        for (let _k = 0; _k < 16; _k++) {
+          let _ang = (_k / 16) * Math.PI * 2;
+          _sb_srv.runCommandSilent("particle minecraft:dust{color:[1.0,0.06,0.06],scale:2.4} " + (_tx + Math.cos(_ang) * 3.5).toFixed(1) + " " + (_ty + 0.35).toFixed(1) + " " + (_tz + Math.sin(_ang) * 3.5).toFixed(1) + " 0 0 0 0 1 force");
+        }
+        for (let _ki = 0; _ki < 12; _ki++) {
+          let _angI = (_ki / 12) * Math.PI * 2;
+          _sb_srv.runCommandSilent("particle minecraft:dust{color:[1.0," + _gIn + ",0.06],scale:2.2} " + (_tx + Math.cos(_angI) * _innerR).toFixed(1) + " " + (_ty + 0.6).toFixed(1) + " " + (_tz + Math.sin(_angI) * _innerR).toFixed(1) + " 0 0 0 0 1 force");
+        }
+        for (let _py = 0; _py < 9; _py++) {
+          _sb_srv.runCommandSilent("particle minecraft:dust{color:[1.0," + (0.55 * _f).toFixed(2) + ",0.06],scale:2.6} " + (_tx + 0.5).toFixed(1) + " " + (_ty + 0.5 + _py * 1.35).toFixed(1) + " " + (_tz + 0.5).toFixed(1) + " 0.04 0.04 0.04 0 1 force");
+        }
+        _sb_srv.runCommandSilent("particle minecraft:flame " + (_tx + 0.5).toFixed(1) + " " + (_ty + 0.7).toFixed(1) + " " + (_tz + 0.5).toFixed(1) + " 0.15 0.4 0.15 0.01 3 force");
+      };
+      let _notifyMortarSec = function (_sec) {
+        let _pitch = (0.75 + (5 - Math.min(5, _sec)) * 0.18).toFixed(2);
+        _sb_srv.runCommandSilent("playsound minecraft:block.note_block.pling hostile @a " + _tx + " " + (_ty + 1) + " " + _tz + " 1.5 " + _pitch);
+        let _plsM = _sb_srv.players;
+        if (_plsM) {
+          for (let _pmi = 0; _pmi < _plsM.size(); _pmi++) {
+            let _plM = _plsM.get(_pmi);
+            if (!_plM || !_plM.isAlive() || _plM.isSpectator()) continue;
+            if (Math.hypot(Number(_plM.x) - _tx, Number(_plM.z) - _tz) <= 20.0) {
+              _sb_srv.runCommandSilent("title " + _plM.scoreboardName + " actionbar " + JSON.stringify({ text: "⚠ [迫擊砲轟炸倒數] " + _sec + " 秒後引爆！快閃避紅圈光柱！", color: _sec <= 2 ? "dark_red" : "red", bold: true }));
+            }
+          }
+        }
+      };
+      for (let _stepT = 0; _stepT <= 90; _stepT += 10) {
+        let _fracNow = (100 - _stepT) / 100.0;
+        let _secMark = (_stepT % 20 === 0) ? (5 - Math.floor(_stepT / 20)) : 0;
+        if (_stepT === 0) {
+          _drawMortarTelegraph(_fracNow);
+          if (_secMark > 0) _notifyMortarSec(_secMark);
+        } else {
+          _sb_srv.scheduleInTicks(_stepT, () => {
+            try {
+              if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_victory")) return;
+              _drawMortarTelegraph(_fracNow);
+              if (_secMark > 0) _notifyMortarSec(_secMark);
+            } catch (_eMtW) {}
+          });
+        }
       }
-      try { _sb_lvl.explode(null, _tx + 0.5, _ty + 0.3, _tz + 0.5, 1.5, false, "none"); } catch (_eBatEx) {}
+      _sb_srv.scheduleInTicks(100, () => {
+        try {
+          if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_victory")) return;
+          let _owM = _sb_srv.overworld();
+          if (_owM) _owM.explode(null, _tx + 0.5, _ty + 0.3, _tz + 0.5, 1.5, false, "none");
+        } catch (_eBatEx) {}
+      });
     }
   }
   if (_changed) _sb_saveBatteries(_sb_p, _bats);
@@ -954,14 +1003,15 @@ function _sb_tickCbcTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     let _minRange = 0.0;
     let _interval = 20;
     let _dmg = 10.0;
+    let _isOutpostCbc = Boolean(_t.source && _t.source.indexOf("outpost_") === 0);
     if (_t.role === "friendly_aa") {
       _range = 72.0; _minRange = 0.0; _interval = 15; _dmg = 12.0;
     } else if (_t.role === "friendly_ag") {
       _range = 64.0; _minRange = 10.0; _interval = 35; _dmg = 28.0;
     } else if (_t.role === "enemy_aa") {
-      _range = 96.0; _minRange = 0.0; _interval = 20; _dmg = 5.5;
+      _range = 96.0; _minRange = 0.0; _interval = _isOutpostCbc ? 35 : 25; _dmg = 5.5;
     } else {
-      _range = 72.0; _minRange = 12.0; _interval = 80; _dmg = 16.0;
+      _range = 72.0; _minRange = 12.0; _interval = _isOutpostCbc ? 180 : 140; _dmg = 16.0;
     }
 
     let _box = new _AABB(_mx - _range, _my - 20, _mz - _range, _mx + _range, _my + 64, _mz + _range);

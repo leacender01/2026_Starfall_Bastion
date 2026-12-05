@@ -43,7 +43,7 @@ public final class StarfallRadialScreen extends Screen {
             new Slice("緊急空投", "挑選 4 種補給箱", 0x2DD4BF, "", SliceAction.OPEN_AIRDROP_PICKER),
             new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", SliceAction.COMMAND),
             new Slice("礦點挖機", "呼叫建設 / 升級", 0xFB923C, "bastion radial miner", SliceAction.COMMAND),
-            new Slice("戰情指揮", "戰報・開戰・暫停", 0xA78BFA, "", SliceAction.OPEN_COMMAND_MENU),
+            new Slice("戰情指揮", "戰報・開戰・搬遷", 0xA78BFA, "", SliceAction.OPEN_COMMAND_MENU),
             new Slice("傳送網路", "前線 / 礦點傳送", 0x22D3EE, "bastion radial tp", SliceAction.COMMAND),
             new Slice("搶修 / 更新", "修電廠 / 查新版", 0x4ADE80, "bastion radial ops", SliceAction.COMMAND)
     };

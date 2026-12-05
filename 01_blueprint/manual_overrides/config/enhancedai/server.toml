@@ -370,7 +370,7 @@
 	#Melee mobs stop for a moment and then lunge at their target when in range. Only entity types in `enhancedai:mobs/can_lunge` tag are affected by this feature, and only while they're attacking in melee.
 	"Enable Lunge at target" = true
 	#Mobs can mine blocks to reach the target. Uses off-hand item to mine by default, can be changed with the config or Data Keys. Only mobs in the entity type tag enhancedai:mobs/can_mine can spawn with the ability to mine and blocks in the tag enhancedai:miner_blacklist cannot be mined. This feature also adds the block reach attribute to all entities.
-	"Enable Miner mobs" = true
+	"Enable Miner mobs" = false
 	#Makes mobs be able to leap over a few blocks. Only entity types in the `enhancedai:mobs/can_parkour` tag can leap.
 	"Enable Parkour" = false
 	#Mobs with this feature enabled will move back to the position they spawned in if getting too far away from it.
@@ -587,7 +587,7 @@
 			# Default: 0.3
 			# Range: 0.0 ~ 4.0
 			"Swim speed multiplier" = 0.3
-			Breaching = true
+			Breaching = false
 
 	#Allows mobs to break vehicles to escape.
 	[Mobs."Vehicle anti cheese"]
@@ -920,7 +920,7 @@
 			#Chance for a mob to not attack other mobs when hit.
 			# Default: 0.9
 			# Range: 0.0 ~ 1.0
-			"Prevent infighting" = 0.9
+			"Prevent infighting" = 1.0
 
 		[Mobs.Targeting.Alert]
 			#Mobs in the entity type tag `enhancedai:mobs/targeting/alert_nearby` will alert nearby mobs in this range and target the player.

@@ -179,6 +179,9 @@ def _write_deterministic_jar(cls_dir: Path, toml_path: Path, dist_jar: Path) -> 
     ensure_dir(dist_jar.parent)
     tmp_jar = dist_jar.with_suffix(".jar.tmp")
     entries: list[tuple[str, Path]] = [("META-INF/neoforge.mods.toml", toml_path)]
+    mixins_json = SIDECAR_DIR / "starfall_structurize_bridge.mixins.json"
+    if os.path.isfile(win_long_path(mixins_json)):
+        entries.append(("starfall_structurize_bridge.mixins.json", mixins_json))
     for cpath in sorted(cls_dir.rglob("*.class")):
         arc = cpath.relative_to(cls_dir).as_posix()
         entries.append((arc, cpath))

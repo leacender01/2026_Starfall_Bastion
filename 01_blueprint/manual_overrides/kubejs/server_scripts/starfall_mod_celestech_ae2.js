@@ -109,13 +109,74 @@ function _sb_makeAeItemKey(_sb_stack) {
   }
 }
 
+var _SB_POOL_ITEM_ALIASES = {
+  "celestech:nickel_ingot": "oritech:nickel_ingot",
+  "celestech:steel_ingot": "oritech:steel_ingot",
+  "superbwarfare:steel_ingot": "oritech:steel_ingot",
+  "createbigcannons:steel_ingot": "oritech:steel_ingot",
+  "mffs:steel_ingot": "oritech:steel_ingot",
+  "celestech:pentlandite": "oritech:raw_nickel"
+};
+
+var _SB_VIRTUAL_MINERAL_NAMES = {
+  "minecraft:iron_ingot": "鐵錠",
+  "minecraft:copper_ingot": "銅錠",
+  "minecraft:gold_ingot": "金錠",
+  "minecraft:netherite_scrap": "獄髓碎片",
+  "minecraft:netherite_ingot": "地獄合金錠",
+  "minecraft:redstone": "紅石",
+  "minecraft:diamond": "鑽石",
+  "minecraft:emerald": "綠寶石",
+  "minecraft:lapis_lazuli": "青金石",
+  "minecraft:quartz": "下界石英",
+  "minecraft:coal": "煤炭",
+  "oritech:nickel_ingot": "鎳錠",
+  "celestech:nickel_ingot": "鎳錠",
+  "oritech:platinum_ingot": "鉑錠",
+  "oritech:steel_ingot": "鋼錠",
+  "celestech:steel_ingot": "鋼錠",
+  "superbwarfare:steel_ingot": "鋼錠",
+  "createbigcannons:steel_ingot": "鋼錠",
+  "mffs:steel_ingot": "鋼錠",
+  "createbigcannons:nethersteel_ingot": "地獄鋼錠",
+  "oritech:electrum_ingot": "琥珀金錠",
+  "oritech:adamant_ingot": "精金錠",
+  "oritech:biosteel_ingot": "生鋼錠",
+  "oritech:duratium_ingot": "耐久合金錠",
+  "oritech:energite_ingot": "能晶錠",
+  "oritech:prometheum_ingot": "鉕錠",
+  "oritech:uranium_crystal": "鈾晶",
+  "oritech:raw_uranium": "粗鈾",
+  "celestech:titanium_ingot": "鈦錠",
+  "celestech:lithium_ingot": "鋰錠",
+  "celestech:invar_ingot": "殷鋼錠",
+  "create:zinc_ingot": "鋅錠",
+  "superbwarfare:tungsten_ingot": "鎢錠",
+  "superbwarfare:silver_ingot": "銀錠",
+  "superbwarfare:lead_ingot": "鉛錠"
+};
+
+function _sb_canonicalPoolItemId(_itemId) {
+  let _raw = String(_itemId || "");
+  return _SB_POOL_ITEM_ALIASES[_raw] || _raw;
+}
+
 function _sb_sharedPoolLoad(_sb_p) {
   if (!_sb_p) return {};
   try {
     let _raw = String(_sb_p.getString("sb_shared_pool_json") || "");
     if (_raw && _raw.charAt(0) === "{") {
       let _obj = JSON.parse(_raw);
-      if (_obj && typeof _obj === "object") return _obj;
+      if (_obj && typeof _obj === "object") {
+        let _norm = {};
+        for (let _k in _obj) {
+          let _v = Math.floor(Number(_obj[_k] || 0));
+          if (_v <= 0) continue;
+          let _ck = _sb_canonicalPoolItemId(_k);
+          _norm[_ck] = (_norm[_ck] || 0) + _v;
+        }
+        return _norm;
+      }
     }
   } catch (_eSpl) {}
   return {};
@@ -126,7 +187,10 @@ function _sb_sharedPoolSave(_sb_p, _map) {
   let _clean = {};
   for (let _k in _map) {
     let _v = Math.floor(Number(_map[_k] || 0));
-    if (_v > 0) _clean[_k] = _v;
+    if (_v > 0) {
+      let _ck = _sb_canonicalPoolItemId(_k);
+      _clean[_ck] = (_clean[_ck] || 0) + _v;
+    }
   }
   try {
     _sb_p.putString("sb_shared_pool_json", JSON.stringify(_clean));
@@ -152,40 +216,146 @@ function _sb_sharedPoolDrainToAe2(_sb_lvl, _sb_p) {
   return _moved;
 }
 
+function _sb_notifyPublicPoolChanged(_sb_srv, _sb_lvl, _sb_p) {
+  try {
+    let _srv = _sb_srv || ((_sb_lvl && typeof _sb_lvl.getServer === "function") ? _sb_lvl.getServer() : null);
+    if (!_srv) return;
+    try {
+      let _VE = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+      _VE.broadcastHudSync(_srv);
+    } catch (_eVeB) {}
+    if (typeof _sb_updateBaseVaultDisplay === "function" && _sb_lvl && _sb_p) {
+      _sb_updateBaseVaultDisplay(_srv, _sb_lvl, _sb_p, false);
+    }
+  } catch (_ePoolN) {}
+}
+
+function _sb_formatPublicResourcesLines(_sb_lvl, _sb_p) {
+  let _map = _sb_sharedPoolLoad(_sb_p);
+  let _ae2On = Boolean(_sb_lvl && _sb_p && _sb_p.getBoolean("sb_ae2_unlocked"));
+  let _specs = [
+    { id: "minecraft:iron_ingot", lbl: "鐵", col: "§f" },
+    { id: "minecraft:copper_ingot", lbl: "銅", col: "§6" },
+    { id: "minecraft:gold_ingot", lbl: "金", col: "§e" },
+    { id: "minecraft:redstone", lbl: "紅石", col: "§c" },
+    { id: "minecraft:diamond", lbl: "鑽", col: "§b" },
+    { id: "oritech:nickel_ingot", lbl: "鎳", col: "§b" },
+    { id: "oritech:platinum_ingot", lbl: "鉑", col: "§d" },
+    { id: "oritech:steel_ingot", lbl: "鋼", col: "§7" },
+    { id: "minecraft:netherite_ingot", lbl: "獄髓", col: "§5" }
+  ];
+  let _extraSpecs = [
+    { id: "minecraft:coal", lbl: "煤", col: "§8" },
+    { id: "minecraft:lapis_lazuli", lbl: "青金", col: "§9" },
+    { id: "minecraft:quartz", lbl: "石英", col: "§f" },
+    { id: "minecraft:emerald", lbl: "綠寶", col: "§a" },
+    { id: "oritech:uranium_crystal", lbl: "鈾", col: "§a" },
+    { id: "oritech:raw_uranium", lbl: "粗鈾", col: "§2" },
+    { id: "celestech:titanium_ingot", lbl: "鈦", col: "§b" },
+    { id: "celestech:lithium_ingot", lbl: "鋰", col: "§d" },
+    { id: "create:zinc_ingot", lbl: "鋅", col: "§a" },
+    { id: "superbwarfare:tungsten_ingot", lbl: "鎢", col: "§7" },
+    { id: "superbwarfare:silver_ingot", lbl: "銀", col: "§f" },
+    { id: "superbwarfare:lead_ingot", lbl: "鉛", col: "§8" },
+    { id: "celestech:invar_ingot", lbl: "殷鋼", col: "§7" },
+    { id: "oritech:electrum_ingot", lbl: "琥珀金", col: "§e" },
+    { id: "minecraft:netherite_scrap", lbl: "獄碎", col: "§5" }
+  ];
+  let _allSpecs = _specs.concat(_extraSpecs);
+  let _cntMap = {};
+  let _sigParts = [];
+  let _total = 0;
+  for (let _i = 0; _i < _allSpecs.length; _i++) {
+    let _sp = _allSpecs[_i];
+    let _c = Math.max(0, Math.floor(Number(_map[_sp.id] || 0)));
+    if (_ae2On && typeof _sb_ae2CountItem === "function") {
+      try {
+        let _probe = Item.of(_sp.id, 1);
+        if (_probe && !_probe.isEmpty()) _c += Number(_sb_ae2CountItem(_sb_lvl, _sb_p, _probe) || 0);
+      } catch (_eAc) {}
+    }
+    _cntMap[_sp.id] = _c;
+    if (_c > 0) {
+      _total += _c;
+      _sigParts.push(_sp.lbl + ":" + _c);
+    }
+  }
+  for (let _k in _map) {
+    let _extra = Math.max(0, Math.floor(Number(_map[_k] || 0)));
+    if (_extra > 0 && !_cntMap.hasOwnProperty(_k)) {
+      _total += _extra;
+      _sigParts.push(_k + ":" + _extra);
+    }
+  }
+  let _line1 = "§b公共礦產：§f鐵 " + (_cntMap["minecraft:iron_ingot"] > 0 ? "§e" : "§7") + _cntMap["minecraft:iron_ingot"]
+    + " §7| §f銅 " + (_cntMap["minecraft:copper_ingot"] > 0 ? "§6" : "§7") + _cntMap["minecraft:copper_ingot"]
+    + " §7| §f金 " + (_cntMap["minecraft:gold_ingot"] > 0 ? "§e" : "§7") + _cntMap["minecraft:gold_ingot"]
+    + " §7| §f紅石 " + (_cntMap["minecraft:redstone"] > 0 ? "§c" : "§7") + _cntMap["minecraft:redstone"]
+    + " §7| §f鑽 " + (_cntMap["minecraft:diamond"] > 0 ? "§b" : "§7") + _cntMap["minecraft:diamond"];
+  let _line2 = "§f鎳 " + (_cntMap["oritech:nickel_ingot"] > 0 ? "§b" : "§7") + _cntMap["oritech:nickel_ingot"]
+    + " §7| §f鉑 " + (_cntMap["oritech:platinum_ingot"] > 0 ? "§d" : "§7") + _cntMap["oritech:platinum_ingot"]
+    + " §7| §f鋼 " + (_cntMap["oritech:steel_ingot"] > 0 ? "§f" : "§7") + _cntMap["oritech:steel_ingot"]
+    + " §7| §f獄髓 " + (_cntMap["minecraft:netherite_ingot"] > 0 ? "§5" : "§7") + _cntMap["minecraft:netherite_ingot"];
+  let _extraLineParts = [];
+  for (let _ei = 0; _ei < _extraSpecs.length; _ei++) {
+    let _esp = _extraSpecs[_ei];
+    let _ev = _cntMap[_esp.id] || 0;
+    if (_ev > 0) _extraLineParts.push("§f" + _esp.lbl + " " + _esp.col + _ev);
+  }
+  let _line3 = _extraLineParts.length > 0 ? ("§7其它：" + _extraLineParts.slice(0, 6).join(" §7| ")) : "";
+  let _compactParts = [];
+  for (let _j = 0; _j < _allSpecs.length; _j++) {
+    let _sp2 = _allSpecs[_j];
+    let _v2 = _cntMap[_sp2.id] || 0;
+    if (_v2 > 0) _compactParts.push("§f" + _sp2.lbl + " " + _sp2.col + _v2);
+  }
+  let _compact = _compactParts.length > 0 ? _compactParts.join(" §7| ") : "§7暫無存量";
+  return { sig: _sigParts.join(","), line1: _line1, line2: _line2, line3: _line3, compact: _compact, totalItems: _total };
+}
+
 function _sb_sharedPoolInsert(_sb_srv, _sb_lvl, _sb_p, _sb_itemId, _sb_count) {
-  if (!_sb_lvl || !_sb_p || !_sb_itemId || Number(_sb_count || 0) <= 0) return 0;
+  let _cid = _sb_canonicalPoolItemId(_sb_itemId);
+  if (!_sb_lvl || !_sb_p || !_cid || Number(_sb_count || 0) <= 0) return 0;
   let _cnt = Math.floor(Number(_sb_count));
   if (_sb_p.getBoolean("sb_ae2_unlocked")) {
     _sb_sharedPoolDrainToAe2(_sb_lvl, _sb_p);
-    let _insAe = _sb_ae2InsertItem(_sb_lvl, _sb_p, _sb_itemId, _cnt);
-    if (_insAe >= _cnt) return _insAe;
+    let _insAe = _sb_ae2InsertItem(_sb_lvl, _sb_p, _cid, _cnt);
+    if (_insAe >= _cnt) {
+      _sb_notifyPublicPoolChanged(_sb_srv, _sb_lvl, _sb_p);
+      return _insAe;
+    }
     let _rem = _cnt - _insAe;
     let _map0 = _sb_sharedPoolLoad(_sb_p);
-    _map0[_sb_itemId] = Math.floor(Number(_map0[_sb_itemId] || 0)) + _rem;
+    _map0[_cid] = Math.floor(Number(_map0[_cid] || 0)) + _rem;
     _sb_sharedPoolSave(_sb_p, _map0);
+    _sb_notifyPublicPoolChanged(_sb_srv, _sb_lvl, _sb_p);
     return _cnt;
   }
   let _map = _sb_sharedPoolLoad(_sb_p);
-  _map[_sb_itemId] = Math.floor(Number(_map[_sb_itemId] || 0)) + _cnt;
+  _map[_cid] = Math.floor(Number(_map[_cid] || 0)) + _cnt;
   _sb_sharedPoolSave(_sb_p, _map);
+  _sb_notifyPublicPoolChanged(_sb_srv, _sb_lvl, _sb_p);
   return _cnt;
 }
 
 function _sb_sharedPoolCount(_sb_lvl, _sb_p, _sb_itemId) {
-  if (!_sb_p || !_sb_itemId) return 0;
+  let _cid = _sb_canonicalPoolItemId(_sb_itemId);
+  if (!_sb_p || !_cid) return 0;
   let _map = _sb_sharedPoolLoad(_sb_p);
-  return Math.max(0, Math.floor(Number(_map[_sb_itemId] || 0)));
+  return Math.max(0, Math.floor(Number(_map[_cid] || 0)));
 }
 
 function _sb_sharedPoolConsume(_sb_lvl, _sb_p, _sb_itemId, _sb_need) {
-  if (!_sb_p || !_sb_itemId || Number(_sb_need || 0) <= 0) return 0;
+  let _cid = _sb_canonicalPoolItemId(_sb_itemId);
+  if (!_sb_p || !_cid || Number(_sb_need || 0) <= 0) return 0;
   let _need = Math.floor(Number(_sb_need));
   let _map = _sb_sharedPoolLoad(_sb_p);
-  let _have = Math.max(0, Math.floor(Number(_map[_sb_itemId] || 0)));
+  let _have = Math.max(0, Math.floor(Number(_map[_cid] || 0)));
   if (_have <= 0) return 0;
   let _take = Math.min(_have, _need);
-  _map[_sb_itemId] = _have - _take;
+  _map[_cid] = _have - _take;
   _sb_sharedPoolSave(_sb_p, _map);
+  _sb_notifyPublicPoolChanged(null, _sb_lvl, _sb_p);
   return _take;
 }
 
@@ -550,6 +720,11 @@ function _sb_fireStellarCannonStrike(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_bypass
     let _msgNb = "§c[恆星軌道砲] §f尚未建造 CelesTech 恆星砲！請先於司令官擴建商店解鎖「恆星軌道砲」。";
     if (_sb_pl) _sb_pl.tell(_msgNb);
     return { ok: false, message: _msgNb };
+  }
+  if (!_sb_bypassCd && typeof _sb_hasFriendlyCitadelLink === "function" && !_sb_hasFriendlyCitadelLink(_sb_p)) {
+    let _msgLink = "§c[恆星軌道砲] §f敵方主堡戰線封鎖中！請先佔領至少一條由基地直達敵方主堡的據點連線再發動軌道轟擊。";
+    if (_sb_pl) _sb_pl.tell(_msgLink);
+    return { ok: false, message: _msgLink };
   }
   let _nowTick = Number(_sb_srv.tickCount);
   if (_sb_p.getInt("sb_power_blackout_until") > _nowTick) {

@@ -205,9 +205,9 @@ public final class StarfallBuyShopScreen extends Screen {
             }
         }
 
-        // Virtual Ammo Strip if ammo shop active
+        // Virtual Ammo or Public Shared Resource Strip at bottom of Shop
         boolean showAmmoStrip = "qm_ammo".equalsIgnoreCase(activeCat) || "ha_ammo".equalsIgnoreCase(activeCat);
-        int footerH = showAmmoStrip ? 50 : 28;
+        int footerH = 50;
         int gridTop = tabY + (tabs.isEmpty() ? 2 : tabH + 6);
         int gridBottom = top + panelH - footerH - 4;
         int gridH = Math.max(120, gridBottom - gridTop);
@@ -349,7 +349,8 @@ public final class StarfallBuyShopScreen extends Screen {
                 if (priceSb.length() > 0) priceSb.append(" §7+ ");
                 priceSb.append(enoughM2 ? "§a" : "§c")
                         .append(o.buyMat2().getHoverName().getString())
-                        .append("×").append(o.buyMat2().getCount());
+                        .append("×").append(o.buyMat2().getCount())
+                        .append("§7(").append(o.ownedMat2()).append(")");
             }
             gg.drawString(this.font, trimToFit(priceSb.toString(), maxTW), tx, cy0 + 19, StarfallCelesTheme.TEXT);
 
@@ -378,16 +379,16 @@ public final class StarfallBuyShopScreen extends Screen {
             gg.drawString(this.font, scHint, left + panelW - this.font.width(scHint) - 10, gridBottom + 1, StarfallCelesTheme.GRAY);
         }
 
-        // Optional compact Virtual Ammo live bar
+        // Live strip above footer: Virtual Ammo on ammo tabs, Public Shared Resource Pool on all other tabs
         int footBarY = top + panelH - 25;
-        if (showAmmoStrip) {
-            int ammoY = footBarY - 22;
-            gg.fill(left + 8, ammoY, left + panelW - 8, ammoY + 19, StarfallCelesTheme.SURFACE);
-            drawOutline(gg, left + 8, ammoY, panelW - 16, 19, StarfallCelesTheme.STEEL_BORDER);
-            gg.fill(left + 8, ammoY, left + 11, ammoY + 19, StarfallCelesTheme.ACCENT);
-            String ammoLine = buildCompactAmmoLine();
-            gg.drawString(this.font, trimToFit(ammoLine, panelW - 26), left + 15, ammoY + 5, StarfallCelesTheme.TEXT);
-        }
+        int ammoY = footBarY - 22;
+        gg.fill(left + 8, ammoY, left + panelW - 8, ammoY + 19, StarfallCelesTheme.SURFACE);
+        drawOutline(gg, left + 8, ammoY, panelW - 16, 19, StarfallCelesTheme.STEEL_BORDER);
+        gg.fill(left + 8, ammoY, left + 11, ammoY + 19, showAmmoStrip ? StarfallCelesTheme.ACCENT : StarfallCelesTheme.CYAN_INFO);
+        String stripLine = showAmmoStrip
+                ? buildCompactAmmoLine()
+                : ("§b📦 公共資源池(商店自動扣用)：" + StarfallHudClient.formatCompactPublicResources());
+        gg.drawString(this.font, trimToFit(stripLine, panelW - 26), left + 15, ammoY + 5, StarfallCelesTheme.TEXT);
 
         // Footer feedback (legacy villager merchant fallback removed in v0.34.0)
         String fb = (catalog != null && catalog.feedbackMsg() != null && !catalog.feedbackMsg().isEmpty())
@@ -419,13 +420,13 @@ public final class StarfallBuyShopScreen extends Screen {
                     int need1 = hoveredOffer.buyMat1().getCount();
                     boolean ok1 = hoveredOffer.ownedMat1() >= need1;
                     tip.add(Component.literal((ok1 ? "§a" : "§c") + "材料：" + hoveredOffer.buyMat1().getHoverName().getString()
-                            + " ×" + need1 + " §7(持有 " + hoveredOffer.ownedMat1() + ")"));
+                            + " ×" + need1 + " §7(背包+公共池 共 " + hoveredOffer.ownedMat1() + ")"));
                 }
                 if (hoveredOffer.buyMat2() != null && !hoveredOffer.buyMat2().isEmpty()) {
                     int need2 = hoveredOffer.buyMat2().getCount();
                     boolean ok2 = hoveredOffer.ownedMat2() >= need2;
                     tip.add(Component.literal((ok2 ? "§a" : "§c") + "材料2：" + hoveredOffer.buyMat2().getHoverName().getString()
-                            + " ×" + need2 + " §7(持有 " + hoveredOffer.ownedMat2() + ")"));
+                            + " ×" + need2 + " §7(背包+公共池 共 " + hoveredOffer.ownedMat2() + ")"));
                 }
                 gg.renderComponentTooltip(this.font, tip, mouseX, mouseY);
             }

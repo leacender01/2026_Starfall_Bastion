@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.starfall.bridge.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "CreateObbNullGuardMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

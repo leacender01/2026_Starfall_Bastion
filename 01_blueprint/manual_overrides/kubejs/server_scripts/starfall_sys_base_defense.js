@@ -1016,7 +1016,7 @@ function _sb_executeWave2TechUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) 
         _sb_safeSetBlock(_sb_lvl, _wx, _cy + 4, _wz, (_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : (_isEdge ? "oritech:carbon_plating_slab" : "oritech:machine_plating_block"), "minecraft:polished_deepslate_slab");
       }
     }
-    _sb_safeSetBlock(_sb_lvl, _rx, _cy + 3, _rz, "oritech:ceiling_light_hanging", "minecraft:lantern");
+    _sb_safeSetBlock(_sb_lvl, _rx, _cy + 3, _rz, "minecraft:sea_lantern", "minecraft:lantern");
     _sb_safeSetBlock(_sb_lvl, _rx + 1, _cy, _rz, "celestech:security_console", "minecraft:crafting_table");
     if (typeof _sb_placeWallSign === "function") {
       let _multT = ({ 1: "+25% 增產", 2: "+50% 增產", 3: "+100% 雙倍精煉" })[_nxt] || "自動精煉";
@@ -1178,7 +1178,12 @@ function _sb_tickWave2TechBranches(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
         ["minecraft:raw_copper", "minecraft:copper_ingot"],
         ["minecraft:raw_gold", "minecraft:gold_ingot"],
         ["oritech:raw_nickel", "oritech:nickel_ingot"],
-        ["oritech:raw_platinum", "oritech:platinum_ingot"]
+        ["celestech:pentlandite", "oritech:nickel_ingot"],
+        ["oritech:raw_platinum", "oritech:platinum_ingot"],
+        ["celestech:ilmenite", "celestech:titanium_ingot"],
+        ["celestech:spodumene", "celestech:lithium_ingot"],
+        ["create:raw_zinc", "create:zinc_ingot"],
+        ["superbwarfare:raw_silver", "superbwarfare:silver_ingot"]
       ];
       let _ae2On = Boolean(_sb_p.getBoolean("sb_ae2_unlocked"));
       let _smelted = 0;
@@ -1496,28 +1501,13 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
         if (_nearGate) {
           let _hpKey = "sb_gate_hp_" + _nearGate.dir;
           let _curHp = _p.contains(_hpKey) ? Math.max(0, _p.getInt(_hpKey)) : _maxGateHp;
-          let _expectedDoor = (_glv <= 2) ? "minecraft:iron_door" : "oritech:tech_door";
-          let _expectedTop = (_glv <= 2) ? _expectedDoor : "oritech:tech_door_hinge";
-          let _doorMissing = false;
-          for (let _doff = -2; _doff <= 2; _doff++) {
-            let _dxG = _nearGate.gx + (_nearGate.axis === "x" ? _doff : 0);
-            let _dzG = _nearGate.gz + (_nearGate.axis === "z" ? _doff : 0);
-            let _b0 = String(_lvl.getBlock(_dxG, _cy, _dzG).id);
-            let _b1 = String(_lvl.getBlock(_dxG, _cy + 1, _dzG).id);
-            if (_b0 !== _expectedDoor || _b1 !== _expectedTop) {
-              _doorMissing = true;
-              break;
-            }
-          }
+          let _doorMissing = (String(_lvl.getBlock(_nearGate.gx, _cy, _nearGate.gz).id) === "minecraft:air")
+            || (String(_lvl.getBlock(_nearGate.gx, _cy + 5, _nearGate.gz).id) === "minecraft:air");
           if (_curHp < _maxGateHp || _doorMissing) {
             _gateNewHp = Math.min(_maxGateHp, _curHp + 80);
             _p.putInt(_hpKey, _gateNewHp);
             if (_curHp <= 0 || _doorMissing) {
-              for (let _roff = -2; _roff <= 2; _roff++) {
-                let _rxG = _nearGate.gx + (_nearGate.axis === "x" ? _roff : 0);
-                let _rzG = _nearGate.gz + (_nearGate.axis === "z" ? _roff : 0);
-                _sb_placeMilitaryGate(_srv, _lvl, _rxG, _cy, _rzG, _nearGate.face, _wallBlk, Math.max(3, _topDy), _capBlk, _glv);
-              }
+              _sb_buildCardinalGatePortal(_srv, _lvl, _p, _cx, _cy, _cz, _r, _nearGate, _glv, false, false);
               _gateRebuilt = true;
             }
             _sb_syncAllGateHolograms(_srv, _lvl, _p);

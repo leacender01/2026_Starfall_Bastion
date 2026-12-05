@@ -8,6 +8,7 @@ import com.simibubi.create.content.contraptions.glue.SuperGlueEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -73,6 +74,7 @@ public final class StarfallCbcTurretBridge {
     private static final AtomicInteger BLOCKED_OPS = new AtomicInteger(0);
     private static final Map<UUID, Long> LAST_BLOCK_WARN_MS = new ConcurrentHashMap<>();
     private static final List<PendingEnemyShell> PENDING_SHELLS = new ArrayList<>();
+    private static final int ENEMY_AG_FUSE_TICKS = 100;
     private static volatile boolean hasPendingShells = false;
 
     private static volatile Class<?> MOUNT_BE_CLASS;
@@ -92,15 +94,20 @@ public final class StarfallCbcTurretBridge {
 
     private static final class PendingEnemyShell {
         final ServerLevel level;
+        final int launchTick;
         final int impactTick;
+        final int fuseTicks;
         final double sx, sy, sz;
         final double ix, iy, iz;
         final float damage;
+        int lastCountdownSec;
 
-        PendingEnemyShell(ServerLevel level, int impactTick, double sx, double sy, double sz,
-                          double ix, double iy, double iz, float damage) {
+        PendingEnemyShell(ServerLevel level, int launchTick, int impactTick, double sx, double sy, double sz,
+                          double ix, double iy, double iz, float damage, int initialCountdownSec) {
             this.level = level;
+            this.launchTick = launchTick;
             this.impactTick = impactTick;
+            this.fuseTicks = Math.max(1, impactTick - launchTick);
             this.sx = sx;
             this.sy = sy;
             this.sz = sz;
@@ -108,6 +115,7 @@ public final class StarfallCbcTurretBridge {
             this.iy = iy;
             this.iz = iz;
             this.damage = damage;
+            this.lastCountdownSec = initialCountdownSec;
         }
     }
 
@@ -1016,11 +1024,79 @@ public final class StarfallCbcTurretBridge {
         }
     }
 
-    private static void spawnWarningRing(ServerLevel level, double cx, double cy, double cz, double radius) {
-        DustParticleOptions red = new DustParticleOptions(new Vector3f(1.0f, 0.08f, 0.08f), 1.6f);
-        for (int i = 0; i < 14; i++) {
-            double ang = (i * Math.PI * 2.0) / 14.0;
-            level.sendParticles(red, cx + Math.cos(ang) * radius, cy + 0.25, cz + Math.sin(ang) * radius, 1, 0.0, 0.0, 0.0, 0.0);
+    private static void sendLongParticle(ServerLevel level, ParticleOptions particle,
+                                         double x, double y, double z,
+                                         int count, double dx, double dy, double dz, double speed) {
+        if (level == null || particle == null) return;
+        for (ServerPlayer sp : level.players()) {
+            if (sp == null) continue;
+            double ddx = sp.getX() - x;
+            double ddz = sp.getZ() - z;
+            if ((ddx * ddx + ddz * ddz) <= 192.0 * 192.0) {
+                level.sendParticles(sp, particle, true, x, y, z, count, dx, dy, dz, speed);
+            }
+        }
+    }
+
+    private static void spawnArtilleryTelegraph(ServerLevel level, double cx, double cy, double cz,
+                                                double blastRadius, double frac) {
+        double f = Math.max(0.0, Math.min(1.0, frac));
+        // 1. Fixed outer blast perimeter ring (ground + elevated ring so snow/grass never hides it)
+        DustParticleOptions outerRed = new DustParticleOptions(new Vector3f(1.0f, 0.05f, 0.05f), 2.5f);
+        for (int i = 0; i < 24; i++) {
+            double ang = (i * Math.PI * 2.0) / 24.0;
+            sendLongParticle(level, outerRed, cx + Math.cos(ang) * blastRadius, cy + 0.35, cz + Math.sin(ang) * blastRadius, 1, 0.0, 0.0, 0.0, 0.0);
+        }
+        DustParticleOptions outerAmber = new DustParticleOptions(new Vector3f(1.0f, 0.28f, 0.04f), 2.0f);
+        for (int i = 0; i < 12; i++) {
+            double ang = (i * Math.PI * 2.0) / 12.0;
+            sendLongParticle(level, outerAmber, cx + Math.cos(ang) * blastRadius, cy + 1.05, cz + Math.sin(ang) * blastRadius, 1, 0.0, 0.0, 0.0, 0.0);
+        }
+
+        // 2. Shrinking inner countdown ring (yellow -> orange -> crimson)
+        double innerR = Math.max(0.45, blastRadius * f);
+        DustParticleOptions innerDust = new DustParticleOptions(new Vector3f(1.0f, (float) (0.85 * f), 0.05f), 2.4f);
+        for (int i = 0; i < 18; i++) {
+            double ang = (i * Math.PI * 2.0) / 18.0;
+            sendLongParticle(level, innerDust, cx + Math.cos(ang) * innerR, cy + 0.55, cz + Math.sin(ang) * innerR, 1, 0.0, 0.0, 0.0, 0.0);
+        }
+        if (f <= 0.4) {
+            for (int i = 0; i < 6; i++) {
+                double ang = (i * Math.PI * 2.0) / 6.0;
+                sendLongParticle(level, ParticleTypes.FLAME, cx + Math.cos(ang) * innerR, cy + 0.65, cz + Math.sin(ang) * innerR, 1, 0.02, 0.05, 0.02, 0.01);
+            }
+        }
+
+        // 3. Tall vertical target beacon pillar (13m high, visible from afar)
+        DustParticleOptions pillarDust = new DustParticleOptions(new Vector3f(1.0f, (float) (0.55 * f), 0.05f), 2.8f);
+        for (int p = 0; p < 10; p++) {
+            sendLongParticle(level, pillarDust, cx, cy + 0.6 + p * 1.3, cz, 1, 0.04, 0.04, 0.04, 0.0);
+        }
+        sendLongParticle(level, ParticleTypes.END_ROD, cx, cy + 2.0, cz, 1, 0.04, 0.1, 0.04, 0.01);
+        sendLongParticle(level, ParticleTypes.END_ROD, cx, cy + 6.0, cz, 1, 0.04, 0.1, 0.04, 0.01);
+        sendLongParticle(level, ParticleTypes.END_ROD, cx, cy + 10.0, cz, 1, 0.04, 0.1, 0.04, 0.01);
+        sendLongParticle(level, ParticleTypes.FLAME, cx, cy + 0.6, cz, 3, 0.15, 0.4, 0.15, 0.01);
+    }
+
+    private static void notifyArtilleryCountdown(ServerLevel level, double ix, double iy, double iz,
+                                                 int secLeft, double dangerRadius) {
+        if (level == null) return;
+        float pitch = 0.75f + (5 - Math.min(5, Math.max(1, secLeft))) * 0.18f;
+        level.playSound(null, ix, iy + 1.0, iz, SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.HOSTILE, 1.6f, pitch);
+        if (secLeft <= 2) {
+            level.playSound(null, ix, iy + 1.0, iz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.3f, 0.9f + (2 - secLeft) * 0.3f);
+        }
+        Component nearMsg = Component.literal("§4§l⚠ 砲擊落點預警！【" + secLeft + " 秒後引爆】快離開紅圈！");
+        Component farMsg = Component.literal("§c⚠ 敵軍砲擊倒數【" + secLeft + " 秒】注意避開紅圈光柱");
+        double closeRad = dangerRadius + 2.5;
+        for (ServerPlayer sp : level.players()) {
+            if (sp == null || !sp.isAlive() || sp.isSpectator() || sp.isCreative()) continue;
+            double d = Math.hypot(sp.getX() - ix, sp.getZ() - iz);
+            if (d <= closeRad) {
+                sp.displayClientMessage(nearMsg, true);
+            } else if (d <= 20.0) {
+                sp.displayClientMessage(farMsg, true);
+            }
         }
     }
 
@@ -1114,12 +1190,14 @@ public final class StarfallCbcTurretBridge {
             return true;
         }
 
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, muzX, muzY, muzZ, 8, 0.25, 0.25, 0.25, 0.04);
+        double groundY = ty - 1.0;
+        sendLongParticle(level, ParticleTypes.LARGE_SMOKE, muzX, muzY, muzZ, 8, 0.25, 0.25, 0.25, 0.04);
         level.playSound(null, px, py, pz, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.2f, 0.65f);
-        level.playSound(null, tx, ty, tz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.1f, 0.85f);
-        spawnWarningRing(level, tx, ty, tz, 2.8);
+        level.playSound(null, tx, groundY, tz, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.1f, 0.85f);
+        spawnArtilleryTelegraph(level, tx, groundY, tz, 3.5, 1.0);
+        notifyArtilleryCountdown(level, tx, groundY, tz, 5, 3.5);
         synchronized (PENDING_SHELLS) {
-            PENDING_SHELLS.add(new PendingEnemyShell(level, tickNow + 24, muzX, muzY, muzZ, tx, ty, tz, damage));
+            PENDING_SHELLS.add(new PendingEnemyShell(level, tickNow, tickNow + ENEMY_AG_FUSE_TICKS, muzX, muzY, muzZ, tx, groundY, tz, damage, 5));
             hasPendingShells = true;
         }
         return true;
@@ -1135,28 +1213,35 @@ public final class StarfallCbcTurretBridge {
             }
             for (int i = PENDING_SHELLS.size() - 1; i >= 0; i--) {
                 PendingEnemyShell s = PENDING_SHELLS.get(i);
-                if (s.level != level || (s.impactTick - tickNow) > 120 || (tickNow - s.impactTick) > 60) {
+                if (s.level != level || (s.impactTick - tickNow) > 260 || (tickNow - s.impactTick) > 60) {
                     PENDING_SHELLS.remove(i);
                     continue;
                 }
                 int rem = s.impactTick - tickNow;
                 if (rem > 0) {
+                    double frac = Math.max(0.0, Math.min(1.0, (double) rem / (double) s.fuseTicks));
                     if ((tickNow % 4) == 0) {
-                        double frac = Math.max(0.35, rem / 24.0);
-                        spawnWarningRing(level, s.ix, s.iy, s.iz, 1.1 + 1.7 * frac);
+                        spawnArtilleryTelegraph(level, s.ix, s.iy, s.iz, 3.5, frac);
                     }
-                    double u = Math.max(0.0, Math.min(1.0, (24.0 - rem) / 24.0));
+                    int secLeft = (rem + 19) / 20;
+                    if (secLeft < s.lastCountdownSec && secLeft >= 1) {
+                        s.lastCountdownSec = secLeft;
+                        notifyArtilleryCountdown(level, s.ix, s.iy, s.iz, secLeft, 3.5);
+                    }
+                    double u = 1.0 - frac;
                     double ax = s.sx + (s.ix - s.sx) * u;
                     double az = s.sz + (s.iz - s.sz) * u;
-                    double ay = s.sy + (s.iy - s.sy) * u + 8.0 * 4.0 * u * (1.0 - u);
-                    level.sendParticles(ParticleTypes.FLAME, ax, ay, az, 2, 0.05, 0.05, 0.05, 0.01);
+                    double ay = s.sy + (s.iy - s.sy) * u + 16.0 * 4.0 * u * (1.0 - u);
+                    sendLongParticle(level, ParticleTypes.FLAME, ax, ay, az, 4, 0.08, 0.08, 0.08, 0.01);
+                    sendLongParticle(level, ParticleTypes.LARGE_SMOKE, ax, ay, az, 2, 0.10, 0.10, 0.10, 0.01);
+                    sendLongParticle(level, ParticleTypes.LAVA, ax, ay, az, 1, 0.06, 0.06, 0.06, 0.02);
                     continue;
                 }
                 PENDING_SHELLS.remove(i);
                 detonated++;
-                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, s.ix, s.iy + 0.5, s.iz, 1, 0.25, 0.25, 0.25, 0.0);
+                sendLongParticle(level, ParticleTypes.EXPLOSION_EMITTER, s.ix, s.iy + 0.5, s.iz, 1, 0.25, 0.25, 0.25, 0.0);
                 level.playSound(null, s.ix, s.iy + 0.5, s.iz, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.3f, 0.85f);
-                AABB splash = new AABB(s.ix - 3.5, s.iy - 2.0, s.iz - 3.5, s.ix + 3.5, s.iy + 3.5, s.iz + 3.5);
+                AABB splash = new AABB(s.ix - 3.5, s.iy - 2.0, s.iz - 3.5, s.ix + 3.5, s.iy + 4.0, s.iz + 3.5);
                 List<Entity> hits = level.getEntitiesOfClass(Entity.class, splash, Entity::isAlive);
                 for (Entity he : hits) {
                     if (isEnemyFactionEntity(he) || isCbcContraptionOrGlueEntity(he)) continue;

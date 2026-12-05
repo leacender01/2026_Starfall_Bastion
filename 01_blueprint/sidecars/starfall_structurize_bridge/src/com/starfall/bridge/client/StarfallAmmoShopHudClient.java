@@ -151,6 +151,7 @@ public final class StarfallAmmoShopHudClient {
         Map<String, Integer> ammoMap = StarfallHudClient.getCachedAmmo();
         List<Map.Entry<String, Integer>> rows = new ArrayList<>();
         for (Map.Entry<String, Integer> e : ammoMap.entrySet()) {
+            if (e.getKey() != null && e.getKey().startsWith("pool:")) continue;
             if (e.getValue() != null && e.getValue() > 0) {
                 rows.add(e);
             }

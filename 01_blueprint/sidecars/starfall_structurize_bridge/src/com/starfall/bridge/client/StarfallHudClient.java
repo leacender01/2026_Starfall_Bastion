@@ -30,6 +30,7 @@ public final class StarfallHudClient {
     private static volatile long personalCopper = 0L;
     private static volatile long teamCopper = 0L;
     private static volatile Map<String, Integer> cachedAmmo = Collections.emptyMap();
+    private static volatile Map<String, Integer> cachedSharedPool = Collections.emptyMap();
     private static volatile SyncTelemetryPayload cachedTelemetry = null;
     private static volatile int telemetryTurretLv = 0;
     private static volatile String telemetryTurretMode = "balanced";
@@ -93,8 +94,23 @@ public final class StarfallHudClient {
         teamCopper = Math.max(0L, team);
         if (ammo == null || ammo.isEmpty()) {
             cachedAmmo = Collections.emptyMap();
+            cachedSharedPool = Collections.emptyMap();
         } else {
-            cachedAmmo = Collections.unmodifiableMap(new LinkedHashMap<>(ammo));
+            Map<String, Integer> pureAmmo = new LinkedHashMap<>();
+            Map<String, Integer> pool = new LinkedHashMap<>();
+            for (Map.Entry<String, Integer> e : ammo.entrySet()) {
+                String k = e.getKey();
+                Integer v = e.getValue();
+                if (k == null || v == null) continue;
+                if (k.startsWith("pool:")) {
+                    String itemKey = k.substring(5);
+                    if (!itemKey.isEmpty() && v > 0) pool.put(itemKey, v);
+                } else {
+                    pureAmmo.put(k, v);
+                }
+            }
+            cachedAmmo = pureAmmo.isEmpty() ? Collections.emptyMap() : Collections.unmodifiableMap(pureAmmo);
+            cachedSharedPool = pool.isEmpty() ? Collections.emptyMap() : Collections.unmodifiableMap(pool);
         }
     }
 
@@ -108,6 +124,57 @@ public final class StarfallHudClient {
 
     public static Map<String, Integer> getCachedAmmo() {
         return cachedAmmo;
+    }
+
+    public static Map<String, Integer> getCachedSharedPool() {
+        return cachedSharedPool;
+    }
+
+    public static String formatCompactPublicResources() {
+        Map<String, Integer> pool = cachedSharedPool;
+        if (pool == null || pool.isEmpty()) return "§7暫無存量";
+        String[][] specs = {
+                {"minecraft:iron_ingot", "鐵", "§f"},
+                {"minecraft:copper_ingot", "銅", "§6"},
+                {"minecraft:gold_ingot", "金", "§e"},
+                {"minecraft:redstone", "紅石", "§c"},
+                {"minecraft:diamond", "鑽", "§b"},
+                {"oritech:nickel_ingot", "鎳", "§b"},
+                {"oritech:platinum_ingot", "鉑", "§d"},
+                {"oritech:steel_ingot", "鋼", "§7"},
+                {"minecraft:netherite_ingot", "獄髓", "§5"},
+                {"minecraft:coal", "煤", "§8"},
+                {"minecraft:lapis_lazuli", "青金", "§9"},
+                {"minecraft:quartz", "石英", "§f"},
+                {"minecraft:emerald", "綠寶", "§a"},
+                {"oritech:uranium_crystal", "鈾", "§a"},
+                {"oritech:raw_uranium", "粗鈾", "§2"},
+                {"celestech:titanium_ingot", "鈦", "§b"},
+                {"celestech:lithium_ingot", "鋰", "§d"},
+                {"create:zinc_ingot", "鋅", "§a"},
+                {"superbwarfare:tungsten_ingot", "鎢", "§7"},
+                {"superbwarfare:silver_ingot", "銀", "§f"},
+                {"superbwarfare:lead_ingot", "鉛", "§8"},
+                {"celestech:invar_ingot", "殷鋼", "§7"},
+                {"oritech:electrum_ingot", "琥珀金", "§e"},
+                {"minecraft:netherite_scrap", "獄碎", "§5"}
+        };
+        StringBuilder sb = new StringBuilder();
+        for (String[] sp : specs) {
+            int val = pool.getOrDefault(sp[0], 0);
+            if ("oritech:nickel_ingot".equals(sp[0])) {
+                val += pool.getOrDefault("celestech:nickel_ingot", 0);
+            } else if ("oritech:steel_ingot".equals(sp[0])) {
+                val += pool.getOrDefault("celestech:steel_ingot", 0)
+                        + pool.getOrDefault("superbwarfare:steel_ingot", 0)
+                        + pool.getOrDefault("createbigcannons:steel_ingot", 0)
+                        + pool.getOrDefault("mffs:steel_ingot", 0);
+            }
+            if (val <= 0) continue;
+            if (sb.length() > 0) sb.append(" §7| ");
+            sb.append("§f").append(sp[1]).append(":").append(sp[2]).append(val);
+        }
+        return sb.length() == 0 ? "§7暫無存量" : sb.toString();
     }
 
     public static SyncTelemetryPayload getCachedTelemetry() {
@@ -158,6 +225,7 @@ public final class StarfallHudClient {
         personalCopper = 0L;
         teamCopper = 0L;
         cachedAmmo = Collections.emptyMap();
+        cachedSharedPool = Collections.emptyMap();
         applyTelemetry(null);
     }
 
@@ -256,10 +324,13 @@ public final class StarfallHudClient {
 
         String line1Hud = "§6💰 個人資金：§e" + formatCoins(personalCopper);
         String line2Hud = "§b🏦 團隊金庫：§f" + formatCoins(teamCopper);
-        int maxBoxW = Math.min(200, Math.max(126, screenW / 3));
+        boolean hasPool = cachedSharedPool != null && !cachedSharedPool.isEmpty();
+        String line3Hud = hasPool ? ("§b📦 公共：§f" + formatCompactPublicResources()) : "";
+        int maxBoxW = Math.min(240, Math.max(126, screenW / 3));
         int minBoxW = 120;
         int w1 = mc.font.width(line1Hud);
         int w2 = mc.font.width(line2Hud);
+        int w3 = hasPool ? mc.font.width(line3Hud) : 0;
         if (Math.max(w1, w2) + 18 > maxBoxW) {
             line1Hud = "§6💰 個人：§e" + formatCoins(personalCopper);
             line2Hud = "§b🏦 團隊：§f" + formatCoins(teamCopper);
@@ -267,13 +338,13 @@ public final class StarfallHudClient {
             w2 = mc.font.width(line2Hud);
         }
 
-        int maxTextW = Math.max(w1, w2);
+        int maxTextW = Math.max(Math.max(w1, w2), w3);
         int availTextW = Math.max(88, maxBoxW - 16);
         float textScale = (maxTextW > availTextW)
                 ? Math.max(0.68f, (float) availTextW / (float) Math.max(1, maxTextW))
                 : 1.0f;
         int boxW = Math.min(maxBoxW, Math.max(minBoxW, Math.round(maxTextW * textScale) + 16));
-        int boxH = 28;
+        int boxH = hasPool ? 40 : 28;
         int x0 = screenW - boxW - 8;
         int y0 = screenH - boxH - 12;
 
@@ -286,10 +357,16 @@ public final class StarfallHudClient {
             gg.pose().scale(textScale, textScale, 1.0f);
             gg.drawString(mc.font, line1Hud, Math.round((x0 + 7) / textScale), Math.round((y0 + 5) / textScale), StarfallCelesTheme.TEXT_BRIGHT, true);
             gg.drawString(mc.font, line2Hud, Math.round((x0 + 7) / textScale), Math.round((y0 + 16) / textScale), StarfallCelesTheme.TEXT, true);
+            if (hasPool) {
+                gg.drawString(mc.font, line3Hud, Math.round((x0 + 7) / textScale), Math.round((y0 + 27) / textScale), StarfallCelesTheme.TEXT, true);
+            }
             gg.pose().popPose();
         } else {
             gg.drawString(mc.font, line1Hud, x0 + 8, y0 + 4, StarfallCelesTheme.TEXT_BRIGHT, true);
             gg.drawString(mc.font, line2Hud, x0 + 8, y0 + 16, StarfallCelesTheme.TEXT, true);
+            if (hasPool) {
+                gg.drawString(mc.font, line3Hud, x0 + 8, y0 + 28, StarfallCelesTheme.TEXT, true);
+            }
         }
         gg.pose().popPose();
     }
