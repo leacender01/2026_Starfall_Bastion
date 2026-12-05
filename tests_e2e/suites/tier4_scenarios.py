@@ -136,8 +136,10 @@ def run_s1_s3_on_server(shared_srv: IsolatedServerManager) -> list[dict[str, Any
     )
 
     def s3_warfront_bridge() -> tuple[bool, str]:
-        run_probe(shared_srv, "set_daytime 4000")
         run_probe(shared_srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+        run_probe(shared_srv, "set_daytime 28000")
+        run_probe(shared_srv, "ensure_outpost 0")
+        run_probe(shared_srv, "ensure_outpost 1")
         wait_server_ticks(shared_srv, 45)
         br = run_probe(shared_srv, "check_bridge_along_lane center")
         lp0 = run_probe(shared_srv, "lane_progress")

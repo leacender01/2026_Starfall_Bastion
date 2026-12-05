@@ -4662,6 +4662,7 @@ ServerEvents.commandRegistry(_ev => {
             let _zm = _lvl.createEntity("minecraft:zombie");
             if (_zm) {
               _zm.setPosition(_zx + 0.5, _zy, _zz + 0.5);
+              _zm.setInvulnerable(true);
               _zm.addTag("sb_land_raider");
               _zm.addTag("sb_tri_mob");
               _zm.addTag("sb_squad_e2e_test");
@@ -4685,6 +4686,7 @@ ServerEvents.commandRegistry(_ev => {
               _lvl.setBlock(new _BP38(_zxC, _zyC + 1, _zzC), _Blk38.AIR.defaultBlockState(), 3);
             } catch (_ePad38) {}
             _zClose.setPosition(_zxC + 0.5, _zyC, _zzC + 0.5);
+            _zClose.setInvulnerable(true);
             _zClose.addTag("sb_land_raider");
             _zClose.addTag("sb_tri_mob");
             _zClose.addTag("sb_squad_e2e_test");
@@ -5880,6 +5882,25 @@ ServerEvents.commandRegistry(_ev => {
         let _tz = _rz - 6;
         let _surfY = _sb_findSurfaceY(_lvl, _tx, _tz);
         let _ty = Math.max(_ry + 4, _surfY + 3);
+        try {
+          let _BP_M = Java.loadClass("net.minecraft.core.BlockPos");
+          let _Air_M = Java.loadClass("net.minecraft.world.level.block.Blocks").AIR.defaultBlockState();
+          let _minX_M = Math.min(_rx, _tx) - 3;
+          let _maxX_M = Math.max(_rx, _tx) + 3;
+          let _minZ_M = Math.min(_rz, _tz) - 3;
+          let _maxZ_M = Math.max(_rz, _tz) + 3;
+          for (let _cxM = _minX_M; _cxM <= _maxX_M; _cxM++) {
+            for (let _czM = _minZ_M; _czM <= _maxZ_M; _czM++) {
+              for (let _cyM = _ry; _cyM <= _ty + 5; _cyM++) {
+                let _bpM = new _BP_M(_cxM, _cyM, _czM);
+                let _bidM = String(_lvl.getBlockState(_bpM).block.id || "");
+                if (_bidM.indexOf("leaves") >= 0 || _bidM.indexOf("_log") >= 0 || _bidM.indexOf("_wood") >= 0 || _bidM.indexOf("vine") >= 0) {
+                  _lvl.setBlock(_bpM, _Air_M, 3);
+                }
+              }
+            }
+          }
+        } catch (_eClrTreeM) {}
         let _dx = (_rx + 0.5) - _tx;
         let _dz = (_rz + 0.5) - _tz;
         let _dyLook = (_ry + 1.2) - (_ty + 1.62);
