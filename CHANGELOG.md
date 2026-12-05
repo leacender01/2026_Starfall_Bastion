@@ -10,6 +10,7 @@
 - **前哨建設輪盤直開商店（Lv0→Lv4 主堡擴建＋第 4 分支 `motor_depot`）**：修正鐵槌輪盤「據點建設」直接開啟 `/bastion outpost shop`，並在商店頂部補齊現金／軍工金屬雙軌 **Lv0→Lv4 前哨主堡擴建**（含歷史重建 5 折與主基地 T3/T4 把關）及第 4 專精分支 **裝甲車庫（`motor_depot`）**。
 - **戰術通信機互動式小地圖傳送 UI (`StarfallTpMapScreen`) ＋ 金庫完整顯示鉛在內全 35 種礦物**：通信機輪盤「傳送網路」與 `/bastion tp_panel` 改開 CelesTech OS 2D 互動式雷達小地圖面板（可點擊主基地／友方前哨／礦機傳送點一鍵傳送並同步顯示敵哨與敵主堡座標）；移除金庫 `extraLines` 的 6 種上限截斷並加寬至 `line_width:440`，完整顯示鉛錠等全 35 種公共資源池礦物。
 - **CelesTech 非互動發電站（Lv1–5）＋真運作 MFFS 基地／敵方主堡雙層護盾**：基地電廠換裝 `celestech:thermoelectric_generator`、`solar_panel`、`energy_bank`、`dwarf_reactor`、`penrose_engine` 並全部鎖定為不可開 GUI 的動態視覺裝飾（點擊反應爐核心仍可搶修電廠）；基地 MFFS 實際供能發射器陣列並於城門／投影機上方升起可防護／不可挖掘的 `mffs:force_field`；敵方主堡補齊 **外層 `r=34`（前哨連線後解除）＋ 內層 `r=8`（擊毀 4 座 `mffs:projector` 護盾塔後解除）雙層 MFFS 力場屏障**。
+- **修復 MFFS 投影機與 ScalableLux 光照執行緒死鎖（`MffsProjectorLightDeadlockMixin`）**：攔截 `ProjectorBlock.getLightEmission()` 於背景光照執行緒查詢 Capability／跨區塊載入造成的 AB-BA 互鎖（Watchdog 120s 假死崩潰）。
 - **礦點外推＋新世界開服／道路預載 Watchdog 防護（合入 0.78.0）**：內圈四角礦點外推至 `±68, ±68`（保護區 `65..71`），`R1` 外推至 `94–112m`；開局選點改用純噪音高度／生態域採樣＋時間預算，戰線道路預載加入 `±38` AABB 預先剔除、120ms 時間片與 `isAir()` 快跳＋每 2 tick 節流，徹底消除 60 秒 Watchdog 死鎖。
 
 ## v0.77.1 — 修復新圖開服預載前哨站與戰線道路區塊範圍
