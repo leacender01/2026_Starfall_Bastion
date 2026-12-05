@@ -10,7 +10,7 @@
     "CelesTech 5階恆星電網×5階城牆與砲塔全息建廠：以射星發電（褐矮星→彭羅斯黑洞引擎）驅動MFFS能量護盾、5階砲塔、無人機、人口上限兵營與Building Gadgets全息貼牆／原地升階",
     "Bastion Core攻防×核心暫停×每日黎明回溯：核心可於白天非交戰期一鍵暫停／繼續（暫停時鎖活動於基地範圍），搭配仇恨誘餌與5分鐘瀕死救援（隊友可付信用幣贖回）；滅團或核心被毀即回溯至當日黎明",
     "白天遠征探索×夜晚漸進屍潮×120天大魔王：Day 1-10弱怪起步→特感與野外Boss→Day 100巔峰總攻→Day 120降臨超強主宰Boss；LootJS清空垃圾改為實體戰術信用幣＋活體科技物品雙軌戰利品",
-    "敵方主堡反攻核平結局×難度選擇：開局可選3段難度，升滿Tier 5彭羅斯黑洞引擎換取終局核彈夷平遠處敵方異變主堡通關"
+    "敵方主堡反攻核平結局×難度選擇：開局可選4段難度（休閒／標準／噩夢／末日極端），升滿Tier 5彭羅斯黑洞引擎換取終局核彈夷平遠處敵方異變主堡通關"
   ],
   "design_redlines": [
     "嚴禁魔法類模組與奇幻法術體系（維持純科幻星際重工畫風）",
@@ -20,9 +20,9 @@
     "嚴禁友軍傷害（砲塔、兵營士兵、MFFS護盾、空投小隊與槍械絕不誤傷隊友）",
     "嚴禁睡床跳過夜晚逃課、禁未經科技分級的跳階裸造、單一大地形模組上限1個"
   ],
-  "target_pacing": "多人合作25-40小時完整通關（開局可選休閒/標準/噩夢難度，按核心按鈕開始Day 1；Day 1-10慢速立足→Tier 2-4擴張與遠征→Day 100巔峰屍潮→Day 120超強BOSS降臨，期間升滿Tier 5核平敵方主堡即宣告勝利）",
+  "target_pacing": "多人合作25-40小時完整通關（開局可選休閒/標準/噩夢/末日極端難度，按核心按鈕開始Day 1；Day 1-10慢速立足→Tier 2-4擴張與遠征→Day 100巔峰屍潮→Day 120超強BOSS降臨，期間升滿Tier 5核平敵方主堡即宣告勝利）",
   "multiplayer_ready": true,
-  "is_released": false,
+  "is_released": true,
   "deterministic_seed": "20260101",
   "enable_4090_texture_unify": false,
   "gameplay_specs": {
@@ -92,7 +92,7 @@
         "frontline-combat-pack (Heavy Military Vehicles)",
         "automobility (Base Utility Vehicles)"
       ],
-      "building_blueprints": "Structurize 23-style 1,258 clean blueprints + starfall_structurize_bridge coin-paid survival construction + Building Gadgets",
+      "building_blueprints": "Structurize 3-style 214 clean blueprints (cavern: 115, fortress: 42, spacewars: 57) + starfall_structurize_bridge coin-paid survival construction + Building Gadgets",
       "tri_domain_enemies": "Land (Zombies/Mutants/Boss) + Air (Phantoms/Blazes/Ghasts) + Sea (Trident Drowned/Guardians)",
       "weather_by_difficulty": "relaxed (calm) -> standard (ion_storm) -> nightmare (high_energy_storm) -> apocalypse (acid_storm)",
       "anti_cheese": "Sky-bridge placement denied above surface+18 outside 112-block base; Citadel 240-block AA radar net + airborne flak + interceptors; loose open victory (Tier 5 Nuke OR direct Citadel core breach)",

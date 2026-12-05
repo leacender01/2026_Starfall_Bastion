@@ -183,6 +183,9 @@ if (-not $DryRun) {
         [System.IO.Directory]::CreateDirectory($backupDir) | Out-Null
         $backupMods = Join-Path $backupDir 'mods'
         [System.IO.Directory]::CreateDirectory($backupMods) | Out-Null
+        $overwrittenConfigRoot = Join-Path $backupDir '_overwritten_configs'
+        $backedUpConfigs = @()
+        $createdConfigs = @()
 
         try {
             foreach ($f in $obsolete) {
@@ -213,6 +216,18 @@ if (-not $DryRun) {
                 $relPath = $srcFile.FullName.Substring($stagedRoot.Length)
                 $liveDest = [System.IO.Path]::GetFullPath((Join-Path $ServerDir $relPath))
                 if (-not $liveDest.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+                $relNorm = $relPath.Replace('/', '\').TrimStart('\')
+                if ($relNorm.StartsWith('config\', [System.StringComparison]::OrdinalIgnoreCase) -and -not $relNorm.StartsWith('config\ftbquests\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                    if (Test-Path -LiteralPath $liveDest) {
+                        $cfgBak = Join-Path $overwrittenConfigRoot $relNorm
+                        $cfgBakPar = Split-Path -Parent $cfgBak
+                        if (-not (Test-Path -LiteralPath $cfgBakPar)) { [System.IO.Directory]::CreateDirectory($cfgBakPar) | Out-Null }
+                        Copy-Item -LiteralPath $liveDest -Destination $cfgBak -Force
+                        $backedUpConfigs += @{ Live = $liveDest; Bak = $cfgBak }
+                    } else {
+                        $createdConfigs += $liveDest
+                    }
+                }
                 $livePar = Split-Path -Parent $liveDest
                 if (-not (Test-Path -LiteralPath $livePar)) { [System.IO.Directory]::CreateDirectory($livePar) | Out-Null }
                 Copy-Item -LiteralPath $srcFile.FullName -Destination $liveDest -Force
@@ -227,6 +242,16 @@ if (-not $DryRun) {
                     Move-Item -LiteralPath $bakPath -Destination $livePath -Force
                 }
             }
+            foreach ($cNew in $createdConfigs) {
+                if (Test-Path -LiteralPath $cNew) { Remove-Item -LiteralPath $cNew -Force }
+            }
+            foreach ($cBak in $backedUpConfigs) {
+                if (Test-Path -LiteralPath $cBak.Bak) {
+                    $cPar = Split-Path -Parent $cBak.Live
+                    if (-not (Test-Path -LiteralPath $cPar)) { [System.IO.Directory]::CreateDirectory($cPar) | Out-Null }
+                    Copy-Item -LiteralPath $cBak.Bak -Destination $cBak.Live -Force
+                }
+            }
             foreach ($jarBak in (Get-ChildItem -LiteralPath $backupMods -Filter '*.jar' -File -ErrorAction SilentlyContinue)) {
                 Move-Item -LiteralPath $jarBak.FullName -Destination (Join-Path $modsDir $jarBak.Name) -Force
             }
@@ -234,10 +259,15 @@ if (-not $DryRun) {
         }
 
         if ($WipeWorld) {
-            $worldDir = Join-Path $ServerDir 'world'
-            if (Test-Path -LiteralPath $worldDir) {
-                Remove-Item -LiteralPath $worldDir -Recurse -Force
-                Write-Host '[StarfallServerUpdater] Wiped world/ for clean regeneration.'
+            $tsBak = Get-Date -Format 'yyyyMMdd_HHmmss'
+            $worldBakDir = Join-Path $ServerDir "_world_backups\world_backup_$tsBak"
+            foreach ($wName in @('world', 'world_nether', 'world_the_end')) {
+                $worldDir = Join-Path $ServerDir $wName
+                if (Test-Path -LiteralPath $worldDir) {
+                    if (-not (Test-Path -LiteralPath $worldBakDir)) { [System.IO.Directory]::CreateDirectory($worldBakDir) | Out-Null }
+                    Move-Item -LiteralPath $worldDir -Destination (Join-Path $worldBakDir $wName) -Force
+                    Write-Host "[StarfallServerUpdater] Backed up and cleared $wName -> $worldBakDir\$wName"
+                }
             }
         }
         Write-Host "[StarfallServerUpdater] Atomically updated $cnt server override files (world/, server.properties, whitelist.json preserved)."

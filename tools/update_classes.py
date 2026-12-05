@@ -101,6 +101,9 @@ def load_rules(path: Path = RULES_PATH) -> dict[str, Any]:
     for key in ("hot", "client", "ignore"):
         if not isinstance(data.get(key), list):
             raise ValueError(f"{path.name}: '{key}' must be a list of glob patterns")
+    if "cold" in data and not isinstance(data.get("cold"), list):
+        raise ValueError(f"{path.name}: 'cold' must be a list of glob patterns")
+    data.setdefault("cold", [])
     if not isinstance(data.get("hot_prune_dirs"), list):
         raise ValueError(f"{path.name}: 'hot_prune_dirs' must be a list")
     return data
@@ -118,6 +121,8 @@ def classify(rel_posix: str, rules: dict[str, Any]) -> str:
         return "ignore"
     if _match(low, rules["client"]):
         return "client"
+    if _match(low, rules.get("cold") or ()):
+        return "cold"
     if _match(low, rules["hot"]):
         return "hot"
     return "cold"

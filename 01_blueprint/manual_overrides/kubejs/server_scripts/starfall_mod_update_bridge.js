@@ -63,7 +63,9 @@ var _sb_updateState = {
   hotCancelledVersion: "",
   hotCountdownSec: -1,
   hotLastTick: 0,
-  hotFiles: 0
+  hotFiles: 0,
+  coldCancelledVersion: "",
+  autoColdEmpty: false
 };
 
 var _SB_HOT_COUNTDOWN_SEC = 30;
@@ -204,6 +206,7 @@ function _sb_shouldAutoColdUpdateEmpty(_sb_srv) {
   if (!_sb_updateState.hasUpdate) return false;
   if (_sb_updateState.hotPhase !== "") return false;
   if (_sb_updateState.countdownSec >= 0) return false;
+  if (_sb_updateState.coldCancelledVersion && _sb_updateState.coldCancelledVersion === _sb_updateState.remoteVersion) return false;
   if (Number(_sb_srv.players.size()) !== 0) return false;
   try {
     if (_sb_cls("com.starfall.bridge.StarfallUpdateBridge").isLocalhostAllowed()) return false;
@@ -310,11 +313,20 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
   if (_sb_shouldAutoColdUpdateEmpty(_sb_srv)) {
     _sb_updateState.voteMode = "keep";
     _sb_updateState.countdownSec = 3;
+    _sb_updateState.autoColdEmpty = true;
     _sb_updateState.lastCountdownTick = _sb_tick - 20;
     console.info("[StarfallBastion] 線上無玩家，立即執行冷更新 v" + _sb_updateState.remoteVersion + "（保留存檔、自動重啟套用）");
   }
 
   if (_sb_updateState.countdownSec >= 0 && (_sb_tick - _sb_updateState.lastCountdownTick) >= 20) {
+    if (_sb_updateState.autoColdEmpty && Number(_sb_srv.players.size()) > 0) {
+      _sb_updateState.autoColdEmpty = false;
+      _sb_updateState.countdownSec = -1;
+      _sb_updateState.voteMode = "";
+      console.info("[StarfallBastion] 偵測到玩家進服，自動中止空服冷更新倒數，改由在線投票決定。");
+      _sb_broadcastUpdateBanner(_sb_srv, null);
+      return;
+    }
     _sb_updateState.lastCountdownTick = _sb_tick;
     if (_sb_updateState.countdownSec === 0) {
       try {
@@ -324,6 +336,7 @@ function _sb_processUpdateState(_sb_srv, _sb_tick) {
         console.error("[StarfallBastion] Pending update marker write error: " + _eFlag);
       }
       _sb_updateState.countdownSec = -1;
+      _sb_updateState.autoColdEmpty = false;
       _sb_srv.runCommandSilent("save-all");
       _sb_srv.tell("§a§l[伺服器自動更新] §f已存檔並關閉伺服器升級至 §ev" + (_sb_updateState.remoteVersion || "latest") + "§f！重啟期間請同步更新客戶端（重開 Prism 或執行更新器）以維持版本一致！");
       _sb_srv.runCommandSilent("stop");
@@ -362,15 +375,24 @@ function _sb_cmdUpdate(_sb_srv, _sb_target, _sb_subInput) {
     }
     if (_sb_updateState.countdownSec >= 0) {
       _sb_updateState.countdownSec = -1;
+      _sb_updateState.autoColdEmpty = false;
       _sb_updateState.votes = {};
+      if (_sb_updateState.hasUpdate && _sb_updateState.remoteVersion) {
+        _sb_updateState.coldCancelledVersion = _sb_updateState.remoteVersion;
+      }
       _sb_srv.tell("§e[更新投票] §f玩家已取消更新重啟倒數。");
     } else {
+      _sb_updateState.autoColdEmpty = false;
+      if (_sb_updateState.hasUpdate && _sb_updateState.remoteVersion) {
+        _sb_updateState.coldCancelledVersion = _sb_updateState.remoteVersion;
+      }
       _sb_replyTarget(_sb_target, "§7[更新投票] 已撤回你的重啟確認票。");
     }
     return;
   }
 
   if (_sub === "now" || _sub === "now_wipe") {
+    _sb_updateState.autoColdEmpty = false;
     _sb_updateState.voteMode = (_sub === "now_wipe") ? "wipe" : "keep";
     _sb_updateState.countdownSec = 5;
     _sb_updateState.lastCountdownTick = Number(_sb_srv.tickCount) - 20;
@@ -379,10 +401,19 @@ function _sb_cmdUpdate(_sb_srv, _sb_target, _sb_subInput) {
   }
 
   if (_sub === "confirm" || _sub === "confirm_wipe") {
+    _sb_updateState.autoColdEmpty = false;
     let _mode = (_sub === "confirm_wipe") ? "wipe" : "keep";
     if (!_sb_target || !_sb_target.scoreboardName) {
       _sb_cmdUpdate(_sb_srv, _sb_target, (_mode === "wipe") ? "now_wipe" : "now");
       return;
+    }
+    if (_mode === "wipe") {
+      let _isOp = false;
+      try { _isOp = Boolean(_sb_target.hasPermissions(2)); } catch (_eOp) {}
+      if (!_isOp) {
+        _sb_replyTarget(_sb_target, "§c[更新權限] §f僅管理員（OP）可觸發「更新＋重洗地圖」，一般玩家請使用 §a/bastion update confirm§f（保留存檔）。");
+        return;
+      }
     }
     if (_sb_updateState.voteMode && _sb_updateState.voteMode !== _mode) {
       _sb_updateState.votes = {};

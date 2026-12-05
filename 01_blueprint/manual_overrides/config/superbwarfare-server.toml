@@ -236,7 +236,7 @@
 	[vehicle.collision]
 		#Allows vehicles to destroy soft blocks via collision
 		#是否允许载具撞坏柔软方块
-		collision_destroy_soft_blocks = true
+		collision_destroy_soft_blocks = false
 		#Allows vehicles to destroy normal blocks via collision
 		#是否允许载具撞坏普通方块
 		collision_destroy_normal_blocks = false
