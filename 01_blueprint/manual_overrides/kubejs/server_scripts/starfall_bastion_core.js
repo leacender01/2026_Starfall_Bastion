@@ -8501,17 +8501,19 @@ function _sb_tickBootPregenPipeline(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
         _st.opIdx++;
         continue;
       }
+      let _opRad = (typeof _sb_getOutpostFootprintRadius === "function") ? _sb_getOutpostFootprintRadius(_sb_p, _op) : 26;
+      let _flR = Math.max(40, _opRad + 8);
       if (_st.flOpIdx !== _st.opIdx) {
-        _sb_srv.runCommandSilent("forceload add " + (_op.x - 24) + " " + (_op.z - 24) + " " + (_op.x + 24) + " " + (_op.z + 24));
+        _sb_srv.runCommandSilent("forceload add " + (_op.x - _flR) + " " + (_op.z - _flR) + " " + (_op.x + _flR) + " " + (_op.z + _flR));
         _st.flOpIdx = _st.opIdx;
       }
-      if (typeof _sb_isOutpostFootprintLoaded === "function" && !_sb_isOutpostFootprintLoaded(_sb_overworld, _op.x, _op.z)) {
+      if (typeof _sb_isOutpostFootprintLoaded === "function" && !_sb_isOutpostFootprintLoaded(_sb_overworld, _op.x, _op.z, _opRad)) {
         return;
       }
       if (typeof _sb_materializeWarfrontOutpost === "function") {
         _sb_materializeWarfrontOutpost(_sb_srv, _sb_overworld, _sb_p, _op);
       }
-      _sb_srv.runCommandSilent("forceload remove " + (_op.x - 24) + " " + (_op.z - 24) + " " + (_op.x + 24) + " " + (_op.z + 24));
+      _sb_srv.runCommandSilent("forceload remove " + (_op.x - _flR) + " " + (_op.z - _flR) + " " + (_op.x + _flR) + " " + (_op.z + _flR));
       _st.flOpIdx = -1;
       _st.opIdx++;
       if ((_st.opIdx % 8) === 0 || _st.opIdx >= _ops.length) {

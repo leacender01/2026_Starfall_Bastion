@@ -3,6 +3,9 @@
 > 每個版本一段，最新在最上面。`tools/export_github_release.py` 會把最上面 5 段的第一行摘要寫進 `manifest.json` 的 `changelog`（遊戲內更新通知顯示用）。
 > v0.69 以前的逐版細節見 [docs/archive/](docs/archive/)。
 
+## v0.77.1 — 修復新圖開服預載前哨站與戰線道路區塊範圍
+- **修正開服 3 階段預載半徑卡住問題**：`_sb_tickBootPregenPipeline` 生成全部前哨站與戰線道路時，將 `forceload` 範圍由固定 `±24` 擴大為動態 `±max(40, _opRad + 8)`（並對齊 `_sb_isOutpostFootprintLoaded` 檢查半徑），避免 Lv3–Lv4／T3–T5 與 v2 哨站因外圈未載入而停在第 2 階段無法繼續鋪設道路。
+
 ## v0.77.0 — 哨站 v2 雙向變體系統・維修槌工程輪盤・CBC 座式機槍陣地・智慧口徑彈藥庫空投・熔爐補煤與 7×4 雙開機庫門
 - **星海附屬式 v2 哨站全面上線（88 座系統樣板＋147 份零 Create 藍圖）**：攻下敵營後轉為 `Lv0 戰損接管營地`（鎖定附屬建築需先升 `Lv1`），雙軌支援現金或建材升級至 `Lv1–Lv4`（`Lv3/Lv4` 受主基地 `T3/T4` 門檻把關；子設施受主堡等級天花板 `0/1/2/3` 管制），`Lv2` 起分化為 `bunker / medbay / ae2_hub / motor_depot` 四大專精，敵方對應 `bastion / artillery / bio_relay / motor_pool`（隨戰局威脅強度 `max(baseTier, stageTier)` 反攻重建），且重奪已開發據點享 50% 歷史重建折抵與 **12000-tick（10 分鐘）雙向對稱護盾鎖定＋倒數 Bossbar ＋ Xaero `[護盾鎖定]` 標記**。
 - **維修槌工程輪盤 & 新手裝備重整**：初始裝備移除 `celestech:holotablet`，改發 **戰術工程維修槌（`starfall_bastion:repair_hammer`）**；平按右鍵即刻修繕城牆／城門／機槍陣地／載具，按 `R` 或 `Shift+右鍵` 開啟工程輪盤（全息建牆＋第 6 頁「路防藍圖」：`roadblock_dragon_teeth / roadside_mg_nest / roadside_checkpoint`）；戰術通信機專責戰鬥／戰情／經濟／載具／傳送／更新；同步更新遊戲內教學、`/bastion guide / wall / help / support` 與文件。
