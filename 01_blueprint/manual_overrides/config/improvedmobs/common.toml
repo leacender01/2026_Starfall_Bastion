@@ -2,7 +2,7 @@
 #By default the difficulty caps at 250
 [general]
 	#Enables increasing the difficulty over time
-	"Enable difficulty scaling" = true
+	"Enable difficulty scaling" = false
 	#Time in ticks for which the difficulty shouldn't increase at the beginning. One full minecraft day is 24000 ticks
 	# Default: 0
 	# Range: > 0
@@ -27,7 +27,7 @@
 	#has the problem that once reaching difficulty 10 it will decrease by 0.1 once and then increase once again as it was below 10
 	#To fix this you can instead now define something like ["0;difficulty + 0.01","10-5;difficulty - 0.1"]
 	#This allows the decrease to span from 10 to 5
-	"Difficulty Increase" = ["0.0;difficulty + 0.08", "120.0;difficulty"]
+	"Difficulty Increase" = []
 	#Wether difficulty should only increase with at least one online player or not
 	"Ignore Players" = false
 	#If true will increase difficulty by the amount of time skipped. Else will only increase difficulty once.
@@ -77,7 +77,7 @@
 	#<#minecraft:raiders|ATTRIBUTES> will make all raiders be excluded from attribute modifications
 	#<minecraft:sheep|ATTRIBUTES> will make sheeps be excluded from attribute modifications
 	#<minecraft> disables everything for all vanilla entities
-	"Entity Configs" = ["#improvedmobs:non_hostile_mobs", "recruits", "easy_npc", "tacz_turrets", "superbwarfare", "celestech"]
+	"Entity Configs" = ["#improvedmobs:non_hostile_mobs", "easy_npc", "tacz_turrets", "superbwarfare", "celestech"]
 	#Any of the following 
 	#[ATTRIBUTES, ARMOR, HELDITEMS, BLOCKBREAK, USEITEM, LADDER, STEAL, GUARDIAN, FLYING, TARGETVILLAGER, NEUTRALAGGRO]
 	#added here will turn that feature into a whitelist in regards to Entity Configs.

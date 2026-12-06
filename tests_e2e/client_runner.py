@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gzip
 import io
-import msvcrt
 import os
 from pathlib import Path
 import re
@@ -13,7 +12,20 @@ import subprocess
 import time
 from typing import Any, IO, Optional
 
-import nbtlib
+try:
+    import msvcrt  # type: ignore[import-not-found]
+except ImportError:
+    msvcrt = None  # type: ignore[assignment]
+
+try:
+    import fcntl  # type: ignore[import-not-found]
+except ImportError:
+    fcntl = None  # type: ignore[assignment]
+
+try:
+    import nbtlib
+except ImportError:
+    nbtlib = None  # type: ignore[assignment]
 
 from config import (
     PRISM_EXE,
@@ -319,7 +331,10 @@ class PrismClientRunner:
                 fh.write(b"1")
                 fh.flush()
             fh.seek(0)
-            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            if msvcrt is not None:
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            elif fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
             fh.close()
             raise RuntimeError(
@@ -334,7 +349,10 @@ class PrismClientRunner:
             return
         try:
             fh.seek(0)
-            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            if msvcrt is not None:
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            elif fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
         except OSError:
             pass
         try:

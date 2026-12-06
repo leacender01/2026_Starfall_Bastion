@@ -4,10 +4,10 @@
 function _sb_getWarfrontConfig(_sb_diff) {
   let _d = String(_sb_diff || "standard").toLowerCase();
   let _tbl = {
-    relaxed: { citadelDist: 1050, friendlyCount: 4, centerEnemy: 5, enemyCount: 18 },
-    standard: { citadelDist: 1450, friendlyCount: 4, centerEnemy: 8, enemyCount: 25 },
-    nightmare: { citadelDist: 1800, friendlyCount: 4, centerEnemy: 10, enemyCount: 31 },
-    apocalypse: { citadelDist: 2150, friendlyCount: 4, centerEnemy: 12, enemyCount: 37 }
+    relaxed: { citadelDist: 750, friendlyCount: 2, centerEnemy: 4, enemyCount: 6 },
+    standard: { citadelDist: 820, friendlyCount: 2, centerEnemy: 5, enemyCount: 6 },
+    nightmare: { citadelDist: 880, friendlyCount: 2, centerEnemy: 6, enemyCount: 6 },
+    apocalypse: { citadelDist: 920, friendlyCount: 2, centerEnemy: 6, enemyCount: 6 }
   };
   return _tbl[_d] || _tbl.standard;
 }
@@ -325,8 +325,18 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
   let _rng = _sb_wfPrng(_seed);
 
   let _nodes = [];
-  let _citDist = Math.max(400, Math.hypot(_rx - _cx, _rz - _cz));
-  let _citAng = Math.atan2(_rz - _cz, _rx - _cx);
+  // Seed-randomized Citadel orientation (1000-1300m, replacing hardcoded [960, 960])
+  let _citDist = 1000 + Math.round(_rng() * 300);
+  let _citAng = _rng() * Math.PI * 2.0;
+  if (_testSeed !== 0 || !_sb_p.getBoolean("sb_wf_v4_circular") || Math.hypot(_rx - _cx, _rz - _cz) > 1350 || Math.hypot(_rx - _cx, _rz - _cz) < 950) {
+    _rx = Math.round(_cx + Math.cos(_citAng) * _citDist);
+    _rz = Math.round(_cz + Math.sin(_citAng) * _citDist);
+    _sb_p.putInt("sb_citadel_x", _rx);
+    _sb_p.putInt("sb_citadel_z", _rz);
+  } else {
+    _citDist = Math.max(1000, Math.min(1300, Math.hypot(_rx - _cx, _rz - _cz)));
+    _citAng = Math.atan2(_rz - _cz, _rx - _cx);
+  }
 
   let _topoGen = null, _topoRs = null, _topoHt = null, _topoSea = 63;
   if (_sb_lvlOpt) {
@@ -491,58 +501,38 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
     return _idx;
   };
 
-  // 4 Friendly forward outposts spread across 4 separated perimeter sectors (r ~ 155m -> chord >= 200m)
-  let _idxF1 = _placeNode(_citAng, 155, 12, 0.08, "center", "[F1]", 1, "friendly", "友方中路前哨", null);
-  let _idxF2 = _placeNode(_citAng - Math.PI * 0.45, 152, 14, 0.10, "east", "[F2]", 1, "friendly", "友方東翼前哨", null);
-  let _idxF3 = _placeNode(_citAng + Math.PI * 0.45, 152, 14, 0.10, "south", "[F3]", 1, "friendly", "友方南翼前哨", null);
-  let _idxF4 = _placeNode(_citAng - Math.PI * 0.90, 150, 14, 0.10, "north", "[F4]", 1, "friendly", "友方北翼警戒哨", null);
+  // Diamond Dual-Trunk + Cross-Lane Topology (16 outposts, seed-randomized orientation & >= 12 nodes shifting per seed, minLinks >= 3, zero HQ/Citadel crossing)
+  let _idxF1 = _placeNode(_citAng, 168, 16, 0.10, "center", "[F1]", 1, "friendly", "友方先鋒前進哨", null);
+  let _idxF2 = _placeNode(_citAng - Math.PI * 0.45, 165, 16, 0.10, "east", "[F2]", 1, "friendly", "友方左翼警戒哨", null);
+  let _idxF3 = _placeNode(_citAng + Math.PI * 0.45, 165, 16, 0.10, "south", "[F3]", 1, "friendly", "友方右翼警戒哨", null);
+  let _idxF4 = _placeNode(_citAng + Math.PI * 0.90, 162, 16, 0.10, "north", "[F4]", 1, "friendly", "友方後方支援哨", null);
 
-  // Density-based Lane A: Center Spine (min 155m, max 310m, target ~225m step)
-  let _aStart = 345;
-  let _aEnd = Math.max(_aStart + 225, _citDist - 180);
-  let _aSpan = _aEnd - _aStart;
-  let _cCnt = Math.max(3, Math.round(_aSpan / _TARGET_STEP) + 1);
-  let _aIdxs = [];
-  for (let _ci = 0; _ci < _cCnt; _ci++) {
-    let _frac = (_cCnt === 1) ? 0.0 : (_ci / (_cCnt - 1));
-    let _rNom = _aStart + _aSpan * _frac;
-    let _tier = Math.max(1, Math.min(5, 1 + Math.floor(_frac * 4.99)));
-    let _ancA = (_ci === 0) ? _nodes[_idxF1] : _nodes[_aIdxs[_ci - 1]];
-    _aIdxs.push(_placeNode(_citAng, _rNom, 16, 0.10, "center", "[A" + (_ci + 1) + "]", _tier, "enemy", "中路重裝據點", _ancA));
-  }
+  // Upper Diamond Trunk (A1..A4), Lower Diamond Trunk (B1..B4), Center Cross-Spine (C1..C4)
+  let _idxA1 = _placeNode(_citAng - 0.42, Math.round(_citDist * 0.30), 14, 0.10, "east", "[A1]", 1, "enemy", "左翼前哨陣地", _nodes[_idxF2]);
+  let _idxA2 = _placeNode(_citAng - 0.36, Math.round(_citDist * 0.48), 14, 0.10, "east", "[A2]", 2, "enemy", "左翼機槍碉堡", _nodes[_idxA1]);
+  let _idxA3 = _placeNode(_citAng - 0.28, Math.round(_citDist * 0.67), 14, 0.10, "east", "[A3]", 3, "enemy", "左翼重裝前線", _nodes[_idxA2]);
+  let _idxA4 = _placeNode(_citAng - 0.18, Math.round(_citDist * 0.85), 12, 0.08, "east", "[A4]", 4, "enemy", "左翼砲兵要塞", _nodes[_idxA3]);
 
-  // Density-based Flank Builder (places outposts along a smooth curved flank at ~235m intervals)
-  let _buildFlankLane = function (_startNode, _angStartOff, _angEndOff, _laneName, _codePrefix, _labels) {
-    let _fEndR = Math.max(420, _citDist - 190);
-    let _fStartR = 320;
-    let _fSpanR = _fEndR - _fStartR;
-    let _arcEst = Math.hypot(_fSpanR, (_fStartR + _fEndR) * 0.5 * Math.abs(_angEndOff - _angStartOff));
-    let _fCnt = Math.max(4, Math.round(_arcEst / 240) + 1);
-    let _fIdxs = [];
-    for (let _fi = 0; _fi < _fCnt; _fi++) {
-      let _ff = (_fCnt === 1) ? 0.0 : (_fi / (_fCnt - 1));
-      let _rNom = _fStartR + _fSpanR * _ff;
-      let _aOff = _angStartOff + (_angEndOff - _angStartOff) * _ff;
-      let _tier = Math.max(1, Math.min(4, 1 + Math.floor(_ff * 3.99)));
-      let _lbl = _labels[Math.min(_labels.length - 1, _tier - 1)];
-      let _ancF = (_fi === 0) ? _startNode : _nodes[_fIdxs[_fi - 1]];
-      _fIdxs.push(_placeNode(_citAng + _aOff, _rNom, 14, 0.10, _laneName, "[" + _codePrefix + (_fi + 1) + "]", _tier, "enemy", _lbl, _ancF));
-    }
-    return _fIdxs;
-  };
+  let _idxB1 = _placeNode(_citAng + 0.42, Math.round(_citDist * 0.30), 14, 0.10, "south", "[B1]", 1, "enemy", "右翼前哨陣地", _nodes[_idxF3]);
+  let _idxB2 = _placeNode(_citAng + 0.36, Math.round(_citDist * 0.48), 14, 0.10, "south", "[B2]", 2, "enemy", "右翼機槍碉堡", _nodes[_idxB1]);
+  let _idxB3 = _placeNode(_citAng + 0.28, Math.round(_citDist * 0.67), 14, 0.10, "south", "[B3]", 3, "enemy", "右翼重裝前線", _nodes[_idxB2]);
+  let _idxB4 = _placeNode(_citAng + 0.18, Math.round(_citDist * 0.85), 12, 0.08, "south", "[B4]", 4, "enemy", "右翼裝甲要塞", _nodes[_idxB3]);
 
-  let _bIdxs = _buildFlankLane(_nodes[_idxF2], -0.68, -0.18, "east", "B", ["東翼沙包陣地", "東翼機槍碉堡", "東翼重裝前線", "東翼砲兵要塞"]);
-  let _cIdxs = _buildFlankLane(_nodes[_idxF3], 0.68, 0.18, "south", "C", ["南翼警戒陣地", "南翼機槍碉堡", "南翼重裝前線", "南翼裝甲要塞"]);
+  let _idxC1 = _placeNode(_citAng, Math.round(_citDist * 0.31), 12, 0.08, "center", "[C1]", 1, "enemy", "中路阻絕哨站", _nodes[_idxF1]);
+  let _idxC2 = _placeNode(_citAng, Math.round(_citDist * 0.50), 12, 0.08, "center", "[C2]", 2, "enemy", "中央菱形交匯站", _nodes[_idxC1]);
+  let _idxC3 = _placeNode(_citAng, Math.round(_citDist * 0.69), 12, 0.08, "center", "[C3]", 3, "enemy", "中路重裝樞紐", _nodes[_idxC2]);
+  let _idxC4 = _placeNode(_citAng, Math.round(_citDist * 0.87), 10, 0.06, "center", "[C4]", 5, "enemy", "主堡外圍核心站", _nodes[_idxC3]);
 
-  // Lane D: North & West Flank perimeter (density-spaced ~230m around the rear/side arc)
-  let _idxD1 = _placeNode(_citAng - Math.PI * 0.68, 295, 16, 0.12, "north", "[D1]", 1, "enemy", "北翼前哨營地", _nodes[_idxF4]);
-  let _idxD2 = _placeNode(_citAng - Math.PI * 0.46, 395, 16, 0.12, "north", "[D2]", 2, "enemy", "北翼偵察據點", _nodes[_idxD1]);
-  let _idxD3 = _placeNode(_citAng + Math.PI * 0.78, 290, 16, 0.12, "west", "[D3]", 1, "enemy", "西翼封鎖哨站", _nodes[_idxF3]);
-  let _idxD4 = _placeNode(_citAng - Math.PI * 0.96, 365, 16, 0.12, "west", "[D4]", 2, "enemy", "西翼滲透營地", _nodes[_idxD3]);
-
-  // Multi-road graph builder: guarantees >= 2 road links for EVERY outpost
+  // Multi-road graph builder: guarantees >= 3 distinct road links for EVERY outpost without HQ/Citadel crossing
   let _edges = [];
   let _edgeSeen = {};
+  let _segDistToOrigin = function (_ax, _az, _bx, _bz, _ox, _oz) {
+    let _dx = _bx - _ax, _dz = _bz - _az;
+    let _l2 = _dx * _dx + _dz * _dz;
+    if (_l2 < 1e-6) return Math.hypot(_ox - _ax, _oz - _az);
+    let _t = Math.max(0.0, Math.min(1.0, ((_ox - _ax) * _dx + (_oz - _az) * _dz) / _l2));
+    return Math.hypot(_ox - (_ax + _t * _dx), _oz - (_az + _t * _dz));
+  };
   let _addLink = function (_tokA, _tokB, _laneTag) {
     let _k1 = _tokA + "->" + _tokB;
     let _k2 = _tokB + "->" + _tokA;
@@ -562,71 +552,103 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
   };
   let _opTok = function (_i) { return "op_" + _i; };
 
-  // Base gate causeways -> friendly perimeter
-  _addLink("base_se", _opTok(_idxF1), "center");
-  _addLink("base_east", _opTok(_idxF2), "east");
-  _addLink("base_south", _opTok(_idxF3), "south");
-  _addLink("base_north", _opTok(_idxF4), "north");
-  _addLink("base_west", _opTok(_idxD3), "west");
+  let _gateAnchors = [
+    { tok: "base_east", x: _cx + _wallR + 10, z: _cz },
+    { tok: "base_south", x: _cx, z: _cz + _wallR + 10 },
+    { tok: "base_north", x: _cx, z: _cz - _wallR - 10 },
+    { tok: "base_west", x: _cx - _wallR - 10, z: _cz }
+  ];
+  let _nearestGateTok = function (_nd, _usedMap) {
+    let _bestT = null, _bestD = 1e18;
+    for (let _gi = 0; _gi < _gateAnchors.length; _gi++) {
+      let _g = _gateAnchors[_gi];
+      if (_usedMap && _usedMap[_g.tok]) continue;
+      let _dCenter = _segDistToOrigin(_g.x, _g.z, _nd.x, _nd.z, _cx, _cz);
+      if (_dCenter <= (_wallR + 4)) continue;
+      let _d2 = Math.pow(_nd.x - _g.x, 2) + Math.pow(_nd.z - _g.z, 2);
+      if (_d2 < _bestD) { _bestD = _d2; _bestT = _g.tok; }
+    }
+    if (!_bestT) {
+      for (let _gi2 = 0; _gi2 < _gateAnchors.length; _gi2++) {
+        let _g2 = _gateAnchors[_gi2];
+        let _d2b = Math.pow(_nd.x - _g2.x, 2) + Math.pow(_nd.z - _g2.z, 2);
+        if (_d2b < _bestD) { _bestD = _d2b; _bestT = _g2.tok; }
+      }
+    }
+    if (_usedMap && _bestT) _usedMap[_bestT] = true;
+    return _bestT || "base_east";
+  };
+  let _usedGates = {};
+  let _gF1 = _nearestGateTok(_nodes[_idxF1], _usedGates);
+  let _gF2 = _nearestGateTok(_nodes[_idxF2], _usedGates);
+  let _gF3 = _nearestGateTok(_nodes[_idxF3], _usedGates);
+  let _gF4 = _nearestGateTok(_nodes[_idxF4], _usedGates);
 
-  // Friendly inner ring & cross-lane links
-  _addLink(_opTok(_idxF1), _opTok(_idxF2), "center");
-  _addLink(_opTok(_idxF1), _opTok(_idxF3), "center");
-  _addLink(_opTok(_idxF2), _opTok(_idxF4), "east");
-  _addLink(_opTok(_idxF3), _opTok(_idxD3), "south");
-  _addLink(_opTok(_idxF4), _opTok(_idxD4), "north");
+  // Base gate causeways -> friendly perimeter (never crossing over HQ)
+  _addLink(_gF1, _opTok(_idxF1), "center");
+  _addLink(_gF2, _opTok(_idxF2), "east");
+  _addLink(_gF3, _opTok(_idxF3), "south");
+  _addLink(_gF4, _opTok(_idxF4), "north");
 
-  // Primary forward spines
-  _addLink(_opTok(_idxF1), _opTok(_aIdxs[0]), "center");
-  for (let _ai = 0; _ai < _aIdxs.length - 1; _ai++) {
-    _addLink(_opTok(_aIdxs[_ai]), _opTok(_aIdxs[_ai + 1]), "center");
-  }
-  _addLink(_opTok(_aIdxs[_aIdxs.length - 1]), "citadel_center", "center");
+  // Friendly outer perimeter ring (chord radius >= 85m, never enters HQ <= wallR+6)
+  _addLink(_opTok(_idxF1), _opTok(_idxF2), "east");
+  _addLink(_opTok(_idxF1), _opTok(_idxF3), "south");
+  _addLink(_opTok(_idxF2), _opTok(_idxF4), "north");
+  _addLink(_opTok(_idxF3), _opTok(_idxF4), "west");
 
-  _addLink(_opTok(_idxF2), _opTok(_bIdxs[0]), "east");
-  for (let _bi2 = 0; _bi2 < _bIdxs.length - 1; _bi2++) {
-    _addLink(_opTok(_bIdxs[_bi2]), _opTok(_bIdxs[_bi2 + 1]), "east");
-  }
-  _addLink(_opTok(_bIdxs[_bIdxs.length - 1]), "citadel_east", "east");
+  // Forward connections from friendly hubs to frontlines (same-side only, never across HQ)
+  _addLink(_opTok(_idxF1), _opTok(_idxC1), "center");
+  _addLink(_opTok(_idxF1), _opTok(_idxA1), "east");
+  _addLink(_opTok(_idxF1), _opTok(_idxB1), "south");
+  _addLink(_opTok(_idxF2), _opTok(_idxA1), "east");
+  _addLink(_opTok(_idxF3), _opTok(_idxB1), "south");
 
-  _addLink(_opTok(_idxF3), _opTok(_cIdxs[0]), "south");
-  for (let _si2 = 0; _si2 < _cIdxs.length - 1; _si2++) {
-    _addLink(_opTok(_cIdxs[_si2]), _opTok(_cIdxs[_si2 + 1]), "south");
-  }
-  _addLink(_opTok(_cIdxs[_cIdxs.length - 1]), "citadel_south", "south");
+  // Diamond Dual-Trunk & Center Spines
+  _addLink(_opTok(_idxA1), _opTok(_idxA2), "east");
+  _addLink(_opTok(_idxA2), _opTok(_idxA3), "east");
+  _addLink(_opTok(_idxA3), _opTok(_idxA4), "east");
 
-  _addLink(_opTok(_idxF4), _opTok(_idxD1), "north");
-  _addLink(_opTok(_idxD1), _opTok(_idxD2), "north");
-  _addLink(_opTok(_idxD2), _opTok(_bIdxs[1]), "north");
+  _addLink(_opTok(_idxB1), _opTok(_idxB2), "south");
+  _addLink(_opTok(_idxB2), _opTok(_idxB3), "south");
+  _addLink(_opTok(_idxB3), _opTok(_idxB4), "south");
 
-  _addLink(_opTok(_idxD3), _opTok(_idxD4), "west");
-  _addLink(_opTok(_idxD4), _opTok(_idxD1), "west");
+  _addLink(_opTok(_idxC1), _opTok(_idxC2), "center");
+  _addLink(_opTok(_idxC2), _opTok(_idxC3), "center");
+  _addLink(_opTok(_idxC3), _opTok(_idxC4), "center");
 
-  // Cross-lane lateral links
-  _addLink(_opTok(_aIdxs[0]), _opTok(_bIdxs[0]), "center");
-  _addLink(_opTok(_aIdxs[0]), _opTok(_cIdxs[0]), "center");
-  if (_aIdxs.length >= 2) {
-    _addLink(_opTok(_aIdxs[1]), _opTok(_bIdxs[1]), "east");
-    _addLink(_opTok(_aIdxs[1]), _opTok(_cIdxs[1]), "south");
-  }
-  if (_aIdxs.length >= 3) {
-    _addLink(_opTok(_aIdxs[2]), _opTok(_bIdxs[2]), "east");
-    _addLink(_opTok(_aIdxs[2]), _opTok(_cIdxs[2]), "south");
-  }
-  _addLink(_opTok(_aIdxs[_aIdxs.length - 1]), _opTok(_bIdxs[_bIdxs.length - 1]), "east");
-  _addLink(_opTok(_aIdxs[_aIdxs.length - 1]), _opTok(_cIdxs[_cIdxs.length - 1]), "south");
-  _addLink(_opTok(_idxD1), _opTok(_bIdxs[0]), "north");
-  _addLink(_opTok(_idxD2), _opTok(_aIdxs[Math.min(1, _aIdxs.length - 1)]), "north");
+  // Cross-Lanes & Diagonals (degree >= 3 across diamond)
+  _addLink(_opTok(_idxA1), _opTok(_idxC1), "east");
+  _addLink(_opTok(_idxB1), _opTok(_idxC1), "south");
+  _addLink(_opTok(_idxA2), _opTok(_idxC2), "east");
+  _addLink(_opTok(_idxB2), _opTok(_idxC2), "south");
+  _addLink(_opTok(_idxA3), _opTok(_idxC3), "east");
+  _addLink(_opTok(_idxB3), _opTok(_idxC3), "south");
+  _addLink(_opTok(_idxA4), _opTok(_idxC4), "east");
+  _addLink(_opTok(_idxB4), _opTok(_idxC4), "south");
 
-  // Degree guarantee: EVERY outpost MUST have >= 2 distinct road links
+  _addLink(_opTok(_idxA1), _opTok(_idxC2), "east");
+  _addLink(_opTok(_idxB1), _opTok(_idxC2), "south");
+  _addLink(_opTok(_idxA2), _opTok(_idxC3), "east");
+  _addLink(_opTok(_idxB2), _opTok(_idxC3), "south");
+  _addLink(_opTok(_idxA3), _opTok(_idxC4), "east");
+  _addLink(_opTok(_idxB3), _opTok(_idxC4), "south");
+
+  // Citadel Convergence (facing outer gates)
+  _addLink(_opTok(_idxA4), "citadel_east", "east");
+  _addLink(_opTok(_idxB4), "citadel_south", "south");
+  _addLink(_opTok(_idxC4), "citadel_center", "center");
+
+  // Degree guarantee: EVERY outpost MUST have >= 3 distinct road links (avoiding HQ & Citadel center)
   for (let _ni = 0; _ni < _nodes.length; _ni++) {
-    while (_nodes[_ni].links.length < 2) {
+    while (_nodes[_ni].links.length < 3) {
       let _bestNb = -1;
       let _bestNbD = 1e9;
       for (let _nj = 0; _nj < _nodes.length; _nj++) {
         if (_ni === _nj) continue;
         let _tokJ = _opTok(_nj);
         if (_nodes[_ni].links.indexOf(_tokJ) !== -1) continue;
+        if (_segDistToOrigin(_nodes[_ni].x, _nodes[_ni].z, _nodes[_nj].x, _nodes[_nj].z, _cx, _cz) <= (_wallR + 18)) continue;
+        if (_segDistToOrigin(_nodes[_ni].x, _nodes[_ni].z, _nodes[_nj].x, _nodes[_nj].z, _rx, _rz) <= 40) continue;
         let _d = Math.hypot(_nodes[_ni].x - _nodes[_nj].x, _nodes[_ni].z - _nodes[_nj].z);
         if (_d < _bestNbD) {
           _bestNbD = _d;
@@ -635,6 +657,55 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
       }
       if (_bestNb < 0) break;
       _addLink(_opTok(_ni), _opTok(_bestNb), _nodes[_ni].lane);
+    }
+  }
+
+  // Deterministic Mine Spur Nodes (mine_<id>) & Mine-to-Outpost/HQ Spline Edges (Starfall 2.0)
+  let _mineNodes = [];
+  if (typeof _SB_WORLD_FEATURES !== "undefined" && Array.isArray(_SB_WORLD_FEATURES)) {
+    let _baseAnchors = [
+      { tok: "base_se", x: _cx + _wallR + 3, z: _cz + _wallR + 3 },
+      { tok: "base_east", x: _cx + _wallR + 10, z: _cz },
+      { tok: "base_south", x: _cx, z: _cz + _wallR + 10 },
+      { tok: "base_north", x: _cx, z: _cz - _wallR - 10 },
+      { tok: "base_west", x: _cx - _wallR - 10, z: _cz }
+    ];
+    for (let _mfi = 0; _mfi < _SB_WORLD_FEATURES.length; _mfi++) {
+      let _mf = _SB_WORLD_FEATURES[_mfi];
+      if (!_mf || (_mf.kind !== "ore_r1" && _mf.kind !== "ore_r2" && _mf.kind !== "ore_r3")) continue;
+      let _mx = _cx + Number(_mf.x || 0);
+      let _mz = _cz + Number(_mf.z || 0);
+      let _mTok = "mine_" + _mf.id;
+      let _bestAncTok = "base_se";
+      let _bestAncD = 1e9;
+      for (let _bai = 0; _bai < _baseAnchors.length; _bai++) {
+        let _ba = _baseAnchors[_bai];
+        let _bd = Math.hypot(_mx - _ba.x, _mz - _ba.z);
+        if (_bd < _bestAncD) {
+          _bestAncD = _bd;
+          _bestAncTok = _ba.tok;
+        }
+      }
+      if (_mf.kind !== "ore_r1") {
+        for (let _oni = 0; _oni < _nodes.length; _oni++) {
+          let _ond = _nodes[_oni];
+          let _od = Math.hypot(_mx - _ond.x, _mz - _ond.z);
+          if (_od < _bestAncD) {
+            _bestAncD = _od;
+            _bestAncTok = _opTok(_ond.idx);
+          }
+        }
+      }
+      _mineNodes.push({
+        id: _mTok,
+        mineId: _mf.id,
+        kind: _mf.kind,
+        tierNum: Number(_mf.tierNum || 1),
+        x: _mx,
+        z: _mz,
+        anchor: _bestAncTok
+      });
+      _addLink(_bestAncTok, _mTok, "mine_spur");
     }
   }
 
@@ -647,6 +718,7 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
     rz: _rz,
     wallR: _wallR,
     nodes: _nodes,
+    mineNodes: _mineNodes,
     edges: _edges
   };
 
@@ -655,6 +727,10 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
     _sb_p.putInt("sb_wf_x_" + _wi, _nd.x);
     _sb_p.putInt("sb_wf_z_" + _wi, _nd.z);
     _sb_p.putString("sb_wf_links_" + _wi, _nd.links.join(","));
+    let _curOwnInit = _sb_p.contains("sb_wf_owner_" + _wi) ? String(_sb_p.getString("sb_wf_owner_" + _wi) || "").trim() : "";
+    if (_curOwnInit !== "friendly" && _curOwnInit !== "enemy") {
+      _sb_p.putString("sb_wf_owner_" + _wi, String(_nd.defOwner || "enemy"));
+    }
   }
   let _topoJsonStr = JSON.stringify(_topo);
   _sb_p.putString("sb_wf_topology_json", _topoJsonStr);
@@ -666,10 +742,43 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
 
 var _sb_wfTopoCache = { raw: "", topo: null };
 var _sb_wfBearingsCache = {};
+var _sb_wfRoadMetaCache = {};
 
 function _sb_invalidateWarfrontCaches() {
   _sb_wfTopoCache = { raw: "", topo: null };
   _sb_wfBearingsCache = {};
+  _sb_wfRoadMetaCache = {};
+}
+
+function _sb_hydrateWarfrontRoadMeta(_sb_p, _segKey) {
+  if (!_sb_p || !_segKey) return { lv: 1, hp: 100, bridge: false, severed: false };
+  if (_sb_wfRoadMetaCache[_segKey]) return _sb_wfRoadMetaCache[_segKey];
+  let _lvK = "sb_wf_road_lv_" + _segKey;
+  let _hpK = "sb_wf_road_hp_" + _segKey;
+  let _brK = "sb_wf_road_bridge_" + _segKey;
+  let _svK = "sb_wf_road_severed_" + _segKey;
+  if (!_sb_p.contains(_lvK)) _sb_p.putInt(_lvK, 1);
+  if (!_sb_p.contains(_hpK)) _sb_p.putInt(_hpK, 100);
+  if (!_sb_p.contains(_brK)) _sb_p.putBoolean(_brK, false);
+  if (!_sb_p.contains(_svK)) _sb_p.putBoolean(_svK, false);
+  let _meta = {
+    lv: Math.max(1, Math.min(3, _sb_p.getInt(_lvK))),
+    hp: Math.max(0, Math.min(100, _sb_p.getInt(_hpK))),
+    bridge: Boolean(_sb_p.getBoolean(_brK)),
+    severed: Boolean(_sb_p.getBoolean(_svK))
+  };
+  _sb_wfRoadMetaCache[_segKey] = _meta;
+  return _meta;
+}
+
+function _sb_dispatchRoadSegmentTier(_sb_srv, _sb_lvl, _sb_p, _geom, _roadMeta) {
+  if (!_geom || !_sb_p) return;
+  let _meta = _roadMeta || _sb_hydrateWarfrontRoadMeta(_sb_p, _geom.key);
+  if (typeof _SB_HOOKS === "object" && _SB_HOOKS && Array.isArray(_SB_HOOKS.buildRoadSegment)) {
+    for (let _hi = 0; _hi < _SB_HOOKS.buildRoadSegment.length; _hi++) {
+      try { _SB_HOOKS.buildRoadSegment[_hi](_sb_srv, _sb_lvl, _sb_p, _geom, _meta); } catch (_eHookRoad) {}
+    }
+  }
 }
 
 function _sb_loadWarfrontTopology(_sb_p, _sb_lvlOpt) {
@@ -708,7 +817,11 @@ function _sb_buildWarfrontOutpostList(_sb_p) {
     let _linksStr = _sb_p.contains("sb_wf_links_" + _idx) ? String(_sb_p.getString("sb_wf_links_" + _idx) || "") : "";
     let _links = _linksStr ? _linksStr.split(",") : (Array.isArray(_nd.links) ? _nd.links : []);
     let _ownKey = "sb_wf_owner_" + _idx;
-    let _owner = _sb_p.contains(_ownKey) ? String(_sb_p.getString(_ownKey)) : _nd.defOwner;
+    let _rawOwner = _sb_p.contains(_ownKey) ? String(_sb_p.getString(_ownKey) || "").trim() : "";
+    let _owner = (_rawOwner === "friendly" || _rawOwner === "enemy") ? _rawOwner : String(_nd.defOwner || "enemy");
+    if (!_sb_p.contains(_ownKey) || (_rawOwner !== "friendly" && _rawOwner !== "enemy")) {
+      _sb_p.putString(_ownKey, _owner);
+    }
     let _tierKey = "sb_wf_tier_" + _idx;
     let _effTier = _sb_p.contains(_tierKey) ? Math.max(1, Math.min(5, _sb_p.getInt(_tierKey))) : Number(_nd.tier || 1);
     let _mainLvKey = "sb_wf_main_lv_" + _idx;
@@ -767,9 +880,10 @@ function _sb_resolveTopologyEndpoint(_topo, _tok, _sb_p) {
   if (_tok === "base_south") return { x: _cx, z: _cz + _baseEdgeR + 10, opIdx: -1, kind: "base" };
   if (_tok === "base_north") return { x: _cx, z: _cz - _baseEdgeR - 10, opIdx: -1, kind: "base" };
   if (_tok === "base_west") return { x: _cx - _baseEdgeR - 10, z: _cz, opIdx: -1, kind: "base" };
-  if (_tok === "citadel_center") return { x: _rx - 26, z: _rz - 26, opIdx: -1, kind: "citadel" };
-  if (_tok === "citadel_east") return { x: _rx - 26, z: _rz - 12, opIdx: -1, kind: "citadel" };
-  if (_tok === "citadel_south") return { x: _rx - 12, z: _rz - 26, opIdx: -1, kind: "citadel" };
+  let _citAng = Math.atan2(_rz - _cz, _rx - _cx);
+  if (_tok === "citadel_center") return { x: Math.round(_rx - Math.cos(_citAng) * 30), z: Math.round(_rz - Math.sin(_citAng) * 30), opIdx: -1, kind: "citadel" };
+  if (_tok === "citadel_east") return { x: Math.round(_rx - Math.cos(_citAng - 0.36) * 30), z: Math.round(_rz - Math.sin(_citAng - 0.36) * 30), opIdx: -1, kind: "citadel" };
+  if (_tok === "citadel_south") return { x: Math.round(_rx - Math.cos(_citAng + 0.36) * 30), z: Math.round(_rz - Math.sin(_citAng + 0.36) * 30), opIdx: -1, kind: "citadel" };
   if (_tok && _tok.indexOf("op_") === 0) {
     let _idx = parseInt(_tok.substring(3), 10);
     let _nd = _topo.nodes[_idx];
@@ -777,6 +891,25 @@ function _sb_resolveTopologyEndpoint(_topo, _tok, _sb_p) {
       let _ox = (_sb_p && _sb_p.contains("sb_wf_x_" + _idx)) ? _sb_p.getInt("sb_wf_x_" + _idx) : _nd.x;
       let _oz = (_sb_p && _sb_p.contains("sb_wf_z_" + _idx)) ? _sb_p.getInt("sb_wf_z_" + _idx) : _nd.z;
       return { x: _ox, z: _oz, opIdx: _idx, kind: "outpost" };
+    }
+  }
+  if (_tok && _tok.indexOf("mine_") === 0) {
+    let _mineId = _tok.substring(5);
+    if (Array.isArray(_topo.mineNodes)) {
+      for (let _mi = 0; _mi < _topo.mineNodes.length; _mi++) {
+        let _mn = _topo.mineNodes[_mi];
+        if (_mn && (_mn.id === _tok || _mn.mineId === _mineId)) {
+          return { x: _mn.x, z: _mn.z, opIdx: -1, kind: "mine", mineId: _mineId };
+        }
+      }
+    }
+    if (typeof _SB_WORLD_FEATURES !== "undefined" && Array.isArray(_SB_WORLD_FEATURES)) {
+      for (let _mfi2 = 0; _mfi2 < _SB_WORLD_FEATURES.length; _mfi2++) {
+        let _mf2 = _SB_WORLD_FEATURES[_mfi2];
+        if (_mf2 && _mf2.id === _mineId) {
+          return { x: _cx + Number(_mf2.x || 0), z: _cz + Number(_mf2.z || 0), opIdx: -1, kind: "mine", mineId: _mineId };
+        }
+      }
     }
   }
   return null;
@@ -804,13 +937,18 @@ function _sb_computeBezierRoadGeometry(_topo, _edge, _sb_p) {
 
   let _cx = _sb_p ? _sb_p.getInt("sb_core_x") : _topo.cx;
   let _cz = _sb_p ? _sb_p.getInt("sb_core_z") : _topo.cz;
+  let _rxC = (_sb_p && _sb_p.contains("sb_citadel_x")) ? _sb_p.getInt("sb_citadel_x") : _topo.rx;
+  let _rzC = (_sb_p && _sb_p.contains("sb_citadel_z")) ? _sb_p.getInt("sb_citadel_z") : _topo.rz;
   let _wallR = (typeof _sb_getWallRadius === "function" && _sb_p)
     ? _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv") || 1))
     : (_topo.wallR || 22);
 
   let _avoidCheck = function (_qx, _qz) {
-    if (Math.abs(_qx - _cx) <= (_wallR + 6) && Math.abs(_qz - _cz) <= (_wallR + 6)) return true;
-    if (_sb_p && typeof _sb_isProtectedMinerRigCoord === "function" && _sb_isProtectedMinerRigCoord(_sb_p, Math.round(_qx), Math.round(_qz))) return true;
+    if (Math.hypot(_qx - _cx, _qz - _cz) <= (_wallR + 7)) return true;
+    if (_A.kind !== "citadel" && _B.kind !== "citadel" && Math.hypot(_qx - _rxC, _qz - _rzC) <= 34.0) return true;
+    if ((_A.kind === "citadel" || _B.kind === "citadel") && Math.hypot(_qx - _rxC, _qz - _rzC) <= 22.0) return true;
+    let _nearMineEnd = ((_A.kind === "mine" && Math.hypot(_qx - _A.x, _qz - _A.z) <= 10.0) || (_B.kind === "mine" && Math.hypot(_qx - _B.x, _qz - _B.z) <= 10.0));
+    if (!_nearMineEnd && _sb_p && typeof _sb_isProtectedMinerRigCoord === "function" && _sb_isProtectedMinerRigCoord(_sb_p, Math.round(_qx), Math.round(_qz))) return true;
     if (Array.isArray(_topo.nodes)) {
       for (let _niA = 0; _niA < _topo.nodes.length; _niA++) {
         let _ndA = _topo.nodes[_niA];
@@ -830,6 +968,7 @@ function _sb_computeBezierRoadGeometry(_topo, _edge, _sb_p) {
     if (_pt.opIdx >= 0 && _sb_p.contains("sb_wf_y_" + _pt.opIdx)) {
       return _sb_p.getInt("sb_wf_y_" + _pt.opIdx);
     }
+    if (_pt.kind === "mine" && _pt.mineId && _sb_p.contains("sb_rig_y_" + _pt.mineId)) return _sb_p.getInt("sb_rig_y_" + _pt.mineId);
     if (_pt.kind === "base" && _sb_p.contains("sb_core_y")) return _sb_p.getInt("sb_core_y");
     if (_pt.kind === "citadel" && _sb_p.contains("sb_citadel_y")) return _sb_p.getInt("sb_citadel_y");
     return null;
@@ -856,12 +995,32 @@ function _sb_computeBezierRoadGeometry(_topo, _edge, _sb_p) {
     return false;
   };
   if (_curvePassNonEndpointOutpost(_c1x, _c1z, _c2x, _c2z)) {
-    _sign1 = -_sign1;
-    _sign2 = -_sign2;
-    _c1x = _A.x + _dx * 0.33 + _px * (_sign1 * Math.max(_curv, 30.0));
-    _c1z = _A.z + _dz * 0.33 + _pz * (_sign1 * Math.max(_curv, 30.0));
-    _c2x = _A.x + _dx * 0.67 + _px * (_sign2 * Math.max(_curv, 30.0) * 0.90);
-    _c2z = _A.z + _dz * 0.67 + _pz * (_sign2 * Math.max(_curv, 30.0) * 0.90);
+    let _bendAmps = [Math.max(_curv, 36.0), 58.0, 84.0, 118.0, 156.0];
+    let _bendSigns = [-_sign1, _sign1];
+    let _foundBend = false;
+    for (let _ba = 0; _ba < _bendAmps.length && !_foundBend; _ba++) {
+      for (let _bs = 0; _bs < _bendSigns.length && !_foundBend; _bs++) {
+        let _sTry = _bendSigns[_bs];
+        let _amp = _bendAmps[_ba];
+        let _tc1x = _A.x + _dx * 0.33 + _px * (_sTry * _amp);
+        let _tc1z = _A.z + _dz * 0.33 + _pz * (_sTry * _amp);
+        let _tc2x = _A.x + _dx * 0.67 + _px * (_sTry * _amp * 0.92);
+        let _tc2z = _A.z + _dz * 0.67 + _pz * (_sTry * _amp * 0.92);
+        if (!_curvePassNonEndpointOutpost(_tc1x, _tc1z, _tc2x, _tc2z)) {
+          _c1x = _tc1x; _c1z = _tc1z; _c2x = _tc2x; _c2z = _tc2z;
+          _sign1 = _sTry; _sign2 = _sTry;
+          _foundBend = true;
+        }
+      }
+    }
+    if (!_foundBend) {
+      _sign1 = -_sign1;
+      _sign2 = -_sign2;
+      _c1x = _A.x + _dx * 0.33 + _px * (_sign1 * Math.max(_curv, 48.0));
+      _c1z = _A.z + _dz * 0.33 + _pz * (_sign1 * Math.max(_curv, 48.0));
+      _c2x = _A.x + _dx * 0.67 + _px * (_sign2 * Math.max(_curv, 48.0) * 0.90);
+      _c2z = _A.z + _dz * 0.67 + _pz * (_sign2 * Math.max(_curv, 48.0) * 0.90);
+    }
   }
 
   let _evalCurve = null;
@@ -953,6 +1112,7 @@ function _sb_computeBezierRoadGeometry(_topo, _edge, _sb_p) {
   }
   let _aProbe = _samples[Math.min(_steps, 13)];
   let _bProbe = _samples[Math.max(0, _steps - 13)];
+  let _midPt = _samples[Math.floor(_steps / 2)] || { x: (_A.x + _B.x) * 0.5, z: (_A.z + _B.z) * 0.5 };
   let _thetaA = Math.atan2(_aProbe.z - _A.z, _aProbe.x - _A.x);
   let _thetaB = Math.atan2(_bProbe.z - _B.z, _bProbe.x - _B.x);
   return {
@@ -964,6 +1124,8 @@ function _sb_computeBezierRoadGeometry(_topo, _edge, _sb_p) {
     c1z: _c1z,
     c2x: _c2x,
     c2z: _c2z,
+    midX: _midPt.x,
+    midZ: _midPt.z,
     steps: _steps,
     samples: _samples,
     thetaA: _thetaA,
@@ -1099,7 +1261,8 @@ function _sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz, _radOpt) {
   if (!_sb_lvl) return false;
   try {
     let _Pos = _sb_cls("net.minecraft.core.BlockPos");
-    let _r = Math.max(19, Math.min(40, Number(_radOpt || 26)));
+    let _rawR = (_radOpt !== undefined && _radOpt !== null && isFinite(Number(_radOpt))) ? Number(_radOpt) : 14;
+    let _r = Math.max(8, Math.min(14, _rawR));
     let _pts = [
       [_ox, _oz],
       [_ox - _r, _oz - _r],
@@ -1206,9 +1369,21 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
     ? (_SB_ARCH_MANIFEST[_opKey] || _SB_ARCH_MANIFEST[(_sb_op.owner === "friendly") ? ("outposts/friendly_t" + Math.max(1, Number(_sb_op.mainLv || 1))) : ("outposts/enemy_t" + Math.max(1, Number(_sb_op.tier || 1)))])
     : null;
   let _opRadius = _sb_getOutpostFootprintRadius(_sb_p, _sb_op, _opMan);
-  if (!_sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz, _opRadius)) {
-    return null;
+  let _tempFlBoxOp = null;
+  if (!_sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz, Math.min(14, _opRadius))) {
+    if ((Number(_sb_op.idx) === 0 || _forceRebuild) && _sb_srv) {
+      _tempFlBoxOp = { x0: _ox - 16, z0: _oz - 16, x1: _ox + 16, z1: _oz + 16 };
+      try {
+        _sb_srv.runCommandSilent("forceload add " + _tempFlBoxOp.x0 + " " + _tempFlBoxOp.z0 + " " + _tempFlBoxOp.x1 + " " + _tempFlBoxOp.z1);
+        if (typeof _sb_lvl.getChunk === "function") {
+          _sb_lvl.getChunk(_ox >> 4, _oz >> 4);
+        }
+      } catch (_eFlOp) {}
+    } else if (!_forceRebuild) {
+      return null;
+    }
   }
+  try {
   let _allOps = _sb_buildWarfrontOutpostList(_sb_p);
   let _oy = _sb_p.contains("sb_wf_y_" + _sb_op.idx)
     ? Math.max(63, Math.min(160, _sb_p.getInt("sb_wf_y_" + _sb_op.idx)))
@@ -1320,6 +1495,11 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
   }
 
   // Stamp multi-tile v2 StarCraft-style faction outpost centered accurately via center_rel
+  if (_forceRebuild && typeof _sb_relocateNpcsBeforeBuild === "function") {
+    try {
+      _sb_relocateNpcsBeforeBuild(_sb_lvl, _ox - _opRadius - 2, _oy - 4, _oz - _opRadius - 2, _ox + _opRadius + 2, _oy + 28, _oz + _opRadius + 2, { x: _ox + 0.5, y: _oy + 1.5, z: _oz + 0.5 });
+    } catch (_eRelocOp) {}
+  }
   let _opHalfX = (_opMan && Array.isArray(_opMan.center_rel)) ? Math.floor(Number(_opMan.center_rel[0])) : ((_opMan && Array.isArray(_opMan.size)) ? Math.floor(Number(_opMan.size[0]) / 2) : 14);
   let _opHalfZ = (_opMan && Array.isArray(_opMan.center_rel)) ? Math.floor(Number(_opMan.center_rel[2])) : ((_opMan && Array.isArray(_opMan.size)) ? Math.floor(Number(_opMan.size[2]) / 2) : 14);
   if (typeof _sb_placeArchTemplate === "function") {
@@ -1332,6 +1512,9 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
       _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _fbKey, _ox - _fbHx, _oy - 1, _oz - _fbHz, "none", "outpost_" + _sb_op.idx, false);
     }
   }
+  try {
+    _sb_applyOutpostCreepGradient(_sb_lvl, _sb_p, _sb_op, _oy, _opRadius, !_isF);
+  } catch (_eCreepGrad) {}
 
   // Re-ensure dynamic Bezier road-angle gate cutouts & approach apron at outer ring
   for (let _dx = -(_opRadius + 2); _dx <= (_opRadius + 2); _dx++) {
@@ -1384,12 +1567,15 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
         _owUuidF = _sb_srv.players.get(0).uuid;
       }
     } catch (_eOwF) {}
+    let _fRoles = ["sb_role_rifleman", "sb_role_heavy", "sb_role_medic", "sb_role_marksman", "sb_role_sapper", "sb_role_at"];
     for (let _gi = 0; _gi < 2; _gi++) {
-      let _g = _sb_lvl.createEntity(_gi === 0 ? "recruits:recruit_shieldman" : "recruits:crossbowman");
+      let _g = _sb_lvl.createEntity("easy_npc:humanoid");
       if (_g) {
         let _spG = _sb_findPassableSpawnPos(_sb_lvl, _ox + (_gi === 0 ? -3 : 3), _oy, _oz + 3, 5, false);
         _g.setPosition(_spG.x + 0.5, _spG.y, _spG.z + 0.5);
         _g.addTag("sb_base_guard");
+        _g.addTag("sb_tactical_ai");
+        _g.addTag(_fRoles[(_sb_op.idx + _gi) % _fRoles.length]);
         if (typeof _g.setPersistenceRequired === "function") _g.setPersistenceRequired();
         _g.spawn();
         _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_g));
@@ -1409,8 +1595,31 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
   if (_curCoords.indexOf(_coordTok) === -1) {
     _sb_p.putString("sb_wf_coords_json", _curCoords ? (_curCoords + ";" + _coordTok) : _coordTok);
   }
+  if (_isF && _tier >= 2) {
+    try {
+      let _layOp = (typeof _sb_reserveBaseLayoutSlots === "function")
+        ? _sb_reserveBaseLayoutSlots(_sb_p, _sb_p.getInt("sb_core_x"), _sb_p.getInt("sb_core_y"), _sb_p.getInt("sb_core_z"), _sb_getWallRadius(_sb_p.getInt("sb_wall_lv")))
+        : null;
+      if (_layOp && _layOp.reserved_slots && _layOp.reserved_slots.outpost_bays) {
+        _layOp.reserved_slots.outpost_bays[String(_sb_op.idx)] = { x: _ox, y: _oy, z: _oz, tier: _tier, radius: _opRadius };
+        _sb_p.putString("sb_base_layout_json", JSON.stringify(_layOp));
+      }
+    } catch (_eOpLay) {}
+  }
   _sb_onWarfrontOutpostMaterialized(_sb_srv, _sb_lvl, _sb_p, _sb_op, _oy, _forceRebuild ? "rebuild" : "materialize");
+  if (typeof _SB_HOOKS === "object" && _SB_HOOKS && Array.isArray(_SB_HOOKS.postOutpostBuild)) {
+    for (let _hOp = 0; _hOp < _SB_HOOKS.postOutpostBuild.length; _hOp++) {
+      try { _SB_HOOKS.postOutpostBuild[_hOp](_sb_srv, _sb_lvl, _sb_p, _sb_op, _oy, _tier); } catch (_ePostOp) {}
+    }
+  }
   return _oy;
+  } finally {
+    if (_tempFlBoxOp && _sb_srv) {
+      try {
+        _sb_srv.runCommandSilent("forceload remove " + _tempFlBoxOp.x0 + " " + _tempFlBoxOp.z0 + " " + _tempFlBoxOp.x1 + " " + _tempFlBoxOp.z1);
+      } catch (_eRmFlOp) {}
+    }
+  }
 }
 
 function _sb_isOutpostCoreOrChestBlock(_sb_p, _sb_bx, _sb_by, _sb_bz) {
@@ -1440,7 +1649,21 @@ function _sb_tickOutpostGradualRepair(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
   if (!_sb_srv || !_sb_lvl || !_sb_p || !_sb_op) return { repaired: 0, remaining: 0 };
   let _ox = _sb_op.x;
   let _oz = _sb_op.z;
-  let _oy = _sb_oy;
+  if (!isFinite(Number(_ox)) || !isFinite(Number(_oz))) return { repaired: 0, remaining: 0 };
+  let _oy = (_sb_oy !== null && _sb_oy !== undefined && _sb_oy !== "" && typeof _sb_oy !== "boolean" && isFinite(Number(_sb_oy)))
+    ? Math.round(Number(_sb_oy))
+    : null;
+  if (_oy === null) {
+    if (_sb_p.contains("sb_wf_y_" + _sb_op.idx)) {
+      _oy = _sb_p.getInt("sb_wf_y_" + _sb_op.idx);
+    } else if (typeof _sb_findSurfaceY === "function") {
+      let _surfY = _sb_findSurfaceY(_sb_lvl, _ox, _oz);
+      if (_surfY !== null && _surfY !== undefined && _surfY !== "" && typeof _surfY !== "boolean" && isFinite(Number(_surfY))) {
+        _oy = Math.round(Number(_surfY));
+      }
+    }
+  }
+  if (_oy === null || !isFinite(Number(_oy))) return { repaired: 0, remaining: 0 };
   let _isF = (_sb_op.owner === "friendly");
   let _tier = Math.max(1, Math.min(5, Number(_sb_op.tier || 1)));
   let _cap = Math.max(1, Number(_sb_maxBlocks || 4));
@@ -1635,14 +1858,28 @@ function _sb_equipFriendlySoldier(_sb_ent, _sb_tlv, _sb_ownerUuid) {
     _setSlotSafe(_sb_EqSlot.FEET, "minecraft:netherite_boots");
   }
 
+  // M4: Ensure EasyNPC tactical units receive real TaCZ firearms via StarfallCombatBridge
+  if (_sb_type === "easy_npc:humanoid" || _sb_type === "easy_npc:humanoid_slim") {
+    try {
+      if (_sb_ent.tags && !_sb_ent.tags.contains("sb_tactical_ai")) {
+        _sb_ent.addTag("sb_tactical_ai");
+      }
+      _sb_cls("com.starfall.bridge.StarfallCombatBridge").ensureTacticalLoadout(_sb_ent);
+      return;
+    } catch (_eTacEq) {}
+  }
+
   let _swordId = (_lv >= 5) ? "minecraft:netherite_sword" : ((_lv >= 3) ? "minecraft:diamond_sword" : "minecraft:iron_sword");
-  if (_sb_type === "recruits:crossbowman") {
+  let _isCrossbowRole = (_sb_type === "crossbowman" || (_sb_ent && _sb_ent.tags && _sb_ent.tags.contains("sb_role_crossbowman")));
+  let _isBowRole = (_sb_type === "bowman" || (_sb_ent && _sb_ent.tags && _sb_ent.tags.contains("sb_role_bowman")));
+  let _isShieldRole = (_sb_type === "shieldman" || (_sb_ent && _sb_ent.tags && _sb_ent.tags.contains("sb_role_shieldman")));
+  if (_isCrossbowRole) {
     _setSlotSafe(_sb_EqSlot.MAINHAND, "minecraft:crossbow");
     try { _sb_ent.getInventory().addItem(Item.of("minecraft:arrow", 64)); } catch (_eAr1) {}
-  } else if (_sb_type === "recruits:bowman") {
+  } else if (_isBowRole) {
     _setSlotSafe(_sb_EqSlot.MAINHAND, (_lv >= 2) ? "minecraft:crossbow" : "minecraft:bow");
     try { _sb_ent.getInventory().addItem(Item.of("minecraft:arrow", 64)); } catch (_eAr2) {}
-  } else if (_sb_type === "recruits:recruit_shieldman") {
+  } else if (_isShieldRole) {
     _setSlotSafe(_sb_EqSlot.MAINHAND, _swordId);
     _setSlotSafe(_sb_EqSlot.OFFHAND, "minecraft:shield");
   } else {
@@ -1683,15 +1920,11 @@ function _sb_getPersonalGuardUpgradeSpec(_sb_track, _sb_curLv) {
 function _sb_resolveHiredRoleFromEntity(_sb_ent) {
   try {
     if (_sb_ent && _sb_ent.tags) {
-      if (_sb_ent.tags.contains("sb_hired_type_shieldman")) return "shieldman";
-      if (_sb_ent.tags.contains("sb_hired_type_crossbowman")) return "crossbowman";
-      if (_sb_ent.tags.contains("sb_hired_type_bowman")) return "bowman";
+      if (_sb_ent.tags.contains("sb_hired_type_shieldman") || _sb_ent.tags.contains("sb_role_shieldman")) return "shieldman";
+      if (_sb_ent.tags.contains("sb_hired_type_crossbowman") || _sb_ent.tags.contains("sb_role_crossbowman")) return "crossbowman";
+      if (_sb_ent.tags.contains("sb_hired_type_bowman") || _sb_ent.tags.contains("sb_role_bowman")) return "bowman";
     }
   } catch (_eT) {}
-  let _t = String(_sb_ent ? (_sb_ent.type || "") : "");
-  if (_t === "recruits:recruit_shieldman") return "shieldman";
-  if (_t === "recruits:crossbowman") return "crossbowman";
-  if (_t === "recruits:bowman") return "bowman";
   return "shieldman";
 }
 
@@ -2142,12 +2375,13 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
   let _baseTbl = [6, 8, 10, 12, 15];
   let _want = Math.min(_capMax - _defCnt, Math.max(4, Math.round(_baseTbl[_tier - 1] * Number(_scale.capMult || 1.0) * Math.min(2.0, _sf.total))));
   let _pools = {
-    1: ["minecraft:zombie", "minecraft:skeleton"],
-    2: ["minecraft:zombie", "minecraft:pillager", "minecraft:skeleton", "minecraft:creeper"],
-    3: ["minecraft:vindicator", "minecraft:pillager", "minecraft:blaze", "minecraft:skeleton"],
-    4: ["minecraft:vindicator", "minecraft:witch", "minecraft:blaze", "minecraft:pillager"],
-    5: ["minecraft:vindicator", "minecraft:evoker", "minecraft:blaze", "minecraft:witch"]
+    1: ["easy_npc:humanoid", "minecraft:zombie", "easy_npc:humanoid"],
+    2: ["easy_npc:humanoid", "minecraft:pillager", "easy_npc:humanoid", "minecraft:zombie"],
+    3: ["easy_npc:humanoid", "minecraft:vindicator", "easy_npc:humanoid", "minecraft:blaze"],
+    4: ["easy_npc:humanoid", "minecraft:vindicator", "easy_npc:humanoid", "minecraft:blaze"],
+    5: ["easy_npc:humanoid", "minecraft:evoker", "easy_npc:humanoid", "minecraft:blaze"]
   };
+  let _eRoles = ["sb_role_rifleman", "sb_role_heavy", "sb_role_at", "sb_role_marksman", "sb_role_breacher"];
   let _pool = _pools[_tier] || _pools[1];
   let _hpMult = [1.0, 1.15, 1.35, 1.55, 1.80][_tier - 1] * Math.min(2.8, _sf.total);
   let _Comp = _sb_cls("net.minecraft.network.chat.Component");
@@ -2191,6 +2425,11 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
       _m.addTag("sb_cap_defender");
       _m.addTag("sb_lane_enemy");
       _m.addTag("sb_lane_id_" + _sb_op.lane);
+      if (String(_spec.id) === "easy_npc:humanoid") {
+        _m.addTag("sb_tactical_ai");
+        _m.addTag("sb_enemy_humanoid");
+        _m.addTag(_eRoles[_i % _eRoles.length]);
+      }
       _m.setCustomName(_Comp.literal(_spec.elite ? ("§4[Lv" + _tier + " 據點反擊精銳]") : ("§c[Lv" + _tier + " 據點反擊軍]")));
       _m.setCustomNameVisible(true);
       try {
@@ -2255,7 +2494,22 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
   _sb_removeOutpostCapBossbar(_sb_srv, _sb_op.idx);
   let _tickCapNow = Number(_sb_srv.tickCount);
   _sb_p.putInt("sb_wf_grepulse_cd_" + _sb_op.idx, _tickCapNow + 1200);
-  _sb_p.putInt("sb_wf_truce_until_" + _sb_op.idx, _tickCapNow + 12000);
+  // M4: 90s (1800t) prep truce -> counterattack
+  _sb_p.putInt("sb_wf_truce_until_" + _sb_op.idx, _tickCapNow + 1800);
+  // M4: 40-50% alloy repair restoration on recaptured micro-upgrades
+  let _histMain = Math.max(0, _sb_p.getInt("sb_wf_max_lv_" + _sb_op.idx));
+  if (_histMain >= 1) {
+    let _repairFrac = 0.45;
+    let _restoredMain = Math.max(1, Math.round(_histMain * _repairFrac));
+    _sb_op.mainLv = _restoredMain;
+    _sb_p.putInt("sb_wf_main_lv_" + _sb_op.idx, _restoredMain);
+    let _ammoH = _sb_p.getInt("sb_wf_ammo_lv_" + _sb_op.idx);
+    let _vehH = _sb_p.getInt("sb_wf_veh_depot_lv_" + _sb_op.idx);
+    let _resH = _sb_p.getInt("sb_wf_resupply_lv_" + _sb_op.idx);
+    if (_ammoH > 0) _sb_p.putInt("sb_wf_ammo_lv_" + _sb_op.idx, Math.max(1, Math.round(_ammoH * 0.5)));
+    if (_vehH > 0) _sb_p.putInt("sb_wf_veh_depot_lv_" + _sb_op.idx, Math.max(1, Math.round(_vehH * 0.5)));
+    if (_resH > 0) _sb_p.putInt("sb_wf_resupply_lv_" + _sb_op.idx, Math.max(1, Math.round(_resH * 0.5)));
+  }
   try {
     let _AABB_clr = _sb_cls("net.minecraft.world.phys.AABB");
     let _clrBox = new _AABB_clr(_sb_op.x - 28, _sb_oy - 6, _sb_op.z - 28, _sb_op.x + 28, _sb_oy + 18, _sb_op.z + 28);
@@ -2272,14 +2526,20 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
   _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, true);
   let _capRad = _sb_getOutpostFootprintRadius(_sb_p, _sb_op, null);
   if (typeof _sb_resyncRoadsForEndpoint === "function") {
-    _sb_resyncRoadsForEndpoint(_sb_srv, _sb_lvl, _sb_p, "op_" + _sb_op.idx, _sb_op.x, _sb_oy, _sb_op.z, _capRad);
+    _sb_resyncRoadsForEndpoint(_sb_lvl, _sb_p, "op_" + _sb_op.idx, _capRad, 2, _sb_oy, _sb_srv);
   }
   _sb_onWarfrontOutpostMaterialized(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, "captured_friendly");
 
-  let _gTypes = ["recruits:recruit_shieldman", "recruits:crossbowman", "recruits:recruit"];
-  let _gNames = ["§a[據點駐守盾兵]", "§a[據點駐守弩兵]", "§a[據點駐守步兵]"];
+  let _gTypes = ["easy_npc:humanoid", "easy_npc:humanoid", "easy_npc:humanoid"];
+  let _gNames = ["§a[據點突擊步兵]", "§a[據點戰地醫護]", "§a[據點精準射手]"];
+  let _gRoles = ["sb_role_rifleman", "sb_role_medic", "sb_role_marksman"];
   for (let _gi = 0; _gi < 3; _gi++) {
-    _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _gTypes[_gi], _sb_op.x + (_gi - 1) * 2, _sb_oy, _sb_op.z + 3, true, _gNames[_gi], _sb_op.lane, _sb_p, null);
+    let _ug = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _gTypes[_gi], _sb_op.x + (_gi - 1) * 2, _sb_oy, _sb_op.z + 3, true, _gNames[_gi], _sb_op.lane, _sb_p, null);
+    if (_ug) {
+      _ug.addTag("sb_tactical_ai");
+      _ug.addTag(_gRoles[_gi]);
+      try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").ensureTacticalLoadout(_ug); } catch (_eTlC) {}
+    }
   }
   _sb_p.putInt("sb_wf_ecap_fp_" + _sb_op.idx, 0);
 
@@ -2421,7 +2681,8 @@ function _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy) {
   _sb_removeOutpostCapBossbar(_sb_srv, _sb_op.idx);
   let _eLockTick = Number(_sb_srv.tickCount);
   _sb_p.putInt("sb_wf_grepulse_cd_" + _sb_op.idx, _eLockTick + 1200);
-  _sb_p.putInt("sb_wf_truce_until_" + _sb_op.idx, _eLockTick + 12000);
+  // M4: 90s (1800t) prep truce -> counterattack
+  _sb_p.putInt("sb_wf_truce_until_" + _sb_op.idx, _eLockTick + 1800);
   try {
     let _AABBf = _sb_cls("net.minecraft.world.phys.AABB");
     let _cxF = Number(_sb_p.getInt("sb_core_x"));
@@ -2445,7 +2706,7 @@ function _sb_enemyCaptureOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy) {
   _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, true);
   let _eCapRad = _sb_getOutpostFootprintRadius(_sb_p, _sb_op, null);
   if (typeof _sb_resyncRoadsForEndpoint === "function") {
-    _sb_resyncRoadsForEndpoint(_sb_srv, _sb_lvl, _sb_p, "op_" + _sb_op.idx, _sb_op.x, _sb_oy, _sb_op.z, _eCapRad);
+    _sb_resyncRoadsForEndpoint(_sb_lvl, _sb_p, "op_" + _sb_op.idx, _eCapRad, 2, _sb_oy, _sb_srv);
   }
   _sb_onWarfrontOutpostMaterialized(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, "captured_enemy");
 
@@ -2542,7 +2803,7 @@ function _sb_tickOutpostEnemyBlockBreach(_sb_srv, _sb_lvl, _sb_p, _op, _oy, _inZ
 
 function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return;
-  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return;
+  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_afk_paused") || _sb_p.getBoolean("sb_victory")) return;
 
   let _ops = _sb_buildWarfrontOutpostList(_sb_p);
   let _allPls = [];
@@ -2695,6 +2956,7 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
     }
 
     let _inZone = [];
+    let _nearApproach = [];
     let _barPls = new _ArrayList();
     let _show0 = false;
 
@@ -2704,7 +2966,16 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
       let _dz = Number(_pl.z) - (_op.z + 0.5);
       let _dy = Math.abs(Number(_pl.y) - _oy);
       let _d2 = _dx * _dx + _dz * _dz;
-      if (_d2 <= (18 * 18) && _dy <= 14) _inZone.push(_pl);
+      // M4 Inner-Room Capture: r <= 5.5m, same floor (dy <= 3.0), unobstructed LOS to core
+      if (_d2 <= (5.5 * 5.5) && _dy <= 3.0) {
+        if (_sb_hasUnobstructedCoreLos(_sb_lvl, _pl, _op.x, _oy, _op.z)) {
+          _inZone.push(_pl);
+        } else {
+          _nearApproach.push(_pl);
+        }
+      } else if (_d2 <= (16 * 16) && _dy <= 10) {
+        _nearApproach.push(_pl);
+      }
       if (_d2 <= (30 * 30) && _dy <= 20) {
         if (typeof _pl.getUUID === "function" && !_sb_testPl) {
           _barPls.add(_pl);
@@ -2723,7 +2994,32 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
     let _progFp = _sb_p.getInt(_fpKey);
     let _stage = _sb_p.getInt(_stKey);
 
+    // Count inner-room enemy guards (r <= 8m, same floor) that MUST be cleared before capturing
+    let _innerGuards = 0;
     if (_inZone.length > 0 && !_inTruce) {
+      let _innerBox = new _AABB(_op.x - 8, _oy - 2, _op.z - 8, _op.x + 8, _oy + 6, _op.z + 8);
+      let _innerEnts = _sb_lvl.getEntitiesWithin(_innerBox);
+      for (let _iei = 0; _iei < _innerEnts.size(); _iei++) {
+        let _ie = _innerEnts.get(_iei);
+        if (_ie && _ie.isAlive() && _sb_isHostileEnemy(_ie) && !_sb_isFriendlyDefender(_ie)) {
+          _innerGuards++;
+        }
+      }
+    }
+
+    if (_inZone.length > 0 && !_inTruce && _innerGuards > 0) {
+      if (_barPls.size() > 0) {
+        _sb_setOutpostCapBossbar(_sb_srv, _op, Math.floor(_progFp / 10), _inZone.length, _barPls, true);
+      }
+      if (_sb_tick % 40 === 0) {
+        let _CompG = _sb_cls("net.minecraft.network.chat.Component");
+        for (let _gi = 0; _gi < _inZone.length; _gi++) {
+          try {
+            _inZone[_gi].displayClientMessage(_CompG.literal("§c[內室清剿未完成] §f請肅清核心內室剩餘 §e" + _innerGuards + " 名§f守衛方能佔領！"), true);
+          } catch (_eIg) {}
+        }
+      }
+    } else if (_inZone.length > 0 && !_inTruce) {
       let _hostiles = 0;
       let _countedJavaE = false;
       try {
@@ -2773,13 +3069,13 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
       let _pName = (_pct >= 50) ? "minecraft:soul_fire_flame" : "minecraft:flame";
       let _ringOkE = false;
       try {
-        _ringOkE = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleRing(_sb_lvl, _pName, _op.x + 0.5, _oy + 1.3, _op.z + 0.5, 18.0, 16));
+        _ringOkE = Boolean(_sb_cls("com.starfall.bridge.StarfallServerHotpaths").spawnParticleRing(_sb_lvl, _pName, _op.x + 0.5, _oy + 1.3, _op.z + 0.5, 5.5, 16));
       } catch (_eRe1) {}
       if (!_ringOkE) {
         for (let _ki = 0; _ki < 16; _ki++) {
           let _ka = (_ki / 16) * Math.PI * 2;
-          let _px = (_op.x + 0.5 + Math.cos(_ka) * 18).toFixed(2);
-          let _pz = (_op.z + 0.5 + Math.sin(_ka) * 18).toFixed(2);
+          let _px = (_op.x + 0.5 + Math.cos(_ka) * 5.5).toFixed(2);
+          let _pz = (_op.z + 0.5 + Math.sin(_ka) * 5.5).toFixed(2);
           _sb_srv.runCommandSilent("particle " + _pName + " " + _px + " " + (_oy + 1.3) + " " + _pz + " 0.1 0.2 0.1 0.01 1");
         }
       }
@@ -2909,6 +3205,8 @@ function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_r
           _cg.A.yHint = _sb_p.contains("sb_wf_y_" + _cg.A.opIdx) ? _sb_p.getInt("sb_wf_y_" + _cg.A.opIdx) : null;
         } else if (_cg.A.kind === "citadel") {
           _cg.A.yHint = _citY;
+        } else if (_cg.A.kind === "mine" && _cg.A.mineId) {
+          _cg.A.yHint = _sb_p.contains("sb_rig_y_" + _cg.A.mineId) ? _sb_p.getInt("sb_rig_y_" + _cg.A.mineId) : null;
         }
       }
       if (_cg.B) {
@@ -2916,6 +3214,8 @@ function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_r
           _cg.B.yHint = _sb_p.contains("sb_wf_y_" + _cg.B.opIdx) ? _sb_p.getInt("sb_wf_y_" + _cg.B.opIdx) : null;
         } else if (_cg.B.kind === "citadel") {
           _cg.B.yHint = _citY;
+        } else if (_cg.B.kind === "mine" && _cg.B.mineId) {
+          _cg.B.yHint = _sb_p.contains("sb_rig_y_" + _cg.B.mineId) ? _sb_p.getInt("sb_rig_y_" + _cg.B.mineId) : null;
         }
       }
       let _nowHasA = (_cg.A && _cg.A.yHint !== null && _cg.A.yHint !== undefined);
@@ -2975,7 +3275,8 @@ function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_r
     south: [{ x: _sb_cx, z: _sb_cz + _baseEdgeR + 10, yHint: _ySouth, opIdx: -1 }],
     north: [{ x: _sb_cx, z: _sb_cz - _baseEdgeR - 10, yHint: _yNorth, opIdx: -1 }],
     west: [{ x: _sb_cx - _baseEdgeR - 10, z: _sb_cz, yHint: _yWest, opIdx: -1 }],
-    edges: []
+    edges: [],
+    mineSpurs: []
   };
   let _lanes = ["center", "east", "south", "north", "west"];
   for (let _li = 0; _li < _lanes.length; _li++) {
@@ -3005,17 +3306,20 @@ function _sb_getWarfrontLaneRoutes(_sb_p, _sb_ops, _sb_cx, _sb_cy, _sb_cz, _sb_r
         if (_tok === "base_south") return _ySouth;
         if (_tok === "base_north") return _yNorth;
         if (_tok === "base_west") return _yWest;
+        if (_pt.kind === "mine" && _pt.mineId) return _sb_p.contains("sb_rig_y_" + _pt.mineId) ? _sb_p.getInt("sb_rig_y_" + _pt.mineId) : _sb_cy;
         if (_tok && _tok.indexOf("citadel_") === 0) return _citY;
         return _sb_cy;
       };
       _geom.A.yHint = _resolveYHint(_ed.a, _geom.A);
       _geom.B.yHint = _resolveYHint(_ed.b, _geom.B);
       _routes.edges.push(_geom);
+      if (_ed.lane === "mine_spur") _routes.mineSpurs.push(_geom);
     }
   }
   if (_cacheObj) {
     _cacheObj.routesKey = _routeKey;
     _cacheObj.routes = _routes;
+    _cacheObj.mineSpurs = _routes.mineSpurs;
   }
   return _routes;
 }
@@ -3350,11 +3654,12 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
     let _steps = _geom.steps;
     let _curKey = "sb_wf_seg_cur_" + _segKey;
     let _yKey = "sb_wf_seg_y_" + _segKey;
+    let _roadMeta = _sb_hydrateWarfrontRoadMeta(_sb_p, _segKey);
     let _segState = _sb_wfSegmentCache.segs[_segKey];
     if (!_segState) {
       let _savedCur = _sb_p.contains(_curKey) ? _sb_p.getInt(_curKey) : 0;
       let _savedY = _sb_p.contains(_yKey) ? _sb_p.getInt(_yKey) : null;
-      _segState = { cursor: _savedCur, lastDeckY: _savedY, steps: _steps, done: (_savedCur > _steps), wps: [], cols: [], x: _A.x, z: _A.z, elev: null, elevHasB: null, elevYA: null, elevYB: null, elevCursor: -1 };
+      _segState = { cursor: _savedCur, lastDeckY: _savedY, steps: _steps, done: (_savedCur > _steps), wps: [], cols: [], x: _A.x, z: _A.z, elev: null, elevHasB: null, elevYA: null, elevYB: null, elevCursor: -1, meta: _roadMeta };
       _sb_wfSegmentCache.segs[_segKey] = _segState;
     }
     _segState.steps = _steps;
@@ -3395,6 +3700,8 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
         _sb_lvl.isLoaded(new _Pos(_tx - 6, 64, _tz - 6));
     };
 
+    let _yA = Math.max(63, Math.min(84, _sb_cy));
+    try {
     if (_canBuildThisEdge) {
       let _smProbe = _geom.samples[_segState.cursor];
       if (!_ensureTempForceload(_smProbe.rx, _smProbe.rz)) {
@@ -3429,7 +3736,7 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
 
     let _hasA = (_A.yHint !== null && _A.yHint !== undefined);
     let _hasB = (_B.yHint !== null && _B.yHint !== undefined);
-    let _yA = _hasA ? Number(_A.yHint) : Math.max(63, Math.min(84, _sb_cy));
+    _yA = _hasA ? Number(_A.yHint) : Math.max(63, Math.min(84, _sb_cy));
     let _yB = _hasB ? Number(_B.yHint) : _yA;
 
     if (_canBuildThisEdge && _segState.cursor <= _steps && _budget > 0) {
@@ -3825,10 +4132,21 @@ function _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _sb_ops, _sb_cx
       if (!_segState.done) _allEdgesDone = false;
       _sb_p.putInt("sb_wf_seg_cur_" + _segKey, _segState.cursor);
       if (_segState.lastDeckY !== null) _sb_p.putInt("sb_wf_seg_y_" + _segKey, _segState.lastDeckY);
+      let _hasBridgeCol = false;
+      for (let _bi = 0; _bi < _segState.cols.length; _bi++) {
+        if (_segState.cols[_bi] && _segState.cols[_bi].bridge) { _hasBridgeCol = true; break; }
+      }
+      _sb_p.putBoolean("sb_wf_road_bridge_" + _segKey, _hasBridgeCol);
+      _roadMeta.bridge = _hasBridgeCol;
+      _sb_dispatchRoadSegmentTier(_sb_srv, _sb_lvl, _sb_p, _geom, _roadMeta);
     }
-    if (_tempFlBox) {
-      _sb_srv.runCommandSilent("forceload remove " + _tempFlBox.x0 + " " + _tempFlBox.z0 + " " + _tempFlBox.x1 + " " + _tempFlBox.z1);
-      _tempFlBox = null;
+    } finally {
+      if (_tempFlBox) {
+        try {
+          _sb_srv.runCommandSilent("forceload remove " + _tempFlBox.x0 + " " + _tempFlBox.z0 + " " + _tempFlBox.x1 + " " + _tempFlBox.z1);
+        } catch (_eRmFlSeg) {}
+        _tempFlBox = null;
+      }
     }
 
     if (_segState.cols.length === 0 && _segState.cursor > 0) {
@@ -4104,7 +4422,7 @@ function _sb_rescueWaterStuckUnits(_sb_lvl, _ents, _laneTargets, _sb_tick, _isFr
 function _sb_tickAbstractWarfrontPush(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return 0;
   if (_sb_tick % 200 !== 0) return 0;
-  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return 0;
+  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_afk_paused") || _sb_p.getBoolean("sb_victory")) return 0;
   let _ops = _sb_buildWarfrontOutpostList(_sb_p);
   if (!_ops || _ops.length === 0) return 0;
   let _pls = _sb_srv.players;
@@ -4334,7 +4652,7 @@ function _sb_spawnOutpostGuardRepulse(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
 
 function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_testPl) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return;
-  if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return;
+  if (_sb_p.getBoolean("sb_paused") || (!_sb_testPl && (_sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_afk_paused"))) || _sb_p.getBoolean("sb_victory")) return;
 
   try { _sb_tickAbstractWarfrontPush(_sb_srv, _sb_lvl, _sb_p, _sb_tick); } catch (_eAbsWf) {}
 
@@ -4346,6 +4664,16 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
   let _rx = _sb_p.getInt("sb_citadel_x");
   let _rz = _sb_p.getInt("sb_citadel_z");
 
+  let _hasOverworldPl = false;
+  if (_pls) {
+    for (let _piChk = 0; _piChk < _pls.size(); _piChk++) {
+      let _plChk = _pls.get(_piChk);
+      if (_plChk && !_plChk.isSpectator() && String(_plChk.level.dimension) === "minecraft:overworld") {
+        _hasOverworldPl = true;
+        break;
+      }
+    }
+  }
   let _candOps = [];
   for (let _oi = 0; _oi < _ops.length; _oi++) {
     let _op = _ops[_oi];
@@ -4361,6 +4689,9 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     if (_sb_testPl) {
       let _td2 = Math.pow(Number(_sb_testPl.x) - _op.x, 2) + Math.pow(Number(_sb_testPl.z) - _op.z, 2);
       if (_td2 < _minPlDist2) _minPlDist2 = _td2;
+    }
+    if (!_hasOverworldPl && !_sb_testPl) {
+      _minPlDist2 = Math.pow(Number(_cx) - _op.x, 2) + Math.pow(Number(_cz) - _op.z, 2);
     }
     if (_minPlDist2 <= (220 * 220)) {
       _candOps.push({ op: _op, d2: _minPlDist2 });
@@ -4431,6 +4762,11 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
   if (_activeOps.length === 0) return;
 
   try {
+    _sb_ensureFlankPois(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _rx, _rz);
+    _sb_tickEnemyAaNetAndRoadArtillery(_sb_srv, _sb_lvl, _sb_p, _ops, _rx, _rz, _sb_tick);
+  } catch (_ePoiAa) {}
+
+  try {
     _sb_ensureWarfrontLaneSegments(_sb_srv, _sb_lvl, _sb_p, _ops, _cx, _cy, _cz, _rx, _rz, _sb_testPl);
   } catch (_eSeg) {
     console.warn("[StarfallBastion] Warfront bridge segment error: " + _eSeg);
@@ -4470,8 +4806,8 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
   let _lastWave = _sb_p.contains("sb_wf_last_wave_tick") ? _sb_p.getInt("sb_wf_last_wave_tick") : 0;
   let _day1Grace = (_dayNum === 1 && _isDay);
   let _fTypes = (_troopLv >= 2)
-    ? ["recruits:recruit_shieldman", "recruits:crossbowman", "recruits:recruit", "recruits:bowman"]
-    : ["recruits:recruit", "recruits:bowman"];
+    ? ["easy_npc:humanoid", "easy_npc:humanoid", "easy_npc:humanoid", "easy_npc:humanoid"]
+    : ["easy_npc:humanoid", "easy_npc:humanoid"];
   let _garrisonBonusSum = 0;
   for (let _giB = 0; _giB < _activeOps.length; _giB++) {
     let _aoB = _activeOps[_giB];
@@ -4485,11 +4821,18 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
     if (String(_laneF[_fiG].type || "") === "minecraft:iron_golem") _fGolemCnt++;
   }
 
-  if (_lastWave === 0 || (_sb_tick - _lastWave) >= 360) {
+  let _globalWaveDue = (_lastWave === 0 || _sb_tick < _lastWave || (_sb_tick - _lastWave) >= 360);
+  if (_globalWaveDue) {
     _sb_p.putInt("sb_wf_last_wave_tick", _sb_tick);
-    for (let _ai = 0; _ai < _activeOps.length; _ai++) {
-      let _ao = _activeOps[_ai];
-      if (_ao.op.owner === "friendly") {
+  }
+  for (let _ai = 0; _ai < _activeOps.length; _ai++) {
+    let _ao = _activeOps[_ai];
+    let _opWaveKey = "sb_wf_last_wave_tick_" + _ao.op.idx;
+    let _opLastWave = _sb_p.contains(_opWaveKey) ? _sb_p.getInt(_opWaveKey) : 0;
+    let _opWaveDue = _globalWaveDue || (_opLastWave === 0 || _sb_tick < _opLastWave || (_sb_tick - _opLastWave) >= 360);
+    if (!_opWaveDue) continue;
+    _sb_p.putInt(_opWaveKey, _sb_tick);
+    if (_ao.op.owner === "friendly") {
         let _gLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _ao.op.idx)));
         let _localF = 0;
         let _localGolems = 0;
@@ -4503,12 +4846,19 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
         let _localFCap = _friendlyPerOutpost + _gLv * 2 + 2;
         let _fWant = (_isDay ? _friendlyPerOutpost : Math.max(1, Math.floor(_friendlyPerOutpost / 2))) + _gLv;
         let _fTypesOp = (_gLv >= 2)
-          ? ["recruits:recruit_shieldman", "recruits:crossbowman", "recruits:recruit_shieldman", "recruits:crossbowman"]
+          ? ["easy_npc:humanoid", "easy_npc:humanoid", "easy_npc:humanoid", "easy_npc:humanoid"]
           : _fTypes;
+        let _fRolesLane = ["sb_role_rifleman", "sb_role_heavy", "sb_role_at", "sb_role_medic", "sb_role_marksman", "sb_role_sapper"];
         for (let _wiF = 0; _wiF < _fWant && _localF < _localFCap && _laneF.length < _effectiveLaneCap; _wiF++) {
           let _ft = _fTypesOp[_wiF % _fTypesOp.length];
           let _u = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _ft, _ao.op.x + 2 + (_wiF % 3), _ao.oy, _ao.op.z + 2 + Math.floor(_wiF / 3), true, "§a[戰線Lv" + _troopLv + "精兵 " + _ao.op.code + "]", _ao.op.lane, _sb_p, null);
-          if (_u) { _laneF.push(_u); _localF++; }
+          if (_u) {
+            _u.addTag("sb_tactical_ai");
+            _u.addTag(_fRolesLane[(_ao.op.idx + _wiF) % _fRolesLane.length]);
+            try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").ensureTacticalLoadout(_u); } catch (_eTlF) {}
+            _laneF.push(_u);
+            _localF++;
+          }
         }
         if (_gLv >= 3 && _localGolems < 1 && _laneF.length < _effectiveLaneCap) {
           let _og = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, "minecraft:iron_golem", _ao.op.x + 3, _ao.oy, _ao.op.z - 3, true, "§6[前哨重裝機兵 " + _ao.op.code + "]", _ao.op.lane, _sb_p, null);
@@ -4531,23 +4881,30 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
         if (_dayNum <= 2) _eWant = Math.min(2, _eWant);
         let _ePool = (_ao.op.tier >= 3 || _sf.pastHalf || _dayNum >= 12)
           ? [
-              { t: "minecraft:vindicator", dx: -3, dz: -3, name: "§c[敵營突擊]" },
-              { t: "minecraft:pillager", dx: -4, dz: -2, name: "§c[敵營火力]" },
-              { t: "minecraft:skeleton", dx: -2, dz: -4, name: "§c[敵營狙擊]" },
-              { t: "minecraft:zombie", dx: -3, dz: -1, name: "§c[敵營重甲]" }
+              { t: "easy_npc:humanoid", role: "sb_role_rifleman", dx: -3, dz: -3, name: "§c[敵營突擊]" },
+              { t: "easy_npc:humanoid", role: "sb_role_heavy", dx: -4, dz: -2, name: "§c[敵營壓制]" },
+              { t: "easy_npc:humanoid", role: "sb_role_at", dx: -2, dz: -4, name: "§c[敵營反甲]" },
+              { t: "easy_npc:humanoid", role: "sb_role_breacher", dx: -3, dz: -1, name: "§c[敵營破門]" }
             ]
           : [
-              { t: "minecraft:zombie", dx: -3, dz: -3, name: "§c[敵營先鋒]" },
-              { t: "minecraft:skeleton", dx: -4, dz: -2, name: "§c[敵營弓手]" },
-              { t: "minecraft:zombie", dx: -2, dz: -4, name: "§c[敵營強襲]" }
+              { t: "easy_npc:humanoid", role: "sb_role_rifleman", dx: -3, dz: -3, name: "§c[敵營步兵]" },
+              { t: "minecraft:skeleton", role: "", dx: -4, dz: -2, name: "§c[敵營弓手]" },
+              { t: "easy_npc:humanoid", role: "sb_role_marksman", dx: -2, dz: -4, name: "§c[敵營觀測]" }
             ];
         for (let _wi = 0; _wi < _eWant && _laneE.length < _enemyLaneCap; _wi++) {
           let _ep = _ePool[_wi % _ePool.length];
           let _em = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _ep.t, _ao.op.x + _ep.dx, _ao.oy, _ao.op.z + _ep.dz, false, _ep.name, _ao.op.lane, _sb_p, _sf);
-          if (_em) _laneE.push(_em);
+          if (_em) {
+            if (_ep.role) {
+              _em.addTag("sb_tactical_ai");
+              _em.addTag("sb_enemy_humanoid");
+              _em.addTag(_ep.role);
+              try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").ensureTacticalLoadout(_em); } catch (_eTlE) {}
+            }
+            _laneE.push(_em);
+          }
         }
       }
-    }
   }
 
   // Trigger elite counter-push whenever friendly guards push into an enemy outpost (skipped during Day 1 daytime prep)
@@ -4659,10 +5016,11 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
       let _dot = _wx * _ux + _wz * _uz;
       if (_dot <= 4.0) continue;
       let _wDist = Math.hypot(_wx, _wz);
-      if (_wDist < 5.0 || _wDist > 28.0) continue;
+      if (_wDist < 5.0 || _wDist > 36.0) continue;
       if (!_sb_lvl.isLoaded(new _PosW(_wp.x, 64, _wp.z))) continue;
-      if (_wDist < _bestWpScore) {
-        _bestWpScore = _wDist;
+      let _wpScore = (_wDist >= 10.0) ? _wDist : (_wDist + 30.0);
+      if (_wpScore < _bestWpScore) {
+        _bestWpScore = _wpScore;
         _chosenWp = _wp;
       }
     }
@@ -4692,6 +5050,17 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
           let _fPt = _pickColTarget(_fCol, _ln, _fGoal);
           let _fSpd = (_fGoal && _fGoal.defending) ? 1.25 : 1.15;
           _SwarmWf.steerLaneSquad(_sb_lvl, _fCol, _laneE, "f_" + _ln, _fPt.x, _fPt.y, _fPt.z, _fSpd, _sb_tick);
+          let _anyMovingF = false;
+          for (let _mfi = 0; _mfi < _fCol.length; _mfi++) {
+            let _fu = _fCol[_mfi];
+            if (_fu && _fu.getNavigation && _fu.getNavigation() && _fu.getNavigation().isInProgress()) {
+              _anyMovingF = true;
+              break;
+            }
+          }
+          if (!_anyMovingF && _fCol[0]) {
+            _sb_moveLaneUnitToward(_sb_lvl, _fCol[0], _ln, _fGoal, _fSpd, _sb_tick);
+          }
         } catch (_eSwF) {}
       }
       let _eCol = [];
@@ -4703,6 +5072,17 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
           let _eGoal = _laneTargetE[_ln] || { x: _cx, z: _cz };
           let _ePt = _pickColTarget(_eCol, _ln, _eGoal);
           _SwarmWf.steerLaneSquad(_sb_lvl, _eCol, _laneF, "e_" + _ln, _ePt.x, _ePt.y, _ePt.z, 1.10, _sb_tick);
+          let _anyMovingE = false;
+          for (let _mei = 0; _mei < _eCol.length; _mei++) {
+            let _eu = _eCol[_mei];
+            if (_eu && _eu.getNavigation && _eu.getNavigation() && _eu.getNavigation().isInProgress()) {
+              _anyMovingE = true;
+              break;
+            }
+          }
+          if (!_anyMovingE && _eCol[0]) {
+            _sb_moveLaneUnitToward(_sb_lvl, _eCol[0], _ln, _eGoal, 1.10, _sb_tick);
+          }
         } catch (_eSwE) {}
       }
     }
@@ -4932,10 +5312,15 @@ function _sb_resyncRoadsForEndpoint(_sb_lvl, _sb_p, _nodeKey, _newRadius, _newGa
   let _topo = _sb_loadWarfrontTopology(_sb_p, _sb_lvl);
   let _resetCnt = 0;
   let _edges = (_topo && Array.isArray(_topo.edges)) ? _topo.edges : [];
+  let _resyncEdges = [];
   for (let _ei = 0; _ei < _edges.length; _ei++) {
     let _ed = _edges[_ei];
-    if (_ed.from === _nodeKey || _ed.to === _nodeKey) {
+    let _ea = String(_ed.a || "");
+    let _eb = String(_ed.b || "");
+    let _isBaseMatch = (_nodeKey === "base") && (_ea.indexOf("base_") === 0 || _eb.indexOf("base_") === 0);
+    if (_ea === _nodeKey || _eb === _nodeKey || _isBaseMatch) {
       _sb_p.putInt("sb_wf_seg_cur_" + _ed.key, 0);
+      _resyncEdges.push(_ed);
       _resetCnt++;
     }
   }
@@ -4947,6 +5332,9 @@ function _sb_resyncRoadsForEndpoint(_sb_lvl, _sb_p, _nodeKey, _newRadius, _newGa
       let _rx = _sb_p.getInt("sb_citadel_x");
       let _rz = _sb_p.getInt("sb_citadel_z");
       _sb_ensureWarfrontLaneSegments(_sb_srvOpt, _sb_lvl, _sb_p, _ops, _cx, _cy, _cz, _rx, _rz, null, false);
+      for (let _ri = 0; _ri < _resyncEdges.length; _ri++) {
+        _sb_dispatchRoadSegmentTier(_sb_srvOpt, _sb_lvl, _sb_p, _resyncEdges[_ri], _sb_hydrateWarfrontRoadMeta(_sb_p, _resyncEdges[_ri].key));
+      }
     } catch (_eResyncRun) {}
   }
   return _resetCnt;
@@ -5015,6 +5403,8 @@ function _sb_cmdWidenWarfrontRoad(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _edgeArg) {
   }
   let _nextLv = _curLv + 1;
   _sb_p.putInt(_rKey, _nextLv);
+  _sb_p.putInt("sb_wf_road_hp_" + _targetEdge.key, 100);
+  _sb_p.putBoolean("sb_wf_road_severed_" + _targetEdge.key, false);
   _sb_p.putInt("sb_wf_seg_cur_" + _targetEdge.key, 0);
   if (typeof _sb_invalidateWarfrontCaches === "function") _sb_invalidateWarfrontCaches();
   try {
@@ -5024,6 +5414,7 @@ function _sb_cmdWidenWarfrontRoad(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _edgeArg) {
       _sb_p.getInt("sb_citadel_x"), _sb_p.getInt("sb_citadel_z"),
       _sb_pl, false
     );
+    _sb_dispatchRoadSegmentTier(_sb_srv, _sb_lvl, _sb_p, _targetEdge, _sb_hydrateWarfrontRoadMeta(_sb_p, _targetEdge.key));
   } catch (_eWidenNow) {}
   let _wTxt = (_nextLv === 3) ? "9 格重坦大道" : "7 格裝甲公路";
   let _mOk = "§a§l[戰線道路拓寬 Lv" + _nextLv + "/3] §f路段 §e" + _targetEdge.key + "§f 已立即啟動施工拓寬為【" + _wTxt + "】！";
@@ -5077,10 +5468,10 @@ function _sb_upgradeOutpostMain(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverri
   let _discount = (_nextLv <= _histMax) ? 0.5 : 1.0;
   let _specs = [
     null,
-    { cash: 40, cashRes: 20, m1: "minecraft:iron_ingot", c1: 16, m2: "minecraft:deepslate_bricks", c2: 24, desc: "Lv1 通用野戰前哨（解鎖附屬設施）" },
-    { cash: 80, cashRes: 40, m1: "minecraft:iron_ingot", c1: 24, m2: "minecraft:deepslate_bricks", c2: 32, desc: "Lv2 強化戰術堡壘（附屬建築變體分化＋雙子設施上限）" },
-    { cash: 140, cashRes: 70, m1: "celestech:steel_ingot", c1: 16, m2: "minecraft:deepslate_bricks", c2: 48, desc: "Lv3 重裝複合據點（雙附屬建築＋雙CBC砲塔＋滿級子設施上限）" },
-    { cash: 220, cashRes: 110, m1: "celestech:steel_ingot", c1: 24, m2: "minecraft:obsidian", c2: 8, desc: "Lv4 前線要塞（三座附屬建築＋9格重坦閘口）" }
+    { cash: 40, cashRes: 20, m1: "starfall_bastion:refined_alloy_ingot", c1: 4, m2: "minecraft:deepslate_bricks", c2: 24, desc: "Lv1 通用野戰前哨（解鎖附屬設施）" },
+    { cash: 80, cashRes: 40, m1: "starfall_bastion:refined_alloy_ingot", c1: 8, m2: "minecraft:deepslate_bricks", c2: 32, desc: "Lv2 強化戰術堡壘（附屬建築變體分化＋雙子設施上限）" },
+    { cash: 140, cashRes: 70, m1: "starfall_bastion:refined_alloy_ingot", c1: 12, m2: "minecraft:deepslate_bricks", c2: 48, desc: "Lv3 重裝複合據點（雙附屬建築＋雙CBC砲塔＋滿級子設施上限）" },
+    { cash: 220, cashRes: 110, m1: "starfall_bastion:refined_alloy_ingot", c1: 20, m2: "minecraft:obsidian", c2: 8, desc: "Lv4 前線要塞（三座附屬建築＋9格重坦閘口）" }
   ];
   let _sp = _specs[_nextLv];
   let _mode = (String(_sb_payMode || "cash").toLowerCase() === "res") ? "res" : "cash";
@@ -5135,3 +5526,190 @@ function _sb_chooseOutpostBranch(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverr
   return { ok: false, error: "spec_handler_missing" };
 }
 
+
+
+function _sb_hasUnobstructedCoreLos(_sb_lvl, _pl, _ox, _oy, _oz) {
+  if (!_sb_lvl || !_pl) return false;
+  try {
+    let _Vec3 = _sb_cls("net.minecraft.world.phys.Vec3");
+    let _ClipCtx = _sb_cls("net.minecraft.world.level.ClipContext");
+    let _BlockMode = _sb_cls("net.minecraft.world.level.ClipContext$Block");
+    let _FluidMode = _sb_cls("net.minecraft.world.level.ClipContext$Fluid");
+    let _HitType = _sb_cls("net.minecraft.world.phys.HitResult$Type");
+    let _eye = new _Vec3(Number(_pl.x), Number(_pl.y) + 1.5, Number(_pl.z));
+    let _core = new _Vec3(_ox + 0.5, _oy + 1.2, _oz + 0.5);
+    let _res = _sb_lvl.clip(new _ClipCtx(_eye, _core, _BlockMode.COLLIDER, _FluidMode.NONE, _pl));
+    if (!_res || _res.getType() === _HitType.MISS) return true;
+    let _hp = _res.getBlockPos();
+    if (_hp && Math.abs(_hp.getX() - _ox) <= 1 && Math.abs(_hp.getZ() - _oz) <= 1) return true;
+    return false;
+  } catch (_eLos) {
+    return true;
+  }
+}
+
+function _sb_applyOutpostCreepGradient(_sb_lvl, _sb_p, _sb_op, _oy, _rad, _isEnemy) {
+  if (!_sb_lvl || !_sb_p || !_sb_op) return;
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _rx = _sb_p.getInt("sb_citadel_x");
+  let _rz = _sb_p.getInt("sb_citadel_z");
+  let _citDist = Math.max(1000, Math.hypot(_rx - _cx, _rz - _cz));
+  let _opDist = Math.hypot(_sb_op.x - _cx, _sb_op.z - _cz);
+  // Distance gradient t in [0.2 -> 1.0]
+  let _t = Math.max(0.2, Math.min(1.0, _opDist / _citDist));
+  let _scanR = Math.min(24, Math.max(12, Number(_rad || 14) + 6));
+  let _n = _sb_nat();
+  let _mp = new _n.MBP();
+
+  for (let _dx = -_scanR; _dx <= _scanR; _dx += 2) {
+    for (let _dz = -_scanR; _dz <= _scanR; _dz += 2) {
+      let _d = Math.hypot(_dx, _dz);
+      if (_d < 3.0 || _d > _scanR) continue;
+      let _wx = _sb_op.x + _dx;
+      let _wz = _sb_op.z + _dz;
+      _mp.set(_wx, _oy - 1, _wz);
+      let _curId = String(_n.Reg.BLOCK.getKey(_sb_lvl.getBlockState(_mp).getBlock()).toString());
+      if (_isEnemy) {
+        let _hash = Math.abs((_wx * 73856093) ^ (_wz * 19349663)) % 100;
+        let _thresh = Math.round(_t * 82);
+        if (_hash < _thresh && _curId !== "minecraft:air" && _curId !== "minecraft:gray_concrete") {
+          let _creepBlk = (_t >= 0.72 && _hash % 3 === 0)
+            ? "minecraft:crying_obsidian"
+            : ((_t >= 0.45 && _hash % 2 === 0) ? "minecraft:crimson_nylium" : "minecraft:sculk");
+          _sb_safeSetBlock(_sb_lvl, _wx, _oy - 1, _wz, _creepBlk, "minecraft:nether_bricks");
+        }
+      } else {
+        // Purification on friendly capture: clear sculk/creep back to clean concrete/deepslate/grass
+        if (_curId === "minecraft:sculk" || _curId === "minecraft:crimson_nylium" || _curId === "minecraft:crying_obsidian" || _curId === "minecraft:nether_bricks" || _curId === "minecraft:netherrack") {
+          _sb_safeSetBlock(_sb_lvl, _wx, _oy - 1, _wz, _d <= (_rad - 1) ? "minecraft:polished_deepslate" : "minecraft:grass_block", "minecraft:stone_bricks");
+        }
+        _mp.set(_wx, _oy, _wz);
+        let _topId = String(_n.Reg.BLOCK.getKey(_sb_lvl.getBlockState(_mp).getBlock()).toString());
+        if (_topId === "minecraft:sculk_vein" || _topId === "minecraft:crimson_roots") {
+          _sb_lvl.setBlock(_mp, _n.AIR, 50);
+        }
+      }
+    }
+  }
+  _sb_p.putDouble("sb_wf_creep_grad_" + _sb_op.idx, _t);
+}
+
+function _sb_ensureFlankPois(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _rx, _rz) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  let _ang = Math.atan2(_rz - _cz, _rx - _cx);
+  let _perpA = _ang + Math.PI * 0.5;
+  let _perpB = _ang - Math.PI * 0.5;
+  let _specs = [
+    { key: "crashed_dropship", tpl: "archetypes/crashed_dropship_poi", name: "墜毀運輸機殘骸 [側翼POI]", rMid: 380, lat: 180, side: 1, guards: 4 },
+    { key: "subterranean_radar_lab", tpl: "archetypes/subterranean_radar_lab_poi", name: "地下雷達實驗室 [側翼POI]", rMid: 580, lat: 180, side: -1, guards: 5 },
+    { key: "apex_bio_hive_crater", tpl: "archetypes/apex_bio_hive_crater_poi", name: "高階異變生物巢坑 [側翼POI]", rMid: 780, lat: 180, side: 1, guards: 6 }
+  ];
+  let _Comp = _sb_cls("net.minecraft.network.chat.Component");
+  for (let _i = 0; _i < _specs.length; _i++) {
+    let _sp = _specs[_i];
+    if (_sb_p.getBoolean("sb_flank_poi_built_" + _sp.key)) continue;
+    let _pAng = (_sp.side > 0) ? _perpA : _perpB;
+    let _px = Math.round(_cx + Math.cos(_ang) * _sp.rMid + Math.cos(_pAng) * _sp.lat);
+    let _pz = Math.round(_cz + Math.sin(_ang) * _sp.rMid + Math.sin(_pAng) * _sp.lat);
+    if (!_sb_isOutpostFootprintLoaded(_sb_lvl, _px, _pz, 18)) continue;
+    let _py = _sb_findSurfaceY(_sb_lvl, _px, _pz);
+    if (_py < 60) _py = 64;
+    if (typeof _sb_placeArchTemplate === "function") {
+      let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_sp.tpl] : null;
+      let _hx = (_man && Array.isArray(_man.size)) ? Math.floor(Number(_man.size[0]) / 2) : 14;
+      let _hz = (_man && Array.isArray(_man.size)) ? Math.floor(Number(_man.size[2]) / 2) : 14;
+      let _yOff = (_man && _man.surface_y_offset) ? Number(_man.surface_y_offset) : 1;
+      _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _sp.tpl, _px - _hx, _py - _yOff, _pz - _hz, "none", "flank_poi_" + _sp.key, false);
+    }
+    for (let _gi = 0; _gi < _sp.guards; _gi++) {
+      let _gx = _px + ((_gi % 3) - 1) * 4;
+      let _gz = _pz + Math.floor(_gi / 3) * 4;
+      let _g = _sb_lvl.createEntity("easy_npc:humanoid");
+      if (_g) {
+        _g.setPosition(_gx + 0.5, _py + 1.0, _gz + 0.5);
+        _g.addTag("sb_lane_enemy");
+        _g.addTag("sb_tactical_ai");
+        _g.addTag("sb_enemy_humanoid");
+        _g.addTag((_gi % 2 === 0) ? "sb_role_heavy" : "sb_role_rifleman");
+        _g.setCustomName(_Comp.literal("§c[側翼特種守軍]"));
+        _g.setCustomNameVisible(true);
+        _g.spawn();
+        try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").ensureTacticalLoadout(_g); } catch (_eTlP) {}
+      }
+    }
+    _sb_p.putBoolean("sb_flank_poi_built_" + _sp.key, true);
+    _sb_p.putInt("sb_flank_poi_x_" + _sp.key, _px);
+    _sb_p.putInt("sb_flank_poi_y_" + _sp.key, _py);
+    _sb_p.putInt("sb_flank_poi_z_" + _sp.key, _pz);
+    _sb_srv.tell("§d[戰線側翼偵察] §f在戰線 180m 側翼發現「§e" + _sp.name + "§f」(" + _px + ", " + _py + ", " + _pz + ")！");
+  }
+}
+
+function _sb_tickEnemyAaNetAndRoadArtillery(_sb_srv, _sb_lvl, _sb_p, _ops, _rx, _rz, _sb_tick) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  let _pls = _sb_srv.players;
+  if (!_pls || _pls.size() === 0) return;
+
+  // 1. Enemy AA Net (240m vs Lv4+ airborne helis/aircraft)
+  if (_sb_tick % 30 === 0) {
+    let _aaSources = [{ x: _rx, z: _rz, name: "敵軍主堡防空網" }];
+    for (let _oi = 0; _oi < _ops.length; _oi++) {
+      let _op = _ops[_oi];
+      if (_op.owner === "enemy" && Number(_op.tier || 1) >= 3) {
+        _aaSources.push({ x: _op.x, z: _op.z, name: _op.code + " 防空砲位" });
+      }
+    }
+    for (let _pi = 0; _pi < _pls.size(); _pi++) {
+      let _pl = _pls.get(_pi);
+      if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+      let _veh = _pl.getVehicle();
+      if (!_veh || String(_veh.type || "").indexOf("superbwarfare:") !== 0) continue;
+      let _surfY = _sb_findSurfaceY(_sb_lvl, Math.floor(Number(_veh.x)), Math.floor(Number(_veh.z)));
+      if (Number(_veh.y) < _surfY + 6.0) continue; // Only engage airborne craft
+      for (let _si = 0; _si < _aaSources.length; _si++) {
+        let _src = _aaSources[_si];
+        let _d = Math.hypot(Number(_veh.x) - _src.x, Number(_veh.z) - _src.z);
+        if (_d <= 240.0) {
+          _veh.hurt(_sb_lvl.damageSources().generic(), 14.0);
+          _sb_srv.runCommandSilent("particle minecraft:explosion " + Number(_veh.x).toFixed(1) + " " + Number(_veh.y).toFixed(1) + " " + Number(_veh.z).toFixed(1) + " 0.8 0.8 0.8 0.05 4 force");
+          _sb_srv.runCommandSilent("playsound minecraft:entity.firework_rocket.blast hostile @a " + Math.floor(Number(_veh.x)) + " " + Math.floor(Number(_veh.y)) + " " + Math.floor(Number(_veh.z)) + " 1.1 0.8");
+          _pl.tell("§4[敵軍 240m 防空網警告] §c" + _src.name + " 正在鎖定你的飛行載具！請降低高度或先壓制敵方據點！");
+          break;
+        }
+      }
+    }
+  }
+
+  // 2. Enemy Artillery Damage to Lv2/Lv3 Roads (persisting sb_wf_road_hp_<key> / severed)
+  let _lastM = _sb_p.getInt("sb_last_enemy_mortar_tick");
+  if (_lastM > 0 && Math.abs(_sb_tick - _lastM) <= 4) {
+    _sb_p.putInt("sb_last_enemy_mortar_tick", 0);
+    let _mx = _sb_p.getInt("sb_last_enemy_mortar_x");
+    let _mz = _sb_p.getInt("sb_last_enemy_mortar_z");
+    let _topo = _sb_loadWarfrontTopology(_sb_p, null);
+    if (_topo && Array.isArray(_topo.edges)) {
+      for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+        let _ed = _topo.edges[_ei];
+        let _meta = _sb_hydrateWarfrontRoadMeta(_sb_p, _ed.key);
+        if (_meta.lv < 2 || _meta.severed) continue;
+        let _geom = _sb_computeBezierRoadGeometry(_topo, _ed, _sb_p);
+        if (!_geom) continue;
+        let _dMid = Math.hypot(_mx - _geom.midX, _mz - _geom.midZ);
+        if (_dMid <= 48.0) {
+          let _newHp = Math.max(0, _meta.hp - 35);
+          _meta.hp = _newHp;
+          _sb_p.putInt("sb_wf_road_hp_" + _ed.key, _newHp);
+          if (_newHp === 0) {
+            _meta.severed = true;
+            _sb_p.putBoolean("sb_wf_road_severed_" + _ed.key, true);
+            _sb_srv.tell("§4[補給幹線重創] §c敵軍砲擊已炸毀戰線道路 §e" + _ed.key + "§c（切斷補給線），請派工兵或使用修復鐵槌搶修！");
+          } else {
+            _sb_srv.tell("§e[戰線道路受損] §f敵軍砲擊命中道路 §e" + _ed.key + "§f（剩餘耐久 §c" + _newHp + "%§f）！");
+          }
+          break;
+        }
+      }
+    }
+  }
+}

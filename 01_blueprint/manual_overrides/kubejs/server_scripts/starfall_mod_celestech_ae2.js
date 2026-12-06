@@ -161,61 +161,6 @@ function _sb_canonicalPoolItemId(_itemId) {
   return _SB_POOL_ITEM_ALIASES[_raw] || _raw;
 }
 
-function _sb_sharedPoolLoad(_sb_p) {
-  if (!_sb_p) return {};
-  try {
-    let _raw = String(_sb_p.getString("sb_shared_pool_json") || "");
-    if (_raw && _raw.charAt(0) === "{") {
-      let _obj = JSON.parse(_raw);
-      if (_obj && typeof _obj === "object") {
-        let _norm = {};
-        for (let _k in _obj) {
-          let _v = Math.floor(Number(_obj[_k] || 0));
-          if (_v <= 0) continue;
-          let _ck = _sb_canonicalPoolItemId(_k);
-          _norm[_ck] = (_norm[_ck] || 0) + _v;
-        }
-        return _norm;
-      }
-    }
-  } catch (_eSpl) {}
-  return {};
-}
-
-function _sb_sharedPoolSave(_sb_p, _map) {
-  if (!_sb_p) return;
-  let _clean = {};
-  for (let _k in _map) {
-    let _v = Math.floor(Number(_map[_k] || 0));
-    if (_v > 0) {
-      let _ck = _sb_canonicalPoolItemId(_k);
-      _clean[_ck] = (_clean[_ck] || 0) + _v;
-    }
-  }
-  try {
-    _sb_p.putString("sb_shared_pool_json", JSON.stringify(_clean));
-  } catch (_eSps) {}
-}
-
-function _sb_sharedPoolDrainToAe2(_sb_lvl, _sb_p) {
-  if (!_sb_lvl || !_sb_p || !_sb_p.getBoolean("sb_ae2_unlocked")) return 0;
-  let _map = _sb_sharedPoolLoad(_sb_p);
-  let _moved = 0;
-  let _dirty = false;
-  for (let _id in _map) {
-    let _cnt = Math.floor(Number(_map[_id] || 0));
-    if (_cnt <= 0) continue;
-    let _ins = _sb_ae2InsertItem(_sb_lvl, _sb_p, _id, _cnt);
-    if (_ins > 0) {
-      _map[_id] = Math.max(0, _cnt - _ins);
-      _moved += _ins;
-      _dirty = true;
-    }
-  }
-  if (_dirty) _sb_sharedPoolSave(_sb_p, _map);
-  return _moved;
-}
-
 function _sb_notifyPublicPoolChanged(_sb_srv, _sb_lvl, _sb_p) {
   try {
     let _srv = _sb_srv || ((_sb_lvl && typeof _sb_lvl.getServer === "function") ? _sb_lvl.getServer() : null);
@@ -231,43 +176,22 @@ function _sb_notifyPublicPoolChanged(_sb_srv, _sb_lvl, _sb_p) {
 }
 
 function _sb_formatPublicResourcesLines(_sb_lvl, _sb_p) {
-  let _map = _sb_sharedPoolLoad(_sb_p);
   let _ae2On = Boolean(_sb_lvl && _sb_p && _sb_p.getBoolean("sb_ae2_unlocked"));
   let _specs = [
+    { id: "starfall_bastion:refined_alloy_ingot", lbl: "精煉合金錠", col: "§b" },
+    { id: "starfall_bastion:refined_alloy_crate", lbl: "合金貨箱", col: "§6" },
     { id: "minecraft:iron_ingot", lbl: "鐵", col: "§f" },
     { id: "minecraft:copper_ingot", lbl: "銅", col: "§6" },
     { id: "minecraft:gold_ingot", lbl: "金", col: "§e" },
     { id: "minecraft:redstone", lbl: "紅石", col: "§c" },
-    { id: "minecraft:diamond", lbl: "鑽", col: "§b" },
-    { id: "oritech:nickel_ingot", lbl: "鎳", col: "§b" },
-    { id: "oritech:platinum_ingot", lbl: "鉑", col: "§d" },
-    { id: "oritech:steel_ingot", lbl: "鋼", col: "§7" },
-    { id: "minecraft:netherite_ingot", lbl: "獄髓", col: "§5" }
+    { id: "minecraft:diamond", lbl: "鑽", col: "§b" }
   ];
-  let _extraSpecs = [
-    { id: "minecraft:coal", lbl: "煤", col: "§8" },
-    { id: "minecraft:lapis_lazuli", lbl: "青金", col: "§9" },
-    { id: "minecraft:quartz", lbl: "石英", col: "§f" },
-    { id: "minecraft:emerald", lbl: "綠寶", col: "§a" },
-    { id: "oritech:uranium_crystal", lbl: "鈾", col: "§a" },
-    { id: "oritech:raw_uranium", lbl: "粗鈾", col: "§2" },
-    { id: "celestech:titanium_ingot", lbl: "鈦", col: "§b" },
-    { id: "celestech:lithium_ingot", lbl: "鋰", col: "§d" },
-    { id: "create:zinc_ingot", lbl: "鋅", col: "§a" },
-    { id: "superbwarfare:tungsten_ingot", lbl: "鎢", col: "§7" },
-    { id: "superbwarfare:silver_ingot", lbl: "銀", col: "§f" },
-    { id: "superbwarfare:lead_ingot", lbl: "鉛", col: "§8" },
-    { id: "celestech:invar_ingot", lbl: "殷鋼", col: "§7" },
-    { id: "oritech:electrum_ingot", lbl: "琥珀金", col: "§e" },
-    { id: "minecraft:netherite_scrap", lbl: "獄碎", col: "§5" }
-  ];
-  let _allSpecs = _specs.concat(_extraSpecs);
   let _cntMap = {};
   let _sigParts = [];
   let _total = 0;
-  for (let _i = 0; _i < _allSpecs.length; _i++) {
-    let _sp = _allSpecs[_i];
-    let _c = Math.max(0, Math.floor(Number(_map[_sp.id] || 0)));
+  for (let _i = 0; _i < _specs.length; _i++) {
+    let _sp = _specs[_i];
+    let _c = 0;
     if (_ae2On && typeof _sb_ae2CountItem === "function") {
       try {
         let _probe = Item.of(_sp.id, 1);
@@ -280,88 +204,20 @@ function _sb_formatPublicResourcesLines(_sb_lvl, _sb_p) {
       _sigParts.push(_sp.lbl + ":" + _c);
     }
   }
-  for (let _k in _map) {
-    let _extra = Math.max(0, Math.floor(Number(_map[_k] || 0)));
-    if (_extra > 0 && !_cntMap.hasOwnProperty(_k)) {
-      _total += _extra;
-      _sigParts.push(_k + ":" + _extra);
-    }
-  }
-  let _line1 = "§b公共礦產：§f鐵 " + (_cntMap["minecraft:iron_ingot"] > 0 ? "§e" : "§7") + _cntMap["minecraft:iron_ingot"]
+  let _line1 = "§b實體倉儲：§f合金錠 " + (_cntMap["starfall_bastion:refined_alloy_ingot"] > 0 ? "§b" : "§7") + _cntMap["starfall_bastion:refined_alloy_ingot"]
+    + " §7| §f合金箱 " + (_cntMap["starfall_bastion:refined_alloy_crate"] > 0 ? "§6" : "§7") + _cntMap["starfall_bastion:refined_alloy_crate"];
+  let _line2 = "§f鐵 " + (_cntMap["minecraft:iron_ingot"] > 0 ? "§e" : "§7") + _cntMap["minecraft:iron_ingot"]
     + " §7| §f銅 " + (_cntMap["minecraft:copper_ingot"] > 0 ? "§6" : "§7") + _cntMap["minecraft:copper_ingot"]
     + " §7| §f金 " + (_cntMap["minecraft:gold_ingot"] > 0 ? "§e" : "§7") + _cntMap["minecraft:gold_ingot"]
-    + " §7| §f紅石 " + (_cntMap["minecraft:redstone"] > 0 ? "§c" : "§7") + _cntMap["minecraft:redstone"]
-    + " §7| §f鑽 " + (_cntMap["minecraft:diamond"] > 0 ? "§b" : "§7") + _cntMap["minecraft:diamond"];
-  let _line2 = "§f鎳 " + (_cntMap["oritech:nickel_ingot"] > 0 ? "§b" : "§7") + _cntMap["oritech:nickel_ingot"]
-    + " §7| §f鉑 " + (_cntMap["oritech:platinum_ingot"] > 0 ? "§d" : "§7") + _cntMap["oritech:platinum_ingot"]
-    + " §7| §f鋼 " + (_cntMap["oritech:steel_ingot"] > 0 ? "§f" : "§7") + _cntMap["oritech:steel_ingot"]
-    + " §7| §f獄髓 " + (_cntMap["minecraft:netherite_ingot"] > 0 ? "§5" : "§7") + _cntMap["minecraft:netherite_ingot"];
-  let _extraLineParts = [];
-  for (let _ei = 0; _ei < _extraSpecs.length; _ei++) {
-    let _esp = _extraSpecs[_ei];
-    let _ev = _cntMap[_esp.id] || 0;
-    if (_ev > 0) _extraLineParts.push("§f" + _esp.lbl + " " + _esp.col + _ev);
-  }
-  let _extraLines = [];
-  for (let _eli = 0; _eli < _extraLineParts.length; _eli += 6) {
-    let _chunk = _extraLineParts.slice(_eli, _eli + 6).join(" §7| ");
-    _extraLines.push((_eli === 0 ? "§7其它：" : "§7      ") + _chunk);
-  }
-  let _line3 = _extraLines.length > 0 ? _extraLines[0] : "";
+    + " §7| §f紅石 " + (_cntMap["minecraft:redstone"] > 0 ? "§c" : "§7") + _cntMap["minecraft:redstone"];
   let _compactParts = [];
-  for (let _j = 0; _j < _allSpecs.length; _j++) {
-    let _sp2 = _allSpecs[_j];
+  for (let _j = 0; _j < _specs.length; _j++) {
+    let _sp2 = _specs[_j];
     let _v2 = _cntMap[_sp2.id] || 0;
     if (_v2 > 0) _compactParts.push("§f" + _sp2.lbl + " " + _sp2.col + _v2);
   }
-  let _compact = _compactParts.length > 0 ? _compactParts.join(" §7| ") : "§7暫無存量";
-  return { sig: _sigParts.join(","), line1: _line1, line2: _line2, line3: _line3, extraLines: _extraLines, compact: _compact, totalItems: _total };
-}
-
-function _sb_sharedPoolInsert(_sb_srv, _sb_lvl, _sb_p, _sb_itemId, _sb_count) {
-  let _cid = _sb_canonicalPoolItemId(_sb_itemId);
-  if (!_sb_lvl || !_sb_p || !_cid || Number(_sb_count || 0) <= 0) return 0;
-  let _cnt = Math.floor(Number(_sb_count));
-  if (_sb_p.getBoolean("sb_ae2_unlocked")) {
-    _sb_sharedPoolDrainToAe2(_sb_lvl, _sb_p);
-    let _insAe = _sb_ae2InsertItem(_sb_lvl, _sb_p, _cid, _cnt);
-    if (_insAe >= _cnt) {
-      _sb_notifyPublicPoolChanged(_sb_srv, _sb_lvl, _sb_p);
-      return _insAe;
-    }
-    let _rem = _cnt - _insAe;
-    let _map0 = _sb_sharedPoolLoad(_sb_p);
-    _map0[_cid] = Math.floor(Number(_map0[_cid] || 0)) + _rem;
-    _sb_sharedPoolSave(_sb_p, _map0);
-    _sb_notifyPublicPoolChanged(_sb_srv, _sb_lvl, _sb_p);
-    return _cnt;
-  }
-  let _map = _sb_sharedPoolLoad(_sb_p);
-  _map[_cid] = Math.floor(Number(_map[_cid] || 0)) + _cnt;
-  _sb_sharedPoolSave(_sb_p, _map);
-  _sb_notifyPublicPoolChanged(_sb_srv, _sb_lvl, _sb_p);
-  return _cnt;
-}
-
-function _sb_sharedPoolCount(_sb_lvl, _sb_p, _sb_itemId) {
-  let _cid = _sb_canonicalPoolItemId(_sb_itemId);
-  if (!_sb_p || !_cid) return 0;
-  let _map = _sb_sharedPoolLoad(_sb_p);
-  return Math.max(0, Math.floor(Number(_map[_cid] || 0)));
-}
-
-function _sb_sharedPoolConsume(_sb_lvl, _sb_p, _sb_itemId, _sb_need) {
-  let _cid = _sb_canonicalPoolItemId(_sb_itemId);
-  if (!_sb_p || !_cid || Number(_sb_need || 0) <= 0) return 0;
-  let _need = Math.floor(Number(_sb_need));
-  let _map = _sb_sharedPoolLoad(_sb_p);
-  let _have = Math.max(0, Math.floor(Number(_map[_cid] || 0)));
-  if (_have <= 0) return 0;
-  let _take = Math.min(_have, _need);
-  _map[_cid] = _have - _take;
-  _sb_sharedPoolSave(_sb_p, _map);
-  _sb_notifyPublicPoolChanged(null, _sb_lvl, _sb_p);
-  return _take;
+  let _compact = _compactParts.length > 0 ? _compactParts.join(" §7| ") : "§7實體貨運後勤（無無線礦池）";
+  return { sig: _sigParts.join(","), line1: _line1, line2: _line2, line3: "", extraLines: [], compact: _compact, totalItems: _total };
 }
 
 function _sb_ae2InsertItem(_sb_lvl, _sb_p, _sb_itemId, _sb_count) {
@@ -925,11 +781,6 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-
-  // 0. Drain pre-AE2 shared pool ingots into ME once AE2 is online
-  if (_sb_p.getBoolean("sb_ae2_unlocked") && (_sb_tick % 100 === 0)) {
-    try { _sb_sharedPoolDrainToAe2(_sb_lvl, _sb_p); } catch (_eDrn) {}
-  }
 
   // 1. Maintain Drone Hangar patrol wing & assign hostile targets within perimeter
   let _droneLv = _sb_p.getInt("sb_ct_drone_lv");

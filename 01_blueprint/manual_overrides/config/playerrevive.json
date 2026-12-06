@@ -1,7 +1,7 @@
 {
   "banPlayerAfterDeath": false,
   "bleeding": {
-    "bleedTime": 6000,
+    "bleedTime": 1500,
     "triggerForCreative": true,
     "bleedingMessage": true,
     "bleedingMessageTrackingOnly": false,
@@ -15,14 +15,14 @@
         "hideParticles": true
       }
     ],
-    "affectHunger": true,
+    "affectHunger": false,
     "remainingHunger": 6,
     "initialDamageCooldown": 10,
     "bleedingHealth": 10,
     "disableMobDamage": true,
     "disablePlayerDamage": false,
     "disableOtherDamage": false,
-    "hasShaderEffect": true,
+    "hasShaderEffect": false,
     "blurRadius": 4,
     "changePermissionLevel": false,
     "permissionLevel": 0,
@@ -91,8 +91,7 @@
     "gorgon",
     "death.attack.sgcraft:transient",
     "death.attack.sgcraft:iris",
-    "vampirism_dbno",
-    "hordes:infection"
+    "vampirism_dbno"
   ],
   "enableBypassDamage": false,
   "bypassDamage": 10,

@@ -4,7 +4,7 @@
     "terrain_lock_rule": "Only ONE mod with category 'worldgen_terrain' is allowed (thin-crust surface worldgen handled by Datapack).",
     "mc_version": "1.21.1",
     "loader": "neoforge",
-    "total_mods": 141
+    "total_mods": 116
   },
   "mods": [
     {
@@ -20,20 +20,6 @@
       "side": "both",
       "category": "bosses",
       "author": "Fuzs"
-    },
-    {
-      "slug": "building-gadgets",
-      "name": "Building Gadgets",
-      "source": "curseforge",
-      "project_id": "298187",
-      "version_id": "9310471",
-      "file_id": "9310471",
-      "filename": "buildinggadgets2-21.1.1.jar",
-      "download_url": "https://edge.forgecdn.net/files/9310/471/buildinggadgets2-21.1.1.jar",
-      "sha1": "85512ea14d1b7cfd9709649568cda158f5bcdac8",
-      "side": "both",
-      "category": "building",
-      "author": "Direwolf20, ErrorMikey"
     },
     {
       "slug": "timeless-and-classics-zero",
@@ -129,62 +115,6 @@
       "filename": "ftbbackups2-neoforge-1.21-1.0.28.jar",
       "download_url": "https://edge.forgecdn.net/files/5501/351/ftbbackups2-neoforge-1.21-1.0.28.jar",
       "sha1": "878753a228d620c51b2f7a521867cab78fa259fc",
-      "side": "both",
-      "category": "core",
-      "author": "FTB, FTBTeam"
-    },
-    {
-      "slug": "ftb-chunks-forge",
-      "name": "FTB Chunks (NeoForge)",
-      "source": "curseforge",
-      "project_id": "314906",
-      "version_id": "9594476",
-      "file_id": "9594476",
-      "filename": "ftb-chunks-neoforge-2101.1.24.jar",
-      "download_url": "https://edge.forgecdn.net/files/9594/476/ftb-chunks-neoforge-2101.1.24.jar",
-      "sha1": "f0d48143cc80918cf632a4c14c3ca3e974ed0457",
-      "side": "both",
-      "category": "core",
-      "author": "FTB, FTBTeam"
-    },
-    {
-      "slug": "ftb-essentials",
-      "name": "FTB Essentials (Forge & Fabric)",
-      "source": "curseforge",
-      "project_id": "410811",
-      "version_id": "8442866",
-      "file_id": "8442866",
-      "filename": "ftb-essentials-neoforge-2101.1.10.jar",
-      "download_url": "https://edge.forgecdn.net/files/8442/866/ftb-essentials-neoforge-2101.1.10.jar",
-      "sha1": "fa7b3d1b06c0285dcbe8e53a27d44cd7f8d15726",
-      "side": "both",
-      "category": "core",
-      "author": "FTB, FTBTeam"
-    },
-    {
-      "slug": "ftb-quests-forge",
-      "name": "FTB Quests (NeoForge)",
-      "source": "curseforge",
-      "project_id": "289412",
-      "version_id": "9650792",
-      "file_id": "9650792",
-      "filename": "ftb-quests-neoforge-2101.1.39.jar",
-      "download_url": "https://edge.forgecdn.net/files/9650/792/ftb-quests-neoforge-2101.1.39.jar",
-      "sha1": "d5a0de6ad0517fd843ea830b49b06287c0686906",
-      "side": "both",
-      "category": "core",
-      "author": "FTB, FTBTeam"
-    },
-    {
-      "slug": "ftb-teams-forge",
-      "name": "FTB Teams (NeoForge)",
-      "source": "curseforge",
-      "project_id": "404468",
-      "version_id": "9434081",
-      "file_id": "9434081",
-      "filename": "ftb-teams-neoforge-2101.1.12.jar",
-      "download_url": "https://edge.forgecdn.net/files/9434/81/ftb-teams-neoforge-2101.1.12.jar",
-      "sha1": "9c831fbbbccf2178827c3ccf278b2f2a0ce57306",
       "side": "both",
       "category": "core",
       "author": "FTB, FTBTeam"
@@ -372,20 +302,6 @@
       "author": "corgi_taco_archive, UHQ_GAMES"
     },
     {
-      "slug": "the-hordes",
-      "name": "The Hordes",
-      "source": "curseforge",
-      "project_id": "485779",
-      "version_id": "8846595",
-      "file_id": "8846595",
-      "filename": "The-Hordes-1.21.1-1.6.3f.jar",
-      "download_url": "https://edge.forgecdn.net/files/8846/595/The-Hordes-1.21.1-1.6.3f.jar",
-      "sha1": "bc3cdd74ff52a03e60fdf93ec1e20156ff0d3201",
-      "side": "both",
-      "category": "horde",
-      "author": "smileycorp"
-    },
-    {
       "slug": "architectury-api",
       "name": "Architectury API",
       "source": "curseforge",
@@ -412,20 +328,6 @@
       "side": "both",
       "category": "library",
       "author": "terrariumearth, CodexAdrian"
-    },
-    {
-      "slug": "atlas-lib",
-      "name": "Atlas Lib",
-      "source": "curseforge",
-      "project_id": "463826",
-      "version_id": "5449009",
-      "file_id": "5449009",
-      "filename": "Atlas-Lib-1.21.0-1.1.14.jar",
-      "download_url": "https://edge.forgecdn.net/files/5449/9/Atlas-Lib-1.21.0-1.1.14.jar",
-      "sha1": "8aa32c7595496206dcab266705489914565cc8f7",
-      "side": "both",
-      "category": "library",
-      "author": "smileycorp"
     },
     {
       "slug": "balm",
@@ -538,20 +440,6 @@
       "side": "both",
       "category": "library",
       "author": "Modrinth"
-    },
-    {
-      "slug": "ftb-library-forge",
-      "name": "FTB Library (NeoForge)",
-      "source": "curseforge",
-      "project_id": "404465",
-      "version_id": "9650381",
-      "file_id": "9650381",
-      "filename": "ftb-library-neoforge-2101.1.40.jar",
-      "download_url": "https://edge.forgecdn.net/files/9650/381/ftb-library-neoforge-2101.1.40.jar",
-      "sha1": "e5f24391a447754dbc6d37d866981f47d67bb664",
-      "side": "both",
-      "category": "library",
-      "author": "FTB, FTBTeam"
     },
     {
       "slug": "geckolib",
@@ -736,20 +624,6 @@
       "author": "Jaredlll08"
     },
     {
-      "slug": "sophisticated-core",
-      "name": "Sophisticated Core",
-      "source": "curseforge",
-      "project_id": "618298",
-      "version_id": "9893448",
-      "file_id": "9893448",
-      "filename": "sophisticatedcore-1.21.1-1.5.44.2506.jar",
-      "download_url": "https://edge.forgecdn.net/files/9893/448/sophisticatedcore-1.21.1-1.5.44.2506.jar",
-      "sha1": "6dafe753af446add8477b294f6ae47cfbb9a70d0",
-      "side": "both",
-      "category": "library",
-      "author": "P3pp3rF1y"
-    },
-    {
       "slug": "tenshilib",
       "name": "TenshiLib (Forge/NeoForge)",
       "source": "curseforge",
@@ -890,20 +764,6 @@
       "author": "Modrinth"
     },
     {
-      "slug": "recruits",
-      "name": "Villager Recruits: Claim and Siege Update!",
-      "source": "curseforge",
-      "project_id": "523860",
-      "version_id": "9436841",
-      "file_id": "9436841",
-      "filename": "recruits-1.21.1-1.15.2.jar",
-      "download_url": "https://edge.forgecdn.net/files/9436/841/recruits-1.21.1-1.15.2.jar",
-      "sha1": "950b96c29619523c517133f01bc4a7347e9c050b",
-      "side": "both",
-      "category": "npc_barracks",
-      "author": "talhanation"
-    },
-    {
       "slug": "entityculling",
       "name": "Entity Culling",
       "source": "modrinth",
@@ -1002,48 +862,6 @@
       "author": "flemmli97"
     },
     {
-      "slug": "in-control",
-      "name": "In Control!",
-      "source": "curseforge",
-      "project_id": "257356",
-      "version_id": "9321501",
-      "file_id": "9321501",
-      "filename": "incontrol-1.21-10.3.1.jar",
-      "download_url": "https://edge.forgecdn.net/files/9321/501/incontrol-1.21-10.3.1.jar",
-      "sha1": "38c9f98088c926fce07901251963a75c3b101491",
-      "side": "both",
-      "category": "progression",
-      "author": "McJty"
-    },
-    {
-      "slug": "longer-days",
-      "name": "Longer Days",
-      "source": "modrinth",
-      "project_id": "v1CHfMu2",
-      "version_id": "VErCqZO1",
-      "filename": "longer-days-1.0.0.jar",
-      "download_url": "https://cdn.modrinth.com/data/v1CHfMu2/versions/VErCqZO1/longer-days-1.0.0.jar",
-      "sha512": "d93a4128c7fd252a4dbbc6e1c361642051056d27557e9129a6a12dec33551a3e8d9f3c5502c65504702e79ae51ba7cb1f4b320bbc69c201af7de764c7476797d",
-      "sha1": "e25cbf5faf18f38ac389b43bfdb8fd29f711c078",
-      "side": "both",
-      "category": "progression",
-      "author": "Modrinth"
-    },
-    {
-      "slug": "sophisticated-backpacks",
-      "name": "Sophisticated Backpacks",
-      "source": "curseforge",
-      "project_id": "422301",
-      "version_id": "9758733",
-      "file_id": "9758733",
-      "filename": "sophisticatedbackpacks-1.21.1-3.26.23.2263.jar",
-      "download_url": "https://edge.forgecdn.net/files/9758/733/sophisticatedbackpacks-1.21.1-3.26.23.2263.jar",
-      "sha1": "f6ac97e9792aaa57c6988f12d45c8c06a44f7380",
-      "side": "both",
-      "category": "qol",
-      "author": "P3pp3rF1y"
-    },
-    {
       "slug": "yeetus-experimentus",
       "name": "Yeetus Experimentus",
       "source": "modrinth",
@@ -1070,20 +888,6 @@
       "side": "both",
       "category": "revive",
       "author": "CreativeMD"
-    },
-    {
-      "slug": "tempad",
-      "name": "Tempad",
-      "source": "curseforge",
-      "project_id": "514923",
-      "version_id": "6517779",
-      "file_id": "6517779",
-      "filename": "tempad-1.21.1-3.0.4-all.jar",
-      "download_url": "https://edge.forgecdn.net/files/6517/779/tempad-1.21.1-3.0.4-all.jar",
-      "sha1": "7a4d6837c6f7a4c9a8f4e7054952df25c148033e",
-      "side": "both",
-      "category": "teleport",
-      "author": "terrariumearth, CodexAdrian"
     },
     {
       "slug": "day-counter",
@@ -1132,7 +936,7 @@
       "name": "Starfall Structurize Coin Builder",
       "source": "local",
       "filename": "starfall_structurize_bridge-1.0.0.jar",
-      "sha1": "8de55c8346aee052a7c2df7e8cb67de6e5f3328d",
+      "sha1": "1f70b849e9978f0fb63f75142867497498d6f733",
       "side": "both",
       "category": "building",
       "author": "StarfallBastion",
@@ -1151,48 +955,6 @@
       "side": "both",
       "category": "vehicles",
       "author": "Frontline Combat Pack"
-    },
-    {
-      "slug": "structurize",
-      "name": "Structurize",
-      "source": "curseforge",
-      "project_id": "298744",
-      "version_id": "9680037",
-      "file_id": "9680037",
-      "filename": "structurize-1.0.840-1.21.1.jar",
-      "download_url": "https://edge.forgecdn.net/files/9680/37/structurize-1.0.840-1.21.1.jar",
-      "sha1": "27988e38773d1ba4945f2e2a29985e23d53efb26",
-      "side": "both",
-      "category": "building",
-      "author": "LDTTeam"
-    },
-    {
-      "slug": "blockui",
-      "name": "BlockUI",
-      "source": "curseforge",
-      "project_id": "522992",
-      "version_id": "9137005",
-      "file_id": "9137005",
-      "filename": "blockui-1.0.212-1.21.1-snapshot.jar",
-      "download_url": "https://edge.forgecdn.net/files/9137/5/blockui-1.0.212-1.21.1-snapshot.jar",
-      "sha1": "985b739fb0e01ad0bc559c5cd41be45de5cfe2bf",
-      "side": "both",
-      "category": "building",
-      "author": "LDTTeam"
-    },
-    {
-      "slug": "domum-ornamentum",
-      "name": "Domum Ornamentum",
-      "source": "curseforge",
-      "project_id": "527361",
-      "version_id": "9394376",
-      "file_id": "9394376",
-      "filename": "domum-ornamentum-1.0.237-snapshot-main.jar",
-      "download_url": "https://edge.forgecdn.net/files/9394/376/domum-ornamentum-1.0.237-snapshot-main.jar",
-      "sha1": "49b92eb1f5b20fb127406fb848a62cb6afdcfea3",
-      "side": "both",
-      "category": "building",
-      "author": "LDTTeam"
     },
     {
       "slug": "automobility",
@@ -1363,36 +1125,6 @@
       "author": "Modrinth"
     },
     {
-      "slug": "lootr",
-      "name": "Lootr",
-      "source": "modrinth",
-      "project_id": "EltpO5cN",
-      "version_id": "SPOrIzX8",
-      "file_id": "8968561",
-      "filename": "lootr-neoforge-1.21.1-1.11.38.127.jar",
-      "download_url": "https://cdn.modrinth.com/data/EltpO5cN/versions/SPOrIzX8/lootr-neoforge-1.21.1-1.11.38.127.jar",
-      "sha512": "7496051c1ba98f8801b8eb81773d1baec16166c3d2c5682476bd6f9433f794095099cea609fd5610525edb7c450b1bacd0011a31763e91c77c9a0034c8245ca3",
-      "sha1": "7a305b581abd90e1a8b7c1bb5eb4511d2653aa58",
-      "side": "both",
-      "category": "qol",
-      "author": "Noobanidus"
-    },
-    {
-      "slug": "corpse",
-      "name": "Corpse",
-      "source": "modrinth",
-      "project_id": "WrpuIfhw",
-      "version_id": "SElnDbg1",
-      "file_id": "9289316",
-      "filename": "corpse-neoforge-1.21.1-1.1.22.jar",
-      "download_url": "https://cdn.modrinth.com/data/WrpuIfhw/versions/SElnDbg1/corpse-neoforge-1.21.1-1.1.22.jar",
-      "sha512": "22261271a46bdbbf8b27bf34304abe69561612d5c3b56947170910948426566b812b3f72153880b64a223fff5858b5ae1e8290d46deb9271ecf6dc88b0ba3f9b",
-      "sha1": "0d73e082e4d5c0f185aa8030bcefb68c259d1107",
-      "side": "both",
-      "category": "qol",
-      "author": "henkelmax"
-    },
-    {
       "slug": "mouse-tweaks",
       "name": "Mouse Tweaks",
       "source": "modrinth",
@@ -1421,36 +1153,6 @@
       "side": "both",
       "category": "qol",
       "author": "BlayTheNinth"
-    },
-    {
-      "slug": "crafting-tweaks",
-      "name": "Crafting Tweaks",
-      "source": "modrinth",
-      "project_id": "DMu0oBKf",
-      "version_id": "IhkQpEve",
-      "file_id": "8697050",
-      "filename": "craftingtweaks-neoforge-1.21.1-21.1.11.jar",
-      "download_url": "https://cdn.modrinth.com/data/DMu0oBKf/versions/IhkQpEve/craftingtweaks-neoforge-1.21.1-21.1.11.jar",
-      "sha512": "e1869211c2e037bdaadbe9b9f592d4ccfb7ab94d7ba6803629d6525945edc05db973db6bd7568f2af4550ae4616ae6cbb832e1684412ba439d37f523b564d9a7",
-      "sha1": "b6252039445978a742f439fc398f2a198b86bd4e",
-      "side": "both",
-      "category": "qol",
-      "author": "BlayTheNinth"
-    },
-    {
-      "slug": "polymorph",
-      "name": "Polymorph",
-      "source": "modrinth",
-      "project_id": "tagwiZkJ",
-      "version_id": "9yWvrF5o",
-      "file_id": "8849478",
-      "filename": "polymorph-neoforge-1.2.0+1.21.1.jar",
-      "download_url": "https://cdn.modrinth.com/data/tagwiZkJ/versions/9yWvrF5o/polymorph-neoforge-1.2.0%2B1.21.1.jar",
-      "sha512": "dce77fffebae80532fec39d35c9c8b5817ba756bb03569022cc0854a8a6cf1868690f91451b587bd60d813e8403b5de91adbc324796bc423ef28deecfb13c775",
-      "sha1": "fa6c5fa8a21229c85d564b47c73df7160b3bd4df",
-      "side": "both",
-      "category": "qol",
-      "author": "TheIllusiveC4"
     },
     {
       "slug": "appleskin",
@@ -1524,20 +1226,6 @@
       "side": "both",
       "category": "decoration",
       "author": "Rex"
-    },
-    {
-      "slug": "abandoned-city-buildings",
-      "name": "Apocalypse structures: Abandoned city buildings",
-      "source": "modrinth",
-      "project_id": "wZTOBOQt",
-      "version_id": "nDTJQWvp",
-      "filename": "abandoned_city_buildings-1.0.0-fix-neoforge-1.21.1.jar",
-      "download_url": "https://cdn.modrinth.com/data/wZTOBOQt/versions/nDTJQWvp/abandoned_city_buildings-1.0.0-fix-neoforge-1.21.1.jar",
-      "sha512": "d2356ac7dfc7e0cf71a0d802b1ce0649958d73e7f4fca5104f1fcf9c32ca8283ac96080351dd39f4be7a61ab526246b02893f985d882a4a861c550724b48ef07",
-      "sha1": "add9e355069f1d402c27dce4a93205cd2f780259",
-      "side": "both",
-      "category": "structures",
-      "author": "Apocalypse"
     },
     {
       "slug": "macaws-fences-and-walls",
@@ -1666,34 +1354,6 @@
       "author": "GeheimagentNr1"
     },
     {
-      "slug": "bridging-mod",
-      "name": "Bridging Mod",
-      "source": "modrinth",
-      "project_id": "lO3s8hjs",
-      "version_id": "GiR8tHNc",
-      "filename": "BridgingMod-2.6.2+1.21.1.neoforge-release.jar",
-      "download_url": "https://cdn.modrinth.com/data/lO3s8hjs/versions/GiR8tHNc/BridgingMod-2.6.2%2B1.21.1.neoforge-release.jar",
-      "sha512": "315129fd67381cfc799aa51fcd6ee511fdb6959a8b60f33afc9ea48c7cc13c689d6d56fcd2c793d8ce9ba95f7a37a5fe94c4422baa8c011592153ad2bd47dbd5",
-      "sha1": "18c4fdadf7d1b4632ae0e0914e4075847306b52f",
-      "side": "both",
-      "category": "building",
-      "author": "CG360"
-    },
-    {
-      "slug": "roadweaver",
-      "name": "RoadWeaver",
-      "source": "modrinth",
-      "project_id": "6jk8Pote",
-      "version_id": "D1y11uNH",
-      "filename": "roadweaver-neoforge-2.3.2-1.21.1.jar",
-      "download_url": "https://cdn.modrinth.com/data/6jk8Pote/versions/D1y11uNH/roadweaver-neoforge-2.3.2-1.21.1.jar",
-      "sha512": "b2cd8afcdb30c17bf43c67c5b844f162bf277447739a37ab3a5046c695627da72216d396f7cfe1aeb938cd2b5626ffbd0be3dc039d58af9ce4133457b8aaa557",
-      "sha1": "8e45f6a407fbe0926fbad41510b876293e0e06ec",
-      "side": "both",
-      "category": "structures",
-      "author": "shiroha"
-    },
-    {
       "slug": "cloth-config",
       "name": "Cloth Config API",
       "source": "modrinth",
@@ -1790,20 +1450,6 @@
       "side": "both",
       "category": "qol",
       "author": "Fuzs"
-    },
-    {
-      "slug": "ftb-ultimine",
-      "name": "FTB Ultimine",
-      "source": "maven",
-      "project_id": "ftb-ultimine",
-      "version_id": "2101.1.16",
-      "filename": "ftb-ultimine-neoforge-2101.1.16.jar",
-      "download_url": "https://maven.ftb.dev/releases/dev/ftb/mods/ftb-ultimine-neoforge/2101.1.16/ftb-ultimine-neoforge-2101.1.16.jar",
-      "sha512": "3a0ab57293ec885dba33eca20abf35037a507ac8248d62738a292b3c83f01706ef340e7b57cb99cf96e1b779e9e93fd37ac3a375527b8924af8dd418b0716f20",
-      "sha1": "6610d810e6d008bbd91999d90ca7801739467455",
-      "side": "both",
-      "category": "qol",
-      "author": "FTB Team"
     },
     {
       "slug": "wall-jump-txf",

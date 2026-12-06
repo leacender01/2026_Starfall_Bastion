@@ -3,6 +3,11 @@
 > 每個版本一段，最新在最上面。`tools/export_github_release.py` 會把最上面 5 段的第一行摘要寫進 `manifest.json` 的 `changelog`（遊戲內更新通知顯示用）。
 > v0.69 以前的逐版細節見 [docs/archive/](docs/archive/)。
 
+## v1.0.0 — 星殞堡壘正式版架構：移除 Structurize/BuildingGadgets/Tempad・三資源經濟・180m 戰線走廊・礦區支路與系統動態機構底座
+- **模組精簡與 100% 原生建造轉換**：正式移除 `structurize`、`buildinggadgets2`、`tempad`、`blockui`、`domum_ornamentum` 與定翼噴射機；改以原生 NeoForge GUI、重型工兵貨箱（`foxhole_crate`／`fort_frame`／`mg_emplacement`／`field_artillery`）與工兵工具（`sapper_shovel`／`sapper_axe`／`repair_hammer`）取代。
+- **三資源經濟與露天礦區支路**：統整為「戰術信用幣／實體精煉合金／科技核心」三資源經濟（移除無線共池與多餘礦種），並建置主基地→前哨→露天礦脈的確定性礦區支路節點（`mine_<id>`）與持久道路／橋樑／斷裂狀態。
+- **系統專屬動態機構底座與建築銜接介面**：新增 `StarfallCreateMechanismController`（`sb_sys_mechanism` 空間註冊、無掉落拆解還原與非 Create 原生觸發器），同步保護 FramedBlocks 防篡改工具封印並預留 HQ／前哨建築座標配置與事件掛鉤（`_SB_HOOKS`）。
+
 ## v0.78.1 — 拆除過時內牆殘骸・CelesTech 多方塊真成型・MFFS 全基地半球力場罩・CBC 砲塔校準・夜晚刷新與哨站/空投/道路手感全面修正
 - **基地擴建徹底拆除過時內牆與角樓節點**：重寫 `_sb_openSupersededInnerWall`，擴建為 Lv3／Lv4／Lv5 時完整清除舊版 `r=26/36/48` 四面圍牆、外凸稜堡、四角九格哨塔與爬梯、四向城門樓、內側戰牆樓梯與舊版 SE 機庫門，並自動鋪平為庭院路面（同時完整保護 SW 兵營、NW 司令部、礦機與核心建築）。
 - **CelesTech 發電機多方塊正式成型＋3D 渲染修復**：新增 `_sb_activateCelesTechMultiblock`，熱電發電機改以正確 `1×2×1`（`setPlacedBy` 放置上方 `PART`），矮星反應爐（Lv4 `3×4×3`）與彭羅斯黑洞引擎（Lv5 `5×6×5`）改呼叫 `formaDeEstructura().construir(...) + comprobarEstructura()` 自動築構正統 `machine_structure_*` 外殼並擴高反應廳至 `7` 格挑高（移除衝突裝飾方塊），確保 3D GeckoLib 模型與能量燈效正常顯示。

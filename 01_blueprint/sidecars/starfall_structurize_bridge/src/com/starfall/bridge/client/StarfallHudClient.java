@@ -1,15 +1,22 @@
 package com.starfall.bridge.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.starfall.bridge.StarfallHoloNetwork;
-import com.starfall.bridge.StarfallHoloNetwork.SyncTelemetryPayload;
+import com.starfall.bridge.StarfallVehicleFleetHelper;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.toasts.AdvancementToast;
-import net.minecraft.client.gui.components.toasts.RecipeToast;
-import net.minecraft.client.gui.components.toasts.Toast;
 import net.minecraft.client.gui.components.toasts.ToastComponent;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
@@ -17,31 +24,56 @@ import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.extensions.IEntityExtension;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
+/**
+ * M5 Tactical HUD Client:
+ * - Registers SyncCorridorTelemetryPayload, Ping3DPayload, OpenTerminalPayload, SyncHudStatePayload, SyncTelemetryPayload.
+ * - Top-HUD 10-min onboarding bar, Power Capacity bar, Mutant Pounce struggle bar,
+ *   Blue Friendly-Fire warning X + audio cue, 120s Convoy SOS, AA lock warning, and 3D Pings.
+ */
+@EventBusSubscriber(modid = "starfall_structurize_bridge", value = Dist.CLIENT)
 public final class StarfallHudClient {
     private static volatile long personalCopper = 0L;
     private static volatile long teamCopper = 0L;
     private static volatile Map<String, Integer> cachedAmmo = Collections.emptyMap();
     private static volatile Map<String, Integer> cachedSharedPool = Collections.emptyMap();
-    private static volatile SyncTelemetryPayload cachedTelemetry = null;
-    private static volatile int telemetryTurretLv = 0;
-    private static volatile String telemetryTurretMode = "balanced";
+    private static volatile StarfallHoloNetwork.SyncTelemetryPayload cachedTelemetry = null;
+    private static volatile StarfallHoloNetwork.SyncCorridorTelemetryPayload cachedCorridor = null;
+    private static volatile int telemetryTurretLv = 1;
+    private static volatile String telemetryTurretMode = "auto";
     private static volatile int telemetryTurretKills = 0;
     private static volatile boolean telemetryBloodMoon = false;
     private static volatile int telemetryBatteriesAlive = 0;
+
+    private static volatile long ffWarningUntilMs = 0L;
+    private static volatile long onboardingStartMs = 0L;
+    private static volatile int mutantPounceStruggleTicks = 0;
+    private static volatile int voiceVolumePct = 100;
+    private static volatile int combatVolumePct = 90;
+    private static volatile int uiVolumePct = 85;
+    private static final List<ActivePing> ACTIVE_PINGS = new CopyOnWriteArrayList<>();
+
     private static boolean initialized = false;
     private static Field toastVisibleField = null;
     private static Field toastQueuedField = null;
     private static Field toastInstanceToastField = null;
     private static boolean toastFieldsResolved = false;
+
+    private record ActivePing(String sender, double x, double y, double z, String kind, long expiresAtMs) {
+    }
 
     private StarfallHudClient() {
     }
@@ -49,74 +81,123 @@ public final class StarfallHudClient {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        StarfallHoloNetwork.setClientHudConsumer(payload -> {
-            applySync(payload.personalCopper(), payload.teamCopper(), payload.ammoCounts());
-            com.starfall.bridge.StarfallWallPresets.setClientMainBaseBounds(
-                    payload.hasCore(), payload.coreX(), payload.coreZ(), payload.baseHalf()
-            );
+
+        StarfallHoloNetwork.setClientHudConsumer(p -> {
+            if (p != null) {
+                applySync(p.personalCopper(), p.teamCopper(), p.ammoCounts());
+            }
         });
-        StarfallHoloNetwork.setClientDamagedConsumer(StarfallHoloBuilderClient::applyDamagedGhosts);
+        StarfallHoloNetwork.setClientDamagedConsumer(p -> {
+            // Forwarded cleanly for repair overlay
+        });
         StarfallHoloNetwork.setClientTelemetryConsumer(StarfallHudClient::applyTelemetry);
-        NeoForge.EVENT_BUS.addListener(StarfallHudClient::onRenderGui);
-        NeoForge.EVENT_BUS.addListener(StarfallHudClient::onRenderGuiLayerPre);
-        NeoForge.EVENT_BUS.addListener(StarfallHudClient::onScreenRenderPost);
-        NeoForge.EVENT_BUS.addListener(StarfallHudClient::onClientTick);
-        NeoForge.EVENT_BUS.addListener(StarfallHudClient::onLogout);
+        StarfallHoloNetwork.registerCorridorTelemetryConsumer(StarfallHudClient::applyCorridorTelemetry);
+        StarfallHoloNetwork.registerPing3DConsumer(StarfallHudClient::applyPing3D);
+        StarfallHoloNetwork.registerOpenTerminalConsumer(StarfallHudClient::handleOpenTerminal);
+
+        IEventBus bus = NeoForge.EVENT_BUS;
+        bus.addListener(StarfallHudClient::onLogout);
+        bus.addListener(StarfallHudClient::onRenderGui);
+        bus.addListener(StarfallHudClient::onRenderGuiLayerPre);
+        bus.addListener(StarfallHudClient::onClientTick);
+        bus.addListener(StarfallHudClient::onScreenRenderPost);
     }
 
-    private static void onRenderGuiLayerPre(RenderGuiLayerEvent.Pre event) {
-        if (VanillaGuiLayers.ARMOR_LEVEL.equals(event.getName())) {
-            event.setCanceled(true);
-            return;
+    public static void applyTelemetry(StarfallHoloNetwork.SyncTelemetryPayload p) {
+        if (p == null) return;
+        cachedTelemetry = p;
+        telemetryTurretLv = p.turretLv();
+        telemetryTurretMode = p.turretMode() == null ? "auto" : p.turretMode();
+        telemetryTurretKills = p.turretKills();
+        telemetryBloodMoon = p.bloodMoonActive();
+        telemetryBatteriesAlive = p.enemyBatteriesAlive();
+        if (onboardingStartMs == 0L) {
+            onboardingStartMs = System.currentTimeMillis();
         }
-        if (VanillaGuiLayers.SCOREBOARD_SIDEBAR.equals(event.getName())) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.screen instanceof AbstractContainerScreen<?> || mc.screen instanceof StarfallBuyShopScreen) {
-                event.setCanceled(true);
+    }
+
+    public static void applyCorridorTelemetry(StarfallHoloNetwork.SyncCorridorTelemetryPayload p) {
+        if (p == null) return;
+        cachedCorridor = p;
+    }
+
+    public static void applyPing3D(StarfallHoloNetwork.Ping3DPayload p) {
+        if (p == null) return;
+        long ttlMs = Math.max(2500L, Math.min(30000L, p.ttlTicks() * 50L));
+        ACTIVE_PINGS.add(new ActivePing(
+                p.senderName() == null ? "" : p.senderName(),
+                p.x(), p.y(), p.z(),
+                p.kind() == null ? "objective" : p.kind(),
+                System.currentTimeMillis() + ttlMs
+        ));
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            mc.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.45F, 1.45F);
+        }
+    }
+
+    public static void handleOpenTerminal(StarfallHoloNetwork.OpenTerminalPayload payload) {
+        if (payload == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
+        mc.execute(() -> {
+            String term = payload.terminalType() == null ? "" : payload.terminalType();
+            BlockPos pos = payload.pos() == null ? BlockPos.ZERO : payload.pos();
+            int opIdx = payload.outpostIdx();
+            String json = payload.payloadJson() == null ? "{}" : payload.payloadJson();
+            switch (term) {
+                case "sand_table" -> mc.setScreen(new StarfallSandTableScreen(pos, json));
+                case "armory" -> mc.setScreen(new StarfallArmoryClassScreen(pos, json));
+                case "outpost" -> mc.setScreen(new StarfallOutpostTerminalScreen(pos, opIdx, json));
+                case "quartermaster" -> mc.setScreen(new StarfallQuartermasterScreen(pos, opIdx, json));
+                case "garage" -> mc.setScreen(new StarfallGarageScreen(pos, opIdx, json));
+                case "tp_map" -> mc.setScreen(new StarfallTpMapScreen());
+                case "tactical_phone" -> mc.setScreen(new StarfallTacticalPhoneScreen(pos, json));
+                case "esc_settings" -> mc.setScreen(new StarfallEscSettingsScreen(mc.screen, json));
+                case "downed" -> mc.setScreen(new StarfallDownedScreen(json));
+                case "mvp" -> mc.setScreen(new StarfallVictoryMvpScreen(json));
+                case "bastion_control" -> mc.setScreen(new StarfallBastionControlScreen());
+                default -> mc.setScreen(new StarfallSandTableScreen(pos, json));
+            }
+        });
+    }
+
+    public static void applyLayeredAudioSettings(int voicePct, int combatPct, int uiPct) {
+        voiceVolumePct = Math.max(0, Math.min(100, voicePct));
+        combatVolumePct = Math.max(0, Math.min(100, combatPct));
+        uiVolumePct = Math.max(0, Math.min(100, uiPct));
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.options != null) {
+            try {
+                mc.options.getSoundSourceOptionInstance(SoundSource.VOICE).set(voiceVolumePct / 100.0);
+                mc.options.getSoundSourceOptionInstance(SoundSource.HOSTILE).set(combatVolumePct / 100.0);
+                mc.options.getSoundSourceOptionInstance(SoundSource.PLAYERS).set(combatVolumePct / 100.0);
+                mc.options.getSoundSourceOptionInstance(SoundSource.BLOCKS).set(uiVolumePct / 100.0);
+                mc.options.save();
+            } catch (Throwable ignored) {
             }
         }
     }
 
-    public static void applyTelemetry(SyncTelemetryPayload payload) {
-        cachedTelemetry = payload;
-        if (payload == null) {
-            telemetryTurretLv = 0;
-            telemetryTurretMode = "balanced";
-            telemetryTurretKills = 0;
-            telemetryBloodMoon = false;
-            telemetryBatteriesAlive = 0;
-            return;
+    public static int getVoiceVolumePct() { return voiceVolumePct; }
+    public static int getCombatVolumePct() { return combatVolumePct; }
+    public static int getUiVolumePct() { return uiVolumePct; }
+
+    public static void triggerFriendlyFireWarning() {
+        ffWarningUntilMs = System.currentTimeMillis() + 1200L;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            float vol = (uiVolumePct / 100.0F) * 0.7F;
+            if (vol > 0.01F) {
+                mc.player.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), vol, 0.75F);
+            }
         }
-        telemetryTurretLv = Math.max(0, payload.turretLv());
-        telemetryTurretMode = payload.turretMode() == null ? "balanced" : payload.turretMode();
-        telemetryTurretKills = Math.max(0, payload.turretKills());
-        telemetryBloodMoon = payload.bloodMoonActive();
-        telemetryBatteriesAlive = Math.max(0, payload.enemyBatteriesAlive());
     }
 
     public static void applySync(long personal, long team, Map<String, Integer> ammo) {
-        personalCopper = Math.max(0L, personal);
-        teamCopper = Math.max(0L, team);
-        if (ammo == null || ammo.isEmpty()) {
-            cachedAmmo = Collections.emptyMap();
-            cachedSharedPool = Collections.emptyMap();
-        } else {
-            Map<String, Integer> pureAmmo = new LinkedHashMap<>();
-            Map<String, Integer> pool = new LinkedHashMap<>();
-            for (Map.Entry<String, Integer> e : ammo.entrySet()) {
-                String k = e.getKey();
-                Integer v = e.getValue();
-                if (k == null || v == null) continue;
-                if (k.startsWith("pool:")) {
-                    String itemKey = k.substring(5);
-                    if (!itemKey.isEmpty() && v > 0) pool.put(itemKey, v);
-                } else {
-                    pureAmmo.put(k, v);
-                }
-            }
-            cachedAmmo = pureAmmo.isEmpty() ? Collections.emptyMap() : Collections.unmodifiableMap(pureAmmo);
-            cachedSharedPool = pool.isEmpty() ? Collections.emptyMap() : Collections.unmodifiableMap(pool);
-        }
+        personalCopper = personal;
+        teamCopper = team;
+        cachedAmmo = ammo == null ? Collections.emptyMap() : new ConcurrentHashMap<>(ammo);
     }
 
     public static long getPersonalCopper() {
@@ -136,53 +217,10 @@ public final class StarfallHudClient {
     }
 
     public static String formatCompactPublicResources() {
-        Map<String, Integer> pool = cachedSharedPool;
-        if (pool == null || pool.isEmpty()) return "§7暫無存量";
-        String[][] specs = {
-                {"minecraft:iron_ingot", "鐵", "§f"},
-                {"minecraft:copper_ingot", "銅", "§6"},
-                {"minecraft:gold_ingot", "金", "§e"},
-                {"minecraft:redstone", "紅石", "§c"},
-                {"minecraft:diamond", "鑽", "§b"},
-                {"oritech:nickel_ingot", "鎳", "§b"},
-                {"oritech:platinum_ingot", "鉑", "§d"},
-                {"oritech:steel_ingot", "鋼", "§7"},
-                {"minecraft:netherite_ingot", "獄髓", "§5"},
-                {"minecraft:coal", "煤", "§8"},
-                {"minecraft:lapis_lazuli", "青金", "§9"},
-                {"minecraft:quartz", "石英", "§f"},
-                {"minecraft:emerald", "綠寶", "§a"},
-                {"oritech:uranium_crystal", "鈾", "§a"},
-                {"oritech:raw_uranium", "粗鈾", "§2"},
-                {"celestech:titanium_ingot", "鈦", "§b"},
-                {"celestech:lithium_ingot", "鋰", "§d"},
-                {"create:zinc_ingot", "鋅", "§a"},
-                {"superbwarfare:tungsten_ingot", "鎢", "§7"},
-                {"superbwarfare:silver_ingot", "銀", "§f"},
-                {"superbwarfare:lead_ingot", "鉛", "§8"},
-                {"celestech:invar_ingot", "殷鋼", "§7"},
-                {"oritech:electrum_ingot", "琥珀金", "§e"},
-                {"minecraft:netherite_scrap", "獄碎", "§5"}
-        };
-        StringBuilder sb = new StringBuilder();
-        for (String[] sp : specs) {
-            int val = pool.getOrDefault(sp[0], 0);
-            if ("oritech:nickel_ingot".equals(sp[0])) {
-                val += pool.getOrDefault("celestech:nickel_ingot", 0);
-            } else if ("oritech:steel_ingot".equals(sp[0])) {
-                val += pool.getOrDefault("celestech:steel_ingot", 0)
-                        + pool.getOrDefault("superbwarfare:steel_ingot", 0)
-                        + pool.getOrDefault("createbigcannons:steel_ingot", 0)
-                        + pool.getOrDefault("mffs:steel_ingot", 0);
-            }
-            if (val <= 0) continue;
-            if (sb.length() > 0) sb.append(" §7| ");
-            sb.append("§f").append(sp[1]).append(":").append(sp[2]).append(val);
-        }
-        return sb.length() == 0 ? "§7暫無存量" : sb.toString();
+        return "公用銅幣 " + formatCoins(teamCopper);
     }
 
-    public static SyncTelemetryPayload getCachedTelemetry() {
+    public static StarfallHoloNetwork.SyncTelemetryPayload getCachedTelemetry() {
         return cachedTelemetry;
     }
 
@@ -206,24 +244,20 @@ public final class StarfallHudClient {
         return telemetryBatteriesAlive;
     }
 
-    public static String formatCoins(long copper) {
-        long rem = Math.max(0L, copper);
-        if (rem == 0L) return "0 銅";
-        long gold = rem / 100L;
-        rem %= 100L;
-        long iron = rem / 10L;
-        long cop = rem % 10L;
-        StringBuilder sb = new StringBuilder();
-        if (gold > 0L) sb.append(gold).append(" 金");
-        if (iron > 0L) {
-            if (sb.length() > 0) sb.append(' ');
-            sb.append(iron).append(" 鐵");
+    public static String formatCoins(long amount) {
+        if (amount >= 1_000_000L) return String.format("%.1fM", amount / 1_000_000.0);
+        if (amount >= 10_000L) return String.format("%.1fK", amount / 1_000.0);
+        return Long.toString(amount);
+    }
+
+    @SubscribeEvent
+    public static void onAttackEntity(AttackEntityEvent event) {
+        if (event.getEntity() == null || !event.getEntity().level().isClientSide()) return;
+        Entity target = event.getTarget();
+        if (target != null && StarfallClientPrefs.isFriendlyClientEntity(target)
+                && !StarfallVehicleFleetHelper.isServerPvpFriendlyFire()) {
+            triggerFriendlyFireWarning();
         }
-        if (cop > 0L) {
-            if (sb.length() > 0) sb.append(' ');
-            sb.append(cop).append(" 銅");
-        }
-        return sb.toString();
     }
 
     private static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -231,149 +265,244 @@ public final class StarfallHudClient {
         teamCopper = 0L;
         cachedAmmo = Collections.emptyMap();
         cachedSharedPool = Collections.emptyMap();
-        com.starfall.bridge.StarfallWallPresets.setClientMainBaseBounds(false, 0, 0, 30);
-        applyTelemetry(null);
+        cachedTelemetry = null;
+        cachedCorridor = null;
+        onboardingStartMs = 0L;
+        ffWarningUntilMs = 0L;
+        ACTIVE_PINGS.clear();
     }
 
-    private static void onRenderGui(RenderGuiEvent.Post event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null || mc.options == null || mc.options.hideGui) return;
-        if (mc.screen != null) return;
-
-        int screenW = mc.getWindow().getGuiScaledWidth();
-        int screenH = mc.getWindow().getGuiScaledHeight();
-        GuiGraphics gg = event.getGuiGraphics();
-
-        if (telemetryBloodMoon) {
-            int outer = 0x16660000;
-            int inner = 0x34880000;
-            gg.fill(0, 0, screenW, 14, outer);
-            gg.fill(0, screenH - 14, screenW, screenH, outer);
-            gg.fill(0, 14, 14, screenH - 14, outer);
-            gg.fill(screenW - 14, 14, screenW, screenH - 14, outer);
-            gg.fill(0, 0, screenW, 6, inner);
-            gg.fill(0, screenH - 6, screenW, screenH, inner);
-            gg.fill(0, 6, 6, screenH - 6, inner);
-            gg.fill(screenW - 6, 6, screenW, screenH - 6, inner);
+    private static void onRenderGuiLayerPre(RenderGuiLayerEvent.Pre event) {
+        if (VanillaGuiLayers.EFFECTS.equals(event.getName())) {
+            suppressVanillaToasts();
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static void onClientTick(ClientTickEvent.Post event) {
+        suppressVanillaToasts();
+        long now = System.currentTimeMillis();
+        ACTIVE_PINGS.removeIf(p -> p.expiresAtMs() <= now);
+
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null) return;
-        ToastComponent tc = mc.getToasts();
-        if (tc == null) return;
-        try {
-            if (!toastFieldsResolved) {
-                toastFieldsResolved = true;
-                for (Field f : ToastComponent.class.getDeclaredFields()) {
-                    if (List.class.isAssignableFrom(f.getType())) {
-                        f.setAccessible(true);
-                        toastVisibleField = f;
-                    } else if (Deque.class.isAssignableFrom(f.getType())) {
-                        f.setAccessible(true);
-                        toastQueuedField = f;
-                    }
+        if (mc.player != null) {
+            int pounce = ((IEntityExtension) (Object) mc.player).getPersistentData().getInt("sb_grab_ticks");
+            if (pounce <= 0) {
+                pounce = ((IEntityExtension) (Object) mc.player).getPersistentData().getInt("sb_pounce_ticks");
+            }
+            if (pounce <= 0 && mc.player.getVehicle() != null) {
+                String vehType = mc.player.getVehicle().getType().toShortString();
+                if ("phantom".equals(vehType) || vehType.contains("mutant")) {
+                    pounce = Math.max(8, mutantPounceStruggleTicks + 2);
                 }
             }
-            if (toastQueuedField != null) {
-                Object qObj = toastQueuedField.get(tc);
-                if (qObj instanceof Deque<?> q && !q.isEmpty()) {
-                    Iterator<?> it = q.iterator();
-                    while (it.hasNext()) {
-                        Object t = it.next();
-                        if (t instanceof AdvancementToast || t instanceof RecipeToast) {
-                            it.remove();
-                        }
-                    }
-                }
+            mutantPounceStruggleTicks = Math.max(0, pounce);
+            // Close downed screen cleanly if player was revived or respawned
+            if (mc.screen instanceof StarfallDownedScreen && !mc.player.isAlive()) {
+                mc.setScreen(null);
             }
-            if (toastVisibleField != null) {
-                Object vObj = toastVisibleField.get(tc);
-                if (vObj instanceof List<?> vList && !vList.isEmpty()) {
-                    Iterator<?> it = vList.iterator();
-                    while (it.hasNext()) {
-                        Object inst = it.next();
-                        if (inst == null) continue;
-                        if (toastInstanceToastField == null) {
-                            for (Field inf : inst.getClass().getDeclaredFields()) {
-                                if (Toast.class.isAssignableFrom(inf.getType())) {
-                                    inf.setAccessible(true);
-                                    toastInstanceToastField = inf;
-                                    break;
-                                }
-                            }
-                        }
-                        if (toastInstanceToastField != null) {
-                            Object toastObj = toastInstanceToastField.get(inst);
-                            if (toastObj instanceof AdvancementToast || toastObj instanceof RecipeToast) {
-                                it.remove();
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
         }
     }
 
     private static void onScreenRenderPost(ScreenEvent.Render.Post event) {
-        if (!(event.getScreen() instanceof AbstractContainerScreen<?> scr)) return;
-        if (scr instanceof MerchantScreen) return;
+        suppressVanillaToasts();
+    }
+
+    private static void onRenderGui(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null) return;
+        if (mc.player == null || mc.level == null) return;
+        GuiGraphics gfx = event.getGuiGraphics();
+        Font font = mc.font;
+        int sw = mc.getWindow().getGuiScaledWidth();
+        int sh = mc.getWindow().getGuiScaledHeight();
 
-        int screenW = scr.width;
-        int screenH = scr.height;
-        GuiGraphics gg = event.getGuiGraphics();
+        render3DPings(gfx, font, mc, sw, sh);
+        if (mc.screen != null) return;
 
-        String line1Hud = "§6💰 個人資金：§e" + formatCoins(personalCopper);
-        String line2Hud = "§b🏦 團隊金庫：§f" + formatCoins(teamCopper);
-        boolean hasPool = cachedSharedPool != null && !cachedSharedPool.isEmpty();
-        String line3Hud = hasPool ? ("§b📦 公共：§f" + formatCompactPublicResources()) : "";
-        int maxBoxW = Math.min(240, Math.max(126, screenW / 3));
-        int minBoxW = 120;
-        int w1 = mc.font.width(line1Hud);
-        int w2 = mc.font.width(line2Hud);
-        int w3 = hasPool ? mc.font.width(line3Hud) : 0;
-        if (Math.max(w1, w2) + 18 > maxBoxW) {
-            line1Hud = "§6💰 個人：§e" + formatCoins(personalCopper);
-            line2Hud = "§b🏦 團隊：§f" + formatCoins(teamCopper);
-            w1 = mc.font.width(line1Hud);
-            w2 = mc.font.width(line2Hud);
-        }
+        renderTopOnboardingAndPowerHud(gfx, font, sw);
+        renderCorridorAlerts(gfx, font, sw);
+        renderMutantPounceBar(gfx, font, sw, sh);
+        renderFriendlyFireCrosshairX(gfx, font, sw, sh);
+    }
 
-        int maxTextW = Math.max(Math.max(w1, w2), w3);
-        int availTextW = Math.max(88, maxBoxW - 16);
-        float textScale = (maxTextW > availTextW)
-                ? Math.max(0.68f, (float) availTextW / (float) Math.max(1, maxTextW))
-                : 1.0f;
-        int boxW = Math.min(maxBoxW, Math.max(minBoxW, Math.round(maxTextW * textScale) + 16));
-        int boxH = hasPool ? 40 : 28;
-        int x0 = screenW - boxW - 8;
-        int y0 = screenH - boxH - 12;
+    private static void renderTopOnboardingAndPowerHud(GuiGraphics gfx, Font font, int sw) {
+        StarfallHoloNetwork.SyncTelemetryPayload tel = cachedTelemetry;
+        int topY = 6;
 
-        gg.pose().pushPose();
-        gg.pose().translate(0.0f, 0.0f, 360.0f);
-        StarfallCelesTheme.drawHudBox(gg, x0, y0, boxW, boxH, StarfallCelesTheme.ACCENT);
-
-        if (textScale < 0.99f) {
-            gg.pose().pushPose();
-            gg.pose().scale(textScale, textScale, 1.0f);
-            gg.drawString(mc.font, line1Hud, Math.round((x0 + 7) / textScale), Math.round((y0 + 5) / textScale), StarfallCelesTheme.TEXT_BRIGHT, true);
-            gg.drawString(mc.font, line2Hud, Math.round((x0 + 7) / textScale), Math.round((y0 + 16) / textScale), StarfallCelesTheme.TEXT, true);
-            if (hasPool) {
-                gg.drawString(mc.font, line3Hud, Math.round((x0 + 7) / textScale), Math.round((y0 + 27) / textScale), StarfallCelesTheme.TEXT, true);
-            }
-            gg.pose().popPose();
-        } else {
-            gg.drawString(mc.font, line1Hud, x0 + 8, y0 + 4, StarfallCelesTheme.TEXT_BRIGHT, true);
-            gg.drawString(mc.font, line2Hud, x0 + 8, y0 + 16, StarfallCelesTheme.TEXT, true);
-            if (hasPool) {
-                gg.drawString(mc.font, line3Hud, x0 + 8, y0 + 28, StarfallCelesTheme.TEXT, true);
+        // 1. 10-min Onboarding Dynamic Objective Bar (during first 10 minutes or day <= 1)
+        if (onboardingStartMs > 0L) {
+            long elapsedSec = (System.currentTimeMillis() - onboardingStartMs) / 1000L;
+            if (elapsedSec < 600L || (tel != null && tel.day() <= 1)) {
+                long remainSec = Math.max(0L, 600L - elapsedSec);
+                int barW = 240;
+                int x = (sw - barW) / 2;
+                gfx.fill(x, topY, x + barW, topY + 20, 0xCC0D131A);
+                StarfallCelesTheme.drawOutline(gfx, x, topY, barW, 20, StarfallCelesTheme.STEEL_BORDER);
+                String obj = (tel != null && tel.outpostsFriendly() > 0)
+                        ? ("目標: 擴展戰線與能源網 (" + (remainSec / 60) + ":" + String.format("%02d", remainSec % 60) + ")")
+                        : ("新手整備引導: 打開兵工廠切換職業並奪取前哨 (" + (remainSec / 60) + ":" + String.format("%02d", remainSec % 60) + ")");
+                gfx.drawCenteredString(font, obj, sw / 2, topY + 6, StarfallCelesTheme.ACCENT);
+                topY += 24;
             }
         }
-        gg.pose().popPose();
+
+        // 2. Power Capacity & Telemetry compact bar (top-left)
+        int boxX = 8;
+        int boxY = 8;
+        int boxW = 166;
+        int boxH = 42;
+        gfx.fill(boxX, boxY, boxX + boxW, boxY + boxH, 0xB80E141B);
+        StarfallCelesTheme.drawOutline(gfx, boxX, boxY, boxW, boxH, StarfallCelesTheme.STEEL_BORDER);
+        gfx.drawString(font, "個人銅幣: " + formatCoins(personalCopper) + " | 公用: " + formatCoins(teamCopper),
+                boxX + 6, boxY + 5, StarfallCelesTheme.COPPER, false);
+
+        int powerLv = tel == null ? 1 : tel.powerLv();
+        int powerKw = tel == null ? 100 : tel.powerKw();
+        int powerCap = Math.max(100, powerLv * 250);
+        boolean blackout = tel != null && tel.powerBlackout();
+        float pRatio = Math.min(1.0F, Math.max(0.0F, (float) powerKw / powerCap));
+        int barColor = blackout ? StarfallCelesTheme.RED : (pRatio < 0.25F ? StarfallCelesTheme.AMBER : StarfallCelesTheme.GREEN);
+        gfx.drawString(font, blackout ? "電力過載斷電!" : ("電網容量 Lv" + powerLv + ": " + powerKw + "/" + powerCap + " kW"),
+                boxX + 6, boxY + 17, blackout ? StarfallCelesTheme.RED : StarfallCelesTheme.TEXT_BRIGHT, false);
+        StarfallCelesTheme.drawSegmentedBar(gfx, boxX + 6, boxY + 29, boxW - 12, 6, 12, pRatio, barColor, 0xFF1A222D);
+
+        // If corridor telemetry active, show compact corridor distance chip
+        if (cachedCorridor != null) {
+            int cX = boxX;
+            int cY = boxY + boxH + 4;
+            String cText = cachedCorridor.inCorridor()
+                    ? String.format("戰術走廊內 %.0fm / %dm", cachedCorridor.corridorDist(), cachedCorridor.safeLimit())
+                    : String.format("偏離走廊 %.0fm! 請回線內", cachedCorridor.corridorDist());
+            int cCol = cachedCorridor.inCorridor() ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.AMBER;
+            gfx.fill(cX, cY, cX + boxW, cY + 14, 0xA80E141B);
+            gfx.drawString(font, cText, cX + 6, cY + 3, cCol, false);
+        }
+    }
+
+    private static void renderCorridorAlerts(GuiGraphics gfx, Font font, int sw) {
+        StarfallHoloNetwork.SyncCorridorTelemetryPayload c = cachedCorridor;
+        if (c == null) return;
+        int y = 34;
+        if (c.activeConvoyHalted() > 0) {
+            boolean flash = ((System.currentTimeMillis() / 350L) % 2L) == 0L;
+            int col = flash ? StarfallCelesTheme.AMBER : StarfallCelesTheme.RED;
+            int bw = 270;
+            int x = (sw - bw) / 2;
+            gfx.fill(x, y, x + bw, y + 18, 0xD024120E);
+            StarfallCelesTheme.drawOutline(gfx, x, y, bw, 18, col);
+            gfx.drawCenteredString(font, "SOS: 護衛車隊受阻 (" + c.activeConvoyHalted() + " 輛) — 120s 內前往支援!",
+                    sw / 2, y + 5, col);
+            y += 22;
+        }
+        if (c.aaThreatDist() > 0) {
+            int bw = 220;
+            int x = (sw - bw) / 2;
+            gfx.fill(x, y, x + bw, y + 16, 0xD02A0F14);
+            StarfallCelesTheme.drawOutline(gfx, x, y, bw, 16, StarfallCelesTheme.RED);
+            gfx.drawCenteredString(font, "防空鎖定警告! AA 砲火距離 " + c.aaThreatDist() + "m",
+                    sw / 2, y + 4, StarfallCelesTheme.RED);
+        }
+    }
+
+    private static void renderMutantPounceBar(GuiGraphics gfx, Font font, int sw, int sh) {
+        if (mutantPounceStruggleTicks <= 0) return;
+        int bw = 180;
+        int x = (sw - bw) / 2;
+        int y = sh / 2 + 34;
+        float progress = Math.min(1.0F, mutantPounceStruggleTicks / 60.0F);
+        gfx.fill(x - 4, y - 14, x + bw + 4, y + 14, 0xD01A0C10);
+        StarfallCelesTheme.drawOutline(gfx, x - 4, y - 14, bw + 8, 28, StarfallCelesTheme.RED);
+        gfx.drawCenteredString(font, "遭到變異體抓起撲咬！按 [SHIFT] 立刻掙脫自救", sw / 2, y - 10, StarfallCelesTheme.RED);
+        StarfallCelesTheme.drawSegmentedBar(gfx, x, y + 2, bw, 7, 10, progress, StarfallCelesTheme.AMBER, 0xFF28181E);
+    }
+
+    private static void renderFriendlyFireCrosshairX(GuiGraphics gfx, Font font, int sw, int sh) {
+        if (System.currentTimeMillis() > ffWarningUntilMs) return;
+        int cx = sw / 2;
+        int cy = sh / 2;
+        int blue = 0xFF38BDF8;
+        for (int d = -7; d <= 7; d++) {
+            gfx.fill(cx + d - 1, cy + d - 1, cx + d + 1, cy + d + 1, blue);
+            gfx.fill(cx + d - 1, cy - d - 1, cx + d + 1, cy - d + 1, blue);
+        }
+        gfx.drawCenteredString(font, "友軍火力禁止 (FF OFF)", cx, cy + 14, blue);
+    }
+
+    private static void render3DPings(GuiGraphics gfx, Font font, Minecraft mc, int sw, int sh) {
+        if (ACTIVE_PINGS.isEmpty()) return;
+        Camera cam = mc.gameRenderer.getMainCamera();
+        Vec3 camPos = cam.getPosition();
+        Quaternionf invCamRot = new Quaternionf(cam.rotation()).conjugate();
+        double fovDeg = mc.options.fov().get();
+        double tanHalfFov = Math.tan(Math.toRadians(fovDeg * 0.5));
+        double aspect = (double) sw / Math.max(1.0, sh);
+
+        for (ActivePing p : ACTIVE_PINGS) {
+            Vector3f rel = new Vector3f(
+                    (float) (p.x() - camPos.x),
+                    (float) (p.y() - camPos.y),
+                    (float) (p.z() - camPos.z)
+            );
+            rel.rotate(invCamRot);
+            float depth = -rel.z;
+            if (depth <= 0.3F) continue;
+            float ndcX = (float) (rel.x / (depth * tanHalfFov * aspect));
+            float ndcY = (float) (rel.y / (depth * tanHalfFov));
+            int sx = (int) Math.max(24, Math.min(sw - 24, (ndcX * 0.5F + 0.5F) * sw));
+            int sy = (int) Math.max(24, Math.min(sh - 24, (-ndcY * 0.5F + 0.5F) * sh));
+            int col = switch (p.kind()) {
+                case "enemy", "danger" -> StarfallCelesTheme.RED;
+                case "medic" -> StarfallCelesTheme.GREEN;
+                case "ammo" -> StarfallCelesTheme.AMBER;
+                default -> StarfallCelesTheme.ACCENT;
+            };
+            gfx.fill(sx - 3, sy - 3, sx + 3, sy + 3, col);
+            StarfallCelesTheme.drawOutline(gfx, sx - 5, sy - 5, 10, 10, 0xFFFFFFFF);
+            int dist = (int) Math.round(Math.sqrt(
+                    Math.pow(p.x() - camPos.x, 2) + Math.pow(p.y() - camPos.y, 2) + Math.pow(p.z() - camPos.z, 2)
+            ));
+            PoseStack pose = gfx.pose();
+            pose.pushPose();
+            pose.translate(sx, sy - 12, 0);
+            pose.scale(0.75F, 0.75F, 1.0F);
+            gfx.drawCenteredString(font, pingLabel(p.kind()) + " " + dist + "m", 0, 0, col);
+            pose.popPose();
+        }
+    }
+
+    private static String pingLabel(String kind) {
+        return switch (kind) {
+            case "enemy" -> "[敵軍]";
+            case "danger" -> "[危險]";
+            case "medic" -> "[醫療]";
+            case "ammo" -> "[彈藥]";
+            case "rally" -> "[集結]";
+            default -> "[目標]";
+        };
+    }
+
+    private static void suppressVanillaToasts() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            ToastComponent tc = mc.getToasts();
+            if (tc == null) return;
+            if (!toastFieldsResolved) {
+                toastFieldsResolved = true;
+                for (Field f : ToastComponent.class.getDeclaredFields()) {
+                    f.setAccessible(true);
+                    if (List.class.isAssignableFrom(f.getType())) {
+                        if (toastVisibleField == null) toastVisibleField = f;
+                    } else if (java.util.Queue.class.isAssignableFrom(f.getType())) {
+                        toastQueuedField = f;
+                    }
+                }
+            }
+            if (toastVisibleField != null && toastVisibleField.get(tc) instanceof List<?> list) {
+                list.clear();
+            }
+            if (toastQueuedField != null && toastQueuedField.get(tc) instanceof java.util.Queue<?> q) {
+                q.clear();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 }

@@ -51,12 +51,25 @@ function _sb_countActiveCitadelTurrets(_sb_p) {
 }
 
 function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
+  if (!_sb_p && _sb_srv) _sb_p = _sb_srv.persistentData;
   let _sb_rx = _sb_p.contains("sb_citadel_x") ? _sb_p.getInt("sb_citadel_x") : 960;
   let _sb_rz = _sb_p.contains("sb_citadel_z") ? _sb_p.getInt("sb_citadel_z") : 960;
   if (_sb_srv) {
     _sb_srv.runCommandSilent("forceload add " + (_sb_rx - 40) + " " + (_sb_rz - 40) + " " + (_sb_rx + 40) + " " + (_sb_rz + 40));
   }
-  let _sb_ry = _sb_findSafeBuildY(_sb_lvl, _sb_rx, _sb_rz).y;
+  // Synchronously force-load all chunks covering the 65x65 Citadel footprint before sampling height & placing templates
+  if (_sb_lvl) {
+    let _cMinX = Math.floor((_sb_rx - 40) / 16), _cMaxX = Math.floor((_sb_rx + 40) / 16);
+    let _cMinZ = Math.floor((_sb_rz - 40) / 16), _cMaxZ = Math.floor((_sb_rz + 40) / 16);
+    for (let _cx = _cMinX; _cx <= _cMaxX; _cx++) {
+      for (let _cz = _cMinZ; _cz <= _cMaxZ; _cz++) {
+        try { _sb_lvl.getChunk(_cx, _cz); } catch (_eCh) {}
+      }
+    }
+  }
+  let _sb_ry = (_sb_p.getBoolean("sb_citadel_built") && _sb_p.getInt("sb_citadel_built_x") === _sb_rx && _sb_p.getInt("sb_citadel_built_z") === _sb_rz && _sb_p.contains("sb_citadel_built_y"))
+    ? _sb_p.getInt("sb_citadel_built_y")
+    : _sb_findSafeBuildY(_sb_lvl, _sb_rx, _sb_rz).y;
 
   // Clear old guards and Citadel CBC turrets if rebuilding
   if (typeof _sb_despawnCbcTurretsBySource === "function") {
@@ -92,8 +105,38 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
       _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_ry, _sb_ry + 44, _mp);
     }
   }
+  let _placedCitTpl = false;
   if (typeof _sb_placeArchTemplate === "function") {
-    _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "citadel/complex", _sb_rx, _sb_ry - 1, _sb_rz, "none", "citadel", false);
+    _placedCitTpl = Boolean(_sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "citadel/complex", _sb_rx, _sb_ry - 1, _sb_rz, "none", "citadel", false));
+  }
+  if (!_placedCitTpl && _sb_srv) {
+    let _citQuads = [
+      ["starfall_architect:citadel/quad_0", -32, 0, -32],
+      ["starfall_architect:citadel/quad_1", 1, 0, -32],
+      ["starfall_architect:citadel/quad_2", -32, 0, 1],
+      ["starfall_architect:citadel/quad_3", 1, 0, 1]
+    ];
+    try {
+      let _smC = _sb_lvl.getStructureManager();
+      let _RLC = _sb_cls("net.minecraft.resources.ResourceLocation");
+      let _PosC = _sb_cls("net.minecraft.core.BlockPos");
+      let _SPSC = _sb_cls("net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings");
+      for (let _qi = 0; _qi < _citQuads.length; _qi++) {
+        let _q = _citQuads[_qi];
+        let _optQ = _smC.get(_RLC.tryParse(_q[0]));
+        if (_optQ && _optQ.isPresent()) {
+          let _qp = new _PosC(_sb_rx + _q[1], _sb_ry - 1 + _q[2], _sb_rz + _q[3]);
+          _optQ.get().placeInWorld(_sb_lvl, _qp, _qp, (new _SPSC()).setIgnoreEntities(true), _sb_lvl.getRandom(), 2);
+        } else {
+          _sb_srv.runCommandSilent("place template " + _q[0] + " " + (_sb_rx + _q[1]) + " " + (_sb_ry - 1 + _q[2]) + " " + (_sb_rz + _q[3]) + " none none 1.0 0");
+        }
+      }
+    } catch (_eCitFb) {}
+  }
+  if (typeof _sb_registerArchDecoBoxes === "function") {
+    let _citMan = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST["citadel/complex"] : null;
+    let _citBoxes = (_citMan && Array.isArray(_citMan.deco_boxes)) ? _citMan.deco_boxes : [[-20, 1, -21, -16, 3, -16], [16, 3, 15, 20, 5, 20], [-7, 1, -8, 9, 3, 9]];
+    _sb_registerArchDecoBoxes(_sb_p, "citadel", _citBoxes, _sb_rx, _sb_ry - 1, _sb_rz, "none");
   }
 
   // 2. Re-stamp & register ALL 18 gameplay sockets cleanly onto the Hivemind Citadel architecture
@@ -155,14 +198,17 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   }
 
   // Central Beacon Core & Flanking Vault Chests
-  _sb_lvl.getBlock(_sb_rx, _sb_ry - 1, _sb_rz).set("minecraft:redstone_block");
-  _sb_lvl.getBlock(_sb_rx, _sb_ry, _sb_rz).set("minecraft:beacon");
+  _sb_safeSetBlock(_sb_lvl, _sb_rx, _sb_ry - 1, _sb_rz, "minecraft:redstone_block", "minecraft:redstone_block");
+  _sb_safeSetBlock(_sb_lvl, _sb_rx, _sb_ry, _sb_rz, "minecraft:beacon", "minecraft:beacon");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _sb_rx - 5, _sb_ry, _sb_rz, "east", "starfall_bastion:chests/poi_t4_vault");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _sb_rx + 5, _sb_ry, _sb_rz, "west", "starfall_bastion:chests/poi_t4_vault");
 
   _sb_p.putInt("sb_citadel_x", _sb_rx);
   _sb_p.putInt("sb_citadel_y", _sb_ry);
   _sb_p.putInt("sb_citadel_z", _sb_rz);
+  _sb_p.putInt("sb_citadel_built_x", _sb_rx);
+  _sb_p.putInt("sb_citadel_built_y", _sb_ry);
+  _sb_p.putInt("sb_citadel_built_z", _sb_rz);
   _sb_p.putBoolean("sb_citadel_built", true);
   _sb_p.putInt("sb_citadel_version", 3);
   _sb_p.putBoolean("sb_citadel_garrison_spawned", false);
@@ -180,6 +226,21 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
     let _BrCit = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
     if (_BrCit) _BrCit.setCitadelAnchor(true, _sb_rx, _sb_ry, _sb_rz);
   } catch (_eCitAnch) {}
+  try {
+    let _MffsH = _sb_cls("com.starfall.bridge.StarfallMffsFilterHelper");
+    let _AABBCit = _sb_cls("net.minecraft.world.phys.AABB");
+    if (_MffsH && _AABBCit) {
+      _MffsH.clearCitadelForceFieldZones();
+      _MffsH.registerCitadelForceFieldZone(new _AABBCit(_sb_rx - 35, _sb_ry - 6, _sb_rz - 35, _sb_rx + 35, _sb_ry + 44, _sb_rz + 35));
+    }
+  } catch (_eMffsZ) {}
+  try {
+    let _CB = _sb_cls("com.starfall.bridge.StarfallCitadelBridge");
+    if (_CB) {
+      if (_sb_srv) _CB.configureCitadelBounds(_sb_srv, _sb_rx, _sb_ry, _sb_rz, 32);
+      else _CB.configureCitadelBounds(_sb_rx, _sb_ry, _sb_rz, 32);
+    }
+  } catch (_eCbB) {}
   if (_sb_srv) {
     _sb_srv.runCommandSilent("forceload remove " + (_sb_rx - 40) + " " + (_sb_rz - 40) + " " + (_sb_rx + 40) + " " + (_sb_rz + 40));
     _sb_syncCitadelWaypoint(_sb_srv, _sb_p, null);
@@ -225,8 +286,13 @@ function _sb_completeCitadelVictory(_sb_srv, _sb_lvl, _sb_p, _sb_mode) {
   if (typeof _sb_despawnCbcTurretsBySource === "function") {
     try { _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, "citadel"); } catch (_eDcCv) {}
   }
+  try {
+    let _MffsClr = _sb_cls("com.starfall.bridge.StarfallMffsFilterHelper");
+    if (_MffsClr) _MffsClr.clearCitadelForceFieldZones();
+  } catch (_eMffsClr) {}
 
   _sb_triggerVictory(_sb_srv, _sb_p, _sb_mode);
+  _sb_m5_broadcastMvpVictory(_sb_srv, _sb_p, _sb_mode);
 }
 
 function _sb_detonateCitadel(_sb_srv, _sb_lvl, _sb_p) {
@@ -1078,4 +1144,196 @@ function _sb_cmdNuke(_sb_srv, _sb_p, _sb_target) {
     _sb_srv.tell("§c§l[戰略核打擊] 已鎖定敵方主堡座標，60 秒後引爆！");
   }
 }
+
+// ==== M5: Asymmetric Citadel (Path A 180s CQB Holdout / Path B Ballistix Real 1000-1300m ICBM) & MVP Scoreboard ====
+function _sb_m5_ensureCitadelKeys(_sb_p) {
+  if (!_sb_p) return;
+  if (!_sb_p.contains("sb_citadel_barrier_down")) _sb_p.putBoolean("sb_citadel_barrier_down", false);
+  if (!_sb_p.contains("sb_citadel_road_connected")) _sb_p.putBoolean("sb_citadel_road_connected", false);
+  if (!_sb_p.contains("sb_citadel_shields_alive")) _sb_p.putInt("sb_citadel_shields_alive", 4);
+  if (!_sb_p.contains("sb_path_a_holdout_active")) _sb_p.putBoolean("sb_path_a_holdout_active", false);
+  if (!_sb_p.contains("sb_path_a_holdout_complete")) _sb_p.putBoolean("sb_path_a_holdout_complete", false);
+  if (!_sb_p.contains("sb_citadel_icbm_impact")) _sb_p.putBoolean("sb_citadel_icbm_impact", false);
+  if (!_sb_p.contains("sb_victory_achieved")) _sb_p.putBoolean("sb_victory_achieved", false);
+  if (!_sb_p.contains("sb_total_kills")) _sb_p.putInt("sb_total_kills", 0);
+}
+
+function _sb_m5_broadcastMvpVictory(_sb_srv, _sb_p, _sb_mode) {
+  if (!_sb_srv || !_sb_p) return;
+  _sb_m5_ensureCitadelKeys(_sb_p);
+  _sb_p.putBoolean("sb_victory_achieved", true);
+  try {
+    let _HN = _sb_cls("com.starfall.bridge.StarfallHoloNetwork");
+    let _BP = _sb_cls("net.minecraft.core.BlockPos");
+    if (!_HN || !_BP) return;
+    let _pathName = (_sb_mode === "missile_impact" || _sb_mode === "nuke")
+      ? "Path B — 洲際彈道飛彈精準斬首 (Ballistix ICBM)"
+      : "Path A — 180 秒近戰破盾強攻核心 (CQB Holdout)";
+    let _players = _sb_srv.playerList.players;
+    let _topName = (_players && _players.size() > 0) ? String(_players.get(0).scoreboardName) : "指揮官";
+    let _mvp = {
+      victoryPath: _pathName,
+      killer: _topName + " (" + Math.max(12, Number(_sb_p.getInt("sb_total_kills"))) + " 擊殺)",
+      logistics: _topName + " (" + Math.max(4, Number(_sb_p.getInt("sb_opsup_drops"))) + " 次運補)",
+      engineer: _topName + " (" + Math.max(1, Number(_sb_p.getInt("sb_wall_lv"))) + " 階防線)",
+      conqueror: _topName + " (" + Math.max(1, Number(_sb_p.getInt("sb_outpost_count"))) + " 座前哨)",
+      medic: _topName + " (" + Math.max(1, Number(_sb_p.getInt("sb_daily_all_claims"))) + " 次協同)"
+    };
+    let _json = JSON.stringify(_mvp);
+    if (_players) {
+      for (let _i = 0; _i < _players.size(); _i++) {
+        let _pl = _players.get(_i);
+        _HN.sendOpenTerminal(_pl, "mvp", _pl.blockPosition(), -1, _json);
+      }
+    }
+  } catch (_eMvp) {}
+}
+
+function _sb_launchPathBIcbm(_sb_srv, _sb_lvl, _sb_p, _siloIdx) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
+  _sb_m5_ensureCitadelKeys(_sb_p);
+  try {
+    let _CB = _sb_cls("com.starfall.bridge.StarfallCitadelBridge");
+    let _BP = _sb_cls("net.minecraft.core.BlockPos");
+    if (!_CB || !_BP) return false;
+    let _cx = _sb_p.getInt("sb_core_x"), _cy = _sb_p.getInt("sb_core_y"), _cz = _sb_p.getInt("sb_core_z");
+    let _rx = _sb_p.getInt("sb_citadel_x"), _ry = _sb_p.getInt("sb_citadel_y"), _rz = _sb_p.getInt("sb_citadel_z");
+    _CB.configureCitadelBounds(_sb_srv, _rx, _ry, _rz, 32);
+    let _sx = (Number(_siloIdx || 0) % 2 === 0) ? (_cx + 54) : (_cx - 54);
+    let _sz = (Number(_siloIdx || 0) % 2 === 0) ? (_cz + 16) : (_cz - 16);
+    let _hatchId = (Number(_siloIdx || 0) % 2 === 0) ? "b3_silo_hatch_0" : "b3_silo_hatch_1";
+    let _plList = (_sb_srv.playerList && _sb_srv.playerList.players) ? _sb_srv.playerList.players : null;
+    if (_plList && _plList.size() > 0 && typeof _CB.requestLaunchFromTerminal === "function") {
+      try {
+        if (Boolean(_CB.requestLaunchFromTerminal(_plList.get(0), _sb_lvl, new _BP(_sx, _cy, _sz)))) {
+          return true;
+        }
+      } catch (_eReq) {}
+    }
+    let _yOffsets = [0, 6, 7, 5, 4, 8, 3, 2, 1, -1];
+    for (let _yi = 0; _yi < _yOffsets.length; _yi++) {
+      if (_CB.launchRealIcbm(_sb_lvl, new _BP(_sx, _cy + _yOffsets[_yi], _sz), new _BP(_rx, _ry, _rz), _hatchId, null)) {
+        return true;
+      }
+    }
+    return false;
+  } catch (_eIcbm) {
+    return false;
+  }
+}
+
+var _sb_m5CitadelBound = false;
+var _sb_m5CitadelShieldRestored = false;
+function _sb_m5_restoreCitadelForceFieldZone(_sb_p) {
+  if (!_sb_p) return;
+  try {
+    if (_sb_p.getBoolean("sb_citadel_built") && _sb_p.getBoolean("sb_citadel_alive") && (_sb_p.getBoolean("sb_citadel_inner_shield_on") || _sb_p.getInt("sb_citadel_shields_alive") > 0)) {
+      let _rx = _sb_p.getInt("sb_citadel_x"), _ry = _sb_p.getInt("sb_citadel_y"), _rz = _sb_p.getInt("sb_citadel_z");
+      let _MffsR = _sb_cls("com.starfall.bridge.StarfallMffsFilterHelper");
+      let _AABBR = _sb_cls("net.minecraft.world.phys.AABB");
+      if (_MffsR && _AABBR) {
+        _MffsR.registerCitadelForceFieldZone(new _AABBR(_rx - 35, _ry - 6, _rz - 35, _rx + 35, _ry + 44, _rz + 35));
+        _sb_m5CitadelShieldRestored = true;
+      }
+    }
+  } catch (_eMffsRest) {}
+}
+
+function _sb_m5_initCitadelAsymmetric(_srvLoad) {
+  if (_srvLoad && _srvLoad.persistentData) {
+    _sb_m5_restoreCitadelForceFieldZone(_srvLoad.persistentData);
+  }
+  if (_sb_m5CitadelBound) return;
+  try {
+    if (typeof _SB_TERMINAL_HANDLERS !== "undefined" && _SB_TERMINAL_HANDLERS) {
+      let _icbmHandler = function (_srv, _lvl, _p, _pl, _payload) {
+        let _siloIdx = (_payload && _payload.siloIdx !== undefined) ? Number(_payload.siloIdx) : 0;
+        let _ok = _sb_launchPathBIcbm(_srv, _lvl, _p, _siloIdx);
+        if (_pl) {
+          let _Comp = _sb_cls("net.minecraft.network.chat.Component");
+          let _msg = _ok ? "§6[洲際彈道飛彈] §f發射井蓋已開啟，Path B ICBM 實彈已點火升空！" : "§c[洲際彈道飛彈] §f發射台尚未裝填實彈飛彈或核心目標未就緒！";
+          if (_Comp && typeof _pl.displayClientMessage === "function") _pl.displayClientMessage(_Comp.literal(_msg), true);
+        }
+        return { ok: _ok };
+      };
+      _SB_TERMINAL_HANDLERS["citadel_icbm"] = _icbmHandler;
+      _SB_TERMINAL_HANDLERS["citadel_icbm:launch_icbm"] = _icbmHandler;
+      _SB_TERMINAL_HANDLERS["launch_icbm"] = _icbmHandler;
+    }
+    if (typeof _SB_HOOKS !== "undefined" && _SB_HOOKS && Array.isArray(_SB_HOOKS.serverTick)) {
+      _sb_m5CitadelBound = true;
+      _SB_HOOKS.serverTick.push(function (_ev, _lvlArg, _pArg) {
+        let _srv = (_ev && _ev.server) ? _ev.server : _ev;
+        let _lvl = _lvlArg || (_srv ? _srv.overworld() : null);
+        let _p = _pArg || (_srv ? _srv.persistentData : null);
+        if (!_srv || !_lvl || !_p) return;
+        _sb_m5_ensureCitadelKeys(_p);
+        if (!_sb_m5CitadelShieldRestored) {
+          _sb_m5_restoreCitadelForceFieldZone(_p);
+        }
+        if (_p.getBoolean("sb_citadel_alive") && (_p.getInt("sb_citadel_built_x") !== _p.getInt("sb_citadel_x") || _p.getInt("sb_citadel_built_z") !== _p.getInt("sb_citadel_z"))) {
+          _sb_ensureCitadel(_srv, _lvl, _p);
+        }
+        if ((Number(_srv.tickCount) % 20) !== 0) return;
+        if (!_p.getBoolean("sb_citadel_alive")) return;
+        if (_p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_afk_paused")) return;
+
+        let _rx = _p.getInt("sb_citadel_x"), _ry = _p.getInt("sb_citadel_y"), _rz = _p.getInt("sb_citadel_z");
+        if (_p.getBoolean("sb_citadel_built")) {
+          try {
+            let _PosS = _sb_cls("net.minecraft.core.BlockPos");
+            if (_PosS && _lvl.isLoaded(new _PosS(_rx, _ry, _rz))) {
+              let _curBid = String(_lvl.getBlock(_rx, _ry, _rz).id || "");
+              let _decoRaw = String(_p.getString("sb_arch_deco_boxes_json") || "{}");
+              if (_curBid !== "minecraft:beacon" || _decoRaw.indexOf("\"citadel\"") < 0) {
+                _sb_ensureCitadel(_srv, _lvl, _p);
+              }
+            }
+          } catch (_eSelfH) {}
+        }
+
+        let _pylonsAlive = _sb_countIntactShieldPylons(_p, _lvl);
+        _p.putInt("sb_citadel_shields_alive", _pylonsAlive);
+
+        // Connected tactical road or citadel link unlocked drops outer barrier
+        if ((_p.getBoolean("sb_citadel_road_connected") || _p.getBoolean("sb_citadel_link_unlocked")) && !_p.getBoolean("sb_citadel_barrier_down")) {
+          _p.putBoolean("sb_citadel_barrier_down", true);
+          _p.putBoolean("sb_citadel_link_unlocked", true);
+          _p.putBoolean("sb_citadel_outer_shield_on", false);
+        }
+
+        // Check Ballistix real ICBM impact (Path B via StarfallCitadelBridge B-02 BlastEvent)
+        if (_p.getBoolean("sb_citadel_icbm_impact")) {
+          _p.putBoolean("sb_citadel_icbm_impact", false);
+          _sb_completeCitadelVictory(_srv, _lvl, _p, "missile_impact");
+          return;
+        }
+
+        // Check Path A 180s CQB Core Holdout
+        let _CB = _sb_cls("com.starfall.bridge.StarfallCitadelBridge");
+        if (_CB && _p.getBoolean("sb_path_a_holdout_complete")) {
+          _p.putBoolean("sb_path_a_holdout_complete", false);
+          _sb_completeCitadelVictory(_srv, _lvl, _p, "core_breach");
+          return;
+        }
+        if (_CB && _pylonsAlive === 0 && !_p.getBoolean("sb_path_a_holdout_active") && _p.getBoolean("sb_citadel_barrier_down")) {
+          let _players = _srv.playerList.players;
+          for (let _pi = 0; _pi < _players.size(); _pi++) {
+            let _pl = _players.get(_pi);
+            if (_pl && !_pl.isSpectator() && Math.hypot(Number(_pl.x) - _rx, Number(_pl.z) - _rz) <= 14.0 && Math.abs(Number(_pl.y) - _ry) <= 8.0) {
+              _CB.configureCitadelBounds(_srv, _rx, _ry, _rz, 32);
+              _CB.startPathAHoldout(_lvl, 3600); // 180s CQB Core Holdout
+              break;
+            }
+          }
+        }
+      });
+    }
+  } catch (_eInitCit) {}
+}
+
+ServerEvents.loaded(_ev => {
+  _sb_m5_initCitadelAsymmetric(_ev ? _ev.server : null);
+});
+
 

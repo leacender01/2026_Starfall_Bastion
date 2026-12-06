@@ -28,7 +28,6 @@ MANAGED_OVERRIDE_TREES: tuple[str, ...] = (
     "config",
     "datapacks",
     "defaultconfigs",
-    "blueprints",
     "resourcepacks",
     "shaderpacks",
     "tacz",

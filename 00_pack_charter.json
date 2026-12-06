@@ -1,28 +1,29 @@
 {
   "pack_name": "2026_Starfall_Bastion",
-  "version": "0.78.1",
+  "version": "1.0.0",
   "github_repo": "leacender01/2026_Starfall_Bastion",
   "charter_locked": true,
   "mc_version": "1.21.1",
   "loader": "neoforge",
   "core_pillars": [
-    "無地底薄地殼地表＋Factorio式露天礦點：6-8格薄岩石地殼零洞穴，前期靠Oritech露天鑽礦機自動開採並定期收礦（或無線回傳），中期轉入CelesTech自動採礦火箭",
-    "CelesTech 5階恆星電網×5階城牆與砲塔全息建廠：以射星發電（褐矮星→彭羅斯黑洞引擎）驅動MFFS能量護盾、5階砲塔、無人機、人口上限兵營與Building Gadgets全息貼牆／原地升階",
-    "Bastion Core攻防×核心暫停×每日黎明回溯：核心可於白天非交戰期一鍵暫停／繼續（暫停時鎖活動於基地範圍），搭配仇恨誘餌與5分鐘瀕死救援（隊友可付信用幣贖回）；滅團或核心被毀即回溯至當日黎明",
-    "白天遠征探索×夜晚漸進屍潮×120天大魔王：Day 1-10弱怪起步→特感與野外Boss→Day 100巔峰總攻→Day 120降臨超強主宰Boss；LootJS清空垃圾改為實體戰術信用幣＋活體科技物品雙軌戰利品",
-    "敵方主堡反攻核平結局×難度選擇：開局可選4段難度（休閒／標準／噩夢／末日極端），升滿Tier 5彭羅斯黑洞引擎換取終局核彈夷平遠處敵方異變主堡通關"
+    "無地底薄地殼地表＋R1/R2/R3同心露天礦脈：6-8格薄岩石地殼零洞穴，靠Oritech露天鑽礦機開採，透過重型精煉合金貨箱、載具與礦區支路運回基地精煉（取消無線共享入庫）",
+    "戰線推進走廊×原生預製堡壘佈署：以核心與前哨連成的 180m 動態戰線走廊擴張防線（走廊內允許築壘，走廊外嚴禁高空天橋逃課），並以原生NeoForge圖形介面、工兵重貨箱（散兵坑/重機槍/野戰砲）與工兵工具快速建陣",
+    "Bastion Core攻防×無半徑限制暫停×核心歸零回溯：核心可於白天非交戰期一鍵暫停／繼續（暫停不鎖冒險模式也不限半徑）；僅核心能量歸零（core_zero）才回溯黎明，隊伍全滅僅於原地生成散兵坑戰地遺物箱並於核心復活、不回溯天數",
+    "白天遠征探索×夜晚漸進屍潮×80%基地等級+20%天數威脅曲線：威脅權重採 80% 基地／前哨規模＋20% 天數動態演進（移除固定 Day 100／Day 120 強制結算）；LootJS清空垃圾改為信用幣／精煉合金／科技核心三資源雙軌戰利品",
+    "敵方主堡反攻核平結局×海陸空立體協同：保留直升機（AH-6、Mi-28、Little Bird、Ka-52）與裝甲火砲載具（全面封印定翼噴射機），升滿Tier 5彭羅斯黑洞引擎換取終局核彈夷平敵方異變主堡通關"
   ],
   "design_redlines": [
     "嚴禁魔法類模組與奇幻法術體系（維持純科幻星際重工畫風）",
-    "嚴禁蒸氣龐克／齒輪風格與玩家端 Create 機械遊玩（僅允許系統端自動生成並驅動 Create Big Cannons 現代軍工風格多方塊砲塔、透過維修槌／`/bastion mg` 有上限部署並保護之玩家坐式機槍陣地，以及系統建築內的 Create 動態視覺輔助與裝飾機構（含防白嫖鎖定＋零掉落物）；嚴禁玩家取得、合成、放置或囤積任意原始 Create／CBC 物品與方塊）",
+    "嚴禁蒸氣龐克／齒輪風格與玩家端 Create 機械遊玩（僅允許系統端自動生成並驅動 Create Big Cannons 現代軍工風格多方塊砲塔、透過維修槌／重貨箱部署並保護之玩家坐式機槍陣地與野戰砲，以及系統建築內的 Create 動態視覺輔助（含防白嫖鎖定＋零掉落物）；嚴禁玩家取得、合成、放置或囤積任意原始 Create／CBC 物品與方塊）",
+    "嚴禁使用 Structurize、Building Gadgets、Tempad、BlockUI、Domum Ornamentum 與玩家端定翼噴射機（a_10a、j_16、ac_130h、ju_87、kv_16、tom_6）",
     "嚴禁語音模組（不納入Simple Voice Chat）",
     "嚴禁怪物破壞CelesTech大型機器、發射台、AE2儲物核心、物流與電力傳輸線（僅允許攻擊Bastion Core、外圍城牆/門、誘餌塔、兵營與露天鑽礦機）",
     "嚴禁友軍傷害（砲塔、兵營士兵、MFFS護盾、空投小隊與槍械絕不誤傷隊友）",
     "嚴禁睡床跳過夜晚逃課、禁未經科技分級的跳階裸造、單一大地形模組上限1個"
   ],
-  "target_pacing": "多人合作25-40小時完整通關（開局可選休閒/標準/噩夢/末日極端難度，按核心按鈕開始Day 1；Day 1-10慢速立足→Tier 2-4擴張與遠征→Day 100巔峰屍潮→Day 120超強BOSS降臨，期間升滿Tier 5核平敵方主堡即宣告勝利）",
+  "target_pacing": "多人合作25-40小時完整通關（開局可選休閒/標準/噩夢/末日極端難度，按核心按鈕開始Day 1；依 80% 基地與前哨等級＋20% 天數推進戰線走廊與礦脈支路擴張，升滿Tier 5核平敵方主堡或直破主堡核心即宣告勝利）",
   "multiplayer_ready": true,
-  "is_released": true,
+  "is_released": false,
   "deterministic_seed": "20260101",
   "enable_4090_texture_unify": false,
   "gameplay_specs": {
@@ -47,12 +48,10 @@
       "day_hud": "Day Counter permanent HUD + 2-minute pre-dusk wave alerts",
       "day_night_cycle": "Sleep disabled; Hourglass ~15m day / ~8-10m night",
       "threat_curve": {
-        "day_1_10": "Slow low-HP vanilla mobs that burn in daylight",
-        "day_11_30": "Fast mobs, ranged units, light sappers",
-        "day_31_60": "Special mutants (Mutant Monsters), breachers, bloodmoon elites",
-        "day_61_99": "Mixed siege waves + surface wilderness mini-bosses",
-        "day_100": "Peak intensity siege threshold",
-        "day_120": "Apex Hivemind Overlord Boss spawns to force final showdown if Enemy Citadel remains standing"
+        "formula": "80% base/outpost tier progress + 20% elapsed days (no fixed Day 100/120 forced spike)",
+        "base_tier_weight": 0.8,
+        "days_weight": 0.2,
+        "early_pacing": "Slow daylight-burning mobs at Tier 1 opening -> ranged/sappers -> Mutant Monsters & air/sea raiders -> mixed siege & wilderness mini-bosses scaled by 80% base/outpost + 20% days"
       }
     },
     "difficulty_modes": [
@@ -88,44 +87,42 @@
     ],
     "v02_expansion": {
       "vehicles": [
-        "superbwarfare (Armor, Helicopters, Jets, Drones, Artillery)",
-        "frontline-combat-pack (Heavy Military Vehicles)",
+        "superbwarfare (Armor, Helicopters AH-6/Mi-28, Drones, Artillery; fixed-wing jets sealed)",
+        "frontline-combat-pack (Heavy Military Vehicles & Helicopters)",
         "automobility (Base Utility Vehicles)"
       ],
-      "building_blueprints": "Structurize 4-style clean blueprints (cavern: 115, fortress: 42, spacewars: 57, starfall_architect: 0-Create vanilla_furnished 跨世代基地/前哨/斜角城防) + starfall_structurize_bridge coin-paid survival construction + Building Gadgets",
+      "building_blueprints": "Native Starfall prefab wall/fortification builder + heavy sapper crates (foxhole, fort frame, MG emplacement, field artillery) + sapper shovel/axe/repair hammer",
       "tri_domain_enemies": "Land (Zombies/Mutants/Boss) + Air (Phantoms/Blazes/Ghasts) + Sea (Trident Drowned/Guardians)",
       "weather_by_difficulty": "relaxed (calm) -> standard (ion_storm) -> nightmare (high_energy_storm) -> apocalypse (acid_storm)",
-      "anti_cheese": "Sky-bridge placement denied above surface+18 outside 112-block base; Citadel 240-block AA radar net + airborne flak + interceptors; loose open victory (Tier 5 Nuke OR direct Citadel core breach)",
+      "anti_cheese": "180m dynamic frontline corridor boundary enforcement (sky-bridges denied outside active 180m corridor); Citadel 240-block AA radar net + airborne flak + interceptors; loose open victory (Tier 5 Nuke OR direct Citadel core breach)",
       "no_underground_dungeons": "Vanilla mineshafts, strongholds, ancient cities, trial chambers, trail ruins, and underground monster_room spawners disabled"
     },
     "core_pause_and_rollback": {
-      "pause_rule": "Bastion Core button toggles Pause/Resume during daytime non-combat; freezes day clock & spawns and confines players to base perimeter",
-      "base_pause_radius_blocks": 112,
-      "dawn_snapshots": "Automatic daily 06:00 dawn snapshot (keep last 3 days); core destruction or total party wipe rolls back to current day's dawn"
+      "pause_rule": "Bastion Core button toggles Pause/Resume during daytime non-combat; freezes day clock & spawns with zero radius confinement and zero adventure-mode lock",
+      "dawn_snapshots": "Automatic daily 06:00 dawn snapshot (keep last 3 days); ONLY core_zero destruction rolls back to current day's dawn (party_wipe does not reset day)"
     },
     "revive_and_death": {
-      "downed_timer_seconds": 300,
+      "downed_timer_seconds": 75,
       "teammate_revive_cost": 0,
-      "giveup_or_bleedout": "Respawn at Bastion Core keeping all gear for a Tactical Credit medical fee; teammates can pay ransom if short; solo mode offers emergency self-revive injector",
+      "giveup_or_bleedout": "Bleedout/party wipe spawns a Foxhole corpse-crate drop at the death site and respawns players at Bastion Core with zero day rollback (ONLY core_zero triggers dawn rollback); emergency self-revive injector available in solo",
       "friendly_fire": false
     },
     "economy_and_research": {
       "vanilla_junk_drops_cleared": true,
-      "track_1_currency": "Physical Tactical Credits (Lightman's Currency wallet auto-pickup & player trading) for orbital supply drops, emergency NPC strike squads, barracks upkeep, bulk building materials/rations/medkits, and revive fees",
-      "track_2_tech_items": "Living Mutant Cores & Encrypted Tech Chips (dropped only by specials/bloodmoon elites/daytime wilderness bosses/surface ruins; cannot be bought with money) for team-shared FTB Quests Tier 1-5 unlocks"
+      "three_resource_economy": "1) Tactical Credits (wallet currency & convoy/shop payments), 2) Physical Refined Alloy Ingots & Crates (R1/R2/R3 mine & crate hauling, zero wireless shared pool), 3) Tech Cores (boss/ruin/elite drops for Tier 1-5 FTB Quests unlocks)"
     },
     "building_defense_and_endgame": {
-      "hologram_building": "Building Gadgets hologram copy-paste & in-place Exchanging Gadget wall upgrades + KubeJS/Capsule holo-deployers",
+      "native_construction": "Native NeoForge GUI wall/turret builder + heavy sapper crates (starfall_bastion:foxhole_crate, fort_frame, mg_emplacement, field_artillery) + sapper tools (sapper_shovel, sapper_axe, repair_hammer)",
       "wall_and_turret_tiers": 5,
-      "barracks": "Villager Recruits / Easy NPC population-capped barracks (TPS-safe) + orbital emergency strike squads",
+      "barracks": "Villager Recruits / Easy NPC population-capped barracks (TPS-safe) + orbital emergency strike squads + armored supply convoys on warfront/mine spurs",
       "player_combat_and_logistics": [
         "TaCZ guns + high-yield ammo + Ammo Box",
         "Sophisticated Backpacks (Curios slot + magnet + auto-refill)",
-        "Tempad sci-fi teleport network (Chronomark + Timedoor Projector + Tempad)",
+        "Tactical Airdrop & Artillery Beacons + Mine-to-Outpost Logistics Convoys",
         "FTB Chunks outpost chunkloading + attack coordinate alerts"
       ],
       "enemy_citadel_ending": "Distant Enemy Hivemind Citadel (800-1200 blocks out); Tier 5 CelesTech Penrose Black Hole Engine unlocks strategic nuke (zero block-drop shockwave) to obliterate the Citadel for campaign victory",
-      "endgame_nuke_targeting": "Charge Tier 5 strategic nuke at base, then push to Enemy Citadel perimeter to plant laser targeting beacon and hold for 60s before orbital impact"
+      "endgame_nuke_targeting": "Charge Tier 5 strategic nuke at base, then push to Enemy Citadel perimeter to plant laser targeting beacon and hold for 180s before orbital impact"
     },
     "cbc_system_turrets": {
       "system_only": true,

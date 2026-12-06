@@ -45,6 +45,29 @@ ServerEvents.tags("item", _tf_ev => {
       "celestech:neural_visor",
       "celestech:advanced_neural_visor",
       "celestech:hyperadvanced_neural_visor"
+    ],
+    "curios:class_rig": [
+      "starfall_bastion:rig_assault",
+      "starfall_bastion:rig_sapper",
+      "starfall_bastion:rig_medic",
+      "starfall_bastion:rig_heavy"
+    ],
+    "starfall_bastion:heavy_crates": [
+      "starfall_bastion:refined_alloy_crate",
+      "starfall_bastion:ammo_supply_crate",
+      "starfall_bastion:medical_supply_crate",
+      "starfall_bastion:foxhole_crate",
+      "starfall_bastion:mg_emplacement",
+      "starfall_bastion:field_artillery"
+    ],
+    "starfall_bastion:sapper_tools": [
+      "starfall_bastion:sapper_shovel",
+      "starfall_bastion:sapper_axe",
+      "starfall_bastion:repair_hammer"
+    ],
+    "starfall_bastion:tactical_beacons": [
+      "starfall_bastion:airdrop_beacon",
+      "starfall_bastion:artillery_beacon"
     ]
   };
 
@@ -62,18 +85,7 @@ ServerEvents.tags("entity_type", _tf_eev => {
   let _tf_nonHostile = [
     "tacz_turrets:turret",
     "tacz_turrets:sentry_turret",
-    "recruits:recruit",
-    "recruits:recruit_shieldman",
-    "recruits:bowman",
-    "recruits:crossbowman",
-    "recruits:nomad",
-    "recruits:horseman",
-    "recruits:messenger",
-    "recruits:scout",
-    "recruits:patrol_leader",
-    "recruits:captain",
-    "recruits:villager_noble",
-    "recruits:siege_engineer"
+    "easy_npc:humanoid"
   ];
   for (let _tf_ei = 0; _tf_ei < _tf_nonHostile.length; _tf_ei++) {
     _tf_eev.add("improvedmobs:non_hostile_mobs", _tf_nonHostile[_tf_ei]);

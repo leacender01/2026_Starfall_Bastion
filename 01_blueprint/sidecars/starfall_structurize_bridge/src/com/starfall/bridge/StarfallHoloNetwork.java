@@ -19,9 +19,13 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 public final class StarfallHoloNetwork {
@@ -29,6 +33,32 @@ public final class StarfallHoloNetwork {
     private static volatile Consumer<SyncDamagedGhostsPayload> clientDamagedConsumer = null;
     private static volatile Consumer<SyncTelemetryPayload> clientTelemetryConsumer = null;
     private static volatile Consumer<SyncShopCatalogPayload> clientShopConsumer = null;
+    private static volatile Consumer<OpenTerminalPayload> clientOpenTerminalConsumer = null;
+    private static final List<Consumer<SyncCorridorTelemetryPayload>> clientCorridorTelemetryConsumers = new CopyOnWriteArrayList<>();
+    private static volatile Consumer<SyncNpcVisualStatePayload> clientNpcVisualStateConsumer = null;
+    private static volatile Consumer<NpcCalloutPayload> clientNpcCalloutConsumer = null;
+    private static volatile Consumer<SyncCarryStatePayload> clientCarryStateConsumer = null;
+    private static volatile Consumer<SyncSpottedEntitiesPayload> clientSpottedEntitiesConsumer = null;
+    private static volatile Consumer<Ping3DPayload> clientPing3DConsumer = null;
+    private static volatile TerminalActionHandler serverTerminalActionHandler = null;
+    private static volatile HoloWallHandler serverHoloWallHandler = null;
+    private static final List<Ping3DHandler> serverPing3DHandlers = new CopyOnWriteArrayList<>();
+    private static final Set<Integer> CLIENT_SPOTTED_IDS = ConcurrentHashMap.newKeySet();
+
+    @FunctionalInterface
+    public interface TerminalActionHandler {
+        void handle(ServerPlayer player, TerminalActionPayload payload);
+    }
+
+    @FunctionalInterface
+    public interface HoloWallHandler {
+        boolean handle(ServerLevel level, ServerPlayer player, PlaceHoloWallPayload payload);
+    }
+
+    @FunctionalInterface
+    public interface Ping3DHandler {
+        void handle(ServerPlayer player, Ping3DPayload payload);
+    }
 
     private StarfallHoloNetwork() {
     }
@@ -57,6 +87,161 @@ public final class StarfallHoloNetwork {
 
     public static void setClientShopConsumer(Consumer<SyncShopCatalogPayload> consumer) {
         clientShopConsumer = consumer;
+    }
+
+    public static void registerOpenTerminalConsumer(Consumer<OpenTerminalPayload> consumer) {
+        clientOpenTerminalConsumer = consumer;
+    }
+
+    public static void registerCorridorTelemetryConsumer(Consumer<SyncCorridorTelemetryPayload> consumer) {
+        if (consumer != null && !clientCorridorTelemetryConsumers.contains(consumer)) {
+            clientCorridorTelemetryConsumers.add(consumer);
+        }
+    }
+
+    public static void registerNpcVisualStateConsumer(Consumer<SyncNpcVisualStatePayload> consumer) {
+        clientNpcVisualStateConsumer = consumer;
+    }
+
+    public static void registerNpcCalloutConsumer(Consumer<NpcCalloutPayload> consumer) {
+        clientNpcCalloutConsumer = consumer;
+    }
+
+    public static void registerCarryStateConsumer(Consumer<SyncCarryStatePayload> consumer) {
+        clientCarryStateConsumer = consumer;
+    }
+
+    public static void registerSpottedEntitiesConsumer(Consumer<SyncSpottedEntitiesPayload> consumer) {
+        clientSpottedEntitiesConsumer = consumer;
+    }
+
+    public static void registerPing3DConsumer(Consumer<Ping3DPayload> consumer) {
+        clientPing3DConsumer = consumer;
+    }
+
+    public static void registerPing3DHandler(Ping3DHandler handler) {
+        if (handler != null && !serverPing3DHandlers.contains(handler)) {
+            serverPing3DHandlers.add(handler);
+        }
+    }
+
+    public static boolean isClientEntitySpotted(int entityId) {
+        return CLIENT_SPOTTED_IDS.contains(entityId);
+    }
+
+    public static Set<Integer> getClientSpottedEntityIds() {
+        return Collections.unmodifiableSet(CLIENT_SPOTTED_IDS);
+    }
+
+    public static void registerTerminalActionHandler(TerminalActionHandler handler) {
+        serverTerminalActionHandler = handler;
+    }
+
+    public static void registerHoloWallHandler(HoloWallHandler handler) {
+        serverHoloWallHandler = handler;
+    }
+
+    public record OpenTerminalPayload(String terminalType, BlockPos pos, int outpostIdx, String payloadJson) implements CustomPacketPayload {
+        public static final Type<OpenTerminalPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "open_terminal")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, OpenTerminalPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public OpenTerminalPayload decode(RegistryFriendlyByteBuf buf) {
+                return new OpenTerminalPayload(
+                        buf.readUtf(64),
+                        BlockPos.STREAM_CODEC.decode(buf),
+                        buf.readVarInt(),
+                        buf.readUtf(8192)
+                );
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, OpenTerminalPayload val) {
+                buf.writeUtf(clampUtf(val.terminalType(), 64), 64);
+                BlockPos.STREAM_CODEC.encode(buf, val.pos() == null ? BlockPos.ZERO : val.pos());
+                buf.writeVarInt(val.outpostIdx());
+                buf.writeUtf(clampUtf(val.payloadJson(), 8192), 8192);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record TerminalActionPayload(String terminalType, String actionId, BlockPos pos, int outpostIdx, String payloadJson) implements CustomPacketPayload {
+        public static final Type<TerminalActionPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "terminal_action")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, TerminalActionPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public TerminalActionPayload decode(RegistryFriendlyByteBuf buf) {
+                return new TerminalActionPayload(
+                        buf.readUtf(64),
+                        buf.readUtf(64),
+                        BlockPos.STREAM_CODEC.decode(buf),
+                        buf.readVarInt(),
+                        buf.readUtf(4096)
+                );
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, TerminalActionPayload val) {
+                buf.writeUtf(clampUtf(val.terminalType(), 64), 64);
+                buf.writeUtf(clampUtf(val.actionId(), 64), 64);
+                BlockPos.STREAM_CODEC.encode(buf, val.pos() == null ? BlockPos.ZERO : val.pos());
+                buf.writeVarInt(val.outpostIdx());
+                buf.writeUtf(clampUtf(val.payloadJson(), 4096), 4096);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SyncCorridorTelemetryPayload(
+            double corridorDist,
+            boolean inCorridor,
+            int safeLimit,
+            int activeConvoyHalted,
+            int aaThreatDist
+    ) implements CustomPacketPayload {
+        public static final Type<SyncCorridorTelemetryPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_corridor_telemetry")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncCorridorTelemetryPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public SyncCorridorTelemetryPayload decode(RegistryFriendlyByteBuf buf) {
+                return new SyncCorridorTelemetryPayload(
+                        buf.readDouble(),
+                        buf.readBoolean(),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readVarInt()
+                );
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, SyncCorridorTelemetryPayload val) {
+                buf.writeDouble(Double.isFinite(val.corridorDist()) ? val.corridorDist() : 0.0);
+                buf.writeBoolean(val.inCorridor());
+                buf.writeVarInt(Math.max(0, val.safeLimit()));
+                buf.writeVarInt(Math.max(0, val.activeConvoyHalted()));
+                buf.writeVarInt(val.aaThreatDist());
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
     }
 
     public record PlaceHoloWallPayload(String presetId, BlockPos origin, int rotSteps) implements CustomPacketPayload {
@@ -148,7 +333,7 @@ public final class StarfallHoloNetwork {
                     int written = 0;
                     for (Map.Entry<String, Integer> e : map.entrySet()) {
                         if (written >= count) break;
-                        buf.writeUtf(e.getKey() == null ? "" : e.getKey(), 128);
+                        buf.writeUtf(clampUtf(e.getKey() == null ? "" : e.getKey(), 128), 128);
                         buf.writeVarInt(e.getValue() == null ? 0 : Math.max(0, e.getValue()));
                         written++;
                     }
@@ -198,7 +383,7 @@ public final class StarfallHoloNetwork {
                     for (int i = 0; i < count; i++) {
                         GhostEntry ge = list.get(i);
                         BlockPos.STREAM_CODEC.encode(buf, ge.pos() == null ? BlockPos.ZERO : ge.pos());
-                        buf.writeUtf(ge.blockSpec() == null ? "minecraft:polished_deepslate" : ge.blockSpec(), 128);
+                        buf.writeUtf(clampUtf(ge.blockSpec() == null ? "minecraft:polished_deepslate" : ge.blockSpec(), 128), 128);
                     }
                 }
             }
@@ -243,7 +428,9 @@ public final class StarfallHoloNetwork {
             boolean shipyardBuilt,
             int orbitalExports,
             boolean airdropActive,
-            String airdropPos
+            String airdropPos,
+            String convoyMode,
+            int ambientCrewCount
     ) implements CustomPacketPayload {
         public static final Type<SyncTelemetryPayload> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_telemetry")
@@ -285,7 +472,9 @@ public final class StarfallHoloNetwork {
                         buf.readBoolean(),
                         buf.readVarInt(),
                         buf.readBoolean(),
-                        buf.readUtf(64)
+                        buf.readUtf(64),
+                        buf.readUtf(32),
+                        buf.readVarInt()
                 );
             }
 
@@ -299,31 +488,252 @@ public final class StarfallHoloNetwork {
                 buf.writeVarInt(val.powerLv());
                 buf.writeVarInt(val.powerKw());
                 buf.writeBoolean(val.powerBlackout());
-                buf.writeUtf(val.attackDirs() == null ? "" : val.attackDirs(), 64);
+                buf.writeUtf(clampUtf(val.attackDirs() == null ? "" : val.attackDirs(), 64), 64);
                 buf.writeVarInt(val.outpostsFriendly());
                 buf.writeVarInt(val.outpostsTotal());
                 buf.writeVarInt(val.citadelPylons());
                 buf.writeVarInt(val.damagedCount());
                 buf.writeVarLong(Math.max(0L, val.damagedCost()));
                 buf.writeVarInt(val.guardCount());
-                buf.writeUtf(val.squadOrder() == null ? "hold" : val.squadOrder(), 32);
+                buf.writeUtf(clampUtf(val.squadOrder() == null ? "hold" : val.squadOrder(), 32), 32);
                 buf.writeVarInt(val.turretLv());
-                buf.writeUtf(val.turretMode() == null ? "balanced" : val.turretMode(), 24);
+                buf.writeUtf(clampUtf(val.turretMode() == null ? "balanced" : val.turretMode(), 24), 24);
                 buf.writeVarInt(val.turretKills());
                 buf.writeBoolean(val.bloodMoonActive());
                 buf.writeVarInt(val.enemyBatteriesAlive());
                 buf.writeBoolean(val.contractActive());
-                buf.writeUtf(val.contractType() == null ? "" : val.contractType(), 32);
+                buf.writeUtf(clampUtf(val.contractType() == null ? "" : val.contractType(), 32), 32);
                 buf.writeVarInt(Math.max(0, val.contractProgress()));
                 buf.writeVarInt(Math.max(0, val.contractGoal()));
                 buf.writeVarInt(Math.max(0, val.contractTimerSec()));
                 buf.writeVarInt(Math.max(0, val.bloodMoonPhase()));
                 buf.writeVarInt(Math.max(0, val.bmSappersAlive()));
-                buf.writeUtf(val.mvpSummary() == null ? "" : val.mvpSummary(), 256);
+                buf.writeUtf(clampUtf(val.mvpSummary() == null ? "" : val.mvpSummary(), 256), 256);
                 buf.writeBoolean(val.shipyardBuilt());
                 buf.writeVarInt(Math.max(0, val.orbitalExports()));
                 buf.writeBoolean(val.airdropActive());
-                buf.writeUtf(val.airdropPos() == null ? "" : val.airdropPos(), 64);
+                buf.writeUtf(clampUtf(val.airdropPos() == null ? "" : val.airdropPos(), 64), 64);
+                buf.writeUtf(clampUtf(val.convoyMode() == null ? "armed_escort" : val.convoyMode(), 32), 32);
+                buf.writeVarInt(Math.max(0, val.ambientCrewCount()));
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SyncNpcVisualStatePayload(
+            int entityId,
+            String poseState,
+            String role,
+            String faction,
+            String carriedItemId,
+            boolean hasLaser,
+            double laserX,
+            double laserY,
+            double laserZ,
+            boolean hasGrenade,
+            double grenadeX,
+            double grenadeY,
+            double grenadeZ,
+            int grenadeWarnTicks
+    ) implements CustomPacketPayload {
+        public static final Type<SyncNpcVisualStatePayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_npc_visual_state")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncNpcVisualStatePayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public SyncNpcVisualStatePayload decode(RegistryFriendlyByteBuf buf) {
+                return new SyncNpcVisualStatePayload(
+                        buf.readVarInt(),
+                        buf.readUtf(32),
+                        buf.readUtf(32),
+                        buf.readUtf(32),
+                        buf.readUtf(64),
+                        buf.readBoolean(),
+                        buf.readDouble(),
+                        buf.readDouble(),
+                        buf.readDouble(),
+                        buf.readBoolean(),
+                        buf.readDouble(),
+                        buf.readDouble(),
+                        buf.readDouble(),
+                        buf.readVarInt()
+                );
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, SyncNpcVisualStatePayload val) {
+                buf.writeVarInt(val.entityId());
+                buf.writeUtf(clampUtf(val.poseState(), 32), 32);
+                buf.writeUtf(clampUtf(val.role(), 32), 32);
+                buf.writeUtf(clampUtf(val.faction(), 32), 32);
+                buf.writeUtf(clampUtf(val.carriedItemId(), 64), 64);
+                buf.writeBoolean(val.hasLaser());
+                buf.writeDouble(Double.isFinite(val.laserX()) ? val.laserX() : 0.0);
+                buf.writeDouble(Double.isFinite(val.laserY()) ? val.laserY() : 0.0);
+                buf.writeDouble(Double.isFinite(val.laserZ()) ? val.laserZ() : 0.0);
+                buf.writeBoolean(val.hasGrenade());
+                buf.writeDouble(Double.isFinite(val.grenadeX()) ? val.grenadeX() : 0.0);
+                buf.writeDouble(Double.isFinite(val.grenadeY()) ? val.grenadeY() : 0.0);
+                buf.writeDouble(Double.isFinite(val.grenadeZ()) ? val.grenadeZ() : 0.0);
+                buf.writeVarInt(Math.max(0, val.grenadeWarnTicks()));
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record NpcCalloutPayload(
+            int entityId,
+            String squadId,
+            String eventType,
+            String shortText,
+            int ttlTicks
+    ) implements CustomPacketPayload {
+        public static final Type<NpcCalloutPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "npc_callout")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, NpcCalloutPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public NpcCalloutPayload decode(RegistryFriendlyByteBuf buf) {
+                return new NpcCalloutPayload(
+                        buf.readVarInt(),
+                        buf.readUtf(64),
+                        buf.readUtf(64),
+                        buf.readUtf(128),
+                        buf.readVarInt()
+                );
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, NpcCalloutPayload val) {
+                buf.writeVarInt(val.entityId());
+                buf.writeUtf(clampUtf(val.squadId(), 64), 64);
+                buf.writeUtf(clampUtf(val.eventType(), 64), 64);
+                buf.writeUtf(clampUtf(val.shortText(), 128), 128);
+                buf.writeVarInt(Math.max(0, val.ttlTicks()));
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SyncCarryStatePayload(
+            int carrierEntityId,
+            int carriedEntityId,
+            String carryKind,
+            String crateItemId
+    ) implements CustomPacketPayload {
+        public static final Type<SyncCarryStatePayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_carry_state")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncCarryStatePayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public SyncCarryStatePayload decode(RegistryFriendlyByteBuf buf) {
+                return new SyncCarryStatePayload(
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readUtf(32),
+                        buf.readUtf(128)
+                );
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, SyncCarryStatePayload val) {
+                buf.writeVarInt(val.carrierEntityId());
+                buf.writeVarInt(val.carriedEntityId());
+                buf.writeUtf(clampUtf(val.carryKind(), 32), 32);
+                buf.writeUtf(clampUtf(val.crateItemId(), 128), 128);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SyncSpottedEntitiesPayload(List<Integer> spottedEntityIds) implements CustomPacketPayload {
+        public static final Type<SyncSpottedEntitiesPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_spotted_entities")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncSpottedEntitiesPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public SyncSpottedEntitiesPayload decode(RegistryFriendlyByteBuf buf) {
+                int cnt = Math.max(0, Math.min(256, buf.readVarInt()));
+                List<Integer> ids = new ArrayList<>(cnt);
+                for (int i = 0; i < cnt; i++) {
+                    ids.add(buf.readVarInt());
+                }
+                return new SyncSpottedEntitiesPayload(ids);
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, SyncSpottedEntitiesPayload val) {
+                List<Integer> ids = val.spottedEntityIds();
+                int cnt = ids == null ? 0 : Math.min(256, ids.size());
+                buf.writeVarInt(cnt);
+                if (ids != null) {
+                    for (int i = 0; i < cnt; i++) {
+                        Integer id = ids.get(i);
+                        buf.writeVarInt(id == null ? -1 : id);
+                    }
+                }
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record Ping3DPayload(
+            String senderName,
+            double x,
+            double y,
+            double z,
+            String kind,
+            int ttlTicks
+    ) implements CustomPacketPayload {
+        public static final Type<Ping3DPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "ping_3d")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, Ping3DPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public Ping3DPayload decode(RegistryFriendlyByteBuf buf) {
+                return new Ping3DPayload(
+                        buf.readUtf(64),
+                        buf.readDouble(),
+                        buf.readDouble(),
+                        buf.readDouble(),
+                        buf.readUtf(32),
+                        buf.readVarInt()
+                );
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, Ping3DPayload val) {
+                buf.writeUtf(clampUtf(val.senderName(), 64), 64);
+                buf.writeDouble(Double.isFinite(val.x()) ? val.x() : 0.0);
+                buf.writeDouble(Double.isFinite(val.y()) ? val.y() : 0.0);
+                buf.writeDouble(Double.isFinite(val.z()) ? val.z() : 0.0);
+                buf.writeUtf(clampUtf(val.kind(), 32), 32);
+                buf.writeVarInt(Math.max(0, Math.min(600, val.ttlTicks())));
             }
         };
 
@@ -551,7 +961,7 @@ public final class StarfallHoloNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("starfall_structurize_bridge").versioned("5");
+        PayloadRegistrar registrar = event.registrar("starfall_structurize_bridge").versioned("7");
         registrar.playToServer(
                 PlaceHoloWallPayload.TYPE,
                 PlaceHoloWallPayload.STREAM_CODEC,
@@ -561,6 +971,11 @@ public final class StarfallHoloNetwork {
                 UiCommandPayload.TYPE,
                 UiCommandPayload.STREAM_CODEC,
                 StarfallHoloNetwork::handleUiCommand
+        );
+        registrar.playToServer(
+                TerminalActionPayload.TYPE,
+                TerminalActionPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleTerminalAction
         );
         registrar.playToClient(
                 SyncHudStatePayload.TYPE,
@@ -582,6 +997,241 @@ public final class StarfallHoloNetwork {
                 SyncShopCatalogPayload.STREAM_CODEC,
                 StarfallHoloNetwork::handleClientShopSync
         );
+        registrar.playToClient(
+                OpenTerminalPayload.TYPE,
+                OpenTerminalPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleClientOpenTerminal
+        );
+        registrar.playToClient(
+                SyncCorridorTelemetryPayload.TYPE,
+                SyncCorridorTelemetryPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleClientCorridorTelemetry
+        );
+        registrar.playToClient(
+                SyncNpcVisualStatePayload.TYPE,
+                SyncNpcVisualStatePayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleClientNpcVisualState
+        );
+        registrar.playToClient(
+                NpcCalloutPayload.TYPE,
+                NpcCalloutPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleClientNpcCallout
+        );
+        registrar.playToClient(
+                SyncCarryStatePayload.TYPE,
+                SyncCarryStatePayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleClientCarryState
+        );
+        registrar.playToClient(
+                SyncSpottedEntitiesPayload.TYPE,
+                SyncSpottedEntitiesPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleClientSpottedEntities
+        );
+        registrar.playBidirectional(
+                Ping3DPayload.TYPE,
+                Ping3DPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handlePing3D
+        );
+    }
+
+    public static void sendCarryState(ServerPlayer sp, int carrierEntityId, int carriedEntityId, String carryKind, String crateItemId) {
+        if (sp == null || sp.isRemoved()) return;
+        try {
+            PacketDistributor.sendToPlayer(sp, new SyncCarryStatePayload(
+                    carrierEntityId, carriedEntityId,
+                    carryKind == null ? "" : carryKind,
+                    crateItemId == null ? "" : crateItemId
+            ));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void broadcastCarryState(ServerLevel level, int carrierEntityId, int carriedEntityId, String carryKind, String crateItemId) {
+        if (level == null) return;
+        SyncCarryStatePayload pkt = new SyncCarryStatePayload(
+                carrierEntityId, carriedEntityId,
+                carryKind == null ? "" : carryKind,
+                crateItemId == null ? "" : crateItemId
+        );
+        for (ServerPlayer sp : level.players()) {
+            if (sp == null || sp.isRemoved()) continue;
+            try {
+                PacketDistributor.sendToPlayer(sp, pkt);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static void sendSpottedEntities(ServerPlayer sp, List<Integer> spottedEntityIds) {
+        if (sp == null || sp.isRemoved()) return;
+        try {
+            PacketDistributor.sendToPlayer(sp, new SyncSpottedEntitiesPayload(
+                    spottedEntityIds == null ? List.of() : spottedEntityIds
+            ));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void broadcastPing3D(ServerLevel level, String senderName, double x, double y, double z, String kind, int ttlTicks) {
+        if (level == null) return;
+        Ping3DPayload pkt = new Ping3DPayload(
+                senderName == null ? "" : senderName, x, y, z,
+                kind == null ? "danger" : kind, ttlTicks > 0 ? ttlTicks : 160
+        );
+        for (ServerPlayer sp : level.players()) {
+            if (sp == null || sp.isRemoved()) continue;
+            try {
+                PacketDistributor.sendToPlayer(sp, pkt);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static void sendPing3DToServer(double x, double y, double z, String kind, int ttlTicks) {
+        if (FMLEnvironment.dist != Dist.CLIENT) return;
+        try {
+            PacketDistributor.sendToServer(new Ping3DPayload("", x, y, z, kind == null ? "danger" : kind, ttlTicks > 0 ? ttlTicks : 160));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void sendNpcVisualState(
+            ServerPlayer sp,
+            int entityId,
+            String poseState,
+            String role,
+            String faction,
+            String carriedItemId,
+            boolean hasLaser,
+            double laserX,
+            double laserY,
+            double laserZ,
+            boolean hasGrenade,
+            double grenadeX,
+            double grenadeY,
+            double grenadeZ,
+            int grenadeWarnTicks
+    ) {
+        if (sp == null || sp.isRemoved()) return;
+        try {
+            PacketDistributor.sendToPlayer(sp, new SyncNpcVisualStatePayload(
+                    entityId,
+                    poseState == null ? "" : poseState,
+                    role == null ? "" : role,
+                    faction == null ? "" : faction,
+                    carriedItemId == null ? "" : carriedItemId,
+                    hasLaser, laserX, laserY, laserZ,
+                    hasGrenade, grenadeX, grenadeY, grenadeZ,
+                    Math.max(0, grenadeWarnTicks)
+            ));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void broadcastNpcVisualState(
+            ServerLevel level,
+            int entityId,
+            String poseState,
+            String role,
+            String faction,
+            String carriedItemId,
+            boolean hasLaser,
+            double laserX,
+            double laserY,
+            double laserZ,
+            boolean hasGrenade,
+            double grenadeX,
+            double grenadeY,
+            double grenadeZ,
+            int grenadeWarnTicks
+    ) {
+        if (level == null || level.isClientSide()) return;
+        SyncNpcVisualStatePayload payload = new SyncNpcVisualStatePayload(
+                entityId,
+                poseState == null ? "" : poseState,
+                role == null ? "" : role,
+                faction == null ? "" : faction,
+                carriedItemId == null ? "" : carriedItemId,
+                hasLaser, laserX, laserY, laserZ,
+                hasGrenade, grenadeX, grenadeY, grenadeZ,
+                Math.max(0, grenadeWarnTicks)
+        );
+        for (ServerPlayer sp : level.players()) {
+            if (sp == null || sp.isRemoved()) continue;
+            try {
+                PacketDistributor.sendToPlayer(sp, payload);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static void sendNpcCallout(
+            ServerPlayer sp,
+            int entityId,
+            String squadId,
+            String eventType,
+            String shortText,
+            int ttlTicks
+    ) {
+        if (sp == null || sp.isRemoved()) return;
+        try {
+            PacketDistributor.sendToPlayer(sp, new NpcCalloutPayload(
+                    entityId,
+                    squadId == null ? "" : squadId,
+                    eventType == null ? "" : eventType,
+                    shortText == null ? "" : shortText,
+                    Math.max(0, ttlTicks)
+            ));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void broadcastNpcCallout(
+            ServerLevel level,
+            int entityId,
+            String squadId,
+            String eventType,
+            String shortText,
+            int ttlTicks
+    ) {
+        if (level == null || level.isClientSide()) return;
+        NpcCalloutPayload payload = new NpcCalloutPayload(
+                entityId,
+                squadId == null ? "" : squadId,
+                eventType == null ? "" : eventType,
+                shortText == null ? "" : shortText,
+                Math.max(0, ttlTicks)
+        );
+        for (ServerPlayer sp : level.players()) {
+            if (sp == null || sp.isRemoved()) continue;
+            try {
+                PacketDistributor.sendToPlayer(sp, payload);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static void sendOpenTerminal(ServerPlayer sp, String terminalType, BlockPos pos, int outpostIdx, String payloadJson) {
+        if (sp == null || sp.isRemoved()) return;
+        try {
+            PacketDistributor.sendToPlayer(sp, new OpenTerminalPayload(
+                    terminalType == null ? "" : terminalType,
+                    pos == null ? BlockPos.ZERO : pos,
+                    outpostIdx,
+                    payloadJson == null ? "{}" : payloadJson
+            ));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void sendCorridorTelemetry(ServerPlayer sp, double corridorDist, boolean inCorridor, int safeLimit, int activeConvoyHalted, int aaThreatDist) {
+        if (sp == null || sp.isRemoved()) return;
+        try {
+            PacketDistributor.sendToPlayer(sp, new SyncCorridorTelemetryPayload(
+                    corridorDist, inCorridor, Math.max(0, safeLimit), Math.max(0, activeConvoyHalted), aaThreatDist
+            ));
+        } catch (Throwable ignored) {
+        }
     }
 
     public static void sendHudState(ServerPlayer sp, long personalCopper, long teamCopper, Map<String, Integer> ammoCounts) {
@@ -771,6 +1421,56 @@ public final class StarfallHoloNetwork {
             boolean airdropActive,
             String airdropPos
     ) {
+        sendTelemetry(
+                sp, day, isNight, isPaused, coreHp, coreMaxHp,
+                powerLv, powerKw, powerBlackout, attackDirs,
+                outpostsFriendly, outpostsTotal, citadelPylons,
+                damagedCount, damagedCost, guardCount, squadOrder,
+                turretLv, turretMode, turretKills, bloodMoonActive, enemyBatteriesAlive,
+                contractActive, contractType, contractProgress, contractGoal, contractTimerSec, bloodMoonPhase, bmSappersAlive,
+                mvpSummary, shipyardBuilt, orbitalExports, airdropActive, airdropPos,
+                "armed_escort", 4
+        );
+    }
+
+    public static void sendTelemetry(
+            ServerPlayer sp,
+            int day,
+            boolean isNight,
+            boolean isPaused,
+            int coreHp,
+            int coreMaxHp,
+            int powerLv,
+            int powerKw,
+            boolean powerBlackout,
+            String attackDirs,
+            int outpostsFriendly,
+            int outpostsTotal,
+            int citadelPylons,
+            int damagedCount,
+            long damagedCost,
+            int guardCount,
+            String squadOrder,
+            int turretLv,
+            String turretMode,
+            int turretKills,
+            boolean bloodMoonActive,
+            int enemyBatteriesAlive,
+            boolean contractActive,
+            String contractType,
+            int contractProgress,
+            int contractGoal,
+            int contractTimerSec,
+            int bloodMoonPhase,
+            int bmSappersAlive,
+            String mvpSummary,
+            boolean shipyardBuilt,
+            int orbitalExports,
+            boolean airdropActive,
+            String airdropPos,
+            String convoyMode,
+            int ambientCrewCount
+    ) {
         if (sp == null || sp.isRemoved()) return;
         try {
             PacketDistributor.sendToPlayer(sp, new SyncTelemetryPayload(
@@ -786,7 +1486,9 @@ public final class StarfallHoloNetwork {
                     Math.max(0, bmSappersAlive),
                     mvpSummary == null ? "" : mvpSummary,
                     shipyardBuilt, Math.max(0, orbitalExports),
-                    airdropActive, airdropPos == null ? "" : airdropPos
+                    airdropActive, airdropPos == null ? "" : airdropPos,
+                    convoyMode == null ? "armed_escort" : convoyMode,
+                    Math.max(0, ambientCrewCount)
             ));
         } catch (Throwable ignored) {
         }
@@ -795,7 +1497,19 @@ public final class StarfallHoloNetwork {
     private static void handlePlaceWall(PlaceHoloWallPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer sp && sp.level() instanceof ServerLevel sl) {
+                HoloWallHandler custom = serverHoloWallHandler;
+                if (custom != null && custom.handle(sl, sp, payload)) {
+                    return;
+                }
                 StarfallWallPresets.placeOnServer(sl, sp, payload.presetId(), payload.origin(), payload.rotSteps());
+            }
+        });
+    }
+
+    private static void handleTerminalAction(TerminalActionPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp && serverTerminalActionHandler != null) {
+                serverTerminalActionHandler.handle(sp, payload);
             }
         });
     }
@@ -849,6 +1563,93 @@ public final class StarfallHoloNetwork {
         context.enqueueWork(() -> {
             if (FMLEnvironment.dist == Dist.CLIENT && clientShopConsumer != null) {
                 clientShopConsumer.accept(payload);
+            }
+        });
+    }
+
+    private static void handleClientOpenTerminal(OpenTerminalPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist == Dist.CLIENT && clientOpenTerminalConsumer != null) {
+                clientOpenTerminalConsumer.accept(payload);
+            }
+        });
+    }
+
+    private static void handleClientCorridorTelemetry(SyncCorridorTelemetryPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist == Dist.CLIENT && !clientCorridorTelemetryConsumers.isEmpty()) {
+                for (Consumer<SyncCorridorTelemetryPayload> c : clientCorridorTelemetryConsumers) {
+                    if (c != null) {
+                        c.accept(payload);
+                    }
+                }
+            }
+        });
+    }
+
+    private static void handleClientNpcVisualState(SyncNpcVisualStatePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist == Dist.CLIENT && clientNpcVisualStateConsumer != null) {
+                clientNpcVisualStateConsumer.accept(payload);
+            }
+        });
+    }
+
+    private static void handleClientNpcCallout(NpcCalloutPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist == Dist.CLIENT && clientNpcCalloutConsumer != null) {
+                clientNpcCalloutConsumer.accept(payload);
+            }
+        });
+    }
+
+    private static void handleClientCarryState(SyncCarryStatePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist == Dist.CLIENT && clientCarryStateConsumer != null) {
+                clientCarryStateConsumer.accept(payload);
+            }
+        });
+    }
+
+    private static void handleClientSpottedEntities(SyncSpottedEntitiesPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist == Dist.CLIENT) {
+                CLIENT_SPOTTED_IDS.clear();
+                if (payload != null && payload.spottedEntityIds() != null) {
+                    for (Integer id : payload.spottedEntityIds()) {
+                        if (id != null && id >= 0) CLIENT_SPOTTED_IDS.add(id);
+                    }
+                }
+                if (clientSpottedEntitiesConsumer != null) {
+                    clientSpottedEntitiesConsumer.accept(payload);
+                }
+            }
+        });
+    }
+
+    private static void handlePing3D(Ping3DPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp && sp.level() instanceof ServerLevel sl) {
+                Ping3DPayload stamped = new Ping3DPayload(
+                        sp.getGameProfile().getName(),
+                        payload.x(), payload.y(), payload.z(),
+                        payload.kind(),
+                        payload.ttlTicks() > 0 ? payload.ttlTicks() : 160
+                );
+                for (Ping3DHandler h : serverPing3DHandlers) {
+                    if (h != null) {
+                        h.handle(sp, stamped);
+                    }
+                }
+                for (ServerPlayer ally : sl.players()) {
+                    if (ally == null || ally.isRemoved()) continue;
+                    try {
+                        PacketDistributor.sendToPlayer(ally, stamped);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } else if (FMLEnvironment.dist == Dist.CLIENT && clientPing3DConsumer != null) {
+                clientPing3DConsumer.accept(payload);
             }
         });
     }

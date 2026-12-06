@@ -221,7 +221,29 @@ function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
     let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
     let _IS = _sb_cls("net.minecraft.world.item.ItemStack");
     let _BSP = _sb_cls("net.minecraft.world.level.block.state.properties.BlockStateProperties");
-    let _pos = new _Pos(Math.floor(_x), Math.floor(_y), Math.floor(_z));
+    let _Blocks = _sb_cls("net.minecraft.world.level.block.Blocks");
+    let _bx = Math.floor(_x);
+    let _by = Math.floor(_y);
+    let _bz = Math.floor(_z);
+    let _pos = new _Pos(_bx, _by, _bz);
+    // Ensure all chunks touched by the multiblock footprint are loaded & block-ticking so Multibloque.cargada() succeeds
+    let _rad = _isReactor ? 4 : 1;
+    let _cMinX = (_bx - _rad) >> 4;
+    let _cMaxX = (_bx + _rad) >> 4;
+    let _cMinZ = (_bz - _rad) >> 4;
+    let _cMaxZ = (_bz + _rad) >> 4;
+    for (let _cx = _cMinX; _cx <= _cMaxX; _cx++) {
+      for (let _cz = _cMinZ; _cz <= _cMaxZ; _cz++) {
+        try {
+          if (typeof _sb_lvl.setChunkForced === "function") {
+            _sb_lvl.setChunkForced(_cx, _cz, true);
+          }
+          if (typeof _sb_lvl.getChunk === "function") {
+            _sb_lvl.getChunk(_cx, _cz);
+          }
+        } catch (_eChunk) {}
+      }
+    }
     if (!_isReactor) {
       _sb_lvl.getBlock(_pos.getX(), _pos.getY() + 1, _pos.getZ()).set("minecraft:air");
       let _st = _sb_lvl.getBlockState(_pos);
@@ -231,16 +253,64 @@ function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
     let _stR = _sb_lvl.getBlockState(_pos);
     let _beR = _sb_lvl.getBlockEntity(_pos);
     if (!_beR) return false;
-    let _facingR = _stR.getValue(_BSP.HORIZONTAL_FACING);
+    let _facingR = (_BSP && _stR.hasProperty(_BSP.HORIZONTAL_FACING))
+      ? _stR.getValue(_BSP.HORIZONTAL_FACING)
+      : _beR.frente();
     let _mbR = _beR.formaDeEstructura();
     let _structLv = Math.max(1, Math.min(5, Number(_lv || 4)));
-    let _wallBlk = _Reg.BLOCK.get(_RL.parse("celestech:machine_structure_" + _structLv));
-    if (_mbR && _wallBlk) {
+    let _wallRl = _RL.tryParse("celestech:machine_structure_" + _structLv);
+    let _wallBlk = (_wallRl && _Reg.BLOCK.containsKey(_wallRl)) ? _Reg.BLOCK.get(_wallRl) : null;
+    if ((!_wallBlk || _wallBlk === _Blocks.AIR) && _RL) {
+      let _fbRl = _RL.tryParse("celestech:machine_structure_4");
+      if (_fbRl && _Reg.BLOCK.containsKey(_fbRl)) _wallBlk = _Reg.BLOCK.get(_fbRl);
+    }
+    if (_mbR && _wallBlk && _wallBlk !== _Blocks.AIR) {
       _mbR.construir(_sb_lvl, _pos, _facingR, _wallBlk.defaultBlockState());
     }
+    // Clear any stray blocks inside TablaHitbox model volume (non-piezas cells) before comprobarEstructura()
+    try {
+      if (typeof _beR.volumenModelo === "function") {
+        let _volList = _beR.volumenModelo();
+        if (_volList) {
+          for (let _vi = 0; _vi < _volList.size(); _vi++) {
+            let _vp = _volList.get(_vi);
+            if (!_vp) continue;
+            if (_vp.getX() === _bx && _vp.getY() === _by && _vp.getZ() === _bz) continue;
+            let _vst = _sb_lvl.getBlockState(_vp);
+            if (_vst && !_vst.isAir()) {
+              _sb_lvl.setBlock(_vp, _Blocks.AIR.defaultBlockState(), 3);
+            }
+          }
+        }
+      }
+    } catch (_eVolClr) {}
     _beR.comprobarEstructura();
-    return true;
+    _beR.setChanged();
+    let _formed = (typeof _beR.isFormado === "function") ? Boolean(_beR.isFormado()) : true;
+    if (!_formed) {
+      try {
+        let _srvMb = _sb_lvl.server;
+        if (_srvMb && typeof _srvMb.scheduleInTicks === "function") {
+          _srvMb.scheduleInTicks(2, () => {
+            try {
+              let _beLater = _sb_lvl.getBlockEntity(_pos);
+              if (!_beLater) return;
+              if (typeof _beLater.isFormado === "function" && _beLater.isFormado()) return;
+              _beLater.comprobarEstructura();
+              _beLater.setChanged();
+              let _ticking = (typeof _sb_lvl.shouldTickBlocksAt === "function") ? Boolean(_sb_lvl.shouldTickBlocksAt(_pos)) : true;
+              let _laterFormed = (typeof _beLater.isFormado === "function") ? Boolean(_beLater.isFormado()) : true;
+              if (_ticking && !_laterFormed) {
+                console.warn("[StarfallBastion] CelesTech multiblock did not form at (" + _bx + "," + _by + "," + _bz + ") lv=" + _structLv);
+              }
+            } catch (_eDeferredMb) {}
+          });
+        }
+      } catch (_eSchedMb) {}
+    }
+    return _formed;
   } catch (_eCtMb) {
+    console.warn("[StarfallBastion] CelesTech multiblock activation error: " + _eCtMb);
     return false;
   }
 }
@@ -258,6 +328,9 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
   let _cz = _sb_p.getInt("sb_core_z");
 
   if (_lv >= 4) {
+    if (_sb_srv) {
+      _sb_srv.runCommandSilent("forceload add " + (_px - 8) + " " + (_pz - 8) + " " + (_px + 8) + " " + (_pz + 8));
+    }
     // Convert legacy NE Lv1-3 generator hall (+14, -22) into a clean 5x5 NE Substation so no abandoned shell remains
     let _sx0 = _cx + 14;
     let _sz0 = _cz - 22;
@@ -433,7 +506,32 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
   _sb_p.putInt("sb_power_blackout_until", 0);
   _sb_setPowerLamps(_sb_lvl, _sb_p, true);
   _sb_clearPlayerBlockMarksInBox(_sb_p, _px - 5, _py - 3, _pz - 5, _px + 5, _py + 8, _pz + 5);
+  _sb_syncBasePowerCapacity(_sb_p, 0);
   return true;
+}
+
+function _sb_syncBasePowerCapacity(_sb_p, _optTick) {
+  if (!_sb_p) return { maxKw: 250, loadKw: 0, overloaded: false, isOnline: true };
+  let _plv = Math.max(0, Number(_sb_p.getInt("sb_power_lv") || 0));
+  let _builtLv = Math.max(0, Number(_sb_p.getInt("sb_power_built_lv") || 0));
+  let _blkUntil = Number(_sb_p.getInt("sb_power_blackout_until") || 0);
+  let _tick = Number(_optTick !== undefined ? _optTick : 0);
+  let _isOnline = (_builtLv <= 0) || (_blkUntil === 0 || _tick >= _blkUntil);
+  let _pSpecCap = (typeof _sb_getPowerSpec === "function") ? _sb_getPowerSpec(_plv) : { kw: 0 };
+  let _maxKw = Math.max(250, Number(_pSpecCap.kw || 0) + (_builtLv > 0 ? 0 : 250));
+  let _loadKw = Math.max(0, (_builtLv > 0 ? 15 : 0) + (_plv * 8));
+  if (_sb_p.getBoolean("sb_mffs_shield_built")) _loadKw += 45;
+  if (_sb_p.getBoolean("sb_b1_built")) _loadKw += 25;
+  if (_sb_p.getBoolean("sb_vehicle_unlocked")) _loadKw += 35;
+  if (_sb_p.getBoolean("sb_ct_shipyard_built")) _loadKw += 90;
+  let _turCount = 0;
+  try { _turCount = Math.max(0, _sb_p.getInt("sb_turret_lv")) * 12; } catch (_eTc) {}
+  _loadKw += _turCount;
+  let _isOverloaded = (_loadKw > _maxKw) || !_isOnline;
+  _sb_p.putInt("sb_power_max_kw", _maxKw);
+  _sb_p.putInt("sb_power_load_kw", _loadKw);
+  _sb_p.putBoolean("sb_power_overloaded", _isOverloaded);
+  return { maxKw: _maxKw, loadKw: _loadKw, overloaded: _isOverloaded, isOnline: _isOnline };
 }
 
 function _sb_repairPowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
@@ -494,6 +592,7 @@ function _sb_damagePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_attackerNam
 
 function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _sb_isNight) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  let _capInfo = _sb_syncBasePowerCapacity(_sb_p, _sb_tick);
   if (_sb_p.getInt("sb_power_lv") <= 0 || _sb_p.getInt("sb_power_built_lv") <= 0) {
     return;
   }
@@ -515,6 +614,15 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
   let _cz = _sb_p.getInt("sb_core_z");
   let _wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
 
+  // Compute Base Power Capacity & Load (M2 Power Capacity Bar + Overload Throttling)
+  _capInfo = _sb_syncBasePowerCapacity(_sb_p, _sb_tick);
+  let _maxKw = _capInfo.maxKw;
+  let _loadKw = _capInfo.loadKw;
+  let _feThrottle = (_loadKw > _maxKw) ? 0.40 : 1.0;
+  if (_isOnline && (_loadKw > _maxKw) && (_sb_tick % 200) === 0 && !_sb_p.getBoolean("sb_paused")) {
+    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e[電網超載節流] §f基地負載 §c" + _loadKw + " kW §f超過電廠容量 §e" + _maxKw + " kW§f，供電已節流至 40%！請升級電廠。");
+  }
+
   // Idea 2: Real NeoForge Energy (FE) bus push from Power Plant to adjacent Oritech/MFFS/Flux devices
   if (_isOnline) {
     try {
@@ -523,12 +631,12 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
       let _pxFe = _sb_p.getInt("sb_power_x");
       let _pyFe = _sb_p.getInt("sb_power_y");
       let _pzFe = _sb_p.getInt("sb_power_z");
-      _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _pxFe, _pyFe, _pzFe, 14, _pSpecFe.kw * 20);
+      _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _pxFe, _pyFe, _pzFe, 14, Math.max(100, Math.round(_pSpecFe.kw * 20 * _feThrottle)));
       if (_sb_p.getBoolean("sb_mffs_shield_built")) {
-        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 18, _cy, _cz - 16, 5, _pSpecFe.kw * 10);
+        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 18, _cy, _cz - 16, 5, Math.max(50, Math.round(_pSpecFe.kw * 10 * _feThrottle)));
       }
       if (_sb_p.getBoolean("sb_vehicle_unlocked")) {
-        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 22, _cy, _cz + 35, 6, _pSpecFe.kw * 10);
+        _BridgeFe.pushEnergyToAdjacent(_sb_lvl, _cx + 22, _cy, _cz + 35, 6, Math.max(50, Math.round(_pSpecFe.kw * 10 * _feThrottle)));
       }
     } catch (_eFePush) {}
   }
@@ -592,25 +700,41 @@ function _sb_tickBasePowerGrid(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum, _s
     }
   }
 
-  // Low-frequency (20% chance per night from Day 2+) sabotage raid against the open Power Plant
+  // HQ Saboteur Rule: ZERO internal saboteur spawns while ALL players are at the front.
+  // Rare radar-alerted airborne sapper raids ONLY when >= 1 player stays at HQ.
   if (_sb_isNight && _sb_dayNum >= 2 && _sb_p.getInt("sb_power_raid_day") !== _sb_dayNum && !_sb_p.getBoolean("sb_paused")) {
-    _sb_p.putInt("sb_power_raid_day", _sb_dayNum);
-    if (Math.random() < 0.20) {
-      _sb_p.putBoolean("sb_power_raid_active", true);
-      let _dirs = _sb_getNightAttackDirs(_sb_p, _sb_dayNum, _sb_srv, false);
-      let _raidType = (_sb_dayNum >= 4) ? "undead_revamp2:thehunter" : "minecraft:zombie";
-      let _raidCount = Math.min(6, Math.round(2 * _sb_getPlayerMobScale(_sb_srv, _sb_p).capMult));
-      let _spawnedR = 0;
-      for (let _ri = 0; _ri < _raidCount; _ri++) {
-        let _rp = _sb_pickDirectionalCoord(_cx, _cz, Math.max(_wallR + 10, 26), Math.max(_wallR + 20, 38), _dirs);
-        let _ry = _sb_findSurfaceY(_sb_lvl, _rp.x, _rp.z);
-        if (_ry >= (_cy - 4) && _sb_spawnTriMob(_sb_lvl, _raidType, _rp.x, _ry, _rp.z, ["sb_power_saboteur", "sb_tri_mob"], _cx, _cy, _cz, null)) {
-          _spawnedR++;
+    let _playersAtHq = 0;
+    let _hqKeepRadius = _wallR + 28;
+    if (_sb_srv.players) {
+      for (let _hqi = 0; _hqi < _sb_srv.players.size(); _hqi++) {
+        let _hqp = _sb_srv.players.get(_hqi);
+        if (!_hqp || _hqp.isSpectator() || String(_hqp.level.dimension) !== "minecraft:overworld") continue;
+        if (Math.hypot(Number(_hqp.x) - _cx, Number(_hqp.z) - _cz) <= _hqKeepRadius) {
+          _playersAtHq++;
         }
       }
-      if (_spawnedR > 0) {
-        _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e§l[電網突襲警訊] §f偵測到 §c" + _spawnedR + " 名敵方破壞兵§f企圖摸進基地發電廠（" + _sb_p.getInt("sb_power_x") + ", " + _sb_p.getInt("sb_power_z") + "），請留意防線避免跳電！");
+    }
+    if (_playersAtHq >= 1) {
+      _sb_p.putInt("sb_power_raid_day", _sb_dayNum);
+      if (Math.random() < 0.14) {
+        _sb_p.putBoolean("sb_power_raid_active", true);
+        let _dirs = _sb_getNightAttackDirs(_sb_p, _sb_dayNum, _sb_srv, false);
+        let _raidType = (_sb_dayNum >= 4) ? "undead_revamp2:thehunter" : "minecraft:zombie";
+        let _raidCount = Math.min(4, Math.max(1, Math.round(2 * _sb_getPlayerMobScale(_sb_srv, _sb_p).capMult)));
+        let _spawnedR = 0;
+        for (let _ri = 0; _ri < _raidCount; _ri++) {
+          let _rp = _sb_pickDirectionalCoord(_cx, _cz, Math.max(_wallR + 14, 34), Math.max(_wallR + 24, 46), _dirs);
+          let _ry = _sb_findSurfaceY(_sb_lvl, _rp.x, _rp.z) + 1;
+          if (_ry >= (_cy - 4) && _sb_spawnTriMob(_sb_lvl, _raidType, _rp.x, _ry, _rp.z, ["sb_power_saboteur", "sb_airborne_sapper", "sb_tri_mob"], _cx, _cy, _cz, null)) {
+            _spawnedR++;
+          }
+        }
+        if (_spawnedR > 0) {
+          _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e§l[雷達高空預警] §f留守基地玩家觸發防空警報！偵測到 §c" + _spawnedR + " 名敵方傘兵滲透工兵§f空降於外圍防線（" + _sb_p.getInt("sb_power_x") + ", " + _sb_p.getInt("sb_power_z") + "）！");
+        }
       }
+    } else {
+      _sb_p.putBoolean("sb_power_raid_active", false);
     }
   }
 }
@@ -864,9 +988,10 @@ function _sb_buildFortressTier1Walls(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _s
 
   _sb_buildWallCornerLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r0, 2, "minecraft:polished_basalt", _sb_p);
   _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz, 1, _r0, 1);
+  _sb_assembleHqCompound(_sb_srv, _sb_lvl, _sb_p, 1);
   _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 1);
   _sb_resetAllGateHp(_sb_srv, _sb_lvl, _sb_p);
-  _sb_sweepStrayBuildDrops(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 34);
+  _sb_sweepStrayBuildDrops(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 48);
 }
 
 function _sb_buildFortressLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
@@ -1049,45 +1174,35 @@ function _sb_getBasePolyCornerAnchors(_poly) {
 }
 
 function _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_dzWall, _sb_wallId) {
+  // M2: Retire oritech:hangar_door in favor of Create B2 Blast Door mechanism portal & steel frame
   try {
-    let _Hangar = _sb_cls("rearth.oritech.block.blocks.decorative.HangarDoorBlock");
-    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
     let _wz = _sb_cz + _sb_dzWall;
     let _lintelId = _sb_wallId || "securitycraft:reinforced_deepslate_bricks";
     for (let _dx = 11; _dx <= 17; _dx++) {
       let _wx = _sb_cx + _dx;
-      for (let _dy = 0; _dy <= 6; _dy++) {
+      for (let _dy = 0; _dy <= 4; _dy++) {
         _sb_lvl.getBlock(_wx, _sb_cy + _dy, _wz).set("minecraft:air");
       }
-      _sb_lvl.getBlock(_wx, _sb_cy - 1, _wz).set("minecraft:air");
       _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_cy, _wz, true);
-      // Bottom clamshell leaf (cy-1, helper cy+0, cy+1)
-      _sb_lvl.getBlock(_wx, _sb_cy - 1, _wz).set("oritech:hangar_door", { facing: "up", rotated: "false", open: "false" });
-      let _posBot = new _Pos(_wx, _sb_cy - 1, _wz);
-      let _stBot = _sb_lvl.getBlockState(_posBot);
-      let _segDirBot = _Hangar.getSegmentDirection(_stBot);
-      let _dVecBot = ({ north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] })[String(_segDirBot).toLowerCase()] || [0, 1, 0];
-      for (let _part = 1; _part <= 2; _part++) {
-        let _hp = _posBot.offset(_dVecBot[0] * _part, _dVecBot[1] * _part, _dVecBot[2] * _part);
-        _sb_lvl.getBlock(_hp.getX(), _hp.getY(), _hp.getZ()).set("oritech:hangar_door_helper", { part: String(_part), facing: "up", rotated: "false", open: "false" });
-      }
-      // Top clamshell leaf (cy+4 facing=down, helper cy+3, cy+2)
-      _sb_lvl.getBlock(_wx, _sb_cy + 4, _wz).set("oritech:hangar_door", { facing: "down", rotated: "false", open: "false" });
-      let _posTop = new _Pos(_wx, _sb_cy + 4, _wz);
-      let _stTop = _sb_lvl.getBlockState(_posTop);
-      let _segDirTop = _Hangar.getSegmentDirection(_stTop);
-      let _dVecTop = ({ north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] })[String(_segDirTop).toLowerCase()] || [0, -1, 0];
-      for (let _partT = 1; _partT <= 2; _partT++) {
-        let _hpT = _posTop.offset(_dVecTop[0] * _partT, _dVecTop[1] * _partT, _dVecTop[2] * _partT);
-        _sb_lvl.getBlock(_hpT.getX(), _hpT.getY(), _hpT.getZ()).set("oritech:hangar_door_helper", { part: String(_partT), facing: "down", rotated: "false", open: "false" });
-      }
-      _sb_lvl.getBlock(_wx, _sb_cy + 5, _wz).set(_lintelId);
-      _sb_lvl.getBlock(_wx, _sb_cy + 6, _wz).set("minecraft:polished_blackstone_bricks");
+      _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy - 1, _wz, "superbwarfare:steel_block", "minecraft:polished_blackstone_bricks");
+      _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 5, _wz, _lintelId, "minecraft:polished_blackstone_bricks");
+      _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + 6, _wz, "minecraft:polished_blackstone_bricks", "minecraft:polished_deepslate");
     }
-    _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 14, _sb_cy + 5, _wz - 1, "north", ["§6[7×4 雙開機庫門]", "§f重型坦克 / 戰機出口", "§e靠近或右鍵自動開啟", ""]);
-    _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 14, _sb_cy + 5, _wz + 1, "south", ["§6[7×4 雙開機庫門]", "§f重型坦克 / 戰機入口", "§e靠近或右鍵自動開啟", ""]);
+    try {
+      let _Mech = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
+      if (_Mech) {
+        let _portalId = "hq_blast_portal_" + _sb_dzWall;
+        _Mech.disassembleRegionById(_sb_lvl, _portalId);
+        _Mech.registerMechanismBox(_sb_lvl, _portalId, _Mech.KIND_B2_BLAST_DOOR,
+          _sb_cx + 11, _sb_cy, _wz, _sb_cx + 17, _sb_cy + 4, _wz);
+        _Mech.registerProximitySensor(_sb_lvl, _portalId, _Mech.KIND_B2_BLAST_DOOR,
+          _sb_cx + 14.5, _sb_cy + 1.0, _wz + 0.5, 9.0, 20);
+      }
+    } catch (_eMechHd) {}
+    _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 14, _sb_cy + 5, _wz - 1, "north", ["§6[7×4 B2 機械防爆門]", "§f重型裝甲車輛進出閘口", "§e動力感知自動升降", ""]);
+    _sb_placeWallSign(_sb_srv, _sb_lvl, _sb_cx + 14, _sb_cy + 5, _wz + 1, "south", ["§6[7×4 B2 機械防爆門]", "§f重型裝甲車輛進出閘口", "§e動力感知自動升降", ""]);
   } catch (_eHd) {
-    console.warn("[StarfallBastion] Hangar door placement warning: " + _eHd);
+    console.warn("[StarfallBastion] B2 Blast portal placement warning: " + _eHd);
   }
 }
 
@@ -1219,36 +1334,8 @@ function _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_oldR, 
 }
 
 function _sb_setHangarDoor5WideOpen(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_dzWall, _sb_openBool) {
-  let _hChanged = false;
-  try {
-    let _Hangar = _sb_cls("rearth.oritech.block.blocks.decorative.HangarDoorBlock");
-    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
-    let _Bool = _sb_cls("java.lang.Boolean");
-    let _hVal = _Bool.valueOf(Boolean(_sb_openBool));
-    let _hz = _sb_cz + _sb_dzWall;
-    let _baseYs = [_sb_cy - 1, _sb_cy + 4];
-    for (let _dx = 11; _dx <= 17; _dx++) {
-      for (let _byi = 0; _byi < _baseYs.length; _byi++) {
-        let _ap = new _Pos(_sb_cx + _dx, _baseYs[_byi], _hz);
-        if (String(_sb_lvl.getBlock(_ap.getX(), _ap.getY(), _ap.getZ()).id) !== "oritech:hangar_door") continue;
-        let _ast = _sb_lvl.getBlockState(_ap);
-        if (_ast.hasProperty(_Hangar.OPENED)) {
-          _sb_lvl.setBlock(_ap, _ast.setValue(_Hangar.OPENED, _hVal), 18);
-          _hChanged = true;
-        }
-        let _segDir = _Hangar.getSegmentDirection(_ast);
-        let _dVec = ({ north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] })[String(_segDir).toLowerCase()] || (_byi === 0 ? [0, 1, 0] : [0, -1, 0]);
-        for (let _part = 1; _part <= 2; _part++) {
-          let _hp = _ap.offset(_dVec[0] * _part, _dVec[1] * _part, _dVec[2] * _part);
-          let _hst = _sb_lvl.getBlockState(_hp);
-          if (_hst.hasProperty(_Hangar.OPENED)) {
-            _sb_lvl.setBlock(_hp, _hst.setValue(_Hangar.OPENED, _hVal), 18);
-          }
-        }
-      }
-    }
-  } catch (_eHso) {}
-  return _hChanged;
+  // Retired oritech:hangar_door toggling; Create B2 blast portal is controlled via StarfallCreateMechanismController
+  return false;
 }
 
 function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
@@ -1368,29 +1455,7 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
     }
   }
 
-  // Auto-open 5-wide SE Hangar Door(s) in Lv4 (dz=+48) and Lv5 (dz=+60)
-  if (_sb_wlv >= 4) {
-    try {
-      let _dzList = (_sb_wlv >= 5) ? [48, 60] : [48];
-      for (let _hi = 0; _hi < _dzList.length; _hi++) {
-        let _hz = _sb_cz + _dzList[_hi];
-        let _hxCenter = _sb_cx + 14;
-        let _hKey = "hangar_" + _dzList[_hi];
-        if ((_sb_gateManualUntil[_hKey] || 0) > _sb_nowTick) continue;
-        let _wasHOpen = Boolean(_sb_gateOpenMap[_hKey]);
-        let _hThreshSq = _wasHOpen ? (8.5 * 8.5) : (7.0 * 7.0);
-        let _shouldHOpen = _hasFriendlyNearGate(_hxCenter + 0.5, _hz + 0.5, 5.5, _hThreshSq, 12);
-        if (_shouldHOpen !== _wasHOpen) {
-          let _hChanged = _sb_setHangarDoor5WideOpen(_sb_overworld, _sb_cx, _sb_cy, _sb_cz, _dzList[_hi], _shouldHOpen);
-          if (_hChanged) {
-            let _hsnd = _shouldHOpen ? "minecraft:block.iron_door.open" : "minecraft:block.iron_door.close";
-            _sb_srv.runCommandSilent("playsound " + _hsnd + " block @a " + _hxCenter + " " + _sb_cy + " " + _hz + " 0.9 " + (_shouldHOpen ? "0.9" : "0.7"));
-          }
-          _sb_gateOpenMap[_hKey] = _shouldHOpen;
-        }
-      }
-    } catch (_eHa) {}
-  }
+  // M2: SE Blast Portal is handled by StarfallCreateMechanismController (KIND_B2_BLAST_DOOR); retired oritech:hangar_door auto-open.
 }
 
 function _sb_applyGateTierToAllWalls(_sb_srv, _sb_lvl, _sb_p, _preserveBreached) {
@@ -1451,28 +1516,29 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
   let _sb_cz = _sb_p.getInt("sb_core_z");
   let _sb_glv = Math.max(1, _sb_p.getInt("sb_gate_lv"));
   let _sb_maxGateHp = _sb_getGateMaxHp(_sb_glv);
-  let _sb_expectedDoor = (_sb_glv <= 2) ? "minecraft:iron_door" : "oritech:tech_door";
-  let _sb_expectedTop = (_sb_glv <= 2) ? _sb_expectedDoor : "oritech:tech_door_hinge";
   let _sb_repaired = 0;
   let _r = _sb_getWallRadius(_sb_wlv);
-  let _wallBlk = (_sb_wlv >= 4)
-    ? "securitycraft:reinforced_deepslate_bricks"
-    : ((_sb_wlv === 1) ? "minecraft:polished_deepslate" : "minecraft:deepslate_bricks");
+  let _polyRep = _sb_getBasePolyProfile(_sb_p, _r);
+  let _extRep = _polyRep.maxExtent;
+  let _wallBlk = (_sb_wlv >= 5)
+    ? "securitycraft:reinforced_polished_blackstone_bricks"
+    : ((_sb_wlv >= 3) ? "securitycraft:reinforced_deepslate_bricks" : ((_sb_wlv === 1) ? "minecraft:polished_deepslate" : "minecraft:deepslate_bricks"));
   let _wallTop = (_sb_wlv >= 4) ? 3 : 2;
-  let _topDy = (_sb_wlv >= 4) ? 4 : 3;
-  let _capBlk = (_sb_wlv >= 4) ? "minecraft:polished_blackstone_bricks" : null;
 
-  for (let _dx = -_r; _dx <= _r; _dx++) {
-    for (let _dz = -_r; _dz <= _r; _dz++) {
-      if (Math.abs(_dx) !== _r && Math.abs(_dz) !== _r) continue;
-      if (_sb_wlv >= 4 && _dz === _r && _dx >= 12 && _dx <= 16) continue;
+  // M2: Repair along irregular polygon & stepped-terrace elevation instead of old square floating walls
+  for (let _dx = -_extRep; _dx <= _extRep; _dx++) {
+    for (let _dz = -_extRep; _dz <= _extRep; _dz++) {
+      if (!_sb_isOnBasePolyWall(_dx, _dz, _polyRep)) continue;
+      if (_sb_wlv >= 4 && _dz === _r && _dx >= 11 && _dx <= 17) continue;
       let _wx = _sb_cx + _dx;
       let _wz = _sb_cz + _dz;
       let _isGate = (Math.abs(_dx) <= 3 && Math.abs(_dz) === _r) || (Math.abs(_dz) <= 3 && Math.abs(_dx) === _r);
       if (!_isGate) {
+        let _baseY = _sb_queryBaseTerraceY(_sb_p, _wx, _wz, _sb_cy);
         for (let _wy = 0; _wy <= _wallTop; _wy++) {
-          let _wblk = _sb_lvl.getBlock(_wx, _sb_cy + _wy, _wz);
-          if (String(_wblk.id) === "minecraft:air" || String(_wblk.id) === "minecraft:cave_air") {
+          let _wblk = _sb_lvl.getBlock(_wx, _baseY + _wy, _wz);
+          let _bid = String(_wblk.id);
+          if (_bid === "minecraft:air" || _bid === "minecraft:cave_air") {
             _wblk.set(_wallBlk);
             _sb_repaired++;
           }
@@ -1480,6 +1546,17 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
       }
     }
   }
+  try {
+    let _PB = _sb_cls("com.starfall.bridge.StarfallPlayerBlocksSavedData");
+    if (_PB) {
+      _sb_repaired += Number(_PB.repairNearbyDamagedBlocks(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _extRep + 10, 400) || 0);
+    }
+    let _CB = _sb_cls("com.starfall.bridge.StarfallCorridorBridge");
+    if (_CB) {
+      _sb_repaired += Number(_CB.restoreDestroyedBlocksInBounds(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _extRep + 10) || 0);
+    }
+  } catch (_eRepPb) {}
+
   let _gDirsRep = ["north", "south", "west", "east"];
   for (let _giR = 0; _giR < _gDirsRep.length; _giR++) {
     let _gK = "sb_gate_hp_" + _gDirsRep[_giR];
@@ -1491,34 +1568,6 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
     }
   }
   _sb_applyGateTierToAllWalls(_sb_srv, _sb_lvl, _sb_p, false);
-  if (_sb_wlv >= 4) {
-    let _dzRep = [(_sb_wlv >= 5) ? 60 : 48];
-    for (let _hri = 0; _hri < _dzRep.length; _hri++) {
-      let _hdz = _dzRep[_hri];
-      let _hz = _sb_cz + _hdz;
-      let _needRebuild = false;
-      for (let _hdx = 11; _hdx <= 17; _hdx++) {
-        let _hx = _sb_cx + _hdx;
-        if (
-          String(_sb_lvl.getBlock(_hx, _sb_cy - 1, _hz).id) !== "oritech:hangar_door" ||
-          String(_sb_lvl.getBlock(_hx, _sb_cy, _hz).id) !== "oritech:hangar_door_helper" ||
-          String(_sb_lvl.getBlock(_hx, _sb_cy + 1, _hz).id) !== "oritech:hangar_door_helper" ||
-          String(_sb_lvl.getBlock(_hx, _sb_cy + 2, _hz).id) !== "oritech:hangar_door_helper" ||
-          String(_sb_lvl.getBlock(_hx, _sb_cy + 3, _hz).id) !== "oritech:hangar_door_helper" ||
-          String(_sb_lvl.getBlock(_hx, _sb_cy + 4, _hz).id) !== "oritech:hangar_door"
-        ) {
-          _needRebuild = true;
-          break;
-        }
-      }
-      if (_needRebuild) {
-        _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _hdz, "securitycraft:reinforced_deepslate_bricks");
-        _sb_repaired++;
-      } else {
-        _sb_setHangarDoor5WideOpen(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _hdz, false);
-      }
-    }
-  }
   _sb_syncAllGateHolograms(_sb_srv, _sb_lvl, _sb_p);
   _sb_gateOpenMap = {};
   return _sb_repaired;
@@ -1576,6 +1625,7 @@ function _sb_upgradeWallsAndDoors(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_
   }
   _sb_buildWallCornerLadders(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _r0, 3, _sb_wallId, _sb_p);
   _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz, Math.max(1, Number(_sb_targetLv || 2)), _r0, _glv);
+  _sb_assembleHqCompound(_sb_srv, _sb_lvl, _sb_p, Math.max(2, Number(_sb_targetLv || 2)));
 }
 
 function _sb_buildDecoratedRoomsAndSecondFloor(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz) {
@@ -2038,6 +2088,7 @@ function _sb_buildOuterExpansion37x37(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     }
   }
   _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 3);
+  _sb_assembleHqCompound(_sb_srv, _sb_lvl, _sb_p, 3);
   _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
 }
 
@@ -2182,6 +2233,7 @@ function _sb_buildFortressTier4_47x47(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     }
   }
   _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 4);
+  _sb_assembleHqCompound(_sb_srv, _sb_lvl, _sb_p, 4);
   _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
 }
 
@@ -2318,6 +2370,262 @@ function _sb_buildFortressTier5_71x71(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, 
     }
   }
   _sb_upgradeCoreMonument(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, 5);
+  _sb_assembleHqCompound(_sb_srv, _sb_lvl, _sb_p, 5);
   _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
+}
+
+// =========================================================================
+// M2: Irregular Stepped-Terrace Polygonal HQ Assembly & 3D Waypoints/Sally Ports
+// =========================================================================
+
+function _sb_queryBaseTerraceY(_sb_p, _wx, _wz, _fallbackY) {
+  let _defY = Number(_fallbackY !== undefined ? _fallbackY : (_sb_p ? _sb_p.getInt("sb_core_y") : 64));
+  if (!_sb_p) return _defY;
+  try {
+    let _raw = String(_sb_p.getString("sb_base_terraces_json") || "");
+    if (_raw && _raw.charAt(0) === "[") {
+      let _arr = JSON.parse(_raw);
+      for (let _i = 0; _i < _arr.length; _i++) {
+        let _z = _arr[_i];
+        if (!_z) continue;
+        if (_wx >= _z.minX && _wx <= _z.maxX && _wz >= _z.minZ && _wz <= _z.maxZ) {
+          return Number(_z.terrace_y);
+        }
+      }
+    }
+  } catch (_eQt) {}
+  return _defY;
+}
+
+function _sb_pointInPolygon2D(_px, _pz, _verts) {
+  if (!Array.isArray(_verts) || _verts.length < 3) return false;
+  let _inside = false;
+  for (let _i = 0, _j = _verts.length - 1; _i < _verts.length; _j = _i++) {
+    let _xi = Number(_verts[_i][0]), _zi = Number(_verts[_i][1]);
+    let _xj = Number(_verts[_j][0]), _zj = Number(_verts[_j][1]);
+    let _intersect = ((_zi > _pz) !== (_zj > _pz)) && (_px < ((_xj - _xi) * (_pz - _zi) / ((_zj - _zi) || 1e-6) + _xi));
+    if (_intersect) _inside = !_inside;
+  }
+  return _inside;
+}
+
+function _sb_relocateFriendlyBeforeHqBuild(_sb_lvl, _cx, _cy, _cz, _radius) {
+  if (!_sb_lvl) return;
+  try {
+    if (typeof _sb_relocateNpcsBeforeBuild === "function") {
+      _sb_relocateNpcsBeforeBuild(_sb_lvl, _cx, _cy, _cz, _radius);
+      return;
+    }
+  } catch (_eRelCore) {}
+  try {
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+    let _box = new _AABB(_cx - _radius, _cy - 12, _cz - _radius, _cx + _radius, _cy + 42, _cz + _radius);
+    let _ents = _sb_lvl.getEntitiesWithin(_box);
+    let _safeUntil = Number(_sb_lvl.getGameTime()) + 80;
+    for (let _i = 0; _i < _ents.size(); _i++) {
+      let _e = _ents.get(_i);
+      if (!_e || !_e.isAlive()) continue;
+      let _isFr = (_e.tags && (_e.tags.contains("sb_friendly_npc") || _e.tags.contains("sb_base_guard") || _e.tags.contains("sb_hired_guard") || _e.tags.contains("sb_worker")))
+        || (typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_e));
+      if (!_isFr && _e.scoreboardName == null) continue;
+      if (_e.persistentData) {
+        _e.persistentData.putLong("sb_reloc_safe_until", _safeUntil);
+      }
+      if (_e.tags) _e.tags.add("sb_reloc_safe");
+      let _ang = (_i * 0.87) % (Math.PI * 2);
+      let _tx = _cx + Math.cos(_ang) * (_radius + 4);
+      let _tz = _cz + Math.sin(_ang) * (_radius + 4);
+      let _ty = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_sb_lvl, Math.floor(_tx), Math.floor(_tz)) : (_cy + 1);
+      try { _e.teleportTo(_tx, _ty + 0.5, _tz); } catch (_eTp) {}
+    }
+  } catch (_eRelFb) {}
+}
+
+function _sb_stampFramedSlopedGeometry(_sb_lvl, _ox, _oy, _oz, _lv, _man) {
+  if (!_sb_lvl || !_man) return;
+  let _tierSlopeBlk = (_lv >= 4)
+    ? "framedblocks:framed_prism"
+    : ((_lv >= 2) ? "framedblocks:framed_slope" : "framedblocks:framed_half_slope");
+  let _fallbackSlope = (_lv >= 4) ? "minecraft:polished_blackstone_stairs" : "minecraft:deepslate_brick_stairs";
+  let _verts = Array.isArray(_man.polygon_vertices) ? _man.polygon_vertices : [];
+  for (let _vi = 0; _vi < _verts.length; _vi++) {
+    let _vx = Math.floor(_ox + Number(_verts[_vi][0] || 0));
+    let _vz = Math.floor(_oz + Number(_verts[_vi][1] || 0));
+    let _topY = _oy + 6 + (_lv >= 3 ? 2 : 0);
+    _sb_safeSetBlock(_sb_lvl, _vx, _topY, _vz, _tierSlopeBlk, _fallbackSlope);
+    if (_lv >= 3) {
+      _sb_safeSetBlock(_sb_lvl, _vx, _topY + 1, _vz, "framedblocks:framed_corner_slope", _fallbackSlope);
+    }
+  }
+}
+
+function _sb_assembleHqCompound(_sb_srv, _sb_lvl, _sb_p, _targetLv) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
+  let _lv = Math.max(1, Math.min(5, Number(_targetLv || _sb_p.getInt("sb_wall_lv") || 1)));
+  let _tplKey = "base/hq_compound_t" + _lv;
+  let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_tplKey] : null;
+  if (!_man) return false;
+
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _cRel = Array.isArray(_man.center_rel) ? _man.center_rel : [43, 9, 35];
+  let _sz = Array.isArray(_man.size) ? _man.size : [96, 48, 96];
+  let _ox = Math.floor(_cx - Number(_cRel[0] || 0));
+  let _oy = Math.floor(_cy - Number(_cRel[1] || 0));
+  let _oz = Math.floor(_cz - Number(_cRel[2] || 0));
+  let _halfSpan = Math.ceil(Math.max(_sz[0], _sz[2]) * 0.5) + 6;
+
+  // 1. Disassemble any existing Create mechanisms inside HQ bounds & relocate NPCs before rebuild
+  try {
+    let _Mech = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+    if (_Mech && _AABB) {
+      _Mech.disassembleAllInBounds(_sb_lvl, new _AABB(_ox - 8, _oy - 16, _oz - 8, _ox + _sz[0] + 8, _oy + _sz[1] + 20, _oz + _sz[2] + 8));
+    }
+  } catch (_eDisHq) {}
+  _sb_relocateFriendlyBeforeHqBuild(_sb_lvl, _cx, _cy, _cz, _halfSpan);
+
+  // 2. Place stepped irregular hq_compound_t1..t5 & skybridge_conduit_span + FramedBlocks slopes
+  _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _ox, _oy, _oz, "none", "hq_compound_t" + _lv, false);
+  if (_SB_ARCH_MANIFEST["base/skybridge_conduit_span"]) {
+    _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "base/skybridge_conduit_span", _cx - 7, _cy + 8, _cz - 3, "none", "hq_skybridge_t" + _lv, false);
+  }
+  _sb_stampFramedSlopedGeometry(_sb_lvl, _ox, _oy, _oz, _lv, _man);
+
+  // 3. Persist polygonal vertices (sb_base_polygon_json) & terrace elevation zones (sb_base_terraces_json)
+  let _worldPoly = [];
+  if (Array.isArray(_man.polygon_vertices)) {
+    for (let _vi = 0; _vi < _man.polygon_vertices.length; _vi++) {
+      let _pv = _man.polygon_vertices[_vi];
+      _worldPoly.push([Math.floor(_ox + Number(_pv[0] || 0)), Math.floor(_oz + Number(_pv[1] || 0))]);
+    }
+  }
+  _sb_p.putString("sb_base_polygon_json", JSON.stringify(_worldPoly));
+
+  let _worldTerraces = [];
+  if (Array.isArray(_man.terrace_zones)) {
+    for (let _ti = 0; _ti < _man.terrace_zones.length; _ti++) {
+      let _tz = _man.terrace_zones[_ti];
+      if (!_tz || !Array.isArray(_tz.origin) || !Array.isArray(_tz.size)) continue;
+      let _tx0 = Math.floor(_ox + Number(_tz.origin[0] || 0));
+      let _ty0 = Math.floor(_oy + Number(_tz.terrace_y !== undefined ? _tz.terrace_y : _tz.origin[1]));
+      let _tz0 = Math.floor(_oz + Number(_tz.origin[2] || 0));
+      _worldTerraces.push({
+        slot: String(_tz.slot || ("terrace_" + _ti)),
+        terrace_y: _ty0,
+        minX: _tx0,
+        maxX: _tx0 + Math.floor(Number(_tz.size[0] || 12)),
+        minZ: _tz0,
+        maxZ: _tz0 + Math.floor(Number(_tz.size[2] || 12))
+      });
+    }
+  }
+  _sb_p.putString("sb_base_terraces_json", JSON.stringify(_worldTerraces));
+
+  // 4. Emit HQ 3D patrol waypoints (sb_patrol_waypoints_json.hq, >= 8m clear of gates) & one-way sally-port nodes
+  let _rWall = _sb_getWallRadius(_lv);
+  let _gatePosList = [
+    [_cx, _cz - _rWall], [_cx, _cz + _rWall], [_cx - _rWall, _cz], [_cx + _rWall, _cz],
+    [_cx + 14, _cz + _rWall]
+  ];
+  let _isClearOfGates = function (_wx, _wz) {
+    for (let _gi = 0; _gi < _gatePosList.length; _gi++) {
+      if (Math.hypot(_wx - _gatePosList[_gi][0], _wz - _gatePosList[_gi][1]) < 8.0) return false;
+    }
+    return true;
+  };
+  let _hqWaypoints = [];
+  for (let _wi = 0; _wi < _worldTerraces.length; _wi++) {
+    let _wt = _worldTerraces[_wi];
+    let _wx = Math.floor((_wt.minX + _wt.maxX) * 0.5);
+    let _wz = Math.floor((_wt.minZ + _wt.maxZ) * 0.5);
+    if (_isClearOfGates(_wx, _wz)) {
+      _hqWaypoints.push([_wx, _wt.terrace_y + 1, _wz]);
+    }
+  }
+  for (let _pi = 0; _pi < _worldPoly.length; _pi++) {
+    let _vx = _worldPoly[_pi][0];
+    let _vz = _worldPoly[_pi][1];
+    let _inX = Math.floor(_cx + (_vx - _cx) * 0.72);
+    let _inZ = Math.floor(_cz + (_vz - _cz) * 0.72);
+    if (_isClearOfGates(_inX, _inZ)) {
+      _hqWaypoints.push([_inX, _sb_queryBaseTerraceY(_sb_p, _inX, _inZ, _cy) + 1, _inZ]);
+    }
+  }
+  let _wpObj = {};
+  try {
+    let _prevWp = String(_sb_p.getString("sb_patrol_waypoints_json") || "{}");
+    if (_prevWp && _prevWp.charAt(0) === "{") _wpObj = JSON.parse(_prevWp) || {};
+  } catch (_eWp) { _wpObj = {}; }
+  _wpObj.hq = _hqWaypoints;
+  _sb_p.putString("sb_patrol_waypoints_json", JSON.stringify(_wpObj));
+
+  let _sallyOffs = [
+    { id: "sally_n", face: "north", dx: -9, dz: -_rWall, odx: 0, odz: -3 },
+    { id: "sally_s", face: "south", dx: -9, dz: _rWall, odx: 0, odz: 3 },
+    { id: "sally_w", face: "west", dx: -_rWall, dz: 9, odx: -3, odz: 0 },
+    { id: "sally_e", face: "east", dx: _rWall, dz: -9, odx: 3, odz: 0 }
+  ];
+  let _sallyNodes = [];
+  for (let _si = 0; _si < _sallyOffs.length; _si++) {
+    let _sn = _sallyOffs[_si];
+    let _sx = _cx + _sn.dx;
+    let _sz = _cz + _sn.dz;
+    let _sy = _sb_queryBaseTerraceY(_sb_p, _sx, _sz, _cy);
+    _sallyNodes.push({
+      id: _sn.id,
+      face: _sn.face,
+      x: _sx,
+      y: _sy,
+      z: _sz,
+      outX: _sx + _sn.odx,
+      outY: _sy,
+      outZ: _sz + _sn.odz,
+      oneWay: true
+    });
+  }
+  _sb_p.putString("sb_sally_ports_json", JSON.stringify(_sallyNodes));
+
+  // 5. Update HQ protection bounds & fire postHqBuild when invoked directly
+  try {
+    let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_Bridge) {
+      _Bridge.setHqProtectionBounds(_ox - 8, _oy - 16, _oz - 8, _ox + _sz[0] + 8, _oy + _sz[1] + 24, _oz + _sz[2] + 8);
+    }
+  } catch (_eHb) {}
+
+  let _graceUntil = _sb_p.getInt("sb_wall_upgrade_grace_until");
+  if (Number(_sb_srv.tickCount) >= _graceUntil && typeof _SB_HOOKS === "object" && Array.isArray(_SB_HOOKS.postHqBuild)) {
+    for (let _hi = 0; _hi < _SB_HOOKS.postHqBuild.length; _hi++) {
+      try {
+        _SB_HOOKS.postHqBuild[_hi](_sb_srv, _sb_lvl, _sb_p, _lv, _sb_getWallRadius(_lv));
+      } catch (_ePhb) {}
+    }
+  }
+  return true;
+}
+
+ServerEvents.loaded(_sb_ev => {
+  try {
+    if (_sb_ev && _sb_ev.server && _sb_ev.server.persistentData) {
+      _sb_syncBasePowerCapacity(_sb_ev.server.persistentData, 0);
+    }
+  } catch (_eLdPwr) {}
+});
+
+if (typeof _SB_HOOKS === "object" && _SB_HOOKS && Array.isArray(_SB_HOOKS.serverTick)) {
+  _SB_HOOKS.serverTick.push(function (_ev) {
+    try {
+      let _p = _ev && _ev.server ? _ev.server.persistentData : null;
+      if (_p && (!_p.contains("sb_power_max_kw") || _p.getInt("sb_power_max_kw") < 250)) {
+        _sb_syncBasePowerCapacity(_p, Number(_ev.server.tickCount || 0));
+      }
+    } catch (_eTkPwr) {}
+  });
+}
+
+if (typeof _sb_registerM2Hooks === "function") {
+  _sb_registerM2Hooks();
 }
 

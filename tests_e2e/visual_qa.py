@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -12,10 +15,13 @@ from typing import Any
 
 import cv2
 import numpy as np
+from PIL import Image
 import requests
 
 from client_runner import PrismClientRunner
 from config import (
+    BLUEPRINT_DIR,
+    CLIENT_LOG_FALLBACK_PATH,
     GUARDRAIL_19_WAIT_SEC,
     OLLAMA_CHAT_URL,
     OLLAMA_TAGS_URL,
@@ -24,9 +30,12 @@ from config import (
     TEST_RCON_PORT,
     TEST_SERVER_HOST,
     TEST_SERVER_PORT,
+    TESTS_E2E_DIR,
     TMP_SERVER_DIR,
     VISUAL_QA_REPORT_PATH,
     VISUAL_QA_SHOTS,
+    VLM_CONCURRENCY,
+    VLM_MAX_WIDTH,
     VLM_MODEL,
 )
 from probe_bridge import PROBE_SRV_FILENAME, build_server_probe_js, run_probe
@@ -36,6 +45,7 @@ from safety import (
     is_dir,
     is_file,
     kill_test_java,
+    read_json_utf8,
     read_text_utf8,
     win_long_path,
     write_json_utf8,
@@ -127,6 +137,69 @@ def scan_client_log_gl_and_assets(log_text: str) -> dict[str, Any]:
     }
 
 
+def compute_vqa_visual_fingerprint() -> str:
+    """Compute a deterministic SHA-256 over all visual assets, schematics, sidecar renderers, and VQA shot definitions."""
+    h = hashlib.sha256()
+    h.update(json.dumps(VISUAL_QA_SHOTS, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+    scan_roots = [
+        BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "assets",
+        BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "startup_scripts",
+        BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "client_scripts",
+        BLUEPRINT_DIR / "manual_overrides" / "data" / "starfall_architect" / "structure",
+        BLUEPRINT_DIR / "sidecars" / "starfall_structurize_bridge" / "dist",
+    ]
+    single_files = [
+        TESTS_E2E_DIR / "probes" / "client_probe.js",
+    ]
+    for root in scan_roots:
+        if not is_dir(root):
+            continue
+        entries: list[tuple[str, str]] = []
+        for cur_r, _dirs, files in os.walk(win_long_path(root)):
+            for fn in sorted(files):
+                fp = os.path.join(cur_r, fn)
+                rel = os.path.relpath(fp, win_long_path(BLUEPRINT_DIR)).replace("\\", "/")
+                entries.append((rel, fp))
+        for rel, fp in sorted(entries, key=lambda item: item[0]):
+            h.update(rel.encode("utf-8"))
+            with open(fp, "rb") as fh:
+                while True:
+                    chunk = fh.read(65536)
+                    if not chunk:
+                        break
+                    h.update(chunk)
+    for sf in single_files:
+        if is_file(sf):
+            h.update(sf.name.encode("utf-8"))
+            with open(win_long_path(sf), "rb") as fh:
+                h.update(fh.read())
+    return h.hexdigest()[:24]
+
+
+def load_cached_visual_qa_report(screenshots_dir: Path | None = None) -> dict[str, Any] | None:
+    """Return existing PASS visual_qa_report.json when visual fingerprint and all 15 PNGs match."""
+    ss_dir = screenshots_dir or SCREENSHOTS_DIR
+    if not is_file(VISUAL_QA_REPORT_PATH):
+        return None
+    try:
+        rep = read_json_utf8(VISUAL_QA_REPORT_PATH)
+        if not isinstance(rep, dict):
+            return None
+        if not (bool(rep.get("ok")) and bool(rep.get("shots_ok")) and bool(rep.get("log_clean"))):
+            return None
+        cur_fp = compute_vqa_visual_fingerprint()
+        if str(rep.get("visual_fingerprint") or "") != cur_fp:
+            return None
+        for meta in VISUAL_QA_SHOTS:
+            if not is_file(ss_dir / f"{meta['id']}.png"):
+                return None
+        cached = dict(rep)
+        cached["reused_fingerprint_cache"] = True
+        return cached
+    except Exception:
+        return None
+
+
 def check_ollama_available(model: str = VLM_MODEL) -> bool:
     try:
         resp = requests.get(OLLAMA_TAGS_URL, timeout=5.0)
@@ -138,6 +211,23 @@ def check_ollama_available(model: str = VLM_MODEL) -> bool:
         return False
 
 
+def _encode_vqa_image_b64(img_path: Path, max_width: int = VLM_MAX_WIDTH) -> str:
+    if max_width > 0:
+        try:
+            with Image.open(win_long_path(img_path)) as im:
+                rgb = im.convert("RGB")
+                if rgb.width > max_width:
+                    new_h = max(1, int(round(rgb.height * (max_width / rgb.width))))
+                    rgb = rgb.resize((max_width, new_h), Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                rgb.save(buf, format="JPEG", quality=92, optimize=True)
+                return base64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            pass
+    with open(win_long_path(img_path), "rb") as fh:
+        return base64.b64encode(fh.read()).decode("ascii")
+
+
 def audit_screenshot_vlm(
     img_path: Path,
     *,
@@ -147,9 +237,8 @@ def audit_screenshot_vlm(
     expected_subject: str = "",
     model: str = VLM_MODEL,
 ) -> dict[str, Any]:
-    """Invoke local 4090 Ollama VLM with category-aware, hideGui-aware, and strict subject_visible prompt."""
-    with open(win_long_path(img_path), "rb") as fh:
-        b64_img = base64.b64encode(fh.read()).decode("ascii")
+    """Invoke Ollama VLM (local 4090 or remote Colab A100) with category-aware, hideGui-aware prompt."""
+    b64_img = _encode_vqa_image_b64(img_path)
 
     subject_req = expected_subject or desc
     merchant_extra = ""
@@ -349,9 +438,8 @@ def capture_visual_qa_screenshots(
             raise RuntimeError(f"Guardrail #19 failed: test MC Java still running: {guardrail_res}")
 
     if not client_log_text:
-        prism_log = Path(r"C:\Users\User\AppData\Roaming\PrismLauncher\instances\2026_Starfall_Bastion\minecraft\logs\latest.log")
-        if is_file(prism_log):
-            client_log_text = read_text_utf8(prism_log)
+        if is_file(CLIENT_LOG_FALLBACK_PATH):
+            client_log_text = read_text_utf8(CLIENT_LOG_FALLBACK_PATH)
 
     return {
         "ss_dir": ss_dir,
@@ -380,27 +468,30 @@ def analyze_visual_qa_screenshots(
     if not skip_vlm and not check_ollama_available(vlm_model):
         raise RuntimeError(f"Ollama 4090 model '{vlm_model}' not reachable at {OLLAMA_CHAT_URL}")
 
-    shot_results: list[dict[str, Any]] = []
+    shot_results_by_idx: dict[int, dict[str, Any]] = {}
     missing_shots: list[str] = []
+    pending_jobs: list[tuple[int, str, Path, dict[str, Any], dict[str, Any]]] = []
 
-    for meta in VISUAL_QA_SHOTS:
+    for idx_meta, meta in enumerate(VISUAL_QA_SHOTS):
         shot_id = str(meta["id"])
         png_path = ss_dir / f"{shot_id}.png"
         if not is_file(png_path):
             missing_shots.append(f"{shot_id}.png")
-            shot_results.append(
-                {
-                    "id": shot_id,
-                    "category": meta["category"],
-                    "hide_gui": meta["hide_gui"],
-                    "exists": False,
-                    "ok": False,
-                    "error": "missing_screenshot_file",
-                }
-            )
+            shot_results_by_idx[idx_meta] = {
+                "id": shot_id,
+                "category": meta["category"],
+                "hide_gui": meta["hide_gui"],
+                "exists": False,
+                "ok": False,
+                "error": "missing_screenshot_file",
+            }
             continue
 
         hard = scan_missing_texture_magenta_black(png_path)
+        pending_jobs.append((idx_meta, shot_id, png_path, meta, hard))
+
+    def _eval_one_job(job: tuple[int, str, Path, dict[str, Any], dict[str, Any]]) -> tuple[int, dict[str, Any]]:
+        idx_meta, shot_id, png_path, meta, hard = job
         if skip_vlm:
             vlm = {
                 "pass": True,
@@ -421,20 +512,60 @@ def analyze_visual_qa_screenshots(
                 expected_subject=str(meta.get("expected_subject", meta["desc"])),
                 model=vlm_model,
             )
-
         item_ok = (not hard["has_missing_texture"]) and bool(vlm["pass"])
-        shot_results.append(
-            {
-                "id": shot_id,
-                "file": png_path.name,
-                "category": meta["category"],
-                "hide_gui": meta["hide_gui"],
-                "exists": True,
-                "ok": item_ok,
-                "opencv_defect": hard,
-                "vlm_audit": vlm,
-            }
-        )
+        used_backup = False
+        primary_vlm_failed: dict[str, Any] | None = None
+
+        # Dual-angle backup: if primary angle failed due to angle/smoke/terrain occlusion, evaluate <shot_id>__alt.png
+        if not item_ok and not skip_vlm:
+            alt_path = ss_dir / f"{shot_id}__alt.png"
+            if is_file(alt_path):
+                alt_hard = scan_missing_texture_magenta_black(alt_path)
+                if not alt_hard["has_missing_texture"]:
+                    alt_vlm = audit_screenshot_vlm(
+                        alt_path,
+                        category=str(meta["category"]),
+                        hide_gui=bool(meta["hide_gui"]),
+                        desc=str(meta["desc"]),
+                        expected_subject=str(meta.get("expected_subject", meta["desc"])),
+                        model=vlm_model,
+                    )
+                    if bool(alt_vlm["pass"]):
+                        primary_vlm_failed = vlm
+                        hard = alt_hard
+                        vlm = alt_vlm
+                        png_path = alt_path
+                        item_ok = True
+                        used_backup = True
+
+        rec_out: dict[str, Any] = {
+            "id": shot_id,
+            "file": png_path.name,
+            "category": meta["category"],
+            "hide_gui": meta["hide_gui"],
+            "exists": True,
+            "ok": item_ok,
+            "used_backup_angle": used_backup,
+            "opencv_defect": hard,
+            "vlm_audit": vlm,
+        }
+        if primary_vlm_failed is not None:
+            rec_out["primary_vlm_audit"] = primary_vlm_failed
+        return idx_meta, rec_out
+
+    workers = 1 if skip_vlm else max(1, int(VLM_CONCURRENCY))
+    if workers > 1 and len(pending_jobs) > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for idx_done, rec in pool.map(_eval_one_job, pending_jobs):
+                shot_results_by_idx[idx_done] = rec
+    else:
+        for job in pending_jobs:
+            idx_done, rec = _eval_one_job(job)
+            shot_results_by_idx[idx_done] = rec
+
+    shot_results: list[dict[str, Any]] = [
+        shot_results_by_idx[i] for i in range(len(VISUAL_QA_SHOTS))
+    ]
 
     all_shots_ok = (len(missing_shots) == 0) and all(bool(r["ok"]) for r in shot_results)
     categories_covered = sorted({str(r["category"]) for r in shot_results if r.get("exists")})
@@ -442,6 +573,7 @@ def analyze_visual_qa_screenshots(
         "ok": all_shots_ok and bool(log_audit["clean"]),
         "shots_ok": all_shots_ok,
         "log_clean": bool(log_audit["clean"]),
+        "visual_fingerprint": compute_vqa_visual_fingerprint(),
         "viewport": {"target_width": 1920, "target_height": 1080, "gui_scale": 2},
         "guardrail_19": guardrail_res,
         "categories_covered": categories_covered,

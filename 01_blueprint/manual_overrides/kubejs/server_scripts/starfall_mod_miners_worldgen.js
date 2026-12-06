@@ -40,7 +40,7 @@ var _SB_WORLD_FEATURES = [
 ];
 
 function _sb_placePoiChest(_sb_srv, _sb_lvl, _sb_x, _sb_y, _sb_z, _sb_facing, _sb_lootTableId) {
-  let _sb_blkId = Platform.isLoaded("lootr") ? "lootr:lootr_chest" : "minecraft:chest";
+  let _sb_blkId = "minecraft:chest";
   _sb_lvl.getBlock(_sb_x, _sb_y, _sb_z).set(_sb_blkId, { facing: _sb_facing || "south" });
   if (_sb_srv) {
     _sb_srv.runCommandSilent('data merge block ' + _sb_x + ' ' + _sb_y + ' ' + _sb_z + ' {LootTable:"' + _sb_lootTableId + '"}');
@@ -233,9 +233,6 @@ function _sb_countPlayerItem(_sb_pl, _sb_itemId) {
           _tot += _sb_ae2CountItem(_srv.overworld(), _srv.persistentData, _probe);
         }
       }
-      if (typeof _sb_sharedPoolCount === "function") {
-        _tot += _sb_sharedPoolCount(_srv.overworld(), _srv.persistentData, String(_sb_itemId));
-      }
     }
   } catch (_eCnt) {}
   return _tot;
@@ -267,9 +264,6 @@ function _sb_consumePlayerItem(_sb_pl, _sb_itemId, _sb_count) {
         if (_probe && !_probe.isEmpty()) {
           _rem -= _sb_ae2ConsumeItem(_srv.overworld(), _srv.persistentData, _probe, _rem);
         }
-      }
-      if (_rem > 0 && typeof _sb_sharedPoolConsume === "function") {
-        _rem -= _sb_sharedPoolConsume(_srv.overworld(), _srv.persistentData, String(_sb_itemId), _rem);
       }
     }
     return (_rem <= 0);
@@ -326,6 +320,48 @@ function _sb_buildMiningRigStructure(_sb_srv, _sb_lvl, _sb_node, _sb_rx, _sb_ry,
   let _spec = _sb_getMinerTierSpec(_sb_lv);
   if (!_sb_lvl || !_spec) return;
   let _n = _sb_nat();
+  let _p = _sb_srv ? _sb_srv.persistentData : null;
+  let _nid = _sb_node ? String(_sb_node.id) : (_sb_rx + "_" + _sb_rz);
+  // M3: Place bespoke 3D open-pit gantry mine archetype centered on mine_ore_pit_center [11,1,14]
+  let _ox = Math.floor(_sb_rx - 11);
+  let _oy = Math.floor(_sb_ry - 1);
+  let _oz = Math.floor(_sb_rz - 14);
+  let _dockX = _ox + 27;
+  let _dockY = _oy + 7;
+  let _dockZ = _oz + 14;
+  if (_p) {
+    _p.putInt("sb_rig_dock_x_" + _nid, _dockX);
+    _p.putInt("sb_rig_dock_y_" + _nid, _dockY);
+    _p.putInt("sb_rig_dock_z_" + _nid, _dockZ);
+    if (!_p.getBoolean("sb_rig_gantry_built_" + _nid)) {
+      if (typeof _sb_relocateNpcsBeforeBuild === "function") {
+        try {
+          _sb_relocateNpcsBeforeBuild(_sb_lvl, _ox - 1, _oy - 1, _oz - 1, _ox + 34, _oy + 23, _oz + 30, null);
+        } catch (_eReloc) {}
+      }
+      if (typeof _sb_placeArchTemplate === "function") {
+        try {
+          let _placedArch = _sb_placeArchTemplate(_sb_srv, _sb_lvl, _p, "archetypes/open_pit_gantry_mine", _ox, _oy, _oz, "none", "mine_" + _nid, true);
+          if (_placedArch) {
+            _p.putBoolean("sb_rig_gantry_built_" + _nid, true);
+          }
+        } catch (_eArch) {}
+      }
+    }
+  }
+  try {
+    let _MechCtrl = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
+    if (_MechCtrl) {
+      _MechCtrl.registerMechanismBox(
+        _sb_lvl,
+        "mine_gantry_" + _nid,
+        String(_MechCtrl.KIND_B1_GANTRY_CRANE),
+        _ox + 20, _oy + 8, _oz + 10,
+        _ox + 31, _oy + 16, _oz + 18
+      );
+    }
+  } catch (_eMechReg) {}
+
   let _mp = new _n.MBP();
   for (let _dx = -1; _dx <= 1; _dx++) {
     for (let _dz = -1; _dz <= 1; _dz++) {
@@ -493,11 +529,62 @@ function _sb_callOrUpgradeMinerRig(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_forcedNo
   return true;
 }
 
+function _sb_spawnMinerPhysicalCrate(_sb_overworld, _sb_p, _n, _rx, _ry, _rz) {
+  let _nid = String(_n.id);
+  let _dockX = _sb_p.contains("sb_rig_dock_x_" + _nid) ? _sb_p.getInt("sb_rig_dock_x_" + _nid) : (_rx + 2);
+  let _dockY = _sb_p.contains("sb_rig_dock_y_" + _nid) ? _sb_p.getInt("sb_rig_dock_y_" + _nid) : _ry;
+  let _dockZ = _sb_p.contains("sb_rig_dock_z_" + _nid) ? _sb_p.getInt("sb_rig_dock_z_" + _nid) : _rz;
+  let _BlockPos = _sb_cls("net.minecraft.core.BlockPos");
+  let _placed = false;
+  try {
+    let _Bridge = _sb_cls("com.starfall.bridge.StarfallLogisticsBridge");
+    if (_Bridge) {
+      let _offsets = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]];
+      for (let _oi = 0; _oi < _offsets.length; _oi++) {
+        let _cx = _dockX + _offsets[_oi][0];
+        let _cz = _dockZ + _offsets[_oi][1];
+        let _curId = String(_sb_overworld.getBlock(_cx, _dockY, _cz).id);
+        if (_curId === "minecraft:air" || _curId === "minecraft:cave_air" || _curId === "minecraft:short_grass") {
+          if (_Bridge.placeCrateBlock(_sb_overworld, new _BlockPos(_cx, _dockY, _cz), "starfall_bastion:refined_alloy_crate")) {
+            _placed = true;
+            break;
+          }
+        }
+      }
+      if (!_placed) {
+        // Check if waiting crates at dock are below cap (<= 6 items nearby) before dropping protected item
+        let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+        let _ItemEnt = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
+        let _nearbyItems = _sb_overworld.getEntitiesOfClass(_ItemEnt, new _AABB(_dockX - 3, _dockY - 2, _dockZ - 3, _dockX + 4, _dockY + 4, _dockZ + 4));
+        if (_nearbyItems.size() < 6) {
+          _Bridge.spawnProtectedCrateItem(_sb_overworld, _dockX + 0.5, _dockY + 0.35, _dockZ + 0.5, "starfall_bastion:refined_alloy_crate");
+          _placed = true;
+        }
+      }
+    }
+  } catch (_eSpCr) {}
+  if (_placed) {
+    _sb_p.putInt("sb_rig_crates_emitted_" + _nid, _sb_p.getInt("sb_rig_crates_emitted_" + _nid) + 1);
+    try {
+      let _MechCtrl = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
+      if (_MechCtrl) {
+        _MechCtrl.triggerGantryCrane(_sb_overworld, "mine_gantry_" + _nid, true);
+        let _activeNow = _sb_p.contains("sb_m3_active_ticks") ? Number(_sb_p.getLong("sb_m3_active_ticks")) : Number(_sb_overworld.getGameTime());
+        _sb_p.putInt("sb_rig_gantry_active_until_" + _nid, _activeNow + 80);
+      }
+    } catch (_eTrg) {}
+  }
+  return _placed;
+}
+
 function _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   if (!_sb_srv || !_sb_overworld || !_sb_p) return;
+  // M3: Zero-player / AFK / tactical pause freeze
+  if (_sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_afk_paused") || _sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_victory")) return;
   let _BlockPos = _sb_cls("net.minecraft.core.BlockPos");
   let _powerLv = Math.max(0, _sb_p.getInt("sb_power_lv"));
   let _powerOnline = (_powerLv >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
+  let _activeNowTick = _sb_p.contains("sb_m3_active_ticks") ? Number(_sb_p.getLong("sb_m3_active_ticks")) : Number(_sb_overworld.getGameTime());
   let _nodes = _sb_getAllOreNodes(_sb_p);
   for (let _i = 0; _i < _nodes.length; _i++) {
     let _n = _nodes[_i];
@@ -506,9 +593,22 @@ function _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
     let _rx = _sb_p.getInt("sb_rig_x_" + _n.id);
     let _ry = _sb_p.getInt("sb_rig_y_" + _n.id);
     let _rz = _sb_p.getInt("sb_rig_z_" + _n.id);
+
+    // Auto-release gantry crane animation once active window expires
+    let _gUntil = _sb_p.getInt("sb_rig_gantry_active_until_" + _n.id);
+    if (_gUntil > 0 && _activeNowTick >= _gUntil) {
+      _sb_p.putInt("sb_rig_gantry_active_until_" + _n.id, 0);
+      try {
+        let _MechCtrlOff = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
+        if (_MechCtrlOff) _MechCtrlOff.triggerGantryCrane(_sb_overworld, "mine_gantry_" + _n.id, false);
+      } catch (_eOff) {}
+    }
+
+    let _isLoaded = true;
     try {
-      if (!_sb_overworld.isLoaded(new _BlockPos(_rx, _ry, _rz))) continue;
-    } catch (_eLd) {}
+      _isLoaded = _sb_overworld.isLoaded(new _BlockPos(_rx, _ry, _rz));
+    } catch (_eLd) { _isLoaded = false; }
+
     let _spec = _sb_getMinerTierSpec(_lv);
     let _mult = (_powerOnline && _powerLv >= _lv) ? 0.75 : (_powerOnline ? 0.85 : 1.0);
     let _effInt = Math.max(60, Math.round(_spec.intervalTicks * _mult));
@@ -520,29 +620,38 @@ function _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
     if ((_sb_tick - _last) < _effInt) continue;
     _sb_p.putInt("sb_rig_last_" + _n.id, _sb_tick);
 
+    let _resMult = _sb_p.getBoolean("sb_res_miner_double") ? 2 : 1;
+    let _effAmount = _spec.amount * _resMult;
+
+    // Hybrid chunk simulation: accumulate unloaded mine output into buffer (cap 128) without chunk-loading
+    if (!_isLoaded) {
+      let _buf = _sb_p.getInt("sb_rig_unloaded_buf_" + _n.id);
+      if (_buf < 128) {
+        _sb_p.putInt("sb_rig_unloaded_buf_" + _n.id, Math.min(128, _buf + _effAmount));
+      }
+      continue;
+    }
+
+    // Flush unloaded buffer once chunk loads
+    let _pendingBuf = _sb_p.getInt("sb_rig_unloaded_buf_" + _n.id);
+    if (_pendingBuf > 0) {
+      let _flushStep = Math.min(32, _pendingBuf);
+      _effAmount += _flushStep;
+      _sb_p.putInt("sb_rig_unloaded_buf_" + _n.id, _pendingBuf - _flushStep);
+    }
+
     let _bx = _rx + 1;
     let _by = _ry;
     let _bz = _rz;
     if (String(_sb_overworld.getBlock(_bx, _by, _bz).id) !== "minecraft:barrel") {
       _sb_overworld.getBlock(_bx, _by, _bz).set("minecraft:barrel", { facing: "up" });
     }
-    let _ae2QuantumActive = (typeof _sb_getAe2Level === "function") && (_sb_getAe2Level(_sb_p) >= 2) && (_sb_p.getInt("sb_power_blackout_until") <= Number(_sb_srv.tickCount));
+    // M3: Strictly physical local output (zero wireless AE2 quantum teleport)
     let _routeMinerOut = function (_itemId, _cnt) {
       if (_cnt <= 0) return 0;
-      let _qSent = 0;
-      if (_ae2QuantumActive && typeof _sb_ae2InsertItem === "function") {
-        _qSent = _sb_ae2InsertItem(_sb_overworld, _sb_p, _itemId, _cnt);
-        if (_qSent > 0) {
-          _sb_p.putInt("sb_ae2_quantum_transferred", _sb_p.getInt("sb_ae2_quantum_transferred") + _qSent);
-        }
-      }
-      let _rem = _cnt - _qSent;
-      let _bSent = (_rem > 0) ? _sb_insertIntoBarrel(_sb_overworld, _bx, _by, _bz, _itemId, _rem) : 0;
-      return _qSent + _bSent;
+      return _sb_insertIntoBarrel(_sb_overworld, _bx, _by, _bz, _itemId, _cnt);
     };
     let _outs = _n.outputs || ["minecraft:raw_iron"];
-    let _resMult = _sb_p.getBoolean("sb_res_miner_double") ? 2 : 1;
-    let _effAmount = _spec.amount * _resMult;
     let _totBefore = _sb_p.getInt("sb_rig_total_" + _n.id);
     let _gained = 0;
     if (_outs.length <= 1) {
@@ -565,6 +674,12 @@ function _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
     }
     if (_gained > 0) {
       _sb_p.putInt("sb_rig_total_" + _n.id, _totBefore + _gained);
+      let _crateProg = _sb_p.getInt("sb_rig_crate_prog_" + _n.id) + _gained;
+      while (_crateProg >= 16) {
+        if (!_sb_spawnMinerPhysicalCrate(_sb_overworld, _sb_p, _n, _rx, _ry, _rz)) break;
+        _crateProg -= 16;
+      }
+      _sb_p.putInt("sb_rig_crate_prog_" + _n.id, Math.min(31, _crateProg));
     }
   }
 }

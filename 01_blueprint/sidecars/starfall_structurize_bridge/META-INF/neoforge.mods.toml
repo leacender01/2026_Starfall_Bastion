@@ -5,9 +5,9 @@ license="MIT"
 [[mods]]
 modId="starfall_structurize_bridge"
 version="1.0.0"
-displayName="Starfall Structurize Coin Builder"
+displayName="Starfall Bastion Core Bridge"
 description='''
-Bridges Structurize survival blueprint placement directly to Lightman's Currency coin payment for Starfall Bastion (no MineColonies required).
+Native NeoForge construction, CBC turret bridge, tactical UI networking, and hotpaths for Starfall Bastion 2.0.
 '''
 
 [[dependencies.starfall_structurize_bridge]]
@@ -18,15 +18,15 @@ ordering="NONE"
 side="BOTH"
 
 [[dependencies.starfall_structurize_bridge]]
-modId="structurize"
+modId="lightmanscurrency"
 type="required"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.starfall_structurize_bridge]]
-modId="lightmanscurrency"
-type="required"
+modId="easy_npc"
+type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"

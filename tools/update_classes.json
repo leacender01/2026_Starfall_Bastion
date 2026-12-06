@@ -40,5 +40,5 @@
     "kubejs/server_scripts",
     "kubejs/data"
   ],
-  "_cold_examples": "mods/*, sidecar jar, kubejs/startup_scripts/*, kubejs/config/*, config/*-common.toml, config/*.json|snbt|properties, config/ftbquests/* (quests: cold by decision), datapacks/* and kubejs/data/*/worldgen/* (worldgen needs restart), blueprints/*, tacz/*, NeoForge version"
+  "_cold_examples": "mods/*, sidecar jar, kubejs/startup_scripts/*, kubejs/config/*, config/*-common.toml, config/*.json|snbt|properties, config/ftbquests/* (quests: cold by decision), datapacks/* and kubejs/data/*/worldgen/* (worldgen needs restart), tacz/*, NeoForge version"
 }

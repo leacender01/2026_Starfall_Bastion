@@ -480,7 +480,8 @@ ServerEvents.tick(_sb_ev => {
   let _srv = _sb_ev.server;
   if (!_srv || (_srv.tickCount % 10 !== 0)) return;
   let _p = _srv.persistentData;
-  if (!_p || !_p.getBoolean("sb_airdrop_active") || !_srv.players) return;
+  if (!_p || _p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_afk_paused") || _p.getBoolean("sb_paused")) return;
+  if (!_p.getBoolean("sb_airdrop_active") || !_srv.players) return;
   if (typeof _sb_claimStarfallAirdrop !== "function") return;
   let _ax = _p.getInt("sb_airdrop_x");
   let _ay = _p.getInt("sb_airdrop_y");
@@ -516,7 +517,7 @@ ServerEvents.tick(_ev => {
   let _tick = Number(_srv.tickCount || 0);
   if (_tick <= 0 || (_tick % 100) !== 0) return;
   let _p = _srv.persistentData;
-  if (!_p) return;
+  if (!_p || _p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_afk_paused") || _p.getBoolean("sb_paused")) return;
   _sb_v069_0_ensureKeys(_p);
   let _ow = _srv.overworld();
   if (!_ow) return;
@@ -784,3 +785,190 @@ function _sb_cmdSubmitFeedback(_srv, _lvl, _p, _pl, _kind, _rawMsg, _bypassCd) {
     return { ok: false, err: String(_fbErr) };
   }
 }
+
+// =============================================================================
+// M3: Teleport Hub Enforcement (HQ <-> Lv2+ Friendly Outposts, Heavy Crate Ban)
+//     & Anti-Cheese Carry Safety Guards
+// =============================================================================
+var _SB_M3_TP_BLOCKED_CRATES = {
+  "starfall_bastion:refined_alloy_crate": true,
+  "starfall_bastion:ammo_supply_crate": true,
+  "starfall_bastion:medical_supply_crate": true,
+  "starfall_bastion:foxhole_crate": true,
+  "starfall_bastion:mg_emplacement": true,
+  "starfall_bastion:field_artillery": true
+};
+var _sb_m3PlaytestBound = false;
+
+function _sb_m3_validateTpPayload(_pl) {
+  if (!_pl) return { ok: true, reason: "" };
+  try {
+    let _CS = Java.loadClass("com.starfall.bridge.StarfallCarryState");
+    if (_CS && _CS.isCarryingWounded(_pl)) {
+      let _wMsg = "背負傷員期間禁止使用傳送樞紐或空間躍遷！請先將傷員放下或進行戰地救援。";
+      try {
+        let _Comp = Java.loadClass("net.minecraft.network.chat.Component");
+        if (_Comp && typeof _pl.displayClientMessage === "function") {
+          _pl.displayClientMessage(_Comp.literal("§c[防偷渡攔截] §f" + _wMsg), true);
+        }
+      } catch (_eHud) {}
+      return { ok: false, reason: _wMsg };
+    }
+  } catch (_eCs) {}
+  try {
+    let _Br = Java.loadClass("com.starfall.bridge.StarfallLogisticsBridge");
+    if (_Br && _Br.hasHeavyCratePayload(_pl)) {
+      return { ok: false, reason: "身上或雙手搬運重型物資箱（#starfall_bastion:heavy_crates），禁止使用傳送樞紐或空間躍遷！" };
+    }
+  } catch (_eBr) {}
+  try {
+    let _inv = _pl.inventory;
+    if (_inv) {
+      let _sz = _inv.getContainerSize();
+      for (let _s = 0; _s < _sz; _s++) {
+        let _st = _inv.getItem(_s);
+        if (!_st || _st.isEmpty()) continue;
+        if (_SB_M3_TP_BLOCKED_CRATES[String(_st.id)]) {
+          return { ok: false, reason: "背包內含有戰略重型貨箱（" + String(_st.id) + "），禁止傳送，請使用地面卡車運輸！" };
+        }
+      }
+    }
+  } catch (_eInv) {}
+  return { ok: true, reason: "" };
+}
+
+function _sb_m3_isAtHqOrLv2Outpost(_p, _pl, _ops) {
+  if (!_p || !_pl) return false;
+  let _px = Number(_pl.x);
+  let _pz = Number(_pl.z);
+  let _hqX = _p.getInt("sb_core_x");
+  let _hqZ = _p.getInt("sb_core_z");
+  if (((_px - _hqX) * (_px - _hqX) + (_pz - _hqZ) * (_pz - _hqZ)) <= (52 * 52)) {
+    return { kind: "hq", op: null };
+  }
+  for (let _i = 0; _i < _ops.length; _i++) {
+    let _op = _ops[_i];
+    if (!_op || _op.owner !== "friendly" || !_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
+    let _lv = _p.contains("sb_wf_main_lv_" + _op.idx) ? _p.getInt("sb_wf_main_lv_" + _op.idx) : Number(_op.mainLv || 0);
+    if (_lv < 2) continue;
+    let _ox = _p.contains("sb_wf_x_" + _op.idx) ? _p.getInt("sb_wf_x_" + _op.idx) : Number(_op.x || 0);
+    let _oz = _p.contains("sb_wf_z_" + _op.idx) ? _p.getInt("sb_wf_z_" + _op.idx) : Number(_op.z || 0);
+    if (((_px - _ox) * (_px - _ox) + (_pz - _oz) * (_pz - _oz)) <= (44 * 44)) {
+      return { kind: "outpost", op: _op };
+    }
+  }
+  return null;
+}
+
+function _sb_m3_cmdOutpostHubTp(_srv, _lvl, _p, _pl, _mode, _target) {
+  let _reply = function (_txt) {
+    if (typeof _sb_replyTarget === "function") _sb_replyTarget(_pl || _srv, _txt);
+    else if (_pl) _pl.tell(_txt);
+  };
+  if (!_srv || !_p || !_pl) return false;
+  let _chk = _sb_m3_validateTpPayload(_pl);
+  if (!_chk.ok) {
+    _reply("§c[傳送樞紐攔截] §f" + _chk.reason);
+    return false;
+  }
+  let _m = String(_mode || "list").toLowerCase();
+  if (_m === "miner") {
+    _reply("§c[傳送樞紐限制] §f礦場未建置高階傳送樞紐，僅限主堡 ⇄ Lv2+ 友方前哨互傳！");
+    return false;
+  }
+  let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+  let _eligible = [];
+  for (let _i = 0; _i < _ops.length; _i++) {
+    let _op = _ops[_i];
+    if (!_op || _op.owner !== "friendly" || !_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
+    let _lv = _p.contains("sb_wf_main_lv_" + _op.idx) ? _p.getInt("sb_wf_main_lv_" + _op.idx) : Number(_op.mainLv || 0);
+    if (_lv >= 2) _eligible.push(_op);
+  }
+
+  if (_m === "list") {
+    if (_eligible.length === 0) {
+      _reply("§e[前哨傳送樞紐] §f目前尚無升級至 §bLv2+ §f的友方前哨可供傳送。");
+      return true;
+    }
+    let _names = [];
+    for (let _j = 0; _j < _eligible.length; _j++) {
+      let _e = _eligible[_j];
+      _names.push("§e" + (_e.code || _e.idx) + "§f(" + (_e.name || "前哨") + ")");
+    }
+    _reply("§b[前哨傳送樞紐清單 (HQ ⇄ Lv2+)] §f主堡 / " + _names.join("、"));
+    return true;
+  }
+
+  let _origin = _sb_m3_isAtHqOrLv2Outpost(_p, _pl, _ops);
+  if (!_origin) {
+    _reply("§c[傳送樞紐拒絕] §f必須站立於「主堡」或「Lv2+ 友方前哨」傳送樞紐半徑內方可進行點對點躍遷！");
+    return false;
+  }
+
+  let _destLvl = _lvl || _srv.overworld();
+  if (_m === "core") {
+    let _hqX = _p.getInt("sb_core_x");
+    let _hqY = _p.getInt("sb_core_y");
+    let _hqZ = _p.getInt("sb_core_z");
+    _pl.teleportTo(_destLvl, _hqX + 0.5, _hqY + 1.0, _hqZ + 0.5, _pl.yRot, _pl.xRot);
+    _reply("§b[傳送樞紐躍遷] §f已傳送返抵主堡核心！");
+    return true;
+  }
+
+  if (_m === "outpost") {
+    if (_eligible.length === 0) {
+      _reply("§c[傳送樞紐拒絕] §f目前無任何 Lv2+ 友方前哨可傳送！");
+      return false;
+    }
+    let _tStr = String(_target || "").trim().toLowerCase();
+    let _destOp = null;
+    if (!_tStr) {
+      _destOp = _eligible[0];
+    } else {
+      for (let _k = 0; _k < _eligible.length; _k++) {
+        let _cand = _eligible[_k];
+        if (String(_cand.idx) === _tStr || String(_cand.code || "").toLowerCase() === _tStr || String(_cand.name || "").toLowerCase().indexOf(_tStr) >= 0) {
+          _destOp = _cand;
+          break;
+        }
+      }
+    }
+    if (!_destOp) {
+      _reply("§c[傳送樞紐拒絕] §f找不到目標前哨「" + _target + "」，或該據點尚未成為 Lv2+ 友方前哨！");
+      return false;
+    }
+    let _dx = _p.contains("sb_wf_x_" + _destOp.idx) ? _p.getInt("sb_wf_x_" + _destOp.idx) : Number(_destOp.x || 0);
+    let _dy = _p.contains("sb_wf_y_" + _destOp.idx) ? _p.getInt("sb_wf_y_" + _destOp.idx) : 64;
+    let _dz = _p.contains("sb_wf_z_" + _destOp.idx) ? _p.getInt("sb_wf_z_" + _destOp.idx) : Number(_destOp.z || 0);
+    _pl.teleportTo(_destLvl, _dx + 0.5, _dy + 1.0, _dz + 0.5, _pl.yRot, _pl.xRot);
+    _reply("§b[傳送樞紐躍遷] §f已傳送至 Lv2+ 友方前哨「§e" + (_destOp.code || _destOp.idx) + " " + (_destOp.name || "") + "§f」！");
+    return true;
+  }
+  return false;
+}
+
+function _sb_m3BindPlaytestOverrides() {
+  if (_sb_m3PlaytestBound) return;
+  if (typeof _SB_HOOKS !== "object" || !_SB_HOOKS) return;
+  _sb_m3PlaytestBound = true;
+  _sb_validateTpPayload = _sb_m3_validateTpPayload;
+  _sb_cmdOutpostHubTp = _sb_m3_cmdOutpostHubTp;
+  _SB_HOOKS.entityDeath.push(function (_ev) {
+    try {
+      let _ent = _ev.entity;
+      if (!_ent || !_ent.isPlayer()) return;
+      let _Br = Java.loadClass("com.starfall.bridge.StarfallLogisticsBridge");
+      if (_Br && _Br.isCarryingCrate(_ent)) _Br.dropCarriedCrate(_ent, true);
+      let _CS = Java.loadClass("com.starfall.bridge.StarfallCarryState");
+      if (_CS && _CS.isCarryingWounded(_ent)) _CS.dropCarriedWounded(_ent);
+    } catch (_eDeathDrop) {}
+  });
+}
+
+ServerEvents.loaded(_ev => {
+  _sb_m3BindPlaytestOverrides();
+});
+
+ServerEvents.tick(_ev => {
+  _sb_m3BindPlaytestOverrides();
+});

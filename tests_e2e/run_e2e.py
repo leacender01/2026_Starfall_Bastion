@@ -28,8 +28,10 @@ from config import (
     FAST_SERVER_PORT,
     FAST_STATE_PATH,
     FAST_TMP_DIR,
+    GUI_CLIENT_ONLY_CASES,
     HOT_RELOAD_DISALLOWED_SERVER_SCRIPTS,
     JAVA_21_EXE,
+    NEOFORGE_PLATFORM_ARGS_REL,
     PACK_DIR,
     PROTECTED_PIDS,
     REPO_ROOT,
@@ -67,7 +69,7 @@ from safety import (
     write_json_utf8,
 )
 from server_manager import IsolatedServerManager, ensure_clean_world_snapshot
-from suites import execute_test_case, reset_shared_server_state, set_case_filter, wait_ticks
+from suites import execute_test_case, is_case_selected, reset_shared_server_state, set_case_filter, wait_ticks
 from suites.tier1_features import run_tier1_suite
 from suites.tier2_boundaries import run_tier2_suite
 from suites.tier3_pairwise import run_tier3_suite
@@ -77,7 +79,12 @@ from suites.tier4_scenarios import (
     run_s4_on_server,
     run_tier4_suite,
 )
-from visual_qa import analyze_visual_qa_screenshots, capture_visual_qa_screenshots, run_visual_qa_pipeline
+from visual_qa import (
+    analyze_visual_qa_screenshots,
+    capture_visual_qa_screenshots,
+    load_cached_visual_qa_report,
+    run_visual_qa_pipeline,
+)
 
 
 def _configure_utf8() -> None:
@@ -90,8 +97,10 @@ def _configure_utf8() -> None:
 def _write_live_status(phase: str, step_idx: int, step_total: int, label: str, detail: str, started_ts: float) -> None:
     try:
         ensure_dir(ARTIFACTS_DIR)
+        status_env = os.environ.get("STARFALL_LIVE_STATUS_PATH", "").strip()
+        status_path = Path(status_env) if status_env else (ARTIFACTS_DIR / "live_status.json")
         write_json_utf8(
-            ARTIFACTS_DIR / "live_status.json",
+            status_path,
             {
                 "phase": phase,
                 "step_index": step_idx,
@@ -466,6 +475,8 @@ def _stop_fast_daemon() -> dict[str, Any]:
 
 def _run_fast_prechecks(changed_files: list[str], *, full_build: bool) -> dict[str, Any]:
     """Run build_pack (on cold_boot) or node --check + blueprint blind-spot gates (on hot_reload)."""
+    if os.environ.get("STARFALL_SKIP_FAST_BUILD", "") == "1":
+        return {"ok": True, "kind": "precompiled_by_orchestrator"}
     if str(TOOLS_DIR) not in sys.path:
         sys.path.insert(0, str(TOOLS_DIR))
     from preflight_lint import lint_single_file, run_blueprint_static_blindspot_gates  # type: ignore[import-not-found]
@@ -549,7 +560,7 @@ def _launch_detached_fast_server(run_id: str) -> int:
         "-Dstdout.encoding=UTF-8",
         "-Dstderr.encoding=UTF-8",
         "@user_jvm_args.txt",
-        "@libraries/net/neoforged/neoforge/21.1.268/win_args.txt",
+        NEOFORGE_PLATFORM_ARGS_REL,
         "nogui",
     ]
     env = os.environ.copy()
@@ -573,7 +584,10 @@ def _launch_detached_fast_server(run_id: str) -> int:
     rcon_rx = re.compile(r"RCON running on ")
     core_rx = re.compile(r"\[StarfallBastion\] Core controller v")
 
-    deadline = time.monotonic() + 210.0
+    fast_boot_timeout = float(
+        os.environ.get("STARFALL_STARTUP_TIMEOUT_SEC", "210.0" if os.name == "nt" else "420.0")
+    )
+    deadline = time.monotonic() + fast_boot_timeout
     ready_done = False
     ready_rcon = False
     ready_core = False
@@ -632,7 +646,12 @@ def _expand_fast_probes(probes_csv: str) -> tuple[list[str], bool]:
 
 
 def _prepare_fast_domain_probe(proxy: _FastDaemonProxy) -> None:
-    """Mirror Area K _module_prep() so verify_* probes work identically on cold_boot or hot_reload."""
+    """Mirror Area K _module_prep() + FakePlayer bootstrap so verify_* probes work on cold_boot or hot_reload."""
+    pl_chk = run_probe(proxy, f"player {TEST_PLAYER_P1}", log_wait_sec=6.0)
+    if not bool(pl_chk.get("found", pl_chk.get("hasComm", False))):
+        run_probe(proxy, f"spawn_fake {TEST_PLAYER_P1}", log_wait_sec=6.0)
+        run_probe(proxy, f"give_starter {TEST_PLAYER_P1}", log_wait_sec=6.0)
+        time.sleep(0.35)
     st_k = run_probe(proxy, "state", log_wait_sec=6.0)
     if bool(st_k.get("sb_paused")):
         run_probe(proxy, "set_daytime 4000", log_wait_sec=6.0)
@@ -854,7 +873,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--baseline-policy",
         choices=("warn", "fail"),
         default="warn",
-        help="'warn' allows known v0.22.0 baseline defects (M1-M3); 'fail' requires 100% pass",
+        help="'warn' allows known v0.22.0 baseline defects (M1-M3); 'fail' requires 100%% pass",
     )
     parser.add_argument("--no-real-client", action="store_true", help="Skip launching real Prism client (causes real-player checks to fail as FAIL_HARNESS)")
     parser.add_argument("--analyze-only", action="store_true", help="Analyze existing screenshots without launching Prism")
@@ -871,8 +890,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--max-reloads", type=int, default=FAST_MAX_RELOADS, help="Circuit breaker threshold before automatic JVM restart (default 10)")
     parser.add_argument("--daemon-serve", action="store_true", help="Keep process alive monitoring fast daemon until stopped (for background daemon tasks)")
     parser.add_argument("--cases", default="", help="Comma-separated test IDs (e.g. T2-E5,T2-J1) to run exclusively")
+    parser.add_argument("--exclude-gui-cases", action="store_true", help="Exclude the 14 GUI-client-only test IDs when running headless server shards")
     parser.add_argument("--only-failed", action="store_true", help="Phase 2: re-run only non-PASS cases from existing report_path")
     parser.add_argument("--remaining", action="store_true", help="Phase 3: run only cases not yet marked PASS in existing report_path")
+    parser.add_argument("--force-vqa", action="store_true", help="Force fresh Prism 1080p capture & VLM audit even if visual fingerprint cache matches")
     args = parser.parse_args(argv)
 
     tmp_dir_arg = Path(args.tmp_dir)
@@ -925,6 +946,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             for r in prev_report_results
             if str(r.get("status", "")) == "PASS"
         }
+    if args.exclude_gui_cases:
+        gui_excl = set(GUI_CLIENT_ONLY_CASES)
+        exclude_cases = gui_excl if exclude_cases is None else (exclude_cases | gui_excl)
     set_case_filter(include_cases, exclude_cases)
 
     if args.stop_fast_daemon:
@@ -1028,66 +1052,86 @@ def main(argv: Sequence[str] | None = None) -> int:
             from mock_update_server import MockUpdateServer
             from suites.tier2_boundaries import run_t2_a4_case
 
-            # 2-Server Topology (Guardrail #19 Safe):
+            # 2-Server Topology (Guardrail #19 Safe + VQA Fingerprint Cache + Case-Filter Skip):
             # Server #1: S5 15-shot capture + Prism #1 -> close Prism #1 + 5s VRAM release -> parallel 4090 VLM thread + S4 on Server #1.
             # Server #2 (starts cleanly while VLM runs): T2-A4 (0 players) + S1 + S3 headless -> join VLM -> Single Shared Prism #2 for T1 -> T2 -> T3 -> S2 -> T1-I5 -> T2-J5.
             next_ver = get_next_patch_version()
-            _write_live_status("tier4", 1, 5, "Server #1: S5 1080p 截圖中", "Prism #1 擷取 15 場景", started_ts)
+            need_s5 = is_case_selected("S5")
+            need_s134 = any(is_case_selected(cid) for cid in ("S1", "S3", "S4"))
 
             s5_t0 = time.monotonic()
             s5_capture_ctx: dict[str, Any] | None = None
             s5_capture_err: Exception | None = None
             s4_rec: dict[str, Any] | None = None
+            s1_s3_results: list[dict[str, Any]] = []
             vlm_box: dict[str, Any] = {"report": None, "error": None, "elapsed": 0.0}
             vlm_thread: threading.Thread | None = None
 
-            with MockUpdateServer(version=next_ver) as s4_mock:
-                try:
-                    s5_capture_ctx = capture_visual_qa_screenshots(
-                        analyze_only=args.analyze_only,
-                        server_port=args.port,
-                        rcon_port=args.rcon_port,
-                        tmp_dir=tmp_dir_arg,
-                        keep_server_alive=not args.analyze_only,
-                        build_meta_override={"version": "0.22.1", "manifest_url": s4_mock.manifest_url},
-                        extra_jvm_flags=["-Dstarfall.update.allowLocalhost=true"],
-                    )
-                except Exception as exc:
-                    s5_capture_err = exc
+            cached_vqa = (
+                load_cached_visual_qa_report()
+                if (need_s5 and not args.force_vqa and not args.analyze_only and not args.skip_vlm)
+                else None
+            )
+            if cached_vqa is not None:
+                print(
+                    f"[VQA CACHE HIT] Reusing verified visual_qa_report.json "
+                    f"(fingerprint={cached_vqa.get('visual_fingerprint')}, shots={cached_vqa.get('captured_shots')}).",
+                    flush=True,
+                )
+                vlm_box["report"] = cached_vqa
 
-                if s5_capture_ctx is not None:
-                    def _full_vlm_worker() -> None:
-                        wt0 = time.monotonic()
+            if (need_s5 and cached_vqa is None) or need_s134:
+                with MockUpdateServer(version=next_ver) as s4_mock:
+                    if need_s5 and cached_vqa is None:
+                        _write_live_status("tier4", 1, 5, "Server #1: S5 1080p 截圖中", "Prism #1 擷取 15 場景", started_ts)
                         try:
-                            vlm_box["report"] = analyze_visual_qa_screenshots(s5_capture_ctx, skip_vlm=args.skip_vlm)
+                            s5_capture_ctx = capture_visual_qa_screenshots(
+                                analyze_only=args.analyze_only,
+                                server_port=args.port,
+                                rcon_port=args.rcon_port,
+                                tmp_dir=tmp_dir_arg,
+                                keep_server_alive=(not args.analyze_only) and need_s134,
+                                build_meta_override={"version": "0.22.1", "manifest_url": s4_mock.manifest_url},
+                                extra_jvm_flags=["-Dstarfall.update.allowLocalhost=true"],
+                            )
                         except Exception as exc:
-                            vlm_box["error"] = exc
+                            s5_capture_err = exc
+
+                        if s5_capture_ctx is not None:
+                            def _full_vlm_worker() -> None:
+                                wt0 = time.monotonic()
+                                try:
+                                    vlm_box["report"] = analyze_visual_qa_screenshots(s5_capture_ctx, skip_vlm=args.skip_vlm)
+                                except Exception as exc:
+                                    vlm_box["error"] = exc
+                                finally:
+                                    vlm_box["elapsed"] = round(time.monotonic() - wt0, 2)
+
+                            vlm_thread = threading.Thread(target=_full_vlm_worker, name="starfall_4090_vlm", daemon=True)
+                            vlm_thread.start()
+
+                    if need_s134:
+                        # Run S1 -> S3 -> S4 on already-booted Server #1 while 4090 VLM runs in parallel!
+                        _write_live_status("tier4", 1, 5, "Server #1 執行 S1/S3/S4 + 4090 並發審圖中", f"S1/S3 戰役流程 + S4 檢查 {next_ver} 更新", started_ts)
+                        s4_srv: IsolatedServerManager | None = s5_capture_ctx.get("server") if s5_capture_ctx else None
+                        owns_s4_srv = False
+                        if s4_srv is None:
+                            owns_s4_srv = True
+                            s4_srv = IsolatedServerManager(tmp_dir=tmp_dir_arg, server_port=args.port, rcon_port=args.rcon_port)
+                            s4_srv.stage_clone(
+                                clean_world=True,
+                                build_meta_override={"version": "0.22.1", "manifest_url": s4_mock.manifest_url},
+                                extra_server_scripts={PROBE_SRV_FILENAME: build_server_probe_js()},
+                            )
+                        try:
+                            if owns_s4_srv:
+                                s4_srv.start(extra_jvm_flags=["-Dstarfall.update.allowLocalhost=true"])
+                            s1_s3_results = run_s1_s3_on_server(s4_srv)
+                            s4_rec = run_s4_on_server(s4_srv, s4_mock, next_ver)
                         finally:
-                            vlm_box["elapsed"] = round(time.monotonic() - wt0, 2)
-
-                    vlm_thread = threading.Thread(target=_full_vlm_worker, name="starfall_4090_vlm", daemon=True)
-                    vlm_thread.start()
-
-                # Run S1 -> S3 -> S4 on already-booted Server #1 while 4090 VLM runs in parallel!
-                _write_live_status("tier4", 1, 5, "Server #1 執行 S1/S3/S4 + 4090 並發審圖中", f"S1/S3 戰役流程 + S4 檢查 {next_ver} 更新", started_ts)
-                s4_srv: IsolatedServerManager | None = s5_capture_ctx.get("server") if s5_capture_ctx else None
-                owns_s4_srv = False
-                if s4_srv is None:
-                    owns_s4_srv = True
-                    s4_srv = IsolatedServerManager(tmp_dir=tmp_dir_arg, server_port=args.port, rcon_port=args.rcon_port)
-                    s4_srv.stage_clone(
-                        clean_world=True,
-                        build_meta_override={"version": "0.22.1", "manifest_url": s4_mock.manifest_url},
-                        extra_server_scripts={PROBE_SRV_FILENAME: build_server_probe_js()},
-                    )
-                s1_s3_results: list[dict[str, Any]] = []
-                try:
-                    if owns_s4_srv:
-                        s4_srv.start(extra_jvm_flags=["-Dstarfall.update.allowLocalhost=true"])
-                    s1_s3_results = run_s1_s3_on_server(s4_srv)
-                    s4_rec = run_s4_on_server(s4_srv, s4_mock, next_ver)
-                finally:
-                    s4_srv.stop()
+                            s4_srv.stop()
+                    elif s5_capture_ctx is not None and s5_capture_ctx.get("server") is not None:
+                        s5_capture_ctx["server"].stop()
 
             # Server #2 (Fresh clean T0 world!): T2-A4 (0 players) -> join VLM -> Single Shared Prism #2 for T1 -> T2 -> T3 -> S2 -> T1-I5 -> T2-J5
             _write_live_status("tier4", 2, 5, "Server #2: 乾淨 T0 啟動 + T2-A4 (等待 VLM 匯合)", "等待 4090 VLM 完畢後啟動共用 Prism #2", started_ts)

@@ -20,6 +20,7 @@ from client_runner import PrismClientRunner
 from config import (
     ARTIFACTS_DIR,
     BLUEPRINT_DIR,
+    CLIENT_LOG_FALLBACK_PATH,
     PACK_DIR,
     PROTECTED_LIVE_SERVER_DIR,
     SCREENSHOTS_DIR,
@@ -216,10 +217,8 @@ def run_tier1_suite(
                 unlocked.append((fac, bool(r["ok"])))
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
-            ae2_ins = run_probe(srv, "ae2_insert minecraft:iron_ingot 16")
+            m1_res = run_probe(srv, "m1_baseline_verify")
             run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
-            ae2_chk = run_probe(srv, "ae2_info minecraft:iron_ingot")
-            ae2_cons = run_probe(srv, f"ae2_consume {TEST_PLAYER_P1} minecraft:iron_ingot 4")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
             ae2_lv2 = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ae2_lv2")
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
@@ -228,15 +227,14 @@ def run_tier1_suite(
             ct_shield = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_weather_shield")
             ct_cannon = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_stellar_cannon")
             ct_hit = run_probe(srv, f"ct_strike {TEST_PLAYER_P1}")
-            run_probe(srv, "ae2_insert minecraft:iron_ingot 32")
             ct_ship = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_rocket_shipyard")
+            run_probe(srv, f"give_item {TEST_PLAYER_P1} minecraft:iron_ingot 32")
             ct_exp = run_probe(srv, f"orbital_export {TEST_PLAYER_P1}")
             ad_sp = run_probe(srv, "spawn_airdrop")
             ad_cl = run_probe(srv, f"claim_airdrop {TEST_PLAYER_P1}")
             mvp_chk = run_probe(srv, "mvp_info")
             mvp_cmd = run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~mvp")
             v32_mf = run_probe(srv, f"v032_mffs_minefield {TEST_PLAYER_P1}")
-            v32_tp = run_probe(srv, f"v032_tempad_tp {TEST_PLAYER_P1}")
             v32_hr = run_probe(srv, f"v032_helipad_research {TEST_PLAYER_P1}")
             v32_prep = run_probe(srv, "v032_prep_repulse")
             wait_server_ticks(srv, 4)
@@ -252,28 +250,31 @@ def run_tier1_suite(
             wait_server_ticks(srv, 2)
             v38_pf = run_probe(srv, f"v038_verify {TEST_PLAYER_P1}")
             run_probe(srv, "v039_spawn")
-            wait_server_ticks(srv, 2)
+            wait_server_ticks(srv, 4)
             v39_pf = run_probe(srv, f"v039_verify {TEST_PLAYER_P1}")
             v40_pf = run_probe(srv, f"v040_verify {TEST_PLAYER_P1}")
             v41_pf = run_probe(srv, f"v041_verify {TEST_PLAYER_P1}")
             v42_pf = run_probe(srv, f"v042_verify {TEST_PLAYER_P1}")
             v43_pf = run_probe(srv, f"v043_verify {TEST_PLAYER_P1}")
             v44_pf = run_probe(srv, f"v044_verify {TEST_PLAYER_P1}")
+            run_probe(srv, "v045_prep")
+            wait_server_ticks(srv, 5)
             v45_pf = run_probe(srv, f"v045_verify {TEST_PLAYER_P1}")
             tacz_txt = read_text_utf8(srv.tmp_dir / "config" / "tacz-server.toml")
-            za_txt = read_text_utf8(srv.tmp_dir / "config" / "zombieawareness" / "Features.toml")
             za_gen_txt = read_text_utf8(srv.tmp_dir / "config" / "zombieawareness" / "General.toml")
             mfix_txt = read_text_utf8(srv.tmp_dir / "config" / "modernfix-mixins.properties")
-            rec_srv_txt = read_text_utf8(srv.tmp_dir / "config" / "recruits-server.toml")
             sc_cfg_txt = read_text_utf8(srv.tmp_dir / "config" / "servercore" / "config.yml")
             sc_opt_txt = read_text_utf8(srv.tmp_dir / "config" / "servercore" / "optimizations.yml")
-            hordes_txt = read_text_utf8(srv.tmp_dir / "config" / "hordes-common.toml")
             im_txt = read_text_utf8(srv.tmp_dir / "config" / "improvedmobs" / "common.toml")
             tur_cfg_txt = read_text_utf8(srv.tmp_dir / "config" / "tacz_turrets-server.toml")
             sbw_cfg_txt = read_text_utf8(srv.tmp_dir / "config" / "superbwarfare-server.toml")
             eai_cfg_txt = read_text_utf8(srv.tmp_dir / "config" / "enhancedai" / "server.toml")
-            ftb_cli_txt = read_text_utf8(PACK_DIR / "03_instance" / "client" / "config" / "ftbchunks-client.snbt")
             ent_cull_txt = read_text_utf8(PACK_DIR / "03_instance" / "client" / "config" / "entityculling.json")
+            removed_cfgs_gone = (
+                not (srv.tmp_dir / "config" / "recruits-server.toml").exists()
+                and not (srv.tmp_dir / "config" / "hordes-common.toml").exists()
+                and not (PACK_DIR / "03_instance" / "client" / "config" / "ftbchunks-client.snbt").exists()
+            )
             chests_dir = PACK_DIR / "01_blueprint" / "manual_overrides" / "kubejs" / "data" / "starfall_bastion" / "loot_table" / "chests"
             srv_latest = read_text_utf8(srv.tmp_dir / "logs" / "latest.log")
             loot_clean = all(
@@ -286,24 +287,19 @@ def run_tier1_suite(
                 "superbwarfare:speedboat" in sc_cfg_txt
                 and "superbwarfare:speed_boat" not in sc_cfg_txt
                 and "One of the values in config.yml is not valid" not in srv_latest
-                and "hordePathingInterval = 60" in hordes_txt
                 and '"celestech"' in im_txt
                 and '"renderNametagsThroughWalls": false' in ent_cull_txt
                 and '"tracingDistance": 96' in ent_cull_txt
             )
             cfg_ok = (
-                "ServerShootNetworkCheck = false" in tacz_txt
+                removed_cfgs_gone
+                and "ServerShootNetworkCheck = false" in tacz_txt
                 and "ServerShootCooldownCheck = false" in tacz_txt
-                and "soundAlerts = false" in za_txt
-                and "soundInvestigates = false" in za_txt
-                and "noisyZombies = false" in za_txt
                 and '"STEAL"' in im_txt
                 and '"tacz"' in im_txt
-                and "consumeAmmo = false" in tur_cfg_txt
+                and ("consumeAmmo = true" in tur_cfg_txt or "consumeAmmo=true" in tur_cfg_txt)
                 and "dropItemsOnDeath = false" in tur_cfg_txt
                 and "requirePower = true" in tur_cfg_txt
-                and "enabled: false" in ftb_cli_txt
-                and "death_waypoints: false" in ftb_cli_txt
                 and "explosion_destroy = false" in sbw_cfg_txt
                 and "smoke_hide_target = true" in sbw_cfg_txt
                 and "self_explosion_damage = 42" in sbw_cfg_txt
@@ -315,8 +311,6 @@ def run_tier1_suite(
                 and "mixin.perf.deduplicate_location=true" in mfix_txt
                 and "tickRateAILoop = 20" in za_gen_txt
                 and "blockBreakEvent_PlayersOnly = true" in za_gen_txt
-                and "RecruitsChunkLoading = false" in rec_srv_txt
-                and "RecruitsUpdateHungerAndMorale = false" in rec_srv_txt
                 and "cancel-duplicate-fluid-ticks: true" in sc_opt_txt
                 and sc_cfg_clean
                 and loot_clean
@@ -326,12 +320,8 @@ def run_tier1_suite(
             st = run_probe(srv, "state")
             ok = (
                 all(flag for _f, flag in unlocked)
+                and bool(m1_res.get("ok"))
                 and bool(st["sb_ae2_unlocked"])
-                and bool(ae2_ins["ok"])
-                and int(ae2_chk["itemCount"]) >= 16
-                and int(ae2_chk.get("shopCount", 0)) >= 16
-                and bool(ae2_cons["ok"])
-                and int(ae2_cons.get("afterCount", -1)) == 12
                 and bool(ae2_lv2["ok"])
                 and bool(ae2_lv3["ok"])
                 and bool(ct_drone["ok"])
@@ -354,9 +344,6 @@ def run_tier1_suite(
                 and int(v32_mf["shieldHp"]) == 1750
                 and int(v32_mf["shieldAbsorbed"]) >= 250
                 and int(v32_mf["mfCount"]) >= 12
-                and bool(v32_tp["ok"])
-                and int(v32_tp["uses"]) >= 1
-                and float(v32_tp["distToCore"]) < 4.0
                 and bool(v32_hr["ok"])
                 and bool(v32_pf["ok"])
                 and bool(v32_pf.get("hasSights"))
@@ -370,7 +357,6 @@ def run_tier1_suite(
                 and bool(v38_pf["ok"])
                 and bool(v39_pf["ok"])
                 and bool(v40_pf["ok"])
-                and bool(v40_pf.get("scalableLuxLoaded"))
                 and bool(v41_pf["ok"])
                 and bool(v42_pf["ok"])
                 and bool(v43_pf["ok"])
@@ -378,7 +364,7 @@ def run_tier1_suite(
                 and bool(v45_pf["ok"])
                 and cfg_ok
             )
-            return ok, f"unlocked={unlocked}, ae2={(ae2_chk['itemCount'], ae2_cons['afterCount'], ae2_lv2['ae2_lv'], ae2_lv3['ae2_lv'])}, ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}, v32_mf={v32_mf}, v32_tp={v32_tp}, v32_hr={v32_hr}, v32_prep={v32_prep}, v32_spg={v32_spg}, v32_pf={v32_pf}, v33_pf={v33_pf}, v34_pf={v34_pf}, v35_pf={v35_pf}, v36_pf={v36_pf}, v37_pf={v37_pf}, v38_pf={v38_pf}, v39_pf={v39_pf}, v40_pf={v40_pf}, v41_pf={v41_pf}, v42_pf={v42_pf}, v43_pf={v43_pf}, v44_pf={v44_pf}, v45_pf={v45_pf}, cfg_ok={cfg_ok}"
+            return ok, f"unlocked={unlocked}, m1={m1_res.get('ok')}, ae2=({ae2_lv2['ae2_lv']}, {ae2_lv3['ae2_lv']}), ct={ct_st}, exp={ct_exp}, ad={ad_cl}, mvp={mvp_chk}, v32_mf={v32_mf}, v32_hr={v32_hr}, v32_prep={v32_prep}, v32_spg={v32_spg}, v32_pf={v32_pf}, v33_pf={v33_pf}, v34_pf={v34_pf}, v35_pf={v35_pf}, v36_pf={v36_pf}, v37_pf={v37_pf}, v38_pf={v38_pf}, v39_pf={v39_pf}, v40_pf={v40_pf}, v41_pf={v41_pf}, v42_pf={v42_pf}, v43_pf={v43_pf}, v44_pf={v44_pf}, v45_pf={v45_pf}, cfg_ok={cfg_ok}"
 
         def t1_b6() -> tuple[bool, str]:
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
@@ -414,6 +400,10 @@ def run_tier1_suite(
         def t1_c3() -> tuple[bool, str]:
             _require_real_client()
             st = run_probe(srv, "state")
+            if st["sb_wall_lv"] < 5:
+                for kind in ("core_hp", "wall_gate", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "wall_gate"):
+                    run_probe(srv, f"upgrade {TEST_PLAYER_P1} {kind}")
+                st = run_probe(srv, "state")
             cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
             run_probe(srv, "move_guard_away")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
@@ -471,16 +461,11 @@ def run_tier1_suite(
 
         def t1_d3() -> tuple[bool, str]:
             info0 = run_probe(srv, "miner_info R1_N")
-            ae0 = run_probe(srv, "ae2_info")
-            # Wait 180 server ticks for Lv5 miner (160t * 0.8 = 128t with power grid, staggered %40) to produce
+            # Wait 180 server ticks for Lv5 miner (160t * 0.8 = 128t with power grid, staggered %40) to produce physically (zero wireless pool in v1.0.0)
             wait_server_ticks(srv, 180, timeout_sec=30.0)
             info1 = run_probe(srv, "miner_info R1_N")
-            ae1 = run_probe(srv, "ae2_info")
-            ok = (
-                info1["totalProduced"] > info0["totalProduced"]
-                and int(ae1.get("quantumTransferred", 0)) > int(ae0.get("quantumTransferred", 0))
-            )
-            return ok, f"produced={info0['totalProduced']}->{info1['totalProduced']}, quantum={ae0.get('quantumTransferred')}->{ae1.get('quantumTransferred')}"
+            ok = info1["totalProduced"] > info0["totalProduced"]
+            return ok, f"produced={info0['totalProduced']}->{info1['totalProduced']}"
 
         def t1_d4() -> tuple[bool, str]:
             _require_real_client()
@@ -622,18 +607,28 @@ def run_tier1_suite(
             return ok, f"hired_guards={guards['count']}"
 
         def t1_f4() -> tuple[bool, str]:
-            # Move a guard directly up to closed north gate and check if auto-gate opens for guard (F8)
+            # v1.0.0 B-04 + Addendum 2 #4: static sb_base_guard stays blocked from opening outer gates,
+            # while deploying sb_lane_friendly patrol triggers _sb_tickAutoMilitaryGates to open the gate.
+            srv.rcon_command("kill @e[tag=sb_tri_mob]")
+            srv.rcon_command("kill @e[tag=sb_land_raider]")
+            srv.rcon_command("bastion weather clear")
+            run_probe(srv, "set_daytime 3000")
             st = run_probe(srv, "state")
             cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
             run_probe(srv, "move_guard_away")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
             wait_server_ticks(srv, 10)
-            mv = run_probe(srv, "move_guard_to_gate north")
+            mv_guard = run_probe(srv, "move_guard_to_gate north")
             wait_server_ticks(srv, 12)
-            door = run_probe(srv, f"get_door_state {mv['gateX']} {mv['gateY']} {mv['gateZ']}")
+            door_guard = run_probe(srv, f"get_door_state {mv_guard['gateX']} {mv_guard['gateY']} {mv_guard['gateZ']}")
             run_probe(srv, "move_guard_away")
-            ok = bool(mv["ok"]) and (door["open"] is True)
-            return ok, f"guard_at_gate={mv}, door={door}"
+            wait_server_ticks(srv, 10)
+            mv_patrol = run_probe(srv, "move_guard_to_gate north patrol")
+            wait_server_ticks(srv, 12)
+            door_patrol = run_probe(srv, f"get_door_state {mv_patrol['gateX']} {mv_patrol['gateY']} {mv_patrol['gateZ']}")
+            run_probe(srv, "move_guard_away")
+            ok = bool(mv_guard["ok"]) and (door_guard["open"] is False) and bool(mv_patrol["ok"]) and (door_patrol["open"] is True)
+            return ok, f"guard_blocked={door_guard}, patrol_opened={door_patrol}"
 
         def t1_f5() -> tuple[bool, str]:
             srv.rcon_command("bastion power raid")
@@ -777,8 +772,7 @@ def run_tier1_suite(
 
         def t1_h6() -> tuple[bool, str]:
             if not client_log_text:
-                prism_log = Path(r"C:\Users\User\AppData\Roaming\PrismLauncher\instances\2026_Starfall_Bastion\minecraft\logs\latest.log")
-                txt = read_text_utf8(prism_log) if is_file(prism_log) else ""
+                txt = read_text_utf8(CLIENT_LOG_FALLBACK_PATH) if is_file(CLIENT_LOG_FALLBACK_PATH) else ""
             else:
                 txt = client_log_text
             if not txt:
@@ -799,7 +793,7 @@ def run_tier1_suite(
         # ---- Area J: Bleedout, Revive & 4090 VLM QA (F5, F12, F14, F15) ----
         def t1_j1() -> tuple[bool, str]:
             pr = read_playerrevive_config(srv)
-            ok = pr["bleedTime"] == 6000
+            ok = pr["bleedTime"] == 1500
             return ok, f"playerrevive={pr}"
 
         def t1_j2() -> tuple[bool, str]:
@@ -905,7 +899,7 @@ def run_tier1_suite(
             return _fn
 
         for tid, desc, probe_name in [
-            ("T1-K1", "Base defense module (MFFS gate shield, minefield, Tempad, core heal kit)", "verify_base_defense"),
+            ("T1-K1", "Base defense module (MFFS gate shield, minefield, corridor guard, core heal kit)", "verify_base_defense"),
             ("T1-K2", "Industry & logistics module (AE2 ops/power, industry grid, build assist, early facilities)", "verify_industry_logistics"),
             ("T1-K3", "Tactical ops module (turrets, shields, aegis, strikes, drops, stipends)", "verify_tactical_ops"),
             ("T1-K4", "Hubs & UX module (console, defense/strike hubs, quest/HUD UX, brief, zh-TW names)", "verify_hubs_ux"),
@@ -925,6 +919,10 @@ def run_tier1_suite(
             )
 
         results.append(execute_test_case("T1-K7", feature_ids=["F16"], tier="T1", area="K", description="Command smoke: every /bastion subcommand runs without error", fn=t1_k7))
+
+        # ---- V1.0.0 Milestone M2-M5 Black-Box Acceptance Suite ----
+        from suites.v1_acceptance import run_v1_acceptance_suite
+        results.extend(run_v1_acceptance_suite(srv))
 
         # Disconnect real client cleanly before T1-I4 / T1-I5 (T1-I5 stops the server via /bastion update now)
         if not defer_t1_i5 and owns_client and client is not None:

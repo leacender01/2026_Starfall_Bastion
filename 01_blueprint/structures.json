@@ -2,29 +2,9 @@
   "placement_policy": {
     "spacing": 24,
     "separation": 12,
-    "enemy_citadel_coords": [960, 960],
-    "surface_only": true
+    "enemy_citadel_mode": "seed_axial_1000_1300m",
+    "surface_only": true,
+    "vanilla_surface_structures_blocked": true
   },
-  "structures": [
-    {
-      "id": "minecraft:village_plains",
-      "role": "abandoned_colony_outpost",
-      "biomes": ["minecraft:plains", "minecraft:savanna"]
-    },
-    {
-      "id": "minecraft:pillager_outpost",
-      "role": "hostile_forward_camp",
-      "biomes": ["minecraft:plains", "minecraft:desert"]
-    },
-    {
-      "id": "minecraft:desert_pyramid",
-      "role": "crashed_pod_vault",
-      "biomes": ["minecraft:desert"]
-    },
-    {
-      "id": "ae2:meteorite",
-      "role": "orbital_meteor_crater",
-      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
-    }
-  ]
+  "structures": []
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 from typing import Any
 
@@ -28,7 +29,42 @@ PRISM_EXE: Path = Path(r"C:\Users\User\AppData\Local\Programs\PrismLauncher\pris
 PRISM_INSTANCE_NAME: str = "2026_Starfall_Bastion"
 PRISM_INSTANCE_ROOT: Path = Path(r"C:\Users\User\AppData\Roaming\PrismLauncher\instances\2026_Starfall_Bastion")
 PRISM_MINECRAFT_DIR: Path = PRISM_INSTANCE_ROOT / "minecraft"
-JAVA_21_EXE: Path = Path(r"C:\Users\User\AppData\Local\Programs\EclipseAdoptium\jdk-21\bin\java.exe")
+
+
+def _resolve_java_21_exe() -> Path:
+    env_java = os.environ.get("STARFALL_JAVA_21_EXE", "").strip()
+    if env_java:
+        return Path(env_java)
+    if os.name == "nt":
+        return Path(r"C:\Users\User\AppData\Local\Programs\EclipseAdoptium\jdk-21\bin\java.exe")
+    posix_jdk21 = Path("/usr/lib/jvm/java-21-openjdk-amd64/bin/java")
+    if posix_jdk21.is_file():
+        return posix_jdk21
+    which_java = shutil.which("java")
+    return Path(which_java) if which_java else posix_jdk21
+
+
+def _resolve_javap_21_exe(java_exe: Path) -> Path:
+    cand = java_exe.parent / ("javap.exe" if os.name == "nt" else "javap")
+    if cand.is_file():
+        return cand
+    which_javap = shutil.which("javap")
+    return Path(which_javap) if which_javap else cand
+
+
+JAVA_21_EXE: Path = _resolve_java_21_exe()
+JAVAP_21_EXE: Path = _resolve_javap_21_exe(JAVA_21_EXE)
+NEOFORGE_PLATFORM_ARGS_REL: str = (
+    "@libraries/net/neoforged/neoforge/21.1.268/win_args.txt"
+    if os.name == "nt"
+    else "@libraries/net/neoforged/neoforge/21.1.268/unix_args.txt"
+)
+CLIENT_LOG_FALLBACK_PATH: Path = Path(
+    os.environ.get(
+        "STARFALL_CLIENT_LOG_PATH",
+        str(PRISM_MINECRAFT_DIR / "logs" / "latest.log"),
+    )
+)
 
 PROTECTED_LIVE_SERVER_DIR: Path = Path(r"D:\server")
 PROTECTED_LIVE_PORT: int = 25565
@@ -122,16 +158,39 @@ def get_next_patch_version() -> str:
         return f"{parts[0]}.{parts[1]}.{int(parts[2]) + 1}"
     return "0.99.1"
 
-OLLAMA_CHAT_URL: str = "http://127.0.0.1:11434/api/chat"
-OLLAMA_TAGS_URL: str = "http://127.0.0.1:11434/api/tags"
-VLM_MODEL: str = "qwen2.5vl:7b"
+OLLAMA_BASE_URL: str = os.environ.get("STARFALL_OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA_CHAT_URL: str = f"{OLLAMA_BASE_URL}/api/chat"
+OLLAMA_TAGS_URL: str = f"{OLLAMA_BASE_URL}/api/tags"
+VLM_MODEL: str = os.environ.get("STARFALL_VLM_MODEL", "qwen2.5vl:7b").strip() or "qwen2.5vl:7b"
+VLM_CONCURRENCY: int = max(1, int(os.environ.get("STARFALL_VLM_CONCURRENCY", "1") or "1"))
+VLM_MAX_WIDTH: int = max(0, int(os.environ.get("STARFALL_VLM_MAX_WIDTH", "0") or "0"))
 GUARDRAIL_19_WAIT_SEC: float = 5.0
+
+GUI_CLIENT_ONLY_CASES: frozenset[str] = frozenset(
+    {
+        "T1-C3",
+        "T1-C4",
+        "T1-D4",
+        "T1-D5",
+        "T1-D6",
+        "T1-J3",
+        "T2-A3",
+        "T2-D5",
+        "T2-J1",
+        "T2-J2",
+        "T3-P3",
+        "T3-P5",
+        "T3-P8",
+        "T3-P9",
+        "T3-P11",
+        "S2",
+    }
+)
 
 JUNCTION_DIRS: tuple[str, ...] = (
     "mods",
     "libraries",
     "tacz",
-    "blueprints",
     "resourcepacks",
 )
 

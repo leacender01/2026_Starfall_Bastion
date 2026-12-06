@@ -19,6 +19,7 @@ from config import (
     COPY_ROOT_FILES,
     JAVA_21_EXE,
     JUNCTION_DIRS,
+    NEOFORGE_PLATFORM_ARGS_REL,
     PACK_DIR,
     SOURCE_SERVER_DIR,
     TEST_JVM_MARKER,
@@ -80,10 +81,16 @@ def _create_ntfs_junction(link_path: Path, target_path: Path) -> None:
                     return
             except OSError:
                 pass
-            os.rmdir(lp_link)
+            if os.name == "nt":
+                os.rmdir(lp_link)
+            else:
+                os.unlink(lp_link)
         else:
             rmtree_long(abs_link)
     ensure_dir(os.path.dirname(abs_link))
+    if os.name != "nt":
+        os.symlink(abs_target, abs_link, target_is_directory=True)
+        return
     res = subprocess.run(
         ["cmd", "/c", "mklink", "/J", abs_link, abs_target],
         capture_output=True,
@@ -227,7 +234,7 @@ class IsolatedServerManager:
         self.rcon_password = rcon_password
         self.level_seed = level_seed
         self.view_distance = int(view_distance) if view_distance is not None else None
-        self.run_id = f"e2e_{int(time.time())}"
+        self.run_id = f"e2e_{int(time.time())}_{os.getpid()}_{self.server_port}"
 
         self._proc: Optional[subprocess.Popen[str]] = None
         self._reader_thread: Optional[threading.Thread] = None
@@ -268,6 +275,10 @@ class IsolatedServerManager:
                 _copy_tree_long(src, dst)
             else:
                 _create_ntfs_junction(dst, src)
+
+        obsolete_bp = self.tmp_dir / "blueprints"
+        if os.path.lexists(win_long_path(obsolete_bp)):
+            rmtree_long(obsolete_bp)
 
         for cdir in COPY_DIRS:
             src = SOURCE_SERVER_DIR / cdir
@@ -390,9 +401,13 @@ class IsolatedServerManager:
         self,
         *,
         extra_jvm_flags: Sequence[str] = (),
-        startup_timeout_sec: float = 210.0,
+        startup_timeout_sec: float | None = None,
     ) -> None:
         """Start the isolated NeoForge server and wait until RCON + Core controller are ready."""
+        if startup_timeout_sec is None:
+            startup_timeout_sec = float(
+                os.environ.get("STARFALL_STARTUP_TIMEOUT_SEC", "210.0" if os.name == "nt" else "420.0")
+            )
         if self._proc is not None and self._proc.poll() is None:
             raise RuntimeError("Isolated test server is already running")
         if not is_file(JAVA_21_EXE):
@@ -418,7 +433,7 @@ class IsolatedServerManager:
             "-Dstderr.encoding=UTF-8",
             *list(extra_jvm_flags),
             "@user_jvm_args.txt",
-            "@libraries/net/neoforged/neoforge/21.1.268/win_args.txt",
+            NEOFORGE_PLATFORM_ARGS_REL,
             "nogui",
         ]
         env = os.environ.copy()

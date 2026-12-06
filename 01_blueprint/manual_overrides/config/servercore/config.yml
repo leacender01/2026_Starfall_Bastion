@@ -1,5 +1,5 @@
-# ServerCore main configuration for Starfall Bastion (v0.38.0)
-# Preserves full activity for friendly recruits, NPCs, turrets, villagers, and bosses
+# ServerCore main configuration for Starfall Bastion (v1.0.0)
+# Preserves full activity for friendly EasyNPC units, turrets, vehicles, and bosses
 # while throttling distant background mobs and smoothing MSPT spikes.
 
 features:
@@ -18,6 +18,7 @@ dynamic:
   default-values:
     CHUNK_TICK_DISTANCE: 8
     SIMULATION_DISTANCE: 8
+    VIEW_DISTANCE: 10
     MOBCAP_PERCENTAGE: 100
 
   dynamic-settings:
@@ -52,8 +53,8 @@ dynamic:
       interval: 15
 
     - setting: 'VIEW_DISTANCE'
-      max: 10
-      min: 7
+      max: 12
+      min: 10
       increment: 1
       interval: 150
 
@@ -135,24 +136,11 @@ activation-range:
     - 'minecraft:iron_golem'
     - 'tacz_turrets:turret'
     - 'tacz_turrets:sentry_turret'
-    - 'recruits:recruit'
-    - 'recruits:recruit_shieldman'
-    - 'recruits:bowman'
-    - 'recruits:crossbowman'
-    - 'recruits:nomad'
-    - 'recruits:horseman'
-    - 'recruits:messenger'
-    - 'recruits:scout'
-    - 'recruits:patrol_leader'
-    - 'recruits:captain'
-    - 'recruits:villager_noble'
-    - 'recruits:siege_engineer'
     - 'easy_npc:humanoid'
     - 'celestech:combat_drone'
     - 'superbwarfare:lav_150'
     - 'superbwarfare:bmp_2'
     - 'superbwarfare:ah_6'
-    - 'superbwarfare:a_10a'
     - 'superbwarfare:yx_100'
     - 'superbwarfare:speedboat'
     - 'superbwarfare:wheel_chair'
@@ -161,7 +149,6 @@ activation-range:
     - 'superbwarfare:mi_28'
     - 'superbwarfare:lav_ad'
     - 'superbwarfare:sodayo_pick_up_hmg'
-    - 'superbwarfare:ac_130h'
     - 'superbwarfare:drone'
   default-activation-type:
     activation-range: 24

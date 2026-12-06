@@ -1,342 +1,234 @@
 {
   "ok": true,
   "pack_name": "2026_Starfall_Bastion",
-  "base_material_count": 59,
-  "recipe_count": 47,
-  "quest_target_count": 55,
+  "base_material_count": 42,
+  "recipe_count": 35,
+  "quest_target_count": 37,
   "infinite_loops": [],
   "soft_locks": [],
   "unused_byproducts": [],
   "grind_estimates": [
     {
-      "quest_id": "q00_holotablet",
-      "item": "celestech:holotablet",
-      "count": 1,
-      "total_base_units": 1.0
-    },
-    {
-      "quest_id": "q00_starter_kit",
-      "item": "structurize:sceptergold",
-      "count": 1,
-      "total_base_units": 4.0
-    },
-    {
-      "quest_id": "q00_starter_kit",
-      "item": "buildinggadgets2:gadget_copy_paste",
-      "count": 1,
-      "total_base_units": 7.0
-    },
-    {
-      "quest_id": "q00_starter_kit",
-      "item": "tacz:ammo_box",
-      "count": 1,
-      "total_base_units": 1.0
-    },
-    {
-      "quest_id": "q00_starter_kit",
-      "item": "lightmanscurrency:wallet_iron",
-      "count": 1,
-      "total_base_units": 1.0
-    },
-    {
-      "quest_id": "q00_ready_day1",
+      "quest_id": "three_res_credits",
       "item": "lightmanscurrency:coin_copper",
       "count": 1,
       "total_base_units": 1.0
     },
     {
-      "quest_id": "q01_drill",
-      "item": "oritech:deep_drill_block",
-      "count": 1,
-      "total_base_units": 9.0
-    },
-    {
-      "quest_id": "q01_drill",
-      "item": "oritech:laser_arm_block",
-      "count": 1,
-      "total_base_units": 9.0
-    },
-    {
-      "quest_id": "q01_drill",
-      "item": "celestech:thermoelectric_generator",
+      "quest_id": "three_res_alloy",
+      "item": "starfall_bastion:refined_alloy_ingot",
       "count": 1,
       "total_base_units": 1.0
     },
     {
-      "quest_id": "q01_backpack_gun",
-      "item": "sophisticatedbackpacks:backpack",
+      "quest_id": "three_res_crate",
+      "item": "starfall_bastion:refined_alloy_crate",
       "count": 1,
       "total_base_units": 1.0
     },
     {
-      "quest_id": "q01_backpack_gun",
-      "item": "tacz:gun_smith_table",
+      "quest_id": "three_res_tech_core",
+      "item": "mutantmonsters:creeper_shard",
       "count": 1,
       "total_base_units": 1.0
     },
     {
-      "quest_id": "q01_defense_t1",
-      "item": "spikyspikes:iron_spike",
-      "count": 4,
-      "total_base_units": 4.0
-    },
-    {
-      "quest_id": "q01_defense_t1",
-      "item": "tacz_turrets:scrap_turret",
+      "quest_id": "tier1_repair_hammer",
+      "item": "starfall_bastion:repair_hammer",
       "count": 1,
       "total_base_units": 7.0
     },
     {
-      "quest_id": "q01_defense_t1",
-      "item": "recruits:recruit_block",
+      "quest_id": "tier1_sapper_shovel",
+      "item": "starfall_bastion:sapper_shovel",
+      "count": 1,
+      "total_base_units": 5.0
+    },
+    {
+      "quest_id": "tier1_sapper_axe",
+      "item": "starfall_bastion:sapper_axe",
+      "count": 1,
+      "total_base_units": 6.0
+    },
+    {
+      "quest_id": "tier1_foxhole_crate",
+      "item": "starfall_bastion:foxhole_crate",
+      "count": 1,
+      "total_base_units": 6.0
+    },
+    {
+      "quest_id": "tier1_fort_frame",
+      "item": "starfall_bastion:fort_frame",
+      "count": 2,
+      "total_base_units": 8.0
+    },
+    {
+      "quest_id": "tier1_basic_turret",
+      "item": "tacz_turrets:scrap_turret",
       "count": 1,
       "total_base_units": 8.0
     },
     {
-      "quest_id": "q01_vehicles_t1",
-      "item": "structurize:sceptergold",
-      "count": 1,
-      "total_base_units": 4.0
-    },
-    {
-      "quest_id": "q01_vehicles_t1",
+      "quest_id": "tier1_auto_mechanic_table",
       "item": "automobility:auto_mechanic_table",
       "count": 1,
       "total_base_units": 9.0
     },
     {
-      "quest_id": "q01_vehicles_t1",
+      "quest_id": "tier1_sbw_crowbar",
       "item": "superbwarfare:crowbar",
       "count": 1,
       "total_base_units": 4.0
     },
     {
-      "quest_id": "q02_star_harvest",
-      "item": "celestech:star_radar",
-      "count": 1,
-      "total_base_units": 7.0
-    },
-    {
-      "quest_id": "q02_star_harvest",
-      "item": "celestech:stellar_cannon",
-      "count": 1,
-      "total_base_units": 14.0
-    },
-    {
-      "quest_id": "q02_drone_surgery",
-      "item": "celestech:drone_hangar",
-      "count": 1,
-      "total_base_units": 6.0
-    },
-    {
-      "quest_id": "q02_drone_surgery",
-      "item": "celestech:surgery_chair",
-      "count": 1,
-      "total_base_units": 7.0
-    },
-    {
-      "quest_id": "q02_wall_turret_t2",
-      "item": "buildinggadgets2:gadget_exchanging",
-      "count": 1,
-      "total_base_units": 5.0
-    },
-    {
-      "quest_id": "q02_wall_turret_t2",
-      "item": "securitycraft:reinforced_stone_bricks",
-      "count": 16,
-      "total_base_units": 16.0
-    },
-    {
-      "quest_id": "q02_wall_turret_t2",
-      "item": "tacz_turrets:modern_turret",
+      "quest_id": "tier2_mg_emplacement",
+      "item": "starfall_bastion:mg_emplacement",
       "count": 1,
       "total_base_units": 12.0
     },
     {
-      "quest_id": "q02_wall_turret_t2",
-      "item": "recruits:crossbowman_block",
+      "quest_id": "tier2_ammo_supply_crate",
+      "item": "starfall_bastion:ammo_supply_crate",
       "count": 1,
-      "total_base_units": 14.0
+      "total_base_units": 10.0
     },
     {
-      "quest_id": "q02_tactical_explosives",
+      "quest_id": "tier2_medical_supply_crate",
+      "item": "starfall_bastion:medical_supply_crate",
+      "count": 1,
+      "total_base_units": 6.0
+    },
+    {
+      "quest_id": "tier2_steel_turret",
+      "item": "tacz_turrets:modern_turret",
+      "count": 1,
+      "total_base_units": 15.0
+    },
+    {
+      "quest_id": "tier2_grenade_shrapnel",
       "item": "ballistix:grenadeshrapnel",
-      "count": 1,
-      "total_base_units": 2.5
+      "count": 2,
+      "total_base_units": 5.0
     },
     {
-      "quest_id": "q02_tactical_explosives",
+      "quest_id": "tier2_grenade_incendiary",
       "item": "ballistix:grenadeincendiary",
-      "count": 1,
-      "total_base_units": 3.5
+      "count": 2,
+      "total_base_units": 7.0
     },
     {
-      "quest_id": "q02_tactical_explosives",
+      "quest_id": "tier2_landmine",
       "item": "ballistix:landmine",
-      "count": 1,
-      "total_base_units": 2.5
+      "count": 2,
+      "total_base_units": 5.0
     },
     {
-      "quest_id": "q02_tactical_explosives",
+      "quest_id": "tier2_rocket_launcher",
       "item": "ballistix:rocketlauncher",
       "count": 1,
       "total_base_units": 8.0
     },
     {
-      "quest_id": "q03_rocket_port",
-      "item": "celestech:rocket_shipyard",
-      "count": 1,
-      "total_base_units": 6.0
-    },
-    {
-      "quest_id": "q03_rocket_port",
-      "item": "celestech:launch_platform",
+      "quest_id": "tier3_airdrop_beacon",
+      "item": "starfall_bastion:airdrop_beacon",
       "count": 1,
       "total_base_units": 9.0
     },
     {
-      "quest_id": "q03_mffs_shield",
-      "item": "mffs:coercion_deriver",
+      "quest_id": "tier3_artillery_beacon",
+      "item": "starfall_bastion:artillery_beacon",
       "count": 1,
       "total_base_units": 8.0
     },
     {
-      "quest_id": "q03_mffs_shield",
-      "item": "mffs:fortron_capacitor",
+      "quest_id": "tier3_field_artillery",
+      "item": "starfall_bastion:field_artillery",
       "count": 1,
       "total_base_units": 10.0
     },
     {
-      "quest_id": "q03_mffs_shield",
+      "quest_id": "tier3_mffs_projector",
       "item": "mffs:projector",
-      "count": 1,
-      "total_base_units": 12.0
-    },
-    {
-      "quest_id": "q03_logistics_t3",
-      "item": "tacz_turrets:tactical_turret",
-      "count": 1,
-      "total_base_units": 17.5
-    },
-    {
-      "quest_id": "q03_logistics_t3",
-      "item": "ae2:controller",
-      "count": 1,
-      "total_base_units": 1.0
-    },
-    {
-      "quest_id": "q03_logistics_t3",
-      "item": "tempad:tempad",
-      "count": 1,
-      "total_base_units": 12.0
-    },
-    {
-      "quest_id": "q03_aviation_aa",
-      "item": "superbwarfare:drone",
-      "count": 1,
-      "total_base_units": 6.0
-    },
-    {
-      "quest_id": "q03_aviation_aa",
-      "item": "ballistix:samturret",
-      "count": 1,
-      "total_base_units": 8.0
-    },
-    {
-      "quest_id": "q03_aviation_aa",
-      "item": "ballistix:ciwsturret",
-      "count": 1,
-      "total_base_units": 8.0
-    },
-    {
-      "quest_id": "q04_fabricator",
-      "item": "celestech:stellar_fabricator",
-      "count": 1,
-      "total_base_units": 23.0
-    },
-    {
-      "quest_id": "q04_fabricator",
-      "item": "celestech:advanced_neural_visor",
       "count": 1,
       "total_base_units": 4.0
     },
     {
-      "quest_id": "q04_bastion_t4",
+      "quest_id": "tier3_industrial_turret",
       "item": "tacz_turrets:industrial_turret",
-      "count": 1,
-      "total_base_units": 15.0
-    },
-    {
-      "quest_id": "q04_bastion_t4",
-      "item": "fluxnetworks:flux_controller",
-      "count": 1,
-      "total_base_units": 1.0
-    },
-    {
-      "quest_id": "q05_blackhole_engine",
-      "item": "celestech:supernova_chamber",
-      "count": 1,
-      "total_base_units": 29.0
-    },
-    {
-      "quest_id": "q05_blackhole_engine",
-      "item": "celestech:gravitational_collapser",
-      "count": 1,
-      "total_base_units": 51.0
-    },
-    {
-      "quest_id": "q05_blackhole_engine",
-      "item": "celestech:penrose_engine",
-      "count": 1,
-      "total_base_units": 59.0
-    },
-    {
-      "quest_id": "q05_ultimate_turret",
-      "item": "tacz_turrets:tactical_turret",
-      "count": 1,
-      "total_base_units": 17.5
-    },
-    {
-      "quest_id": "q05_ultimate_turret",
-      "item": "tacz_turrets:laser_designator",
-      "count": 1,
-      "total_base_units": 1.0
-    },
-    {
-      "quest_id": "q05_endgame_nuke",
-      "item": "ballistix:launcherplatformtier3",
-      "count": 1,
-      "total_base_units": 25.0
-    },
-    {
-      "quest_id": "q05_endgame_nuke",
-      "item": "ballistix:launchercontrolpaneltier3",
       "count": 1,
       "total_base_units": 24.0
     },
     {
-      "quest_id": "q05_endgame_nuke",
-      "item": "ballistix:launchersupportframetier3",
+      "quest_id": "tier3_sbw_drone",
+      "item": "superbwarfare:drone",
       "count": 1,
-      "total_base_units": 6.0
+      "total_base_units": 8.0
     },
     {
-      "quest_id": "q05_endgame_nuke",
-      "item": "ballistix:missiletier3",
+      "quest_id": "tier3_sam_turret",
+      "item": "ballistix:samturret",
       "count": 1,
       "total_base_units": 9.0
     },
     {
-      "quest_id": "q05_endgame_nuke",
-      "item": "ballistix:nuclear",
+      "quest_id": "tier3_ciws_turret",
+      "item": "ballistix:ciwsturret",
       "count": 1,
-      "total_base_units": 70.0
+      "total_base_units": 13.0
     },
     {
-      "quest_id": "q05_endgame_nuke",
+      "quest_id": "tier4_advanced_neural_visor",
+      "item": "celestech:advanced_neural_visor",
+      "count": 1,
+      "total_base_units": 8.0
+    },
+    {
+      "quest_id": "tier4_exo_chestplate",
+      "item": "oritech:exo_chestplate",
+      "count": 1,
+      "total_base_units": 6.0
+    },
+    {
+      "quest_id": "tier4_tactical_turret",
+      "item": "tacz_turrets:tactical_turret",
+      "count": 1,
+      "total_base_units": 26.0
+    },
+    {
+      "quest_id": "tier5_ballistix_silo",
+      "item": "ballistix:launcherplatformtier3",
+      "count": 1,
+      "total_base_units": 6.0
+    },
+    {
+      "quest_id": "tier5_ballistix_missile",
+      "item": "ballistix:missiletier3",
+      "count": 1,
+      "total_base_units": 13.0
+    },
+    {
+      "quest_id": "tier5_endgame_nuclear_warhead",
+      "item": "ballistix:nuclear",
+      "count": 1,
+      "total_base_units": 17.0
+    },
+    {
+      "quest_id": "tier5_ballistix_control_panel",
+      "item": "ballistix:launchercontrolpaneltier3",
+      "count": 1,
+      "total_base_units": 9.0
+    },
+    {
+      "quest_id": "tier5_ballistix_support_frame",
+      "item": "ballistix:launchersupportframetier3",
+      "count": 1,
+      "total_base_units": 10.0
+    },
+    {
+      "quest_id": "tier5_ballistix_laser_designator",
       "item": "ballistix:laserdesignator",
       "count": 1,
-      "total_base_units": 5.0
+      "total_base_units": 7.0
     }
   ],
   "loot_violations": []

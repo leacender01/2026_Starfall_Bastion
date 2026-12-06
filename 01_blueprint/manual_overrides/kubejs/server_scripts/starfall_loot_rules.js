@@ -82,7 +82,12 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
         "#minecraft:flowers",
         "@create",
         "@createbigcannons",
-        "@ritchiesprojectilelib"
+        "@ritchiesprojectilelib",
+        "framedblocks:framed_wrench",
+        "framedblocks:framed_screwdriver",
+        "framedblocks:framed_hammer",
+        "framedblocks:framed_key",
+        "framedblocks:framed_blueprint"
       ];
 
       let _LootType = _sb_cls("com.almostreliable.lootjs.core.LootType");
@@ -217,7 +222,12 @@ if (typeof LootJS !== "undefined" && typeof LootJS.modifiers === "function") {
           "minecraft:arrow",
           "@create",
           "@createbigcannons",
-          "@ritchiesprojectilelib"
+          "@ritchiesprojectilelib",
+          "framedblocks:framed_wrench",
+          "framedblocks:framed_screwdriver",
+          "framedblocks:framed_hammer",
+          "framedblocks:framed_key",
+          "framedblocks:framed_blueprint"
         ];
         for (let _ci = 0; _ci < _stripChestItems.length; _ci++) {
           _chestMod.removeLoot(_stripChestItems[_ci]);
@@ -245,7 +255,6 @@ function _sl_isHostileDropTarget(_sl_ent) {
     _sl_eid === "minecraft:iron_golem" ||
     _sl_eid === "minecraft:snow_golem" ||
     _sl_eid.indexOf("tacz_turrets:") === 0 ||
-    _sl_eid.indexOf("recruits:") === 0 ||
     _sl_eid.indexOf("easy_npc:") === 0 ||
     _sl_eid.indexOf("superbwarfare:") === 0 ||
     _sl_eid.indexOf("fcp:") === 0
@@ -282,8 +291,9 @@ let _sl_usefulKeepItems = {
   "lightmanscurrency:coin_iron": true,
   "lightmanscurrency:coin_gold": true,
   "lightmanscurrency:coin_emerald": true,
+  "starfall_bastion:refined_alloy_ingot": true,
+  "starfall_bastion:refined_alloy_crate": true,
   "celestech:telemetry_chip_1": true,
-  "celestech:basic_analysis_chip": true,
   "minecraft:gunpowder": true,
   "minecraft:ender_pearl": true,
   "minecraft:blaze_rod": true,
@@ -325,19 +335,38 @@ EntityEvents.drops(_sl_ev => {
         let _ieC = _sl_allDrops.get(_ci);
         let _stC = _ieC ? _ieC.item : null;
         let _idC = _stC ? String(_stC.id) : "";
-        if (_idC.indexOf("create:") === 0 || _idC.indexOf("createbigcannons:") === 0 || _idC.indexOf("ritchiesprojectilelib:") === 0) {
+        let _dropBlocked = (
+          _idC.indexOf("create:") === 0 ||
+          _idC.indexOf("createbigcannons:") === 0 ||
+          _idC.indexOf("ritchiesprojectilelib:") === 0 ||
+          _idC === "framedblocks:framed_wrench" ||
+          _idC === "framedblocks:framed_screwdriver" ||
+          _idC === "framedblocks:framed_hammer" ||
+          _idC === "framedblocks:framed_key" ||
+          _idC === "framedblocks:framed_blueprint"
+        );
+        if (!_dropBlocked && (_idC === "superbwarfare:container" || _idC === "superbwarfare:small_container" || _idC === "superbwarfare:lucky_container")) {
+          try {
+            let _nbtStr = String(_stC.components || _stC.nbt || "");
+            if (/superbwarfare:(a_10a|j_16|ac_130h|ju_87|kv_16|tom_6)\b/.test(_nbtStr)) {
+              _dropBlocked = true;
+            }
+          } catch (_eJetNbt) {}
+        }
+        if (_dropBlocked) {
           _sl_allDrops.remove(_ci);
         }
       }
     }
     let _sl_eid = String(_sl_ent.type);
     let _sl_isFriendly = (
-      _sl_eid.indexOf("recruits:") === 0 ||
-      (_sl_ent.tags && (
+      _sl_ent.tags && (
         _sl_ent.tags.contains("sb_base_guard") ||
         _sl_ent.tags.contains("sb_lane_friendly") ||
-        _sl_ent.tags.contains("sb_hired_guard")
-      ))
+        _sl_ent.tags.contains("sb_hired_guard") ||
+        _sl_ent.tags.contains("sb_officer_npc") ||
+        _sl_ent.tags.contains("sb_ambient_crew")
+      )
     );
     if (_sl_isFriendly) {
       let _sl_fDrops = _sl_ev.getDrops();

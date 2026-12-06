@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 from typing import Any, Sequence
 import zipfile
@@ -37,9 +38,41 @@ _SECTION_MAP: dict[str, str] = {
 }
 
 
+_REMOVED_MOD_NAMESPACES: frozenset[str] = frozenset({
+    "structurize",
+    "buildinggadgets2",
+    "tempad",
+    "blockui",
+    "domum_ornamentum",
+    "sophisticatedbackpacks",
+    "sophisticatedcore",
+    "ftbultimine",
+    "bridgingmod",
+    "ftbessentials",
+    "ftbquests",
+    "ftbchunks",
+    "ftbteams",
+    "ftblibrary",
+    "abandoned_city_buildings",
+    "recruits",
+    "corpse",
+    "lootr",
+    "craftingtweaks",
+    "polymorph",
+    "longerdays",
+    "roadweaver",
+    "incontrol",
+    "hordes",
+    "atlaslib",
+})
+
+
 def extract_jar_langs(pack_dir: Path) -> dict[str, list[str]]:
     """Extract en_us/zh_cn/zh_tw lang JSONs from client/server jars without modifying jars."""
-    out_root = ensure_dir(pack_dir / "02_truth_dump" / "lang_extracted")
+    out_root = pack_dir / "02_truth_dump" / "lang_extracted"
+    if os.path.isdir(win_long_path(out_root)):
+        shutil.rmtree(win_long_path(out_root))
+    out_root = ensure_dir(out_root)
     jar_dirs = [
         pack_dir / "03_instance" / "client" / "mods",
         pack_dir / "03_instance" / "server" / "mods",
@@ -157,6 +190,51 @@ ServerEvents.loaded(event => {
     return write_utf8(script_path, js_content)
 
 
+def sync_raw_registry_dump_static(pack_dir: Path, raw_dump_path: Path) -> dict[str, Any]:
+    """Filter removed-mod namespaces and statically append starfall_bastion:* IDs without spawning a local JVM."""
+    raw = read_json_utf8(raw_dump_path)
+    if not isinstance(raw, dict):
+        raise ValueError(f"Invalid registry dump JSON in {raw_dump_path}")
+
+    def _keep_entry(val: str) -> bool:
+        s = str(val or "").strip()
+        if not s or ":" not in s:
+            return False
+        ns = s.lstrip("#").split(":", 1)[0]
+        return ns not in _REMOVED_MOD_NAMESPACES
+
+    cleaned: dict[str, set[str]] = {
+        "items": {str(x) for x in raw.get("items", []) if _keep_entry(str(x))},
+        "tags": {str(x) for x in raw.get("tags", []) if _keep_entry(str(x))},
+        "biomes": {str(x) for x in raw.get("biomes", []) if _keep_entry(str(x))},
+        "structures": {str(x) for x in raw.get("structures", []) if _keep_entry(str(x))},
+    }
+
+    # Statically collect starfall_bastion:* items/blocks & tags from manual_overrides
+    overrides_kubejs = pack_dir / "01_blueprint" / "manual_overrides" / "kubejs"
+    items_js = overrides_kubejs / "startup_scripts" / "starfall_items.js"
+    if os.path.isfile(win_long_path(items_js)):
+        for m in re.finditer(r"""event\.create\(\s*["'](starfall_bastion:[a-z0-9_]+)["']\s*\)""", read_utf8(items_js)):
+            cleaned["items"].add(m.group(1))
+    tags_js = overrides_kubejs / "server_scripts" / "starfall_tag_fixes.js"
+    if os.path.isfile(win_long_path(tags_js)):
+        for m in re.finditer(r"""["'](starfall_bastion:[a-z0-9_]+)["']""", read_utf8(tags_js)):
+            cleaned["tags"].add(m.group(1))
+    data_dir = overrides_kubejs / "data"
+    if os.path.isdir(win_long_path(data_dir)):
+        for tp in data_dir.rglob("*.json"):
+            parts = tp.relative_to(data_dir).parts
+            if len(parts) >= 4 and parts[1] == "tags":
+                tag_ns = parts[0]
+                tag_path = "/".join(parts[3:])[:-5]
+                if tag_ns not in _REMOVED_MOD_NAMESPACES:
+                    cleaned["tags"].add(f"{tag_ns}:{tag_path}")
+
+    out_raw = {k: sorted(v) for k, v in cleaned.items()}
+    write_json_utf8(raw_dump_path, out_raw)
+    return out_raw
+
+
 def compile_symbol_map(raw_dump_path: Path, output_md_path: Path) -> dict[str, int]:
     """Compile raw_registry_dump.json into deterministic sorted SYMBOL_MAP.md."""
     raw = read_json_utf8(raw_dump_path)
@@ -249,6 +327,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         raw_default = pack_dir / "02_truth_dump" / "raw_registry_dump.json"
         if os.path.isfile(win_long_path(raw_default)) and not args.extract_lang_only:
+            sync_raw_registry_dump_static(pack_dir, raw_default)
             counts = compile_symbol_map(raw_default, pack_dir / "02_truth_dump" / "SYMBOL_MAP.md")
             print(f"[OK] Compiled SYMBOL_MAP.md: {counts}")
     except Exception as exc:

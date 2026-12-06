@@ -15,17 +15,17 @@ let _e2e_prevZ = 0;
 
 let _E2E_SHOTS = [
   // Cat 1: Base Upgrade Stages (Lv2 & Lv5)
-  { id: "c1_lv2_bunker_true", hideGui: true, prep: "cat1_lv2" },
+  { id: "c1_lv2_bunker_true", hideGui: true, prep: "cat1_lv2", dualAngle: true },
   { id: "c1_lv5_overview_false", hideGui: false, prep: "cat1_lv5_hud" },
   // Cat 2: Gate & Wall Durability / HoloBuilder Preview
-  { id: "c2_gate_wall_true", hideGui: true, prep: "cat2_gate_wall" },
+  { id: "c2_gate_wall_true", hideGui: true, prep: "cat2_gate_wall", dualAngle: true },
   { id: "c2_gate_hologram_false", hideGui: false, prep: "cat2_holo" },
   { id: "c2_damaged_ghost_false", hideGui: false, prep: "cat2_damaged_ghost" },
   // Cat 3: 5-Tier Miners & Warfront Outposts
-  { id: "c3_miners_outposts_true", hideGui: true, prep: "cat3_miners" },
-  { id: "c3_outpost_capture_bar_false", hideGui: false, prep: "cat3_outpost_bar" },
+  { id: "c3_miners_outposts_true", hideGui: true, prep: "cat3_miners", dualAngle: true },
+  { id: "c3_outpost_capture_bar_false", hideGui: false, prep: "cat3_outpost_bar", dualAngle: true },
   // Cat 4: Warfront Bridges & Terrain/Cliff Junctions
-  { id: "c4_bridge_cliff_npc_true", hideGui: true, prep: "cat4_cliff_npc" },
+  { id: "c4_bridge_cliff_npc_true", hideGui: true, prep: "cat4_cliff_npc", dualAngle: true },
   { id: "c4_bridge_warfront_false", hideGui: false, prep: "cat4_hud" },
   // Cat 5: HUD / Tactical Phone / Radial / Ammo Merchant UI
   { id: "c5_phone_item_inhand_true", hideGui: false, prep: "cat5_phone" },
@@ -33,8 +33,8 @@ let _E2E_SHOTS = [
   { id: "c5_radial_wheel_false", hideGui: false, prep: "cat5_radial" },
   { id: "c5_ammo_merchant_false", hideGui: false, prep: "cat5_merchant" },
   // Cat 6: Vehicles, Combat & Citadel Bossbar
-  { id: "c6_vehicles_combat_true", hideGui: true, prep: "cat6_vehicles_combat" },
-  { id: "c6_citadel_bossbar_false", hideGui: false, prep: "cat6_citadel_hud" }
+  { id: "c6_vehicles_combat_true", hideGui: true, prep: "cat6_vehicles_combat", dualAngle: true },
+  { id: "c6_citadel_bossbar_false", hideGui: false, prep: "cat6_citadel_hud", dualAngle: true }
 ];
 
 function _e2e_sendCmd(_mc, _cmd) {
@@ -84,7 +84,7 @@ function _e2e_prepareShot(_mc, _shot) {
     _e2e_sendCmd(_mc, "e2e_probe upgrade leacender core_hp");
     _e2e_sendCmd(_mc, "e2e_probe upgrade leacender gate_upgrade");
     _e2e_sendCmd(_mc, "e2e_probe upgrade leacender wall_gate");
-    _e2e_sendCmd(_mc, "e2e_probe tp_rel leacender -12 24 22 145 38");
+    _e2e_sendCmd(_mc, "e2e_probe tp_vqa_cam leacender -12 24 22 145 38");
   } else if (_p === "cat1_lv5_hud") {
     _e2e_sendCmd(_mc, "e2e_probe upgrade leacender wall_gate");
     _e2e_sendCmd(_mc, "e2e_probe upgrade leacender core_hp");
@@ -103,7 +103,7 @@ function _e2e_prepareShot(_mc, _shot) {
     _e2e_sendCmd(_mc, "e2e_probe tp_rel leacender 68 10 14 -90 25");
     _e2e_sendCmd(_mc, "e2e_probe wall_preset leacender lv1_straight_7 8 0");
     _e2e_sendCmd(_mc, "e2e_probe wall_preset leacender lv2_gate_7 8 8");
-    _e2e_sendCmd(_mc, "e2e_probe tp_rel leacender 0 13 -64 0 24");
+    _e2e_sendCmd(_mc, "e2e_probe tp_vqa_cam leacender 0 13 -64 0 24");
   } else if (_p === "cat2_holo") {
     _e2e_sendCmd(_mc, "gamemode survival");
     _e2e_sendCmd(_mc, "effect give @s minecraft:resistance 600 4 true");
@@ -186,7 +186,7 @@ function _e2e_prepareShot(_mc, _shot) {
     _e2e_sendCmd(_mc, "e2e_probe setup_vehicle_showcase leacender");
     _e2e_sendCmd(_mc, "e2e_probe set_daytime 14500");
     _e2e_sendCmd(_mc, "bastion triwave");
-    _e2e_sendCmd(_mc, "e2e_probe tp_rel leacender 24 8 46 135 26");
+    _e2e_sendCmd(_mc, "e2e_probe tp_vqa_cam leacender 24 8 46 135 26");
   } else if (_p === "cat6_citadel_hud") {
     _e2e_sendCmd(_mc, "gamemode survival");
     _e2e_sendCmd(_mc, "effect give @s minecraft:resistance 600 4 true");
@@ -368,6 +368,24 @@ ClientEvents.tick(_ev => {
           let _scrName = _mc.screen ? String(_mc.screen) : "null";
           console.info("[E2E_CLI] SHOT_SCREEN " + _shot.id + " syncWait=" + _e2e_syncWait + " scr=" + _scrName);
           _e2e_grabShot(_mc, _shot.id);
+          if (_shot.dualAngle && _mc.screen == null) {
+            _e2e_sendCmd(_mc, "e2e_probe vqa_backup_elevate leacender");
+            _e2e_shotStage = 2;
+            _e2e_shotWait = 0;
+          } else {
+            _e2e_shotIdx++;
+            _e2e_shotStage = 0;
+            _e2e_shotWait = 0;
+            _e2e_syncWait = 0;
+          }
+        }
+      } else if (_e2e_shotStage === 2) {
+        _e2e_shotWait++;
+        if (_e2e_shotWait >= 6) {
+          _e2e_clearChat(_mc);
+        }
+        if (_e2e_shotWait >= 10) {
+          _e2e_grabShot(_mc, _shot.id + "__alt");
           _e2e_shotIdx++;
           _e2e_shotStage = 0;
           _e2e_shotWait = 0;

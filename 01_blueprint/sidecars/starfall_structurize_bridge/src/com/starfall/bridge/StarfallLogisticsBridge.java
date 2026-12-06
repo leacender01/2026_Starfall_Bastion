@@ -1,0 +1,1339 @@
+package com.starfall.bridge;
+
+import com.atsuishio.superbwarfare.data.vehicle.subdata.VehicleType;
+import com.atsuishio.superbwarfare.entity.vehicle.base.VehicleEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.extensions.IEntityExtension;
+import net.neoforged.neoforge.event.CommandEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityMountEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * M3 Logistics & Carry Bridge:
+ * - Native Two-Arm 3D Strategic Crate Carry (weapon holstered, slowness, truck bed load/unload, HQ forge & outpost upkeep hook)
+ * - Anti-cheese rally/suicide-home guard, disconnect/death crate drop, and tri-protection (fire/blast/no-despawn)
+ * - Charter Row 7 airlift ban (#starfall_bastion:heavy_crates rejected on aircraft)
+ * - Highway speed buff (Lv2/Lv3) & Lv0 mud drag
+ * - Foxhole proximity auto-refuel & 3s Repair Hammer vehicle flip
+ * - Independent player fleet cap & Garage remote empty-vehicle tow + 15m unattended road-blocker auto-tow
+ * - VTOL 18-22m clearance layer controller & radar spotting sync for CelesTech drones
+ */
+@EventBusSubscriber(modid = "starfall_structurize_bridge")
+public final class StarfallLogisticsBridge {
+    private static final Logger LOGGER = LoggerFactory.getLogger("StarfallLogisticsBridge");
+
+    public static final String CRATE_ALLOY = "starfall_bastion:refined_alloy_crate";
+    public static final String CRATE_AMMO = "starfall_bastion:ammo_supply_crate";
+    public static final String CRATE_MEDICAL = "starfall_bastion:medical_supply_crate";
+    public static final String CRATE_FOXHOLE = "starfall_bastion:foxhole_crate";
+    public static final String CRATE_MG = "starfall_bastion:mg_emplacement";
+    public static final String CRATE_ARTILLERY = "starfall_bastion:field_artillery";
+
+    public static final Set<String> CARRYABLE_CRATES = Set.of(
+            CRATE_ALLOY,
+            CRATE_AMMO,
+            CRATE_MEDICAL
+    );
+
+    public static final Set<String> HEAVY_CRATES = Set.of(
+            CRATE_ALLOY,
+            CRATE_AMMO,
+            CRATE_MEDICAL,
+            CRATE_FOXHOLE,
+            CRATE_MG,
+            CRATE_ARTILLERY
+    );
+
+    public static final String NBT_CARRYING_CRATE = "sb_carrying_crate";
+    public static final String NBT_TRUCK_CRATES = "sb_truck_crates";
+    public static final String NBT_LAST_COMBAT_TICK = "sb_last_combat_tick";
+    public static final String NBT_ROAD_IDLE_TICKS = "sb_road_idle_ticks";
+    public static final String NBT_FLEET_OWNER = "sb_fleet_owner";
+
+    public static final int TRUCK_MIN_CAPACITY = 4;
+    public static final int TRUCK_DEFAULT_CAPACITY = 8;
+    public static final int TRUCK_MAX_CAPACITY = 12;
+
+    private static final Map<UUID, String> CARRIED_CRATE_BY_PLAYER = new ConcurrentHashMap<>();
+    private static final Map<UUID, FlipProgress> FLIP_PROGRESS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> PENDING_FORGE_DEPOSITS = new ConcurrentHashMap<>();
+    private static final Map<UUID, List<String>> PENDING_OUTPOST_UNLOADS = new ConcurrentHashMap<>();
+
+    private static volatile boolean fleetCallbackRegistered = false;
+    private static volatile Class<?> dronCombateClass = null;
+    private static volatile boolean dronReflectionChecked = false;
+    private static volatile Method mDronEstado = null;
+    private static volatile Method mDronOrigenPatrulla = null;
+    private static volatile Method mDronSetOrigenPatrulla = null;
+    private static volatile Method mDronHangar = null;
+    private static volatile Method mDronRegresando = null;
+    private static volatile Field fDronObjetivo = null;
+
+    private static final class FlipProgress {
+        UUID vehicleUuid;
+        long lastInteractTick;
+        int holdTicks;
+    }
+
+    static {
+        ensureFleetCallbackRegistered();
+    }
+
+    private StarfallLogisticsBridge() {
+    }
+
+    private static void ensureFleetCallbackRegistered() {
+        if (fleetCallbackRegistered) return;
+        fleetCallbackRegistered = true;
+        StarfallVehicleFleetHelper.registerFleetReleaseCallback(StarfallLogisticsBridge::handleVehicleCombatDestroy);
+    }
+
+    // ---------------------------------------------------------------------
+    // Two-Arm Carry Public APIs
+    // ---------------------------------------------------------------------
+
+    public static boolean isCarryableCrateId(String id) {
+        return id != null && CARRYABLE_CRATES.contains(id);
+    }
+
+    public static boolean isHeavyCrateId(String id) {
+        return id != null && HEAVY_CRATES.contains(id);
+    }
+
+    public static boolean isHeavyCrateStack(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return key != null && isHeavyCrateId(key.toString());
+    }
+
+    public static boolean isCarryingCrate(Player player) {
+        if (player == null) return false;
+        String c = CARRIED_CRATE_BY_PLAYER.get(player.getUUID());
+        if (c != null && !c.isEmpty()) return true;
+        try {
+            CompoundTag pd = ((IEntityExtension) player).getPersistentData();
+            String nbtCrate = pd.getString(NBT_CARRYING_CRATE);
+            if (!nbtCrate.isEmpty() && isCarryableCrateId(nbtCrate)) {
+                CARRIED_CRATE_BY_PLAYER.put(player.getUUID(), nbtCrate);
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    public static String getCarriedCrateId(Player player) {
+        if (player == null) return "";
+        String c = CARRIED_CRATE_BY_PLAYER.get(player.getUUID());
+        if (c != null && !c.isEmpty()) return c;
+        try {
+            String nbtCrate = ((IEntityExtension) player).getPersistentData().getString(NBT_CARRYING_CRATE);
+            if (!nbtCrate.isEmpty() && isCarryableCrateId(nbtCrate)) {
+                CARRIED_CRATE_BY_PLAYER.put(player.getUUID(), nbtCrate);
+                return nbtCrate;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    public static boolean hasHeavyCratePayload(Player player) {
+        if (player == null) return false;
+        if (isCarryingCrate(player)) return true;
+        Inventory inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (isHeavyCrateStack(inv.getItem(i))) {
+                return true;
+            }
+        }
+        return isHeavyCrateStack(player.getOffhandItem());
+    }
+
+    public static String findFirstHeavyCrateId(Player player) {
+        if (player == null) return "";
+        String carried = getCarriedCrateId(player);
+        if (!carried.isEmpty()) return carried;
+        Inventory inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (isHeavyCrateStack(st)) {
+                ResourceLocation key = BuiltInRegistries.ITEM.getKey(st.getItem());
+                return key == null ? "" : key.toString();
+            }
+        }
+        return "";
+    }
+
+    public static String crateDisplayNameZh(String crateId) {
+        if (CRATE_ALLOY.equals(crateId)) return "精煉合金貨箱";
+        if (CRATE_AMMO.equals(crateId)) return "軍需彈藥補給箱";
+        if (CRATE_MEDICAL.equals(crateId)) return "戰地醫療補給箱";
+        if (CRATE_FOXHOLE.equals(crateId)) return "散兵坑工兵貨箱";
+        if (CRATE_MG.equals(crateId)) return "重機槍陣地貨箱";
+        if (CRATE_ARTILLERY.equals(crateId)) return "野戰火砲陣地貨箱";
+        return "戰略貨箱";
+    }
+
+    public static boolean setCarriedCrate(ServerPlayer sp, String crateId) {
+        return startCarryCrate(sp, crateId);
+    }
+
+    public static boolean startCarryCrate(ServerPlayer sp, String crateId) {
+        if (sp == null || !isCarryableCrateId(crateId)) return false;
+        if (isCarryingCrate(sp) || StarfallCarryState.isCarryingWounded(sp)) return false;
+        if (sp.isPassenger() || sp.isSpectator()) return false;
+
+        CARRIED_CRATE_BY_PLAYER.put(sp.getUUID(), crateId);
+        ((IEntityExtension) sp).getPersistentData().putString(NBT_CARRYING_CRATE, crateId);
+        if (sp.level() instanceof ServerLevel sl) {
+            StarfallHoloNetwork.broadcastCarryState(sl, sp.getId(), -1, "crate", crateId);
+            sl.playSound(null, sp.blockPosition(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.PLAYERS, 0.75f, 0.9f);
+        }
+        sp.displayClientMessage(Component.literal("§6[雙手搬運] §f已抱起 §e" + crateDisplayNameZh(crateId) + "§f（對卡車右鍵裝車／潛行右鍵放下）"), true);
+        return true;
+    }
+
+    public static boolean clearCarriedCrate(ServerPlayer sp) {
+        if (sp == null) return false;
+        boolean had = isCarryingCrate(sp);
+        clearCarryCrateState(sp);
+        return had;
+    }
+
+    public static void clearCarryCrateState(ServerPlayer sp) {
+        if (sp == null) return;
+        CARRIED_CRATE_BY_PLAYER.remove(sp.getUUID());
+        ((IEntityExtension) sp).getPersistentData().remove(NBT_CARRYING_CRATE);
+        if (sp.level() instanceof ServerLevel sl) {
+            StarfallHoloNetwork.broadcastCarryState(sl, sp.getId(), -1, "", "");
+        }
+    }
+
+    public static boolean dropCarriedCrate(ServerPlayer sp, boolean tryPlaceBlock) {
+        if (sp == null) return false;
+        String crateId = getCarriedCrateId(sp);
+        if (crateId.isEmpty()) return false;
+        clearCarryCrateState(sp);
+
+        if (sp.level() instanceof ServerLevel sl) {
+            BlockPos feet = sp.blockPosition();
+            if (tryPlaceBlock) {
+                BlockPos target = findSafeCratePlacePos(sl, feet, sp.getDirection());
+                if (target != null && placeCrateBlock(sl, target, crateId)) {
+                    sl.playSound(null, target, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.85f, 0.95f);
+                    sp.displayClientMessage(Component.literal("§e[已放下貨箱] §f" + crateDisplayNameZh(crateId)), true);
+                    return true;
+                }
+            }
+            spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.2, sp.getZ(), crateId);
+            sl.playSound(null, feet, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.85f);
+        }
+        return true;
+    }
+
+    private static BlockPos findSafeCratePlacePos(ServerLevel sl, BlockPos center, Direction facing) {
+        BlockPos[] candidates = new BlockPos[]{
+                center.relative(facing),
+                center,
+                center.north(),
+                center.south(),
+                center.east(),
+                center.west(),
+                center.above()
+        };
+        for (BlockPos p : candidates) {
+            if (!sl.isLoaded(p)) continue;
+            BlockState cur = sl.getBlockState(p);
+            if (cur.isAir() || cur.canBeReplaced()) {
+                BlockState below = sl.getBlockState(p.below());
+                if (!below.isAir() || p.equals(center)) {
+                    return p;
+                }
+            }
+        }
+        return null;
+    }
+
+    public static boolean placeCrateBlock(ServerLevel sl, BlockPos pos, String crateId) {
+        if (sl == null || pos == null || !isHeavyCrateId(crateId)) return false;
+        ResourceLocation rl = ResourceLocation.tryParse(crateId);
+        if (rl == null || !BuiltInRegistries.BLOCK.containsKey(rl)) return false;
+        Block blk = BuiltInRegistries.BLOCK.get(rl);
+        if (blk == Blocks.AIR) return false;
+        return sl.setBlock(pos, blk.defaultBlockState(), Block.UPDATE_ALL);
+    }
+
+    public static ItemEntity spawnProtectedCrateItem(ServerLevel sl, double x, double y, double z, String crateId) {
+        if (sl == null || !isHeavyCrateId(crateId)) return null;
+        ResourceLocation rl = ResourceLocation.tryParse(crateId);
+        Item item = rl != null ? BuiltInRegistries.ITEM.get(rl) : Items.AIR;
+        if (item == Items.AIR) return null;
+        ItemEntity ie = new ItemEntity(sl, x, y, z, new ItemStack(item, 1));
+        ie.setDefaultPickUpDelay();
+        protectCrateItemEntity(ie);
+        sl.addFreshEntity(ie);
+        return ie;
+    }
+
+    public static void protectCrateItemEntity(ItemEntity ie) {
+        if (ie == null) return;
+        ItemStack st = ie.getItem();
+        if (!isHeavyCrateStack(st)) {
+            StarfallVehicleFleetHelper.protectSpawnedCrateDrop(ie);
+            return;
+        }
+        ie.setUnlimitedLifetime();
+        ie.setInvulnerable(true);
+        ie.clearFire();
+        ie.addTag("sb_strategic_crate");
+    }
+
+    /** Consumed by KubeJS M3 loop to credit 16 refined alloy ingots per deposited crate into HQ shared pool. */
+    public static int pollPendingForgeDeposits(Player player) {
+        if (player == null) return 0;
+        Integer val = PENDING_FORGE_DEPOSITS.remove(player.getUUID());
+        return val == null ? 0 : val;
+    }
+
+    /** Consumed by KubeJS M3 loop to fill friendly outpost upkeep to 100%. */
+    public static List<String> pollPendingOutpostUnloads(Player player) {
+        if (player == null) return Collections.emptyList();
+        List<String> list = PENDING_OUTPOST_UNLOADS.remove(player.getUUID());
+        return list == null ? Collections.emptyList() : list;
+    }
+
+    // ---------------------------------------------------------------------
+    // Truck Cargo Bed (4-12 crates) & Fleet / Vehicle Utilities
+    // ---------------------------------------------------------------------
+
+    public static boolean isCargoTruckEntity(Entity entity) {
+        if (entity == null || !entity.isAlive()) return false;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        if (key == null) return false;
+        String id = key.toString();
+        if (id.contains("truck")) return true;
+        if (entity instanceof VehicleEntity ve) {
+            VehicleType vt = ve.getVehicleType();
+            return vt == VehicleType.CAR || vt == VehicleType.APC;
+        }
+        return false;
+    }
+
+    public static boolean isAircraftEntity(Entity entity) {
+        if (entity == null) return false;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        String id = key == null ? "" : key.toString().toLowerCase(Locale.ROOT);
+        if (id.contains("heli") || id.contains("mi_28") || id.contains("ah_6") || id.contains("uh_60")
+                || id.contains("ka_52") || id.contains("ch_47") || id.contains("drone")
+                || id.contains("a_10") || id.contains("j_16") || id.contains("ac_130")
+                || id.contains("ju_87") || id.contains("kv_16") || id.contains("tom_6")
+                || id.contains("airplane") || id.contains("plane") || id.contains("airship")) {
+            return true;
+        }
+        if (entity instanceof VehicleEntity ve) {
+            VehicleType vt = ve.getVehicleType();
+            return vt == VehicleType.HELICOPTER || vt == VehicleType.AIRPLANE
+                    || vt == VehicleType.DRONE || vt == VehicleType.AIRSHIP;
+        }
+        return false;
+    }
+
+    public static int getTruckCapacity(Entity vehicle) {
+        if (vehicle == null) return TRUCK_DEFAULT_CAPACITY;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(vehicle.getType());
+        String id = key == null ? "" : key.toString();
+        if (id.contains("truck")) return TRUCK_MAX_CAPACITY; // 12 crates for dedicated logistics truck
+        if (vehicle instanceof VehicleEntity ve) {
+            VehicleType vt = ve.getVehicleType();
+            if (vt == VehicleType.APC) return 6;
+            if (vt == VehicleType.CAR) return TRUCK_MIN_CAPACITY;
+        }
+        return TRUCK_MIN_CAPACITY;
+    }
+
+    public static List<String> getVehicleCrateList(Entity vehicle) {
+        if (vehicle == null) return new ArrayList<>();
+        CompoundTag pd = ((IEntityExtension) vehicle).getPersistentData();
+        ListTag list = pd.getList(NBT_TRUCK_CRATES, Tag.TAG_STRING);
+        List<String> out = new ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            String cid = list.getString(i);
+            if (!cid.isEmpty() && isHeavyCrateId(cid)) {
+                out.add(cid);
+            }
+        }
+        return out;
+    }
+
+    private static void saveVehicleCrateList(Entity vehicle, List<String> crates) {
+        if (vehicle == null) return;
+        CompoundTag pd = ((IEntityExtension) vehicle).getPersistentData();
+        ListTag list = new ListTag();
+        for (String c : crates) {
+            if (isHeavyCrateId(c)) list.add(StringTag.valueOf(c));
+        }
+        pd.put(NBT_TRUCK_CRATES, list);
+    }
+
+    public static int getVehicleCrateCount(Entity vehicle) {
+        int count = getVehicleCrateList(vehicle).size();
+        if (vehicle instanceof VehicleEntity ve) {
+            try {
+                int csize = ve.getContainerSize();
+                for (int i = 0; i < csize; i++) {
+                    ItemStack st = ve.getItem(i);
+                    if (isHeavyCrateStack(st)) {
+                        count += Math.max(1, st.getCount());
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return count;
+    }
+
+    public static boolean loadCrateIntoVehicle(ServerPlayer sp, Entity vehicle, String crateId) {
+        if (sp == null || vehicle == null || !isCarryableCrateId(crateId)) return false;
+        if (isAircraftEntity(vehicle)) {
+            sp.displayClientMessage(Component.literal("§c[禁空運規範] §f嚴禁將重型戰略貨箱裝載至任何飛行器！請改用卡車或陸地裝甲運輸。"), true);
+            return false;
+        }
+        int cap = getTruckCapacity(vehicle);
+        List<String> crates = getVehicleCrateList(vehicle);
+        int curTotal = getVehicleCrateCount(vehicle);
+        if (curTotal >= cap) {
+            sp.displayClientMessage(Component.literal("§c[貨斗已滿] §f該車輛貨斗容量已達上限 §e(" + curTotal + "/" + cap + " 箱)§f！"), true);
+            return false;
+        }
+        crates.add(crateId);
+        saveVehicleCrateList(vehicle, crates);
+        clearCarryCrateState(sp);
+        if (vehicle.level() instanceof ServerLevel sl) {
+            sl.playSound(null, vehicle.blockPosition(), SoundEvents.IRON_DOOR_CLOSE, SoundSource.PLAYERS, 0.8f, 1.1f);
+            sl.sendParticles(ParticleTypes.CRIT, vehicle.getX(), vehicle.getY() + 1.2, vehicle.getZ(), 8, 0.5, 0.3, 0.5, 0.02);
+        }
+        sp.displayClientMessage(Component.literal("§a[裝車完成] §f已將 §e" + crateDisplayNameZh(crateId) + "§f 裝入車斗（§b" + (curTotal + 1) + "/" + cap + " 箱§f）"), true);
+        return true;
+    }
+
+    public static String unloadOneCrateFromVehicle(Entity vehicle) {
+        if (vehicle == null) return "";
+        List<String> crates = getVehicleCrateList(vehicle);
+        if (!crates.isEmpty()) {
+            String popped = crates.remove(crates.size() - 1);
+            saveVehicleCrateList(vehicle, crates);
+            return popped;
+        }
+        if (vehicle instanceof VehicleEntity ve) {
+            try {
+                int csize = ve.getContainerSize();
+                for (int i = 0; i < csize; i++) {
+                    ItemStack st = ve.getItem(i);
+                    if (isHeavyCrateStack(st)) {
+                        ResourceLocation rl = BuiltInRegistries.ITEM.getKey(st.getItem());
+                        String id = rl == null ? "" : rl.toString();
+                        st.shrink(1);
+                        ve.setItem(i, st.isEmpty() ? ItemStack.EMPTY : st);
+                        return id;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return "";
+    }
+
+    public static int unloadAllCratesOfType(Entity vehicle, Set<String> wantedTypes) {
+        return unloadAllCrateIdsOfType(vehicle, wantedTypes).size();
+    }
+
+    public static List<String> unloadAllCrateIdsOfType(Entity vehicle, Set<String> wantedTypes) {
+        if (vehicle == null || wantedTypes == null || wantedTypes.isEmpty()) return Collections.emptyList();
+        List<String> purgedIds = new ArrayList<>();
+        List<String> crates = getVehicleCrateList(vehicle);
+        boolean listModified = false;
+        Iterator<String> it = crates.iterator();
+        while (it.hasNext()) {
+            String cid = it.next();
+            if (wantedTypes.contains(cid)) {
+                it.remove();
+                purgedIds.add(cid);
+                listModified = true;
+            }
+        }
+        if (listModified) saveVehicleCrateList(vehicle, crates);
+
+        if (vehicle instanceof VehicleEntity ve) {
+            try {
+                int csize = ve.getContainerSize();
+                for (int i = 0; i < csize; i++) {
+                    ItemStack st = ve.getItem(i);
+                    if (st.isEmpty()) continue;
+                    ResourceLocation rl = BuiltInRegistries.ITEM.getKey(st.getItem());
+                    if (rl != null && wantedTypes.contains(rl.toString())) {
+                        String id = rl.toString();
+                        int cnt = Math.max(1, st.getCount());
+                        for (int c = 0; c < cnt; c++) {
+                            purgedIds.add(id);
+                        }
+                        ve.setItem(i, ItemStack.EMPTY);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return purgedIds;
+    }
+
+    private static void handleVehicleCombatDestroy(Entity vehicle) {
+        if (vehicle == null || !(vehicle.level() instanceof ServerLevel sl)) return;
+        List<String> allDrops = new ArrayList<>();
+        List<String> crates = getVehicleCrateList(vehicle);
+        if (!crates.isEmpty()) {
+            allDrops.addAll(crates);
+            saveVehicleCrateList(vehicle, Collections.emptyList());
+        }
+        if (vehicle instanceof VehicleEntity ve) {
+            try {
+                int csize = ve.getContainerSize();
+                for (int i = 0; i < csize; i++) {
+                    ItemStack st = ve.getItem(i);
+                    if (st.isEmpty() || !isHeavyCrateStack(st)) continue;
+                    ResourceLocation rl = BuiltInRegistries.ITEM.getKey(st.getItem());
+                    if (rl != null) {
+                        String id = rl.toString();
+                        int cnt = Math.max(1, st.getCount());
+                        for (int c = 0; c < cnt; c++) {
+                            allDrops.add(id);
+                        }
+                    }
+                    ve.setItem(i, ItemStack.EMPTY);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        for (int i = 0; i < allDrops.size(); i++) {
+            double ox = ((i % 3) - 1) * 0.65;
+            double oz = ((i / 3) - 1) * 0.65;
+            spawnProtectedCrateItem(sl, vehicle.getX() + ox, vehicle.getY() + 0.4, vehicle.getZ() + oz, allDrops.get(i));
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Independent Player Fleet Cap & Garage Remote Tow Helpers
+    // ---------------------------------------------------------------------
+
+    public static int getFleetCap(MinecraftServer srv) {
+        if (srv == null) return 2;
+        CompoundTag p = StarfallWallPresets.getKubeJsPersistentData(srv);
+        if (p == null) return 2;
+        int wallLv = Math.max(1, p.getInt("sb_wall_lv"));
+        int garageLv = Math.max(wallLv, p.getInt("sb_garage_lv"));
+        return Math.max(2, Math.min(8, garageLv + 1));
+    }
+
+    public static List<Entity> getActivePlayerVehicles(ServerLevel sl) {
+        List<Entity> out = new ArrayList<>();
+        if (sl == null) return out;
+        for (Entity e : sl.getAllEntities()) {
+            if (e == null || !e.isAlive()) continue;
+            if (e.getTags().contains("sb_ai_convoy") || e.getTags().contains("sb_enemy_vehicle")) continue;
+            ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
+            if (key == null) continue;
+            String eid = key.toString();
+            if (!StarfallServerHotpaths.isSupportedVehicleId(eid) && !eid.startsWith("automobility:")) continue;
+            if (e instanceof VehicleEntity ve) {
+                if (ve.isWreck() || ve.getVehicleType() == VehicleType.DEFENSE) continue;
+            }
+            out.add(e);
+        }
+        return out;
+    }
+
+    public static int getActivePlayerVehicleCount(ServerLevel sl) {
+        return getActivePlayerVehicles(sl).size();
+    }
+
+    public static boolean canSpawnPlayerVehicle(ServerLevel sl) {
+        if (sl == null) return true;
+        return getActivePlayerVehicleCount(sl) < getFleetCap(sl.getServer());
+    }
+
+    public static String canRemoteTowVehicle(ServerLevel sl, Entity vehicle, long nowTick) {
+        if (sl == null || vehicle == null || !vehicle.isAlive()) return "INVALID_VEHICLE";
+        if (vehicle instanceof VehicleEntity ve && ve.isWreck()) return "INVALID_VEHICLE";
+        if (!vehicle.getPassengers().isEmpty()) return "OCCUPIED";
+        if (getVehicleCrateCount(vehicle) > 0) return "HAS_CARGO";
+        CompoundTag pd = ((IEntityExtension) vehicle).getPersistentData();
+        long lastCombat = pd.getLong(NBT_LAST_COMBAT_TICK);
+        if (lastCombat > 0L && (nowTick - lastCombat) < 1200L) {
+            return "IN_COMBAT";
+        }
+        return "OK";
+    }
+
+    public static boolean isVehicleOutOfCombat(Entity vehicle, long nowTick) {
+        if (vehicle == null) return false;
+        long lastCombat = ((IEntityExtension) vehicle).getPersistentData().getLong(NBT_LAST_COMBAT_TICK);
+        return lastCombat <= 0L || (nowTick - lastCombat) >= 1200L;
+    }
+
+    // ---------------------------------------------------------------------
+    // NeoForge Event Listeners
+    // ---------------------------------------------------------------------
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide()) return;
+        if (event.getEntity() instanceof ItemEntity ie) {
+            if (isHeavyCrateStack(ie.getItem())) {
+                protectCrateItemEntity(ie);
+            } else {
+                StarfallVehicleFleetHelper.protectSpawnedCrateDrop(ie);
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
+        if (event.getLevel().isClientSide()) return;
+        event.getAffectedEntities().removeIf(ent -> {
+            if (ent == null) return false;
+            if (ent.getTags().contains("sb_strategic_crate")) return true;
+            return (ent instanceof ItemEntity ie) && isHeavyCrateStack(ie.getItem());
+        });
+        Level lvl = event.getLevel();
+        event.getAffectedBlocks().removeIf(pos -> {
+            BlockState st = lvl.getBlockState(pos);
+            ResourceLocation key = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+            return key != null && isHeavyCrateId(key.toString());
+        });
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity().level().isClientSide()) return;
+        LivingEntity target = event.getEntity();
+        // Spawn protection check
+        long spawnProt = ((IEntityExtension) target).getPersistentData().getLong("sb_spawn_prot_until");
+        if (spawnProt > 0L && target.level().getGameTime() < spawnProt) {
+            event.setCanceled(true);
+            return;
+        }
+        // Prevent carrying-crate player from attacking with melee
+        if (event.getSource() != null && event.getSource().getEntity() instanceof Player attacker) {
+            if (isCarryingCrate(attacker)) {
+                event.setCanceled(true);
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onAttackEntity(AttackEntityEvent event) {
+        if (event.getEntity().level().isClientSide()) return;
+        if (isCarryingCrate(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    private static boolean isBlockedCarryCommand(String rawInput) {
+        if (rawInput == null || rawInput.isEmpty()) return false;
+        String cmd = rawInput.trim().toLowerCase(Locale.ROOT);
+        if (cmd.startsWith("/")) cmd = cmd.substring(1).trim();
+        int runIdx = cmd.lastIndexOf(" run ");
+        if (runIdx >= 0 && (cmd.startsWith("execute ") || cmd.startsWith("minecraft:execute "))) {
+            cmd = cmd.substring(runIdx + 5).trim();
+            if (cmd.startsWith("/")) cmd = cmd.substring(1).trim();
+        }
+        if (cmd.startsWith("minecraft:")) {
+            cmd = cmd.substring("minecraft:".length()).trim();
+        }
+        return cmd.startsWith("bastion rally")
+                || cmd.startsWith("bastion tp")
+                || cmd.equals("kill") || cmd.startsWith("kill ")
+                || cmd.equals("tp") || cmd.startsWith("tp ")
+                || cmd.equals("teleport") || cmd.startsWith("teleport ");
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onCommand(CommandEvent event) {
+        if (event.getParseResults() == null || event.getParseResults().getContext() == null) return;
+        var src = event.getParseResults().getContext().getSource();
+        if (src == null) return;
+        Entity ent = src.getEntity();
+        if (!(ent instanceof ServerPlayer sp)) return;
+        String raw = event.getParseResults().getReader().getString();
+        if (hasHeavyCratePayload(sp) || StarfallCarryState.isCarryingWounded(sp)) {
+            if (isBlockedCarryCommand(raw)) {
+                event.setCanceled(true);
+                sp.displayClientMessage(Component.literal("§c[防偷渡護欄] §f攜帶戰略貨箱或背負傷兵期間禁止使用集結／傳送／自殺回城！請先放下或交由卡車運送。"), false);
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onEntityMount(EntityMountEvent event) {
+        if (!event.isMounting() || event.getLevel().isClientSide()) return;
+        Entity rider = event.getEntityMounting();
+        Entity vehicle = event.getEntityBeingMounted();
+        if (rider instanceof ServerPlayer sp && vehicle != null) {
+            if (isCarryingCrate(sp)) {
+                event.setCanceled(true);
+                sp.displayClientMessage(Component.literal("§e[無法上車] §f雙手抱著戰略貨箱時無法直接駕駛載具！請先對卡車裝載或潛行右鍵放下。"), true);
+                return;
+            }
+            if (isAircraftEntity(vehicle) && hasHeavyCratePayload(sp)) {
+                event.setCanceled(true);
+                sp.displayClientMessage(Component.literal("§c[憲章第 7 條禁空運] §f嚴禁攜帶重型戰略貨箱搭乘任何飛行器／直升機！請改走公路卡車運輸。"), false);
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer sp)) return;
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        if (!(event.getLevel() instanceof ServerLevel sl)) return;
+
+        BlockPos pos = event.getPos();
+        BlockState st = sl.getBlockState(pos);
+        ResourceLocation blkKey = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+        String bid = blkKey == null ? "" : blkKey.toString();
+
+        // 1. If already carrying a crate:
+        if (isCarryingCrate(sp)) {
+            String crateId = getCarriedCrateId(sp);
+            // Deposit refined alloy crate at HQ Forge / Blast Furnace / Vault
+            if (CRATE_ALLOY.equals(crateId) && isHqForgeBlock(sl, pos, bid)) {
+                clearCarryCrateState(sp);
+                PENDING_FORGE_DEPOSITS.merge(sp.getUUID(), 1, Integer::sum);
+                sl.playSound(null, pos, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.9f, 1.15f);
+                sl.sendParticles(ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, 16, 0.4, 0.4, 0.4, 0.03);
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.CONSUME);
+                return;
+            }
+            // Unload ammo/medical supply crate at Outpost Core / Resupply Barrel
+            if ((CRATE_AMMO.equals(crateId) || CRATE_MEDICAL.equals(crateId)) && isOutpostSupplyPoint(sl, pos, bid)) {
+                clearCarryCrateState(sp);
+                PENDING_OUTPOST_UNLOADS.computeIfAbsent(sp.getUUID(), k -> new ArrayList<>())
+                        .add(pos.getX() + "," + pos.getZ() + "," + crateId);
+                sl.playSound(null, pos, SoundEvents.IRON_DOOR_OPEN, SoundSource.BLOCKS, 0.85f, 1.2f);
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.CONSUME);
+                return;
+            }
+            // Otherwise place crate down on Shift+RightClick or normal block click
+            BlockPos placeAt = st.canBeReplaced() ? pos : pos.relative(event.getFace() == null ? Direction.UP : event.getFace());
+            if (sl.getBlockState(placeAt).isAir() || sl.getBlockState(placeAt).canBeReplaced()) {
+                clearCarryCrateState(sp);
+                placeCrateBlock(sl, placeAt, crateId);
+                sl.playSound(null, placeAt, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.85f, 0.95f);
+                sp.displayClientMessage(Component.literal("§e[已放置貨箱] §f" + crateDisplayNameZh(crateId)), true);
+            } else {
+                dropCarriedCrate(sp, false);
+            }
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+            return;
+        }
+
+        // 2. If not carrying a crate and right-clicking a carryable crate block: pick up into Two-Arm Carry!
+        if (isCarryableCrateId(bid)) {
+            if (StarfallCarryState.isCarryingWounded(sp)) {
+                sp.displayClientMessage(Component.literal("§c[雙手佔用] §f背負傷兵期間無法抱起戰略貨箱！"), true);
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.FAIL);
+                return;
+            }
+            if (startCarryCrate(sp, bid)) {
+                sl.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.CONSUME);
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
+        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer sp)) return;
+        if (!isCarryingCrate(sp)) return;
+        if (sp.isShiftKeyDown()) {
+            dropCarriedCrate(sp, true);
+        } else {
+            sp.displayClientMessage(Component.literal("§e[武器已收起] §f雙手抱箱中無法使用武器或道具（對卡車右鍵裝載／潛行右鍵放下）"), true);
+        }
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.CONSUME);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer sp)) return;
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        Entity target = event.getTarget();
+        if (target == null) return;
+
+        // 1. Carrying crate + right-clicking a vehicle -> load into cargo bed (or reject if aircraft)
+        if (isCarryingCrate(sp)) {
+            String crateId = getCarriedCrateId(sp);
+            ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
+            String eid = key == null ? "" : key.toString();
+            if (StarfallServerHotpaths.isSupportedVehicleId(eid) || eid.startsWith("automobility:")) {
+                if (isCargoTruckEntity(target)) {
+                    loadCrateIntoVehicle(sp, target, crateId);
+                } else if (isAircraftEntity(target)) {
+                    sp.displayClientMessage(Component.literal("§c[憲章第 7 條禁空運] §f嚴禁將重型戰略貨箱裝載至直升機／飛行器！"), true);
+                } else {
+                    sp.displayClientMessage(Component.literal("§e[載具類型不符] §f請使用後勤卡車或裝甲運輸車裝載戰略貨箱。"), true);
+                }
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.CONSUME);
+                return;
+            }
+        }
+
+        // 2. Empty-handed Shift+RightClick on truck rear/body -> unload one crate into Two-Arm Carry
+        if (!isCarryingCrate(sp) && !StarfallCarryState.isCarryingWounded(sp) && sp.isShiftKeyDown() && isCargoTruckEntity(target)) {
+            if (getVehicleCrateCount(target) > 0) {
+                String unloaded = unloadOneCrateFromVehicle(target);
+                if (!unloaded.isEmpty()) {
+                    if (isCarryableCrateId(unloaded)) {
+                        startCarryCrate(sp, unloaded);
+                    } else if (sp.level() instanceof ServerLevel sl) {
+                        spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.2, sp.getZ(), unloaded);
+                    }
+                    event.setCanceled(true);
+                    event.setCancellationResult(InteractionResult.CONSUME);
+                    return;
+                }
+            }
+        }
+
+        // 3. Holding Repair Hammer on flipped/stuck vehicle -> 3s (60t) hydraulic upright flip
+        if (isHoldingRepairHammer(sp) && isFlippableVehicle(target)) {
+            boolean needsFlip = isVehicleFlippedOrStuck(target);
+            if (needsFlip) {
+                long nowTick = sp.server != null ? sp.server.getTickCount() : target.level().getGameTime();
+                FlipProgress fp = FLIP_PROGRESS.computeIfAbsent(sp.getUUID(), k -> new FlipProgress());
+                if (fp.vehicleUuid == null || !fp.vehicleUuid.equals(target.getUUID()) || (nowTick - fp.lastInteractTick) > 25L) {
+                    fp.vehicleUuid = target.getUUID();
+                    fp.holdTicks = 0;
+                }
+                fp.lastInteractTick = nowTick;
+                fp.holdTicks += 10; // each right-click/hold step advances 0.5s toward 3.0s (60 ticks)
+                int pct = Math.min(100, Math.round((fp.holdTicks / 60.0f) * 100.0f));
+                if (fp.holdTicks >= 60) {
+                    FLIP_PROGRESS.remove(sp.getUUID());
+                    performVehicleUprightFlip(sp, target);
+                } else {
+                    sp.displayClientMessage(Component.literal("§e[工程槌液壓頂升翻正] §f進度 §b" + pct + "%§f（持續按住右鍵達 3 秒翻正脫困）"), true);
+                    if (target.level() instanceof ServerLevel sl) {
+                        sl.playSound(null, target.blockPosition(), SoundEvents.PISTON_EXTEND, SoundSource.PLAYERS, 0.55f, 1.1f);
+                    }
+                }
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.CONSUME);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            FLIP_PROGRESS.remove(sp.getUUID());
+            PENDING_FORGE_DEPOSITS.remove(sp.getUUID());
+            PENDING_OUTPOST_UNLOADS.remove(sp.getUUID());
+            if (isCarryingCrate(sp)) {
+                dropCarriedCrate(sp, true);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLivingDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            FLIP_PROGRESS.remove(sp.getUUID());
+            if (isCarryingCrate(sp)) {
+                dropCarriedCrate(sp, true);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        MinecraftServer srv = event.getServer();
+        if (srv == null) return;
+        for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
+            if (isCarryingCrate(sp)) {
+                dropCarriedCrate(sp, true);
+            }
+        }
+        CARRIED_CRATE_BY_PLAYER.clear();
+        FLIP_PROGRESS.clear();
+    }
+
+    @SubscribeEvent
+    public static void onServerTickPost(ServerTickEvent.Post event) {
+        if (event == null || event.getServer() == null) return;
+        ensureFleetCallbackRegistered();
+        MinecraftServer srv = event.getServer();
+        CompoundTag p = StarfallWallPresets.getKubeJsPersistentData(srv);
+        boolean emptyPaused = p != null && p.getBoolean("sb_empty_paused");
+        boolean paused = p != null && p.getBoolean("sb_paused");
+        boolean afkPaused = p != null && p.getBoolean("sb_afk_paused");
+        int tick = srv.getTickCount();
+        long activeTick = (p != null && p.getLong("sb_m3_active_ticks") > 0L) ? p.getLong("sb_m3_active_ticks") : tick;
+
+        // 1. Carrying crate slowness, PlayerRevive bleeding auto-drop, vehicle eject, and sync
+        for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
+            if (sp == null || sp.isRemoved()) continue;
+            if (isCarryingCrate(sp)) {
+                if (StarfallBackpackBridge.isPlayerBleeding(sp)) {
+                    dropCarriedCrate(sp, true);
+                    continue;
+                }
+                if ((tick % 10) == 0) {
+                    sp.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 25, 0, true, false, true));
+                    if (sp.level() instanceof ServerLevel sl) {
+                        StarfallHoloNetwork.broadcastCarryState(sl, sp.getId(), -1, "crate", getCarriedCrateId(sp));
+                    }
+                }
+                if (sp.isPassenger() && sp.getVehicle() != null) {
+                    sp.stopRiding();
+                    dropCarriedCrate(sp, true);
+                }
+            }
+            // Also check Charter Row 7 airlift ban if a player inside an aircraft picks up a heavy crate
+            if ((tick % 10) == 5 && sp.isPassenger() && isAircraftEntity(sp.getVehicle()) && hasHeavyCratePayload(sp)) {
+                ejectHeavyCratesFromPlayerToGround(sp);
+                sp.displayClientMessage(Component.literal("§c[憲章第 7 條禁空運] §f飛行器禁止搭載重型戰略貨箱，貨箱已安全卸落地面！"), true);
+            }
+        }
+
+        if (emptyPaused || paused || afkPaused) return;
+
+        ServerLevel ow = srv.overworld();
+        if (ow == null) return;
+
+        // 2. Vehicle highway buff (Lv2/Lv3) vs Lv0 drag + aircraft heavy_crate cargo ban + road-blocker timer
+        if ((tick % 4) == 2) {
+            tickVehiclesHighwayAndCargo(srv, ow, p, tick, activeTick);
+        }
+
+        // 3. VTOL 18-22m high-altitude drone clearance & radar spotting
+        if ((tick % 4) == 0) {
+            tickVtolCombatDrones(srv, ow, p, tick);
+        }
+
+        // 4. Strategic ground ItemEntity fireproof protection
+        if ((tick % 20) == 13) {
+            for (Entity e : ow.getAllEntities()) {
+                if (e instanceof ItemEntity ie && isHeavyCrateStack(ie.getItem())) {
+                    protectCrateItemEntity(ie);
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Internal Helpers: Highway Buff, Aircraft Cargo Purge, Flip, VTOL Drones
+    // ---------------------------------------------------------------------
+
+    private static void ejectHeavyCratesFromPlayerToGround(ServerPlayer sp) {
+        if (!(sp.level() instanceof ServerLevel sl)) return;
+        Inventory inv = sp.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (!isHeavyCrateStack(st)) continue;
+            ResourceLocation key = BuiltInRegistries.ITEM.getKey(st.getItem());
+            String id = key == null ? "" : key.toString();
+            int cnt = Math.max(1, st.getCount());
+            inv.setItem(i, ItemStack.EMPTY);
+            for (int c = 0; c < cnt; c++) {
+                spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.3, sp.getZ(), id);
+            }
+        }
+        inv.setChanged();
+        if (sp.inventoryMenu != null) sp.inventoryMenu.broadcastChanges();
+    }
+
+    private static void tickVehiclesHighwayAndCargo(MinecraftServer srv, ServerLevel ow, CompoundTag p, long tick, long activeTick) {
+        int maxRoadLv = 1;
+        if (p != null) {
+            for (String k : p.getAllKeys()) {
+                if (k.startsWith("sb_wf_road_lv_")) {
+                    maxRoadLv = Math.max(maxRoadLv, p.getInt(k));
+                }
+            }
+        }
+        for (Entity e : ow.getAllEntities()) {
+            if (e == null || !e.isAlive()) continue;
+            if (e instanceof VehicleEntity veW && veW.isWreck()) continue;
+            ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
+            if (key == null) continue;
+            String eid = key.toString();
+            boolean isVeh = StarfallServerHotpaths.isSupportedVehicleId(eid) || eid.startsWith("automobility:");
+            if (!isVeh) continue;
+
+            // Aircraft heavy crate cargo rejection (preserves exact purged crate IDs)
+            if (isAircraftEntity(e)) {
+                List<String> purgedIds = unloadAllCrateIdsOfType(e, HEAVY_CRATES);
+                if (!purgedIds.isEmpty()) {
+                    for (int i = 0; i < purgedIds.size(); i++) {
+                        double ox = ((i % 3) - 1) * 0.4;
+                        double oz = ((i / 3) - 1) * 0.4;
+                        spawnProtectedCrateItem(ow, e.getX() + ox, e.getY() + 0.3, e.getZ() + oz, purgedIds.get(i));
+                    }
+                    if (e.getControllingPassenger() instanceof ServerPlayer sp) {
+                        sp.displayClientMessage(Component.literal("§c[禁空運] §f飛行器貨艙嚴禁裝載重型戰略貨箱，已自動卸出！"), true);
+                    }
+                }
+                continue;
+            }
+
+            // Track combat damage timestamp (pause-aware activeTick) for >= 60s out-of-combat garage tow check
+            if ((tick % 20) == 2 && e instanceof VehicleEntity veDmg) {
+                CompoundTag pdDmg = ((IEntityExtension) e).getPersistentData();
+                float curHp = veDmg.getHealth();
+                if (!pdDmg.contains("sb_prev_hull_hp")) {
+                    pdDmg.putFloat("sb_prev_hull_hp", curHp);
+                } else {
+                    float prevHp = pdDmg.getFloat("sb_prev_hull_hp");
+                    if (curHp + 0.05f < prevHp) {
+                        pdDmg.putLong(NBT_LAST_COMBAT_TICK, activeTick);
+                    }
+                    pdDmg.putFloat("sb_prev_hull_hp", curHp);
+                }
+            }
+
+            // Road speed buff / mud drag when driven
+            if (e.getControllingPassenger() instanceof Player) {
+                BlockPos below = e.blockPosition().below();
+                BlockState floorSt = ow.getBlockState(below);
+                ResourceLocation floorKey = BuiltInRegistries.BLOCK.getKey(floorSt.getBlock());
+                String floorId = floorKey == null ? "" : floorKey.toString();
+                Vec3 vel = e.getDeltaMovement();
+                double hSpeedSq = vel.x * vel.x + vel.z * vel.z;
+                if (hSpeedSq > 0.002 && hSpeedSq < 1.8) {
+                    boolean isHighwayBlock = "minecraft:gray_concrete".equals(floorId)
+                            || "minecraft:black_concrete".equals(floorId)
+                            || "factory_blocks:hazard".equals(floorId)
+                            || floorId.startsWith("citycraft:");
+                    boolean isMudOrCrater = "minecraft:mud".equals(floorId)
+                            || "minecraft:coarse_dirt".equals(floorId)
+                            || "minecraft:packed_mud".equals(floorId);
+                    if (isHighwayBlock) {
+                        double mult = (maxRoadLv >= 3) ? 1.24 : 1.15;
+                        e.setDeltaMovement(vel.x * mult, vel.y, vel.z * mult);
+                        e.hurtMarked = true;
+                    } else if (isMudOrCrater) {
+                        e.setDeltaMovement(vel.x * 0.78, vel.y, vel.z * 0.78);
+                        e.hurtMarked = true;
+                    }
+                }
+            }
+
+            // Track unattended road-blocker idle ticks (15m = 18000t)
+            if ((tick % 20) == 2 && !e.getTags().contains("sb_ai_convoy")) {
+                boolean empty = e.getPassengers().isEmpty() && getVehicleCrateCount(e) == 0;
+                CompoundTag pd = ((IEntityExtension) e).getPersistentData();
+                if (!empty) {
+                    pd.putInt(NBT_ROAD_IDLE_TICKS, 0);
+                } else {
+                    boolean playerNear = false;
+                    for (ServerPlayer sp : ow.players()) {
+                        if (!sp.isSpectator() && sp.distanceToSqr(e) <= (32.0 * 32.0)) {
+                            playerNear = true;
+                            break;
+                        }
+                    }
+                    if (playerNear) {
+                        pd.putInt(NBT_ROAD_IDLE_TICKS, 0);
+                    } else {
+                        BlockPos below = e.blockPosition().below();
+                        ResourceLocation fk = BuiltInRegistries.BLOCK.getKey(ow.getBlockState(below).getBlock());
+                        String fid = fk == null ? "" : fk.toString();
+                        boolean onRoad = "minecraft:gray_concrete".equals(fid)
+                                || "minecraft:black_concrete".equals(fid)
+                                || "minecraft:polished_andesite".equals(fid)
+                                || "minecraft:cobblestone".equals(fid)
+                                || "factory_blocks:hazard".equals(fid)
+                                || fid.startsWith("citycraft:");
+                        if (onRoad) {
+                            int nextIdle = pd.getInt(NBT_ROAD_IDLE_TICKS) + 20;
+                            pd.putInt(NBT_ROAD_IDLE_TICKS, nextIdle);
+                            if (nextIdle >= 18000 && p != null && p.getBoolean("sb_core_built")
+                                    && "OK".equals(canRemoteTowVehicle(ow, e, activeTick))) {
+                                double hqX = p.getInt("sb_core_x") + 16.5;
+                                double hqY = p.getInt("sb_core_y") + 1.0;
+                                double hqZ = p.getInt("sb_core_z") + 16.5;
+                                if (e.distanceToSqr(hqX, hqY, hqZ) > (40.0 * 40.0)) {
+                                    e.teleportTo(ow, hqX, hqY, hqZ, Collections.emptySet(), e.getYRot(), 0.0f);
+                                    pd.putInt(NBT_ROAD_IDLE_TICKS, 0);
+                                    p.putInt("sb_autotow_count", p.getInt("sb_autotow_count") + 1);
+                                    if (srv != null) {
+                                        srv.getPlayerList().broadcastSystemMessage(
+                                                Component.literal("§7[道路清障自動拖吊] §f偵測到無主空車阻塞公路超過 15 分鐘，已自動拖回主堡車場！"), false);
+                                    }
+                                }
+                            }
+                        } else {
+                            pd.putInt(NBT_ROAD_IDLE_TICKS, 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void tickVtolCombatDrones(MinecraftServer srv, ServerLevel ow, CompoundTag p, int tick) {
+        ensureDronReflection();
+        List<Integer> spottedIds = (tick % 20 == 0) ? new ArrayList<>() : null;
+
+        for (Entity e : ow.getAllEntities()) {
+            if (e == null || !e.isAlive()) continue;
+            ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
+            boolean isCtDrone = key != null && "celestech:combat_drone".equals(key.toString());
+            if (!isCtDrone && !e.getTags().contains("sb_ct_drone")) continue;
+
+            int surfY = ow.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, e.getBlockX(), e.getBlockZ());
+            double layerMin = surfY + 18.0;
+            double layerTarget = surfY + 20.0;
+            double layerMax = surfY + 22.0;
+
+            boolean returning = false;
+            boolean hasCombatTarget = false;
+            LivingEntity combatTarget = null;
+            BlockPos hangarPos = null;
+            String stateName = "";
+
+            if (dronCombateClass != null && dronCombateClass.isInstance(e)) {
+                try {
+                    Object stObj = mDronEstado != null ? mDronEstado.invoke(e) : null;
+                    stateName = stObj == null ? "" : stObj.toString();
+                    returning = mDronRegresando != null && Boolean.TRUE.equals(mDronRegresando.invoke(e));
+                    hangarPos = mDronHangar != null ? (BlockPos) mDronHangar.invoke(e) : null;
+                    combatTarget = fDronObjetivo != null ? (LivingEntity) fDronObjetivo.get(e) : null;
+                    hasCombatTarget = combatTarget != null && combatTarget.isAlive();
+
+                    if (mDronOrigenPatrulla != null && mDronSetOrigenPatrulla != null) {
+                        Vec3 orig = (Vec3) mDronOrigenPatrulla.invoke(e);
+                        if (orig != null && orig.y < layerMin) {
+                            mDronSetOrigenPatrulla.invoke(e, new Vec3(orig.x, layerTarget, orig.z));
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+
+            Vec3 vel = e.getDeltaMovement();
+            double y = e.getY();
+
+            if (returning && hangarPos != null) {
+                double dx = (hangarPos.getX() + 0.5) - e.getX();
+                double dz = (hangarPos.getZ() + 0.5) - e.getZ();
+                double hDist = Math.hypot(dx, dz);
+                if (hDist <= 3.5) {
+                    // VTOL vertical landing descent onto hangar pad
+                    double dy = (hangarPos.getY() + 1.0) - y;
+                    e.setDeltaMovement(dx * 0.12, Math.max(-0.28, Math.min(0.18, dy * 0.25)), dz * 0.12);
+                    e.hurtMarked = true;
+                    continue;
+                }
+            }
+
+            if (!returning && !"APARCADO".equals(stateName) && !"MUERTO".equals(stateName)) {
+                if (y < layerMin - 0.5 && !hasCombatTarget) {
+                    // VTOL vertical climb straight to 18-22m clearance layer
+                    e.setDeltaMovement(vel.x * 0.25, 0.42, vel.z * 0.25);
+                    e.hurtMarked = true;
+                } else if (!hasCombatTarget) {
+                    if (y < layerMin) {
+                        e.setDeltaMovement(vel.x, Math.max(vel.y, 0.22), vel.z);
+                        e.hurtMarked = true;
+                    } else if (y > layerMax + 2.0) {
+                        e.setDeltaMovement(vel.x, Math.min(vel.y, -0.14), vel.z);
+                        e.hurtMarked = true;
+                    }
+                } else {
+                    // Combat dive engagement: stay above target + 8m, dive tracers when closing
+                    double minAttackY = Math.max(surfY + 10.0, combatTarget.getY() + 8.0);
+                    if (y < minAttackY) {
+                        e.setDeltaMovement(vel.x, 0.28, vel.z);
+                        e.hurtMarked = true;
+                    }
+                    if ((tick % 8) == 0 && e.distanceToSqr(combatTarget) <= (42.0 * 42.0)) {
+                        ow.sendParticles(ParticleTypes.END_ROD, e.getX(), e.getY() - 0.2, e.getZ(), 2, 0.1, 0.1, 0.1, 0.02);
+                    }
+                }
+            }
+
+            if (spottedIds != null) {
+                AABB scan = new AABB(e.getX() - 32, e.getY() - 28, e.getZ() - 32, e.getX() + 32, e.getY() + 12, e.getZ() + 32);
+                for (LivingEntity le : ow.getEntitiesOfClass(LivingEntity.class, scan)) {
+                    if (le != null && le.isAlive() && StarfallServerHotpaths.isHostileEnemy(le) && !StarfallServerHotpaths.isFriendlyDefender(le)) {
+                        spottedIds.add(le.getId());
+                    }
+                }
+            }
+        }
+
+        if (spottedIds != null && !spottedIds.isEmpty()) {
+            List<Integer> limited = spottedIds.size() > 128 ? spottedIds.subList(0, 128) : spottedIds;
+            for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
+                StarfallHoloNetwork.sendSpottedEntities(sp, limited);
+            }
+        }
+    }
+
+    private static void ensureDronReflection() {
+        if (dronReflectionChecked) return;
+        dronReflectionChecked = true;
+        try {
+            Class<?> cls = Class.forName("com.crist.celestech.dron.DronCombate");
+            dronCombateClass = cls;
+            mDronEstado = cls.getMethod("estado");
+            mDronOrigenPatrulla = cls.getMethod("origenPatrulla");
+            mDronSetOrigenPatrulla = cls.getMethod("setOrigenPatrulla", Vec3.class);
+            mDronHangar = cls.getMethod("hangar");
+            mDronRegresando = cls.getMethod("regresando");
+            fDronObjetivo = cls.getDeclaredField("objetivoCombate");
+            fDronObjetivo.setAccessible(true);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isHoldingRepairHammer(Player pl) {
+        if (pl == null) return false;
+        ItemStack st = pl.getMainHandItem();
+        if (st.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(st.getItem());
+        return key != null && "starfall_bastion:repair_hammer".equals(key.toString());
+    }
+
+    private static boolean isFlippableVehicle(Entity target) {
+        if (target == null || !target.isAlive()) return false;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
+        if (key == null) return false;
+        String eid = key.toString();
+        return StarfallServerHotpaths.isSupportedVehicleId(eid) || eid.startsWith("automobility:");
+    }
+
+    public static boolean isVehicleFlippedOrStuck(Entity target) {
+        if (target == null) return false;
+        if (Math.abs(target.getXRot()) > 25.0f) return true;
+        if (target instanceof VehicleEntity ve) {
+            if (Math.abs(ve.getRoll()) > 25.0f || Math.abs(ve.getRollAngle()) > 25.0f) return true;
+        }
+        return target.horizontalCollision || target.isInWall();
+    }
+
+    public static void performVehicleUprightFlip(ServerPlayer sp, Entity target) {
+        if (target == null || !(target.level() instanceof ServerLevel sl)) return;
+        target.setXRot(0.0f);
+        target.xRotO = 0.0f;
+        if (target instanceof VehicleEntity ve) {
+            try {
+                ve.setRoll(0.0f);
+                ve.setPrevRoll(0.0f);
+                ve.setRollAngle(0.0f);
+                ve.setRollVelocity(0.0f);
+            } catch (Throwable ignored) {
+            }
+        }
+        target.setDeltaMovement(0.0, 0.25, 0.0);
+        target.teleportTo(target.getX(), target.getY() + 0.85, target.getZ());
+        target.hurtMarked = true;
+        sl.playSound(null, target.blockPosition(), SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.9f, 1.0f);
+        sl.sendParticles(ParticleTypes.CLOUD, target.getX(), target.getY() + 0.6, target.getZ(), 14, 0.6, 0.25, 0.6, 0.04);
+        if (sp != null) {
+            sp.displayClientMessage(Component.literal("§a[千斤頂翻正完成] §f載具已安全翻正並脫離彈坑！"), true);
+        }
+    }
+
+    private static boolean isHqForgeBlock(ServerLevel sl, BlockPos pos, String blockId) {
+        if (!"minecraft:blast_furnace".equals(blockId) && !"minecraft:anvil".equals(blockId)
+                && !"minecraft:smithing_table".equals(blockId) && !"oritech:machine_core_4".equals(blockId)
+                && !"oritech:foundry_block".equals(blockId)) {
+            return false;
+        }
+        CompoundTag p = StarfallWallPresets.getKubeJsPersistentData(sl.getServer());
+        if (p == null || !p.getBoolean("sb_core_built")) return false;
+        double dx = pos.getX() - p.getInt("sb_core_x");
+        double dz = pos.getZ() - p.getInt("sb_core_z");
+        return (dx * dx + dz * dz) <= (64.0 * 64.0);
+    }
+
+    private static boolean isOutpostSupplyPoint(ServerLevel sl, BlockPos pos, String blockId) {
+        if (!"minecraft:barrel".equals(blockId) && !"oritech:small_storage_block".equals(blockId)
+                && !"minecraft:beacon".equals(blockId) && !"minecraft:emerald_block".equals(blockId)) {
+            return false;
+        }
+        CompoundTag p = StarfallWallPresets.getKubeJsPersistentData(sl.getServer());
+        if (p == null) return false;
+        double dx = pos.getX() - p.getInt("sb_core_x");
+        double dz = pos.getZ() - p.getInt("sb_core_z");
+        return (dx * dx + dz * dz) > (80.0 * 80.0);
+    }
+}

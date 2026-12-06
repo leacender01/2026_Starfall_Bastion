@@ -42,19 +42,9 @@ function _sb_cmdExpeditionHub(_srv, _lvl, _p, _pl, _mode) {
   let _online = (_srv && _srv.players) ? Number(_srv.players.size()) : 0;
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§b§l[多人遠征集結中樞 v0.65.1] §f在線=" + _online + "人 §f職能=§e" + _sb_v651_roleZh(_role) + "\n", "color": "aqua" },
-        { "text": "[發出集結令] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion exp_hub rally" } },
-        { "text": "[切換:先鋒] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion squad_role vanguard" } },
-        { "text": "[切換:醫療] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion squad_role medic" } },
-        { "text": "[切換:工兵] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion squad_role engineer" } },
-        { "text": "[切換:駕駛]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion squad_role driver" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    if (typeof _sb_m5_openNativeTerminal === "function") {
+      _sb_m5_openNativeTerminal(_srv, _pl, "tactical_phone", null, -1, { rallies: _rallies, role: _role, online: _online });
+    }
     return { ok: true, rallies: _rallies, cdTick: _cdTick, last: _last, online: _online, panel: true };
   }
 
@@ -196,19 +186,9 @@ function _sb_cmdOutpostSupply(_srv, _lvl, _p, _pl, _mode) {
   let _dir = String(_p.getString("sb_sroute_dir") || "north");
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§6§l[前線據點補給線 v0.65.2] §f走廊=§e" + _sb_v652_dirZh(_dir) + " §f已投送=" + _drops + "\n", "color": "gold" },
-        { "text": "[空投前線補彈(60銅)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion outpost_supply drop" } },
-        { "text": "[走廊:北] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion supply_route north" } },
-        { "text": "[走廊:南] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion supply_route south" } },
-        { "text": "[據點簡報] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion outpost_board" } },
-        { "text": "[遠征集結]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion exp_hub panel" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    if (typeof _sb_m5_openNativeTerminal === "function") {
+      _sb_m5_openNativeTerminal(_srv, _pl, "outpost", null, -1, { drops: _drops, dir: _dir });
+    }
     return { ok: true, drops: _drops, cdTick: _cdTick, last: _last, dir: _dir, panel: true };
   }
 
@@ -363,18 +343,9 @@ function _sb_cmdVehHub(_srv, _lvl, _p, _pl, _mode) {
   let _doc = String(_p.getString("sb_veh_doc") || "assault");
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§6§l[載具作戰整補中樞 v0.65.3] §f準則=§e" + _sb_v653_docZh(_doc) + " §f整備=" + _uses + "\n", "color": "gold" },
-        { "text": "[車組抗火夜視(55銅)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion veh_hub tune" } },
-        { "text": "[準則:突擊] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion veh_doctrine assault" } },
-        { "text": "[準則:護航] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion veh_doctrine escort" } },
-        { "text": "[準則:偵察] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion veh_doctrine recon" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    if (typeof _sb_m5_openNativeTerminal === "function") {
+      _sb_m5_openNativeTerminal(_srv, _pl, "garage", null, -1, { uses: _uses, doc: _doc });
+    }
     return { ok: true, uses: _uses, cdTick: _cdTick, last: _last, doc: _doc, panel: true };
   }
 
@@ -445,22 +416,31 @@ function _sb_cmdVehDoctrine(_srv, _p, _pl, _mode) {
 
 function _sb_cmdConvoyLog(_srv, _p, _pl) {
   let _views = Number(_p.getInt("sb_convoy_views")) + 1;
-  let _prev = String(_p.getString("sb_convoy_last") || "");
   let _doc = String(_p.getString("sb_veh_doc") || "assault");
+  let _convoyMode = String(_p.getString("sb_convoy_mode") || "armed_escort");
   let _vehUses = Number(_p.getInt("sb_vehhub_uses"));
   let _opDrops = Number(_p.getInt("sb_opsup_drops"));
   let _rallies = Number(_p.getInt("sb_exphub_rallies"));
+  if (!_p.contains("sb_convoy_mode")) _p.putString("sb_convoy_mode", _convoyMode);
+  if (!_p.contains("sb_convoy_log_json")) _p.putString("sb_convoy_log_json", "[]");
 
-  let _snap = "doc=" + _doc + "|veh=" + _vehUses + "|drop=" + _opDrops + "|rally=" + _rallies;
+  let _m3Entries = 0;
+  try {
+    let _parsed = JSON.parse(String(_p.getString("sb_convoy_log_json") || "[]"));
+    if (Array.isArray(_parsed)) _m3Entries = _parsed.length;
+  } catch (_eLog) {}
+
+  let _snap = "mode=" + _convoyMode + "|doc=" + _doc + "|veh=" + _vehUses + "|drop=" + _opDrops + "|rally=" + _rallies + "|m3=" + _m3Entries;
   _p.putInt("sb_convoy_views", _views);
   _p.putString("sb_convoy_last", _snap);
 
+  let _modeZh = _convoyMode === "background_direct" ? "背景直達" : "武裝護衛";
   _sb_v653_msg(
     _pl,
-    "§b[車隊與遠征日誌 #" + _views + "] §f準則=" + _sb_v653_docZh(_doc) + "｜載具整備=" + _vehUses +
-    "｜前線空投=" + _opDrops + "｜遠征集結=" + _rallies + (_prev.length < 0 ? _prev : "")
+    "§b[車隊與遠征日誌 #" + _views + "] §fAI模式=" + _modeZh + "｜準則=" + _sb_v653_docZh(_doc) +
+    "｜載具整備=" + _vehUses + "｜前線空投=" + _opDrops + "｜遠征集結=" + _rallies + "｜M3紀錄=" + _m3Entries
   );
-  return { ok: true, views: _views, snap: _snap };
+  return { ok: true, views: _views, snap: _snap, convoyMode: _convoyMode, m3Entries: _m3Entries };
 }
 
 // ==== from starfall_mod_v066_0_expedition_milestone.js ====
@@ -509,18 +489,9 @@ function _sb_cmdWarfrontMaster(_srv, _lvl, _p, _pl, _mode) {
   let _doc = String(_p.getString("sb_veh_doc") || "assault");
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§6§l[前線戰區總控指揮 v0.66] §f職能=" + _sb_v660_roleZh(_role) + " §f走廊=" + _sb_v660_dirZh(_dir) + " §f準則=" + _sb_v660_docZh(_doc) + "\n", "color": "gold" },
-        { "text": "[全軍出征部署] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion warfront_master deploy" } },
-        { "text": "[遠征集結] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion exp_hub panel" } },
-        { "text": "[據點補給] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion outpost_supply panel" } },
-        { "text": "[載具整補] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion veh_hub panel" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    if (typeof _sb_m5_openNativeTerminal === "function") {
+      _sb_m5_openNativeTerminal(_srv, _pl, "sand_table", null, -1, { uses: _uses, role: _role, dir: _dir, doc: _doc });
+    }
     return { ok: true, uses: _uses, cdTick: _cdTick, role: _role, dir: _dir, doc: _doc, panel: true };
   }
 
@@ -753,19 +724,9 @@ function _sb_cmdBalanceHub(_srv, _lvl, _p, _pl, _mode) {
   let _regenTot = Number(_p.getInt("sb_core_regen_total"));
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§b§l[星殞平衡與核心維護中樞 v0.67] §f核心=" + _coreHp + "/" + _coreMax + " §f隨從上限=2x3=6名\n", "color": "aqua" },
-        { "text": "[全面體檢(audit)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion balance_hub audit" } },
-        { "text": "[購買維修包(80銅)] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion core_kit buy" } },
-        { "text": "[戰線平衡] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion lane_balance" } },
-        { "text": "[主堡派兵] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion citadel_dispatch status" } },
-        { "text": "[自然回血]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion core_regen" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    if (typeof _sb_m5_openNativeTerminal === "function") {
+      _sb_m5_openNativeTerminal(_srv, _pl, "sand_table", null, -1, { uses: _uses, coreHp: _coreHp, coreMax: _coreMax });
+    }
     return { ok: true, uses: _uses, last: _last, cdTick: _cdTick, panel: true };
   }
 
@@ -858,7 +819,7 @@ function _sb_cmdRoadStatus(_srv, _p, _pl) {
       _audTxt = "§f｜5×4 全線車道檢查=§a" + _aud.waypoints + " 處斷面全部暢通";
     } else {
       let _s0 = _aud.samples[0];
-      _audTxt = "§f｜5×4 車道阻擋=§c" + _aud.blocked + " 格§f（例如 §e" + _s0.x + ", " + _s0.y + ", " + _s0.z + "§f）→ 輸入 §a/bastion road_status fix§f 一鍵清除自然阻擋";
+      _audTxt = "§f｜5×4 車道阻擋=§c" + _aud.blocked + " 格§f（例如 §e" + _s0.x + ", " + _s0.y + ", " + _s0.z + "§f）→ 可於修復鐵槌工程輪盤清理路障";
     }
   }
 

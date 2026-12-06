@@ -19,7 +19,7 @@
     -0.413,
     -0.038
   ],
-  "TurretControllerIndex": 1,
+  "TurretControllerIndex": 0,
   "OBB": [
     {
       "Size": [
@@ -191,6 +191,7 @@
       },
       "CanRotateHead": false,
       "Weapons": [
+        "Cannon",
         "Rocket",
         "DriverMissile",
         "DriverAAMissile"
@@ -237,7 +238,6 @@
       "MinYaw": -110,
       "MaxYaw": 110,
       "Weapons": [
-        "Cannon",
         "PassengerMissile",
         "SeekMissile"
       ],

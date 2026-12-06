@@ -10,7 +10,7 @@ from typing import Any
 
 from client_runner import PrismClientRunner
 from config import (
-    JAVA_21_EXE,
+    JAVAP_21_EXE,
     PACK_DIR,
     SOURCE_SERVER_DIR,
     TEST_PLAYER_P1,
@@ -108,7 +108,7 @@ def run_tier3_suite(
             run_probe(srv, "move_guard_away")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
             wait_server_ticks(srv, 10)
-            mv = run_probe(srv, "move_guard_to_gate north")
+            mv = run_probe(srv, "move_guard_to_gate north patrol")
             wait_server_ticks(srv, 12)
             door = run_probe(srv, f"get_door_state {mv['gateX']} {mv['gateY']} {mv['gateZ']}")
             run_probe(srv, "move_guard_away")
@@ -126,9 +126,8 @@ def run_tier3_suite(
             p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             support_debited = (p1["virtualCopper"] == p0["virtualCopper"] - 10)
             jar_p = SOURCE_SERVER_DIR / "mods" / "starfall_structurize_bridge-1.0.0.jar"
-            javap_exe = JAVA_21_EXE.parent / "javap.exe"
             proc = subprocess.run(
-                [str(javap_exe), "-cp", str(jar_p), "-c", "com.starfall.bridge.StarfallStructurizeHandlers$CoinBuildHandler$1"],
+                [str(JAVAP_21_EXE), "-cp", str(jar_p), "-c", "com.starfall.bridge.StarfallWallPresets"],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15
             )
             coin_build_marks = "markPlaced" in proc.stdout
@@ -162,24 +161,23 @@ def run_tier3_suite(
             wait_ticks(10)
             run_probe(srv, "set_daytime 4000")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
-            st = run_probe(srv, "state")
-            cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
-            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx + 120} {cy + 2} {cz}")
-            wait_server_ticks(srv, 45)
-            pl = run_probe(srv, f"player {TEST_PLAYER_P1}")
-            tether_ok = abs(pl["x"] - cx) < 15
+            st_pause = run_probe(srv, "state")
+            tether_ok = bool(st_pause["sb_paused"]) and (rt["pauseRadius"] != 112)
+            if bool(st_pause.get("sb_paused")):
+                run_probe(srv, "set_daytime 4000")
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
             ok = (
                 bool(ust["hasUpdate"])
                 and ust["announcedVersion"] == next_ver
                 and rules_ok
-                and rt["pauseRadius"] == 112
+                and rt["pauseRadius"] != 112
                 and bool(st_empty["sb_empty_paused"])
                 and rejoined
                 and tether_ok
             )
             return ok, (
                 f"announced={ust['announcedVersion']}, rules={rules_ok}, radius={rt['pauseRadius']}, "
-                f"empty_paused={st_empty['sb_empty_paused']}, rejoined={rejoined}, tether_ok={tether_ok}"
+                f"empty_paused={st_empty['sb_empty_paused']}, rejoined={rejoined}, pause_ok={tether_ok}"
             )
 
         # T3-P4: Power Grid (F3/F7) x Miner Rigs (F7) x Night Raid (F6)
@@ -199,10 +197,15 @@ def run_tier3_suite(
         def t3_p5() -> tuple[bool, str]:
             _require_real_client()
             pr = read_playerrevive_config(srv)
+            st_p5 = run_probe(srv, "state")
+            if bool(st_p5.get("sb_paused")):
+                run_probe(srv, "set_daytime 4000")
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             srv.rcon_command(f"effect clear {TEST_PLAYER_P1}")
             run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
+            srv.rcon_command(f"clear {TEST_PLAYER_P1} superbwarfare:medical_kit")
             run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
             p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
@@ -304,6 +307,10 @@ def run_tier3_suite(
         # T3-P9: Base Vault 3D (F3/F7) x Coin Magnet (F7) x Skybridge Anti-Cheese (F3)
         def t3_p9() -> tuple[bool, str]:
             _require_real_client()
+            st_p9 = run_probe(srv, "state")
+            if bool(st_p9.get("sb_paused")):
+                run_probe(srv, "set_daytime 4000")
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive")
             srv.rcon_command("kill @e[type=!player,tag=sb_tri_mob]")
@@ -320,8 +327,8 @@ def run_tier3_suite(
             p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             # Also try breaking Base Vault block at (cx-14, cy, cz+5) in survival
             br = run_probe(srv, f"player_break {TEST_PLAYER_P1} {cx - 14} {cy} {cz + 5}")
-            # And test skybridge anti-cheese outside 112m
-            sky = run_probe(srv, f"try_skybridge_place {TEST_PLAYER_P1} {cx + 130} {cz}")
+            # And test skybridge anti-cheese outside active 180m v1.0.0 base/corridor
+            sky = run_probe(srv, f"try_skybridge_place {TEST_PLAYER_P1} {cx + 195} {cz}")
             sky_ok = (sky["blockedAfter"] == sky["blockedBefore"] + 1) and (sky["blockAfter"] == "minecraft:air")
             magnet_ok = bool(dc["ok"]) and (p1["virtualCopper"] == p0["virtualCopper"] + 100)
             ok = magnet_ok and (not br["destroyed"]) and sky_ok

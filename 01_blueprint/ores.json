@@ -1,12 +1,16 @@
 {
   "primary_worldgen_mod": "factory_worldgen",
   "disabled_ore_mods": [
-    "oritech"
+    "oritech",
+    "celestech",
+    "ae2"
   ],
   "surface_crust_rules": {
     "thin_crust_blocks": 8,
     "disable_underground_caves": true,
-    "surface_ore_nodes": true
+    "surface_ore_nodes": true,
+    "three_resource_economy": true,
+    "mine_crate_output": "starfall_bastion:refined_alloy_crate"
   },
   "ores": [
     {
@@ -57,33 +61,6 @@
     {
       "id": "minecraft:diamond_ore",
       "item": "minecraft:diamond",
-      "min_y": -64,
-      "max_y": 32,
-      "min_per_chunk": 0,
-      "max_per_chunk": 120,
-      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
-    },
-    {
-      "id": "oritech:nickel_ore",
-      "item": "oritech:nickel_ingot",
-      "min_y": -32,
-      "max_y": 96,
-      "min_per_chunk": 0,
-      "max_per_chunk": 200,
-      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
-    },
-    {
-      "id": "oritech:deepslate_platinum_ore",
-      "item": "oritech:platinum_ingot",
-      "min_y": -64,
-      "max_y": 32,
-      "min_per_chunk": 0,
-      "max_per_chunk": 120,
-      "biomes": ["minecraft:plains", "minecraft:desert", "minecraft:savanna"]
-    },
-    {
-      "id": "oritech:deepslate_uranium_ore",
-      "item": "oritech:raw_uranium",
       "min_y": -64,
       "max_y": 32,
       "min_per_chunk": 0,

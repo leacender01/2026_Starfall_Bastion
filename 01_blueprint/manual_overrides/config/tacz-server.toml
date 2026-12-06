@@ -1,8 +1,8 @@
 [interact_key]
 	#These whitelist blocks can be interacted with when the interact key is pressed
-	InteractKeyWhitelistBlocks = []
+	InteractKeyWhitelistBlocks = ["minecraft:chest", "minecraft:trapped_chest", "minecraft:barrel", "minecraft:iron_door", "minecraft:oak_door", "minecraft:stone_button", "minecraft:polished_blackstone_button", "minecraft:lever", "starfall_bastion:refined_alloy_crate", "starfall_bastion:ammo_supply_crate", "starfall_bastion:medical_supply_crate", "starfall_bastion:foxhole_crate", "starfall_bastion:mg_emplacement", "starfall_bastion:field_artillery", "lightmanscurrency:terminal", "lightmanscurrency:cash_register"]
 	#These whitelist entities can be interacted with when the interact key is pressed
-	InteractKeyWhitelistEntities = []
+	InteractKeyWhitelistEntities = ["easy_npc:humanoid", "tacz_turrets:turret", "tacz_turrets:sentry_turret", "minecraft:player"]
 	#These blacklist blocks can be interacted with when the interact key is pressed
 	InteractKeyBlacklistBlocks = []
 	#These blacklist entities can be interacted with when the interact key is pressed
@@ -26,7 +26,7 @@
 	#All head shot damage number is multiplied by this factor
 	# Default: 1.0
 	# Range: 0.0 ~ 1.7976931348623157E308
-	HeadShotBaseMultiplier = 1.0
+	HeadShotBaseMultiplier = 1.6
 	#The movement speed will decrease per kg of weight. 0.015 means 1.5% speed decrease per kg. Set a negative value to disable this feature
 	# Default: 0.015
 	# Range: -1.0 ~ 1.7976931348623157E308
@@ -55,7 +55,7 @@
 	# Range: 0.0 ~ 90.0
 	CrawlMaxDownAngle = 30.0
 	#Use only move or stand hip-fire inaccuracy while not on the ground, including jumping and falling. Ignore aiming, prone, and sneaking inaccuracy
-	UseHipFireInaccuracyWhileAirborne = false
+	UseHipFireInaccuracyWhileAirborne = true
 	#Enable the recipe limit of default gunsmith table or not
 	EnableDefaultGunSmithTableFilter = true
 	#The farthest distance for the server to send bullet hit block effect packets, 0 means no limit

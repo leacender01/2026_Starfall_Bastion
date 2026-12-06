@@ -182,6 +182,9 @@ def _write_deterministic_jar(cls_dir: Path, toml_path: Path, dist_jar: Path) -> 
     mixins_json = SIDECAR_DIR / "starfall_structurize_bridge.mixins.json"
     if os.path.isfile(win_long_path(mixins_json)):
         entries.append(("starfall_structurize_bridge.mixins.json", mixins_json))
+    ss_plugin = SIDECAR_DIR / "shouldersurfing_plugin.json"
+    if os.path.isfile(win_long_path(ss_plugin)):
+        entries.append(("shouldersurfing_plugin.json", ss_plugin))
     for cpath in sorted(cls_dir.rglob("*.class")):
         arc = cpath.relative_to(cls_dir).as_posix()
         entries.append((arc, cpath))
@@ -222,6 +225,24 @@ def build_sidecar(*, sync_instances: bool = True, update_mod_list: bool = True) 
     if os.path.exists(win_long_path(cls_dir)):
         shutil.rmtree(win_long_path(cls_dir))
     ensure_dir(cls_dir)
+
+    # Extract jar-in-jar dependencies (e.g., SmartBrainLib inside tacz_turrets) for javac classpath only.
+    nested_dir = cls_dir / "_nested_jars"
+    ensure_dir(nested_dir)
+    for jp in list(jars):
+        if not jp.lower().endswith(".jar"):
+            continue
+        try:
+            with zipfile.ZipFile(win_long_path(Path(jp)), "r") as zf:
+                for name in zf.namelist():
+                    low = name.lower()
+                    if low.startswith("meta-inf/jars/") and low.endswith(".jar") and "smartbrainlib" in low:
+                        out_jar = nested_dir / Path(name).name
+                        with open(win_long_path(out_jar), "wb") as out_fh:
+                            out_fh.write(zf.read(name))
+                        jars.append(out_jar.resolve().as_posix())
+        except Exception:
+            pass
 
     dist_jar = SIDECAR_DIR / "dist" / JAR_NAME
     class_count = 0

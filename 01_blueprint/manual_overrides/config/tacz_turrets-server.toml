@@ -1,5 +1,5 @@
 #Whether turrets need ammo.
-consumeAmmo = false
+consumeAmmo = true
 #Gun types that use the sniper range.
 sniperGunTypes = ["sniper"]
 #If false, turrets will be immune to damage.
@@ -67,7 +67,7 @@ betterTargeting = true
 #Turrets with a gun look around when they have no target.
 idleLookAround = true
 #Enable player damage.
-damagePlayers = true
+damagePlayers = false
 #Turrets defend their owner.
 protectOwner = true
 #Turrets spare their owner's teammates via vanilla or modded methods such as FTB Teams or Open Parties and Claims.

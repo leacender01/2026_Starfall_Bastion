@@ -144,7 +144,7 @@ function _sb_callOrbitalDropPod(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_mode, _sb_f
   let _tlv = Math.min(5, ((typeof _sb_getTroopLevel === "function") ? _sb_getTroopLevel(_sb_p) : 2) + 1);
   let _UUIDd = _sb_cls("java.util.UUID");
   let _owUuid = (_targetPl && _targetPl.uuid) ? _targetPl.uuid : _UUIDd.fromString("00000000-0000-4000-8000-535441524641");
-  let _types = ["recruits:recruit_shieldman", "recruits:crossbowman"];
+  let _types = ["easy_npc:humanoid", "easy_npc:humanoid"];
   let _labels = ["§b[星隕空降重盾兵]", "§b[星隕空降突擊兵]"];
   for (let _gi = 0; _gi < _types.length; _gi++) {
     try {
@@ -403,7 +403,7 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
   let _meta = {
     bunker: { zh: "火力掩體哨站", color: "§c", desc: "架設自動供電砲塔碉堡與外圍尖刺陣" },
     medbay: { zh: "野戰機庫／醫護站", color: "§a", desc: "掛載微縮 MFFS 防護架＋站內自動回血補甲＋修補戰車" },
-    ae2_hub: { zh: "AE2／Tempad 前進補網點", color: "§b", desc: "無冷卻量子補彈補甲＋Tempad 時間門直連＋砲塔供電中繼" },
+    ae2_hub: { zh: "前哨補給傳送樞紐", color: "§b", desc: "無冷卻前線補彈補甲＋安全區傳送樞紐＋砲塔供電中繼" },
     motor_depot: { zh: "裝甲整備基地", color: "§6", desc: "載具維修塢效率強化＋重型裝甲整備＋野戰油料補給" }
   }[_spec];
   if (!_meta) {
@@ -554,8 +554,8 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
   } else if (_spec === "ae2_hub") {
     _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy, _oz + 4, "ae2:controller", "minecraft:iron_block");
     _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy, _oz + 4, "ae2:fluix_block", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 1, _oz + 4, "ae2:crafting_terminal", "minecraft:sea_lantern");
-    _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 1, _oz + 4, "tempad:timedoor_projector", "minecraft:crying_obsidian");
+    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 1, _oz + 4, "minecraft:beacon", "minecraft:sea_lantern");
+    _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 1, _oz + 4, "minecraft:lodestone", "minecraft:crying_obsidian");
     _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 2, _oz + 4, "celestech:star_radar", "minecraft:sea_lantern");
   } else if (_spec === "motor_depot") {
     for (let _dx = 3; _dx <= 6; _dx++) {
@@ -753,12 +753,17 @@ function _sb_cmdVehicleRearm(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) {
 function _sb_spawnAntiArmorTrooper(_sb_lvl, _sb_x, _sb_y, _sb_z, _sb_cx, _sb_cy, _sb_cz) {
   if (!_sb_lvl) return null;
   try {
-    let _m = _sb_lvl.createEntity("minecraft:pillager");
+    let _m = null;
+    try { _m = _sb_lvl.createEntity("easy_npc:humanoid"); } catch (_eCrAa) {}
     if (!_m) _m = _sb_lvl.createEntity("minecraft:zombie");
     if (!_m) return null;
     if (!_sb_safeSetEntityPos(_m, _sb_x + 0.5, _sb_y, _sb_z + 0.5)) return null;
     _m.addTag("sb_anti_armor");
     _m.addTag("sb_lane_enemy");
+    _m.addTag("sb_event_mob");
+    _m.addTag("sb_enemy_humanoid");
+    _m.addTag("sb_role_at");
+    _m.addTag("sb_tactical_ai");
     let _Comp = _sb_cls("net.minecraft.network.chat.Component");
     _m.setCustomName(_Comp.literal("§4§l[反裝甲火箭兵]"));
     _m.setCustomNameVisible(true);
@@ -1656,7 +1661,7 @@ function _sb_upgradeOutpostGarrison(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOv
   let _oz = _op.z;
   let _spawned = 0;
   if (typeof _sb_spawnLaneUnit === "function") {
-    let _reinfTypes = ["recruits:recruit_shieldman", "recruits:crossbowman"];
+    let _reinfTypes = ["easy_npc:humanoid", "easy_npc:humanoid"];
     let _lbl = (_nextLv >= 2) ? ("§b[前哨精銳駐軍Lv" + _nextLv + " " + _op.code + "]") : ("§a[前哨駐軍Lv1 " + _op.code + "]");
     for (let _ri = 0; _ri < _reinfTypes.length; _ri++) {
       let _u = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _reinfTypes[_ri], _ox + (_ri === 0 ? -3 : 3), _oy, _oz + 3, true, _lbl, _op.lane, _sb_p, null);
@@ -1863,7 +1868,7 @@ function _sb_tickOutpostResupply(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
         if (_rLv >= 2) {
           try { _e.addEffect(new _MobEff(_MobEffs.DAMAGE_RESISTANCE, 60, 0, true, false)); } catch (_eDs) {}
         }
-        if (_et === "recruits:bowman" || _et === "recruits:crossbowman") {
+        if (_e.tags && (_e.tags.contains("sb_role_bowman") || _e.tags.contains("sb_role_crossbowman"))) {
           try {
             let _eInv = (typeof _e.getInventory === "function") ? _e.getInventory() : null;
             if (_eInv && Number(_eInv.countItem(_arrowItem)) < 16) {
@@ -2038,16 +2043,11 @@ function _sb_cmdAe2Status(_srv, _lvl, _p, _pl, _mode) {
 
   if (_m === "panel" && _srv && _pl != null) {
     try {
-      let _pname = String(_pl.scoreboardName);
       let _panel = [
-        "",
-        { "text": "§b§l[AE2 數位產線中樞 v0.64.1] §fAE2=" + (_unlocked ? "§a已解鎖" : "§e未解鎖") + " §f軌道出口=§6" + _exports + "\n", "color": "aqua" },
-        { "text": "[執行產線體檢] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ae2_ops audit" } },
-        { "text": "[備料:彈藥優先] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion auto_stock ammo_first" } },
-        { "text": "[備料:建材優先] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion auto_stock build_first" } },
-        { "text": "[備料:均衡]", "color": "white", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion auto_stock balanced" } }
+        "§b§l[AE2 數位產線中樞] §fAE2=" + (_unlocked ? "§a已解鎖" : "§e未解鎖") + " §f軌道出口=§6" + _exports,
+        "§7指令: §a/bastion ae2_ops audit §7| §c/bastion auto_stock ammo_first §7| §e/bastion auto_stock build_first §7| §f/bastion auto_stock balanced"
       ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
+      for (let _pi = 0; _pi < _panel.length; _pi++) _pl.tell(_panel[_pi]);
     } catch (_ePn) {}
     return { ok: true, runs: _runs, last: _last, unlocked: _unlocked, exports: _exports, panel: true };
   }
@@ -2102,6 +2102,7 @@ function _sb_cmdAutoStock(_srv, _p, _pl, _mode) {
 }
 
 BlockEvents.rightClicked("ae2:controller", _sb_ev => {
+  let _shouldCancel = false;
   try {
     let _srv = _sb_ev.server;
     let _pl = _sb_ev.player;
@@ -2111,8 +2112,11 @@ BlockEvents.rightClicked("ae2:controller", _sb_ev => {
     let _clicks = Number(_p.getInt("sb_ae2_clicks")) + 1;
     _p.putInt("sb_ae2_clicks", _clicks);
     _sb_cmdAe2Status(_srv, _srv.overworld(), _p, _pl, "panel");
-    _sb_ev.cancel();
+    _shouldCancel = true;
   } catch (_eAe2Clk) {}
+  if (_shouldCancel) {
+    _sb_ev.cancel();
+  }
 });
 
 // ==== from starfall_mod_v064_2_industry_grid.js ====
@@ -2140,16 +2144,11 @@ function _sb_cmdMinerHub(_srv, _lvl, _p, _pl, _mode) {
 
   if (_m === "panel" && _srv && _pl != null) {
     try {
-      let _pname = String(_pl.scoreboardName);
       let _panel = [
-        "",
-        { "text": "§6§l[星殞採礦與電力中樞 v0.64.2] §f電廠=Lv" + _pwrLv + "(" + _pwrHp + "%) §f配電=§e" + _balMode + "\n", "color": "gold" },
-        { "text": "[陣列激勵(boost)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion miner_hub boost" } },
-        { "text": "[配電:工業] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion power_balance industry" } },
-        { "text": "[配電:防禦] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion power_balance defense" } },
-        { "text": "[AE2產線]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ae2_ops panel" } }
+        "§6§l[星殞採礦與電力中樞] §f電廠=Lv" + _pwrLv + "(" + _pwrHp + "%) §f配電=§e" + _balMode,
+        "§7指令: §a/bastion miner_hub boost §7| §e/bastion power_balance industry §7| §b/bastion power_balance defense §7| §d/bastion ae2_ops panel"
       ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
+      for (let _pi = 0; _pi < _panel.length; _pi++) _pl.tell(_panel[_pi]);
     } catch (_ePn) {}
     return { ok: true, uses: _uses, cdTick: _cdTick, last: _last, panel: true };
   }
@@ -2282,15 +2281,11 @@ function _sb_cmdBuildPlanner(_srv, _lvl, _p, _pl, _mode) {
 
   if (_m === "panel" && _srv && _pl != null) {
     try {
-      let _pname = String(_pl.scoreboardName);
       let _panel = [
-        "",
-        { "text": "§b§l[實機建築規劃儀 v0.64.3] §f牆=Lv" + _wallLv + " 門=Lv" + _gateLv + " 核心=Lv" + _coreLv + "｜建議=§e" + _nextGoal + "\n", "color": "aqua" },
-        { "text": "[階段檢核(check)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion build_planner check" } },
-        { "text": "[現場門扇搶修(45銅)] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion site_repair patch" } },
-        { "text": "[採礦電力]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion miner_hub panel" } }
+        "§b§l[實機建築規劃儀] §f牆=Lv" + _wallLv + " 門=Lv" + _gateLv + " 核心=Lv" + _coreLv + "｜建議=§e" + _nextGoal,
+        "§7指令: §a/bastion build_planner check §7| §e/bastion site_repair patch §7| §6/bastion miner_hub panel"
       ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
+      for (let _pi = 0; _pi < _panel.length; _pi++) _pl.tell(_panel[_pi]);
     } catch (_ePn) {}
     return { ok: true, checks: _checks, last: _last, nextGoal: _nextGoal, panel: true };
   }
@@ -2391,16 +2386,11 @@ function _sb_cmdFactoryMaster(_srv, _lvl, _p, _pl, _mode) {
 
   if (_m === "panel" && _srv && _pl != null) {
     try {
-      let _pname = String(_pl.scoreboardName);
       let _panel = [
-        "",
-        { "text": "§6§l[星殞工業總控中心 v0.65] §fAE2=" + (_ae2On ? "§aON" : "§eOFF") + " §f備料=" + _stock + " §f配電=" + _bal + "\n", "color": "gold" },
-        { "text": "[工業全鏈同步(sync)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion factory_master sync" } },
-        { "text": "[AE2產線] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ae2_ops panel" } },
-        { "text": "[採礦電力] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion miner_hub panel" } },
-        { "text": "[建築規劃] ", "color": "white", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion build_planner panel" } }
+        "§6§l[星殞工業總控中心] §fAE2=" + (_ae2On ? "§aON" : "§eOFF") + " §f備料=" + _stock + " §f配電=" + _bal,
+        "§7指令: §a/bastion factory_master sync §7| §b/bastion ae2_ops panel §7| §e/bastion miner_hub panel §7| §f/bastion build_planner panel"
       ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
+      for (let _pi = 0; _pi < _panel.length; _pi++) _pl.tell(_panel[_pi]);
     } catch (_ePn) {}
     return { ok: true, uses: _uses, cdTick: _cdTick, ae2On: _ae2On, panel: true };
   }
@@ -3157,173 +3147,7 @@ ServerEvents.tick(_ev => {
       } catch (_eVaDay) {}
     }
   }
-
-  // 4. Base Furnace Smelted Ingots -> Shared Public Resource Pool (40t)
-  if ((_tick % 40) === 0 && typeof _sb_sharedPoolInsert === "function") {
-    try {
-      let _ingotSet = (typeof _SB_VIRTUAL_MINERAL_NAMES === "object" && _SB_VIRTUAL_MINERAL_NAMES) ? _SB_VIRTUAL_MINERAL_NAMES : {
-        "minecraft:iron_ingot": "鐵錠",
-        "minecraft:copper_ingot": "銅錠",
-        "minecraft:gold_ingot": "金錠",
-        "minecraft:netherite_scrap": "獄髓碎片",
-        "minecraft:netherite_ingot": "地獄合金錠",
-        "oritech:nickel_ingot": "鎳錠",
-        "celestech:nickel_ingot": "鎳錠",
-        "oritech:platinum_ingot": "鉑錠",
-        "oritech:steel_ingot": "鋼錠",
-        "celestech:steel_ingot": "鋼錠",
-        "oritech:electrum_ingot": "琥珀金錠",
-        "mffs:steel_ingot": "鋼錠"
-      };
-      let _wallR_f = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_p.getInt("sb_wall_lv")) : 26;
-      let _PosF = _sb_v070_2_cls("net.minecraft.core.BlockPos");
-      let _IS_f = _sb_v070_2_cls("net.minecraft.world.item.ItemStack");
-      let _checked = {};
-      let _tryDrainFurnace = function (_fx, _fy, _fz) {
-        let _pk = _fx + "," + _fy + "," + _fz;
-        if (_checked[_pk]) return;
-        _checked[_pk] = true;
-        let _posF = new _PosF(_fx, _fy, _fz);
-        if (!_lvl.isLoaded(_posF)) return;
-        let _bidF = String(_lvl.getBlock(_fx, _fy, _fz).id || "");
-        if (_bidF !== "minecraft:furnace" && _bidF !== "minecraft:blast_furnace" && _bidF !== "minecraft:smoker") return;
-        let _beF = _lvl.getBlockEntity(_posF);
-        if (!_beF || typeof _beF.getItem !== "function" || typeof _beF.setItem !== "function") return;
-        // Auto-feed minecraft:coal up to 16 when input slot 0 is occupied and slot 1 is empty or already holds coal
-        if (typeof _sb_sharedPoolConsume === "function") {
-          try {
-            let _inSt = _beF.getItem(0);
-            if (_inSt && !_inSt.isEmpty()) {
-              let _fuelSt = _beF.getItem(1);
-              let _isEmptyFuel = (!_fuelSt || _fuelSt.isEmpty());
-              let _isCoalFuel = (!_isEmptyFuel && String(_fuelSt.id || "") === "minecraft:coal");
-              if (_isEmptyFuel || _isCoalFuel) {
-                let _curFuel = _isEmptyFuel ? 0 : Number(_fuelSt.count || 0);
-                if (_curFuel < 16) {
-                  let _needFuel = 16 - _curFuel;
-                  let _tookCoal = Number(_sb_sharedPoolConsume(_lvl, _p, "minecraft:coal", _needFuel));
-                  if (_tookCoal > 0) {
-                    _beF.setItem(1, Item.of("minecraft:coal", _curFuel + _tookCoal));
-                    if (typeof _beF.setChanged === "function") _beF.setChanged();
-                  }
-                }
-              }
-            }
-          } catch (_eAutoCoal) {}
-        }
-        let _outSt = _beF.getItem(2);
-        if (!_outSt || _outSt.isEmpty()) return;
-        let _itemId = String(_outSt.id || "");
-        let _zhName = _ingotSet[_itemId];
-        if (!_zhName) return;
-        let _cntF = Number(_outSt.count || 0);
-        if (_cntF <= 0) return;
-        let _canonId = (typeof _sb_canonicalPoolItemId === "function") ? _sb_canonicalPoolItemId(_itemId) : _itemId;
-        _beF.setItem(2, _IS_f.EMPTY);
-        if (typeof _beF.setChanged === "function") _beF.setChanged();
-        _sb_sharedPoolInsert(_srv, _lvl, _p, _canonId, _cntF);
-        try {
-          let _rawDailyF = String(_p.getString("sb_furnace_daily_json") || "{}");
-          let _dailyMapF = (_rawDailyF && _rawDailyF.charAt(0) === "{") ? JSON.parse(_rawDailyF) : {};
-          _dailyMapF[_zhName] = (Number(_dailyMapF[_zhName]) || 0) + _cntF;
-          _p.putString("sb_furnace_daily_json", JSON.stringify(_dailyMapF));
-        } catch (_eDailyF) {}
-      };
-      _tryDrainFurnace(_cx - 18, _cy, _cz - 19);
-      _tryDrainFurnace(_cx - 17, _cy, _cz - 19);
-      _tryDrainFurnace(_cx - 12, _cy, _cz - 14);
-      _tryDrainFurnace(_cx - 11, _cy, _cz - 14);
-      _tryDrainFurnace(_cx - 21, _cy, _cz + 6);
-      _tryDrainFurnace(_cx - 7, _cy - 6, _cz - 1);
-      if (_p.contains("sb_base_layout_json")) {
-        try {
-          let _layStr = String(_p.getString("sb_base_layout_json") || "");
-          if (_layStr && _layStr.charAt(0) === "{") {
-            let _layObj = JSON.parse(_layStr);
-            if (_layObj && Array.isArray(_layObj.furnaces)) {
-              for (let _fiL = 0; _fiL < _layObj.furnaces.length; _fiL++) {
-                let _fEnt = _layObj.furnaces[_fiL];
-                if (_fEnt) _tryDrainFurnace(Number(_fEnt.x), Number(_fEnt.y), Number(_fEnt.z));
-              }
-            }
-          }
-        } catch (_eLayF) {}
-      }
-      if (_srv.players) {
-        for (let _piF = 0; _piF < _srv.players.size(); _piF++) {
-          let _plF = _srv.players.get(_piF);
-          if (!_plF || _plF.isSpectator() || String(_plF.level.dimension) !== "minecraft:overworld") continue;
-          let _pxF = Math.floor(Number(_plF.x));
-          let _pyF = Math.floor(Number(_plF.y));
-          let _pzF = Math.floor(Number(_plF.z));
-          if (Math.abs(_pxF - _cx) > (_wallR_f + 4) || Math.abs(_pzF - _cz) > (_wallR_f + 4)) continue;
-          for (let _dxF = -6; _dxF <= 6; _dxF++) {
-            for (let _dzF = -6; _dzF <= 6; _dzF++) {
-              for (let _dyF = -2; _dyF <= 3; _dyF++) {
-                _tryDrainFurnace(_pxF + _dxF, _pyF + _dyF, _pzF + _dzF);
-              }
-            }
-          }
-        }
-      }
-    } catch (_eFurn) {}
-  }
 });
-
-function _sb_handleFurnaceManualCoal(_sb_ev) {
-  try {
-    if (!_sb_ev.level || _sb_ev.level.isClientSide() || !_sb_ev.server || !_sb_ev.player || !_sb_ev.block) return;
-    if (String(_sb_ev.hand || "MAIN_HAND") !== "MAIN_HAND") return;
-    let _pl = _sb_ev.player;
-    if (!_pl.isCrouching()) return;
-    let _srv = _sb_ev.server;
-    let _lvl = _sb_ev.level;
-    let _p = _srv.persistentData;
-    if (!_p.getBoolean("sb_core_built")) return;
-    let _cx = _p.getInt("sb_core_x");
-    let _cz = _p.getInt("sb_core_z");
-    let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_p.getInt("sb_wall_lv")) : 28;
-    let _fx = Math.floor(Number(_sb_ev.block.x));
-    let _fy = Math.floor(Number(_sb_ev.block.y));
-    let _fz = Math.floor(Number(_sb_ev.block.z));
-    if (Math.abs(_fx - _cx) > (_wallR + 6) || Math.abs(_fz - _cz) > (_wallR + 6)) return;
-    if (typeof _sb_sharedPoolConsume !== "function") return;
-
-    let _PosF = _sb_v070_2_cls("net.minecraft.core.BlockPos");
-    let _be = _lvl.getBlockEntity(new _PosF(_fx, _fy, _fz));
-    if (!_be || typeof _be.getItem !== "function" || typeof _be.setItem !== "function") return;
-    let _fuelSt = _be.getItem(1);
-    let _isEmpty = (!_fuelSt || _fuelSt.isEmpty());
-    let _isCoal = (!_isEmpty && String(_fuelSt.id || "") === "minecraft:coal");
-    if (!_isEmpty && !_isCoal) {
-      _pl.displayClientMessage(Component.literal("§e[燃料補給] §f該熔爐目前使用非煤炭燃料，已保留原燃料不覆蓋！"), true);
-      _sb_ev.cancel();
-      return;
-    }
-    let _cur = _isEmpty ? 0 : Number(_fuelSt.count || 0);
-    if (_cur >= 16) {
-      _pl.displayClientMessage(Component.literal("§a[燃料補給] §f此熔爐煤炭已滿（" + _cur + "/16）！"), true);
-      _sb_ev.cancel();
-      return;
-    }
-    let _need = 16 - _cur;
-    let _took = Number(_sb_sharedPoolConsume(_lvl, _p, "minecraft:coal", _need));
-    if (_took <= 0) {
-      _pl.displayClientMessage(Component.literal("§e[燃料補給] §f基地公共資源池目前無剩餘煤炭可用！"), true);
-      _sb_ev.cancel();
-      return;
-    }
-    _be.setItem(1, Item.of("minecraft:coal", _cur + _took));
-    if (typeof _be.setChanged === "function") _be.setChanged();
-    _srv.runCommandSilent("playsound minecraft:item.firecharge.use block @a " + _fx + " " + _fy + " " + _fz + " 0.6 1.2");
-    _pl.displayClientMessage(Component.literal("§a[燃料補給] §f已從基地資源池手動補充 §e煤炭 ×" + _took + "§f（共 " + (_cur + _took) + "/16）！"), true);
-    _sb_ev.cancel();
-  } catch (_eMc) {}
-}
-
-BlockEvents.rightClicked("minecraft:furnace", _sb_handleFurnaceManualCoal);
-BlockEvents.rightClicked("minecraft:blast_furnace", _sb_handleFurnaceManualCoal);
-BlockEvents.rightClicked("minecraft:smoker", _sb_handleFurnaceManualCoal);
 
 function _sb_getV0702Summary() {
   return {
@@ -3336,3 +3160,937 @@ function _sb_getV0702Summary() {
     ]
   };
 }
+
+// =============================================================================
+// M3: Physical Crate Logistics, Outpost Upkeep x Lv4 Rockets, Dual-Mode Convoys,
+//     HQ Autonomous Night-Sim, Auto-Refuel, Fleet Cap & Remote Tow, VTOL Drones
+// =============================================================================
+var _SB_M3_HEAVY_CRATE_IDS = {
+  "starfall_bastion:refined_alloy_crate": true,
+  "starfall_bastion:ammo_supply_crate": true,
+  "starfall_bastion:medical_supply_crate": true,
+  "starfall_bastion:foxhole_crate": true,
+  "starfall_bastion:mg_emplacement": true,
+  "starfall_bastion:field_artillery": true
+};
+var _sb_m3IndustryBound = false;
+
+function _sb_m3BridgeCls() {
+  return _sb_v070_2_cls("com.starfall.bridge.StarfallLogisticsBridge");
+}
+
+function _sb_m3HoloNetCls() {
+  return _sb_v070_2_cls("com.starfall.bridge.StarfallHoloNetwork");
+}
+
+function _sb_m3HotpathsCls() {
+  return _sb_v070_2_cls("com.starfall.bridge.StarfallServerHotpaths");
+}
+
+function _sb_m3BridgeStructCls() {
+  return _sb_v070_2_cls("com.starfall.bridge.StarfallStructurizeBridge");
+}
+
+function _sb_m3PlayerHasHeavyCrate(_pl) {
+  if (!_pl) return false;
+  try {
+    let _Br = _sb_m3BridgeCls();
+    if (_Br && _Br.hasHeavyCratePayload(_pl)) return true;
+  } catch (_eBr) {}
+  try {
+    let _inv = _pl.inventory;
+    if (_inv) {
+      let _sz = _inv.getContainerSize();
+      for (let _s = 0; _s < _sz; _s++) {
+        let _st = _inv.getItem(_s);
+        if (_st && !_st.isEmpty() && _SB_M3_HEAVY_CRATE_IDS[String(_st.id)]) return true;
+      }
+    }
+  } catch (_eInv) {}
+  return false;
+}
+
+function _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _crateCount) {
+  let _cnt = Math.max(0, Math.floor(Number(_crateCount || 0)));
+  if (_cnt <= 0 || !_p) return 0;
+  let _ingots = _cnt * 16;
+  let _prevAlloy = _p.getInt("sb_team_alloy");
+  _p.putInt("sb_team_alloy", _prevAlloy + _ingots);
+  _p.putInt("sb_hq_alloy_crates_deposited", _p.getInt("sb_hq_alloy_crates_deposited") + _cnt);
+  if (_lvl && typeof _sb_ae2InsertItem === "function") {
+    try {
+      _sb_ae2InsertItem(_lvl, _p, "starfall_bastion:refined_alloy_ingot", _ingots);
+    } catch (_eAe) {}
+  }
+  if (_srv && _pl) {
+    _srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + Math.floor(_pl.x) + " " + Math.floor(_pl.y) + " " + Math.floor(_pl.z) + " 0.8 1.1");
+    _pl.tell("§6[主堡熔爐鍛造] §f投入精煉合金箱 ×" + _cnt + " -> 入庫 §e" + _ingots + " 個精煉合金錠§f（團隊合金儲備: §a" + (_prevAlloy + _ingots) + "§f）");
+  }
+  return _ingots;
+}
+
+function _sb_m3InitOutpostUpkeepDefaults(_p, _ops) {
+  if (!_p || !_ops) return;
+  if (!_p.contains("sb_team_alloy")) _p.putInt("sb_team_alloy", 0);
+  if (!_p.contains("sb_hq_alloy_crates_deposited")) _p.putInt("sb_hq_alloy_crates_deposited", 0);
+  if (!_p.contains("sb_hq_ammo_crate_stock")) _p.putInt("sb_hq_ammo_crate_stock", 2);
+  if (!_p.contains("sb_hq_med_crate_stock")) _p.putInt("sb_hq_med_crate_stock", 2);
+  if (!_p.contains("sb_convoy_mode")) _p.putString("sb_convoy_mode", "armed_escort");
+  if (!_p.contains("sb_convoy_halted_count")) _p.putInt("sb_convoy_halted_count", 0);
+  if (!_p.contains("sb_lv4_rocket_shipments")) _p.putInt("sb_lv4_rocket_shipments", 0);
+  if (!_p.contains("sb_hq_remote_sim_waves")) _p.putInt("sb_hq_remote_sim_waves", 0);
+  if (!_p.contains("sb_autotow_count")) _p.putInt("sb_autotow_count", 0);
+  if (!_p.contains("sb_m3_active_ticks")) _p.putLong("sb_m3_active_ticks", 0);
+  for (let _i = 0; _i < _ops.length; _i++) {
+    let _op = _ops[_i];
+    if (!_op) continue;
+    let _kUp = "sb_wf_upkeep_" + _op.idx;
+    if (!_p.contains(_kUp)) {
+      _p.putInt(_kUp, 100);
+    }
+    if (!_p.contains("sb_wf_upkeep_drain_rem_" + _op.idx)) {
+      _p.putInt("sb_wf_upkeep_drain_rem_" + _op.idx, 0);
+    }
+    if (!_p.contains("sb_wf_contested_" + _op.idx)) {
+      _p.putBoolean("sb_wf_contested_" + _op.idx, false);
+    }
+    if (!_p.contains("sb_wf_shield_disabled_" + _op.idx)) {
+      _p.putBoolean("sb_wf_shield_disabled_" + _op.idx, false);
+    }
+  }
+}
+
+function _sb_m3FindNearestBuiltOutpost(_ops, _p, _x, _z, _maxDist) {
+  if (!_ops || !_p) return null;
+  let _best = null;
+  let _bestD2 = _maxDist * _maxDist;
+  for (let _i = 0; _i < _ops.length; _i++) {
+    let _op = _ops[_i];
+    if (!_op || _op.owner !== "friendly" || !_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
+    let _ox = _p.contains("sb_wf_x_" + _op.idx) ? Number(_p.getInt("sb_wf_x_" + _op.idx)) : Number(_op.x || 0);
+    let _oz = _p.contains("sb_wf_z_" + _op.idx) ? Number(_p.getInt("sb_wf_z_" + _op.idx)) : Number(_op.z || 0);
+    let _dx = _x - _ox;
+    let _dz = _z - _oz;
+    let _d2 = _dx * _dx + _dz * _dz;
+    if (_d2 <= _bestD2) {
+      _bestD2 = _d2;
+      _best = _op;
+    }
+  }
+  return _best;
+}
+
+function _sb_m3RefillOutpostUpkeep(_srv, _p, _op, _targetPct, _reasonZh) {
+  if (!_p || !_op) return;
+  let _kUp = "sb_wf_upkeep_" + _op.idx;
+  let _prev = _p.contains(_kUp) ? _p.getInt(_kUp) : 100;
+  let _next = Math.max(0, Math.min(100, Math.floor(Number(_targetPct))));
+  if (_next < _prev) _next = _prev;
+  _p.putInt(_kUp, _next);
+  _p.putInt("sb_wf_upkeep_drain_rem_" + _op.idx, 0);
+  if (_next > 0) {
+    _p.putBoolean("sb_wf_shield_disabled_" + _op.idx, false);
+  }
+  if (_srv && _next >= 99 && _prev < 95) {
+    _srv.tell("§a[前哨補給完成] §f據點「§e" + (_op.code || _op.idx) + " " + (_op.name || "前哨") + "§f」維持度已透過" + _reasonZh + "補滿至 §a" + _next + "%§f！");
+  }
+}
+
+function _sb_m3GetConvoyState(_p) {
+  let _def = { routes: [] };
+  if (!_p) return _def;
+  try {
+    let _raw = String(_p.getString("sb_convoy_state_json") || "");
+    if (_raw && _raw.charAt(0) === "{") {
+      let _parsed = JSON.parse(_raw);
+      if (_parsed && Array.isArray(_parsed.routes)) return _parsed;
+    }
+  } catch (_ePar) {}
+  return _def;
+}
+
+function _sb_m3SaveConvoyState(_p, _st) {
+  if (!_p || !_st) return;
+  try {
+    _p.putString("sb_convoy_state_json", JSON.stringify(_st));
+  } catch (_eSv) {}
+}
+
+function _sb_m3IsRouteConnected(_p, _topo, _seedOrList, _nodeB) {
+  if (!_topo || !Array.isArray(_topo.edges) || _topo.edges.length === 0) return true;
+  // BFS from any HQ base anchor token (["base_north","base_south","base_east","base_west","base_se","base_center"]) to _nodeB
+  let _visited = {};
+  let _q = [];
+  if (Array.isArray(_seedOrList)) {
+    for (let _si = 0; _si < _seedOrList.length; _si++) {
+      let _s = String(_seedOrList[_si] || "");
+      if (_s && !_visited[_s]) {
+        _visited[_s] = true;
+        _q.push(_s);
+      }
+    }
+  } else if (_seedOrList) {
+    let _s0 = String(_seedOrList);
+    _visited[_s0] = true;
+    _q.push(_s0);
+  }
+  while (_q.length > 0) {
+    let _cur = _q.shift();
+    if (_cur === _nodeB) return true;
+    for (let _i = 0; _i < _topo.edges.length; _i++) {
+      let _e = _topo.edges[_i];
+      if (!_e) continue;
+      if (_p.getBoolean("sb_wf_road_severed_" + _e.key)) continue;
+      if (_e.a === _cur && !_visited[_e.b]) {
+        _visited[_e.b] = true;
+        _q.push(_e.b);
+      } else if (_e.b === _cur && !_visited[_e.a]) {
+        _visited[_e.a] = true;
+        _q.push(_e.a);
+      }
+    }
+  }
+  return false;
+}
+
+function _sb_m3BindHooksAndHandlers() {
+  if (_sb_m3IndustryBound) return;
+  if (typeof _SB_TERMINAL_HANDLERS !== "object" || !_SB_TERMINAL_HANDLERS) return;
+  if (typeof _SB_HOOKS !== "object" || !_SB_HOOKS) return;
+  _sb_m3IndustryBound = true;
+
+  // 1. Convoy Mode Terminal Handler (armed_escort vs background_direct)
+  let _convoyModeHandler = function (_srv, _lvl, _p, _pl, _payload) {
+    let _req = "";
+    try {
+      if (_payload && _payload.mode) _req = String(_payload.mode).toLowerCase();
+      else if (typeof _payload === "string") _req = _payload.toLowerCase();
+    } catch (_eP) {}
+    let _cur = String(_p.getString("sb_convoy_mode") || "armed_escort");
+    let _next = _cur;
+    if (_req === "armed_escort" || _req === "mode1" || _req === "escort") _next = "armed_escort";
+    else if (_req === "background_direct" || _req === "mode3" || _req === "direct") _next = "background_direct";
+    else _next = (_cur === "armed_escort") ? "background_direct" : "armed_escort";
+    _p.putString("sb_convoy_mode", _next);
+    let _zh = (_next === "armed_escort") ? "§6武裝護航車隊（路況實景巡航＋防禦求援）" : "§b後勤直達排程（公路暢通時無伏擊自動計時輸送）";
+    if (_pl) _pl.tell("§e[車隊運輸模式已切換] §f目前模式：" + _zh);
+    return { ok: true, mode: _next };
+  };
+  _SB_TERMINAL_HANDLERS["sb_convoy_mode"] = _convoyModeHandler;
+  _SB_TERMINAL_HANDLERS["convoy_mode"] = _convoyModeHandler;
+
+  // 2. HQ Forge Crate Deposit Terminal Handler
+  _SB_TERMINAL_HANDLERS["hq_forge_deposit"] = function (_srv, _lvl, _p, _pl, _payload) {
+    if (!_pl) return { ok: false, reason: "NO_PLAYER" };
+    let _Br = _sb_m3BridgeCls();
+    let _deposited = 0;
+    try {
+      if (_Br && _Br.isCarryingCrate(_pl) && _Br.getCarriedCrateId(_pl) === "starfall_bastion:refined_alloy_crate") {
+        _Br.clearCarryCrateState(_pl);
+        _deposited += 1;
+      }
+    } catch (_eClr) {}
+    let _inv = _pl.inventory;
+    if (_inv) {
+      for (let _s = 0; _s < _inv.getContainerSize(); _s++) {
+        let _st = _inv.getItem(_s);
+        if (_st && !_st.isEmpty() && String(_st.id) === "starfall_bastion:refined_alloy_crate") {
+          _deposited += Number(_st.count);
+          _inv.setItem(_s, Item.empty);
+        }
+      }
+      _inv.setChanged();
+    }
+    if (_deposited <= 0) {
+      _pl.tell("§c[主堡熔爐] §f你身上未搬運或持有任何「精煉合金箱」。");
+      return { ok: false, crates: 0 };
+    }
+    let _ingots = _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _deposited);
+    return { ok: true, crates: _deposited, ingots: _ingots };
+  };
+
+  // 3. HQ Supply Crate Fabrication Handler (ammo_supply_crate / medical_supply_crate)
+  _SB_TERMINAL_HANDLERS["hq_craft_crate"] = function (_srv, _lvl, _p, _pl, _payload) {
+    if (!_pl || !_lvl) return { ok: false };
+    let _kind = (_payload && String(_payload.kind || "").toLowerCase() === "medical")
+      ? "starfall_bastion:medical_supply_crate"
+      : "starfall_bastion:ammo_supply_crate";
+    let _alloyPool = _p.getInt("sb_team_alloy");
+    let _cost = 8;
+    if (_alloyPool < _cost) {
+      _pl.tell("§c[主堡軍需製造] §f團隊精煉合金不足（需 §e" + _cost + "§f，現有 §c" + _alloyPool + "§f），請自礦場運送精煉合金箱回主堡熔爐！");
+      return { ok: false, reason: "NO_ALLOY" };
+    }
+    _p.putInt("sb_team_alloy", _alloyPool - _cost);
+    let _hqX = _p.getInt("sb_core_x");
+    let _hqY = _p.getInt("sb_core_y");
+    let _hqZ = _p.getInt("sb_core_z");
+    let _Br = _sb_m3BridgeCls();
+    if (_Br && !_Br.isCarryingCrate(_pl) && _Br.startCarryCrate(_pl, _kind)) {
+      _pl.tell("§a[主堡軍需製造] §f已消耗 §e" + _cost + " 精煉合金§f，生產並雙手抱起 " + (_kind.indexOf("medical") >= 0 ? "§d醫療物資箱" : "§6彈藥補給箱") + "！");
+    } else if (_Br) {
+      _Br.spawnProtectedCrateItem(_lvl, _hqX + 10.5, _hqY + 1.0, _hqZ + 10.5, _kind);
+      _pl.tell("§a[主堡軍需製造] §f物資箱已放置於主堡裝卸區！");
+    }
+    return { ok: true, crate: _kind };
+  };
+
+  // 4. Garage Remote Tow Terminal Handler (0 cargo, >=60s out of combat, 30-45s tow, 3-5m cooldown)
+  _SB_TERMINAL_HANDLERS["garage_tow"] = function (_srv, _lvl, _p, _pl, _payload) {
+    if (!_pl || !_lvl) return { ok: false };
+    let _Br = _sb_m3BridgeCls();
+    if (!_Br) return { ok: false, reason: "NO_BRIDGE" };
+    let _now = _p.contains("sb_m3_active_ticks") ? Number(_p.getLong("sb_m3_active_ticks")) : Number(_lvl.getGameTime());
+    let _cdKey = "sb_tow_cd_" + String(_pl.uuid);
+    let _cdUntil = _p.contains(_cdKey) ? Number(_p.getLong(_cdKey)) : 0;
+    if (_now < _cdUntil) {
+      let _remSec = Math.ceil((_cdUntil - _now) / 20);
+      _pl.tell("§c[車庫遠端拖吊冷卻中] §f剩餘冷卻時間：§e" + _remSec + " 秒§f（每次拖吊冷卻 4 分鐘）");
+      return { ok: false, reason: "COOLDOWN", remainingSec: _remSec };
+    }
+    let _reqUuid = (_payload && _payload.vehicleUuid) ? String(_payload.vehicleUuid) : "";
+    let _list = _Br.getActivePlayerVehicles(_lvl);
+    let _target = null;
+    let _bestReason = "NONE";
+    let _bestDist2 = 1e18;
+    for (let _i = 0; _i < _list.size(); _i++) {
+      let _v = _list.get(_i);
+      if (!_v) continue;
+      let _vu = String(_v.getUUID());
+      if (_reqUuid && _vu !== _reqUuid) continue;
+      let _st = String(_Br.canRemoteTowVehicle(_lvl, _v, _now));
+      if (_st !== "OK") {
+        _bestReason = _st;
+        if (_reqUuid) break;
+        continue;
+      }
+      let _dx = Number(_v.x) - Number(_pl.x);
+      let _dz = Number(_v.z) - Number(_pl.z);
+      let _d2 = _dx * _dx + _dz * _dz;
+      if (_d2 < _bestDist2) {
+        _bestDist2 = _d2;
+        _target = _v;
+      }
+    }
+    if (!_target) {
+      let _reasonMap = {
+        "OCCUPIED": "載具上仍有乘員，無法遠端拖吊",
+        "HAS_CARGO": "載具貨斗尚有物資箱，必須清空後方可拖吊",
+        "IN_COMBAT": "載具剛交戰未滿 60 秒，脫戰後方可申請拖吊",
+        "NONE": "找不到符合條件的友軍空載具"
+      };
+      _pl.tell("§c[車庫遠端拖吊拒絕] §f" + (_reasonMap[_bestReason] || "找不到符合條件的友軍空載具"));
+      return { ok: false, reason: _bestReason };
+    }
+    let _queue = [];
+    try {
+      let _rawQ = String(_p.getString("sb_tow_queue_json") || "");
+      if (_rawQ && _rawQ.charAt(0) === "[") _queue = JSON.parse(_rawQ);
+    } catch (_eQ) { _queue = []; }
+    if (!Array.isArray(_queue)) _queue = [];
+    let _completeTick = _now + 700; // 35s tow duration (30-45s spec)
+    _queue.push({ uuid: String(_target.getUUID()), playerUuid: String(_pl.uuid), completeAt: _completeTick });
+    _p.putString("sb_tow_queue_json", JSON.stringify(_queue));
+    _p.putLong(_cdKey, _now + 4800); // 4 minutes cooldown (3-5m spec)
+    _pl.tell("§b[車庫遠端拖吊啟動] §f拖吊作業進行中，預計 §e35 秒§f後將空載具送回主堡車場！");
+    return { ok: true, etaSec: 35, vehicleUuid: String(_target.getUUID()) };
+  };
+
+  // 5. Garage Vehicle Spawn Handler (Independent Player Fleet Cap)
+  _SB_TERMINAL_HANDLERS["garage_spawn"] = function (_srv, _lvl, _p, _pl, _payload) {
+    if (!_pl || !_lvl || !_srv) return { ok: false };
+    let _Br = _sb_m3BridgeCls();
+    if (_Br && !_Br.canSpawnPlayerVehicle(_lvl)) {
+      let _cur = _Br.getActivePlayerVehicleCount(_lvl);
+      let _cap = _Br.getFleetCap(_srv);
+      _pl.tell("§c[主堡車場上限] §f玩家現役載具已達隊伍上限（§e" + _cur + " / " + _cap + "§f），請先回收或拖吊閒置載具！");
+      return { ok: false, reason: "FLEET_CAP", count: _cur, cap: _cap };
+    }
+    let _hqX = _p.getInt("sb_core_x") + 16;
+    let _hqY = _p.getInt("sb_core_y") + 1;
+    let _hqZ = _p.getInt("sb_core_z") + 16;
+    let _vehId = (_payload && _payload.vehicleId) ? String(_payload.vehicleId) : "superbwarfare:sodayo_pick_up_hmg";
+    if (_vehId.indexOf("superbwarfare:") !== 0) _vehId = "superbwarfare:sodayo_pick_up_hmg";
+    _srv.runCommandSilent("summon " + _vehId + " " + _hqX + " " + _hqY + " " + _hqZ);
+    _pl.tell("§a[主堡車場部署] §f已部署載具至主堡車場（§e" + (_Br ? (_Br.getActivePlayerVehicleCount(_lvl) + 1) : 1) + "/" + (_Br ? _Br.getFleetCap(_srv) : 4) + "§f）");
+    return { ok: true, vehicleId: _vehId };
+  };
+
+  // 6. Charter Row 7 Airlift Ban (KubeJS mount hook backup to Java Event)
+  _SB_HOOKS.entityMount.push(function (_arg1, _arg2, _arg3) {
+    try {
+      let _rider = _arg2 ? _arg1 : (_arg1 ? _arg1.entity : null);
+      let _mount = _arg2 ? _arg2 : (_arg1 ? _arg1.entityBeingMounted : null);
+      if (!_rider || !_rider.isPlayer() || !_mount) return;
+      let _Br = _sb_m3BridgeCls();
+      if (_Br && _Br.isAircraftEntity(_mount) && _sb_m3PlayerHasHeavyCrate(_rider)) {
+        _rider.tell("§c[禁運攔截] §fCharter Row 7：禁止攜帶戰略物資箱、防禦箱或重型砲座搭乘航空器！");
+        try { _rider.stopRiding(); } catch (_eSrA) {}
+        if (_arg1 && typeof _arg1.cancel === "function") _arg1.cancel();
+      }
+    } catch (_eMnt) {}
+  });
+
+  // 7. Outpost / FOB Respawn Upkeep Cost (1-2%) + Lock on 0% or Contested + 5s Spawn Protection
+  _SB_HOOKS.playerRespawn.push(function (_ev) {
+    try {
+      let _pl = _ev.player;
+      let _srv = _ev.server;
+      if (!_pl || !_srv) return;
+      let _p = _srv.persistentData;
+      let _hqX = _p.getInt("sb_core_x");
+      let _hqY = _p.getInt("sb_core_y");
+      let _hqZ = _p.getInt("sb_core_z");
+      let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+      let _nearOp = _sb_m3FindNearestBuiltOutpost(_ops, _p, Number(_pl.x), Number(_pl.z), 48);
+      let _dxH = Number(_pl.x) - _hqX;
+      let _dzH = Number(_pl.z) - _hqZ;
+      if (_nearOp && (_dxH * _dxH + _dzH * _dzH) > (80 * 80)) {
+        let _upkeep = _p.contains("sb_wf_upkeep_" + _nearOp.idx) ? _p.getInt("sb_wf_upkeep_" + _nearOp.idx) : 100;
+        let _contested = _p.getBoolean("sb_wf_contested_" + _nearOp.idx);
+        if (_upkeep <= 0 || _contested) {
+          _pl.teleportTo(_srv.overworld(), _hqX + 0.5, _hqY + 1.0, _hqZ + 0.5, 0, 0);
+          _pl.tell(_contested
+            ? "§c[前哨重生鎖定] §f該前哨正在激烈交戰中，已強制改回主堡安全復活！"
+            : "§c[前哨重生鎖定] §f該前哨維持度已歸零（0%），已改回主堡復活！請派運輸車隊補給。");
+          return;
+        }
+        let _newUp = Math.max(0, _upkeep - 2);
+        _p.putInt("sb_wf_upkeep_" + _nearOp.idx, _newUp);
+        _srv.runCommandSilent("effect give " + _pl.scoreboardName + " minecraft:resistance 5 4 true");
+        _srv.runCommandSilent("effect give " + _pl.scoreboardName + " minecraft:fire_resistance 5 0 true");
+        _pl.tell("§b[前哨戰地重生] §f已於據點「§e" + (_nearOp.code || _nearOp.idx) + "§f」復活（消耗 2% 維持度 -> §a" + _newUp + "%§f，獲得 5 秒重生保護）");
+      }
+    } catch (_eRsp) {}
+  });
+}
+
+function _sb_m3TickForgeAndTruckUnloads(_srv, _lvl, _p, _ops) {
+  let _Br = _sb_m3BridgeCls();
+  if (!_Br) return;
+  let _hqX = _p.getInt("sb_core_x");
+  let _hqZ = _p.getInt("sb_core_z");
+  let _players = _srv.players;
+  for (let _pi = 0; _pi < _players.size(); _pi++) {
+    let _pl = _players.get(_pi);
+    if (!_pl) continue;
+    let _depCnt = 0;
+    try { _depCnt = Number(_Br.pollPendingForgeDeposits(_pl)); } catch (_eFd) {}
+    if (_depCnt > 0) {
+      _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _depCnt);
+    }
+    try {
+      let _unloads = _Br.pollPendingOutpostUnloads(_pl);
+      for (let _ui = 0; _ui < _unloads.size(); _ui++) {
+        let _parts = String(_unloads.get(_ui)).split(",");
+        if (_parts.length < 3) continue;
+        let _ux = Number(_parts[0]);
+        let _uz = Number(_parts[1]);
+        let _cid = String(_parts[2]);
+        let _opNear = _sb_m3FindNearestBuiltOutpost(_ops, _p, _ux, _uz, 60);
+        if (_opNear && (_cid === "starfall_bastion:ammo_supply_crate" || _cid === "starfall_bastion:medical_supply_crate")) {
+          _sb_m3RefillOutpostUpkeep(_srv, _p, _opNear, 100, "人力搬運卸貨");
+        } else if ((_ux - _hqX) * (_ux - _hqX) + (_uz - _hqZ) * (_uz - _hqZ) <= (32 * 32) && _cid === "starfall_bastion:refined_alloy_crate") {
+          _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, 1);
+        }
+      }
+    } catch (_eOu) {}
+  }
+
+  // Check loaded cargo trucks parked near HQ Forge or Outpost depots
+  let _vehs = _Br.getActivePlayerVehicles(_lvl);
+  let _HashSet = _sb_v070_2_cls("java.util.HashSet");
+  for (let _vi = 0; _vi < _vehs.size(); _vi++) {
+    let _v = _vehs.get(_vi);
+    if (!_v || !_Br.isCargoTruckEntity(_v)) continue;
+    let _cCnt = Number(_Br.getVehicleCrateCount(_v));
+    if (_cCnt <= 0) continue;
+    let _vx = Number(_v.x);
+    let _vz = Number(_v.z);
+    if (((_vx - _hqX) * (_vx - _hqX) + (_vz - _hqZ) * (_vz - _hqZ)) <= (24 * 24)) {
+      let _setAlloy = new _HashSet();
+      _setAlloy.add("starfall_bastion:refined_alloy_crate");
+      let _unloadedAlloy = Number(_Br.unloadAllCratesOfType(_v, _setAlloy));
+      if (_unloadedAlloy > 0) {
+        _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, null, _unloadedAlloy);
+        _srv.tell("§6[卡車自動卸貨 @ 主堡熔爐] §f卸載精煉合金箱 ×" + _unloadedAlloy + " -> 轉入團隊共享儲備 §e+" + (_unloadedAlloy * 16) + " 錠§f！");
+      }
+    } else {
+      let _opT = _sb_m3FindNearestBuiltOutpost(_ops, _p, _vx, _vz, 28);
+      if (_opT) {
+        let _curUp = _p.contains("sb_wf_upkeep_" + _opT.idx) ? _p.getInt("sb_wf_upkeep_" + _opT.idx) : 100;
+        if (_curUp < 95) {
+          let _setSup = new _HashSet();
+          _setSup.add("starfall_bastion:ammo_supply_crate");
+          _setSup.add("starfall_bastion:medical_supply_crate");
+          let _usedSup = Number(_Br.unloadAllCratesOfType(_v, _setSup));
+          if (_usedSup > 0) {
+            _sb_m3RefillOutpostUpkeep(_srv, _p, _opT, 100, "後勤卡車車斗補給（卸貨×" + _usedSup + "）");
+          }
+        }
+      }
+    }
+  }
+}
+
+function _sb_m3TickOutpostUpkeep(_srv, _lvl, _p, _ops) {
+  if (!_ops || _ops.length === 0) return;
+  let _Pos = _sb_v070_2_cls("net.minecraft.core.BlockPos");
+  let _AABB = _sb_v070_2_cls("net.minecraft.world.phys.AABB");
+  let _MobEff = _sb_v070_2_cls("net.minecraft.world.effect.MobEffectInstance");
+  let _MobEffs = _sb_v070_2_cls("net.minecraft.world.effect.MobEffects");
+  let _Living = _sb_v070_2_cls("net.minecraft.world.entity.LivingEntity");
+  let _Hot = _sb_m3HotpathsCls();
+  let _BrStruct = _sb_m3BridgeStructCls();
+
+  for (let _i = 0; _i < _ops.length; _i++) {
+    let _op = _ops[_i];
+    if (!_op || _op.owner !== "friendly" || !_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
+    let _ox = _p.contains("sb_wf_x_" + _op.idx) ? _p.getInt("sb_wf_x_" + _op.idx) : Number(_op.x || 0);
+    let _oy = _p.contains("sb_wf_y_" + _op.idx) ? _p.getInt("sb_wf_y_" + _op.idx) : 64;
+    let _oz = _p.contains("sb_wf_z_" + _op.idx) ? _p.getInt("sb_wf_z_" + _op.idx) : Number(_op.z || 0);
+
+    let _isLoaded = false;
+    try { _isLoaded = _lvl.isLoaded(new _Pos(_ox, _oy, _oz)); } catch (_eL) {}
+    let _contested = false;
+    if (_isLoaded && _Hot && _AABB && _Living) {
+      try {
+        let _nearEnts = _lvl.getEntitiesOfClass(_Living, new _AABB(_ox - 36, _oy - 16, _oz - 36, _ox + 36, _oy + 24, _oz + 36));
+        let _hostileCnt = 0;
+        for (let _ei = 0; _ei < _nearEnts.size(); _ei++) {
+          if (_Hot.isHostileEnemy(_nearEnts.get(_ei))) _hostileCnt++;
+        }
+        _contested = (_hostileCnt >= 2);
+      } catch (_eC) {}
+    }
+    _p.putBoolean("sb_wf_contested_" + _op.idx, _contested);
+
+    // 2.5 game days (60,000 ticks = 100% -> 1% per 600 ticks). Tick interval = 200 ticks -> +1/3 per cycle (+1/2 if contested)
+    let _rem = _p.getInt("sb_wf_upkeep_drain_rem_" + _op.idx) + (_contested ? 3 : 2);
+    let _drop = Math.floor(_rem / 6);
+    _p.putInt("sb_wf_upkeep_drain_rem_" + _op.idx, _rem % 6);
+
+    let _upKey = "sb_wf_upkeep_" + _op.idx;
+    let _curUp = _p.contains(_upKey) ? _p.getInt(_upKey) : 100;
+    if (_drop > 0 && _curUp > 0) {
+      _curUp = Math.max(0, _curUp - _drop);
+      _p.putInt(_upKey, _curUp);
+      if (_curUp === 0) {
+        _srv.tell("§c§l[前哨斷糧警報] §f據點「§e" + (_op.code || _op.idx) + " " + (_op.name || "前哨") + "§f」維持度歸零！護盾關閉、駐軍戰力衰弱且 80m 碉堡進入老化侵蝕！");
+      }
+    }
+
+    // Apply effects covering 80m perimeter bunkers
+    let _shieldOff = (_curUp <= 0);
+    _p.putBoolean("sb_wf_shield_disabled_" + _op.idx, _shieldOff);
+    if (_isLoaded) {
+      if (_BrStruct) {
+        try {
+          let _freq = 1100 + Number(_op.idx || 0);
+          _BrStruct.configureMffsBlock(_lvl, _ox + 4, _oy, _oz + 4, _freq, !_shieldOff, _shieldOff ? 0 : 1);
+        } catch (_eMffs) {}
+      }
+      if (_Hot && _AABB && _Living && _MobEff && _MobEffs) {
+        try {
+          let _bunkerEnts = _lvl.getEntitiesOfClass(_Living, new _AABB(_ox - 80, _oy - 24, _oz - 80, _ox + 80, _oy + 32, _oz + 80));
+          for (let _bi = 0; _bi < _bunkerEnts.size(); _bi++) {
+            let _ent = _bunkerEnts.get(_bi);
+            if (_Hot.isFriendlyDefender(_ent)) {
+              if (_shieldOff) {
+                _ent.addEffect(new _MobEff(_MobEffs.WEAKNESS, 240, 1, true, false));
+                _ent.addEffect(new _MobEff(_MobEffs.MOVEMENT_SLOWDOWN, 240, 0, true, false));
+              } else if (_curUp >= 50) {
+                _ent.addEffect(new _MobEff(_MobEffs.DAMAGE_RESISTANCE, 240, 0, true, false));
+              }
+            }
+          }
+          if (_shieldOff) {
+            _srv.runCommandSilent("particle minecraft:smoke " + _ox + " " + (_oy + 3) + " " + _oz + " 18 2 18 0.02 12 normal");
+          }
+        } catch (_eBnk) {}
+      }
+    }
+  }
+}
+
+function _sb_m3TickLv4SpaceMiningRockets(_srv, _lvl, _p, _now) {
+  let _rocketLv = Math.max(_p.getBoolean("sb_ct_shipyard_built") ? 4 : 0, _p.getInt("sb_ae2_lv"));
+  if (_rocketLv < 4 && !(_p.getInt("sb_core_lv") >= 4 && _p.getInt("sb_ct_orbital_exports") > 0)) return;
+  let _last = _p.contains("sb_lv4_rocket_last_tick") ? Number(_p.getLong("sb_lv4_rocket_last_tick")) : 0;
+  if (_last === 0) {
+    _p.putLong("sb_lv4_rocket_last_tick", _now);
+    return;
+  }
+  if ((_now - _last) < 6000) return; // every 5 minutes
+  _p.putLong("sb_lv4_rocket_last_tick", _now);
+
+  let _hqX = _p.getInt("sb_core_x") + 12;
+  let _hqY = _p.getInt("sb_core_y") + 1;
+  let _hqZ = _p.getInt("sb_core_z") - 12;
+  let _Br = _sb_m3BridgeCls();
+  let _dropCount = 3;
+  if (_Br) {
+    for (let _ci = 0; _ci < _dropCount; _ci++) {
+      _Br.spawnProtectedCrateItem(_lvl, _hqX + (_ci - 1) * 1.1, _hqY + 1.5, _hqZ + 0.5, "starfall_bastion:refined_alloy_crate");
+    }
+  }
+  _p.putInt("sb_lv4_rocket_shipments", _p.getInt("sb_lv4_rocket_shipments") + 1);
+  _srv.runCommandSilent("playsound minecraft:entity.firework_rocket.launch master @a " + _hqX + " " + _hqY + " " + _hqZ + " 1.2 0.8");
+  _srv.tell("§b§l[Lv4 太空採礦火箭返航] §f軌道採礦艙已於§e主堡卸貨坪§f空投大宗原礦合金箱 ×" + _dropCount + "（禁止無線直傳前線，請搬入主堡熔爐精煉）！");
+}
+
+function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
+  let _mode = String(_p.getString("sb_convoy_mode") || "armed_escort");
+  let _topo = (typeof _sb_loadWarfrontTopology === "function") ? _sb_loadWarfrontTopology(_p, null) : { edges: [] };
+  let _st = _sb_m3GetConvoyState(_p);
+  let _Pos = _sb_v070_2_cls("net.minecraft.core.BlockPos");
+  let _AABB = _sb_v070_2_cls("net.minecraft.world.phys.AABB");
+  let _Living = _sb_v070_2_cls("net.minecraft.world.entity.LivingEntity");
+  let _Hot = _sb_m3HotpathsCls();
+  let _Br = _sb_m3BridgeCls();
+
+  // Ensure active route descriptors exist for built friendly outposts needing upkeep
+  let _routeByOp = {};
+  for (let _ri = 0; _ri < _st.routes.length; _ri++) {
+    let _r0 = _st.routes[_ri];
+    if (_r0 && _r0.opIdx !== undefined) _routeByOp[String(_r0.opIdx)] = _r0;
+  }
+  for (let _oi = 0; _oi < _ops.length; _oi++) {
+    let _op = _ops[_oi];
+    if (!_op || _op.owner !== "friendly" || !_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
+    let _k = String(_op.idx);
+    if (!_routeByOp[_k]) {
+      let _nr = {
+        opIdx: _op.idx,
+        prog: 0,
+        halted: false,
+        sosUntil: 0,
+        lastSimTick: _now,
+        crates: 2
+      };
+      _st.routes.push(_nr);
+      _routeByOp[_k] = _nr;
+    }
+  }
+
+  let _hqX = _p.getInt("sb_core_x");
+  let _hqY = _p.getInt("sb_core_y");
+  let _hqZ = _p.getInt("sb_core_z");
+  let _haltedCount = 0;
+  let _Holo = _sb_m3HoloNetCls();
+
+  for (let _i = 0; _i < _st.routes.length; _i++) {
+    let _rt = _st.routes[_i];
+    if (!_rt) continue;
+    let _op = null;
+    for (let _j = 0; _j < _ops.length; _j++) {
+      if (Number(_ops[_j].idx) === Number(_rt.opIdx)) { _op = _ops[_j]; break; }
+    }
+    if (!_op || _op.owner !== "friendly" || !_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
+
+    let _ox = _p.contains("sb_wf_x_" + _op.idx) ? _p.getInt("sb_wf_x_" + _op.idx) : Number(_op.x || 0);
+    let _oy = _p.contains("sb_wf_y_" + _op.idx) ? _p.getInt("sb_wf_y_" + _op.idx) : 64;
+    let _oz = _p.contains("sb_wf_z_" + _op.idx) ? _p.getInt("sb_wf_z_" + _op.idx) : Number(_op.z || 0);
+
+    let _connected = _sb_m3IsRouteConnected(_p, _topo, ["base_north", "base_south", "base_east", "base_west", "base_se", "base_center"], "op_" + _op.idx);
+    let _frac = Math.max(0.0, Math.min(1.0, Number(_rt.prog || 0) / 100.0));
+    let _cx = Math.floor(_hqX + (_ox - _hqX) * _frac);
+    let _cz = Math.floor(_hqZ + (_oz - _hqZ) * _frac);
+    let _cy = Math.floor(_hqY + (_oy - _hqY) * _frac) + 1;
+
+    if (!_connected) {
+      _rt.halted = true;
+      _haltedCount++;
+      if (_rt.sosUntil <= _now) {
+        _rt.sosUntil = _now + 2400; // 120s SOS countdown
+        _srv.tell("§c§l[車隊受阻求援] §f通往前哨「§e" + (_op.code || _op.idx) + "§f」公路中斷，武裝車隊已原地煞停部署護盾（120 秒倒數）！");
+      }
+      continue;
+    }
+
+    if (_mode === "background_direct") {
+      // Mode 3: timer delivery with zero mid-road ambush spawns
+      _rt.halted = false;
+      _rt.sosUntil = 0;
+      _rt.prog = Number(_rt.prog || 0) + 10;
+    } else {
+      // Mode 1: armed_escort (hybrid chunk sim: advances cleanly when unloaded, roof MG clears minor strays when loaded)
+      let _chunkLoaded = false;
+      try { _chunkLoaded = _lvl.isLoaded(new _Pos(_cx, _cy, _cz)); } catch (_eCl) {}
+      if (_chunkLoaded && _Hot && _AABB && _Living) {
+        let _nearHostiles = [];
+        try {
+          let _ents = _lvl.getEntitiesOfClass(_Living, new _AABB(_cx - 22, _cy - 10, _cz - 22, _cx + 22, _cy + 14, _cz + 22));
+          for (let _ei = 0; _ei < _ents.size(); _ei++) {
+            let _e = _ents.get(_ei);
+            if (_Hot.isHostileEnemy(_e)) _nearHostiles.push(_e);
+          }
+        } catch (_eH) {}
+
+        if (_nearHostiles.length >= 3) {
+          // Real ambush squad: brake + deploy shield + 120s SOS
+          if (!_rt.halted) {
+            _rt.halted = true;
+            _rt.sosUntil = _now + 2400;
+            _srv.runCommandSilent("particle minecraft:enchanted_hit " + _cx + " " + (_cy + 1) + " " + _cz + " 3 1.5 3 0.05 25 normal");
+            _srv.tell("§c§l[武裝車隊遇襲 SOS] §f前哨「§e" + (_op.code || _op.idx) + "§f」補給車隊遭敵伏擊隊攔截！已部署防禦護盾，請於 §e120 秒§f內馳援！");
+          }
+          _haltedCount++;
+          if (_rt.sosUntil > 0 && _now >= _rt.sosUntil) {
+            // Convoy overrun: drop intact physical crates on road
+            if (_Br) {
+              _Br.spawnProtectedCrateItem(_lvl, _cx + 0.5, _cy + 0.5, _cz + 0.5, "starfall_bastion:ammo_supply_crate");
+              _Br.spawnProtectedCrateItem(_lvl, _cx + 1.2, _cy + 0.5, _cz + 0.5, "starfall_bastion:medical_supply_crate");
+            }
+            _rt.prog = 0;
+            _rt.halted = false;
+            _rt.sosUntil = 0;
+            _srv.tell("§4[補給車隊遭摧毀] §f護航車隊被擊毀，完好物資箱已散落於路旁（§e" + _cx + ", " + _cz + "§f）等待搶救回收！");
+          }
+          continue;
+        } else if (_nearHostiles.length > 0) {
+          // Roof MG clears stray minor mobs without stopping!
+          for (let _si = 0; _si < _nearHostiles.length; _si++) {
+            try { _nearHostiles[_si].hurt(_lvl.damageSources().generic(), 12.0); } catch (_eMg) {}
+          }
+          _srv.runCommandSilent("playsound minecraft:entity.iron_golem.attack master @a " + _cx + " " + _cy + " " + _cz + " 0.7 1.1");
+        }
+      }
+      _rt.halted = false;
+      _rt.sosUntil = 0;
+      _rt.prog = Number(_rt.prog || 0) + 8;
+    }
+
+    if (_rt.prog >= 100) {
+      _rt.prog = 0;
+      let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
+      if (_curUp < 95) {
+        _sb_m3RefillOutpostUpkeep(_srv, _p, _op, Math.min(100, _curUp + 35), "AI 後勤車隊運補");
+      }
+    }
+  }
+
+  _p.putInt("sb_convoy_halted_count", _haltedCount);
+  _sb_m3SaveConvoyState(_p, _st);
+
+  // Sync top-HUD corridor/SOS telemetry to online players (fallback if M2 corridor tick is unavailable)
+  if (_Holo && typeof _sb_m2GetFrontlineCorridorDistance !== "function") {
+    let _pls = _srv.players;
+    for (let _pi = 0; _pi < _pls.size(); _pi++) {
+      let _pl = _pls.get(_pi);
+      if (!_pl) continue;
+      let _dist = Math.sqrt(Math.pow(Number(_pl.x) - _hqX, 2) + Math.pow(Number(_pl.z) - _hqZ, 2));
+      try {
+        _Holo.sendCorridorTelemetry(_pl, _dist, _dist <= 180, 180, _haltedCount, -1);
+      } catch (_eCt) {}
+    }
+  }
+}
+
+function _sb_m3TickRemoteHqNightDefense(_srv, _lvl, _p, _now) {
+  let _dayTime = Number(_lvl.getDayTime()) % 24000;
+  if (_dayTime < 13000 || _dayTime > 23500) return;
+  let _hqX = _p.getInt("sb_core_x");
+  let _hqZ = _p.getInt("sb_core_z");
+  let _minDist = 999999;
+  let _pls = _srv.players;
+  for (let _pi = 0; _pi < _pls.size(); _pi++) {
+    let _pl = _pls.get(_pi);
+    if (!_pl) continue;
+    let _d = Math.sqrt(Math.pow(Number(_pl.x) - _hqX, 2) + Math.pow(Number(_pl.z) - _hqZ, 2));
+    if (_d < _minDist) _minDist = _d;
+  }
+  if (_minDist <= 180) return;
+  let _lastSim = _p.contains("sb_hq_remote_sim_last") ? Number(_p.getLong("sb_hq_remote_sim_last")) : 0;
+  if ((_now - _lastSim) < 1200) return; // once per minute while remote at night
+  _p.putLong("sb_hq_remote_sim_last", _now);
+  let _alloy = _p.getInt("sb_team_alloy");
+  if (_alloy >= 1) _p.putInt("sb_team_alloy", _alloy - 1);
+  _p.putInt("sb_hq_remote_sim_waves", _p.getInt("sb_hq_remote_sim_waves") + 1);
+  _srv.tell("§e[主堡無人防禦自動演算] §f全體人員遠離主堡（>" + Math.floor(_minDist) + "m），主堡防線砲塔已自動擊退夜間襲擾波次！");
+}
+
+function _sb_m3TickAutoRefuelAndTow(_srv, _lvl, _p, _ops, _now) {
+  let _Br = _sb_m3BridgeCls();
+  let _BrStruct = _sb_m3BridgeStructCls();
+  let _Hot = _sb_m3HotpathsCls();
+  if (!_Br) return;
+  let _hqX = _p.getInt("sb_core_x");
+  let _hqY = _p.getInt("sb_core_y");
+  let _hqZ = _p.getInt("sb_core_z");
+  let _vehs = _Br.getActivePlayerVehicles(_lvl);
+
+  // 1. Proximity free auto-refuel (HQ, Upkeep>0% Outpost, or Supply Truck)
+  for (let _vi = 0; _vi < _vehs.size(); _vi++) {
+    let _v = _vehs.get(_vi);
+    if (!_v || !_v.isAlive()) continue;
+    let _vx = Number(_v.x);
+    let _vy = Number(_v.y);
+    let _vz = Number(_v.z);
+    let _nearRefuel = (((_vx - _hqX) * (_vx - _hqX) + (_vz - _hqZ) * (_vz - _hqZ)) <= (28 * 28));
+    if (!_nearRefuel) {
+      let _nearOp = _sb_m3FindNearestBuiltOutpost(_ops, _p, _vx, _vz, 28);
+      if (_nearOp && (_p.contains("sb_wf_upkeep_" + _nearOp.idx) ? _p.getInt("sb_wf_upkeep_" + _nearOp.idx) : 100) > 0) {
+        _nearRefuel = true;
+      }
+    }
+    if (!_nearRefuel) {
+      for (let _sj = 0; _sj < _vehs.size(); _sj++) {
+        if (_sj === _vi) continue;
+        let _sv = _vehs.get(_sj);
+        if (_sv && _Br.isCargoTruckEntity(_sv)) {
+          let _d2 = Math.pow(_vx - Number(_sv.x), 2) + Math.pow(_vz - Number(_sv.z), 2);
+          if (_d2 <= (12 * 12)) { _nearRefuel = true; break; }
+        }
+      }
+    }
+    if (_nearRefuel) {
+      try {
+        if (_BrStruct) _BrStruct.pushEnergyToAdjacent(_lvl, Math.floor(_vx), Math.floor(_vy), Math.floor(_vz), 1, 2000);
+        let _nbt = _v.nbt;
+        if (_nbt && _nbt.contains("Energy")) {
+          let _curE = _nbt.getInt("Energy");
+          if (_curE < 100000) _nbt.putInt("Energy", Math.min(100000, _curE + 2500));
+        }
+        if ((_now % 200) < 20 && _Hot && _v.getPassengers().size() > 0) {
+          _Hot.rearmVehicleFull(_v);
+        }
+      } catch (_eRf) {}
+    }
+  }
+
+  // 3. Complete active remote tow requests (35s timer)
+  let _rawQ = String(_p.getString("sb_tow_queue_json") || "");
+  if (_rawQ && _rawQ.charAt(0) === "[") {
+    try {
+      let _queue = JSON.parse(_rawQ);
+      if (Array.isArray(_queue) && _queue.length > 0) {
+        let _keep = [];
+        for (let _qi = 0; _qi < _queue.length; _qi++) {
+          let _job = _queue[_qi];
+          if (!_job) continue;
+          if (_now < Number(_job.completeAt || 0)) {
+            _keep.push(_job);
+            continue;
+          }
+          let _matched = null;
+          for (let _vi = 0; _vi < _vehs.size(); _vi++) {
+            if (String(_vehs.get(_vi).getUUID()) === String(_job.uuid)) {
+              _matched = _vehs.get(_vi);
+              break;
+            }
+          }
+          if (_matched && String(_Br.canRemoteTowVehicle(_lvl, _matched, _now)) === "OK") {
+            _matched.teleportTo(_lvl, _hqX + 16.5, _hqY + 1.0, _hqZ + 16.5, _matched.yRot, 0);
+            _srv.tell("§a[車庫遠端拖吊完成] §f空載具已安全運抵主堡車場！");
+          } else {
+            _srv.tell("§e[車庫拖吊中止] §f目標載具狀態已變更（上車／裝載／交戰或消失），已取消拖吊。");
+          }
+        }
+        _p.putString("sb_tow_queue_json", JSON.stringify(_keep));
+      }
+    } catch (_eTq) {}
+  }
+}
+
+function _sb_m3TickVtolDrones(_srv, _lvl, _p) {
+  let _Hot = _sb_m3HotpathsCls();
+  let _Holo = _sb_m3HoloNetCls();
+  let _HM = _sb_v070_2_cls("net.minecraft.world.level.levelgen.Heightmap$Types");
+  let _AABB = _sb_v070_2_cls("net.minecraft.world.phys.AABB");
+  let _Living = _sb_v070_2_cls("net.minecraft.world.entity.LivingEntity");
+  let _ArrayList = _sb_v070_2_cls("java.util.ArrayList");
+  let _Integer = _sb_v070_2_cls("java.lang.Integer");
+  if (!_HM || !_AABB || !_Living) return;
+
+  let _spottedIds = new _ArrayList();
+  let _pls = _srv.players;
+  if (_pls.size() === 0) return;
+
+  let _seenDrones = {};
+  for (let _pi = 0; _pi < _pls.size(); _pi++) {
+    let _pl = _pls.get(_pi);
+    if (!_pl) continue;
+    let _drones = _lvl.getEntitiesOfClass(_Living, new _AABB(_pl.x - 96, _pl.y - 48, _pl.z - 96, _pl.x + 96, _pl.y + 64, _pl.z + 96));
+    for (let _di = 0; _di < _drones.size(); _di++) {
+      let _dr = _drones.get(_di);
+      if (!_dr || !_dr.isAlive()) continue;
+      let _did = String(_dr.type || "");
+      let _isTaggedDrone = false;
+      try { _isTaggedDrone = Boolean(_dr.tags && (_dr.tags.contains("sb_ct_drone") || _dr.tags.contains("sb_combat_drone"))); } catch (_eDt) {}
+      if (_did !== "celestech:combat_drone" && !_isTaggedDrone) continue;
+      let _duuid = String(_dr.getUUID());
+      if (_seenDrones[_duuid]) continue;
+      _seenDrones[_duuid] = true;
+
+      // Enforce 18-22m VTOL clearance flight layer (clears MFFS shields cleanly)
+      let _groundY = Number(_lvl.getHeight(_HM.MOTION_BLOCKING_NO_LEAVES, Math.floor(_dr.x), Math.floor(_dr.z)));
+      let _targetAlt = _groundY + 20.0;
+      let _dy = _targetAlt - Number(_dr.y);
+      let _motion = _dr.getDeltaMovement();
+      let _vy = Math.max(-0.22, Math.min(0.28, _dy * 0.08));
+      if (Math.abs(_dy) > 1.2) {
+        _dr.setDeltaMovement(_motion.x, _vy, _motion.z);
+        _dr.hurtMarked = true;
+      }
+
+      // Scan hostiles within 42m for tactical spotting HUD + dive tracer highlight
+      if (_Hot) {
+        let _targets = _lvl.getEntitiesOfClass(_Living, new _AABB(_dr.x - 42, _groundY - 6, _dr.z - 42, _dr.x + 42, _groundY + 26, _dr.z + 42));
+        for (let _ti = 0; _ti < _targets.size(); _ti++) {
+          let _tg = _targets.get(_ti);
+          if (_tg && _tg.isAlive() && _Hot.isHostileEnemy(_tg)) {
+            _spottedIds.add(_Integer.valueOf(_tg.getId()));
+          }
+        }
+      }
+    }
+  }
+
+  if (_Holo && _spottedIds.size() > 0) {
+    for (let _pi = 0; _pi < _pls.size(); _pi++) {
+      let _pl = _pls.get(_pi);
+      if (_pl) {
+        try { _Holo.sendSpottedEntities(_pl, _spottedIds); } catch (_eSp) {}
+      }
+    }
+  }
+}
+
+ServerEvents.loaded(_ev => {
+  _sb_m3BindHooksAndHandlers();
+});
+
+ServerEvents.tick(_ev => {
+  _sb_m3BindHooksAndHandlers();
+  let _srv = _ev.server;
+  if (!_srv) return;
+  let _p = _srv.persistentData;
+  if (!_p || !_p.getBoolean("sb_core_built")) return;
+  if (_p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_afk_paused") || _p.getBoolean("sb_paused") || _p.getBoolean("sb_victory")) return;
+  let _lvl = _srv.overworld();
+  if (!_lvl) return;
+  let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+  _sb_m3InitOutpostUpkeepDefaults(_p, _ops);
+
+  let _now = _p.contains("sb_m3_active_ticks") ? (Number(_p.getLong("sb_m3_active_ticks")) + 1) : 1;
+  _p.putLong("sb_m3_active_ticks", _now);
+
+  if ((_now % 10) === 0) {
+    _sb_m3TickForgeAndTruckUnloads(_srv, _lvl, _p, _ops);
+    _sb_m3TickVtolDrones(_srv, _lvl, _p);
+  }
+  if ((_now % 20) === 0) {
+    _sb_m3TickAutoRefuelAndTow(_srv, _lvl, _p, _ops, _now);
+  }
+  if ((_now % 40) === 0) {
+    _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now);
+  }
+  if ((_now % 200) === 0) {
+    _sb_m3TickOutpostUpkeep(_srv, _lvl, _p, _ops);
+    _sb_m3TickRemoteHqNightDefense(_srv, _lvl, _p, _now);
+  }
+  if ((_now % 400) === 0) {
+    _sb_m3TickLv4SpaceMiningRockets(_srv, _lvl, _p, _now);
+  }
+});

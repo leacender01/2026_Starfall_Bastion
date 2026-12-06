@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 from typing import Any, Sequence
@@ -50,10 +51,27 @@ def _check_id(ref: str, kind: str, symbol_map: dict[str, set[str]], errors: list
         errors.append(f"Unknown {kind[:-1]} '{cleaned}'")
 
 
+def _collect_kubejs_custom_items(pack_dir: Path) -> set[str]:
+    """Extract custom starfall_bastion:* item/block IDs declared in startup_scripts."""
+    custom_ids: set[str] = set()
+    startup_dir = pack_dir / "01_blueprint" / "manual_overrides" / "kubejs" / "startup_scripts"
+    if not os.path.isdir(win_long_path(startup_dir)):
+        return custom_ids
+    for js_file in sorted(startup_dir.glob("*.js")):
+        txt = read_utf8(js_file)
+        for match in re.findall(r'event\.create\(\s*["\'](starfall_bastion:[a-z0-9_]+)["\']', txt):
+            custom_ids.add(match)
+    return custom_ids
+
+
 def validate_blueprint_ids(pack_dir: Path, symbol_map: dict[str, set[str]]) -> None:
     """Enforce Guardrail #5: zero-hallucination ID check across all blueprint files."""
     bp = pack_dir / "01_blueprint"
     errors: list[str] = []
+    custom_items = _collect_kubejs_custom_items(pack_dir)
+    if custom_items:
+        symbol_map = {k: set(v) for k, v in symbol_map.items()}
+        symbol_map["items"].update(custom_items)
 
     ores_path = bp / "ores.json"
     if os.path.isfile(win_long_path(ores_path)):
@@ -98,17 +116,7 @@ def validate_blueprint_ids(pack_dir: Path, symbol_map: dict[str, set[str]]) -> N
                         elif isinstance(elem, dict) and elem.get("item"):
                             _check_id(str(elem["item"]), "items", symbol_map, errors)
 
-    chapters_dir = bp / "chapters"
-    if os.path.isdir(win_long_path(chapters_dir)):
-        for ch_file in sorted(chapters_dir.glob("*.json")):
-            ch = read_json_utf8(ch_file)
-            for quest in ch.get("quests", []):
-                for task in quest.get("tasks", []):
-                    if isinstance(task, dict) and task.get("item"):
-                        _check_id(str(task["item"]), "items", symbol_map, errors)
-                for rew in quest.get("rewards", []):
-                    if isinstance(rew, dict) and rew.get("item"):
-                        _check_id(str(rew["item"]), "items", symbol_map, errors)
+    # FTB Quests chapters retired in Starfall Bastion v1.0.0 (replaced by 3x3 Sand Table & Top-HUD onboarding)
 
     if errors:
         preview = "; ".join(errors[:20])
@@ -478,63 +486,21 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
         write_json_utf8(dp_root / "ores_override.json", ores_data)
         write_json_utf8(dp_root / "structures_override.json", structs_data)
 
-    # 5. FTB Quests chapters -> native 2101 SNBT + lang files (two-pass for cross-chapter hex IDs)
-    chapters_dir = bp / "chapters"
-    if os.path.isdir(win_long_path(chapters_dir)):
-        chapter_files = sorted(chapters_dir.glob("*.json"))
-        chapter_records: list[tuple[Path, dict[str, Any]]] = [
-            (ch_file, read_json_utf8(ch_file)) for ch_file in chapter_files
-        ]
-        quest_id_map: dict[str, str] = {}
-        for _, ch_data in chapter_records:
-            raw_ch_id = str(ch_data.get("chapter_id") or "")
-            for idx, q in enumerate(ch_data.get("quests", [])):
-                raw_qid = str(q.get("id") or f"{raw_ch_id}_q_{idx + 1:03d}")
-                quest_id_map[raw_qid] = _ftb_hex_id(f"quest:{raw_qid}")
-
-        for root_side in (server_dir, client_dir):
-            out_chapters_dir = ensure_dir(root_side / "config" / "ftbquests" / "quests" / "chapters")
-            for stale in out_chapters_dir.glob("*.snbt"):
-                if os.path.isfile(win_long_path(stale)):
-                    os.unlink(win_long_path(stale))
-
-        all_lang_entries: dict[str, Any] = {}
-        for order_idx, (ch_file, ch_data) in enumerate(chapter_records):
-            snbt_text, ch_lang = _compile_chapter_snbt(
-                ch_data,
-                order_index=order_idx,
-                filename=ch_file.stem,
-                quest_id_map=quest_id_map,
-            )
-            all_lang_entries.update(ch_lang)
-            for root_side in (server_dir, client_dir):
-                write_utf8(
-                    root_side / "config" / "ftbquests" / "quests" / "chapters" / f"{ch_file.stem}.snbt",
-                    snbt_text,
-                )
-
-        lang_lines = ["{"]
-        for k, v in all_lang_entries.items():
-            if isinstance(v, list):
-                inner = "\n".join(f"\t\t{json.dumps(s, ensure_ascii=False)}" for s in v)
-                lang_lines.append(f"\t{k}: [\n{inner}\n\t]")
-            else:
-                lang_lines.append(f"\t{k}: {json.dumps(v, ensure_ascii=False)}")
-        lang_lines.extend(["}", ""])
-        lang_snbt = "\n".join(lang_lines)
-        for root_side in (server_dir, client_dir):
-            for lang_code in ("en_us", "zh_tw"):
-                write_utf8(
-                    root_side / "config" / "ftbquests" / "quests" / "lang" / f"{lang_code}.snbt",
-                    lang_snbt,
-                )
+    # 5. FTB Quests retired in v1.0.0: clean any stale compiled ftbquests chapters/lang dirs
+    for root_side in (server_dir, client_dir):
+        stale_ftb_dir = root_side / "config" / "ftbquests"
+        if os.path.isdir(win_long_path(stale_ftb_dir)):
+            shutil.rmtree(win_long_path(stale_ftb_dir))
 
     # 6. Context-layered keybinds (Guardrail #12) + FancyMenu watermark
     resolved_keys, key_conflicts = _resolve_layered_keybinds(
         keybinds_raw if isinstance(keybinds_raw, list) else []
     )
     keybind_lines = [f"{k['context']}|{k['action']}={k['key']}" for k in resolved_keys]
-    write_utf8(client_dir / "config" / "defaultoptions" / "keybinds.txt", "\n".join(keybind_lines) + "\n")
+    stale_keybinds = client_dir / "config" / "defaultoptions" / "keybinds.txt"
+    if os.path.isfile(win_long_path(stale_keybinds)):
+        os.unlink(win_long_path(stale_keybinds))
+    write_utf8(client_dir / "config" / "defaultoptions" / "keybindings.txt", "\n".join(keybind_lines) + "\n")
 
     wm_tpl = ENGINE_DIR / "templates" / "fancymenu_watermark.txt"
     if os.path.isfile(win_long_path(wm_tpl)):
@@ -559,6 +525,25 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
         copy_file_long(sidecar_jar, server_dir / "mods" / sidecar_jar.name)
         copy_file_long(sidecar_jar, client_dir / "mods" / sidecar_jar.name)
         sidecar_synced = True
+
+    # 7b-prune. Remove stale third-party mod JARs not listed in 01_blueprint/mod_list.json
+    mod_list_path = bp / "mod_list.json"
+    if os.path.isfile(win_long_path(mod_list_path)):
+        ml_data = read_json_utf8(mod_list_path)
+        mods_list = [m for m in ml_data.get("mods", []) if isinstance(m, dict) and m.get("filename")]
+        expected_by_side = {
+            "server": {str(m["filename"]) for m in mods_list if str(m.get("side", "both")) in ("both", "server")},
+            "client": {str(m["filename"]) for m in mods_list if str(m.get("side", "both")) in ("both", "client")},
+        }
+        expected_by_side["server"].add(sidecar_jar.name)
+        expected_by_side["client"].add(sidecar_jar.name)
+        for side_name, side_root in (("server", server_dir), ("client", client_dir)):
+            mods_dir = side_root / "mods"
+            if os.path.isdir(win_long_path(mods_dir)):
+                allowed_jars = expected_by_side[side_name]
+                for jar_path in sorted(mods_dir.glob("*.jar")):
+                    if jar_path.name not in allowed_jars:
+                        os.remove(win_long_path(jar_path))
 
     # 7d. Server build metadata for the in-game updater, incl. hot/cold fingerprints of the final tree
     updater_ps1 = pack_dir / "tools" / "update_server.ps1"

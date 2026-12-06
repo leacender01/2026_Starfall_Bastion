@@ -95,26 +95,25 @@ def _detect_infinite_loops(recipes: list[dict[str, Any]]) -> list[dict[str, Any]
     return loops
 
 
-def _collect_quest_targets(pack_dir: Path) -> list[dict[str, Any]]:
-    """Collect required quest task items across 01_blueprint/chapters/*.json."""
-    chapters_dir = pack_dir / "01_blueprint" / "chapters"
-    targets: list[dict[str, Any]] = []
-    if not os.path.isdir(win_long_path(chapters_dir)):
-        return targets
-    for ch_file in sorted(chapters_dir.glob("*.json")):
-        ch_data = read_json_utf8(ch_file)
-        for quest in ch_data.get("quests", []):
-            qid = str(quest.get("id") or quest.get("title") or ch_file.stem)
-            for task in quest.get("tasks", []):
-                if isinstance(task, dict) and task.get("item"):
-                    targets.append(
-                        {
-                            "chapter": ch_file.name,
-                            "quest_id": qid,
-                            "item": str(task["item"]),
-                            "count": max(1, int(task.get("count", 1))),
-                        }
-                    )
+def _collect_progression_targets(pack_dir: Path) -> list[dict[str, Any]]:
+    """Collect v1.0.0 3-resource physical crate progression & recipe output targets (FTB Quests retired)."""
+    recipes_path = pack_dir / "01_blueprint" / "recipes_override.json"
+    recipes_data = read_json_utf8(recipes_path) if os.path.isfile(win_long_path(recipes_path)) else {}
+    targets: list[dict[str, Any]] = [
+        {"tier": "core_economy", "quest_id": "three_res_credits", "item": "lightmanscurrency:coin_copper", "count": 1},
+        {"tier": "core_economy", "quest_id": "three_res_alloy", "item": "starfall_bastion:refined_alloy_ingot", "count": 1},
+        {"tier": "core_economy", "quest_id": "three_res_crate", "item": "starfall_bastion:refined_alloy_crate", "count": 1},
+        {"tier": "core_economy", "quest_id": "three_res_tech_core", "item": "mutantmonsters:creeper_shard", "count": 1},
+    ]
+    seen = {t["item"] for t in targets}
+    for rec in recipes_data.get("recipes", []):
+        if not isinstance(rec, dict):
+            continue
+        rec_id = str(rec.get("id") or "recipe")
+        for out_item, qty in _normalize_item_counts(rec.get("outputs")).items():
+            if out_item not in seen:
+                seen.add(out_item)
+                targets.append({"tier": "progression", "quest_id": rec_id, "item": out_item, "count": max(1, int(qty))})
     return targets
 
 
@@ -206,7 +205,7 @@ def run_economy_simulation(pack_name: str) -> dict[str, Any]:
                         reachable.add(out_item)
                         changed = True
 
-    quest_targets = _collect_quest_targets(pack_dir)
+    quest_targets = _collect_progression_targets(pack_dir)
     soft_locks: list[dict[str, Any]] = []
     grind_estimates: list[dict[str, Any]] = []
     for target in quest_targets:
@@ -266,6 +265,58 @@ def run_economy_simulation(pack_name: str) -> dict[str, Any]:
                         "weight": weight,
                     }
                 )
+
+    # 5. Starfall Bastion v1.0.0: 3-resource physical crate economy & retired mod/jet redlines
+    retired_prefixes = (
+        "structurize:",
+        "buildinggadgets2:",
+        "tempad:",
+        "blockui:",
+        "domum_ornamentum:",
+        "sophisticatedbackpacks:",
+        "sophisticatedcore:",
+        "ftbultimine:",
+        "bridgingmod:",
+        "ftbessentials:",
+        "ftbquests:",
+        "ftbchunks:",
+        "ftbteams:",
+        "ftblibrary:",
+        "abandoned_city_buildings:",
+        "recruits:",
+        "corpse:",
+        "lootr:",
+        "craftingtweaks:",
+        "polymorph:",
+        "longerdays:",
+        "roadweaver:",
+        "incontrol:",
+        "hordes:",
+        "atlaslib:",
+    )
+    retired_ids = {
+        "superbwarfare:a_10a",
+        "superbwarfare:j_16",
+        "superbwarfare:ac_130h",
+        "superbwarfare:ju_87",
+        "superbwarfare:kv_16",
+        "superbwarfare:tom_6",
+        "oritech:nickel_ore",
+        "oritech:deepslate_platinum_ore",
+        "oritech:deepslate_uranium_ore",
+    }
+    for req_res in ("lightmanscurrency:coin_copper", "starfall_bastion:refined_alloy_ingot", "mutantmonsters:creeper_shard"):
+        if req_res not in reachable:
+            loot_violations.append({"type": "missing_three_resource_pillar", "item": req_res})
+    for target in quest_targets:
+        tid = target["item"]
+        if tid.startswith(retired_prefixes) or tid in retired_ids:
+            loot_violations.append({"type": "retired_item_in_quest", "quest": target["quest_id"], "item": tid})
+    for ore in ores_data.get("ores", []):
+        if isinstance(ore, dict):
+            oid = str(ore.get("id", ""))
+            if oid.startswith(retired_prefixes) or oid in retired_ids or oid.startswith("oritech:"):
+                loot_violations.append({"type": "retired_ore_in_ores_json", "item": oid})
 
     ok = (len(infinite_loops) == 0) and (len(soft_locks) == 0) and (len(loot_violations) == 0)
     report = {

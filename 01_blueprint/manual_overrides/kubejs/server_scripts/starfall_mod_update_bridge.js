@@ -113,7 +113,7 @@ function _sb_tickHotUpdate(_sb_srv, _sb_tick) {
       { "text": "不重啟、不影響存檔。\n", "color": "green" },
       { "text": "客戶端：", "color": "gray" },
       { "text": _st.clientDesc + "  ", "color": (_st.clientNeed === "none") ? "green" : "yellow" },
-      { "text": "[取消本次熱更新]", "color": "gray", "clickEvent": { "action": "run_command", "value": "/bastion update cancel" } }
+      { "text": "（請於 ESC → 星殞設定中管理或取消熱更新）", "color": "gray" }
     ]));
     return;
   }
@@ -189,13 +189,7 @@ function _sb_broadcastUpdateBanner(_sb_srv, _sb_targetPlayer) {
     { "text": "v" + _meta.version + " -> v" + _sb_updateState.remoteVersion + "\n", "color": "gold", "bold": true },
     { "text": "客戶端狀態：", "color": "gray" },
     { "text": _sb_updateState.clientDesc + "\n", "color": _clientColor, "bold": true },
-    { "text": "[同意更新並重啟(保留存檔)]", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion update confirm" }, "hoverEvent": { "action": "show_text", "contents": "全體線上玩家確認後，伺服器將存檔關閉並自動下載更新後重開；請同時同步更新客戶端！" } },
-    { "text": "  " },
-    { "text": "[同意更新＋重洗地圖]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion update confirm_wipe" }, "hoverEvent": { "action": "show_text", "contents": "更新後清空 world/ 重新生成地圖再重開；請同時同步更新客戶端！" } },
-    { "text": "  " },
-    { "text": "[查看更新內容/同步客戶端]", "color": "aqua", "bold": true, "clickEvent": { "action": "open_url", "value": "https://github.com/" + _meta.github_repo + "/releases/latest" }, "hoverEvent": { "action": "show_text", "contents": "開啟最新 Release 說明，並可重開 Prism 自動同步或執行 Starfall_Bastion_Updater.zip 對齊客戶端至 v" + _sb_updateState.remoteVersion } },
-    { "text": "  " },
-    { "text": "[取消]", "color": "gray", "clickEvent": { "action": "run_command", "value": "/bastion update cancel" } }
+    { "text": "請全體隊員於 ESC → 星殞設定 確認更新（或由管理員重啟套用 v" + _sb_updateState.remoteVersion + "）。", "color": "aqua" }
   ];
   let _sel = _sb_targetPlayer ? String(_sb_targetPlayer.scoreboardName) : "@a";
   _sb_srv.runCommandSilent("tellraw " + _sel + " " + JSON.stringify(_msgObj));

@@ -5,7 +5,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.starfall.bridge.StarfallHoloNetwork.GhostEntry;
 import com.starfall.bridge.StarfallHoloNetwork.PlaceHoloWallPayload;
+import com.starfall.bridge.StarfallHoloNetwork.SyncCorridorTelemetryPayload;
 import com.starfall.bridge.StarfallHoloNetwork.SyncDamagedGhostsPayload;
+import com.starfall.bridge.StarfallHoloNetwork;
 import com.starfall.bridge.StarfallWallPresets;
 import com.starfall.bridge.StarfallWallPresets.BlockPlacement;
 import com.starfall.bridge.StarfallWallPresets.WallPreset;
@@ -36,7 +38,11 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
@@ -52,6 +58,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 
+@EventBusSubscriber(modid = "starfall_structurize_bridge", bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class StarfallHoloBuilderClient {
     private static final class DamagedGhost {
         final BlockPos pos;
@@ -154,12 +161,24 @@ public final class StarfallHoloBuilderClient {
     private static volatile long damagedEstimatedCost = 0L;
     private static volatile long damagedExpiresAtMs = 0L;
 
+    private static volatile double corridorDist = 0.0;
+    private static volatile boolean inCorridor = true;
+    private static volatile int corridorSafeLimit = 180;
+    private static volatile int activeConvoyHalted = 0;
+    private static volatile int aaThreatDist = -1;
+
     private StarfallHoloBuilderClient() {
+    }
+
+    @SubscribeEvent
+    public static void onClientSetup(FMLClientSetupEvent event) {
+        init();
     }
 
     public static void init() {
         if (initialized) return;
         initialized = true;
+        StarfallHoloNetwork.registerCorridorTelemetryConsumer(StarfallHoloBuilderClient::applyCorridorTelemetry);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderLevel);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderGui);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderGuiLayer);
@@ -169,6 +188,35 @@ public final class StarfallHoloBuilderClient {
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onClientTick);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onScreenOpening);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onLogout);
+    }
+
+    public static void applyCorridorTelemetry(SyncCorridorTelemetryPayload payload) {
+        if (payload == null) return;
+        corridorDist = Double.isFinite(payload.corridorDist()) ? Math.max(0.0, payload.corridorDist()) : 0.0;
+        inCorridor = payload.inCorridor();
+        corridorSafeLimit = payload.safeLimit() > 0 ? payload.safeLimit() : 180;
+        activeConvoyHalted = Math.max(0, payload.activeConvoyHalted());
+        aaThreatDist = payload.aaThreatDist();
+    }
+
+    public static double getCorridorDist() {
+        return corridorDist;
+    }
+
+    public static boolean isInCorridor() {
+        return inCorridor;
+    }
+
+    public static int getCorridorSafeLimit() {
+        return corridorSafeLimit;
+    }
+
+    public static int getActiveConvoyHalted() {
+        return activeConvoyHalted;
+    }
+
+    public static int getAaThreatDist() {
+        return aaThreatDist;
     }
 
     public static boolean isActive() {
@@ -447,12 +495,16 @@ public final class StarfallHoloBuilderClient {
 
         if (activePreset == null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) return;
 
-        String line1 = "§b§l[全息實景投影] §f" + activePreset.title
-                + " §7| §e" + StarfallWallPresets.formatCoins(activePreset.copperCost)
+        int alloyCost = activePreset.getAlloyCost();
+        String corridorTag = inCorridor
+                ? ("§a走廊內 " + (int) Math.round(corridorDist) + "/" + corridorSafeLimit + "m")
+                : ("§c超出走廊 " + (int) Math.round(corridorDist) + "/" + corridorSafeLimit + "m（禁建）");
+        String line1 = "§b§l[全息工程框 0%] §f" + activePreset.title
+                + " §7| §e" + alloyCost + " 精煉合金"
+                + " §7| " + corridorTag
                 + " §7| §a朝向 " + StarfallWallPresets.facingLabel(rotSteps)
-                + " §7| §fY偏移 " + (yOffset >= 0 ? "+" + yOffset : yOffset)
-                + " §7| §b距離 " + airAimDist + "m";
-        String line2 = "§a[右鍵] §f建造   §e[R] §f轉90°   §b[Shift+滾輪] §f高低   §b[Ctrl+滾輪] §f水平遠近   §d[Tab] §f換牆型   §c[左鍵] §f退出";
+                + " §7| §fY偏移 " + (yOffset >= 0 ? "+" + yOffset : yOffset);
+        String line2 = "§a[右鍵] §f鋪設工程框   §e[R] §f轉90°   §b[Shift+滾輪] §f高低   §b[Ctrl+滾輪] §f遠近   §d[Tab] §f換藍圖   §7[完工後長按3s回收]";
 
         int w = Math.max(mc.font.width(line1), mc.font.width(line2)) + 24;
         int x = (sw - w) / 2;

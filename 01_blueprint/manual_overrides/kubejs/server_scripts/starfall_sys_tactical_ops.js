@@ -684,8 +684,7 @@ function _sb_cmdEndless(_srv, _lvl, _p, _pl, _sub) {
 
 function _sb_tickEndlessBloodMoon(_srv, _lvl, _p, _dayNum, _tod, _isNight) {
   if (!_srv || !_lvl || !_p) return;
-  let _autoEndless = (_dayNum > 120 && _p.getBoolean("sb_started"));
-  let _endless = _p.getBoolean("sb_endless_mode") || _autoEndless;
+  let _endless = _p.getBoolean("sb_endless_mode");
   if (!_endless) return;
 
   if (_isNight) {
@@ -1494,22 +1493,7 @@ function _sb_cmdConvoy(_srv, _lvl, _p, _pl, _sub) {
   return { ok: true, active: _act, stage: _stage, remainingSec: _waitS };
 }
 
-function _sb_tickConvoyEscort(_srv, _lvl, _p, _now) {
-  if (!_srv || !_lvl || !_p) return;
-  if (!_p.getBoolean("sb_convoy_active") || _p.getBoolean("sb_paused") || _p.getBoolean("sb_victory")) return;
-  let _last = _p.getInt("sb_convoy_last_tick");
-  if ((_now - _last) < 400) return;
-
-  _p.putInt("sb_convoy_last_tick", _now);
-  let _st = _p.getInt("sb_convoy_stage");
-  if (_st < 3) {
-    let _nxt = _st + 1;
-    _p.putInt("sb_convoy_stage", _nxt);
-    _srv.tell("§e[裝甲護航推進] §f護航車隊順利突破封鎖區，進入第 §b" + _nxt + "/3§f 路段！");
-  } else {
-    _sb_completeConvoyEscort(_srv, _p, null);
-  }
-}
+// Legacy _sb_tickConvoyEscort retired in M4: M3 owns the sole convoy logistics system.
 
 // 2. Orbital Laser Anti-Air Grid
 function _sb_cmdAaGrid(_srv, _lvl, _p, _pl, _sub) {
@@ -1619,9 +1603,9 @@ function _sb_cmdAmmoDrop(_srv, _lvl, _p, _pl, _force) {
   return { ok: true, recipients: _recips, uses: _uses, cost: _chg.paid };
 }
 
-// 4. Perimeter DEFCON Threat Assessment
+// 4. Perimeter DEFCON Threat Assessment (M4: 80% active warfront threat + 20% campaign/economy progression)
 function _sb_computeThreatDefcon(_lvl, _p) {
-  if (!_lvl || !_p) return { defcon: 5, hostiles: 0 };
+  if (!_lvl || !_p) return { defcon: 5, hostiles: 0, threatScore: 0 };
   let _cx = _p.getInt("sb_core_x");
   let _cy = _p.getInt("sb_core_y");
   let _cz = _p.getInt("sb_core_z");
@@ -1639,21 +1623,27 @@ function _sb_computeThreatDefcon(_lvl, _p) {
   let _maxHp = Math.max(1, _p.getInt("sb_core_max_hp"));
   let _hpRatio = _hp / _maxHp;
   let _bm = _p.getBoolean("sb_bloodmoon_force") || _p.getBoolean("sb_endless_mode");
+  let _dayNum = Math.max(1, Math.floor(Number(_lvl.dayTime()) / 24000) + 1);
+  let _wallLv = Math.max(1, Math.min(5, Number(_p.getInt("sb_wall_lv") || 1)));
+
+  let _combatThreat = Math.min(100, (_hostiles * 3.0) + ((1.0 - _hpRatio) * 70.0) + (_bm ? 35 : 0));
+  let _progressThreat = Math.min(100, (_dayNum * 3.5) + ((_wallLv - 1) * 14.0));
+  let _threatScore = Math.round(_combatThreat * 0.80 + _progressThreat * 0.20);
 
   let _defcon = 5;
-  if (_hpRatio < 0.35 || _hostiles >= 30 || _p.getBoolean("sb_endless_mode")) {
+  if (_hpRatio < 0.35 || _hostiles >= 30 || _p.getBoolean("sb_endless_mode") || _threatScore >= 80) {
     _defcon = 1;
-  } else if (_bm || _hostiles >= 18 || _hpRatio < 0.6) {
+  } else if (_bm || _hostiles >= 18 || _hpRatio < 0.6 || _threatScore >= 58) {
     _defcon = 2;
-  } else if (_hostiles >= 8) {
+  } else if (_hostiles >= 8 || _threatScore >= 36) {
     _defcon = 3;
-  } else if (_hostiles >= 2) {
+  } else if (_hostiles >= 2 || _threatScore >= 18) {
     _defcon = 4;
   }
 
   _p.putInt("sb_threat_defcon", _defcon);
   _p.putInt("sb_threat_hostiles", _hostiles);
-  return { defcon: _defcon, hostiles: _hostiles };
+  return { defcon: _defcon, hostiles: _hostiles, threatScore: _threatScore };
 }
 
 function _sb_cmdThreat(_srv, _lvl, _p, _pl) {
@@ -2549,13 +2539,16 @@ function _sb_cmdUpkeep(_srv, _p, _pl, _mode) {
 
 function _sb_cmdBeacon(_srv, _lvl, _p, _pl, _mode) {
   let _m = String(_mode || "status").toLowerCase();
+  if (_m === "strafe" || _m === "white_phosphorus" || _m === "emp" || _m === "kinetic_lance" || _m === "mffs_overload" || _m === "combat_drones") {
+    return _sb_fireCommanderBeacon(_srv, _lvl, _p, _pl, _m, false);
+  }
   let _tick = _srv ? Number(_srv.tickCount) : 0;
   let _uses = Number(_p.getInt("sb_beacon_uses"));
   let _cdTick = Number(_p.getInt("sb_beacon_cd_tick"));
 
   if (_m !== "deploy" && _m !== "force") {
     let _rem = Math.max(0, Math.ceil((_cdTick - _tick) / 20));
-    _sb_v562_msg(_pl, "§b[戰術信標] §f累計部署=§e" + _uses + "§f｜冷卻剩餘=§e" + _rem + "s");
+    _sb_v562_msg(_pl, "§b[戰術信標] §f累計部署=§e" + _uses + "§f｜冷卻剩餘=§e" + _rem + "s§f｜支援類型：strafe / white_phosphorus / emp / kinetic_lance / mffs_overload / combat_drones");
     return { ok: true, uses: _uses, buffed: 0, cdTick: _cdTick };
   }
 
@@ -3226,7 +3219,7 @@ function _sb_cmdDispatch(_srv, _p, _pl, _mode) {
   for (let _g = 0; _g < _gateKeys.length; _g++) {
     let _gk = _gateKeys[_g];
     let _ghp = Number(_p.getInt(_gk));
-    _p.putInt(_gk, Math.min(120, _ghp + 20));
+    _p.putInt(_gk, Math.min(100, _ghp + 20));
   }
 
   _runs += 1;
@@ -7431,3 +7424,431 @@ function _sb_cmdVictoryStipend(_srv, _lvl, _p, _pl, _mode) {
   return { ok: true, day: _day, claims: _claims, grant: _grant, newVault: _newVault };
 }
 
+
+
+// ==== Starfall Bastion M4 Tactical Ops Suite ====
+
+function _sb_cmdSwitchClass(_srv, _lvl, _p, _pl, _classArg) {
+  if (!_srv || !_pl) return { ok: false, error: "player_required" };
+  let _raw = String(_classArg || "status").trim().toLowerCase();
+  let _pd = _pl.persistentData;
+  let _cur = String(_pd.getString("sb_player_class") || "assault");
+  if (_raw === "status" || _raw === "") {
+    _pl.tell("§b[戰術兵種系統] §f目前兵種：§e" + _cur + "§f｜可免費切換：§aengineer§f(工兵) / §amedic§f(醫療) / §aassault§f(突擊) / §aheavy§f(重裝)");
+    return { ok: true, classId: _cur };
+  }
+  let _normDisplay = (_raw === "sapper") ? "engineer" : _raw;
+  if (_normDisplay !== "engineer" && _normDisplay !== "medic" && _normDisplay !== "assault" && _normDisplay !== "heavy") {
+    _pl.tell("§c用法：/bastion class <engineer|medic|assault|heavy|status>");
+    return { ok: false, error: "invalid_class" };
+  }
+  let _rigId = (_normDisplay === "engineer") ? "sapper" : _normDisplay;
+  _pd.putString("sb_player_class", _normDisplay);
+  try {
+    _sb_cls("com.starfall.bridge.StarfallBackpackBridge").equipClassRig(_pl, _rigId);
+  } catch (_eRig) {}
+
+  try {
+    if (_normDisplay === "engineer") {
+      if (_pl.inventory.countItem("starfall_bastion:repair_hammer") < 1) {
+        _pl.give(Item.of("starfall_bastion:repair_hammer", 1));
+      }
+      _pl.potionEffects.add("minecraft:haste", 600, 0, true, false);
+    } else if (_normDisplay === "medic") {
+      if (_pl.inventory.countItem("superbwarfare:medical_kit") < 2) {
+        _pl.give(Item.of("superbwarfare:medical_kit", 1));
+      }
+      _pl.potionEffects.add("minecraft:regeneration", 300, 0, true, false);
+    } else if (_normDisplay === "assault") {
+      if (_pl.inventory.countItem("superbwarfare:hand_grenade") < 2) {
+        _pl.give(Item.of("superbwarfare:hand_grenade", 1));
+      }
+      _pl.potionEffects.add("minecraft:speed", 600, 0, true, false);
+    } else if (_normDisplay === "heavy") {
+      if (_pl.inventory.countItem("superbwarfare:armor_plate") < 2) {
+        _pl.give(Item.of("superbwarfare:armor_plate", 1));
+      }
+      _pl.potionEffects.add("minecraft:resistance", 600, 0, true, false);
+    }
+  } catch (_eClassGear) {}
+
+  let _zhMap = { engineer: "前線工兵", medic: "戰地醫護", assault: "突擊尖兵", heavy: "重裝火力" };
+  _pl.tell("§a[兵種切換成功] §f已切換為「§e" + (_zhMap[_normDisplay] || _normDisplay) + "§f」並同步戰術背心與專精裝備！");
+  return { ok: true, classId: _normDisplay, rigId: _rigId };
+}
+
+function _sb_cmdFriendlyFire(_srv, _p, _pl, _mode) {
+  if (!_srv || !_p) return { ok: false };
+  let _m = String(_mode || "status").trim().toLowerCase();
+  if (!_p.contains("sb_friendly_fire")) _p.putBoolean("sb_friendly_fire", true);
+  if (_m === "on" || _m === "true" || _m === "enable") {
+    _p.putBoolean("sb_friendly_fire", true);
+    try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").setFriendlyFireEnabled(_srv, true); } catch (_eFf1) {}
+    _srv.tell("§e[交戰準則] §f玩家友軍誤傷 (PvP FF) 已 §c開啟§f（我方 AI 守軍保持 100% 免疫）。");
+  } else if (_m === "off" || _m === "false" || _m === "disable") {
+    _p.putBoolean("sb_friendly_fire", false);
+    try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").setFriendlyFireEnabled(_srv, false); } catch (_eFf2) {}
+    _srv.tell("§e[交戰準則] §f玩家友軍誤傷 (PvP FF) 已 §a關閉§f。");
+  } else {
+    let _cur = Boolean(_p.getBoolean("sb_friendly_fire"));
+    _sb_replyTarget(_pl || _srv, "§b[友軍傷害設定] §f目前玩家友軍誤傷：" + (_cur ? "§c開啟 (ON)" : "§a關閉 (OFF)") + "§f｜AI 友軍：§a100% 免疫");
+  }
+  return { ok: true, enabled: Boolean(_p.getBoolean("sb_friendly_fire")) };
+}
+
+function _sb_fireCommanderBeacon(_srv, _lvl, _p, _pl, _kind, _force) {
+  if (!_srv || !_lvl || !_p) return { ok: false, error: "no_context" };
+  let _k = String(_kind || "strafe").trim().toLowerCase();
+  let _tick = Number(_srv.tickCount);
+  let _isAirStrike = (_k === "strafe" || _k === "white_phosphorus" || _k === "combat_drones");
+  let _weather = String(_p.getString("sb_weather_state") || "calm").toLowerCase();
+  if (_isAirStrike && (_weather === "ion_storm" || _p.getBoolean("sb_ion_storm_active"))) {
+    if (_pl) _pl.tell("§5[離子風暴干擾] §c高空電離干擾生效中，無法呼叫「" + _k + "」空中支援信標！");
+    return { ok: false, blocked: "ion_storm" };
+  }
+
+  let _cdKey = "sb_cmd_beacon_cd_" + _k;
+  let _cdTick = _p.getInt(_cdKey);
+  if (!_force && _tick < _cdTick) {
+    let _rem = Math.ceil((_cdTick - _tick) / 20);
+    if (_pl) _pl.tell("§c[指揮官信標] §f「" + _k + "」冷卻中（剩餘 §e" + _rem + "s§f）。");
+    return { ok: false, cooldownSec: _rem };
+  }
+  if (!_force && _pl) {
+    let _paid = _sb_v562_econPay(_pl, 50);
+    if (!_paid.ok) {
+      _pl.tell("§c[指揮官信標] §f呼叫戰術支援需要 §650§f 信用幣。");
+      return { ok: false, error: "insufficient_funds" };
+    }
+  }
+
+  let _tx = _pl ? Number(_pl.x) : Number(_p.getInt("sb_core_x"));
+  let _ty = _pl ? Number(_pl.y) : Number(_p.getInt("sb_core_y"));
+  let _tz = _pl ? Number(_pl.z) : Number(_p.getInt("sb_core_z"));
+  if (_pl) {
+    try {
+      let _look = _pl.getLookAngle();
+      _tx += Number(_look.x()) * 16.0;
+      _tz += Number(_look.z()) * 16.0;
+    } catch (_eLk) {}
+  }
+
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+  let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+  let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
+  let _hits = 0;
+
+  if (_k === "strafe") {
+    let _box = new _AABB(_tx - 14, _ty - 6, _tz - 14, _tx + 14, _ty + 14, _tz + 14);
+    let _ents = _lvl.getEntitiesWithin(_box);
+    for (let _i = 0; _i < _ents.size(); _i++) {
+      let _e = _ents.get(_i);
+      if (_e && _e.isAlive() && _sb_isHostileEnemy(_e) && !_sb_isFriendlyDefender(_e)) {
+        _e.hurt(_lvl.damageSources().generic(), 28.0);
+        _hits++;
+      }
+    }
+    _srv.runCommandSilent("particle minecraft:explosion " + _tx.toFixed(1) + " " + (_ty + 1.5).toFixed(1) + " " + _tz.toFixed(1) + " 6 1 6 0.05 18 force");
+    _srv.tell("§6[戰機掃射信標] §f低空戰機已完成機砲掃射，命中 §e" + _hits + "§f 名敵軍！");
+  } else if (_k === "white_phosphorus") {
+    let _box = new _AABB(_tx - 12, _ty - 4, _tz - 12, _tx + 12, _ty + 10, _tz + 12);
+    let _ents = _lvl.getEntitiesWithin(_box);
+    for (let _i = 0; _i < _ents.size(); _i++) {
+      let _e = _ents.get(_i);
+      if (_e && _e.isAlive() && _sb_isHostileEnemy(_e) && !_sb_isFriendlyDefender(_e)) {
+        _e.setRemainingFireTicks(180);
+        _e.hurt(_lvl.damageSources().onFire(), 18.0);
+        _hits++;
+      }
+    }
+    _srv.runCommandSilent("particle minecraft:campfire_cosy_smoke " + _tx.toFixed(1) + " " + (_ty + 1.0).toFixed(1) + " " + _tz.toFixed(1) + " 5 1 5 0.02 36 force");
+    _srv.tell("§e[白磷彈幕信標] §f高溫白磷雲覆蓋目標區，灼燒 §c" + _hits + "§f 名敵軍！");
+  } else if (_k === "emp") {
+    let _box = new _AABB(_tx - 18, _ty - 8, _tz - 18, _tx + 18, _ty + 14, _tz + 18);
+    let _ents = _lvl.getEntitiesWithin(_box);
+    for (let _i = 0; _i < _ents.size(); _i++) {
+      let _e = _ents.get(_i);
+      if (_e && _e.isAlive() && _sb_isHostileEnemy(_e) && !_sb_isFriendlyDefender(_e)) {
+        try {
+          _e.addEffect(new _MobEff(_MobEffs.MOVEMENT_SLOWDOWN, 160, 4, false, true));
+          _e.addEffect(new _MobEff(_MobEffs.WEAKNESS, 160, 2, false, true));
+          _e.addEffect(new _MobEff(_MobEffs.GLOWING, 160, 0, false, false));
+        } catch (_eEmp) {}
+        _e.hurt(_lvl.damageSources().magic(), 12.0);
+        _hits++;
+      }
+    }
+    _srv.runCommandSilent("particle minecraft:electric_spark " + _tx.toFixed(1) + " " + (_ty + 1.5).toFixed(1) + " " + _tz.toFixed(1) + " 7 2 7 0.2 48 force");
+    _srv.tell("§b[EMP 電磁脈衝] §f強烈脈衝癱瘓範圍內 §e" + _hits + "§f 個敵軍與電子訊號！");
+  } else if (_k === "kinetic_lance") {
+    let _box = new _AABB(_tx - 6, _ty - 4, _tz - 6, _tx + 6, _ty + 16, _tz + 6);
+    let _ents = _lvl.getEntitiesWithin(_box);
+    for (let _i = 0; _i < _ents.size(); _i++) {
+      let _e = _ents.get(_i);
+      if (_e && _e.isAlive() && _sb_isHostileEnemy(_e) && !_sb_isFriendlyDefender(_e)) {
+        _e.hurt(_lvl.damageSources().generic(), 85.0);
+        _hits++;
+      }
+    }
+    _srv.runCommandSilent("particle minecraft:end_rod " + _tx.toFixed(1) + " " + (_ty + 8.0).toFixed(1) + " " + _tz.toFixed(1) + " 0.4 8 0.4 0.05 40 force");
+    _srv.tell("§d[軌道動能長矛] §f超高動能穿甲打擊命中目標點，重創 §c" + _hits + "§f 名高價值目標！");
+  } else if (_k === "mffs_overload") {
+    let _curSh = _p.getInt("sb_mffs_shield_hp");
+    let _maxSh = Math.max(2000, _p.getInt("sb_mffs_shield_max_hp"));
+    _p.putInt("sb_mffs_shield_hp", Math.min(_maxSh, _curSh + 220));
+    let _box = new _AABB(_tx - 16, _ty - 6, _tz - 16, _tx + 16, _ty + 10, _tz + 16);
+    let _ents = _lvl.getEntitiesWithin(_box);
+    for (let _i = 0; _i < _ents.size(); _i++) {
+      let _e = _ents.get(_i);
+      if (_e && _e.isAlive() && _sb_isHostileEnemy(_e) && !_sb_isFriendlyDefender(_e)) {
+        _e.hurt(_lvl.damageSources().magic(), 22.0);
+        _hits++;
+      }
+    }
+    _srv.tell("§b[MFFS 護盾過載] §f力場震盪擊退 §e" + _hits + "§f 名敵軍並緊急充能 MFFS 護盾 §a+220§f！");
+  } else {
+    // combat_drones
+    let _Comp = _sb_cls("net.minecraft.network.chat.Component");
+    for (let _di = 0; _di < 2; _di++) {
+      let _dEnt = _lvl.createEntity("easy_npc:humanoid");
+      if (_dEnt) {
+        _dEnt.setPosition(_tx + (_di === 0 ? -2 : 2), _ty + 1.0, _tz + 1);
+        _dEnt.addTag("sb_base_guard");
+        _dEnt.addTag("sb_tactical_ai");
+        _dEnt.addTag("sb_combat_drone");
+        _dEnt.addTag(_di === 0 ? "sb_role_rifleman" : "sb_role_heavy");
+        _dEnt.setCustomName(_Comp.literal("§b[戰術支援無人機兵]"));
+        _dEnt.setCustomNameVisible(true);
+        _dEnt.spawn();
+        try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").ensureTacticalLoadout(_dEnt); } catch (_eDrn) {}
+        _hits++;
+      }
+    }
+    _srv.tell("§a[戰鬥無人機群信標] §f已空降 §e" + _hits + "§f 具武裝支援單位協助作戰！");
+  }
+
+  _p.putInt(_cdKey, _tick + 1200);
+  _p.putInt("sb_beacon_uses", _p.getInt("sb_beacon_uses") + 1);
+  return { ok: true, kind: _k, hits: _hits };
+}
+
+function _sb_isFoxholeKeptItem(_stack) {
+  if (!_stack || _stack.isEmpty()) return false;
+  let _id = String(_stack.id || "").toLowerCase();
+  if (_id.indexOf("tacz:") === 0) return true;
+  if (_id.indexOf("lightmanscurrency:") === 0) return true;
+  if (_id === "starfall_bastion:repair_hammer" || _id === "starfall_bastion:sapper_axe" || _id === "starfall_bastion:sapper_shovel" || _id === "starfall_bastion:tactical_phone" || _id === "starfall_bastion:nvg_goggles") {
+    return true;
+  }
+  if (_id.indexOf("starfall_bastion:rig_") === 0 || _id.indexOf("oritech:exo_") === 0 || _id.indexOf("superbwarfare:us_") === 0 || _id.indexOf("helmet") !== -1 || _id.indexOf("chestplate") !== -1 || _id.indexOf("leggings") !== -1 || _id.indexOf("boots") !== -1) {
+    return true;
+  }
+  if (_id.indexOf("superbwarfare:") === 0 && _id.indexOf("crate") === -1 && _id.indexOf("ancient_cpu") === -1) {
+    return true;
+  }
+  return false;
+}
+
+function _sb_isFoxholeDropLoot(_stack) {
+  if (!_stack || _stack.isEmpty()) return false;
+  let _id = String(_stack.id || "").toLowerCase();
+  if (_id.indexOf("_crate") !== -1 || _id.indexOf("crate") !== -1) return true;
+  if (_id.indexOf("celestech:telemetry_chip_1") === 0 || _id === "celestech:telemetry_cartridge" || _id === "superbwarfare:ancient_cpu" || _id.indexOf("celestech:rocket_part") === 0) return true;
+  return !_sb_isFoxholeKeptItem(_stack);
+}
+
+var _sb_foxholeSavedGear = {};
+var _sb_m4TacticalBound = false;
+
+function _sb_registerM4TacticalHooks() {
+  if (_sb_m4TacticalBound) return;
+  if (typeof _SB_HOOKS !== "object" || !_SB_HOOKS) return;
+  _sb_m4TacticalBound = true;
+
+  // 1. Player Tick: Solo/Duo Buffs + Mid-Campaign Joiner Sync + 15s Mutant Pounce Immunity
+  _SB_HOOKS.playerTick.push(function (_pl, _ev) {
+    let _srv = _ev.server;
+    if (!_srv || !_pl || _pl.isSpectator()) return;
+    let _p = _srv.persistentData;
+    if (!_p || _p.getBoolean("sb_paused") || _p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_afk_paused")) return;
+    let _tick = Number(_srv.tickCount);
+    let _pd = _pl.persistentData;
+
+    // 15s (300t) Mutant Pounce & Grab Immunity breakout
+    let _veh = _pl.getVehicle();
+    if (_veh) {
+      let _vid = String(_veh.type || "");
+      if (_vid.indexOf("mutantmonsters:") === 0 || _vid === "minecraft:phantom") {
+        let _immUntil = _pd.getInt("sb_grab_immune_until");
+        let _sneak = false;
+        try { _sneak = Boolean(_pl.isShiftKeyDown()); } catch (_eSn) {}
+        if (_tick < _immUntil || _sneak) {
+          try { _pl.stopRiding(); } catch (_eSr) {}
+          _pd.putInt("sb_grab_immune_until", _tick + 300);
+          try { _pl.potionEffects.add("minecraft:slow_falling", 160, 0, true, false); } catch (_eSf) {}
+          _pl.tell("§a[突襲掙脫] §f已掙脫異變體撲擊並獲得 §e15 秒§f 防抓免疫！");
+        }
+      }
+    }
+
+    if ((_tick % 40) !== 0) return;
+
+    // Mid-campaign joiner auto-gear / class rig / exosuit sync
+    if (!_pd.getBoolean("sb_m4_join_synced")) {
+      _pd.putBoolean("sb_m4_join_synced", true);
+      let _curCls = String(_pd.getString("sb_player_class") || "assault");
+      _pd.putString("sb_player_class", _curCls);
+      let _rigCls = (_curCls === "engineer") ? "sapper" : _curCls;
+      try {
+        _sb_cls("com.starfall.bridge.StarfallBackpackBridge").equipClassRig(_pl, _rigCls);
+      } catch (_eJrig) {}
+      if (_pl.inventory.countItem("starfall_bastion:ration_can") < 2) {
+        try { _pl.give(Item.of("starfall_bastion:ration_can", 2)); } catch (_eRc) {}
+      }
+      _pl.tell("§b[戰地同步] §f已自動同步你的職業背心 (§e" + _curCls + "§f) 與外骨骼介面！");
+    }
+
+    // Solo/Duo tactical buff (<= 2 online players)
+    if (_srv.players && _srv.players.size() <= 2) {
+      try {
+        _pl.potionEffects.add("minecraft:regeneration", 100, 0, true, false);
+        _pl.potionEffects.add("minecraft:resistance", 100, 0, true, false);
+      } catch (_eSd) {}
+    }
+  });
+
+  // 2. Entity Death: Kill-Triggered Exosuit Nano-Hemostasis + Foxhole Wipe Drop
+  _SB_HOOKS.entityDeath.push(function (_ev) {
+    let _ent = _ev.entity;
+    let _srv = _ev.server;
+    if (!_ent || !_srv) return;
+    let _lvl = _ent.level;
+    let _p = _srv.persistentData;
+
+    // Foxhole Wipe Inventory Surgery on player death
+    if (String(_ent.type || "") === "minecraft:player") {
+      let _isCr = (typeof _ent.isCreative === "function") && _ent.isCreative();
+      let _isSp = (typeof _ent.isSpectator === "function") && _ent.isSpectator();
+      if (_isCr || _isSp) return;
+      try {
+        let _inv = _ent.inventory;
+        let _uKey = String(_ent.uuid);
+        let _saved = [];
+        let _dropToCrate = [];
+        for (let _si = 0; _si < _inv.getContainerSize(); _si++) {
+          let _st = _inv.getItem(_si);
+          if (!_st || _st.isEmpty()) continue;
+          if (_sb_isFoxholeKeptItem(_st)) {
+            _saved.push({ slot: _si, stack: _st.copy() });
+          } else if (_sb_isFoxholeDropLoot(_st)) {
+            _dropToCrate.push(_st.copy());
+            _inv.setItem(_si, Item.of("minecraft:air"));
+          }
+        }
+        _sb_foxholeSavedGear[_uKey] = _saved;
+        if (_dropToCrate.length > 0 && _lvl) {
+          let _dx = Math.floor(Number(_ent.x));
+          let _dy = Math.max(60, Math.floor(Number(_ent.y)));
+          let _dz = Math.floor(Number(_ent.z));
+          let _IE = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
+          let _Fleet = _sb_cls("com.starfall.bridge.StarfallVehicleFleetHelper");
+          let _fc = new _IE(_lvl, _dx + 0.5, _dy + 0.6, _dz + 0.5, Item.of("starfall_bastion:foxhole_crate", 1));
+          _Fleet.protectSpawnedCrateDrop(_fc);
+          _lvl.addFreshEntity(_fc);
+          for (let _di = 0; _di < _dropToCrate.length; _di++) {
+            let _ie = new _IE(_lvl, _dx + 0.5, _dy + 0.8, _dz + 0.5, _dropToCrate[_di]);
+            _Fleet.protectSpawnedCrateDrop(_ie);
+            _lvl.addFreshEntity(_ie);
+          }
+          _ent.tell("§e[散兵坑遺落包裹] §f你的槍械、工具、護甲與信用幣已保留；箱裝物資與科技核心已封存於陣亡點 §b(" + _dx + ", " + _dy + ", " + _dz + ") §f的散兵坑補給箱！");
+        }
+      } catch (_eFox) {}
+      return;
+    }
+
+    // Exosuit Kill-Triggered Nano-Hemostasis & Plate Recharge
+    let _killer = _ev.source ? _ev.source.actual : null;
+    if (_killer && String(_killer.type || "") === "minecraft:player" && _sb_isHostileEnemy(_ent) && !_sb_isFriendlyDefender(_ent)) {
+      let _pdK = _killer.persistentData;
+      let _vampLv = _p ? Number(_p.getInt("sb_imp_vamp_lv") || 0) : 0;
+      let _armLv = _p ? Number(_p.getInt("sb_imp_armor_lv") || 0) : 0;
+      let _hasExo = (_vampLv > 0 || _armLv > 0 || Boolean(_pdK.getString("sb_player_class")));
+      if (_hasExo) {
+        let _tickK = Number(_srv.tickCount);
+        let _lastNano = Number(_pdK.getInt("sb_exo_nano_cd") || 0);
+        if (_tickK >= _lastNano) {
+          _pdK.putInt("sb_exo_nano_cd", _tickK + 40);
+          try {
+            _killer.heal(2.0 + _vampLv * 0.8);
+            _killer.potionEffects.add("minecraft:absorption", 200, Math.min(2, _armLv), true, false);
+          } catch (_eNano) {}
+        }
+      }
+    }
+  });
+
+  // 3. Player Respawn: restore kept primary guns/tools/armor/Credits if keepInventory cleared them
+  _SB_HOOKS.playerRespawn.push(function (_ev) {
+    let _pl = _ev.player;
+    if (!_pl) return;
+    let _uKey = String(_pl.uuid);
+    let _saved = _sb_foxholeSavedGear[_uKey];
+    if (_saved && _saved.length > 0) {
+      delete _sb_foxholeSavedGear[_uKey];
+      try {
+        let _inv = _pl.inventory;
+        for (let _i = 0; _i < _saved.length; _i++) {
+          let _rec = _saved[_i];
+          if (_inv.getItem(_rec.slot).isEmpty()) {
+            _inv.setItem(_rec.slot, _rec.stack);
+          }
+        }
+      } catch (_eRspFox) {}
+    }
+  });
+}
+
+ServerEvents.loaded(_ev => {
+  _sb_registerM4TacticalHooks();
+});
+
+ServerEvents.commandRegistry(_sb_ev => {
+  const _Cmd = _sb_ev.commands;
+  const _StrArg = Java.loadClass("com.mojang.brigadier.arguments.StringArgumentType");
+  _sb_ev.register(
+    _Cmd.literal("bastion")
+      .then(
+        _Cmd.literal("class")
+          .executes(ctx => {
+            let _pl = ctx.source.player;
+            if (_pl) _sb_cmdSwitchClass(ctx.source.server, ctx.source.level, ctx.source.server.persistentData, _pl, "status");
+            return 1;
+          })
+          .then(_Cmd.argument("role", _StrArg.word()).executes(ctx => {
+            let _pl = ctx.source.player;
+            let _r = _StrArg.getString(ctx, "role");
+            if (_pl) _sb_cmdSwitchClass(ctx.source.server, ctx.source.level, ctx.source.server.persistentData, _pl, _r);
+            return 1;
+          }))
+      )
+      .then(
+        _Cmd.literal("ff")
+          .executes(ctx => {
+            _sb_cmdFriendlyFire(ctx.source.server, ctx.source.server.persistentData, ctx.source.player, "status");
+            return 1;
+          })
+          .then(_Cmd.literal("on").executes(ctx => { _sb_cmdFriendlyFire(ctx.source.server, ctx.source.server.persistentData, ctx.source.player, "on"); return 1; }))
+          .then(_Cmd.literal("off").executes(ctx => { _sb_cmdFriendlyFire(ctx.source.server, ctx.source.server.persistentData, ctx.source.player, "off"); return 1; }))
+          .then(_Cmd.literal("status").executes(ctx => { _sb_cmdFriendlyFire(ctx.source.server, ctx.source.server.persistentData, ctx.source.player, "status"); return 1; }))
+      )
+      .then(
+        _Cmd.literal("beacon")
+          .then(_Cmd.literal("strafe").executes(ctx => { _sb_fireCommanderBeacon(ctx.source.server, ctx.source.level, ctx.source.server.persistentData, ctx.source.player, "strafe", false); return 1; }))
+          .then(_Cmd.literal("white_phosphorus").executes(ctx => { _sb_fireCommanderBeacon(ctx.source.server, ctx.source.level, ctx.source.server.persistentData, ctx.source.player, "white_phosphorus", false); return 1; }))
+          .then(_Cmd.literal("emp").executes(ctx => { _sb_fireCommanderBeacon(ctx.source.server, ctx.source.level, ctx.source.server.persistentData, ctx.source.player, "emp", false); return 1; }))
+          .then(_Cmd.literal("kinetic_lance").executes(ctx => { _sb_fireCommanderBeacon(ctx.source.server, ctx.source.level, ctx.source.server.persistentData, ctx.source.player, "kinetic_lance", false); return 1; }))
+          .then(_Cmd.literal("mffs_overload").executes(ctx => { _sb_fireCommanderBeacon(ctx.source.server, ctx.source.level, ctx.source.server.persistentData, ctx.source.player, "mffs_overload", false); return 1; }))
+          .then(_Cmd.literal("combat_drones").executes(ctx => { _sb_fireCommanderBeacon(ctx.source.server, ctx.source.level, ctx.source.server.persistentData, ctx.source.player, "combat_drones", false); return 1; }))
+      )
+  );
+});

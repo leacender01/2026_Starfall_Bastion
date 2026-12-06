@@ -21,7 +21,7 @@
 	#Effects how far monsters will sense sound sources from
 	# Default: 60
 	# Range: > -2147483648
-	soundStrength = 32
+	soundStrength = 48
 	#max rate of spawning sound sources in milliseconds
 	# Default: 1000
 	# Range: > -2147483648

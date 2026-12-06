@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import py_compile
 import shutil
+import signal
 import socket
 import subprocess
 import time
@@ -106,21 +107,28 @@ def is_link_or_junction(path: Union[str, os.PathLike[str]]) -> bool:
     return bool(os.path.islink(lp) or (callable(is_junc) and is_junc(lp)))
 
 
+def _unlink_link_or_junction(lp: str) -> None:
+    if os.name == "nt":
+        os.rmdir(lp)
+    else:
+        os.unlink(lp)
+
+
 def rmtree_long(path: Union[str, os.PathLike[str]]) -> None:
     assert_not_protected_target(path)
     lp = win_long_path(path)
     if not os.path.lexists(lp):
         return
     if is_link_or_junction(lp):
-        os.rmdir(lp)
+        _unlink_link_or_junction(lp)
         return
-    # Remove NTFS directory junctions safely without descending into junction targets
+    # Remove NTFS directory junctions / POSIX symlinks safely without descending into link targets
     for root, dirs, _files in os.walk(lp, topdown=True, followlinks=False):
         keep_dirs: list[str] = []
         for d in dirs:
             dp = os.path.join(root, d)
             if is_link_or_junction(dp):
-                os.rmdir(dp)
+                _unlink_link_or_junction(dp)
             else:
                 keep_dirs.append(d)
         dirs[:] = keep_dirs
@@ -366,10 +374,57 @@ def verify_d_server_untouched(before: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def list_windows_java_processes() -> list[dict[str, Any]]:
-    """Query active java.exe / javaw.exe processes via PowerShell CIM (no 2>$null)."""
-    if os.name != "nt":
+def _list_posix_java_processes() -> list[dict[str, Any]]:
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
         return []
+    out: list[dict[str, Any]] = []
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        try:
+            raw_cmd = (entry / "cmdline").read_bytes()
+            if not raw_cmd:
+                continue
+            parts = [p.decode("utf-8", errors="replace") for p in raw_cmd.split(b"\x00") if p]
+            if not parts:
+                continue
+            exe_name = os.path.basename(parts[0])
+            if not (exe_name == "java" or exe_name.startswith("java")):
+                continue
+            ppid = 0
+            try:
+                stat_txt = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+                rparen = stat_txt.rfind(")")
+                if rparen != -1:
+                    fields = stat_txt[rparen + 2 :].split()
+                    if len(fields) >= 2 and fields[1].isdigit():
+                        ppid = int(fields[1])
+            except OSError:
+                ppid = 0
+            try:
+                exe_path = os.readlink(str(entry / "exe"))
+            except OSError:
+                exe_path = parts[0]
+            out.append(
+                {
+                    "ProcessId": pid,
+                    "ParentProcessId": ppid,
+                    "Name": exe_name,
+                    "CommandLine": " ".join(parts),
+                    "ExecutablePath": exe_path,
+                }
+            )
+        except OSError:
+            continue
+    return out
+
+
+def list_windows_java_processes() -> list[dict[str, Any]]:
+    """Query active java processes via PowerShell CIM on Windows or /proc on Linux."""
+    if os.name != "nt":
+        return _list_posix_java_processes()
     ps_script = (
         "$ErrorActionPreference = 'Continue'; "
         "$procs = Get-CimInstance Win32_Process -Filter \"Name='java.exe' OR Name='javaw.exe'\" "
@@ -459,7 +514,7 @@ def _is_e2e_test_java(
     client_only: bool = False,
 ) -> bool:
     if client_only:
-        if "nogui" in cmdline_low or "win_args.txt" in cmdline_low:
+        if "nogui" in cmdline_low or "win_args.txt" in cmdline_low or "unix_args.txt" in cmdline_low:
             return False
         if pid in tracked_pids:
             return True
@@ -498,8 +553,6 @@ def kill_test_java(
     wait_seconds: float = 0.0,
 ) -> list[int]:
     """Terminate ONLY E2E-scoped Java processes for this run; NEVER PID 2068, D:\\server, or M2 verify."""
-    if os.name != "nt":
-        return []
     tracked_set = {int(p) for p in tracked_pids if int(p) > 0} - set(PROTECTED_PIDS)
     procs = list_windows_java_processes()
     to_kill: list[int] = []
@@ -523,20 +576,32 @@ def kill_test_java(
     for pid in sorted(set(to_kill)):
         if pid in PROTECTED_PIDS:
             continue
-        try:
-            res = subprocess.run(
-                ["taskkill", "/PID", str(pid), "/T", "/F"],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=10,
-                creationflags=_CREATE_NO_WINDOW,
-            )
-            if res.returncode == 0:
+        if os.name == "nt":
+            try:
+                res = subprocess.run(
+                    ["taskkill", "/PID", str(pid), "/T", "/F"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=10,
+                    creationflags=_CREATE_NO_WINDOW,
+                )
+                if res.returncode == 0:
+                    killed.append(pid)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        else:
+            try:
+                os.kill(pid, signal.SIGTERM)
+                deadline = time.monotonic() + 3.0
+                while time.monotonic() < deadline and os.path.exists(f"/proc/{pid}"):
+                    time.sleep(0.15)
+                if os.path.exists(f"/proc/{pid}"):
+                    os.kill(pid, signal.SIGKILL)
                 killed.append(pid)
-        except (OSError, subprocess.SubprocessError):
-            pass
+            except OSError:
+                pass
 
     if wait_seconds > 0.0:
         time.sleep(wait_seconds)

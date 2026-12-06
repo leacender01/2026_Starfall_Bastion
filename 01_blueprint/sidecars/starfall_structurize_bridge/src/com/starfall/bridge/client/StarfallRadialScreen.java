@@ -1,9 +1,12 @@
 package com.starfall.bridge.client;
 
+import com.starfall.bridge.StarfallHoloNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 public final class StarfallRadialScreen extends Screen {
@@ -19,11 +22,12 @@ public final class StarfallRadialScreen extends Screen {
 
     public enum SliceAction {
         COMMAND,
-        OPEN_QUESTS,
         OPEN_WALL_BUILDER,
         OPEN_AIRDROP_PICKER,
         OPEN_COMMAND_MENU,
-        OPEN_TP_MAP
+        OPEN_TP_MAP,
+        OPEN_TACTICAL_PHONE,
+        OPEN_ESC_SETTINGS
     }
 
     private static final class Slice {
@@ -43,14 +47,14 @@ public final class StarfallRadialScreen extends Screen {
     }
 
     private static final Slice[] COMMUNICATOR_SLICES = new Slice[] {
-            new Slice("任務書", "開啟 FTB Quests", 0x38BDF8, "ftbquests open_book", SliceAction.OPEN_QUESTS),
-            new Slice("精準空襲", "2 鐵幣 / 信標", 0xF87171, "bastion radial airstrike", SliceAction.COMMAND),
+            new Slice("戰術手機", "雷達・6信標・3D Ping", 0x38BDF8, "", SliceAction.OPEN_TACTICAL_PHONE),
+            new Slice("戰術沙盤", "戰役總覽・科技・補給", 0xF59E0B, "", SliceAction.OPEN_COMMAND_MENU),
             new Slice("緊急空投", "挑選 4 種補給箱", 0x2DD4BF, "", SliceAction.OPEN_AIRDROP_PICKER),
-            new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", SliceAction.COMMAND),
+            new Slice("護衛集結", "切換小隊作戰指令", 0xFBBF24, "bastion guard recall", SliceAction.COMMAND),
             new Slice("據點戰報", "查看戰線與前哨佔領", 0xFB923C, "bastion outpost status", SliceAction.COMMAND),
-            new Slice("戰情指揮", "戰報・開戰・搬遷", 0xA78BFA, "", SliceAction.OPEN_COMMAND_MENU),
-            new Slice("傳送網路", "地圖點擊傳送", 0x22D3EE, "bastion radial tp", SliceAction.OPEN_TP_MAP),
-            new Slice("更新檢查", "查新版 / 伺服器", 0x4ADE80, "bastion update check", SliceAction.COMMAND)
+            new Slice("基地修繕", "無人機掃描搶修", 0xA78BFA, "bastion repair all", SliceAction.COMMAND),
+            new Slice("傳送樞紐", "地圖點擊傳送", 0x22D3EE, "", SliceAction.OPEN_TP_MAP),
+            new Slice("星殞設定", "光影・音訊・更新投票", 0x4ADE80, "", SliceAction.OPEN_ESC_SETTINGS)
     };
 
     private static final Slice[] HAMMER_SLICES = new Slice[] {
@@ -259,14 +263,7 @@ public final class StarfallRadialScreen extends Screen {
         if (idx < 0 || idx >= slices.length || mc == null || mc.player == null) return;
 
         Slice s = slices[idx];
-        if (s.action == SliceAction.OPEN_QUESTS) {
-            try {
-                Class<?> cls = Class.forName("dev.ftb.mods.ftbquests.client.FTBQuestsClient");
-                cls.getMethod("openGui").invoke(null);
-                return;
-            } catch (Throwable ignored) {
-            }
-        } else if (s.action == SliceAction.OPEN_WALL_BUILDER) {
+        if (s.action == SliceAction.OPEN_WALL_BUILDER) {
             mc.setScreen(new StarfallWallPickerScreen());
             return;
         } else if (s.action == SliceAction.OPEN_AIRDROP_PICKER) {
@@ -278,9 +275,19 @@ public final class StarfallRadialScreen extends Screen {
         } else if (s.action == SliceAction.OPEN_TP_MAP) {
             mc.setScreen(new StarfallTpMapScreen());
             return;
+        } else if (s.action == SliceAction.OPEN_TACTICAL_PHONE) {
+            mc.setScreen(new StarfallTacticalPhoneScreen(mc.player.blockPosition(), "{}"));
+            return;
+        } else if (s.action == SliceAction.OPEN_ESC_SETTINGS) {
+            mc.setScreen(new StarfallEscSettingsScreen(null, "{}"));
+            return;
         }
         if (s.command != null && !s.command.isEmpty()) {
-            StarfallClientCommands.sendBastionCommand(s.command);
+            String escaped = s.command.replace("\\", "\\\\").replace("\"", "\\\"");
+            BlockPos p = mc.player.blockPosition();
+            PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
+                    "radial", "execute", p, -1, "{\"command\":\"" + escaped + "\"}"
+            ));
         }
     }
 }

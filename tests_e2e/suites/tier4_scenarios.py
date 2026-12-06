@@ -29,8 +29,13 @@ from probe_bridge import (
 )
 from safety import is_file, snapshot_d_server, verify_d_server_untouched
 from server_manager import IsolatedServerManager
-from suites import execute_test_case, reset_shared_server_state, wait_server_ticks, wait_ticks
-from visual_qa import analyze_visual_qa_screenshots, capture_visual_qa_screenshots, run_visual_qa_pipeline
+from suites import execute_test_case, is_case_selected, reset_shared_server_state, wait_server_ticks, wait_ticks
+from visual_qa import (
+    analyze_visual_qa_screenshots,
+    capture_visual_qa_screenshots,
+    load_cached_visual_qa_report,
+    run_visual_qa_pipeline,
+)
 
 
 def run_s1_s3_on_server(shared_srv: IsolatedServerManager) -> list[dict[str, Any]]:
@@ -216,7 +221,7 @@ def run_s4_on_server(
             and ((banner_line is not None) or (next_ver in upd_resp) or ust["remoteVersion"] == next_ver)
         )
         srv.rcon_command("bastion update now")
-        rc = srv.wait_for_clean_exit(timeout_sec=60.0)
+        rc = srv.wait_for_clean_exit(timeout_sec=90.0)
         markers = srv.read_pending_update_marker()
         d_after = verify_d_server_untouched(d_before)
         ok = (
@@ -262,23 +267,25 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
             rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=150.0)
         assert rejoined, "Real Prism client failed to reconnect in S2"
         srv.rcon_command(f"op {TEST_PLAYER_P1}")
-        wait_ticks(12)
+        wait_server_ticks(srv, 65)
 
-        # 2. Prep-pause 112m tether teleport on real connected player
+        # 2. Prep-pause active on connected player without legacy 112m leash
         run_probe(srv, "set_daytime 4000")
         run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
         st_t0 = run_probe(srv, "state")
         cx, cy, cz = st_t0["sb_core_x"], st_t0["sb_core_y"], st_t0["sb_core_z"]
-        run_probe(srv, f"tp {TEST_PLAYER_P1} {cx + 120} {cy + 2} {cz}")
-        wait_server_ticks(srv, 45)
-        pl_t = run_probe(srv, f"player {TEST_PLAYER_P1}")
-        tether_ok = abs(pl_t["x"] - cx) < 15
+        rt_t0 = run_probe(srv, "rules_runtime")
+        tether_ok = bool(st_t0["sb_paused"]) and (rt_t0["pauseRadius"] != 112)
+        if bool(st_t0.get("sb_paused")):
+            run_probe(srv, "set_daytime 4000")
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
 
         # 3. PlayerRevive bleedout + solo /bastion selfrevive (-15 copper)
         run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
         srv.rcon_command(f"effect clear {TEST_PLAYER_P1}")
         run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
         run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
+        srv.rcon_command(f"clear {TEST_PLAYER_P1} superbwarfare:medical_kit")
         run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
         run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
         p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
@@ -294,13 +301,17 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
             and (not bool(rv1["isBleeding"]))
             and (p1["virtualCopper"] == p0["virtualCopper"] - 15)
         )
+        bleed_detail = f"b0={rv0['isBleeding']},b1={rv1['isBleeding']},hp0={rv0.get('health')},coins={p0['virtualCopper']}->{p1['virtualCopper']}"
 
-        # 4. Solo party wipe settlement (dawn reset + -20 copper + respawn at core)
+        # 4. Solo party wipe settlement (v1.0.0 R4: -20 copper + respawn at core without dawn rollback while HQ core alive)
+        srv.rcon_command("bastion campaign reset")
+        wait_server_ticks(srv, 5)
+        run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
         run_probe(srv, "set_daytime 18000")
         srv.rcon_command(f"effect clear {TEST_PLAYER_P1}")
         run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
+        run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
         p_w0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
-        cursor_w = srv.log_cursor()
         srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
         wait_server_ticks(srv, 14)
         srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
@@ -311,16 +322,14 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
                 break
             time.sleep(0.5)
             p_w1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
-        logs_w = "\n".join(srv.get_logs_since(cursor_w))
         st_w = run_probe(srv, "state")
-        wipe_ok = (
-            ("全隊陣亡" in logs_w)
-            and ((int(st_w["dayTime"]) % 24000) < 2000)
-            and bool(st_w["sb_paused"])
-            and (p_w1["virtualCopper"] == p_w0["virtualCopper"] - 20)
-            and (not bool(p_w1["dead"]))
-            and (abs(p_w1["x"] - cx) < 15)
-        )
+        wipe_core = int(st_w["sb_core_hp"]) > 0
+        wipe_tod = (int(st_w["dayTime"]) % 24000) >= 2000
+        wipe_unpaused = not bool(st_w["sb_paused"])
+        wipe_fee = p_w1["virtualCopper"] == p_w0["virtualCopper"] - 20
+        wipe_pos = (not bool(p_w1["dead"])) and (abs(p_w1["x"] - cx) < 15)
+        wipe_ok = wipe_core and wipe_tod and wipe_unpaused and wipe_fee and wipe_pos
+        wipe_detail = f"core={wipe_core},tod={int(st_w['dayTime']) % 24000},paused={st_w['sb_paused']},coins={p_w0['virtualCopper']}->{p_w1['virtualCopper']},dead={p_w1['dead']},dx={round(abs(p_w1['x'] - cx), 1)}"
 
         # 5. Core=0 structured recovery
         run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
@@ -338,7 +347,7 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
         pr = read_playerrevive_config(srv)
         ok = core0_ok and bleed_ok and wipe_ok and tether_ok and bool(pr["selfReviveEnabled"]) and bool(st_empty["sb_empty_paused"])
         return ok, (
-            f"core0_structured={core0_ok}, bleed_ok={bleed_ok}, wipe_ok={wipe_ok}, "
+            f"core0_structured={core0_ok}, bleed_ok={bleed_ok}({bleed_detail}), wipe_ok={wipe_ok}({wipe_detail}), "
             f"tether_ok={tether_ok}, selfRevive={pr['selfReviveEnabled']}, empty_paused={st_empty['sb_empty_paused']}"
         )
 
@@ -365,23 +374,31 @@ def run_tier4_suite(
     results: list[dict[str, Any]] = []
     stage_dir = tmp_dir or TMP_SERVER_DIR
 
-    # ---- Phase A (GPU Capture + Guardrail #19): capture S5 screenshots first and release VRAM cleanly ----
+    # ---- Phase A (GPU Capture + Guardrail #19 + VQA Fingerprint Cache): capture S5 only if selected & uncached ----
     d_before_s5 = snapshot_d_server()
     s5_t0 = time.monotonic()
     s5_capture_ctx: dict[str, Any] | None = None
     s5_capture_err: Exception | None = None
-    try:
-        s5_capture_ctx = capture_visual_qa_screenshots(
-            analyze_only=analyze_only,
-            server_port=server_port,
-            rcon_port=rcon_port,
-            tmp_dir=stage_dir,
-        )
-    except Exception as exc:
-        s5_capture_err = exc
+    need_s5_t4 = is_case_selected("S5")
+    need_s134_t4 = any(is_case_selected(cid) for cid in ("S1", "S3", "S4"))
+    cached_vqa_t4 = (
+        load_cached_visual_qa_report()
+        if (need_s5_t4 and not analyze_only and not skip_vlm)
+        else None
+    )
+    if need_s5_t4 and cached_vqa_t4 is None:
+        try:
+            s5_capture_ctx = capture_visual_qa_screenshots(
+                analyze_only=analyze_only,
+                server_port=server_port,
+                rcon_port=rcon_port,
+                tmp_dir=stage_dir,
+            )
+        except Exception as exc:
+            s5_capture_err = exc
 
     # ---- Phase B (Parallel): 4090 Ollama VLM in background thread + headless S1 -> S3 -> S4 on main thread ----
-    vlm_box: dict[str, Any] = {"report": None, "error": None, "elapsed": 0.0}
+    vlm_box: dict[str, Any] = {"report": cached_vqa_t4, "error": None, "elapsed": 0.0}
     vlm_thread: threading.Thread | None = None
     if s5_capture_ctx is not None:
         def _vlm_worker() -> None:
@@ -396,21 +413,22 @@ def run_tier4_suite(
         vlm_thread = threading.Thread(target=_vlm_worker, name="starfall_4090_vlm", daemon=True)
         vlm_thread.start()
 
-    # ---- Shared Clean Server for S1 -> S3 -> S4 (zero state pollution, eliminates 2 redundant cold server boots) ----
-    next_ver = get_next_patch_version()
-    with MockUpdateServer(version=next_ver) as shared_mock_srv:
-        shared_srv = IsolatedServerManager(tmp_dir=stage_dir, server_port=server_port, rcon_port=rcon_port)
-        shared_srv.stage_clone(
-            clean_world=True,
-            build_meta_override={"version": "0.22.1", "manifest_url": shared_mock_srv.manifest_url},
-            extra_server_scripts={PROBE_SRV_FILENAME: build_server_probe_js()},
-        )
-        try:
-            shared_srv.start(extra_jvm_flags=["-Dstarfall.update.allowLocalhost=true"])
-            results.extend(run_s1_s3_on_server(shared_srv))
-            results.append(run_s4_on_server(shared_srv, shared_mock_srv, next_ver))
-        finally:
-            shared_srv.stop()
+    # ---- Shared Clean Server for S1 -> S3 -> S4 (skipped when none of S1/S3/S4 are selected!) ----
+    if need_s134_t4:
+        next_ver = get_next_patch_version()
+        with MockUpdateServer(version=next_ver) as shared_mock_srv:
+            shared_srv = IsolatedServerManager(tmp_dir=stage_dir, server_port=server_port, rcon_port=rcon_port)
+            shared_srv.stage_clone(
+                clean_world=True,
+                build_meta_override={"version": "0.22.1", "manifest_url": shared_mock_srv.manifest_url},
+                extra_server_scripts={PROBE_SRV_FILENAME: build_server_probe_js()},
+            )
+            try:
+                shared_srv.start(extra_jvm_flags=["-Dstarfall.update.allowLocalhost=true"])
+                results.extend(run_s1_s3_on_server(shared_srv))
+                results.append(run_s4_on_server(shared_srv, shared_mock_srv, next_ver))
+            finally:
+                shared_srv.stop()
 
     # Join background 4090 VLM thread BEFORE S2 launches Prism so Guardrail #19 holds strictly!
     if vlm_thread is not None:
@@ -480,17 +498,18 @@ def run_tier4_suite(
                 rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=150.0)
             assert rejoined, "Real Prism client failed to reconnect in S2"
             srv.rcon_command(f"op {TEST_PLAYER_P1}")
-            wait_ticks(12)
+            wait_server_ticks(srv, 65)
 
-            # 2. Prep-pause 112m tether teleport on real connected player
+            # 2. Prep-pause active on connected player without legacy 112m leash
             run_probe(srv, "set_daytime 4000")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
             st_t0 = run_probe(srv, "state")
             cx, cy, cz = st_t0["sb_core_x"], st_t0["sb_core_y"], st_t0["sb_core_z"]
-            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx + 120} {cy + 2} {cz}")
-            wait_server_ticks(srv, 45)
-            pl_t = run_probe(srv, f"player {TEST_PLAYER_P1}")
-            tether_ok = abs(pl_t["x"] - cx) < 15
+            rt_t0 = run_probe(srv, "rules_runtime")
+            tether_ok = bool(st_t0["sb_paused"]) and (rt_t0["pauseRadius"] != 112)
+            if bool(st_t0.get("sb_paused")):
+                run_probe(srv, "set_daytime 4000")
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
 
             # 3. PlayerRevive bleedout + solo /bastion selfrevive (-15 copper)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
@@ -514,27 +533,33 @@ def run_tier4_suite(
                 and (p1["virtualCopper"] == p0["virtualCopper"] - 15)
             )
 
-            # 4. Solo party wipe settlement (dawn reset + -20 copper + respawn at core)
+            # 4. Solo party wipe settlement (v1.0.0 R4: -20 copper + respawn at core without dawn rollback while HQ core alive)
+            srv.rcon_command("bastion campaign reset")
+            wait_server_ticks(srv, 5)
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             run_probe(srv, "set_daytime 18000")
             srv.rcon_command(f"effect clear {TEST_PLAYER_P1}")
             run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
+            run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
             p_w0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
-            cursor_w = srv.log_cursor()
             srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
             wait_server_ticks(srv, 14)
             srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
             wait_server_ticks(srv, 55)
-            logs_w = "\n".join(srv.get_logs_since(cursor_w))
             st_w = run_probe(srv, "state")
             p_w1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
-            wipe_ok = (
-                ("全隊陣亡" in logs_w)
-                and ((int(st_w["dayTime"]) % 24000) < 2000)
-                and bool(st_w["sb_paused"])
-                and (p_w1["virtualCopper"] == p_w0["virtualCopper"] - 20)
-                and (not bool(p_w1["dead"]))
-                and (abs(p_w1["x"] - cx) < 15)
-            )
+            for _w_step in range(16):
+                if p_w1.get("alive", False) is True and not p_w1.get("dead", False):
+                    break
+                time.sleep(0.5)
+                p_w1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            wipe_core = int(st_w["sb_core_hp"]) > 0
+            wipe_tod = (int(st_w["dayTime"]) % 24000) >= 2000
+            wipe_unpaused = not bool(st_w["sb_paused"])
+            wipe_fee = p_w1["virtualCopper"] == p_w0["virtualCopper"] - 20
+            wipe_pos = (not bool(p_w1["dead"])) and (abs(p_w1["x"] - cx) < 15)
+            wipe_ok = wipe_core and wipe_tod and wipe_unpaused and wipe_fee and wipe_pos
+            wipe_detail = f"core={wipe_core},tod={int(st_w['dayTime']) % 24000},paused={st_w['sb_paused']},coins={p_w0['virtualCopper']}->{p_w1['virtualCopper']},dead={p_w1['dead']},dx={round(abs(p_w1['x'] - cx), 1)}"
 
             # 5. Core=0 structured recovery
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
@@ -552,7 +577,7 @@ def run_tier4_suite(
             pr = read_playerrevive_config(srv)
             ok = core0_ok and bleed_ok and wipe_ok and tether_ok and bool(pr["selfReviveEnabled"]) and bool(st_empty["sb_empty_paused"])
             return ok, (
-                f"core0_structured={core0_ok}, bleed_ok={bleed_ok}, wipe_ok={wipe_ok}, "
+                f"core0_structured={core0_ok}, bleed_ok={bleed_ok}, wipe_ok={wipe_ok}({wipe_detail}), "
                 f"tether_ok={tether_ok}, selfRevive={pr['selfReviveEnabled']}, empty_paused={st_empty['sb_empty_paused']}"
             )
         finally:

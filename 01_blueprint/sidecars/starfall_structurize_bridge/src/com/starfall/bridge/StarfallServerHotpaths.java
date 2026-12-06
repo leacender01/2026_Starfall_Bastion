@@ -9,6 +9,7 @@ import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.numbers.BlankFormat;
 import net.minecraft.resources.ResourceLocation;
@@ -169,6 +170,13 @@ public final class StarfallServerHotpaths {
             "sb_power_saboteur"
     );
 
+    public static final Set<String> ENEMY_FACTION_TAGS = Set.of(
+            "sb_enemy_soldier",
+            "sb_lane_enemy",
+            "sb_citadel_guard",
+            "sb_cap_defender"
+    );
+
     private static final Set<String> FRIENDLY_DEFENDER_TAGS = Set.of(
             "sb_base_guard",
             "sb_hired_guard",
@@ -176,7 +184,9 @@ public final class StarfallServerHotpaths {
             "sb_lane_friendly",
             "sb_miner_guard",
             "sb_support_mech",
-            "sb_contract_convoy"
+            "sb_contract_convoy",
+            "sb_officer_npc",
+            "sb_ambient_crew"
     );
 
     private static final Set<String> PILE_EXCLUDED_TAGS = Set.of(
@@ -311,7 +321,7 @@ public final class StarfallServerHotpaths {
         return key != null ? key.toString() : "";
     }
 
-    private static boolean hasAnyTag(Entity ent, Set<String> checkTags) {
+    public static boolean hasAnyTag(Entity ent, Set<String> checkTags) {
         Set<String> tags = ent.getTags();
         if (tags == null || tags.isEmpty()) return false;
         for (String t : checkTags) {
@@ -326,6 +336,8 @@ public final class StarfallServerHotpaths {
 
     public static boolean isHostileEnemy(Entity ent) {
         if (!(ent instanceof LivingEntity) || !ent.isAlive()) return false;
+        if (hasAnyTag(ent, ENEMY_FACTION_TAGS)) return true;
+        if (hasAnyTag(ent, FRIENDLY_DEFENDER_TAGS)) return false;
         String eid = entityIdOf(ent);
         for (String pref : PASSIVE_PREFIXES) {
             if (eid.startsWith(pref)) return false;
@@ -667,11 +679,34 @@ public final class StarfallServerHotpaths {
         return 0;
     }
 
+    private static CompoundTag getServerKjsPersistentData(MinecraftServer srv) {
+        if (srv == null) return null;
+        try {
+            Method m = srv.getClass().getMethod("kjs$getPersistentData");
+            Object res = m.invoke(srv);
+            if (res instanceof CompoundTag ct) return ct;
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
     public static boolean applyDayMobCurve(LivingEntity mob, int dayNum, double diffHpMult, boolean isElite) {
         if (mob == null || !mob.isAlive()) return false;
         if (mob instanceof Player || isFriendlyDefender(mob)) return false;
 
-        int d = Math.max(1, dayNum);
+        int rawDay = Math.max(1, dayNum);
+        int threatScore = 0;
+        if (mob.level() != null && mob.level().getServer() != null) {
+            CompoundTag kjsPd = getServerKjsPersistentData(mob.level().getServer());
+            if (kjsPd != null && kjsPd.contains("sb_threat_score")) {
+                threatScore = Math.max(0, Math.min(100, kjsPd.getInt("sb_threat_score")));
+            }
+        }
+        // 80% base/outpost/combat threat + 20% day count when sb_threat_score is active
+        double blendedDay = (threatScore > 0)
+                ? (0.80 * Math.max(1.0, threatScore * 1.2) + 0.20 * rawDay)
+                : rawDay;
+        int d = Math.max(1, (int) Math.round(blendedDay));
         double hpMult;
         double speedMult;
         double atkSpeedMult;
@@ -844,14 +879,6 @@ public final class StarfallServerHotpaths {
                 ent.discard();
                 continue;
             }
-            if (dayNum < 15 && !(isCitadel || (tags != null && tags.contains("sb_lane_enemy")))) {
-                if (isEarlyGunItem(ent.getMainHandItem())) {
-                    ent.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-                }
-                if (isEarlyGunItem(ent.getOffhandItem())) {
-                    ent.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
-                }
-            }
             boolean isEliteHighlight = isSpecialInfected(ent)
                     || ent.getMaxHealth() >= 80.0f
                     || (tags != null && (tags.contains("sb_apex_boss")
@@ -952,7 +979,8 @@ public final class StarfallServerHotpaths {
             LivingEntity e = ents.get(i);
             if (e.isRemoved() || isHostileEnemy(e)) continue;
             Set<String> tags = e.getTags();
-            if (tags == null || (!tags.contains("sb_base_guard") && !tags.contains("sb_hired_guard") && !tags.contains("sb_support_mech"))) {
+            if (tags == null || (!tags.contains("sb_patrol_deploy") && !tags.contains("sb_lane_friendly")
+                    && !tags.contains("sb_contract_convoy") && !tags.contains("sb_sally_deploy"))) {
                 continue;
             }
             if (Math.abs(e.getY() - cy) > yTol) continue;
@@ -1119,15 +1147,14 @@ public final class StarfallServerHotpaths {
 
     public static boolean isFriendlyDefender(Entity ent) {
         if (ent == null || !ent.isAlive()) return false;
+        if (hasAnyTag(ent, ENEMY_FACTION_TAGS)) return false;
+        if (hasAnyTag(ent, FRIENDLY_DEFENDER_TAGS)) return true;
         String eid = entityIdOf(ent);
-        if (eid.startsWith("recruits:")
+        return eid.startsWith("recruits:")
                 || eid.startsWith("tacz_turrets:")
                 || eid.startsWith("easy_npc:")
                 || "minecraft:villager".equals(eid)
-                || "minecraft:iron_golem".equals(eid)) {
-            return true;
-        }
-        return hasAnyTag(ent, FRIENDLY_DEFENDER_TAGS);
+                || "minecraft:iron_golem".equals(eid);
     }
 
     private static Method lookupMethod(ConcurrentHashMap<Class<?>, Method> cache, Class<?> cls, String name, Class<?>... params) {
@@ -1183,7 +1210,7 @@ public final class StarfallServerHotpaths {
         double bestCoreD2 = 68.0 * 68.0;
         for (Entity e : unique.values()) {
             String eid = entityIdOf(e);
-            if ((eid.startsWith("recruits:") || e.getTags().contains("sb_base_guard")) && e instanceof Mob m) {
+            if (!hasAnyTag(e, ENEMY_FACTION_TAGS) && (eid.startsWith("recruits:") || e.getTags().contains("sb_base_guard")) && e instanceof Mob m) {
                 guards.add(m);
             } else if (!isPaused && isHostileEnemy(e) && !isFriendlyDefender(e) && e instanceof LivingEntity le) {
                 mobs.add(le);
@@ -1247,7 +1274,8 @@ public final class StarfallServerHotpaths {
             Set<String> gTags = g.getTags();
             boolean isBaseGuard = gTags.contains("sb_base_guard")
                     && !gTags.contains("sb_hired_guard")
-                    && !gTags.contains("sb_lane_friendly");
+                    && !gTags.contains("sb_lane_friendly")
+                    && !gTags.contains("sb_tactical_ai");
 
             if (!isPaused && isBaseGuard) {
                 double hDist = Math.hypot(g.getX() - (cx + 0.5), g.getZ() - (cz + 0.5));
@@ -1804,13 +1832,18 @@ public final class StarfallServerHotpaths {
         if (srv == null) return 0;
         ServerScoreboard sb = srv.getScoreboard();
         if (sb == null) return 0;
+        CompoundTag kjsPd = getServerKjsPersistentData(srv);
+        boolean ffEnabled = (kjsPd == null || !kjsPd.contains("sb_friendly_fire"))
+                ? true
+                : kjsPd.getBoolean("sb_friendly_fire");
+        StarfallVehicleFleetHelper.setServerPvpFriendlyFire(ffEnabled);
         PlayerTeam team = sb.getPlayerTeam("sb_allies");
         if (team == null) {
             team = sb.addPlayerTeam("sb_allies");
-            team.setAllowFriendlyFire(false);
+            team.setAllowFriendlyFire(ffEnabled);
             team.setCollisionRule(Team.CollisionRule.PUSH_OTHER_TEAMS);
-        } else if (team.isAllowFriendlyFire()) {
-            team.setAllowFriendlyFire(false);
+        } else if (team.isAllowFriendlyFire() != ffEnabled) {
+            team.setAllowFriendlyFire(ffEnabled);
         }
         int checked = 0;
         List<ServerPlayer> players = srv.getPlayerList().getPlayers();
@@ -2075,10 +2108,18 @@ public final class StarfallServerHotpaths {
         for (int pi = 0; pi < pls.size(); pi++) {
             ServerPlayer pl = pls.get(pi);
             if (pl == null || !pl.isAlive()) continue;
-            AABB pBox = new AABB(pl.getX() - 36.0, pl.getY() - 24.0, pl.getZ() - 36.0, pl.getX() + 36.0, pl.getY() + 24.0, pl.getZ() + 36.0);
+            AABB pBox = new AABB(pl.getX() - 64.0, pl.getY() - 32.0, pl.getZ() - 64.0, pl.getX() + 64.0, pl.getY() + 32.0, pl.getZ() + 64.0);
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, pBox, Entity::isAlive)) {
                 if (e.getTags().contains("sb_anti_armor") && seenIds.add(e.getId())) {
                     troopers.add(e);
+                }
+            }
+        }
+        if (force) {
+            for (Entity e : level.getAllEntities()) {
+                if (e instanceof LivingEntity le && le.isAlive()
+                        && le.getTags().contains("sb_anti_armor") && seenIds.add(le.getId())) {
+                    troopers.add(le);
                 }
             }
         }
@@ -2099,8 +2140,17 @@ public final class StarfallServerHotpaths {
             double bestD2 = 28.0 * 28.0;
             AABB scanBox = new AABB(tx - 28.0, ty - 12.0, tz - 28.0, tx + 28.0, ty + 16.0, tz + 28.0);
             for (Entity cand : level.getEntitiesOfClass(Entity.class, scanBox, Entity::isAlive)) {
-                if (entityIdOf(cand).startsWith("superbwarfare:")
+                if (isSupportedVehicleId(entityIdOf(cand))
                         && (cand instanceof LivingEntity || lookupMethod(ENTITY_GET_MAX_HEALTH, cand.getClass(), "getMaxHealth") != null)) {
+                    if (!(cand instanceof LivingEntity)) {
+                        Method mGetH = lookupMethod(ENTITY_GET_HEALTH, cand.getClass(), "getHealth");
+                        if (mGetH != null) {
+                            try {
+                                if (((Number) mGetH.invoke(cand)).floatValue() <= 0.0f) continue;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
                     if (!force && !tr.hasLineOfSight(cand)) continue;
                     double d2 = (cand.getX() - tx) * (cand.getX() - tx) + (cand.getZ() - tz) * (cand.getZ() - tz);
                     if (d2 <= bestD2) {
@@ -2169,10 +2219,43 @@ public final class StarfallServerHotpaths {
                 AABB impBox = new AABB(kx - 4.0, ky - 3.0, kz - 4.0, kx + 4.0, ky + 3.0, kz + 4.0);
                 for (Entity ie : level.getEntitiesOfClass(Entity.class, impBox, Entity::isAlive)) {
                     double distImp = Math.hypot(ie.getX() - kx, ie.getZ() - kz);
-                    if (entityIdOf(ie).startsWith("superbwarfare:")
+                    if (isSupportedVehicleId(entityIdOf(ie))
                             && (ie instanceof LivingEntity || lookupMethod(ENTITY_GET_MAX_HEALTH, ie.getClass(), "getMaxHealth") != null)
                             && distImp <= 4.0) {
-                        ie.hurt(level.damageSources().explosion(tr, tr), 28.0f);
+                        Method mGetH = (ie instanceof LivingEntity) ? null : lookupMethod(ENTITY_GET_HEALTH, ie.getClass(), "getHealth");
+                        float hpBefore = -1.0f;
+                        if (ie instanceof LivingEntity leVeh) {
+                            hpBefore = leVeh.getHealth();
+                        } else if (mGetH != null) {
+                            try {
+                                hpBefore = ((Number) mGetH.invoke(ie)).floatValue();
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        boolean hurtOk = ie.hurt(level.damageSources().explosion(tr, tr), 28.0f);
+                        float hpAfter = hpBefore;
+                        if (ie instanceof LivingEntity leVeh) {
+                            hpAfter = leVeh.getHealth();
+                        } else if (mGetH != null) {
+                            try {
+                                hpAfter = ((Number) mGetH.invoke(ie)).floatValue();
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        if (!hurtOk || (hpBefore > 0.0f && hpAfter >= hpBefore)) {
+                            hurtOk = ie.hurt(level.damageSources().explosion(null, null), 28.0f);
+                            if (ie instanceof LivingEntity leVeh) {
+                                hpAfter = leVeh.getHealth();
+                            } else if (mGetH != null) {
+                                try {
+                                    hpAfter = ((Number) mGetH.invoke(ie)).floatValue();
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                            if (!hurtOk || (hpBefore > 0.0f && hpAfter >= hpBefore)) {
+                                ie.hurt(level.damageSources().generic(), 36.0f);
+                            }
+                        }
                     } else if (ie instanceof ServerPlayer sp && !sp.isSpectator() && !sp.isCreative() && distImp <= 3.0) {
                         sp.hurt(level.damageSources().explosion(tr, tr), 6.5f);
                     }
@@ -2239,7 +2322,7 @@ public final class StarfallServerHotpaths {
         return grabbed;
     }
 
-    private static boolean repairAndChargeVehicle(Entity e, float minHeal, float fracHeal, boolean clearRepairCd) {
+    public static boolean repairAndChargeVehicle(Entity e, float minHeal, float fracHeal, boolean clearRepairCd) {
         if (e == null || !e.isAlive()) return false;
         Class<?> cls = e.getClass();
         Method mMaxH = lookupMethod(ENTITY_GET_MAX_HEALTH, cls, "getMaxHealth");
@@ -3378,10 +3461,14 @@ public final class StarfallServerHotpaths {
 
         AABB box = new AABB(rx - 96.0, ry - 24.0, rz - 96.0, rx + 96.0, ry + 48.0, rz + 96.0);
         LivingEntity boss = null;
+        double lowestHpPct = Double.MAX_VALUE;
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive)) {
             if (e.getTags().contains("sb_citadel_boss")) {
-                boss = e;
-                break;
+                double hpPctCand = (double) e.getHealth() / Math.max(1.0, (double) e.getMaxHealth());
+                if (boss == null || hpPctCand < lowestHpPct) {
+                    boss = e;
+                    lowestHpPct = hpPctCand;
+                }
             }
         }
         if (boss == null) {

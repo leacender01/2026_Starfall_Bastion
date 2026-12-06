@@ -43,6 +43,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -50,6 +51,10 @@ import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.level.PistonEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import com.entropy.tacz_turrets.turret.TurretEntity;
+import com.entropy.tacz_turrets.util.TurretAllies;
+import com.entropy.tacz_turrets.util.TurretEnergyStorage;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -143,6 +148,197 @@ public final class StarfallCbcTurretBridge {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallCbcTurretBridge::onPistonPre);
         NeoForge.EVENT_BUS.addListener(StarfallCbcTurretBridge::onLevelUnload);
         NeoForge.EVENT_BUS.addListener(StarfallCbcTurretBridge::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(StarfallCbcTurretBridge::onServerTickPost);
+    }
+
+    private static final Map<UUID, Integer> LAST_TURRET_SHOT_TICK = new ConcurrentHashMap<>();
+    private static volatile java.lang.reflect.Field TURRET_LAST_SHOT_FIELD = null;
+    private static volatile java.lang.reflect.Field TURRET_ENERGY_FIELD = null;
+    private static volatile boolean turretWearReflectionInit = false;
+
+    private static void ensureTurretWearReflection() {
+        if (turretWearReflectionInit) return;
+        turretWearReflectionInit = true;
+        try {
+            TURRET_LAST_SHOT_FIELD = TurretEntity.class.getDeclaredField("lastShotTick");
+            TURRET_LAST_SHOT_FIELD.setAccessible(true);
+            TURRET_ENERGY_FIELD = TurretEntity.class.getDeclaredField("energy");
+            TURRET_ENERGY_FIELD.setAccessible(true);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void onServerTickPost(ServerTickEvent.Post event) {
+        MinecraftServer srv = event.getServer();
+        if (srv == null) return;
+        int tickNow = srv.getTickCount();
+        if (tickNow % 10 != 0) return;
+        ServerLevel overworld = srv.overworld();
+        if (overworld == null) return;
+        CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(srv);
+        if (pdata != null && (pdata.getBoolean("sb_paused") || pdata.getBoolean("sb_empty_paused") || pdata.getBoolean("sb_afk_paused"))) {
+            return;
+        }
+        tickTaczTurretsWearAndAllies(srv, overworld, tickNow);
+        if (tickNow % 40 == 0 && pdata != null) {
+            tickFrontlineMgCrateResupply(srv, overworld, pdata);
+        }
+    }
+
+    private static void tickTaczTurretsWearAndAllies(MinecraftServer srv, ServerLevel level, int tickNow) {
+        ensureTurretWearReflection();
+        List<ServerPlayer> pls = level.players();
+        if (pls.isEmpty()) return;
+        TurretAllies alliesData = null;
+        try {
+            alliesData = TurretAllies.get(srv);
+        } catch (Throwable ignored) {
+        }
+        Set<UUID> seen = new java.util.HashSet<>();
+        for (int pi = 0; pi < pls.size(); pi++) {
+            ServerPlayer sp = pls.get(pi);
+            if (sp == null || sp.isSpectator()) continue;
+            AABB box = sp.getBoundingBox().inflate(72.0, 32.0, 72.0);
+            List<TurretEntity> turrets = level.getEntitiesOfClass(TurretEntity.class, box, Entity::isAlive);
+            for (int ti = 0; ti < turrets.size(); ti++) {
+                TurretEntity te = turrets.get(ti);
+                if (!seen.add(te.getUUID())) continue;
+                // Sync all online players as allies so tacz_turrets never target players/allies
+                if (alliesData != null && te.owner != null) {
+                    for (int ai = 0; ai < pls.size(); ai++) {
+                        ServerPlayer ap = pls.get(ai);
+                        if (ap != null && !ap.getUUID().equals(te.owner) && !alliesData.isAlly(te.owner, ap.getUUID())) {
+                            alliesData.addAlly(te.owner, ap.getUUID());
+                        }
+                    }
+                }
+                if (te.getTarget() != null && (te.getTarget() instanceof Player || StarfallServerHotpaths.isFriendlyDefender(te.getTarget()) || !te.getTarget().isAlive())) {
+                    te.setTarget(null);
+                }
+
+                // Track finite barrel wear & battery consumption
+                CompoundTag pd = ((IEntityExtension) (Object) te).getPersistentData();
+                if (!pd.contains("sb_tur_barrel_hp")) pd.putInt("sb_tur_barrel_hp", 100);
+                if (!pd.contains("sb_tur_battery")) pd.putInt("sb_tur_battery", 1000);
+                int barrelHp = pd.getInt("sb_tur_barrel_hp");
+                int battery = pd.getInt("sb_tur_battery");
+
+                if (TURRET_LAST_SHOT_FIELD != null) {
+                    try {
+                        int shotTick = TURRET_LAST_SHOT_FIELD.getInt(te);
+                        Integer prev = LAST_TURRET_SHOT_TICK.put(te.getUUID(), shotTick);
+                        if (prev != null && shotTick > prev) {
+                            barrelHp = Math.max(0, barrelHp - 1);
+                            battery = Math.max(0, battery - 4);
+                            pd.putInt("sb_tur_barrel_hp", barrelHp);
+                            pd.putInt("sb_tur_battery", battery);
+                            if (TURRET_ENERGY_FIELD != null && TURRET_ENERGY_FIELD.get(te) instanceof TurretEnergyStorage tes) {
+                                tes.consume(15);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (barrelHp <= 0 || battery <= 0) {
+                    te.setTarget(null);
+                    if (tickNow % 40 == 0) {
+                        level.sendParticles(ParticleTypes.SMOKE, te.getX(), te.getY() + 1.2, te.getZ(), 4, 0.25, 0.2, 0.25, 0.01);
+                    }
+                } else if (te.getTarget() == null) {
+                    double scanR = Math.max(20.0, Math.min(48.0, te.getRange()));
+                    AABB tgtBox = te.getBoundingBox().inflate(scanR, 16.0, scanR);
+                    List<LivingEntity> cands = level.getEntitiesOfClass(LivingEntity.class, tgtBox, Entity::isAlive);
+                    LivingEntity bestHostile = null;
+                    double bestDistSq = Double.MAX_VALUE;
+                    for (int ci = 0; ci < cands.size(); ci++) {
+                        LivingEntity cand = cands.get(ci);
+                        if (cand instanceof Player || StarfallServerHotpaths.isFriendlyDefender(cand)) continue;
+                        if (!(StarfallServerHotpaths.isHostileEnemy(cand) || StarfallServerHotpaths.hasAnyTag(cand, StarfallServerHotpaths.ENEMY_FACTION_TAGS))) continue;
+                        double d2 = te.distanceToSqr(cand);
+                        if (d2 < bestDistSq && te.hasLineOfSight(cand)) {
+                            bestDistSq = d2;
+                            bestHostile = cand;
+                        }
+                    }
+                    if (bestHostile != null) {
+                        te.setTarget(bestHostile);
+                    }
+                }
+            }
+        }
+    }
+
+    public static boolean repairAndMaintainTaczTurret(ServerLevel level, Entity turret, boolean fullRestore) {
+        if (level == null || !(turret instanceof TurretEntity te) || !te.isAlive()) return false;
+        CompoundTag pd = ((IEntityExtension) (Object) te).getPersistentData();
+        int barrel = pd.getInt("sb_tur_barrel_hp");
+        int bat = pd.getInt("sb_tur_battery");
+        int newBarrel = fullRestore ? 100 : Math.min(100, barrel + 45);
+        int newBat = fullRestore ? 1000 : Math.min(1000, bat + 450);
+        pd.putInt("sb_tur_barrel_hp", newBarrel);
+        pd.putInt("sb_tur_battery", newBat);
+        ensureTurretWearReflection();
+        if (TURRET_ENERGY_FIELD != null) {
+            try {
+                if (TURRET_ENERGY_FIELD.get(te) instanceof TurretEnergyStorage tes) {
+                    tes.setEnergy(Math.max(tes.getEnergyStored(), newBat * 10));
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, te.getX(), te.getY() + 1.1, te.getZ(), 8, 0.3, 0.3, 0.3, 0.04);
+        return true;
+    }
+
+    private static void tickFrontlineMgCrateResupply(MinecraftServer srv, ServerLevel level, CompoundTag pdata) {
+        List<MgCoord> mgs = loadPlayerMgEmplacements(srv);
+        for (int i = 0; i < mgs.size(); i++) {
+            MgCoord mg = mgs.get(i);
+            if (!mg.isAlive()) continue;
+            BlockPos mp = new BlockPos(mg.mx, mg.my, mg.mz);
+            if (!level.isLoaded(mp)) continue;
+            int curAmmo = getPlayerMgAmmoCount(level, mg.mx, mg.my, mg.mz);
+            if (curAmmo >= 0 && curAmmo < 24) {
+                if (consumeNearbyAmmoCrate(level, pdata, mg.mx, mg.my, mg.mz)) {
+                    refillPlayerMgAmmo(level, mg.mx, mg.my, mg.mz, 128);
+                    level.sendParticles(ParticleTypes.HAPPY_VILLAGER, mg.mx + 0.5, mg.my + 1.2, mg.mz + 0.5, 6, 0.4, 0.3, 0.4, 0.02);
+                }
+            }
+        }
+    }
+
+    public static boolean consumeNearbyAmmoCrate(ServerLevel level, CompoundTag pdata, int mx, int my, int mz) {
+        if (level == null) return false;
+        // 1. Check nearby container blocks for starfall_bastion:ammo_supply_crate or superbwarfare:ammo_box
+        BlockPos center = new BlockPos(mx, my, mz);
+        for (int dx = -6; dx <= 6; dx++) {
+            for (int dz = -6; dz <= 6; dz++) {
+                for (int dy = -2; dy <= 2; dy++) {
+                    BlockPos p = center.offset(dx, dy, dz);
+                    if (!level.isLoaded(p)) continue;
+                    BlockEntity be = level.getBlockEntity(p);
+                    if (be instanceof net.minecraft.world.Container cont) {
+                        for (int slot = 0; slot < cont.getContainerSize(); slot++) {
+                            ItemStack st = cont.getItem(slot);
+                            if (st.isEmpty()) continue;
+                            ResourceLocation rk = BuiltInRegistries.ITEM.getKey(st.getItem());
+                            String sid = rk == null ? "" : rk.toString();
+                            if ("starfall_bastion:ammo_supply_crate".equals(sid) || "superbwarfare:ammo_box".equals(sid)) {
+                                st.shrink(1);
+                                cont.setChanged();
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 2. Fallback: consume from HQ / outpost virtual crate stock if present
+        if (pdata != null && pdata.getInt("sb_frontline_crate_stock") > 0) {
+            pdata.putInt("sb_frontline_crate_stock", pdata.getInt("sb_frontline_crate_stock") - 1);
+            return true;
+        }
+        return false;
     }
 
     public static void clearPendingEnemyShells() {
@@ -168,6 +364,7 @@ public final class StarfallCbcTurretBridge {
     private static void onServerStopped(ServerStoppedEvent event) {
         clearPendingEnemyShells();
         LAST_BLOCK_WARN_MS.clear();
+        LAST_TURRET_SHOT_TICK.clear();
     }
 
     private static void ensureReflection() {
@@ -279,14 +476,11 @@ public final class StarfallCbcTurretBridge {
         return key != null && isBlockedNamespace(key.getNamespace());
     }
 
-    private static boolean isBuildingGadget(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return false;
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return key != null && "buildinggadgets2".equals(key.getNamespace());
-    }
-
     private static boolean isCbcContraptionOrGlueEntity(Entity target) {
         if (target == null) return false;
+        if (StarfallCreateMechanismController.isSystemMechanismEntity(target)) {
+            return false;
+        }
         if (target instanceof PitchOrientedContraptionEntity || target instanceof SuperGlueEntity || target instanceof CannonCarriageEntity) {
             return true;
         }
@@ -511,7 +705,7 @@ public final class StarfallCbcTurretBridge {
         if (!(event.getEntity() instanceof ServerPlayer sp) || sp.isCreative()) return;
         Entity target = event.getTarget();
         ItemStack stack = event.getItemStack();
-        if (isWhitelistedPlayerMgEntity(sp.server, target) && !isBlockedItemStack(stack) && !isBuildingGadget(stack)) {
+        if (isWhitelistedPlayerMgEntity(sp.server, target) && !isBlockedItemStack(stack)) {
             return;
         }
         if (isCbcContraptionOrGlueEntity(target) || isBlockedItemStack(stack)) {
@@ -527,7 +721,7 @@ public final class StarfallCbcTurretBridge {
         if (!(event.getEntity() instanceof ServerPlayer sp) || sp.isCreative()) return;
         Entity target = event.getTarget();
         ItemStack stack = event.getItemStack();
-        if (isWhitelistedPlayerMgEntity(sp.server, target) && !isBlockedItemStack(stack) && !isBuildingGadget(stack)) {
+        if (isWhitelistedPlayerMgEntity(sp.server, target) && !isBlockedItemStack(stack)) {
             return;
         }
         if (isCbcContraptionOrGlueEntity(target) || isBlockedItemStack(stack)) {
@@ -560,8 +754,7 @@ public final class StarfallCbcTurretBridge {
         boolean blockedHold = isBlockedItemStack(stack);
         boolean blockedBlock = isBlockedBlockState(st);
         boolean nearTurret = findNearTurret(sp.server, pos, 3, 2, 5) != null;
-        boolean gadgetOnTurret = isBuildingGadget(stack) && (blockedBlock || findNearTurret(sp.server, pos, 5, 3, 6) != null);
-        if (blockedHold || blockedBlock || nearTurret || gadgetOnTurret) {
+        if (blockedHold || blockedBlock || nearTurret) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.FAIL);
             confiscateBlockedInventory(sp);
@@ -579,48 +772,6 @@ public final class StarfallCbcTurretBridge {
             confiscateBlockedInventory(sp);
             recordBlockedOp(sp, "§c[系統禁制] Create／CBC 物件僅供系統砲塔驅動，已自動回收。");
             return;
-        }
-        if (isBuildingGadget(stack) && event.getLevel() instanceof ServerLevel sl) {
-            Vec3 eye = sp.getEyePosition(1.0f);
-            Vec3 look = sp.getViewVector(1.0f);
-            Vec3 end = eye.add(look.scale(36.0));
-            BlockHitResult bhr = sl.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, sp));
-            boolean hitProtected = false;
-            Vec3 stopPos = end;
-            if (bhr != null && bhr.getType() == HitResult.Type.BLOCK) {
-                stopPos = bhr.getLocation();
-                BlockPos hitPos = bhr.getBlockPos();
-                if (isBlockedBlockState(sl.getBlockState(hitPos)) || findNearTurret(sp.server, hitPos, 4, 3, 6) != null) {
-                    hitProtected = true;
-                }
-            }
-            if (!hitProtected) {
-                List<TurretCoord> turrets = loadRegisteredTurrets(sp.server);
-                for (int i = 0; i < turrets.size(); i++) {
-                    TurretCoord t = turrets.get(i);
-                    AABB turretBox = new AABB(t.mx - 4, t.my - 3, t.mz - 4, t.mx + 5, t.my + 7, t.mz + 5);
-                    if (turretBox.clip(eye, stopPos).isPresent()) {
-                        hitProtected = true;
-                        break;
-                    }
-                }
-            }
-            if (!hitProtected) {
-                AABB rayBox = new AABB(eye, stopPos).inflate(1.0);
-                List<Entity> nearEnts = sl.getEntities(sp, rayBox, StarfallCbcTurretBridge::isCbcContraptionOrGlueEntity);
-                for (int i = 0; i < nearEnts.size(); i++) {
-                    Entity ent = nearEnts.get(i);
-                    if (ent.getBoundingBox().inflate(0.5).clip(eye, stopPos).isPresent()) {
-                        hitProtected = true;
-                        break;
-                    }
-                }
-            }
-            if (hitProtected) {
-                event.setCanceled(true);
-                event.setCancellationResult(InteractionResult.FAIL);
-                recordBlockedOp(sp, "§c[系統禁制] 禁止使用建築工具遠距操作或複製系統 CBC 砲塔結構！");
-            }
         }
     }
 
@@ -919,6 +1070,9 @@ public final class StarfallCbcTurretBridge {
         AABB box = new AABB(mx - radius, my - 4, mz - radius, mx + radius + 1, my + 8, mz + radius + 1);
         List<PitchOrientedContraptionEntity> cList = level.getEntitiesOfClass(PitchOrientedContraptionEntity.class, box);
         for (PitchOrientedContraptionEntity pce : cList) {
+            if (StarfallCreateMechanismController.isSystemMechanismEntity(pce)) {
+                continue;
+            }
             try {
                 pce.disassemble();
             } catch (Throwable ignored) {
@@ -927,6 +1081,9 @@ public final class StarfallCbcTurretBridge {
         }
         List<SuperGlueEntity> gList = level.getEntitiesOfClass(SuperGlueEntity.class, box);
         for (SuperGlueEntity glue : gList) {
+            if (StarfallCreateMechanismController.isSystemMechanismEntity(glue)) {
+                continue;
+            }
             glue.discard();
         }
     }
@@ -1254,7 +1411,7 @@ public final class StarfallCbcTurretBridge {
         }
         ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
         String id = key != null ? key.toString() : "";
-        return id.startsWith("recruits:") || id.startsWith("easy_npc:") || id.startsWith("tacz_turrets:");
+        return id.startsWith("easy_npc:") || id.startsWith("tacz_turrets:");
     }
 
     private static boolean isEnemyFactionEntity(Entity e) {
@@ -1297,6 +1454,17 @@ public final class StarfallCbcTurretBridge {
         }
 
         if ("friendly_ag".equals(r)) {
+            if (level.getServer() != null) {
+                CompoundTag spAg = StarfallWallPresets.getKubeJsPersistentData(level.getServer());
+                if (spAg != null) {
+                    int volleyCnt = spAg.getInt("sb_ag_volley_wear_" + mx + "_" + mz) + 1;
+                    if (volleyCnt >= 4) {
+                        consumeNearbyAmmoCrate(level, spAg, mx, my, mz);
+                        volleyCnt = 0;
+                    }
+                    spAg.putInt("sb_ag_volley_wear_" + mx + "_" + mz, volleyCnt);
+                }
+            }
             level.sendParticles(ParticleTypes.EXPLOSION, muzX, muzY, muzZ, 2, 0.2, 0.2, 0.2, 0.02);
             level.sendParticles(ParticleTypes.LARGE_SMOKE, muzX, muzY, muzZ, 8, 0.2, 0.2, 0.2, 0.04);
             spawnTracerBeam(level, muzX, muzY, muzZ, tx, ty, tz, 1.0f, 0.65f, 0.12f, 1.5f, 12, true);

@@ -3,16 +3,18 @@
 
 function _sb_pickWeightedWeather(_sb_cfg) {
   let _w = (_sb_cfg && _sb_cfg.weights) ? _sb_cfg.weights : {};
-  let _keys = ["dense_fog", "cyclone_wind", "thunder_strike", "acid_storm"];
+  let _keys = ["dense_fog", "cyclone_wind", "thunder_strike", "acid_storm", "ion_storm"];
   let _total = 0;
   for (let _i = 0; _i < _keys.length; _i++) {
-    _total += Number(_w[_keys[_i]] || 0);
+    let _wt = Number(_w[_keys[_i]] !== undefined ? _w[_keys[_i]] : (_keys[_i] === "ion_storm" ? 15 : 0));
+    _total += _wt;
   }
   if (_total <= 0) return _keys[Math.floor(Math.random() * _keys.length)];
   let _roll = Math.random() * _total;
   let _acc = 0;
   for (let _i = 0; _i < _keys.length; _i++) {
-    _acc += Number(_w[_keys[_i]] || 0);
+    let _wt2 = Number(_w[_keys[_i]] !== undefined ? _w[_keys[_i]] : (_keys[_i] === "ion_storm" ? 15 : 0));
+    _acc += _wt2;
     if (_roll <= _acc) return _keys[_i];
   }
   return _keys[0];
@@ -45,8 +47,10 @@ function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_d
   if (_k === "clear" || _k === "calm") {
     _sb_overworld.setWeatherParameters(18000, 0, false, false);
     _sb_p.putString("sb_weather_state", "calm");
+    _sb_p.putBoolean("sb_ion_storm_active", false);
     _sb_p.putInt("sb_weather_end_tick", 0);
     _sb_p.putInt("sb_weather_forced_until", 0);
+    try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").setWeatherContext("calm"); } catch (_eWc0) {}
     if (_sb_isManual) {
       _sb_p.putInt("sb_weather_events_triggered", _sb_p.getInt("sb_weather_events_triggered") + 1);
     }
@@ -63,7 +67,8 @@ function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_d
       dense_fog: "濃霧沙塵暴",
       cyclone_wind: "旋風氣旋",
       thunder_strike: "高壓雷暴",
-      acid_storm: "末日酸雨"
+      acid_storm: "末日酸雨",
+      ion_storm: "離子干擾風暴"
     })[_k] || "氣象災害";
     let _cxS = _sb_p.getInt("sb_core_x");
     let _cyS = _sb_p.getInt("sb_core_y");
@@ -74,12 +79,14 @@ function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_d
   }
 
   let _dur = Math.max(400, Number(_sb_durTicks || 1800));
-  let _thunder = (_k === "thunder_strike" || _k === "acid_storm");
+  let _thunder = (_k === "thunder_strike" || _k === "acid_storm" || _k === "ion_storm");
   _sb_overworld.setWeatherParameters(0, _dur, true, _thunder);
   _sb_p.putString("sb_weather_state", _k);
+  _sb_p.putBoolean("sb_ion_storm_active", _k === "ion_storm");
   _sb_p.putInt("sb_weather_end_tick", _nowOrTick(_sb_nowT, _dur));
   _sb_p.putInt("sb_weather_forced_until", _sb_isManual ? (_sb_nowT + _dur) : 0);
   _sb_p.putInt("sb_weather_events_triggered", _sb_p.getInt("sb_weather_events_triggered") + 1);
+  try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").setWeatherContext(_k); } catch (_eWc1) {}
 
   if (_k === "cyclone_wind") {
     let _cx = _sb_p.getInt("sb_core_x");
@@ -92,11 +99,13 @@ function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_d
     _sb_p.putInt("sb_vortex_dz", (Math.random() < 0.5 ? -2 : 2));
     _sb_emitAlert(_sb_srv, _sb_p, "warn", "§b§l[旋風氣旋警報] §f強對流旋風生成！露天站立會被§e旋風捲上高空§f（按住 §aShift 蹲伏§f 或進室內可穩住，§a不會破壞任何方塊§f）！");
   } else if (_k === "dense_fog") {
-    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§7§l[濃霧沙塵暴警報] §f能見度驟降！露天作業將受暗霧壓低視野（配戴 §e夜視鏡／熱成像／神經護目鏡§f 或進入室內可免疫）！");
+    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§7§l[濃霧沙塵暴警報] §f能見度驟降（敵我鎖敵視距 -50%，僅照明彈與開火閃光例外）！配戴 §e夜視鏡／熱成像§f 或進入室內可免疫！");
   } else if (_k === "thunder_strike") {
     _sb_emitAlert(_sb_srv, _sb_p, "warn", "§e§l[高壓雷暴警報] §f高空強雷持續劈落，未受「§a銅避雷針§f」保護的核心外圍護盾與露天目標可能遭高壓雷擊（§a不燒毀方塊§f）！");
   } else if (_k === "acid_storm") {
-    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§2§l[末日酸雨警報] §f高濃度腐蝕酸雨降臨！請立即撤入有屋頂遮蔽的堡壘建築中！");
+    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§2§l[末日酸雨警報] §f高濃度腐蝕酸雨降臨！所有單位請立即撤入有屋頂遮蔽的門樓或堡壘建築！");
+  } else if (_k === "ion_storm") {
+    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§5§l[離子干擾風暴警報] §f高空電離層強烈干擾：§e空中支援信標與敵軍迫砲導引同時全面中斷§f！");
   }
   return _k;
 }
@@ -122,7 +131,9 @@ function _sb_applyWeatherByDifficulty(_sb_srv, _sb_overworld, _sb_p, _sb_forceMo
     lightning: "thunder_strike",
     thunder_strike: "thunder_strike",
     acid: "acid_storm",
-    acid_storm: "acid_storm"
+    acid_storm: "acid_storm",
+    ion: "ion_storm",
+    ion_storm: "ion_storm"
   };
   let _chosen = _alias[_fm] || _sb_pickWeightedWeather(_sb_cfg);
   return _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _chosen, 1800, Boolean(_sb_forceMode));
@@ -144,9 +155,16 @@ function _sb_weatherTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
       _sb_overworld.setWeatherParameters(18000, 0, false, false);
       if (_sb_state !== "calm") {
         _sb_p.putString("sb_weather_state", "calm");
+        _sb_p.putBoolean("sb_ion_storm_active", false);
         _sb_p.putInt("sb_weather_end_tick", 0);
+        try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").setWeatherContext("calm"); } catch (_eWcD) {}
         _sb_emitAlert(_sb_srv, _sb_p, "info", "§e[星殞氣象] §f晨光破曉，夜間風暴消散，白天將維持風平浪靜。");
       }
+    }
+    // Telegraphed Bloodmoon warning during afternoon (tod >= 8000) before dusk
+    if (_sb_tod >= 8000 && (_sb_wDay % 5 === 0 || _sb_p.getBoolean("sb_bloodmoon_force")) && _sb_p.getInt("sb_bm_telegraph_day") !== _sb_wDay) {
+      _sb_p.putInt("sb_bm_telegraph_day", _sb_wDay);
+      _sb_emitAlert(_sb_srv, _sb_p, "warn", "§4§l[血月異象預警] §c天際已染上深紅光暈，今晚將爆發「血月總攻」！請立即檢修防線彈藥並鎖閉城門！");
     }
     return;
   }
@@ -472,6 +490,19 @@ function _sb_weatherEffectsTick(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
     return;
   }
 
+  if (_k === "ion_storm" && _sb_tick % 40 === 0) {
+    if (_players) {
+      for (let _ii = 0; _ii < _players.size(); _ii++) {
+        let _ipl = _players.get(_ii);
+        if (!_ipl || _ipl.isSpectator() || String(_ipl.level.dimension) !== "minecraft:overworld") continue;
+        if (_sb_tick % 80 === 0) {
+          _sb_srv.runCommandSilent('title ' + String(_ipl.scoreboardName) + ' actionbar {"text":"【離子干擾風暴】電離脈衝阻斷全部空中支援與敵軍迫砲導引","color":"light_purple"}');
+        }
+      }
+    }
+    return;
+  }
+
   if (_k === "acid_storm" && _sb_tick % 40 === 0 && _players) {
     for (let _i = 0; _i < _players.size(); _i++) {
       let _pl = _players.get(_i);
@@ -607,7 +638,6 @@ function _sb_isHostileEnemy(_sb_ent) {
   let _sb_eid = String(_sb_ent.type);
   if (
     _sb_eid.indexOf("tacz_turrets:") === 0 ||
-    _sb_eid.indexOf("recruits:") === 0 ||
     _sb_eid.indexOf("easy_npc:") === 0 ||
     _sb_eid === "minecraft:villager" ||
     _sb_eid === "minecraft:iron_golem" ||
@@ -633,36 +663,74 @@ function _sb_isHostileEnemy(_sb_ent) {
   return _sb_isHostileMob(_sb_ent);
 }
 
-function _sb_getDayStageConfig(_sb_dayNum) {
+function _sb_computeThreat8020Ratio(_sb_dayNum, _sb_p) {
+  let _d = Math.max(1, Number(_sb_dayNum || 1));
+  let _dayNorm = Math.min(1.0, (_d - 1) / 30.0);
+  if (!_sb_p) {
+    return { ratio: _dayNorm, score: Math.round(_dayNorm * 100), baseAndOutpostNorm: _dayNorm, dayNorm: _dayNorm };
+  }
+  let _wallLv = Math.max(1, Math.min(5, Number(_sb_p.getInt("sb_wall_lv") || 1)));
+  let _pwrLv = Math.max(1, Math.min(5, Number(_sb_p.getInt("sb_power_lv") || 1)));
+  let _baseNorm = ((_wallLv - 1) / 4.0 + (_pwrLv - 1) / 4.0) * 0.5;
+  let _opFriendly = 0;
+  let _opStarterFriendly = 0;
+  let _opTotal = 0;
+  try {
+    if (typeof _sb_buildWarfrontOutpostList === "function") {
+      let _ops = _sb_buildWarfrontOutpostList(_sb_p);
+      if (Array.isArray(_ops) && _ops.length > 0) {
+        _opTotal = _ops.length;
+        for (let _i = 0; _i < _ops.length; _i++) {
+          if (String(_ops[_i].defOwner) === "friendly") _opStarterFriendly++;
+          if (String(_ops[_i].owner) === "friendly") _opFriendly++;
+        }
+      }
+    }
+  } catch (_eOpT) {}
+  let _extraCaptured = Math.max(0, _opFriendly - _opStarterFriendly);
+  let _capturableTotal = Math.max(1, _opTotal - _opStarterFriendly);
+  let _opNorm = (_opTotal > _opStarterFriendly) ? Math.min(1.0, _extraCaptured / _capturableTotal) : 0.0;
+  let _baseAndOutpostNorm = Math.max(0.0, Math.min(1.0, _baseNorm * 0.55 + _opNorm * 0.45));
+  // 80% base level + newly captured outposts, 20% elapsed days (0 on fresh Lv1 base with no captures)
+  let _ratio = (_baseAndOutpostNorm <= 0.0) ? 0.0 : Math.max(0.0, Math.min(1.0, _baseAndOutpostNorm * 0.80 + _dayNorm * 0.20));
+  let _score = (_baseAndOutpostNorm <= 0.0) ? 0 : Math.round(_ratio * 100);
+  try { _sb_p.putInt("sb_threat_score", _score); } catch (_ePutTs) {}
+  return { ratio: _ratio, score: _score, baseAndOutpostNorm: _baseAndOutpostNorm, dayNorm: _dayNorm };
+}
+
+function _sb_getDayStageConfig(_sb_dayNum, _sb_pOpt) {
   let _sb_d = Math.max(1, Number(_sb_dayNum || 1));
+  let _st = null;
   if (_sb_d === 1) {
-    return { id: 1, name: "初期警戒 (緩慢前哨屍群)", mobCap: 14, waveSize: 6, nightQuota: 18, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
+    _st = { id: 1, name: "初期警戒 (緩慢前哨屍群)", mobCap: 14, waveSize: 6, nightQuota: 18, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
+  } else if (_sb_d <= 3) {
+    _st = { id: 1, name: "初期警戒 (緩慢前哨屍群)", mobCap: 18, waveSize: 8, nightQuota: 30, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
+  } else if (_sb_d <= 7) {
+    _st = { id: 2, name: "腐蝕擴散 (輕裝特感小隊)", mobCap: 24, waveSize: 10, nightQuota: 54, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: false, allowHeavyUndead: false };
+  } else if (_sb_d <= 10) {
+    _st = { id: 3, name: "特感增援 (中階突破陣線)", mobCap: 30, waveSize: 12, nightQuota: 80, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: false };
+  } else if (_sb_d <= 14) {
+    _st = { id: 4, name: "制空威脅 (立體特感壓境)", mobCap: 38, waveSize: 14, nightQuota: 110, allowAir: true, allowSea: true, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  } else if (_sb_d === 15) {
+    _st = { id: 5, name: "武裝突變 (突變異種先鋒)", mobCap: 38, waveSize: 16, nightQuota: 130, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  } else if (_sb_d <= 30) {
+    _st = { id: 5, name: "武裝突變 (重裝異變軍團)", mobCap: 48, waveSize: 18, nightQuota: 160, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  } else if (_sb_d <= 60) {
+    _st = { id: 6, name: "鋼鐵圍城 (重甲精銳屍潮)", mobCap: 56, waveSize: 20, nightQuota: 185, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  } else if (_sb_d <= 99) {
+    _st = { id: 7, name: "煉獄總攻 (高壓破防軍團)", mobCap: 64, waveSize: 22, nightQuota: 210, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  } else {
+    _st = { id: 8, name: "全面末日 (終極apex軍團)", mobCap: 68, waveSize: 24, nightQuota: 240, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
   }
-  if (_sb_d <= 3) {
-    return { id: 1, name: "初期警戒 (緩慢前哨屍群)", mobCap: 18, waveSize: 8, nightQuota: 30, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: false, allowMidUndead: false, allowHeavyUndead: false };
+  if (_sb_pOpt) {
+    let _t8020 = _sb_computeThreat8020Ratio(_sb_d, _sb_pOpt);
+    let _mult = (_t8020.score > 0) ? (0.85 + _t8020.ratio * 0.45) : 1.0;
+    _st.mobCap = Math.min(68, Math.max(12, Math.round(_st.mobCap * _mult)));
+    _st.waveSize = Math.min(28, Math.max(5, Math.round(_st.waveSize * _mult)));
+    _st.nightQuota = Math.max(14, Math.round(_st.nightQuota * _mult));
+    _st.threatScore = _t8020.score;
   }
-  if (_sb_d <= 7) {
-    return { id: 2, name: "腐蝕擴散 (輕裝特感小隊)", mobCap: 24, waveSize: 10, nightQuota: 54, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: false, allowHeavyUndead: false };
-  }
-  if (_sb_d <= 10) {
-    return { id: 3, name: "特感增援 (中階突破陣線)", mobCap: 30, waveSize: 12, nightQuota: 80, allowAir: false, allowSea: false, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: false };
-  }
-  if (_sb_d <= 14) {
-    return { id: 4, name: "制空威脅 (立體特感壓境)", mobCap: 38, waveSize: 14, nightQuota: 110, allowAir: true, allowSea: true, allowGuns: false, allowMutant: false, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
-  }
-  if (_sb_d === 15) {
-    return { id: 5, name: "武裝突變 (突變異種先鋒)", mobCap: 38, waveSize: 16, nightQuota: 130, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
-  }
-  if (_sb_d <= 30) {
-    return { id: 5, name: "武裝突變 (重裝異變軍團)", mobCap: 48, waveSize: 18, nightQuota: 160, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
-  }
-  if (_sb_d <= 60) {
-    return { id: 6, name: "鋼鐵圍城 (重甲精銳屍潮)", mobCap: 56, waveSize: 20, nightQuota: 185, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
-  }
-  if (_sb_d <= 99) {
-    return { id: 7, name: "煉獄總攻 (高壓破防軍團)", mobCap: 64, waveSize: 22, nightQuota: 210, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
-  }
-  return { id: 8, name: "全面末日 (終極apex軍團)", mobCap: 68, waveSize: 24, nightQuota: 240, allowAir: true, allowSea: true, allowGuns: true, allowMutant: true, allowLightUndead: true, allowMidUndead: true, allowHeavyUndead: true };
+  return _st;
 }
 
 function _sb_getActivePlayerCount(_sb_srv, _sb_p) {
@@ -697,7 +765,7 @@ function _sb_getPlayerMobScale(_sb_srv, _sb_p, _sb_overrideCount) {
 }
 
 function _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p, _sb_overrideCount) {
-  let _base = _sb_getDayStageConfig(_sb_dayNum);
+  let _base = _sb_getDayStageConfig(_sb_dayNum, _sb_p);
   let _sc = _sb_getPlayerMobScale(_sb_srv, _sb_p, _sb_overrideCount);
   return {
     id: _base.id,
@@ -713,6 +781,7 @@ function _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p, _sb_overrideCount)
     allowLightUndead: _base.allowLightUndead,
     allowMidUndead: _base.allowMidUndead,
     allowHeavyUndead: _base.allowHeavyUndead,
+    threatScore: Number(_base.threatScore || 0),
     playerCount: _sc.players,
     quotaMult: _sc.quotaMult,
     capMult: _sc.capMult
@@ -785,29 +854,9 @@ function _sb_isMobAllowedForDay(_sb_eid, _sb_dayNum) {
   return true;
 }
 
+// Removed early gun mob disarming per B-04 (stubbed no-op for legacy core callers)
 function _sb_disarmEarlyGunMob(_sb_mob, _sb_dayNum) {
-  if (_sb_dayNum >= 15 || !_sb_mob || !_sb_mob.isAlive()) return false;
-  let _sb_changed = false;
-  try {
-    let _sb_handCls = _sb_cls("net.minecraft.world.InteractionHand");
-    let _sb_main = _sb_mob.getMainHandItem();
-    if (_sb_main && !_sb_main.isEmpty()) {
-      let _sb_mid = String(_sb_main.id);
-      if (_sb_mid.indexOf("tacz:") === 0 || _sb_mid.indexOf("ballistix:") === 0) {
-        _sb_mob.setItemInHand(_sb_handCls.MAIN_HAND, Item.of(_sb_dayNum >= 6 ? "minecraft:iron_sword" : "minecraft:air"));
-        _sb_changed = true;
-      }
-    }
-    let _sb_off = _sb_mob.getOffhandItem();
-    if (_sb_off && !_sb_off.isEmpty()) {
-      let _sb_oid = String(_sb_off.id);
-      if (_sb_oid.indexOf("tacz:") === 0 || _sb_oid.indexOf("ballistix:") === 0) {
-        _sb_mob.setItemInHand(_sb_handCls.OFF_HAND, Item.of("minecraft:air"));
-        _sb_changed = true;
-      }
-    }
-  } catch (_eDisarm) {}
-  return _sb_changed;
+  return false;
 }
 
 function _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick) {
@@ -957,9 +1006,6 @@ function _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum) {
       if (_sb_dayNum <= 10 && _sb_isFlyingMobId(String(_ent.type)) && !(_ent.tags && (_ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_forced_tri_wave")))) {
         _ent.discard();
         continue;
-      }
-      if (_sb_dayNum < 15 && !(_ent.tags && (_ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy")))) {
-        _sb_disarmEarlyGunMob(_ent, _sb_dayNum);
       }
       let _isElHl = (typeof _sb_isSpecialInfected === "function" && _sb_isSpecialInfected(_ent)) ||
         Number(_ent.maxHealth || 0) >= 80 ||
@@ -1189,14 +1235,84 @@ ServerEvents.tick(_sb_ev => {
     let _srv = _sb_ev.server;
     if (!_srv || (_srv.tickCount % 40 !== 20)) return;
     let _p = _srv.persistentData;
-    if (!_p || _p.getBoolean("sb_paused") || _p.getBoolean("sb_empty_paused")) return;
+    if (!_p || _p.getBoolean("sb_paused") || _p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_afk_paused")) return;
     let _ow = _srv.overworld();
     if (!_ow) return;
     let _cx = _p.getInt("sb_core_x");
     let _cz = _p.getInt("sb_core_z");
     _sb_cls("com.starfall.bridge.StarfallServerHotpaths").enforceGlobalHostileCap(_ow, _cx, _cz, 92);
+    _sb_tickCreepSunburnShield(_srv, _ow, _p, _srv.tickCount);
   } catch (_eGCapT) {}
 });
+
+function _sb_tickCreepSunburnShield(_srv, _lvl, _p, _tick) {
+  if (!_srv || !_lvl || !_p) return;
+  let _tod = Number(_lvl.dayTime()) % 24000;
+  let _isDay = (_tod < 12000);
+  if (!_isDay) return;
+
+  let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+  let _enemyOps = [];
+  for (let _oi = 0; _oi < _ops.length; _oi++) {
+    if (_ops[_oi].owner === "enemy") _enemyOps.push(_ops[_oi]);
+  }
+  let _MobEff = _sb_cls("net.minecraft.world.effect.MobEffectInstance");
+  let _MobEffs = _sb_cls("net.minecraft.world.effect.MobEffects");
+  let _pls = _srv.players;
+  if (!_pls || _pls.size() === 0) return;
+
+  let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+  let _seen = {};
+  for (let _pi = 0; _pi < _pls.size(); _pi++) {
+    let _pl = _pls.get(_pi);
+    if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+    let _box = new _AABB(Number(_pl.x) - 64, Number(_pl.y) - 24, Number(_pl.z) - 64, Number(_pl.x) + 64, Number(_pl.y) + 24, Number(_pl.z) + 24);
+    let _ents = _lvl.getEntitiesWithin(_box);
+    for (let _ei = 0; _ei < _ents.size(); _ei++) {
+      let _m = _ents.get(_ei);
+      if (!_m || !_m.isAlive() || !_sb_isHostileEnemy(_m) || _sb_isFriendlyDefender(_m)) continue;
+      let _u = String(_m.uuid);
+      if (_seen[_u]) continue;
+      _seen[_u] = true;
+
+      let _mx = Math.floor(Number(_m.x));
+      let _my = Math.floor(Number(_m.y));
+      let _mz = Math.floor(Number(_m.z));
+      let _belowId = String(_lvl.getBlock(_mx, _my - 1, _mz).id || "");
+      let _atId = String(_lvl.getBlock(_mx, _my, _mz).id || "");
+      let _onCreepBlock = (
+        _belowId === "minecraft:sculk" || _belowId === "minecraft:crimson_nylium" ||
+        _belowId === "minecraft:crying_obsidian" || _belowId === "minecraft:nether_bricks" ||
+        _belowId === "minecraft:netherrack" || _atId === "minecraft:sculk_vein"
+      );
+      let _inEnemyCreepZone = _onCreepBlock;
+      if (!_inEnemyCreepZone) {
+        for (let _eoi = 0; _eoi < _enemyOps.length; _eoi++) {
+          let _eop = _enemyOps[_eoi];
+          if (Math.hypot(_mx - _eop.x, _mz - _eop.z) <= 26.0) {
+            _inEnemyCreepZone = true;
+            break;
+          }
+        }
+      }
+
+      if (_inEnemyCreepZone) {
+        // Frontline infected inside enemy Creep are 100% immune to daytime sunlight
+        try { _m.clearFire(); } catch (_eCf) {}
+        try { _m.addEffect(new _MobEff(_MobEffs.FIRE_RESISTANCE, 80, 0, true, false)); } catch (_eFrC) {}
+      } else if (_lvl.canSeeSky(_m.blockPosition())) {
+        // Backline stragglers caught on purified sunlit ground burn rapidly at dawn
+        try {
+          if (_m.hasEffect(_MobEffs.FIRE_RESISTANCE)) {
+            _m.removeEffect(_MobEffs.FIRE_RESISTANCE);
+          }
+          _m.setRemainingFireTicks(100);
+          _m.hurt(_lvl.damageSources().onFire(), 4.0);
+        } catch (_eBurn) {}
+      }
+    }
+  }
+}
 
 EntityEvents.spawned(_sb_ev => {
   try {

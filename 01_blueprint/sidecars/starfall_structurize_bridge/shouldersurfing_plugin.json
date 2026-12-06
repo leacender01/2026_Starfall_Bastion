@@ -1,0 +1,5 @@
+{
+  "entrypoints": [
+    "com.starfall.bridge.client.StarfallShoulderPlugin"
+  ]
+}

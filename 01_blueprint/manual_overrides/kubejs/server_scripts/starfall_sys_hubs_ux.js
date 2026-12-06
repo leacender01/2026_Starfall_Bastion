@@ -28,6 +28,29 @@ function _sb_v621_msg(_pl, _txt) {
   }
 }
 
+function _sb_m5_openNativeTerminal(_srv, _pl, _termType, _pos, _opIdx, _extraObj) {
+  if (!_pl) return false;
+  try {
+    let _TR = _sb_v621_cls("tr", "com.starfall.bridge.StarfallTerminalRouter");
+    let _BP = _sb_v621_cls("bp", "net.minecraft.core.BlockPos");
+    let _bx = _pos ? Number(_pos.x || 0) : Math.floor(Number(_pl.x || 0));
+    let _by = _pos ? Number(_pos.y || 64) : Math.floor(Number(_pl.y || 64));
+    let _bz = _pos ? Number(_pos.z || 0) : Math.floor(Number(_pl.z || 0));
+    let _bpos = _BP ? new _BP(_bx, _by, _bz) : _pl.blockPosition();
+    let _json = _extraObj ? JSON.stringify(_extraObj) : "{}";
+    if (_TR && typeof _TR.openTerminalWithState === "function") {
+      _TR.openTerminalWithState(_pl, String(_termType || "sand_table"), _bpos, Number(_opIdx !== undefined ? _opIdx : -1), _json);
+      return true;
+    }
+    let _HN = _sb_v621_cls("hn", "com.starfall.bridge.StarfallHoloNetwork");
+    if (_HN && typeof _HN.sendOpenTerminal === "function") {
+      _HN.sendOpenTerminal(_pl, String(_termType || "sand_table"), _bpos, Number(_opIdx !== undefined ? _opIdx : -1), _json);
+      return true;
+    }
+  } catch (_eOpen) {}
+  return false;
+}
+
 function _sb_cmdConsole(_srv, _p, _pl, _tab) {
   let _t = String(_tab || "overview").toLowerCase();
   if (_t !== "defense" && _t !== "strike" && _t !== "daily") _t = "overview";
@@ -35,22 +58,7 @@ function _sb_cmdConsole(_srv, _p, _pl, _tab) {
   _p.putInt("sb_console_opens", _opens);
 
   if (_srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§b§l[星殞主控面板 v0.62 #" + _opens + "｜分頁:" + _t + "] §f點擊項目即時執行：\n", "color": "aqua" },
-        { "text": "[防禦中樞] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion defense_diag" } },
-        { "text": "[軌道支援] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion nova_barrage fire" } },
-        { "text": "[一鍵每日補給] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion daily_claim claim" } },
-        { "text": "[核武/主堡偵察]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion citadel_recon" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_eTr) {
-      _sb_v621_msg(_pl, "§b[星殞主控面板 #" + _opens + "] §f分頁=" + _t);
-    }
-  } else {
-    _sb_v621_msg(_pl, "§b[星殞主控面板 #" + _opens + "] §f分頁=" + _t);
+    _sb_m5_openNativeTerminal(_srv, _pl, "sand_table", null, -1, { tab: _t, opens: _opens });
   }
   return { ok: true, opens: _opens, tab: _t };
 }
@@ -205,18 +213,7 @@ function _sb_cmdDefenseHub(_srv, _p, _pl, _mode) {
   let _shieldMax = Math.max(2000, Number(_p.getInt("sb_mffs_shield_max_hp")));
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§a§l[星殞防禦中樞] §f點擊一鍵執行：\n", "color": "green" },
-        { "text": "[一鍵防線加固(55銅)] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion defense_hub fortify" } },
-        { "text": "[砲塔防空預設] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion turret_preset anti_air" } },
-        { "text": "[砲塔打王預設] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion turret_preset anti_boss" } },
-        { "text": "[異常警報篩檢]", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion defense_alerts" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    _sb_m5_openNativeTerminal(_srv, _pl, "sand_table", null, -1, { tab: "defense", uses: _uses, shieldHp: _shieldHp });
     return { ok: true, uses: _uses, shieldHp: _shieldHp, shieldMax: _shieldMax, panel: true };
   }
 
@@ -313,18 +310,7 @@ BlockEvents.rightClicked("oritech:tech_door_hinge", _sb_ev => {
     let _p = _srv.persistentData;
     let _clicks = Number(_p.getInt("sb_gate_click_repairs")) + 1;
     _p.putInt("sb_gate_click_repairs", _clicks);
-    let _pname = String(_pl.scoreboardName);
-    let _msg = [
-      "",
-      {
-        "text": "§b[城門檢修 #" + _clicks + "] §f北/南/東/西門=" +
-        _p.getInt("sb_gate_hp_north") + "/" + _p.getInt("sb_gate_hp_south") + "/" +
-        _p.getInt("sb_gate_hp_east") + "/" + _p.getInt("sb_gate_hp_west") + " ",
-        "color": "white"
-      },
-      { "text": "[一鍵防線加固]", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion defense_hub fortify" } }
-    ];
-    _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_msg));
+    _sb_m5_openNativeTerminal(_srv, _pl, "sand_table", _sb_ev.block, -1, { tab: "defense", gateClicks: _clicks });
     _sb_ev.cancel();
   } catch (_eGateClk) {}
 });
@@ -377,18 +363,7 @@ function _sb_cmdStrikeHub(_srv, _lvl, _p, _pl, _mode) {
   let _totalHits = Number(_p.getInt("sb_strike_hub_hits"));
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§6§l[星殞火力支援中樞] §f點擊即時呼叫：\n", "color": "gold" },
-        { "text": "[智慧全域打擊(70銅)] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion strike_hub auto" } },
-        { "text": "[全隊戰鬥增幅(50銅)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion squad_buff boost" } },
-        { "text": "[近迫防空彈幕] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion flak_screen fire" } },
-        { "text": "[冷卻總覽]", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion strike_cd" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    _sb_m5_openNativeTerminal(_srv, _pl, "tactical_phone", null, -1, { tab: "strike", uses: _uses });
     return { ok: true, uses: _uses, hits: 0, totalHits: _totalHits, panel: true };
   }
 
@@ -554,24 +529,13 @@ function _sb_cmdMaster(_srv, _lvl, _p, _pl, _mode) {
   let _cdTick = Number(_p.getInt("sb_master_cd_tick"));
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§b§l[星殞總控指揮中心 v0.63] §f一鍵連動所有整合中樞：\n", "color": "aqua" },
-        { "text": "[全域同步(sync)] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion master sync" } },
-        { "text": "[五合一快捷盤] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quick_menu" } },
-        { "text": "[自動聯防開啟] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion auto_defense on" } },
-        { "text": "[整合戰情總報]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion unified_report" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    _sb_m5_openNativeTerminal(_srv, _pl, "sand_table", null, -1, { tab: "master", uses: _uses });
     return { ok: true, uses: _uses, cdTick: _cdTick, panel: true };
   }
 
   if (_m !== "sync" && _m !== "force") {
     let _cdSec = Math.max(0, Math.ceil((_cdTick - _tick) / 20));
-    _sb_v630_msg(_pl, "§b[星殞總控中心] §f累計同步=" + _uses + "｜冷卻=" + _cdSec + "s｜指令=/bastion master [panel|sync]");
+    _sb_v630_msg(_pl, "§b[星殞總控中心] §f累計同步=" + _uses + "｜冷卻=" + _cdSec + "s（請使用 3×3 戰略沙盤終端）");
     return { ok: true, uses: _uses, cdTick: _cdTick };
   }
 
@@ -615,7 +579,7 @@ function _sb_cmdAutoDefense(_srv, _lvl, _p, _pl, _mode) {
   }
   if (_m === "off") {
     _p.putBoolean("sb_auto_def_on", false);
-    _sb_v630_msg(_pl, "§e[自動防禦聯動] §f已暫停自動響應（可隨時 /bastion auto_defense on 恢復）。");
+    _sb_v630_msg(_pl, "§e[自動防禦聯動] §f已暫停自動響應（可於 3×3 戰略沙盤終端恢復）。");
     return { ok: true, enabled: false, triggers: _triggers, cdTick: _cdTick };
   }
   if (_m !== "test" && _m !== "force") {
@@ -630,7 +594,7 @@ function _sb_cmdAutoDefense(_srv, _lvl, _p, _pl, _mode) {
 
   let _force = (_m === "force");
   if (!_force && !_enabled) {
-    _sb_v630_msg(_pl, "§e[自動防禦聯動] §f目前為關閉狀態，請先執行 /bastion auto_defense on。");
+    _sb_v630_msg(_pl, "§e[自動防禦聯動] §f目前為關閉狀態，請於 3×3 戰略沙盤開啟。");
     return { ok: false, enabled: false, triggers: _triggers, cdTick: _cdTick };
   }
   if (!_force && _tick < _cdTick) {
@@ -664,23 +628,7 @@ function _sb_cmdQuickMenu(_srv, _p, _pl) {
   _p.putString("sb_qmenu_last", _snap);
 
   if (_srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _menu = [
-        "",
-        { "text": "§6§l[星殞五合一快捷盤 #" + _views + "] §f點選即用：\n", "color": "gold" },
-        { "text": "[總控中心] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion master panel" } },
-        { "text": "[防禦中樞] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion defense_hub panel" } },
-        { "text": "[火力中樞] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion strike_hub panel" } },
-        { "text": "[每日補給] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion daily_claim claim" } },
-        { "text": "[整合戰報]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion unified_report" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_menu));
-    } catch (_eQm) {
-      _sb_v630_msg(_pl, "§6[五合一快捷盤 #" + _views + "] §f" + _snap + (_prev.length < 0 ? _prev : ""));
-    }
-  } else {
-    _sb_v630_msg(_pl, "§6[五合一快捷盤 #" + _views + "] §f" + _snap + (_prev.length < 0 ? _prev : ""));
+    _sb_m5_openNativeTerminal(_srv, _pl, "tactical_phone", null, -1, { views: _views, snap: _snap });
   }
   return { ok: true, views: _views, snap: _snap };
 }
@@ -745,17 +693,7 @@ function _sb_cmdBlockUx(_srv, _lvl, _p, _pl, _mode) {
   let _cdTick = Number(_p.getInt("sb_bux_cd_tick"));
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§b§l[實機方塊互動中樞 v0.63.1] §f現場設施 Shift+右鍵說明：\n", "color": "aqua" },
-        { "text": "• 核心烽火台：開啟總控盤  ", "color": "white", "clickEvent": { "action": "run_command", "value": "/bastion console overview" } },
-        { "text": "• 防禦電動門：門扇檢修\n", "color": "green", "clickEvent": { "action": "run_command", "value": "/bastion defense_hub panel" } },
-        { "text": "[掃描附近設施]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion block_ux scan" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    _sb_m5_openNativeTerminal(_srv, _pl, "sand_table", null, -1, { tab: "overview", scans: _scans });
     return { ok: true, scans: _scans, last: _last, panel: true };
   }
 
@@ -841,15 +779,7 @@ BlockEvents.rightClicked("minecraft:barrel", _sb_ev => {
     if ((_dx * _dx + _dz * _dz) <= 2304) {
       let _clicks = Number(_p.getInt("sb_barrel_clicks")) + 1;
       _p.putInt("sb_barrel_clicks", _clicks);
-      let _pname = String(_pl.scoreboardName);
-      let _bar = [
-        "",
-        { "text": "§6§l[補給木桶實機面板 #" + _clicks + "] §f", "color": "gold" },
-        { "text": "[每日補給] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion daily_claim claim" } },
-        { "text": "[五合一快捷] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quick_menu" } },
-        { "text": "[整合戰報]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion unified_report" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_bar));
+      _sb_m5_openNativeTerminal(_srv, _pl, "quartermaster", _blk, -1, { barrelClicks: _clicks });
       _sb_ev.cancel();
     }
   } catch (_eBr) {}
@@ -902,13 +832,13 @@ function _sb_v632_computeStage(_p) {
   if (!_citAlive) _done += 1;
 
   let _stage = "ch1_boot";
-  let _nextHint = "執行 /bastion start 啟動生存波次並領取初始裝備";
+  let _nextHint = "前往 3×3 戰略沙盤點擊【正式啟動星殞戰役】並領取初始裝備";
   if (!_started) {
     _stage = "ch1_boot";
-    _nextHint = "執行 /bastion start 解鎖生存晝夜與初始補給";
+    _nextHint = "前往 3×3 戰略沙盤解鎖生存晝夜與初始補給";
   } else if (_wallLv < 1) {
     _stage = "ch2_wall1";
-    _nextHint = "累積軍費後開啟基地商店擴建 Lv1 圍牆與自動城門";
+    _nextHint = "累積軍費後於戰略沙盤擴建 Lv1 圍牆與自動城門";
   } else if (!_b1) {
     _stage = "ch3_b1";
     _nextHint = "升級圍牆至 Lv2 解鎖 2F 總部與 B1 地下指揮室";
@@ -917,10 +847,10 @@ function _sb_v632_computeStage(_p) {
     _nextHint = "解鎖 B1 AE2 數位倉儲鏈並強化砲塔與電廠";
   } else if (_citAlive) {
     _stage = "ch5_citadel";
-    _nextHint = "整備裝甲部隊與軌道火力，攻克異星主堡 (/bastion citadel_recon)";
+    _nextHint = "整備裝甲部隊與洲際彈道飛彈發射井，攻克終極要塞";
   } else {
     _stage = "ch6_complete";
-    _nextHint = "主堡已擊破！可執行 /bastion stats 或開啟新週目";
+    _nextHint = "終極要塞已擊破！可在戰略沙盤啟動 Lv5 終局防衛或遠征下一戰區";
   }
   return { stage: _stage, nextHint: _nextHint, done: _done, total: 5 };
 }
@@ -937,25 +867,13 @@ function _sb_cmdQuestGuide(_srv, _lvl, _p, _pl, _mode) {
   _p.putString("sb_qguide_last", _info.stage + "|" + _info.done + "/5");
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§b§l[FTB Quests 進度導引 #" + _views + "] §f目前章節=§e" + _sb_v632_stageZh(_info.stage) + " (" + _info.done + "/5)\n", "color": "aqua" },
-        { "text": "§f下一步：" + _info.nextHint + "\n", "color": "white" },
-        { "text": "[同步進度條] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_sync sync" } },
-        { "text": "[防禦提示] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_tips defense" } },
-        { "text": "[主堡提示] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_tips citadel" } },
-        { "text": "[開啟總控]", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion master panel" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    _sb_m5_openNativeTerminal(_srv, _pl, "sand_table", null, -1, { tab: "tech", stage: _info.stage, done: _info.done });
     return { ok: true, views: _views, stage: _info.stage, done: _info.done, panel: true };
   }
 
   _sb_v632_msg(
     _pl,
-    "§b[FTB Quests 導引 #" + _views + "] §f階段=§e" + _sb_v632_stageZh(_info.stage) + " (" + _info.done + "/5)§f｜建議：" + _info.nextHint +
+    "§b[戰役科技進度導引 #" + _views + "] §f階段=§e" + _sb_v632_stageZh(_info.stage) + " (" + _info.done + "/5)§f｜建議：" + _info.nextHint +
     ((_prevStage.length < 0 && _prevLast.length < 0) ? _prevLast : "")
   );
   return { ok: true, views: _views, stage: _info.stage, done: _info.done };
@@ -999,13 +917,13 @@ function _sb_cmdQuestTips(_srv, _p, _pl, _topic) {
   let _t = String(_topic || "core").toLowerCase();
   let _views = Number(_p.getInt("sb_qtips_views")) + 1;
   let _prev = String(_p.getString("sb_qtips_last") || "");
-  let _tip = "Shift+右鍵核心烽火台可開主控面板；執行 /bastion block_ux panel 檢視實機互動。";
+  let _tip = "右鍵 3×3 戰略沙盤或分區軍官可開啟原生地面終端面板。";
   if (_t === "defense") {
-    _tip = "Shift+右鍵防禦電動門可立即搶修城門；使用 /bastion defense_hub panel 強化護盾與砲塔。";
+    _tip = "使用修復鐵槌工程輪盤 (R/右鍵) 或戰略沙盤強化護盾、城門與砲塔。";
   } else if (_t === "economy") {
-    _tip = "Shift+右鍵核心 48 格內木桶可一鍵領每日補給；使用 /bastion daily_claim claim 領綜合軍費與彈藥。";
+    _tip = "前往白紅醫療艙／軍需站領取每日戰備補給與智能彈藥。";
   } else if (_t === "citadel") {
-    _tip = "準備突擊異星主堡前請先用 /bastion citadel_recon 偵察，並以 /bastion strike_hub panel 配置火力支援。";
+    _tip = "打通聯通道路解除外盾後，可選 Path A 強攻核心或 Path B 發射實彈洲際飛彈。";
   } else {
     _t = "core";
   }
@@ -1052,18 +970,7 @@ function _sb_cmdHudCard(_srv, _lvl, _p, _pl, _mode) {
   _p.putString("sb_hudcard_last", _snap);
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§b§l[高對比狀態卡 #" + _views + "｜模式:" + _uiMode + "] §f核心=§a" + _coreHp + "/" + _coreMax + " §f最危門=§e" + _gMin + "\n", "color": "aqua" },
-        { "text": "[切換極簡] ", "color": "gray", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ui_mode minimal" } },
-        { "text": "[切換詳細] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ui_mode detailed" } },
-        { "text": "[僅警告過濾] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion alert_filter warn_only" } },
-        { "text": "[單行捷徑列]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion shortcuts" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    _sb_m5_openNativeTerminal(_srv, _pl, "esc_settings", null, -1, { uiMode: _uiMode, filter: _filter });
     return { ok: true, views: _views, uiMode: _uiMode, filter: _filter, snap: _snap, panel: true };
   }
 
@@ -1108,23 +1015,7 @@ function _sb_cmdShortcutBar(_srv, _p, _pl) {
   _p.putString("sb_sbar_last", _snap);
 
   if (_srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _bar = [
-        "",
-        { "text": "§6§l[捷徑列 #" + _views + "] ", "color": "gold" },
-        { "text": "[總控] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion master panel" } },
-        { "text": "[任務] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_guide panel" } },
-        { "text": "[防禦] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion defense_hub panel" } },
-        { "text": "[火力] ", "color": "red", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion strike_hub panel" } },
-        { "text": "[狀態卡]", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion hud_card panel" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_bar));
-    } catch (_eSb) {
-      _sb_v633_msg(_pl, "§6[單行捷徑列 #" + _views + "] §f" + _snap + (_prev.length < 0 ? _prev : ""));
-    }
-  } else {
-    _sb_v633_msg(_pl, "§6[單行捷徑列 #" + _views + "] §f" + _snap + (_prev.length < 0 ? _prev : ""));
+    _sb_m5_openNativeTerminal(_srv, _pl, "tactical_phone", null, -1, { views: _views, snap: _snap });
   }
   return { ok: true, views: _views, snap: _snap };
 }
@@ -1164,17 +1055,7 @@ function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
   let _flt = String(_p.getString("sb_alert_filter") || "all");
 
   if (_m === "panel" && _srv && _pl != null) {
-    try {
-      let _pname = String(_pl.scoreboardName);
-      let _panel = [
-        "",
-        { "text": "§b§l[星殞 UX 總成中樞 v0.64] §f目前密度=§e" + _sb_v640_uiModeZh(_uiMode) + " §f過濾=§e" + _sb_v640_fltZh(_flt) + "\n", "color": "aqua" },
-        { "text": "[一鍵套用高對比] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ux_hub apply" } },
-        { "text": "[實機互動說明] ", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion block_ux panel" } },
-        { "text": "[任務進度導引] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion quest_guide panel" } }
-      ];
-      _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-    } catch (_ePn) {}
+    _sb_m5_openNativeTerminal(_srv, _pl, "esc_settings", null, -1, { uiMode: _uiMode, filter: _flt });
     return { ok: true, uses: _uses, cdTick: _cdTick, uiMode: _uiMode, filter: _flt, panel: true };
   }
 
@@ -1217,7 +1098,6 @@ function _sb_cmdUxHub(_srv, _lvl, _p, _pl, _mode) {
 // 3. Non-creative Block Break Protection for key base facilities within 24 blocks of core
 
 var _SB_V068_2_PROTECTED_BLOCKS = {
-  "tempad:timedoor_projector": "Tempad 前線傳送儀",
   "celestech:drone_hangar": "CelesTech 無人機停機坪",
   "celestech:stellar_cannon": "CelesTech 星殞防空砲",
   "celestech:chip_bank": "CelesTech 晶片數據庫"
@@ -1293,19 +1173,11 @@ function _sb_cmdTpPanel(_srv, _lvl, _p, _pl) {
   if (!_p) return { ok: false, err: "no_persistent_data" };
   _sb_v068_2_ensureKeys(_p);
   let _prevOpens = Number(_p.getInt("sb_tp_panel_opens"));
-  let _prevLast = String(_p.getString("sb_facility_ux_last") || "");
-  let _built = Boolean(_p.getBoolean("sb_tempad_built"));
-  if (!_built) {
-    _p.putString("sb_facility_ux_last", "tp_panel_unbuilt");
-    _sb_replyTarget(_pl || _srv, "§e[Tempad 傳送面板] §f尚未建置 Tempad 前線傳送儀，請先於科技樹或核心建置解鎖！");
-    return {
-      ok: false,
-      built: false,
-      opens: _prevOpens,
-      prevLast: _prevLast,
-      outposts: 0,
-      miners: 0
-    };
+  let _chk = (typeof _sb_validateTpPayload === "function") ? _sb_validateTpPayload(_pl) : { ok: true, reason: "" };
+  if (!_chk.ok) {
+    _p.putString("sb_facility_ux_last", "tp_panel_blocked_crate");
+    _sb_replyTarget(_pl || _srv, _chk.reason || "§c[傳送封鎖] 攜帶重型貨箱期間禁止傳送！");
+    return { ok: false, built: true, opens: _prevOpens, outposts: 0, miners: 0 };
   }
 
   let _targets = _sb_v068_2_collectTpTargets(_p);
@@ -1325,10 +1197,10 @@ function _sb_cmdTpPanel(_srv, _lvl, _p, _pl) {
         miners: _targets.miners.length
       });
     } catch (_eTell) {
-      _sb_replyTarget(_pl || _srv, "§b[Tempad 傳送地圖] §f友軍前哨=" + _targets.outposts.length + "｜礦機=" + _targets.miners.length);
+      _sb_replyTarget(_pl || _srv, "§b[前哨傳送樞紐] §f友軍前哨=" + _targets.outposts.length + "｜礦機=" + _targets.miners.length);
     }
   } else {
-    _sb_replyTarget(_pl || _srv, "§b[Tempad 傳送面板] §f友軍前哨=" + _targets.outposts.length + "｜礦機=" + _targets.miners.length);
+    _sb_replyTarget(_pl || _srv, "§b[前哨傳送樞紐] §f友軍前哨=" + _targets.outposts.length + "｜礦機=" + _targets.miners.length);
   }
 
   return {
@@ -1392,7 +1264,7 @@ function _sb_cmdDroneRegroup(_srv, _lvl, _p, _pl, _mode) {
       _pl || _srv,
       "§b[天台無人機狀態] §f巡邏機群 §e" + _drones.length + "§f 架｜離隊/高空 §e" + _strayCount +
       "§f 架｜停機坪=(" + _hx + "," + _targetY.toFixed(1) + "," + _hz + ")｜累計整隊 §a" + _prevRegroups +
-      "§f 次｜冷卻 §e" + _cdSec + "s§f（§a/bastion drone_regroup regroup§f）"
+      "§f 次｜冷卻 §e" + _cdSec + "s§f（可於戰術手機一鍵整隊）"
     );
     return {
       ok: true,
@@ -1460,20 +1332,6 @@ function _sb_cmdDroneRegroup(_srv, _lvl, _p, _pl, _mode) {
     hangar: [_hx, _targetY, _hz]
   };
 }
-
-BlockEvents.rightClicked("tempad:timedoor_projector", _ev => {
-  let _lvl = _ev.level;
-  if (!_lvl || _lvl.isClientSide()) return;
-  if (String(_lvl.dimension) !== "minecraft:overworld") return;
-  let _srv = _lvl.server;
-  let _p = _srv ? _srv.persistentData : null;
-  if (!_p) return;
-  _ev.cancel();
-  if (!_p.getBoolean("sb_tempad_built") && typeof _sb_buildTempadNetwork === "function") {
-    _sb_buildTempadNetwork(_srv, _lvl, _p, _ev.player);
-  }
-  _sb_cmdTpPanel(_srv, _lvl, _p, _ev.player);
-});
 
 BlockEvents.broken(_ev => {
   let _lvl = _ev.level;
@@ -1588,27 +1446,7 @@ function _sb_v068_3_collectReadiness(_srv, _lvl, _p) {
 
 function _sb_v068_3_sendPanel(_srv, _pl, _info, _views) {
   if (!_srv || _pl == null) return;
-  try {
-    let _pname = String(_pl.scoreboardName);
-    let _dirTxt = _info.dirsZh.length > 0 ? _info.dirsZh.join("、") : "待鎖定";
-    let _pwrTxt = _info.blackout ? ("Lv" + _info.powerLv + " (斷電修復中)") : ("Lv" + _info.powerLv + (_info.ae2Unlocked ? "+AE2" : ""));
-    let _adTxt = _info.adActive ? (_info.adDir + " [" + _info.adX + "," + _info.adZ + "]") : "無待領空投";
-    let _panel = [
-      "",
-      { "text": "========== [Day " + _info.dayNum + " 星殞戰備簡報 #" + _views + "] ==========\n", "color": "gold", "bold": true },
-      { "text": "夜襲方向: " + _dirTxt + " | 電網: " + _pwrTxt + " | 無人機: " + _info.droneCount + "架\n", "color": "white" },
-      { "text": "戰術空投: " + _adTxt + "\n", "color": _info.adActive ? "yellow" : "gray" },
-      { "text": "[Tempad 傳送面板] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion tp_panel" } },
-      { "text": "[召回天台無人機] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion drone_regroup regroup" } },
-      { "text": "[重發空投信標] ", "color": "yellow", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion airdrop_ping ping" } },
-      { "text": "[防禦中樞面板] ", "color": "light_purple", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion defense_hub panel" } },
-      { "text": "[AE2 庫存] ", "color": "aqua", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ae2 stock" } },
-      { "text": "[全基地修復] ", "color": "green", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion repair all" } },
-      { "text": "[AE2 供電檢查]", "color": "gold", "bold": true, "clickEvent": { "action": "run_command", "value": "/bastion ae2_power" } },
-      { "text": "\n==========================================", "color": "gold" }
-    ];
-    _srv.runCommandSilent("tellraw " + _pname + " " + JSON.stringify(_panel));
-  } catch (_eTell) {}
+  _sb_m5_openNativeTerminal(_srv, _pl, "tactical_phone", null, -1, { briefViews: _views, day: _info.dayNum });
 }
 
 function _sb_cmdTacticalBrief(_srv, _lvl, _p, _pl, _mode) {
@@ -1624,7 +1462,7 @@ function _sb_cmdTacticalBrief(_srv, _lvl, _p, _pl, _mode) {
     let _offVal = (_m === "auto_off") ? 1 : 0;
     _p.putInt("sb_brief_auto_off", _offVal);
     _p.putString("sb_tactical_brief_last", "brief_toggle|auto_off=" + _offVal);
-    _sb_replyTarget(_pl || _srv, "§b[黃昏戰備自動播報] §f已切換為：" + (_offVal > 0 ? "§c關閉（可隨時輸入 /bastion brief auto_on 重新開啟）" : "§a開啟（每日入夜前自動播報）"));
+    _sb_replyTarget(_pl || _srv, "§b[黃昏戰備自動播報] §f已切換為：" + (_offVal > 0 ? "§c關閉（可於星殞設定重新開啟）" : "§a開啟（每日入夜前自動播報）"));
     return {
       ok: true,
       mode: _m,
@@ -1702,7 +1540,7 @@ function _sb_cmdAirdropPing(_srv, _lvl, _p, _pl, _mode) {
     : ("(" + _ax + ", " + _ay + ", " + _az + ")");
 
   if (_m === "status") {
-    _sb_replyTarget(_pl || _srv, "§e[空投信標狀態] §f待領取補給艙位於 §b" + _dirTxt + " §7[" + _ax + ", " + _ay + ", " + _az + "]§f（輸入 §a/bastion airdrop_ping ping§f 重發信標煙火）");
+    _sb_replyTarget(_pl || _srv, "§e[空投信標狀態] §f待領取補給艙位於 §b" + _dirTxt + " §7[" + _ax + ", " + _ay + ", " + _az + "]§f（可於戰術手機重發信標）");
     return {
       ok: true,
       active: true,
@@ -1893,9 +1731,6 @@ const _SB_ZH_ITEM_NAMES = {
   "superbwarfare:speedboat": "武裝快艇",
   "superbwarfare:ah_6": "AH-6 小鳥武裝直升機",
   "superbwarfare:mi_28": "Mi-28 浩劫攻擊直升機",
-  "superbwarfare:a_10a": "A-10A 雷霆攻擊機",
-  "superbwarfare:j_16": "殲-16 多用途戰機",
-  "superbwarfare:ac_130h": "AC-130H 空中砲艇",
   "superbwarfare:mortar": "陣地迫擊砲",
   "superbwarfare:tow": "TOW 反坦克飛彈發射架",
   "superbwarfare:hpj_11": "HPJ-11 近迫防空砲",
@@ -1979,7 +1814,7 @@ function _sb_emptyShopHint(_catKey, _p, _pl) {
     if (_wallLv >= 2 && _wallLv < 5 && (_coreLv < _wallLv || _gateLv < _wallLv)) {
       return "§f升 §aLv" + (_wallLv + 1) + " 圍牆§f 前置未齊：需 §e核心 Lv" + _wallLv + "§f（目前 Lv" + _coreLv + "）與 §e城門 Lv" + _wallLv + "§f（目前 Lv" + _gateLv + "，請到 [2] 城門搶修升級）。";
     }
-    return "§f目前可購買的擴建項目已全部完成，或需要先提升 §e圍牆／電網／城門§f 來解鎖下一階設施。輸入 §b/bastion guide§f 查看完整解鎖路徑。";
+    return "§f目前可購買的擴建項目已全部完成，或需要先提升 §e圍牆／電網／城門§f 來解鎖下一階設施。請於 3×3 戰略沙盤查看完整科技樹。";
   }
 
   if (_k === "core_npcs") {
@@ -2023,11 +1858,11 @@ function _sb_emptyShopHint(_catKey, _p, _pl) {
   }
 
   if (_k.indexOf("veh_") === 0) {
-    return "§f載具軍武分頁需 §a基地圍牆 Lv4§f 解鎖載具官，升至 §aLv5§f 還會額外開放重型主戰坦克與攻擊機！";
+    return "§f載具軍武分頁需 §a基地圍牆 Lv4§f 解鎖載具官，升至 §aLv5§f 還會額外開放重型主戰坦克與武裝直升機！";
   }
 
   if (_k.indexOf("tech_") === 0) {
-    return "§f科技物資分頁目前沒有可用項目；推進 §a圍牆 Lv2～Lv4§f 可解鎖 Tempad、AE2 控制器與 Flux 無線電網。";
+    return "§f科技物資分頁目前沒有可用項目；推進 §a圍牆 Lv2～Lv4§f 可解鎖高階戰術信標與護目鏡。";
   }
 
   if (_k.indexOf("eng_") === 0) {
@@ -2039,10 +1874,10 @@ function _sb_emptyShopHint(_catKey, _p, _pl) {
   }
 
   if (_k.indexOf("qm_") === 0) {
-    return "§f軍需官目前沒有可買項目；請確認基地等級或輸入 §b/bastion guide§f 查看解鎖條件。";
+    return "§f軍需官目前沒有可買項目；請確認基地等級或查看 3×3 戰略沙盤解鎖條件。";
   }
 
-  return "§f這個分頁目前沒有可買項目：可能已全部解鎖，或需要更高的基地／商人等級。輸入 §b/bastion guide§f 查看解鎖條件。";
+  return "§f這個分頁目前沒有可買項目：可能已全部解鎖，或需要更高的基地／軍需官等級。請查看 3×3 戰略沙盤解鎖條件。";
 }
 
 function _sb_getV0711Summary() {
@@ -2055,3 +1890,736 @@ function _sb_getV0711Summary() {
     ]
   };
 }
+
+
+// ==== M5: 5 Functional Bays, Interiors, Staff, Ambient Crew, Create B.1-B.3 & Native Terminal Handlers ====
+var _SB_M5_CREW_PRESETS = [0, 4, 8, 12];
+
+function _sb_m5_ensureKeys(_p) {
+  if (!_p) return;
+  if (!_p.contains("sb_ambient_crew_count")) _p.putInt("sb_ambient_crew_count", 4);
+  if (!_p.contains("sb_convoy_mode")) _p.putString("sb_convoy_mode", "armed_escort");
+  if (!_p.contains("sb_patrol_waypoints_json")) _p.putString("sb_patrol_waypoints_json", "{\"hq\":[],\"outposts\":{}}");
+  if (!_p.contains("sb_bays_built_lv")) _p.putInt("sb_bays_built_lv", 0);
+  if (!_p.contains("sb_unlocked_techs_json")) _p.putString("sb_unlocked_techs_json", "[]");
+  if (!_p.contains("sb_campaign_started")) _p.putBoolean("sb_campaign_started", Boolean(_p.getBoolean("sb_started")));
+  if (!_p.contains("sb_victory_achieved")) _p.putBoolean("sb_victory_achieved", Boolean(_p.getBoolean("sb_victory")));
+  if (!_p.contains("sb_difficulty")) _p.putString("sb_difficulty", "standard");
+  if (!_p.contains("sb_hq_level")) _p.putInt("sb_hq_level", Math.max(1, Number(_p.getInt("sb_wall_lv"))));
+  if (!_p.contains("sb_power_load_kw")) _p.putInt("sb_power_load_kw", 15);
+  if (!_p.contains("sb_power_max_kw")) _p.putInt("sb_power_max_kw", 60);
+  if (!_p.contains("sb_friendly_fire")) _p.putBoolean("sb_friendly_fire", false);
+  if (!_p.contains("sb_afk_paused")) _p.putBoolean("sb_afk_paused", false);
+  if (!_p.contains("sb_cold_update_votes")) _p.putInt("sb_cold_update_votes", 0);
+  if (!_p.contains("sb_cold_update_voters_json")) _p.putString("sb_cold_update_voters_json", "[]");
+  if (!_p.contains("sb_outpost_count")) _p.putInt("sb_outpost_count", 0);
+  if (!_p.contains("sb_zone_offset_m")) _p.putInt("sb_zone_offset_m", 0);
+  if (!_p.contains("sb_hangar_door_open")) _p.putBoolean("sb_hangar_door_open", false);
+}
+
+function _sb_m5_actionMsg(_pl, _txt) {
+  if (!_pl) return;
+  try {
+    let _Comp = _sb_v621_cls("comp", "net.minecraft.network.chat.Component");
+    if (_Comp && typeof _pl.displayClientMessage === "function") {
+      _pl.displayClientMessage(_Comp.literal(String(_txt)), true);
+      return;
+    }
+  } catch (_eAct) {}
+  _sb_v621_msg(_pl, _txt);
+}
+
+function _sb_m5_setBlock(_lvl, _x, _y, _z, _id) {
+  if (!_lvl) return;
+  try {
+    let _BP = _sb_v621_cls("bp", "net.minecraft.core.BlockPos");
+    let _st = Block.getBlock(_id).defaultBlockState();
+    _lvl.setBlockAndUpdate(new _BP(Math.floor(_x), Math.floor(_y), Math.floor(_z)), _st);
+  } catch (_eBlk) {}
+}
+
+function _sb_m5_resolveHqManifestAnchors(_p, _cx, _cy, _cz, _wallLv) {
+  let _lv = Math.max(1, Math.min(5, Number(_wallLv || 1)));
+  let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST["base/hq_compound_t" + _lv] : null;
+  let _cRel = (_man && Array.isArray(_man.center_rel)) ? _man.center_rel : [43, 9, 35];
+  let _ox = Math.floor(_cx - Number(_cRel[0] || 0));
+  let _oy = Math.floor(_cy - Number(_cRel[1] || 0));
+  let _oz = Math.floor(_cz - Number(_cRel[2] || 0));
+  let _resolveAnchor = function (_key, _fbDx, _fbDy, _fbDz) {
+    if (_man && _man.bay_anchors && Array.isArray(_man.bay_anchors[_key])) {
+      let _a = _man.bay_anchors[_key];
+      return { x: _ox + Math.floor(Number(_a[0])), y: _oy + Math.floor(Number(_a[1])), z: _oz + Math.floor(Number(_a[2])) };
+    }
+    return { x: _cx + _fbDx, y: _cy + _fbDy, z: _cz + _fbDz };
+  };
+  let _silos = [];
+  if (_man && Array.isArray(_man.silo_offsets) && _man.silo_offsets.length > 0) {
+    for (let _si = 0; _si < _man.silo_offsets.length; _si++) {
+      let _so = _man.silo_offsets[_si];
+      _silos.push({ x: _cx + Math.floor(Number(_so[0])), y: _cy + Math.floor(Number(_so[1])), z: _cz + Math.floor(Number(_so[2])) });
+    }
+  } else {
+    _silos.push({ x: _cx + 54, y: _cy, z: _cz + 16 });
+    _silos.push({ x: _cx - 54, y: _cy, z: _cz - 16 });
+  }
+  return {
+    bay_command: _resolveAnchor("bay_command", -12, 0, -12),
+    bay_armory: _resolveAnchor("bay_armory", 4, 0, -12),
+    bay_medbay: _resolveAnchor("bay_medbay", -12, 0, 4),
+    bay_garage: _resolveAnchor("bay_garage", 4, 0, 4),
+    bay_teleport: _resolveAnchor("bay_teleport", -7, 0, -24),
+    silos: _silos
+  };
+}
+
+function _sb_m5_buildBayRoom(_lvl, _x0, _y0, _z0, _w, _d, _floorId, _trimId, _glassId) {
+  let _minX = Math.floor(_x0), _maxX = _minX + _w - 1;
+  let _minZ = Math.floor(_z0), _maxZ = _minZ + _d - 1;
+  let _aisleX = _minX + Math.floor(_w / 2);
+  // >=5-block headroom + >=3m unobstructed center aisle
+  for (let _x = _minX; _x <= _maxX; _x++) {
+    for (let _z = _minZ; _z <= _maxZ; _z++) {
+      let _isEdge = (_x === _minX || _x === _maxX || _z === _minZ || _z === _maxZ);
+      let _isAisle = (Math.abs(_x - _aisleX) <= 1);
+      _sb_m5_setBlock(_lvl, _x, _y0 - 1, _z, _isEdge ? _trimId : _floorId);
+      for (let _dy = 0; _dy <= 5; _dy++) {
+        if (_dy === 5) {
+          let _isLamp = (_x % 3 === 0 && _z % 3 === 0);
+          _sb_m5_setBlock(_lvl, _x, _y0 + _dy, _z, _isLamp ? "minecraft:sea_lantern" : "minecraft:polished_deepslate");
+        } else if (_isEdge && !_isAisle && _dy === 1) {
+          _sb_m5_setBlock(_lvl, _x, _y0 + _dy, _z, _glassId);
+        } else if (_isEdge && !_isAisle && (_dy === 0 || _dy >= 2)) {
+          _sb_m5_setBlock(_lvl, _x, _y0 + _dy, _z, _trimId);
+        } else {
+          _sb_m5_setBlock(_lvl, _x, _y0 + _dy, _z, "minecraft:air");
+        }
+      }
+    }
+  }
+  return _aisleX;
+}
+
+function _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wallR, _anchors) {
+  let _Ctrl = _sb_v621_cls("createCtrl", "com.starfall.bridge.StarfallCreateMechanismController");
+  if (!_Ctrl || !_lvl) return;
+  try {
+    let _r = Math.max(18, Number(_wallR || 20));
+    let _gates = [
+      { id: "b1_gate_north", gx: _cx, gz: _cz - _r, dx: 2, dz: 1 },
+      { id: "b1_gate_south", gx: _cx, gz: _cz + _r, dx: 2, dz: 1 },
+      { id: "b1_gate_east", gx: _cx + _r, gz: _cz, dx: 1, dz: 2 },
+      { id: "b1_gate_west", gx: _cx - _r, gz: _cz, dx: 1, dz: 2 }
+    ];
+    for (let _i = 0; _i < _gates.length; _i++) {
+      let _g = _gates[_i];
+      _Ctrl.registerMechanismBox(_lvl, _g.id, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx - _g.dx, _cy, _g.gz - _g.dz, _g.gx + _g.dx, _cy + 4, _g.gz + _g.dz);
+      _Ctrl.registerProximitySensor(_lvl, _g.id, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx, _cy + 1, _g.gz, 6.0, 20);
+    }
+    let _gar = _anchors ? _anchors.bay_garage : { x: _cx + 4, y: _cy, z: _cz + 4 };
+    _Ctrl.registerMechanismBox(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _gar.x + 4, _gar.y, _gar.z + 11, _gar.x + 10, _gar.y + 3, _gar.z + 12);
+    _Ctrl.registerButtonTrigger(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _gar.x + 3, _gar.y + 1, _gar.z + 10);
+    _Ctrl.registerMechanismBox(_lvl, "b1_garage_gantry", _Ctrl.KIND_B1_GANTRY_CRANE, _gar.x + 4, _gar.y + 4, _gar.z + 3, _gar.x + 10, _gar.y + 5, _gar.z + 9);
+
+    // B.2: Vertical Command Elevator offset clear of central HQ Beacon (cx+6, cy-6..cy+8, cz)
+    _Ctrl.registerMechanismBox(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _cx + 5, _cy - 6, _cz - 1, _cx + 7, _cy + 8, _cz + 1);
+    _Ctrl.registerButtonTrigger(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _cx + 4, _cy + 1, _cz);
+
+    // B.3: Dual-axis Lv5 ICBM Silo Hatches from manifest silo_offsets
+    let _silos = (_anchors && _anchors.silos && _anchors.silos.length > 0) ? _anchors.silos : [{ x: _cx + 54, y: _cy, z: _cz + 16 }, { x: _cx - 54, y: _cy, z: _cz - 16 }];
+    for (let _si = 0; _si < _silos.length; _si++) {
+      let _s = _silos[_si];
+      _Ctrl.registerMechanismBox(_lvl, "b3_silo_hatch_" + _si, _Ctrl.KIND_B4_SILO_HATCH, _s.x - 2, _s.y, _s.z - 2, _s.x + 2, _s.y + 2, _s.z + 2);
+    }
+    if (_wallLv >= 5) {
+      _Ctrl.registerMechanismBox(_lvl, "b3_hq_radar", _Ctrl.KIND_B3_RADAR_ARRAY, _cx - 2, _cy + 12, _cz - 2, _cx + 2, _cy + 16, _cz + 2);
+      _Ctrl.triggerRadarArray(_lvl, "b3_hq_radar", true);
+    }
+  } catch (_eMech) {}
+}
+
+function _sb_m5_reseatBayStaff(_srv, _lvl, _p, _anchors) {
+  if (!_lvl || !_anchors) return;
+  let _desks = [
+    { role: "command", x: _anchors.bay_command.x + 7, y: _anchors.bay_command.y, z: _anchors.bay_command.z + 2, name: "§6[指揮參謀] §f中樞作戰官" },
+    { role: "armory", x: _anchors.bay_armory.x + 7, y: _anchors.bay_armory.y, z: _anchors.bay_armory.z + 2, name: "§a[戰術軍械官] §f職業配裝終端" },
+    { role: "quartermaster", x: _anchors.bay_medbay.x + 7, y: _anchors.bay_medbay.y, z: _anchors.bay_medbay.z + 2, name: "§c[醫療軍需官] §f補給醫護終端" },
+    { role: "garage", x: _anchors.bay_garage.x + 7, y: _anchors.bay_garage.y, z: _anchors.bay_garage.z + 2, name: "§e[裝甲技師長] §f機庫載具終端" },
+    { role: "tp_map", x: _anchors.bay_teleport.x + 7, y: _anchors.bay_teleport.y, z: _anchors.bay_teleport.z + 2, name: "§b[傳送調度官] §f戰術樞紐終端" }
+  ];
+  try {
+    let _allEnts = _lvl.getEntities();
+    for (let _d = 0; _d < _desks.length; _d++) {
+      let _desk = _desks[_d];
+      let _found = null;
+      _allEnts.forEach(_e => {
+        try {
+          if (_e && _e.persistentData && _e.persistentData.getString("sb_bay_role") === _desk.role) {
+            _found = _e;
+          }
+        } catch (_eScan) {}
+      });
+      if (_found) {
+        _found.teleportTo(_desk.x + 0.5, _desk.y, _desk.z + 0.5);
+        _found.persistentData.putBoolean("sb_officer_npc", true);
+        _found.persistentData.putString("sb_pose", "PATROL");
+      } else {
+        try {
+          let _nbt = "{PersistenceRequired:1b,Invulnerable:1b,NoAI:0b,CustomName:'{\"text\":\"" + _desk.name + "\"}',Tags:[\"sb_officer_npc\"]}";
+          _srv.runCommandSilent("summon easy_npc:humanoid " + (_desk.x + 0.5) + " " + _desk.y + " " + (_desk.z + 0.5) + " " + _nbt);
+          let _newEnts = _lvl.getEntities();
+          _newEnts.forEach(_ne => {
+            if (_ne && _ne.tags && _ne.tags.contains("sb_officer_npc") && !_ne.persistentData.contains("sb_bay_role")) {
+              if (Math.hypot(Number(_ne.x) - (_desk.x + 0.5), Number(_ne.z) - (_desk.z + 0.5)) < 2.5) {
+                _ne.persistentData.putBoolean("sb_officer_npc", true);
+                _ne.persistentData.putString("sb_bay_role", _desk.role);
+                _ne.persistentData.putString("sb_pose", "PATROL");
+              }
+            }
+          });
+        } catch (_eSum) {}
+      }
+    }
+  } catch (_eStaff) {}
+}
+
+function _sb_m5_syncAmbientCrew(_srv, _lvl, _p, _cx, _cy, _cz, _anchors) {
+  if (!_srv || !_lvl || !_p) return;
+  let _cap = Math.max(0, Math.min(12, Number(_p.getInt("sb_ambient_crew_count"))));
+  try {
+    let _mspt = Number(_srv.getAverageTickTimeNanos()) / 1000000.0;
+    if (_mspt > 38.0) _cap = Math.min(_cap, 4);
+  } catch (_eTps) {}
+
+  try {
+    _srv.runCommandSilent("scoreboard teams add sb_ambient_crew");
+    _srv.runCommandSilent("scoreboard teams modify sb_ambient_crew collisionRule never");
+  } catch (_eTeam) {}
+
+  let _crewList = [];
+  try {
+    _lvl.getEntities().forEach(_e => {
+      if (_e && _e.persistentData && _e.persistentData.getBoolean("sb_ambient_crew")) {
+        _crewList.push(_e);
+      }
+    });
+  } catch (_eList) {}
+
+  while (_crewList.length > _cap) {
+    let _rm = _crewList.pop();
+    try { _rm.discard(); } catch (_eDis) {}
+  }
+
+  let _spots = _anchors ? [
+    [_anchors.bay_command.x + 7, _anchors.bay_command.y, _anchors.bay_command.z + 6],
+    [_anchors.bay_armory.x + 7, _anchors.bay_armory.y, _anchors.bay_armory.z + 6],
+    [_anchors.bay_medbay.x + 7, _anchors.bay_medbay.y, _anchors.bay_medbay.z + 6],
+    [_anchors.bay_garage.x + 7, _anchors.bay_garage.y, _anchors.bay_garage.z + 6],
+    [_anchors.bay_teleport.x + 7, _anchors.bay_teleport.y, _anchors.bay_teleport.z + 6],
+    [_anchors.bay_command.x + 4, _anchors.bay_command.y, _anchors.bay_command.z + 8],
+    [_anchors.bay_armory.x + 4, _anchors.bay_armory.y, _anchors.bay_armory.z + 8],
+    [_anchors.bay_medbay.x + 4, _anchors.bay_medbay.y, _anchors.bay_medbay.z + 8],
+    [_anchors.bay_garage.x + 4, _anchors.bay_garage.y, _anchors.bay_garage.z + 8],
+    [_anchors.bay_teleport.x + 4, _anchors.bay_teleport.y, _anchors.bay_teleport.z + 8],
+    [_cx + 4, _cy, _cz + 4],
+    [_cx - 4, _cy, _cz - 4]
+  ] : [[_cx - 4, _cy, _cz - 4], [_cx + 4, _cy, _cz + 4]];
+
+  while (_crewList.length < _cap) {
+    let _sp = _spots[_crewList.length % _spots.length];
+    try {
+      _srv.runCommandSilent("summon easy_npc:humanoid " + (_sp[0] + 0.5) + " " + _sp[1] + " " + (_sp[2] + 0.5) + " {PersistenceRequired:1b,Invulnerable:1b,Silent:1b,Tags:[\"sb_ambient_crew\"]}");
+      _srv.runCommandSilent("scoreboard teams join sb_ambient_crew @e[tag=sb_ambient_crew]");
+      let _added = null;
+      _lvl.getEntities().forEach(_e => {
+        if (_e && _e.tags && _e.tags.contains("sb_ambient_crew") && !_e.persistentData.getBoolean("sb_ambient_crew")) {
+          _e.persistentData.putBoolean("sb_ambient_crew", true);
+          _e.persistentData.putString("sb_pose", "WORKING");
+          _added = _e;
+        }
+      });
+      _crewList.push(_added || {});
+    } catch (_eSp) {
+      break;
+    }
+  }
+}
+
+function _sb_m5_buildHqBays(_srv, _lvl, _p, _wallLv, _wallR) {
+  if (!_srv || !_lvl || !_p) return;
+  _sb_m5_ensureKeys(_p);
+  let _cx = Number(_p.getInt("sb_core_x"));
+  let _cy = Number(_p.getInt("sb_core_y"));
+  let _cz = Number(_p.getInt("sb_core_z"));
+  if (_cx === 0 && _cy === 0 && _cz === 0) return;
+
+  let _anchors = _sb_m5_resolveHqManifestAnchors(_p, _cx, _cy, _cz, _wallLv);
+  if (typeof _sb_relocateNpcsBeforeBuild === "function") {
+    try {
+      _sb_relocateNpcsBeforeBuild(_lvl, _cx - 48, _cy - 4, _cz - 48, _cx + 48, _cy + 20, _cz + 48, { x: _cx, y: _cy + 2, z: _cz });
+    } catch (_eReloc) {}
+  }
+
+  // 1. Amber Command Bay + 3x3 Sand Table placed in left alcove (x+2..x+4), preserving >=3m center aisle (x+6..x+8)
+  let _cmd = _anchors.bay_command;
+  _sb_m5_buildBayRoom(_lvl, _cmd.x, _cmd.y, _cmd.z, 15, 13, "minecraft:polished_deepslate", "minecraft:orange_concrete", "minecraft:orange_stained_glass");
+  for (let _sx = 2; _sx <= 4; _sx++) {
+    for (let _sz = 3; _sz <= 5; _sz++) {
+      _sb_m5_setBlock(_lvl, _cmd.x + _sx, _cmd.y, _cmd.z + _sz, (_sx === 3 && _sz === 4) ? "minecraft:beacon" : "minecraft:chiseled_deepslate");
+      _sb_m5_setBlock(_lvl, _cmd.x + _sx, _cmd.y + 1, _cmd.z + _sz, "minecraft:tinted_glass");
+    }
+  }
+  _sb_m5_setBlock(_lvl, _cmd.x + 11, _cmd.y, _cmd.z + 2, "minecraft:lectern");
+
+  // 2. Tactical-Green Armory Bay + anti-theft weapon benches in side bays
+  let _arm = _anchors.bay_armory;
+  _sb_m5_buildBayRoom(_lvl, _arm.x, _arm.y, _arm.z, 15, 13, "minecraft:deepslate_tiles", "minecraft:green_concrete", "minecraft:lime_stained_glass");
+  _sb_m5_setBlock(_lvl, _arm.x + 3, _arm.y, _arm.z + 3, "minecraft:smithing_table");
+  _sb_m5_setBlock(_lvl, _arm.x + 11, _arm.y, _arm.z + 3, "minecraft:anvil");
+  _sb_m5_setBlock(_lvl, _arm.x + 11, _arm.y, _arm.z + 6, "minecraft:lectern");
+
+  // 3. White-Red Medbay / Quartermaster Bay
+  let _med = _anchors.bay_medbay;
+  _sb_m5_buildBayRoom(_lvl, _med.x, _med.y, _med.z, 15, 13, "minecraft:white_concrete", "minecraft:red_concrete", "minecraft:red_stained_glass");
+  _sb_m5_setBlock(_lvl, _med.x + 3, _med.y - 1, _med.z + 4, "minecraft:red_concrete");
+  _sb_m5_setBlock(_lvl, _med.x + 3, _med.y, _med.z + 3, "minecraft:barrel");
+  _sb_m5_setBlock(_lvl, _med.x + 11, _med.y, _med.z + 3, "minecraft:lectern");
+
+  // 4. Yellow-Black Garage Bay + repair pit + gantry micro-upgrade
+  let _gar = _anchors.bay_garage;
+  _sb_m5_buildBayRoom(_lvl, _gar.x, _gar.y, _gar.z, 15, 13, "minecraft:black_concrete", "minecraft:yellow_concrete", "minecraft:orange_stained_glass");
+  for (let _px = _gar.x + 2; _px <= _gar.x + 4; _px++) {
+    for (let _pz = _gar.z + 4; _pz <= _gar.z + 7; _pz++) {
+      _sb_m5_setBlock(_lvl, _px, _gar.y - 1, _pz, "minecraft:polished_deepslate");
+    }
+  }
+  _sb_m5_setBlock(_lvl, _gar.x + 11, _gar.y, _gar.z + 3, "minecraft:lectern");
+  if (_wallLv >= 2) {
+    _sb_m5_setBlock(_lvl, _gar.x + 7, _gar.y + 4, _gar.z + 6, "minecraft:iron_bars");
+  }
+
+  // 5. Cyan Teleport Ring Bay
+  let _tp = _anchors.bay_teleport;
+  _sb_m5_buildBayRoom(_lvl, _tp.x, _tp.y, _tp.z, 15, 13, "minecraft:cyan_concrete", "minecraft:cyan_concrete", "minecraft:cyan_stained_glass");
+  _sb_m5_setBlock(_lvl, _tp.x + 7, _tp.y - 1, _tp.z + 6, "minecraft:sea_lantern");
+  _sb_m5_setBlock(_lvl, _tp.x + 11, _tp.y, _tp.z + 3, "minecraft:lectern");
+
+  // Preserve central HQ Beacon untouched at (cx, cy, cz)
+  _sb_m5_setBlock(_lvl, _cx, _cy - 1, _cz, "minecraft:redstone_block");
+  _sb_m5_setBlock(_lvl, _cx, _cy, _cz, "minecraft:beacon");
+
+  _p.putInt("sb_bays_built_lv", Math.max(1, Number(_wallLv || 1)));
+  _p.putInt("sb_hq_level", Math.max(1, Number(_wallLv || 1)));
+
+  _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wallR, _anchors);
+  _sb_m5_reseatBayStaff(_srv, _lvl, _p, _anchors);
+  _sb_m5_syncAmbientCrew(_srv, _lvl, _p, _cx, _cy, _cz, _anchors);
+}
+
+function _sb_m5_postOutpostBuild(_srv, _lvl, _p, _op, _oy, _tier) {
+  if (!_lvl || !_p || !_op) return;
+  _sb_m5_ensureKeys(_p);
+  let _ox = Math.floor(Number(_op.x || 0));
+  let _oz = Math.floor(Number(_op.z || 0));
+  let _y = Math.floor(Number(_oy || 64));
+  let _idx = String(_op.idx !== undefined ? _op.idx : (_op.code || ("op_" + _ox + "_" + _oz)));
+
+  if (typeof _sb_relocateNpcsBeforeBuild === "function") {
+    try {
+      _sb_relocateNpcsBeforeBuild(_lvl, _ox - 8, _y - 2, _oz - 8, _ox + 8, _y + 6, _oz + 8, { x: _ox, y: _y + 2, z: _oz });
+    } catch (_eRel) {}
+  }
+
+  _sb_m5_setBlock(_lvl, _ox + 2, _y, _oz, "minecraft:lectern");
+  _sb_m5_setBlock(_lvl, _ox - 2, _y, _oz, "minecraft:barrel");
+  if (Number(_tier || 1) >= 2) {
+    _sb_m5_setBlock(_lvl, _ox, _y - 1, _oz - 3, "minecraft:cyan_concrete");
+    _sb_m5_setBlock(_lvl, _ox, _y - 1, _oz + 3, "minecraft:sea_lantern");
+  }
+
+  try {
+    let _raw = String(_p.getString("sb_patrol_waypoints_json") || "{\"hq\":[],\"outposts\":{}}");
+    let _obj = JSON.parse(_raw);
+    if (!_obj || typeof _obj !== "object") _obj = { hq: [], outposts: {} };
+    if (!_obj.outposts || typeof _obj.outposts !== "object") _obj.outposts = {};
+    _obj.outposts[_idx] = [
+      { x: _ox + 6, y: _y, z: _oz },
+      { x: _ox, y: _y, z: _oz + 6 },
+      { x: _ox - 6, y: _y, z: _oz },
+      { x: _ox, y: _y, z: _oz - 6 }
+    ];
+    _p.putString("sb_patrol_waypoints_json", JSON.stringify(_obj));
+  } catch (_eWp) {}
+}
+
+function _sb_m5_detectBayTerminalAt(_p, _bx, _by, _bz, _blkId) {
+  if (!_p) return null;
+  let _cx = Number(_p.getInt("sb_core_x"));
+  let _cy = Number(_p.getInt("sb_core_y"));
+  let _cz = Number(_p.getInt("sb_core_z"));
+  let _anchors = _sb_m5_resolveHqManifestAnchors(_p, _cx, _cy, _cz, Math.max(1, _p.getInt("sb_wall_lv")));
+  let _inBox = function (_a) {
+    return _bx >= _a.x && _bx <= _a.x + 15 && _bz >= _a.z && _bz <= _a.z + 13 && Math.abs(_by - _a.y) <= 5;
+  };
+  if (_inBox(_anchors.bay_armory) || _blkId === "minecraft:smithing_table" || _blkId === "minecraft:anvil") return { type: "armory", opIdx: -1 };
+  if (_inBox(_anchors.bay_medbay)) return { type: "quartermaster", opIdx: -1 };
+  if (_inBox(_anchors.bay_garage)) return { type: "garage", opIdx: -1 };
+  if (_inBox(_anchors.bay_teleport)) return { type: "tp_map", opIdx: -1 };
+  if (_inBox(_anchors.bay_command)) return { type: "sand_table", opIdx: -1 };
+  if (typeof _sb_buildWarfrontOutpostList === "function") {
+    let _ops = _sb_buildWarfrontOutpostList(_p);
+    for (let _i = 0; _i < _ops.length; _i++) {
+      let _o = _ops[_i];
+      if (_o && Math.hypot(_bx - Number(_o.x), _bz - Number(_o.z)) <= 18) {
+        return { type: "outpost", opIdx: Number(_o.idx !== undefined ? _o.idx : _i) };
+      }
+    }
+  }
+  return null;
+}
+
+["minecraft:lectern", "minecraft:smithing_table", "minecraft:anvil", "minecraft:beacon"].forEach(_deskBlk => {
+  BlockEvents.rightClicked(_deskBlk, _ev => {
+    try {
+      let _srv = _ev.server, _pl = _ev.player, _blk = _ev.block;
+      if (!_srv || !_pl || !_blk || String(_ev.hand) !== "MAIN_HAND") return;
+      if (_deskBlk === "minecraft:beacon") {
+        let _pB = _srv.persistentData;
+        if (Number(_blk.x) === _pB.getInt("sb_core_x") && Number(_blk.y) === _pB.getInt("sb_core_y") && Number(_blk.z) === _pB.getInt("sb_core_z")) {
+          return;
+        }
+      }
+      let _hit = _sb_m5_detectBayTerminalAt(_srv.persistentData, Number(_blk.x), Number(_blk.y), Number(_blk.z), _deskBlk);
+      if (_hit) {
+        _sb_m5_openNativeTerminal(_srv, _pl, _hit.type, _blk, _hit.opIdx, {});
+        _ev.cancel();
+      }
+    } catch (_eDesk) {}
+  });
+});
+
+function _sb_m5_delegateM3Handler(_srv, _lvl, _p, _pl, _key, _req) {
+  if (typeof _SB_TERMINAL_HANDLERS === "object" && _SB_TERMINAL_HANDLERS && typeof _SB_TERMINAL_HANDLERS[_key] === "function") {
+    try {
+      return _SB_TERMINAL_HANDLERS[_key](_srv, _lvl, _p, _pl, _req);
+    } catch (_eM3) {}
+  }
+  return null;
+}
+
+function _sb_m5_handleTerminal(_player, _termType, _actionId, _payloadJson, _opIdx, _bx, _by, _bz) {
+  if (arguments.length === 5 && _player && !_player.server && arguments[3] && arguments[3].server) {
+    let _plArg = arguments[3];
+    let _reqArg = arguments[4] || {};
+    _player = _plArg;
+    _termType = String(_reqArg.terminalType || _reqArg.termType || "");
+    _actionId = String(_reqArg.actionId || _reqArg.action || "");
+    _payloadJson = JSON.stringify(_reqArg);
+    _opIdx = Number(_reqArg.outpostIdx !== undefined ? _reqArg.outpostIdx : -1);
+    _bx = Number(_reqArg.x !== undefined ? _reqArg.x : _plArg.blockPosition().x);
+    _by = Number(_reqArg.y !== undefined ? _reqArg.y : _plArg.blockPosition().y);
+    _bz = Number(_reqArg.z !== undefined ? _reqArg.z : _plArg.blockPosition().z);
+  }
+  if (!_player || !_player.server) return;
+  let _srv = _player.server;
+  let _lvl = _srv.overworld();
+  let _p = _srv.persistentData;
+  _sb_m5_ensureKeys(_p);
+  let _req = {};
+  try { _req = JSON.parse(String(_payloadJson || "{}")); } catch (_eJ) {}
+
+  // 1. Check registered composite/specific handlers first without breaking M3 handlers
+  if (typeof _SB_TERMINAL_HANDLERS === "object" && _SB_TERMINAL_HANDLERS) {
+    let _compKey = String(_termType) + ":" + String(_actionId);
+    if (typeof _SB_TERMINAL_HANDLERS[_compKey] === "function") {
+      _SB_TERMINAL_HANDLERS[_compKey](_srv, _lvl, _p, _player, _req);
+      return;
+    }
+    if (typeof _SB_TERMINAL_HANDLERS[_actionId] === "function" && _actionId !== _termType) {
+      _SB_TERMINAL_HANDLERS[_actionId](_srv, _lvl, _p, _player, _req);
+      return;
+    }
+  }
+
+  if (_termType === "sand_table") {
+    if (_actionId === "set_difficulty") {
+      let _dRaw = String(_req.difficulty || "standard");
+      let _diffMap = { recruit: "relaxed", veteran: "standard", expert: "nightmare", hell: "apocalypse" };
+      let _d = _diffMap[_dRaw] || _dRaw;
+      if (typeof _sb_cmdDiff === "function") {
+        _sb_cmdDiff(_srv, _p, _player, _d);
+      } else {
+        _p.putString("sb_difficulty", _d);
+      }
+    } else if (_actionId === "start_campaign") {
+      let _dRaw = String(_req.difficulty || _p.getString("sb_difficulty") || "standard");
+      let _diffMap = { recruit: "relaxed", veteran: "standard", expert: "nightmare", hell: "apocalypse" };
+      let _diff = _diffMap[_dRaw] || _dRaw;
+      if (typeof _sb_cmdDiff === "function") _sb_cmdDiff(_srv, _p, _player, _diff);
+      _p.putBoolean("sb_campaign_started", true);
+      if (typeof _sb_cmdStart === "function") _sb_cmdStart(_srv, _p);
+      let _cx = _p.getInt("sb_core_x"), _cy = _p.getInt("sb_core_y"), _cz = _p.getInt("sb_core_z");
+      _sb_m5_buildHqBays(_srv, _lvl, _p, Math.max(1, _p.getInt("sb_wall_lv")), 20);
+      _sb_m5_actionMsg(_player, "§a[3×3 戰略沙盤] §f星殞戰役已正式啟動！(" + _cx + "," + _cy + "," + _cz + ")");
+    } else if (_actionId === "upgrade_hq") {
+      if (typeof _sb_executeUpgrade === "function") {
+        _sb_executeUpgrade(_srv, _lvl, _p, _player, String(_req.kind || "wall_gate"));
+      }
+    } else if (_actionId === "set_ambient_crew") {
+      let _cnt = Math.max(0, Math.min(12, Number(_req.count || 4)));
+      _p.putInt("sb_ambient_crew_count", _cnt);
+      let _cx = _p.getInt("sb_core_x"), _cy = _p.getInt("sb_core_y"), _cz = _p.getInt("sb_core_z");
+      let _anch = _sb_m5_resolveHqManifestAnchors(_p, _cx, _cy, _cz, Math.max(1, _p.getInt("sb_wall_lv")));
+      _sb_m5_syncAmbientCrew(_srv, _lvl, _p, _cx, _cy, _cz, _anch);
+    } else if (_actionId === "set_convoy_mode") {
+      let _m3 = _sb_m5_delegateM3Handler(_srv, _lvl, _p, _player, "sb_convoy_mode", _req);
+      if (!_m3) _p.putString("sb_convoy_mode", String(_req.mode || "armed_escort"));
+    } else if (_actionId === "lv5_endgame") {
+      if (typeof _sb_executeUpgrade === "function") {
+        while (Number(_p.getInt("sb_wall_lv")) < 5) {
+          if (!_sb_executeUpgrade(_srv, _lvl, _p, _player, "wall_gate")) break;
+        }
+      }
+      _p.putInt("sb_wall_lv", 5);
+      _p.putInt("sb_hq_level", 5);
+      _sb_m5_buildHqBays(_srv, _lvl, _p, 5, 60);
+      _sb_m5_actionMsg(_player, "§6[戰略沙盤] §f已部署 Lv5 終局極限防衛要塞與發射井陣列！");
+    } else if (_actionId === "next_zone_3600") {
+      let _nextOffset = Number(_p.getInt("sb_zone_offset_m")) + 3600;
+      _p.putInt("sb_zone_offset_m", _nextOffset);
+      let _newCitX = Number(_p.getInt("sb_core_x")) + _nextOffset + 960;
+      let _newCitZ = Number(_p.getInt("sb_core_z")) + _nextOffset + 960;
+      _p.putInt("sb_citadel_x", _newCitX);
+      _p.putInt("sb_citadel_z", _newCitZ);
+      _p.putBoolean("sb_citadel_alive", true);
+      _p.putBoolean("sb_citadel_built", false);
+      _p.putBoolean("sb_victory", false);
+      _p.putBoolean("sb_victory_achieved", false);
+      _p.putBoolean("sb_citadel_barrier_down", false);
+      if (typeof _sb_ensureCitadel === "function") _sb_ensureCitadel(_srv, _lvl, _p);
+      _sb_m5_actionMsg(_player, "§b[遠征下一戰區] §f已開闢戰區 +" + _nextOffset + "m，新終極要塞座標 (" + _newCitX + ", " + _newCitZ + ")！");
+    } else if (_actionId === "unlock_tech") {
+      let _tid = String(_req.techId || "");
+      let _paidTech = false;
+      try {
+        let _VE = _sb_v621_cls("ve", "com.starfall.bridge.StarfallVirtualEconomy");
+        if (_VE && Number(_VE.getBalance(_player)) >= 60 && _VE.deductBalance(_player, 60)) {
+          _VE.sendHudSync(_player);
+          _paidTech = true;
+        }
+      } catch (_ePayT) {}
+      if (!_paidTech) {
+        _sb_m5_actionMsg(_player, "§c[科技研發] §f需要 §660§f 銅幣方能研發節點: " + _tid);
+        return;
+      }
+      if (_tid === "tech_corridor") _p.putInt("sb_tech_emp_lv", Math.max(1, _p.getInt("sb_tech_emp_lv") + 1));
+      else if (_tid === "tech_mech_bay") _p.putBoolean("sb_b1_built", true);
+      else if (_tid === "tech_armor_plate") _p.putInt("sb_tech_refinery_lv", Math.max(1, _p.getInt("sb_tech_refinery_lv") + 1));
+      else if (_tid === "tech_icbm_link") _p.putInt("sb_tech_artillery_lv", Math.max(1, _p.getInt("sb_tech_artillery_lv") + 1));
+      try {
+        let _arr = JSON.parse(String(_p.getString("sb_unlocked_techs_json") || "[]"));
+        if (_arr.indexOf(_tid) < 0) _arr.push(_tid);
+        _p.putString("sb_unlocked_techs_json", JSON.stringify(_arr));
+      } catch (_eT) {}
+      _sb_m5_actionMsg(_player, "§a[科技研發] §f已消耗 60 銅幣並實裝科技節點: " + _tid);
+    }
+  } else if (_termType === "armory") {
+    if (_actionId === "refill_smart") {
+      if (typeof _sb_refillSmartAmmoAndPlates === "function") {
+        _sb_refillSmartAmmoAndPlates(_srv, _player);
+      } else {
+        _player.give("superbwarfare:armor_plate");
+        _sb_m5_actionMsg(_player, "§a[兵工廠] §f已完成智能彈藥與防彈插板補滿");
+      }
+    }
+  } else if (_termType === "quartermaster" || _termType === "medbay") {
+    if (_actionId === "medbay_heal") {
+      _player.heal(40);
+      try { _player.removeAllEffects(); } catch (_eFx) {}
+      try {
+        let _PRS = _sb_v621_cls("prs", "team.creative.playerrevive.server.PlayerReviveServer");
+        if (_PRS && _PRS.isBleeding(_player)) _PRS.revive(_player);
+      } catch (_ePr) {}
+      _sb_m5_actionMsg(_player, "§a[白紅醫療艙] §f生命值已恢復滿格並解除異常狀態");
+    } else if (_actionId === "refill_ammo_smart" && typeof _sb_refillSmartAmmoAndPlates === "function") {
+      _sb_refillSmartAmmoAndPlates(_srv, _player);
+    } else if (_actionId === "req_c4_breach") {
+      let _paidC4 = false;
+      try {
+        let _VE = _sb_v621_cls("ve", "com.starfall.bridge.StarfallVirtualEconomy");
+        if (_VE && Number(_VE.getBalance(_player)) >= 40 && _VE.deductBalance(_player, 40)) {
+          _VE.sendHudSync(_player);
+          _paidC4 = true;
+        }
+      } catch (_eC4) {}
+      if (_paidC4) {
+        _player.give(Item.of("superbwarfare:c4_bomb", 2));
+        _sb_m5_actionMsg(_player, "§a[軍需補給] §f已消耗 40 銅幣領取 C4 爆破包 ×2");
+      } else {
+        _sb_m5_actionMsg(_player, "§c[軍需補給] §fC4 爆破包需要 40 銅幣");
+      }
+    } else if (_actionId === "claim_daily_ration") {
+      _sb_cmdDailyClaim(_srv, _lvl, _p, _player, "claim");
+    }
+  } else if (_termType === "garage") {
+    if (_actionId === "tow_empty_vehicles") {
+      // Strictly route through M3 garage_tow (never instant teleport)
+      _sb_m5_delegateM3Handler(_srv, _lvl, _p, _player, "garage_tow", _req);
+    } else if (_actionId === "spawn_scout_jeep") {
+      _req.vehicleId = "superbwarfare:sodayo_pick_up_hmg";
+      _sb_m5_delegateM3Handler(_srv, _lvl, _p, _player, "garage_spawn", _req);
+    } else if (_actionId === "spawn_armored_apc") {
+      _req.vehicleId = "superbwarfare:lav_150";
+      _sb_m5_delegateM3Handler(_srv, _lvl, _p, _player, "garage_spawn", _req);
+    } else if (_actionId === "toggle_hangar_door") {
+      let _Ctrl = _sb_v621_cls("createCtrl", "com.starfall.bridge.StarfallCreateMechanismController");
+      if (_Ctrl) {
+        let _open = !Boolean(_Ctrl.getMechanismState(_lvl, "b1_garage_hangar"));
+        _p.putBoolean("sb_hangar_door_open", _open);
+        _Ctrl.triggerBlastDoor(_lvl, "b1_garage_hangar", _open);
+      }
+    }
+  } else if (_termType === "outpost") {
+    if (_actionId === "upgrade_outpost") {
+      if (typeof _sb_upgradeOutpostMain === "function") {
+        _sb_upgradeOutpostMain(_srv, _lvl, _p, _player, _opIdx >= 0 ? _opIdx : null, null, false);
+      } else if (typeof _sb_executeUpgrade === "function") {
+        _sb_executeUpgrade(_srv, _lvl, _p, _player, "outpost_upgrade");
+      }
+    } else if (_actionId === "repair_garrison") {
+      let _repaired = 0;
+      try {
+        let _AABB = _sb_v621_cls("aabb", "net.minecraft.world.phys.AABB");
+        let _box = new _AABB(_bx - 24, _by - 8, _bz - 24, _bx + 24, _by + 16, _bz + 24);
+        let _list = _lvl.getEntitiesWithin(_box);
+        for (let _i = 0; _i < _list.size(); _i++) {
+          let _e = _list.get(_i);
+          if (_e && _e.tags && (_e.tags.contains("sb_base_guard") || _e.tags.contains("sb_cbc_turret")) && typeof _e.setHealth === "function") {
+            _e.setHealth(Number(_e.getMaxHealth()));
+            _repaired++;
+          }
+        }
+      } catch (_eRepG) {}
+      _sb_m5_actionMsg(_player, "§a[前哨終端] §f已治療並修復前哨周邊 " + _repaired + " 個友軍駐軍／砲塔單位");
+    } else if (_actionId === "dispatch_convoy") {
+      if (typeof _sb_cmdOutpostSupply === "function") {
+        _sb_cmdOutpostSupply(_srv, _lvl, _p, _player, "drop");
+      }
+    }
+  } else if (_termType === "tp_map" || _termType === "tp_ring") {
+    if (_actionId === "teleport_node") {
+      if (typeof _sb_validateTpPayload === "function") {
+        let _tpChk = _sb_validateTpPayload(_player);
+        if (_tpChk && !_tpChk.ok) {
+          _sb_m5_actionMsg(_player, "§c[傳送鎖定] §f" + String(_tpChk.reason || "攜帶重型貨箱禁止傳送"));
+          return;
+        }
+      }
+      let _tx = Math.floor(Number(_req.x !== undefined ? _req.x : _bx));
+      let _ty = Math.floor(Number(_req.y !== undefined ? _req.y : _by));
+      let _tz = Math.floor(Number(_req.z !== undefined ? _req.z : _bz));
+      if (_lvl) {
+        try { _lvl.getChunk(_tx >> 4, _tz >> 4); } catch (_eTpC) {}
+        _player.teleportTo(_lvl, _tx + 0.5, _ty + 0.2, _tz + 0.5, Number(_player.yaw || 0), Number(_player.pitch || 0));
+        _srv.runCommandSilent("playsound minecraft:entity.enderman.teleport master " + _player.scoreboardName + " " + _tx + " " + _ty + " " + _tz + " 0.8 1.2");
+      }
+    }
+  } else if (_termType === "tactical_phone") {
+    if (_actionId === "commander_beacon") {
+      let _kind = String(_req.kind || "strafe");
+      if (typeof _sb_fireCommanderBeacon === "function") {
+        _sb_fireCommanderBeacon(_srv, _lvl, _p, _player, _kind, false);
+      }
+    }
+  } else if (_termType === "esc_settings") {
+    if (_actionId === "vote_cold_update") {
+      let _voters = [];
+      try { _voters = JSON.parse(String(_p.getString("sb_cold_update_voters_json") || "[]")); } catch (_eV) { _voters = []; }
+      if (!Array.isArray(_voters)) _voters = [];
+      let _pid = String(_player.uuid);
+      if (_voters.indexOf(_pid) < 0) _voters.push(_pid);
+      _p.putString("sb_cold_update_voters_json", JSON.stringify(_voters));
+      _p.putInt("sb_cold_update_votes", _voters.length);
+      let _online = Math.max(1, Number(_srv.playerCount || 1));
+      _sb_m5_actionMsg(_player, "§b[冷更新投票] §f目前就緒票數 " + _voters.length + "/" + _online);
+      if (_voters.length >= Math.ceil(_online * 0.5) && typeof _sb_cmdUpdate === "function") {
+        _sb_cmdUpdate(_srv, _player, "check");
+      }
+    }
+  } else if (_termType === "citadel_icbm") {
+    if (_actionId === "launch_icbm" && typeof _sb_launchPathBIcbm === "function") {
+      _sb_launchPathBIcbm(_srv, _lvl, _p, Number(_req.siloIdx || 0));
+    }
+  } else if (_termType === "radial" || _termType === "bastion_control" || _termType === "shop" || _termType === "airdrop_picker" || (_req && typeof _req.command === "string" && _req.command.indexOf("bastion ") === 0)) {
+    let _cmd = String((_req && _req.command) ? _req.command : (_actionId || "")).trim();
+    if (_cmd.indexOf("/") === 0) _cmd = _cmd.substring(1).trim();
+    if (_cmd.indexOf("bastion ") === 0) {
+      try {
+        _srv.getCommands().performPrefixedCommand(_player.createCommandSourceStack(), _cmd);
+      } catch (_eBastCmd) {}
+    }
+  }
+}
+
+var _sb_m5HooksBound = false;
+function _sb_m5_initHooksAndBindings() {
+  if (_sb_m5HooksBound) return;
+  try {
+    if (typeof _SB_HOOKS === "undefined" || !_SB_HOOKS) return;
+    _sb_m5HooksBound = true;
+    if (Array.isArray(_SB_HOOKS.postHqBuild)) {
+      _SB_HOOKS.postHqBuild.push(function (_srv, _lvl, _p, _wallLv, _wallR) {
+        _sb_m5_buildHqBays(_srv, _lvl, _p, _wallLv, _wallR);
+      });
+    }
+    if (Array.isArray(_SB_HOOKS.postOutpostBuild)) {
+      _SB_HOOKS.postOutpostBuild.push(function (_srv, _lvl, _p, _op, _oy, _tier) {
+        _sb_m5_postOutpostBuild(_srv, _lvl, _p, _op, _oy, _tier);
+      });
+    }
+    if (Array.isArray(_SB_HOOKS.serverTick)) {
+      _SB_HOOKS.serverTick.push(function (_ev, _lvlArg, _pArg) {
+        let _srv = (_ev && _ev.server) ? _ev.server : _ev;
+        let _lvl = _lvlArg || (_srv ? _srv.overworld() : null);
+        let _p = _pArg || (_srv ? _srv.persistentData : null);
+        if (!_srv || !_lvl || !_p) return;
+        if (_p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_afk_paused")) return;
+        if ((Number(_srv.tickCount) % 40) !== 0) return;
+
+        let _HN = _sb_v621_cls("hn", "com.starfall.bridge.StarfallHoloNetwork");
+        if (!_HN) return;
+        let _isRaid = (Number(_p.getInt("sb_bloodmoon_phase")) > 0 || Boolean(_p.getBoolean("sb_bloodmoon_force")));
+        let _players = _srv.playerList.players;
+        _lvl.getEntities().forEach(_ent => {
+          try {
+            if (!_ent || !_ent.persistentData || !_ent.persistentData.getBoolean("sb_officer_npc")) return;
+            let _pose = _isRaid ? "CROUCH_COVER" : "PATROL";
+            if (!_isRaid && _players) {
+              for (let _pi = 0; _pi < _players.size(); _pi++) {
+                let _pl = _players.get(_pi);
+                if (_pl && _pl.distanceToSqr(_ent) <= 16.0) {
+                  _pose = "SALUTE";
+                  break;
+                }
+              }
+            }
+            _ent.persistentData.putString("sb_pose", _pose);
+            _HN.broadcastNpcVisualState(_lvl, _ent.id, _pose, _ent.persistentData.getString("sb_bay_role") || "command", "bastion", "", false, 0, 0, 0, false, 0, 0, 0, 0);
+          } catch (_eOff) {}
+        });
+      });
+    }
+    if (typeof _SB_TERMINAL_HANDLERS === "object" && _SB_TERMINAL_HANDLERS) {
+      ["sand_table", "armory", "medbay", "quartermaster", "garage", "tp_map", "tp_ring", "tactical_phone", "esc_settings", "downed", "mvp"].forEach(_tKey => {
+        _SB_TERMINAL_HANDLERS[_tKey] = _sb_m5_handleTerminal;
+      });
+    }
+    let _TR = _sb_v621_cls("tr", "com.starfall.bridge.StarfallTerminalRouter");
+    if (_TR && typeof _TR.registerKubeHandler === "function") {
+      _TR.registerKubeHandler("*", _sb_m5_handleTerminal);
+    }
+  } catch (_eInit) {}
+}
+
+ServerEvents.loaded(_ev => {
+  _sb_m5_initHooksAndBindings();
+});

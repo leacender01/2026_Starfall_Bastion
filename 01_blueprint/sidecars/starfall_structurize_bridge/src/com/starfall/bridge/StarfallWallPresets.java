@@ -82,6 +82,10 @@ public final class StarfallWallPresets {
             this.blocks = Collections.unmodifiableList(blocks);
         }
 
+        public int getAlloyCost() {
+            return Math.max(2, Math.min(18, (int) Math.ceil(this.copperCost / 8.0)));
+        }
+
         public List<BlockPlacement> getRotatedBlocks(int rotSteps) {
             int steps = rotSteps & 3;
             if (steps == 0) return blocks;
@@ -605,7 +609,7 @@ public final class StarfallWallPresets {
         ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(ent.getType());
         if (key != null) {
             String ns = key.getNamespace();
-            if ("recruits".equals(ns) || "easy_npc".equals(ns)) {
+            if ("easy_npc".equals(ns)) {
                 return true;
             }
         }
@@ -697,6 +701,92 @@ public final class StarfallWallPresets {
         } catch (Throwable ignored) {
         }
         return null;
+    }
+
+    public static List<int[]> readOutpostCenters(CompoundTag pdata) {
+        List<int[]> out = new ArrayList<>();
+        if (pdata == null) return out;
+        String rawTopo = pdata.getString("sb_wf_topology_json");
+        if (rawTopo != null && !rawTopo.isEmpty()) {
+            try {
+                com.google.gson.JsonObject topo = com.google.gson.JsonParser.parseString(rawTopo).getAsJsonObject();
+                if (topo != null && topo.has("nodes") && topo.get("nodes").isJsonArray()) {
+                    for (com.google.gson.JsonElement el : topo.getAsJsonArray("nodes")) {
+                        if (el == null || !el.isJsonObject()) continue;
+                        com.google.gson.JsonObject nd = el.getAsJsonObject();
+                        int idx = nd.has("idx") ? nd.get("idx").getAsInt() : -1;
+                        String owner = "";
+                        if (idx >= 0 && pdata.contains("sb_wf_owner_" + idx)) {
+                            owner = pdata.getString("sb_wf_owner_" + idx);
+                        } else if (nd.has("owner")) {
+                            owner = nd.get("owner").getAsString();
+                        } else if (nd.has("defOwner")) {
+                            owner = nd.get("defOwner").getAsString();
+                        }
+                        if (!"friendly".equalsIgnoreCase(owner) && !"player".equalsIgnoreCase(owner)) {
+                            continue;
+                        }
+                        int ox = (idx >= 0 && pdata.contains("sb_wf_x_" + idx)) ? pdata.getInt("sb_wf_x_" + idx)
+                                : (nd.has("x") ? nd.get("x").getAsInt() : 0);
+                        int oy = (idx >= 0 && pdata.contains("sb_wf_y_" + idx)) ? pdata.getInt("sb_wf_y_" + idx)
+                                : (nd.has("y") ? nd.get("y").getAsInt() : 64);
+                        int oz = (idx >= 0 && pdata.contains("sb_wf_z_" + idx)) ? pdata.getInt("sb_wf_z_" + idx)
+                                : (nd.has("z") ? nd.get("z").getAsInt() : 0);
+                        out.add(new int[] { ox, oy, oz });
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
+    public static List<int[]> readMineCenters(CompoundTag pdata) {
+        return collectMiningRigCenters(pdata);
+    }
+
+    public static boolean isInsideSubterraneanRadarPoi(CompoundTag pdata, int bx, int bz) {
+        if (pdata == null) return false;
+        String radarJson = pdata.getString("sb_flank_poi_radar_json");
+        if (radarJson != null && !radarJson.isEmpty()) {
+            try {
+                com.google.gson.JsonElement el = com.google.gson.JsonParser.parseString(radarJson);
+                if (el != null && el.isJsonObject()) {
+                    com.google.gson.JsonObject o = el.getAsJsonObject();
+                    if (o.has("minX") && o.has("maxX") && o.has("minZ") && o.has("maxZ")) {
+                        if (bx >= o.get("minX").getAsInt() && bx <= o.get("maxX").getAsInt()
+                                && bz >= o.get("minZ").getAsInt() && bz <= o.get("maxZ").getAsInt()) {
+                            return true;
+                        }
+                    } else if (o.has("x") && o.has("z")) {
+                        int rad = o.has("radius") ? Math.max(8, o.get("radius").getAsInt()) : 16;
+                        if (Math.abs(bx - o.get("x").getAsInt()) <= rad && Math.abs(bz - o.get("z").getAsInt()) <= rad) {
+                            return true;
+                        }
+                    }
+                } else if (el != null && el.isJsonArray()) {
+                    com.google.gson.JsonArray arr = el.getAsJsonArray();
+                    if (arr.size() >= 6) {
+                        int minX = arr.get(0).getAsInt();
+                        int minZ = arr.get(2).getAsInt();
+                        int maxX = arr.get(3).getAsInt();
+                        int maxZ = arr.get(5).getAsInt();
+                        if (bx >= minX && bx <= maxX && bz >= minZ && bz <= maxZ) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (pdata.contains("sb_flank_poi_x_subterranean_radar_lab") && pdata.contains("sb_flank_poi_z_subterranean_radar_lab")) {
+            int px = pdata.getInt("sb_flank_poi_x_subterranean_radar_lab");
+            int pz = pdata.getInt("sb_flank_poi_z_subterranean_radar_lab");
+            if (Math.abs(bx - px) <= 16 && Math.abs(bz - pz) <= 16) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<int[]> collectMiningRigCenters(CompoundTag pdata) {
@@ -951,60 +1041,83 @@ public final class StarfallWallPresets {
         return 64;
     }
 
-    public static boolean violatesSkyBridgeLimit(ServerLevel level, BlockPos origin, List<BlockPlacement> rotBlocks) {
-        if (level == null || origin == null || rotBlocks == null || rotBlocks.isEmpty()) return false;
-        CompoundTag pdata = getKubeJsPersistentData(level.getServer());
-        if (pdata == null || !pdata.contains("sb_core_x")) return false;
-        long cx = pdata.getInt("sb_core_x");
-        long cz = pdata.getInt("sb_core_z");
-        Map<Long, Integer> surfaceCache = new HashMap<>();
-        for (int i = 0; i < rotBlocks.size(); i++) {
-            BlockPlacement b = rotBlocks.get(i);
-            int bx = origin.getX() + b.dx;
-            int by = origin.getY() + b.dy;
-            int bz = origin.getZ() + b.dz;
-            long dx = bx - cx;
-            long dz = bz - cz;
-            if ((dx * dx + dz * dz) > (112L * 112L)) {
-                long key = (((long) bx) << 32) | (bz & 0xFFFFFFFFL);
-                Integer cached = surfaceCache.get(key);
-                int surfY = (cached != null) ? cached : findSurfaceY(level, bx, bz);
-                if (cached == null) {
-                    surfaceCache.put(key, surfY);
-                }
-                if (by > surfY + 18) {
-                    return true;
-                }
+    public static int computeAlloyCost(WallPreset preset) {
+        return preset == null ? 2 : preset.getAlloyCost();
+    }
+
+    public static boolean isInsideBaseOrOutpost(CompoundTag pdata, int bx, int bz) {
+        if (pdata == null) return false;
+        if (pdata.contains("sb_core_x")) {
+            int cx = pdata.getInt("sb_core_x");
+            int cz = pdata.getInt("sb_core_z");
+            int wallRadius = getWallRadiusForLevel(pdata.getInt("sb_wall_lv"));
+            if (Math.abs(bx - cx) <= (wallRadius + 4) && Math.abs(bz - cz) <= (wallRadius + 4)) {
+                return true;
+            }
+        }
+        List<int[]> outposts = readOutpostCenters(pdata);
+        for (int i = 0; i < outposts.size(); i++) {
+            int[] oc = outposts.get(i);
+            int dx = bx - oc[0];
+            int dz = bz - oc[2];
+            if ((dx * dx + dz * dz) <= (24 * 24)) {
+                return true;
             }
         }
         return false;
     }
 
+    public static boolean violatesSkyBridgeLimit(ServerLevel level, BlockPos origin, List<BlockPlacement> rotBlocks) {
+        if (level == null || origin == null || rotBlocks == null || rotBlocks.isEmpty()) return false;
+        CompoundTag pdata = getKubeJsPersistentData(level.getServer());
+        Map<Long, Integer> surfaceCache = new HashMap<>();
+        int maxSurfY = Integer.MIN_VALUE;
+        boolean hasExternalBlock = false;
+        for (int i = 0; i < rotBlocks.size(); i++) {
+            BlockPlacement b = rotBlocks.get(i);
+            int bx = origin.getX() + b.dx;
+            int bz = origin.getZ() + b.dz;
+            if (isInsideBaseOrOutpost(pdata, bx, bz)) continue;
+            hasExternalBlock = true;
+            long key = (((long) bx) << 32) | (bz & 0xFFFFFFFFL);
+            Integer cached = surfaceCache.get(key);
+            int surfY = (cached != null) ? cached : findSurfaceY(level, bx, bz);
+            if (cached == null) {
+                surfaceCache.put(key, surfY);
+            }
+            if (surfY > maxSurfY) {
+                maxSurfY = surfY;
+            }
+        }
+        if (!hasExternalBlock) return false;
+        return origin.getY() >= maxSurfY + 8;
+    }
+
     public static boolean violatesSkyBridgeLimitPositions(ServerLevel level, List<BlockPos> worldPositions) {
         if (level == null || worldPositions == null || worldPositions.isEmpty()) return false;
         CompoundTag pdata = getKubeJsPersistentData(level.getServer());
-        if (pdata == null || !pdata.contains("sb_core_x")) return false;
-        long cx = pdata.getInt("sb_core_x");
-        long cz = pdata.getInt("sb_core_z");
         Map<Long, Integer> surfaceCache = new HashMap<>();
+        int minBaseY = Integer.MAX_VALUE;
+        int maxSurfY = Integer.MIN_VALUE;
+        boolean hasExternalBlock = false;
         for (int i = 0; i < worldPositions.size(); i++) {
             BlockPos p = worldPositions.get(i);
             int bx = p.getX(), by = p.getY(), bz = p.getZ();
-            long dx = bx - cx;
-            long dz = bz - cz;
-            if ((dx * dx + dz * dz) > (112L * 112L)) {
-                long key = (((long) bx) << 32) | (bz & 0xFFFFFFFFL);
-                Integer cached = surfaceCache.get(key);
-                int surfY = (cached != null) ? cached : findSurfaceY(level, bx, bz);
-                if (cached == null) {
-                    surfaceCache.put(key, surfY);
-                }
-                if (by > surfY + 18) {
-                    return true;
-                }
+            if (isInsideBaseOrOutpost(pdata, bx, bz)) continue;
+            hasExternalBlock = true;
+            if (by < minBaseY) minBaseY = by;
+            long key = (((long) bx) << 32) | (bz & 0xFFFFFFFFL);
+            Integer cached = surfaceCache.get(key);
+            int surfY = (cached != null) ? cached : findSurfaceY(level, bx, bz);
+            if (cached == null) {
+                surfaceCache.put(key, surfY);
+            }
+            if (surfY > maxSurfY) {
+                maxSurfY = surfY;
             }
         }
-        return false;
+        if (!hasExternalBlock) return false;
+        return minBaseY >= maxSurfY + 8;
     }
 
     public static BlockState resolveBlockState(String preferredId, String fallbackId, Rotation rot, boolean isUpperHalf, int doorIndex) {
@@ -1094,7 +1207,7 @@ public final class StarfallWallPresets {
             return false;
         }
         if (violatesSkyBridgeLimit(level, origin, rotBlocks)) {
-            player.displayClientMessage(Component.literal("§c[全息建牆] 基地外高空超過地表 18 格禁止建造防線（防空禁建）！"), true);
+            player.displayClientMessage(Component.literal("§c[全息建牆] 基地外高空超過當地地表 8 格禁止建造防線（防空禁建）！"), true);
             return false;
         }
 

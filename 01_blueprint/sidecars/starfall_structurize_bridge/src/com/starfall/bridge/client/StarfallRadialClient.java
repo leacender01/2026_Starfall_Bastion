@@ -25,10 +25,18 @@ public final class StarfallRadialClient {
         NeoForge.EVENT_BUS.addListener(StarfallRadialClient::onInteractionKey);
     }
 
-    public static boolean isCommunicatorStack(ItemStack stack) {
+    public static boolean isTacticalPhoneStack(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (key != null && "starfall_bastion:tactical_phone".equals(key.toString())) {
+            return true;
+        }
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null && cd.copyTag().getBoolean("sb_communicator");
+        return cd != null && (cd.copyTag().getBoolean("sb_tactical_phone") || cd.copyTag().getBoolean("sb_communicator"));
+    }
+
+    public static boolean isCommunicatorStack(ItemStack stack) {
+        return isTacticalPhoneStack(stack);
     }
 
     public static boolean isHoldingCommunicator(Player player) {
@@ -59,7 +67,7 @@ public final class StarfallRadialClient {
             if (isHoldingRepairHammer(mc.player)) {
                 mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_R, StarfallRadialScreen.WheelMode.HAMMER));
             } else if (isHoldingCommunicator(mc.player)) {
-                mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_R, StarfallRadialScreen.WheelMode.COMMUNICATOR));
+                mc.setScreen(new StarfallTacticalPhoneScreen(mc.player.blockPosition(), "{}"));
             }
         }
     }
@@ -75,7 +83,7 @@ public final class StarfallRadialClient {
         } else if (isHoldingCommunicator(mc.player)) {
             event.setCanceled(true);
             event.setSwingHand(false);
-            mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_USE, StarfallRadialScreen.WheelMode.COMMUNICATOR));
+            mc.setScreen(new StarfallTacticalPhoneScreen(mc.player.blockPosition(), "{}"));
         }
     }
 }

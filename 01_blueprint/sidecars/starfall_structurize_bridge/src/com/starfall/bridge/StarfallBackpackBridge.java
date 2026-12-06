@@ -4,7 +4,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -17,25 +16,35 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Reflection bridge for SophisticatedBackpacks + Curios + PlayerRevive:
- * 1. Pauses Feeding Upgrades while a player is bleeding out in PlayerRevive.
- * 2. Auto-equips / upgrades player backpacks in Curios "back" slot preserving contents.
- * 3. Installs backpack upgrades directly into the player's equipped/carried backpack.
+ * Curios + PlayerRevive bridge for Starfall Bastion 1.0:
+ * 1. Equips the 4 tactical class visual rigs ("assault", "sapper", "medic", "heavy")
+ *    into the Curios "class_rig" slot (tag: sb_class_rig + sb_class_<id>).
+ * 2. Replaces retired SophisticatedBackpacks helpers cleanly while preserving
+ *    PlayerRevive bleeding status queries for AI medics & carry mechanics.
  */
 public final class StarfallBackpackBridge {
     private static final Logger LOGGER = LoggerFactory.getLogger(StarfallBackpackBridge.class);
     private static final AtomicBoolean REGISTERED = new AtomicBoolean(false);
-    private static final Set<UUID> PAUSED_BLEEDING_PLAYERS = ConcurrentHashMap.newKeySet();
+    private static final String CURIOS_CLASS_RIG_SLOT = "class_rig";
+    private static final String CURIOS_LEGACY_BACK_SLOT = "back";
+
+    private static final Map<String, String> CLASS_RIG_ITEMS = Map.of(
+            "assault", "starfall_bastion:rig_assault",
+            "sapper", "starfall_bastion:rig_sapper",
+            "medic", "starfall_bastion:rig_medic",
+            "heavy", "starfall_bastion:rig_heavy"
+    );
+    private static final Set<String> CLASS_TAGS = Set.of(
+            "sb_class_assault", "sb_class_sapper", "sb_class_medic", "sb_class_heavy"
+    );
 
     private static volatile boolean reflectionInit = false;
     private static Method mPrsIsBleeding;
@@ -46,29 +55,6 @@ public final class StarfallBackpackBridge {
     private static Method mDynGetSlots;
     private static Method mDynGetStack;
     private static Method mDynSetStack;
-
-    private static Class<?> clsBackpackItem;
-    private static Method mBpItemGetSlots;
-    private static Method mBpItemGetUpgSlots;
-    private static Method mBpFromStack;
-    private static Method mBpGetUpgradeHandler;
-    private static Method mBpSetSlotNumbers;
-    private static Method mBpGetContentsUuid;
-    private static Method mBpSetContentsUuid;
-    private static Method mBpOnContentsNbtUpdated;
-    private static Method mUpgGetSlots;
-    private static Method mUpgGetStack;
-    private static Method mUpgSetStack;
-    private static Method mUpgSaveInv;
-    private static Method mUpgRefreshWrappers;
-    private static Method mUpgGetSlotWrappers;
-    private static Method mUpgRefreshTypeWrappers;
-
-    private static Class<?> clsFeedingWrapper;
-    private static Method mFeedIsEnabled;
-    private static Method mFeedSetEnabled;
-
-    private static int tickDiv = 0;
 
     private StarfallBackpackBridge() {
     }
@@ -102,42 +88,12 @@ public final class StarfallBackpackBridge {
         } catch (Throwable t) {
             LOGGER.warn("[StarfallBackpackBridge] Curios reflection partial/unavailable: {}", t.toString());
         }
-        try {
-            clsBackpackItem = Class.forName("net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem");
-            mBpItemGetSlots = clsBackpackItem.getMethod("getNumberOfSlots");
-            mBpItemGetUpgSlots = clsBackpackItem.getMethod("getNumberOfUpgradeSlots");
-
-            Class<?> clsBw = Class.forName("net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper");
-            mBpFromStack = clsBw.getMethod("fromStack", ItemStack.class);
-
-            Class<?> clsIBw = Class.forName("net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper");
-            Class<?> clsISw = Class.forName("net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper");
-            mBpGetUpgradeHandler = clsISw.getMethod("getUpgradeHandler");
-            mBpSetSlotNumbers = clsIBw.getMethod("setSlotNumbers", int.class, int.class);
-            mBpGetContentsUuid = clsISw.getMethod("getContentsUuid");
-            mBpOnContentsNbtUpdated = clsISw.getMethod("onContentsNbtUpdated");
-            mBpSetContentsUuid = clsIBw.getMethod("setContentsUuid", UUID.class);
-
-            Class<?> clsUh = Class.forName("net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeHandler");
-            mUpgGetSlots = clsUh.getMethod("getSlots");
-            mUpgGetStack = clsUh.getMethod("getStackInSlot", int.class);
-            mUpgSetStack = clsUh.getMethod("setStackInSlot", int.class, ItemStack.class);
-            mUpgSaveInv = clsUh.getMethod("saveInventory");
-            mUpgRefreshWrappers = clsUh.getMethod("refreshUpgradeWrappers");
-            mUpgGetSlotWrappers = clsUh.getMethod("getSlotWrappers");
-            mUpgRefreshTypeWrappers = clsUh.getMethod("refreshWrappersThatImplementAndTypeWrappers");
-
-            clsFeedingWrapper = Class.forName("net.p3pp3rf1y.sophisticatedcore.upgrades.feeding.FeedingUpgradeWrapper");
-            Class<?> clsBase = Class.forName("net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeWrapperBase");
-            mFeedIsEnabled = clsBase.getMethod("isEnabled");
-            mFeedSetEnabled = clsBase.getMethod("setEnabled", boolean.class);
-        } catch (Throwable t) {
-            LOGGER.warn("[StarfallBackpackBridge] SophisticatedBackpacks reflection partial/unavailable: {}", t.toString());
-        }
     }
 
-    private static boolean isPlayerBleeding(ServerPlayer sp) {
-        if (sp == null || mPrsIsBleeding == null) return false;
+    public static boolean isPlayerBleeding(ServerPlayer sp) {
+        if (sp == null) return false;
+        ensureReflection();
+        if (mPrsIsBleeding == null) return false;
         try {
             return Boolean.TRUE.equals(mPrsIsBleeding.invoke(null, sp));
         } catch (Throwable ignored) {
@@ -146,332 +102,136 @@ public final class StarfallBackpackBridge {
     }
 
     private static void onServerTickPost(ServerTickEvent.Post event) {
-        if (event == null || (++tickDiv % 5) != 0) return;
+        if (event == null) return;
         MinecraftServer srv = event.getServer();
         if (srv == null) return;
+        if ((srv.getTickCount() % 20) != 0) return;
+        // Periodically clear any legacy overlapping back-slot Oritech exo battery if a class rig is active
         ensureReflection();
         for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
-            if (sp == null) continue;
-            UUID uid = sp.getUUID();
-            boolean bleeding = isPlayerBleeding(sp);
-            if (bleeding) {
-                PAUSED_BLEEDING_PLAYERS.add(uid);
-                setPlayerFeedingPaused(sp, true);
-            } else if (PAUSED_BLEEDING_PLAYERS.remove(uid)) {
-                setPlayerFeedingPaused(sp, false);
-            }
+            if (sp == null || !sp.getTags().contains("sb_class_rig")) continue;
+            hideOverlappingBackBattery(sp);
         }
     }
 
-    private static boolean isBackpackStack(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return false;
-        if (clsBackpackItem != null && clsBackpackItem.isInstance(stack.getItem())) return true;
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return key != null && "sophisticatedbackpacks".equals(key.getNamespace()) && key.getPath().endsWith("backpack");
-    }
-
-    private record BackpackLoc(boolean inCurios, int slotIdx, ItemStack stack, Object curiosDynHandler) {
-    }
-
-    private static BackpackLoc findPlayerBackpack(ServerPlayer sp) {
-        if (sp == null) return null;
-        ensureReflection();
-        if (mCuriosGetInv != null && mCuriosGetStacksHandler != null && mHandlerGetStacks != null && mDynGetSlots != null && mDynGetStack != null) {
-            try {
-                Optional<?> opt = (Optional<?>) mCuriosGetInv.invoke(null, sp);
-                if (opt != null && opt.isPresent()) {
-                    Object invH = opt.get();
-                    Optional<?> optBack = (Optional<?>) mCuriosGetStacksHandler.invoke(invH, "back");
-                    if (optBack != null && optBack.isPresent()) {
-                        Object stacksH = mHandlerGetStacks.invoke(optBack.get());
-                        int n = ((Number) mDynGetSlots.invoke(stacksH)).intValue();
-                        for (int i = 0; i < n; i++) {
-                            ItemStack st = (ItemStack) mDynGetStack.invoke(stacksH, i);
-                            if (isBackpackStack(st)) {
-                                return new BackpackLoc(true, i, st, stacksH);
-                            }
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
+    private static void hideOverlappingBackBattery(ServerPlayer sp) {
+        if (sp == null || mCuriosGetInv == null || mCuriosGetStacksHandler == null
+                || mHandlerGetStacks == null || mDynGetSlots == null || mDynGetStack == null || mDynSetStack == null) {
+            return;
         }
-        Inventory inv = sp.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack st = inv.getItem(i);
-            if (isBackpackStack(st)) {
-                return new BackpackLoc(false, i, st, null);
-            }
-        }
-        return null;
-    }
-
-    private static List<BackpackLoc> findAllPlayerBackpacks(ServerPlayer sp) {
-        List<BackpackLoc> list = new ArrayList<>();
-        if (sp == null) return list;
-        ensureReflection();
-        if (mCuriosGetInv != null && mCuriosGetStacksHandler != null && mHandlerGetStacks != null && mDynGetSlots != null && mDynGetStack != null) {
-            try {
-                Optional<?> opt = (Optional<?>) mCuriosGetInv.invoke(null, sp);
-                if (opt != null && opt.isPresent()) {
-                    Object invH = opt.get();
-                    Optional<?> optBack = (Optional<?>) mCuriosGetStacksHandler.invoke(invH, "back");
-                    if (optBack != null && optBack.isPresent()) {
-                        Object stacksH = mHandlerGetStacks.invoke(optBack.get());
-                        int n = ((Number) mDynGetSlots.invoke(stacksH)).intValue();
-                        for (int i = 0; i < n; i++) {
-                            ItemStack st = (ItemStack) mDynGetStack.invoke(stacksH, i);
-                            if (isBackpackStack(st)) {
-                                list.add(new BackpackLoc(true, i, st, stacksH));
-                            }
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        Inventory inv = sp.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack st = inv.getItem(i);
-            if (isBackpackStack(st)) {
-                list.add(new BackpackLoc(false, i, st, null));
-            }
-        }
-        return list;
-    }
-
-    private static void saveBackSlot(ServerPlayer sp, BackpackLoc loc, ItemStack updated) {
-        if (loc == null) return;
         try {
-            if (loc.inCurios() && loc.curiosDynHandler() != null && mDynSetStack != null) {
-                mDynSetStack.invoke(loc.curiosDynHandler(), loc.slotIdx(), updated);
-            } else if (!loc.inCurios()) {
-                sp.getInventory().setItem(loc.slotIdx(), updated);
+            Optional<?> opt = (Optional<?>) mCuriosGetInv.invoke(null, sp);
+            if (opt == null || opt.isEmpty()) return;
+            Object invH = opt.get();
+            Optional<?> optBack = (Optional<?>) mCuriosGetStacksHandler.invoke(invH, CURIOS_LEGACY_BACK_SLOT);
+            if (optBack == null || optBack.isEmpty()) return;
+            Object stacksH = mHandlerGetStacks.invoke(optBack.get());
+            int n = ((Number) mDynGetSlots.invoke(stacksH)).intValue();
+            for (int i = 0; i < n; i++) {
+                ItemStack st = (ItemStack) mDynGetStack.invoke(stacksH, i);
+                if (st == null || st.isEmpty()) continue;
+                ResourceLocation key = BuiltInRegistries.ITEM.getKey(st.getItem());
+                if (key != null && "oritech".equals(key.getNamespace()) && key.getPath().startsWith("exo_")) {
+                    mDynSetStack.invoke(stacksH, i, ItemStack.EMPTY);
+                }
             }
         } catch (Throwable ignored) {
         }
     }
 
-    public static int setPlayerFeedingPaused(ServerPlayer sp, boolean pause) {
-        if (sp == null) return 0;
+    private static boolean isRigItemStack(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return key != null && "starfall_bastion".equals(key.getNamespace()) && key.getPath().startsWith("rig_");
+    }
+
+    /**
+     * Equip the 4-class visual rig ("assault", "sapper", "medic", "heavy") into Curios "class_rig".
+     */
+    public static String equipClassRig(ServerPlayer sp, String classId) {
+        if (sp == null || classId == null || classId.isBlank()) return "INVALID";
+        String norm = classId.trim().toLowerCase(Locale.ROOT);
+        String itemId = CLASS_RIG_ITEMS.get(norm);
+        if (itemId == null) return "INVALID";
+
         ensureReflection();
-        if (mBpFromStack == null || mBpGetUpgradeHandler == null || mUpgGetSlotWrappers == null || clsFeedingWrapper == null) {
-            return 0;
-        }
-        int toggled = 0;
-        boolean wantEnabled = !pause;
-        for (BackpackLoc loc : findAllPlayerBackpacks(sp)) {
-            try {
-                Object bw = mBpFromStack.invoke(null, loc.stack());
-                Object uh = mBpGetUpgradeHandler.invoke(bw);
-                if (uh == null) continue;
-                Map<?, ?> slotWrappers = (Map<?, ?>) mUpgGetSlotWrappers.invoke(uh);
-                if (slotWrappers == null || slotWrappers.isEmpty()) continue;
-                boolean changed = false;
-                for (Object fw : slotWrappers.values()) {
-                    if (fw == null || !clsFeedingWrapper.isInstance(fw)) continue;
-                    boolean cur = Boolean.TRUE.equals(mFeedIsEnabled.invoke(fw));
-                    if (cur != wantEnabled) {
-                        mFeedSetEnabled.invoke(fw, wantEnabled);
-                        toggled++;
-                        changed = true;
-                    }
-                }
-                if (changed) {
-                    if (mUpgSaveInv != null) mUpgSaveInv.invoke(uh);
-                    if (mUpgRefreshTypeWrappers != null) mUpgRefreshTypeWrappers.invoke(uh);
-                    saveBackSlot(sp, loc, loc.stack());
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        return toggled;
-    }
-
-    private static int backpackTierOf(String id) {
-        if ("sophisticatedbackpacks:backpack".equals(id)) return 1;
-        if ("sophisticatedbackpacks:iron_backpack".equals(id)) return 2;
-        if ("sophisticatedbackpacks:gold_backpack".equals(id)) return 2;
-        if ("sophisticatedbackpacks:diamond_backpack".equals(id)) return 3;
-        if ("sophisticatedbackpacks:netherite_backpack".equals(id)) return 4;
-        return 0;
-    }
-
-    private static void ensureBackpackStorageInitialized(Object bw) {
-        if (bw == null || mBpGetContentsUuid == null || mBpSetContentsUuid == null) return;
-        try {
-            Optional<?> optUuid = (Optional<?>) mBpGetContentsUuid.invoke(bw);
-            if (optUuid == null || optUuid.isEmpty()) {
-                mBpSetContentsUuid.invoke(bw, UUID.randomUUID());
-                if (mBpOnContentsNbtUpdated != null) {
-                    mBpOnContentsNbtUpdated.invoke(bw);
-                }
-            }
-        } catch (Throwable t) {
-            LOGGER.warn("[StarfallBackpackBridge] ensureBackpackStorageInitialized failed: {}", t.toString());
-        }
-    }
-
-    public static String equipOrUpgradeBackpack(ServerPlayer sp, String targetItemId) {
-        if (sp == null || targetItemId == null || targetItemId.isEmpty()) return "INVALID";
-        ensureReflection();
-        int targetTier = backpackTierOf(targetItemId);
-        if (targetTier <= 0) return "INVALID";
-        ResourceLocation rl = ResourceLocation.tryParse(targetItemId);
+        ResourceLocation rl = ResourceLocation.tryParse(itemId);
         Item item = rl != null ? BuiltInRegistries.ITEM.get(rl) : Items.AIR;
-        if (item == Items.AIR) return "INVALID";
-
-        BackpackLoc existing = findPlayerBackpack(sp);
-        if (existing != null) {
-            ResourceLocation curKey = BuiltInRegistries.ITEM.getKey(existing.stack().getItem());
-            int curTier = backpackTierOf(curKey != null ? curKey.toString() : "");
-            if (curTier >= targetTier) {
-                return "ALREADY_OWNED";
-            }
+        if (item == Items.AIR) {
+            LOGGER.warn("[StarfallBackpackBridge] Rig item missing from registry: {}", itemId);
+            return "UNAVAILABLE";
         }
 
-        ItemStack newStack = new ItemStack(item, 1);
-        boolean upgraded = false;
-        if (existing != null && mBpFromStack != null) {
-            try {
-                newStack.applyComponents(existing.stack().getComponents());
-                Object newBw = mBpFromStack.invoke(null, newStack);
-                ensureBackpackStorageInitialized(newBw);
-                if (clsBackpackItem != null && clsBackpackItem.isInstance(item) && mBpSetSlotNumbers != null) {
-                    int slots = ((Number) mBpItemGetSlots.invoke(item)).intValue();
-                    int upgSlots = ((Number) mBpItemGetUpgSlots.invoke(item)).intValue();
-                    mBpSetSlotNumbers.invoke(newBw, slots, upgSlots);
-                }
-                upgraded = true;
-            } catch (Throwable t) {
-                LOGGER.warn("[StarfallBackpackBridge] Upgrade copy failed: {}", t.toString());
-            }
-        } else if (mBpFromStack != null) {
-            try {
-                Object newBw = mBpFromStack.invoke(null, newStack);
-                ensureBackpackStorageInitialized(newBw);
-                if (clsBackpackItem != null && clsBackpackItem.isInstance(item) && mBpSetSlotNumbers != null) {
-                    int slots = ((Number) mBpItemGetSlots.invoke(item)).intValue();
-                    int upgSlots = ((Number) mBpItemGetUpgSlots.invoke(item)).intValue();
-                    mBpSetSlotNumbers.invoke(newBw, slots, upgSlots);
-                }
-            } catch (Throwable t) {
-                LOGGER.warn("[StarfallBackpackBridge] Initial setup failed: {}", t.toString());
-            }
-        }
-
+        ItemStack rigStack = new ItemStack(item, 1);
         boolean placedCurios = false;
-        if (mCuriosGetInv != null && mCuriosSetEquipped != null && mCuriosGetStacksHandler != null && mHandlerGetStacks != null && mDynGetSlots != null && mDynGetStack != null) {
+        if (mCuriosGetInv != null && mCuriosGetStacksHandler != null && mHandlerGetStacks != null && mDynGetSlots != null) {
             try {
                 Optional<?> opt = (Optional<?>) mCuriosGetInv.invoke(null, sp);
                 if (opt != null && opt.isPresent()) {
                     Object invH = opt.get();
-                    Optional<?> optBack = (Optional<?>) mCuriosGetStacksHandler.invoke(invH, "back");
-                    if (optBack != null && optBack.isPresent()) {
-                        Object stacksH = mHandlerGetStacks.invoke(optBack.get());
+                    Optional<?> optRig = (Optional<?>) mCuriosGetStacksHandler.invoke(invH, CURIOS_CLASS_RIG_SLOT);
+                    if (optRig != null && optRig.isPresent()) {
+                        Object stacksH = mHandlerGetStacks.invoke(optRig.get());
                         int n = ((Number) mDynGetSlots.invoke(stacksH)).intValue();
                         if (n > 0) {
-                            if (existing != null && existing.inCurios()) {
-                                mDynSetStack.invoke(existing.curiosDynHandler(), existing.slotIdx(), newStack);
+                            if (mDynSetStack != null) {
+                                mDynSetStack.invoke(stacksH, 0, rigStack);
                                 placedCurios = true;
-                            } else if (mDynSetStack != null) {
-                                ItemStack cur0 = (ItemStack) mDynGetStack.invoke(stacksH, 0);
-                                if (cur0.isEmpty()) {
-                                    mDynSetStack.invoke(stacksH, 0, newStack);
-                                    placedCurios = true;
-                                }
                             } else if (mCuriosSetEquipped != null) {
-                                ItemStack cur0 = (ItemStack) mDynGetStack.invoke(stacksH, 0);
-                                if (cur0.isEmpty()) {
-                                    mCuriosSetEquipped.invoke(invH, "back", 0, newStack);
-                                    placedCurios = true;
-                                }
+                                mCuriosSetEquipped.invoke(invH, CURIOS_CLASS_RIG_SLOT, 0, rigStack);
+                                placedCurios = true;
                             }
                         }
                     }
                 }
             } catch (Throwable t) {
-                LOGGER.warn("[StarfallBackpackBridge] Curios equip failed: {}", t.toString());
+                LOGGER.warn("[StarfallBackpackBridge] equipClassRig Curios failed: {}", t.toString());
             }
         }
 
-        if (placedCurios) {
-            if (existing != null && !existing.inCurios()) {
-                sp.getInventory().setItem(existing.slotIdx(), ItemStack.EMPTY);
+        for (String oldTag : CLASS_TAGS) {
+            sp.removeTag(oldTag);
+        }
+        sp.addTag("sb_class_" + norm);
+        sp.addTag("sb_class_rig");
+        hideOverlappingBackBattery(sp);
+
+        if (!placedCurios) {
+            // Clean fallback: remove old rig items in inventory before placing if Curios slot unavailable
+            Inventory inv = sp.getInventory();
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                if (isRigItemStack(inv.getItem(i))) {
+                    inv.setItem(i, ItemStack.EMPTY);
+                }
             }
-        } else if (existing != null && !existing.inCurios()) {
-            sp.getInventory().setItem(existing.slotIdx(), newStack);
-        } else {
-            if (!sp.getInventory().add(newStack)) {
-                sp.drop(newStack, false);
+            if (!inv.add(rigStack)) {
+                sp.drop(rigStack, false);
             }
         }
         sp.getInventory().setChanged();
         if (sp.inventoryMenu != null) sp.inventoryMenu.broadcastChanges();
-        return upgraded ? "OK_UPGRADED" : "OK_EQUIPPED";
+        return "OK_EQUIPPED";
     }
 
-    public static String installBackpackUpgrade(ServerPlayer sp, String upgradeItemId) {
-        if (sp == null || upgradeItemId == null || upgradeItemId.isEmpty()) return "INVALID";
-        ensureReflection();
-        if (mBpFromStack == null || mBpGetUpgradeHandler == null || mUpgGetSlots == null || mUpgGetStack == null || mUpgSetStack == null) {
-            return "UNAVAILABLE";
-        }
-        BackpackLoc loc = findPlayerBackpack(sp);
-        if (loc == null) return "NO_BACKPACK";
-
-        ResourceLocation rl = ResourceLocation.tryParse(upgradeItemId);
-        Item upgItem = rl != null ? BuiltInRegistries.ITEM.get(rl) : Items.AIR;
-        if (upgItem == Items.AIR) return "INVALID";
-
-        try {
-            Object bw = mBpFromStack.invoke(null, loc.stack());
-            ensureBackpackStorageInitialized(bw);
-            Object uh = mBpGetUpgradeHandler.invoke(bw);
-            if (uh == null) return "UNAVAILABLE";
-            int n = ((Number) mUpgGetSlots.invoke(uh)).intValue();
-            int freeSlot = -1;
-            for (int i = 0; i < n; i++) {
-                ItemStack cur = (ItemStack) mUpgGetStack.invoke(uh, i);
-                if (cur.isEmpty()) {
-                    if (freeSlot < 0) freeSlot = i;
-                } else {
-                    ResourceLocation curKey = BuiltInRegistries.ITEM.getKey(cur.getItem());
-                    if (curKey != null && upgradeItemId.equals(curKey.toString())) {
-                        return "ALREADY_INSTALLED";
-                    }
-                }
-            }
-            if (freeSlot < 0) return "SLOTS_FULL";
-            mUpgSetStack.invoke(uh, freeSlot, new ItemStack(upgItem, 1));
-            if (mUpgSaveInv != null) mUpgSaveInv.invoke(uh);
-            if (mUpgRefreshWrappers != null) mUpgRefreshWrappers.invoke(uh);
-            saveBackSlot(sp, loc, loc.stack());
-            sp.getInventory().setChanged();
-            if (sp.inventoryMenu != null) sp.inventoryMenu.broadcastChanges();
-            return "OK_INSTALLED";
-        } catch (Throwable t) {
-            LOGGER.warn("[StarfallBackpackBridge] installBackpackUpgrade failed: {}", t.toString());
-            return "UNAVAILABLE";
-        }
-    }
-
-    public static void clearPlayerBackpacks(ServerPlayer sp) {
+    public static void clearPlayerRigs(ServerPlayer sp) {
         if (sp == null) return;
         ensureReflection();
         try {
-            if (mCuriosGetInv != null && mCuriosGetStacksHandler != null && mHandlerGetStacks != null && mDynGetSlots != null && mDynGetStack != null && mDynSetStack != null) {
+            if (mCuriosGetInv != null && mCuriosGetStacksHandler != null
+                    && mHandlerGetStacks != null && mDynGetSlots != null && mDynGetStack != null && mDynSetStack != null) {
                 Optional<?> opt = (Optional<?>) mCuriosGetInv.invoke(null, sp);
                 if (opt != null && opt.isPresent()) {
                     Object invH = opt.get();
-                    Optional<?> optBack = (Optional<?>) mCuriosGetStacksHandler.invoke(invH, "back");
-                    if (optBack != null && optBack.isPresent()) {
-                        Object stacksH = mHandlerGetStacks.invoke(optBack.get());
-                        int n = ((Number) mDynGetSlots.invoke(stacksH)).intValue();
-                        for (int i = 0; i < n; i++) {
-                            ItemStack st = (ItemStack) mDynGetStack.invoke(stacksH, i);
-                            if (isBackpackStack(st)) {
-                                mDynSetStack.invoke(stacksH, i, ItemStack.EMPTY);
+                    for (String slotId : new String[]{CURIOS_CLASS_RIG_SLOT, CURIOS_LEGACY_BACK_SLOT}) {
+                        Optional<?> optSlot = (Optional<?>) mCuriosGetStacksHandler.invoke(invH, slotId);
+                        if (optSlot != null && optSlot.isPresent()) {
+                            Object stacksH = mHandlerGetStacks.invoke(optSlot.get());
+                            int n = ((Number) mDynGetSlots.invoke(stacksH)).intValue();
+                            for (int i = 0; i < n; i++) {
+                                ItemStack st = (ItemStack) mDynGetStack.invoke(stacksH, i);
+                                if (isRigItemStack(st)) {
+                                    mDynSetStack.invoke(stacksH, i, ItemStack.EMPTY);
+                                }
                             }
                         }
                     }
@@ -481,14 +241,35 @@ public final class StarfallBackpackBridge {
         }
         try {
             Inventory inv = sp.getInventory();
-            for (int i = 0; i < 36; i++) {
-                if (isBackpackStack(inv.getItem(i))) {
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                if (isRigItemStack(inv.getItem(i))) {
                     inv.setItem(i, ItemStack.EMPTY);
                 }
             }
+            for (String oldTag : CLASS_TAGS) {
+                sp.removeTag(oldTag);
+            }
+            sp.removeTag("sb_class_rig");
             inv.setChanged();
             if (sp.inventoryMenu != null) sp.inventoryMenu.broadcastChanges();
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * Compatibility alias kept so any Stage-1/Stage-2 caller clearing carried rigs works cleanly.
+     */
+    public static void clearPlayerBackpacks(ServerPlayer sp) {
+        clearPlayerRigs(sp);
+    }
+
+    /**
+     * Compatibility no-op for legacy backpack upgrade callers; routes to equipClassRig when matching.
+     */
+    public static String equipOrUpgradeBackpack(ServerPlayer sp, String targetId) {
+        if (targetId != null && CLASS_RIG_ITEMS.containsKey(targetId.trim().toLowerCase(Locale.ROOT))) {
+            return equipClassRig(sp, targetId);
+        }
+        return "UNAVAILABLE";
     }
 }

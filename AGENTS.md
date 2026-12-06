@@ -1,19 +1,20 @@
 # AGENTS.md — 開發協作規範（本機 Agent 與手機／雲端 Agent 共用）
 
-> 自本日起**正式解除功能凍結**：允許新增建築體系、玩法系統與指令，但仍須遵守 `00_pack_charter.json` `design_redlines`、模組化目錄規範與 E2E／覆蓋率閘門；Bug 修復與平衡調整亦持續參考玩家回報（`/bastion bug`、`/bastion idea`）與實測。
+> **Starfall Bastion 正式版 (`v1.0.0`) 架構規範**：已移除 `Structurize`、`Building Gadgets`、`Tempad`、`BlockUI`、`Domum Ornamentum` 與定翼噴射機；改用原生 NeoForge GUI、重型工兵貨箱與工兵工具、3 資源經濟（戰術信用幣／精煉合金／科技核心）、180m 動態戰線走廊、礦區支路與護送車隊。仍須遵守 `00_pack_charter.json` `design_redlines`、模組化目錄規範與 E2E／覆蓋率閘門；Bug 修復與平衡調整亦持續參考玩家回報（`/bastion bug`、`/bastion idea`）與實測。
 
 ---
 
 ## 一、可編輯範圍與單一真實來源
 
 - **可編輯**：`01_blueprint/`（`mod_list.json`、`chapters/*.json`、`manual_overrides/**` 等）、`00_pack_charter.json`、`tools/`、`tests_e2e/`、文件。
-- **不可手改**：`03_instance/`（由 `tools/build_pack.py` 產生，不入 Git）、`02_truth_dump/`（遊戲匯出）。
+- **不可手改**：`03_instance/`（由 `tools/build_pack.py` 產生，不入 Git）、`02_truth_dump/`（由 `tools/truth_dump.py` 產生）。
 - **伺服器腳本結構**（`01_blueprint/manual_overrides/kubejs/server_scripts/`）：
-  - `starfall_bastion_core.js`：核心狀態、所有 `/bastion` 指令樹、主 tick 迴圈。
-  - `starfall_mod_*.js`：基地、戰線、主堡、商店、礦機、天氣等大系統。
+  - `starfall_bastion_core.js`：核心狀態、所有 `/bastion` 指令樹、主 tick 迴圈、`_SB_HOOKS` 與 `_SB_TERMINAL_HANDLERS` 分發匯流排。
+  - `starfall_mod_*.js`：基地、戰線（含 `mine_<id>` 礦區支路）、主堡、商店、礦機、天氣等大系統。
   - `starfall_sys_*.js`：六個功能模組（基地防禦、工業物流、戰術行動、面板與 UX、戰線遠征、實測修正）。**修改請直接改這些檔案，不要再新增 `starfall_mod_v0xx_*.js` 這種一版一支的檔案。**
+- **Java 側載模組**（`01_blueprint/sidecars/starfall_structurize_bridge/`）：純 NeoForge 原生預製建廠、CBC 砲塔橋接、原生 GUI 終端網路（`v6` 封包）與熱路徑，不依賴任何已移除之藍圖或傳送模組。
 - **修改前先核對真實名稱**：物品／方塊／標籤 ID 查 `02_truth_dump/SYMBOL_MAP.md`；函式、`sb_*` 狀態鍵、指令查 `SYMBOL_MAP.md`。禁止憑記憶猜。
-- **玩家可見文字一律台灣繁體中文**（例如「地獄合金」而非「下界合金」）；禁止魔法與違反 `00_pack_charter.json` `design_redlines` 的內容（Create 僅允許系統端自動生成並驅動 Create Big Cannons 現代軍工多方塊砲塔，嚴禁玩家取得、合成、放置、拆解或手動操作任何 Create／CBC 物品與方塊）。
+- **玩家可見文字一律台灣繁體中文**（例如「地獄合金」而非「下界合金」）；禁止魔法與違反 `00_pack_charter.json` `design_redlines` 的內容（Create 僅允許系統端自動生成並驅動 Create Big Cannons 現代軍工多方塊砲塔與裝飾視覺機構；嚴禁玩家取得、合成、放置、拆解或手動操作任何 Create／CBC 物品與方塊，亦嚴禁定翼噴射機）。
 
 ---
 
@@ -45,7 +46,7 @@
   `release.py` 只在 `FAIL_REGRESSION=0`、`FAIL_HARNESS=0`、視覺驗收通過、熱更新情境（`tests_e2e/scenario_hot_update.py`）通過時才會推送，最後印出本版對正式服是「熱更新」或「冷更新」。
 - **熱／冷更新（v0.75 起）**：分類規則在 `tools/update_classes.json`（優先序：`ignore > client > cold > hot`，未列出的路徑一律視為冷更新）。
   - 熱：`kubejs/server_scripts/*`、`kubejs/data/*`（排除 `worldgen/*`）、`config/[!/]*-server.toml`、`config/enhancedai/server.toml`、`defaultconfigs/*`、`tools/update_server.ps1`。
-  - 冷：模組／側載 jar、`startup_scripts`、`kubejs/data/*/worldgen/*`、`datapacks/*`（地形生成需重啟）、`config/ftbquests/*`、非純客戶／非伺服器設定檔、`blueprints/*`、`tacz/*`、NeoForge 版本。
+  - 冷：模組／側載 jar、`startup_scripts`、`kubejs/data/*/worldgen/*`、`datapacks/*`（地形生成需重啟）、`config/ftbquests/*`、非純客戶／非伺服器設定檔、`tacz/*`、NeoForge 版本。
   - 用戶端／忽略：純用戶端設定與資源歸 `client`、`roadweaver/structure_cache_*.json` 等測試快取與備份歸 `ignore`（皆不計入伺服器冷指紋）。
   - 判定方式：新版 manifest 的 `server_cold_fingerprint` 與正式服 `config/starfall_build_meta.json` 相同 → 熱更新。
   - > **更新與發版條件（統一規範）**：正式服每 5 分鐘檢查一次 GitHub。

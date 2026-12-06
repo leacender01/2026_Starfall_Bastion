@@ -15,40 +15,27 @@
     "minecraft:raw_iron",
     "minecraft:raw_copper",
     "minecraft:raw_gold",
-    "celestech:steel_ingot",
-    "celestech:steel_plate",
-    "celestech:titanium_plate",
-    "celestech:iridium_plate",
-    "celestech:solar_alloy_plate",
-    "celestech:degenerate_plate",
-    "celestech:basic_circuit",
-    "celestech:basic_analysis_chip",
-    "celestech:advanced_analysis_chip",
-    "celestech:security_core",
-    "celestech:nebula_core",
-    "celestech:forge_core",
-    "oritech:nickel_ingot",
-    "oritech:platinum_ingot",
-    "oritech:biosteel_ingot",
+    "starfall_bastion:refined_alloy_ingot",
+    "starfall_bastion:refined_alloy_crate",
     "mutantmonsters:creeper_shard",
     "mutantmonsters:endersoul_hand",
     "mutantmonsters:mutant_skeleton_skull",
+    "celestech:telemetry_chip_1",
+    "celestech:rocket_part",
+    "celestech:security_console",
     "lightmanscurrency:coin_copper",
     "lightmanscurrency:coin_iron",
     "lightmanscurrency:coin_gold",
     "tacz:gun_smith_table",
     "tacz:ammo_box",
-    "sophisticatedbackpacks:backpack",
     "lightmanscurrency:wallet_iron",
     "spikyspikes:iron_spike",
-    "celestech:holotablet",
-    "celestech:thermoelectric_generator",
-    "celestech:structure_assembler",
-    "celestech:structure_loader",
     "securitycraft:reinforced_stone_bricks",
-    "ae2:controller",
-    "fluxnetworks:flux_controller",
-    "tacz_turrets:laser_designator"
+    "tacz_turrets:laser_designator",
+    "oritech:iron_plating_block",
+    "oritech:carbon_plating_block",
+    "mffs:battery",
+    "mffs:coercion_deriver"
   ],
   "disabled_items": [
     "oritech:basic_generator_block",
@@ -59,101 +46,122 @@
     "oritech:reactor_controller"
   ],
   "tooltips": {
-    "oritech:basic_generator_block": "【已停用】發電統一由 CelesTech 恆星電網接管，請使用熱電發電機或恆星發電系統。",
-    "oritech:bio_generator_block": "【已停用】發電統一由 CelesTech 恆星電網接管。",
-    "oritech:fuel_generator_block": "【已停用】發電統一由 CelesTech 恆星電網接管。",
-    "oritech:lava_generator_block": "【已停用】發電統一由 CelesTech 恆星電網接管。",
-    "oritech:big_solar_panel_block": "【已停用】發電統一由 CelesTech 恆星電網接管。",
-    "oritech:reactor_controller": "【已停用】終局能源請使用 CelesTech 彭羅斯黑洞引擎。",
-    "celestech:star_radar": "【Tier 2 恆星能源核心】鎖定夜空恆星並配合恆星炮採集恆星物質。",
-    "celestech:penrose_engine": "【Tier 5 終局黑洞引擎】夷平敵方主堡戰略核彈的必要前置能源。",
+    "oritech:basic_generator_block": "【已停用】發電統一由基地電網與車隊後勤接管。",
+    "oritech:bio_generator_block": "【已停用】發電統一由基地電網接管。",
+    "oritech:fuel_generator_block": "【已停用】發電統一由基地電網接管。",
+    "oritech:lava_generator_block": "【已停用】發電統一由基地電網接管。",
+    "oritech:big_solar_panel_block": "【已停用】發電統一由基地電網接管。",
+    "oritech:reactor_controller": "【已停用】終局能源請升級基地核心彭羅斯黑洞引擎。",
     "mffs:projector": "【Tier 3 能量力場護盾】保護 Bastion Core 與城牆防線。",
-    "ballistix:nuclear": "【Tier 5 終局戰略核彈】需於敵方主堡外圍插下雷射信標並撐過 60 秒引爆通關。",
-    "buildinggadgets2:gadget_copy_paste": "【全息模組化城牆工具】複製基地標準城牆範本，一鍵全息貼上。",
-    "buildinggadgets2:gadget_exchanging": "【城牆原地升階工具】免拆除即可將舊城牆整片替換為高階裝甲牆。",
-    "structurize:sceptergold": "【3D 藍圖建築工具】對地右鍵預覽 23 套軍武城防藍圖，支援試算造價並直接扣信用幣施工。",
-    "lightmanscurrency:wallet_iron": "【戰術鐵錢包】按 [ 鍵開啟並可裝入 Curios 欄位，自動吸納 12 格內信用幣並支援藍圖扣款。",
+    "ballistix:nuclear": "【Tier 5 終局戰略核彈】需於敵方主堡外圍插下雷射信標並撐過 180 秒引爆通關（或於戰情沙盤掛載發射井實彈核平）。",
+    "lightmanscurrency:wallet_iron": "【戰術鐵錢包】可裝入 Curios 欄位，自動吸納 12 格內戰術信用幣。",
     "tacz:ammo_box": "【戰術彈藥箱】存放各類 TaCZ 子彈並隨身自動補彈，遠征與夜戰必備。",
-    "superbwarfare:container": "【載具集裝箱】放置於寬敞平坦空地後，持「撬棍」右鍵展開重裝戰車／戰機；潛行右鍵載具可回收。",
+    "superbwarfare:container": "【載具集裝箱】放置於寬敞平坦空地後，持「撬棍」右鍵展開裝甲車／直升機；潛行右鍵載具可回收。",
     "superbwarfare:crowbar": "【軍用撬棍】右鍵開啟載具集裝箱；潛行＋右鍵載具收回集裝箱；亦可擊發已裝彈迫擊砲。",
     "superbwarfare:drone": "【戰術偵察無人機】放置後以「遙控器」右鍵綁定，遠距偵查敵方主堡與高價值據點。",
     "superbwarfare:monitor": "【無人機遙控器】對已放置的無人機右鍵配對連線，切換遠程偵察視角。",
-    "ballistix:laserdesignator": "【終局核彈雷射標定器】鎖定敵方異變主堡啟動 60 秒核打擊倒數（非砲塔集火器）。",
+    "ballistix:laserdesignator": "【終局核彈雷射標定器】鎖定敵方異變主堡啟動 180 秒核打擊倒數（非砲塔集火器）。",
     "tacz_turrets:laser_designator": "【砲塔集火標定器】引導基地 TaCZ 哨戒砲塔優先射擊指定目標（非核彈標定器）。",
-    "tempad:tempad": "【個人相位傳送器】遠征 Ring 2–4 遭遇血月／夜襲或滿載戰利品時，一鍵急撤回基地防線。",
-    "starfall_bastion:repair_hammer": "【城牆／載具專用維修工具】右鍵破損城牆或城門修復結構與耐久；右鍵裝甲載具或砲塔進行戰地搶修。"
+    "starfall_bastion:repair_hammer": "【戰術工程維修槌】將預製工事從 0% 敲至 100%、修復受損城牆與載具，或潛行右鍵無損回收。",
+    "starfall_bastion:sapper_shovel": "【工兵戰術鍬】挖掘前線散兵坑（上限地表下 3 格）。",
+    "starfall_bastion:sapper_axe": "【工兵破障斧】快速清除地表樹木與障礙，整備戰線走廊。",
+    "starfall_bastion:refined_alloy_ingot": "【精煉合金錠】2.0 實體工業資源，用於工事築壘、載具軍火與系統升級。",
+    "starfall_bastion:refined_alloy_crate": "【精煉合金貨箱】由礦脈產出之重型實體貨箱，須透過地面貨車或護送車隊運回基地（1 箱 = 16 錠）。",
+    "starfall_bastion:foxhole_crate": "【散兵坑工兵貨箱】唯一允許於 180m 戰線走廊外部署的應急戰地掩體。",
+    "starfall_bastion:fort_frame": "【星殞預製工事框架】預製防禦結構起點，使用維修槌施工成型。",
+    "starfall_bastion:mg_emplacement": "【重機槍陣地貨箱】佈署固定式重機槍陣地並受防線保護。",
+    "starfall_bastion:field_artillery": "【野戰火砲陣地貨箱】佈署支援火砲陣地壓制遠處敵群與敵堡。",
+    "starfall_bastion:airdrop_beacon": "【戰術空投信標】於前線投擲呼叫軍需物資空投。",
+    "starfall_bastion:artillery_beacon": "【軌道砲擊信標】標記區域呼叫重火力飽和砲擊。"
   },
   "unified_tags": {
-    "forge:ingots/steel": "celestech:steel_ingot"
+    "starfall_bastion:refined_alloy": "starfall_bastion:refined_alloy_ingot"
   },
   "recipes": [
     {
-      "id": "tier1_copy_paste_gadget",
+      "id": "tier1_unpack_refined_alloy_crate",
+      "type": "shapeless",
+      "inputs": {
+        "starfall_bastion:refined_alloy_crate": 1
+      },
+      "outputs": {
+        "starfall_bastion:refined_alloy_ingot": 16
+      }
+    },
+    {
+      "id": "tier1_pack_refined_alloy_crate",
+      "type": "shapeless",
+      "inputs": {
+        "starfall_bastion:refined_alloy_ingot": 16
+      },
+      "outputs": {
+        "starfall_bastion:refined_alloy_crate": 1
+      }
+    },
+    {
+      "id": "tier1_repair_hammer",
       "type": "shapeless",
       "inputs": {
         "minecraft:iron_ingot": 4,
-        "minecraft:redstone": 2,
-        "minecraft:ender_pearl": 1
+        "starfall_bastion:refined_alloy_ingot": 2,
+        "minecraft:redstone": 1
       },
       "outputs": {
-        "buildinggadgets2:gadget_copy_paste": 1
+        "starfall_bastion:repair_hammer": 1
       }
     },
     {
-      "id": "tier1_exchanging_gadget",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:steel_ingot": 2,
-        "minecraft:redstone": 2,
-        "minecraft:diamond": 1
-      },
-      "outputs": {
-        "buildinggadgets2:gadget_exchanging": 1
-      }
-    },
-    {
-      "id": "tier1_deep_drill",
-      "type": "shapeless",
-      "inputs": {
-        "minecraft:iron_ingot": 6,
-        "celestech:basic_circuit": 1,
-        "oritech:nickel_ingot": 2
-      },
-      "outputs": {
-        "oritech:deep_drill_block": 1
-      }
-    },
-    {
-      "id": "tier1_oritech_laser_arm",
-      "type": "shapeless",
-      "inputs": {
-        "minecraft:iron_ingot": 4,
-        "oritech:nickel_ingot": 2,
-        "minecraft:redstone": 2,
-        "celestech:basic_circuit": 1
-      },
-      "outputs": {
-        "oritech:laser_arm_block": 1
-      }
-    },
-    {
-      "id": "tier1_oritech_target_designator",
+      "id": "tier1_sapper_shovel",
       "type": "shapeless",
       "inputs": {
         "minecraft:iron_ingot": 2,
-        "minecraft:copper_ingot": 2,
-        "minecraft:redstone": 2
+        "minecraft:oak_planks": 2,
+        "starfall_bastion:refined_alloy_ingot": 1
       },
       "outputs": {
-        "oritech:target_designator": 1
+        "starfall_bastion:sapper_shovel": 1
+      }
+    },
+    {
+      "id": "tier1_sapper_axe",
+      "type": "shapeless",
+      "inputs": {
+        "minecraft:iron_ingot": 3,
+        "minecraft:oak_planks": 2,
+        "starfall_bastion:refined_alloy_ingot": 1
+      },
+      "outputs": {
+        "starfall_bastion:sapper_axe": 1
+      }
+    },
+    {
+      "id": "tier1_foxhole_crate",
+      "type": "shapeless",
+      "inputs": {
+        "minecraft:oak_planks": 4,
+        "starfall_bastion:refined_alloy_ingot": 2
+      },
+      "outputs": {
+        "starfall_bastion:foxhole_crate": 1
+      }
+    },
+    {
+      "id": "tier1_fort_frame",
+      "type": "shapeless",
+      "inputs": {
+        "starfall_bastion:refined_alloy_ingot": 4,
+        "minecraft:stone": 4
+      },
+      "outputs": {
+        "starfall_bastion:fort_frame": 2
       }
     },
     {
       "id": "tier1_basic_turret",
       "type": "shapeless",
       "inputs": {
-        "minecraft:iron_ingot": 4,
-        "celestech:basic_circuit": 1,
+        "starfall_bastion:refined_alloy_ingot": 4,
+        "minecraft:redstone": 2,
         "minecraft:gunpowder": 2
       },
       "outputs": {
@@ -161,53 +169,15 @@
       }
     },
     {
-      "id": "tier1_recruit_barracks",
-      "type": "shapeless",
-      "inputs": {
-        "minecraft:oak_planks": 4,
-        "lightmanscurrency:coin_iron": 2,
-        "minecraft:iron_ingot": 2
-      },
-      "outputs": {
-        "recruits:recruit_block": 1
-      }
-    },
-    {
-      "id": "tier1_forge_core",
-      "type": "shapeless",
-      "inputs": {
-        "minecraft:iron_ingot": 4,
-        "celestech:steel_plate": 2,
-        "celestech:basic_circuit": 1,
-        "minecraft:redstone": 2
-      },
-      "outputs": {
-        "celestech:forge_core": 1
-      }
-    },
-    {
       "id": "tier1_auto_mechanic_table",
       "type": "shapeless",
       "inputs": {
         "minecraft:oak_planks": 4,
-        "minecraft:iron_ingot": 3,
-        "minecraft:copper_ingot": 1,
-        "celestech:basic_circuit": 1
+        "starfall_bastion:refined_alloy_ingot": 3,
+        "minecraft:copper_ingot": 2
       },
       "outputs": {
         "automobility:auto_mechanic_table": 1
-      }
-    },
-    {
-      "id": "tier1_structurize_buildtool",
-      "type": "shapeless",
-      "inputs": {
-        "minecraft:oak_planks": 2,
-        "minecraft:iron_ingot": 1,
-        "minecraft:copper_ingot": 1
-      },
-      "outputs": {
-        "structurize:sceptergold": 1
       }
     },
     {
@@ -222,63 +192,37 @@
       }
     },
     {
-      "id": "tier1_repair_hammer",
+      "id": "tier2_mg_emplacement",
       "type": "shapeless",
       "inputs": {
-        "minecraft:iron_ingot": 4,
-        "celestech:steel_ingot": 2,
-        "minecraft:redstone": 1
+        "starfall_bastion:refined_alloy_ingot": 6,
+        "minecraft:gunpowder": 4,
+        "lightmanscurrency:coin_iron": 2
       },
       "outputs": {
-        "starfall_bastion:repair_hammer": 1
+        "starfall_bastion:mg_emplacement": 1
       }
     },
     {
-      "id": "tier2_star_radar",
+      "id": "tier2_ammo_supply_crate",
       "type": "shapeless",
       "inputs": {
-        "celestech:steel_plate": 4,
-        "celestech:basic_analysis_chip": 1,
-        "celestech:basic_circuit": 2
+        "starfall_bastion:refined_alloy_ingot": 4,
+        "minecraft:gunpowder": 6
       },
       "outputs": {
-        "celestech:star_radar": 1
+        "starfall_bastion:ammo_supply_crate": 1
       }
     },
     {
-      "id": "tier2_stellar_cannon",
+      "id": "tier2_medical_supply_crate",
       "type": "shapeless",
       "inputs": {
-        "celestech:steel_plate": 6,
-        "celestech:forge_core": 1,
-        "celestech:star_radar": 1
+        "starfall_bastion:refined_alloy_ingot": 4,
+        "minecraft:gold_ingot": 2
       },
       "outputs": {
-        "celestech:stellar_cannon": 1
-      }
-    },
-    {
-      "id": "tier2_drone_hangar",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:steel_plate": 4,
-        "celestech:security_core": 1,
-        "mutantmonsters:creeper_shard": 1
-      },
-      "outputs": {
-        "celestech:drone_hangar": 1
-      }
-    },
-    {
-      "id": "tier2_surgery_chair",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:steel_plate": 4,
-        "mutantmonsters:creeper_shard": 1,
-        "celestech:basic_circuit": 2
-      },
-      "outputs": {
-        "celestech:surgery_chair": 1
+        "starfall_bastion:medical_supply_crate": 1
       }
     },
     {
@@ -286,23 +230,11 @@
       "type": "shapeless",
       "inputs": {
         "tacz_turrets:scrap_turret": 1,
-        "celestech:steel_plate": 4,
+        "starfall_bastion:refined_alloy_ingot": 6,
         "mutantmonsters:creeper_shard": 1
       },
       "outputs": {
         "tacz_turrets:modern_turret": 1
-      }
-    },
-    {
-      "id": "tier2_crossbow_barracks",
-      "type": "shapeless",
-      "inputs": {
-        "recruits:recruit_block": 1,
-        "celestech:steel_plate": 2,
-        "lightmanscurrency:coin_iron": 4
-      },
-      "outputs": {
-        "recruits:crossbowman_block": 1
       }
     },
     {
@@ -334,7 +266,7 @@
       "id": "tier2_landmine",
       "type": "shapeless",
       "inputs": {
-        "celestech:steel_plate": 2,
+        "starfall_bastion:refined_alloy_ingot": 2,
         "minecraft:gunpowder": 2,
         "minecraft:redstone": 1
       },
@@ -346,80 +278,69 @@
       "id": "tier2_rocket_launcher",
       "type": "shapeless",
       "inputs": {
-        "celestech:steel_plate": 4,
-        "celestech:basic_circuit": 1,
+        "starfall_bastion:refined_alloy_ingot": 4,
         "minecraft:gunpowder": 2,
-        "minecraft:redstone": 1
+        "minecraft:redstone": 2
       },
       "outputs": {
         "ballistix:rocketlauncher": 1
       }
     },
     {
-      "id": "tier3_rocket_shipyard",
+      "id": "tier3_airdrop_beacon",
       "type": "shapeless",
       "inputs": {
-        "celestech:titanium_plate": 4,
-        "celestech:advanced_analysis_chip": 1,
-        "celestech:nebula_core": 1
+        "starfall_bastion:refined_alloy_ingot": 4,
+        "celestech:telemetry_chip_1": 1,
+        "lightmanscurrency:coin_iron": 4
       },
       "outputs": {
-        "celestech:rocket_shipyard": 1
+        "starfall_bastion:airdrop_beacon": 1
       }
     },
     {
-      "id": "tier3_launch_platform",
+      "id": "tier3_artillery_beacon",
       "type": "shapeless",
       "inputs": {
-        "celestech:titanium_plate": 4,
-        "celestech:steel_plate": 3,
-        "celestech:basic_circuit": 2
+        "starfall_bastion:refined_alloy_ingot": 6,
+        "celestech:telemetry_chip_1": 1,
+        "mutantmonsters:endersoul_hand": 1
       },
       "outputs": {
-        "celestech:launch_platform": 1
+        "starfall_bastion:artillery_beacon": 1
       }
     },
     {
-      "id": "tier3_mffs_coercion_deriver",
+      "id": "tier3_field_artillery",
       "type": "shapeless",
       "inputs": {
-        "celestech:titanium_plate": 2,
-        "oritech:biosteel_ingot": 2,
-        "minecraft:quartz": 4
+        "starfall_bastion:refined_alloy_crate": 1,
+        "mutantmonsters:endersoul_hand": 1,
+        "minecraft:gunpowder": 8
       },
       "outputs": {
-        "mffs:coercion_deriver": 1
-      }
-    },
-    {
-      "id": "tier3_mffs_capacitor",
-      "type": "shapeless",
-      "inputs": {
-        "mffs:coercion_deriver": 1,
-        "celestech:steel_plate": 2
-      },
-      "outputs": {
-        "mffs:fortron_capacitor": 1
+        "starfall_bastion:field_artillery": 1
       }
     },
     {
       "id": "tier3_mffs_projector",
       "type": "shapeless",
       "inputs": {
-        "mffs:fortron_capacitor": 1,
+        "mffs:coercion_deriver": 1,
+        "mffs:battery": 1,
         "mutantmonsters:endersoul_hand": 1,
-        "celestech:advanced_analysis_chip": 1
+        "celestech:telemetry_chip_1": 1
       },
       "outputs": {
         "mffs:projector": 1
       }
     },
     {
-      "id": "tier3_tactical_turret",
+      "id": "tier3_industrial_turret",
       "type": "shapeless",
       "inputs": {
         "tacz_turrets:modern_turret": 1,
-        "celestech:titanium_plate": 2,
+        "starfall_bastion:refined_alloy_ingot": 8,
         "mutantmonsters:endersoul_hand": 1
       },
       "outputs": {
@@ -427,50 +348,11 @@
       }
     },
     {
-      "id": "tier3_quantum_circuit",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:basic_circuit": 2,
-        "celestech:advanced_analysis_chip": 1,
-        "celestech:iridium_plate": 2,
-        "minecraft:ender_pearl": 2,
-        "oritech:platinum_ingot": 2
-      },
-      "outputs": {
-        "celestech:quantum_circuit": 1
-      }
-    },
-    {
-      "id": "tier4_dark_matter",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:nebula_core": 1,
-        "celestech:iridium_plate": 2,
-        "minecraft:obsidian": 4,
-        "minecraft:ender_pearl": 2
-      },
-      "outputs": {
-        "celestech:dark_matter": 1
-      }
-    },
-    {
-      "id": "tier3_tempad",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:quantum_circuit": 1,
-        "minecraft:ender_pearl": 2,
-        "oritech:platinum_ingot": 1
-      },
-      "outputs": {
-        "tempad:tempad": 1
-      }
-    },
-    {
       "id": "tier3_sbw_drone",
       "type": "shapeless",
       "inputs": {
-        "celestech:titanium_plate": 2,
-        "celestech:basic_circuit": 1,
+        "starfall_bastion:refined_alloy_ingot": 4,
+        "celestech:telemetry_chip_1": 1,
         "minecraft:iron_ingot": 3
       },
       "outputs": {
@@ -481,9 +363,8 @@
       "id": "tier3_sam_turret",
       "type": "shapeless",
       "inputs": {
-        "celestech:titanium_plate": 3,
-        "celestech:advanced_analysis_chip": 1,
-        "celestech:basic_circuit": 2,
+        "starfall_bastion:refined_alloy_ingot": 6,
+        "celestech:telemetry_chip_1": 1,
         "minecraft:gunpowder": 2
       },
       "outputs": {
@@ -494,33 +375,20 @@
       "id": "tier3_ciws_turret",
       "type": "shapeless",
       "inputs": {
-        "celestech:titanium_plate": 3,
-        "celestech:steel_plate": 2,
-        "celestech:advanced_analysis_chip": 1,
-        "celestech:basic_circuit": 2
+        "starfall_bastion:refined_alloy_ingot": 8,
+        "celestech:telemetry_chip_1": 1,
+        "minecraft:redstone": 4
       },
       "outputs": {
         "ballistix:ciwsturret": 1
       }
     },
     {
-      "id": "tier4_stellar_fabricator",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:iridium_plate": 4,
-        "celestech:quantum_circuit": 2,
-        "mutantmonsters:mutant_skeleton_skull": 1
-      },
-      "outputs": {
-        "celestech:stellar_fabricator": 1
-      }
-    },
-    {
       "id": "tier4_advanced_neural_visor",
       "type": "shapeless",
       "inputs": {
-        "celestech:solar_alloy_plate": 2,
-        "celestech:advanced_analysis_chip": 1,
+        "starfall_bastion:refined_alloy_ingot": 6,
+        "celestech:telemetry_chip_1": 1,
         "mutantmonsters:mutant_skeleton_skull": 1
       },
       "outputs": {
@@ -528,71 +396,35 @@
       }
     },
     {
-      "id": "tier4_advanced_turret",
+      "id": "tier4_exo_chestplate",
+      "type": "shapeless",
+      "inputs": {
+        "oritech:carbon_plating_block": 4,
+        "starfall_bastion:refined_alloy_crate": 1,
+        "mutantmonsters:mutant_skeleton_skull": 1
+      },
+      "outputs": {
+        "oritech:exo_chestplate": 1
+      }
+    },
+    {
+      "id": "tier4_tactical_turret",
       "type": "shapeless",
       "inputs": {
         "tacz_turrets:industrial_turret": 1,
-        "celestech:iridium_plate": 2,
-        "celestech:quantum_circuit": 1
+        "starfall_bastion:refined_alloy_crate": 1,
+        "celestech:telemetry_chip_1": 1
       },
       "outputs": {
         "tacz_turrets:tactical_turret": 1
       }
     },
     {
-      "id": "tier5_supernova_chamber",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:degenerate_plate": 4,
-        "celestech:stellar_fabricator": 1,
-        "celestech:nebula_core": 2
-      },
-      "outputs": {
-        "celestech:supernova_chamber": 1
-      }
-    },
-    {
-      "id": "tier5_gravitational_collapser",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:supernova_chamber": 1,
-        "celestech:degenerate_plate": 4,
-        "celestech:quantum_circuit": 2
-      },
-      "outputs": {
-        "celestech:gravitational_collapser": 1
-      }
-    },
-    {
-      "id": "tier5_penrose_engine",
-      "type": "shapeless",
-      "inputs": {
-        "celestech:gravitational_collapser": 1,
-        "celestech:iridium_plate": 4,
-        "celestech:solar_alloy_plate": 4
-      },
-      "outputs": {
-        "celestech:penrose_engine": 1
-      }
-    },
-    {
-      "id": "tier5_ultimate_turret",
-      "type": "shapeless",
-      "inputs": {
-        "tacz_turrets:industrial_turret": 1,
-        "celestech:degenerate_plate": 2,
-        "celestech:quantum_circuit": 2
-      },
-      "outputs": {
-        "tacz_turrets:tactical_turret": 2
-      }
-    },
-    {
       "id": "tier5_ballistix_silo",
       "type": "shapeless",
       "inputs": {
-        "celestech:titanium_plate": 4,
-        "celestech:quantum_circuit": 2,
+        "starfall_bastion:refined_alloy_crate": 2,
+        "celestech:rocket_part": 1,
         "minecraft:obsidian": 3
       },
       "outputs": {
@@ -603,9 +435,9 @@
       "id": "tier5_ballistix_missile",
       "type": "shapeless",
       "inputs": {
-        "celestech:steel_plate": 3,
+        "starfall_bastion:refined_alloy_ingot": 8,
         "minecraft:gunpowder": 4,
-        "celestech:basic_circuit": 2
+        "celestech:rocket_part": 1
       },
       "outputs": {
         "ballistix:missiletier3": 1
@@ -615,8 +447,8 @@
       "id": "tier5_endgame_nuclear_warhead",
       "type": "shapeless",
       "inputs": {
-        "celestech:penrose_engine": 1,
         "ballistix:missiletier3": 1,
+        "celestech:rocket_part": 2,
         "mutantmonsters:mutant_skeleton_skull": 2
       },
       "outputs": {
@@ -627,8 +459,8 @@
       "id": "tier5_ballistix_control_panel",
       "type": "shapeless",
       "inputs": {
-        "celestech:quantum_circuit": 2,
-        "celestech:steel_plate": 4,
+        "starfall_bastion:refined_alloy_ingot": 6,
+        "celestech:telemetry_chip_1": 1,
         "minecraft:redstone": 2
       },
       "outputs": {
@@ -639,7 +471,7 @@
       "id": "tier5_ballistix_support_frame",
       "type": "shapeless",
       "inputs": {
-        "celestech:steel_plate": 4,
+        "starfall_bastion:refined_alloy_ingot": 8,
         "minecraft:obsidian": 2
       },
       "outputs": {
@@ -650,8 +482,8 @@
       "id": "tier5_ballistix_laser_designator",
       "type": "shapeless",
       "inputs": {
-        "celestech:advanced_analysis_chip": 1,
-        "celestech:titanium_plate": 2,
+        "celestech:telemetry_chip_1": 1,
+        "starfall_bastion:refined_alloy_ingot": 4,
         "minecraft:redstone": 2
       },
       "outputs": {

@@ -1,12 +1,15 @@
 package com.starfall.bridge.client;
 
+import com.starfall.bridge.StarfallHoloNetwork;
 import com.starfall.bridge.StarfallHoloNetwork.SyncTelemetryPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 public final class StarfallBastionControlScreen extends Screen {
@@ -680,7 +683,7 @@ public final class StarfallBastionControlScreen extends Screen {
                 relocateConfirmUntilMs = System.currentTimeMillis() + 15000L;
                 playClick(mc);
                 if (mc != null) {
-                    StarfallClientCommands.sendBastionCommand("bastion relocate arm");
+                    dispatchCommand("bastion relocate arm");
                 }
                 return true;
             }
@@ -688,7 +691,7 @@ public final class StarfallBastionControlScreen extends Screen {
             playSuccess(mc);
             this.onClose();
             if (mc != null) {
-                StarfallClientCommands.sendBastionCommand("bastion relocate confirm");
+                dispatchCommand("bastion relocate confirm");
             }
             return true;
         }
@@ -720,8 +723,12 @@ public final class StarfallBastionControlScreen extends Screen {
             playClick(mc);
         }
         this.onClose();
-        if (mc != null && command != null && !command.isEmpty()) {
-            StarfallClientCommands.sendBastionCommand(command);
+        if (mc != null && mc.player != null && command != null && !command.isEmpty()) {
+            String escaped = command.replace("\\", "\\\\").replace("\"", "\\\"");
+            PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
+                    "bastion_control", "execute", mc.player.blockPosition(), -1,
+                    "{\"command\":\"" + escaped + "\"}"
+            ));
         }
     }
 

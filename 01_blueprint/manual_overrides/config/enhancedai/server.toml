@@ -1,21 +1,21 @@
 "Enable Animals" = false
 "Enable Blazes" = true
 "Enable Bugs" = true
-"Enable Creepers" = true
+"Enable Creepers" = false
 "Enable Drowned" = true
-"Enable Endermen" = true
-"Enable Ghast" = true
-"Enable Illagers" = true
+"Enable Endermen" = false
+"Enable Ghast" = false
+"Enable Illagers" = false
 "Enable Mobs" = true
 "Enable Phantoms" = true
-"Enable Shulkers" = true
+"Enable Shulkers" = false
 "Enable Skeletons" = true
-"Enable Slimes" = true
-"Enable Snow Golems" = true
+"Enable Slimes" = false
+"Enable Snow Golems" = false
 "Enable Spiders" = true
-"Enable Villagers" = true
-"Enable Warden" = true
-"Enable Witches" = true
+"Enable Villagers" = false
+"Enable Warden" = false
+"Enable Witches" = false
 
 [Animals]
 	#Make animals fight back or be scared by players. Use the entity type tag enhancedai:animal/scared_attack/can_be_neutral, enhancedai:animal/scared_attack/can_be_hostile, and enhancedai:animal/scared_attack/can_be_scared_by_players to add/remove animals.
@@ -594,7 +594,7 @@
 		#If true, entity types in the enhancedai:mobs/vehicle_anti_cheese/prevent_riding tag will not be able to mount vehicles in `enhancedai:mobs/vehicle_anti_cheese/valid_vehicles`.
 		"Prevent riding vehicles" = false
 		#If true, entity types in the enhancedai:mobs/vehicle_anti_cheese/break_vehicle tag will get an AI to break vehicles in `enhancedai:mobs/vehicle_anti_cheese/valid_vehicles` tag.
-		"Break vehicles" = true
+		"Break vehicles" = false
 
 	#Mobs will run away from exploding creepers / TNT. Only entity types in `enhancedai:mobs/can_run_from_explosions` tag will be affected by this feature
 	[Mobs."Avoid explosions"]

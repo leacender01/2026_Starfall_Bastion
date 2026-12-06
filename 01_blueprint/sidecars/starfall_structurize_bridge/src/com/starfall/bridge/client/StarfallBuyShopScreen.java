@@ -8,10 +8,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -238,7 +240,7 @@ public final class StarfallBuyShopScreen extends Screen {
 
             String rawHint = (catalog != null && catalog.emptyHint() != null && !catalog.emptyHint().isEmpty())
                     ? catalog.emptyHint()
-                    : "§f請先提升基地或商人等級；可點擊上方 [1]~[4] 切換分頁或輸入 §b/bastion guide§f。";
+                    : "§f請先提升基地或軍需站等級；可點擊上方 [1]~[4] 切換分頁或查看各分區終端機。";
             List<FormattedCharSequence> wrapped = this.font.split(Component.literal(rawHint), Math.max(120, ecW - 32));
             int lineY = ecY + 36;
             int maxLines = Math.max(1, (ecH - 64) / 12);
@@ -532,8 +534,12 @@ public final class StarfallBuyShopScreen extends Screen {
     }
 
     private static void sendCmd(Minecraft mc, String cmd) {
-        if (mc != null && cmd != null && !cmd.isEmpty()) {
-            StarfallClientCommands.sendBastionCommand(cmd);
+        if (mc != null && mc.player != null && cmd != null && !cmd.isEmpty()) {
+            String escaped = cmd.replace("\\", "\\\\").replace("\"", "\\\"");
+            PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
+                    "shop", "execute", mc.player.blockPosition(), -1,
+                    "{\"command\":\"" + escaped + "\"}"
+            ));
         }
     }
 

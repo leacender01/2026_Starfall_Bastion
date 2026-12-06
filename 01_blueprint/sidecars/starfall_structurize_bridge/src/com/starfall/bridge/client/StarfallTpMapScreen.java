@@ -1,12 +1,15 @@
 package com.starfall.bridge.client;
 
+import com.starfall.bridge.StarfallHoloNetwork;
 import com.starfall.bridge.client.StarfallWaypointPrefs.MapWaypoint;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -60,7 +63,7 @@ public final class StarfallTpMapScreen extends Screen {
         StarfallCelesTheme.drawChassis(gg, left, top, panelW, panelH, StarfallCelesTheme.CYAN_INFO);
         StarfallCelesTheme.drawHeaderBar(gg, left, top, panelW, 24, StarfallCelesTheme.CYAN_INFO, false);
 
-        gg.drawString(this.font, "§b§l[Tempad 戰術小地圖傳送] §f點擊亮點直接時間門躍遷", left + 10, top + 8, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawString(this.font, "§b§l[星殞折躍網路] §f點擊友軍基地或據點傳送", left + 10, top + 8, StarfallCelesTheme.TEXT_BRIGHT);
 
         int mapSize = Math.min(panelH - 58, 224);
         int mapX = left + 10;
@@ -206,7 +209,7 @@ public final class StarfallTpMapScreen extends Screen {
         }
 
         if (teleportList.isEmpty()) {
-            gg.drawString(this.font, "§7暫無節點（請先建置時間門）", listX + 6, listY + 26, StarfallCelesTheme.GRAY);
+            gg.drawString(this.font, "§7暫無節點（請先建置戰術傳送樞紐）", listX + 6, listY + 26, StarfallCelesTheme.GRAY);
         }
 
         // Bottom controls & hover tooltip
@@ -252,7 +255,7 @@ public final class StarfallTpMapScreen extends Screen {
             if (w.tpCmd != null && !w.tpCmd.isEmpty()) {
                 playClick(mc);
                 this.onClose();
-                StarfallClientCommands.sendBastionCommand(w.tpCmd);
+                dispatchTpAction(mc, w);
                 return true;
             }
         }
@@ -261,7 +264,7 @@ public final class StarfallTpMapScreen extends Screen {
             if (w.tpCmd != null && !w.tpCmd.isEmpty()) {
                 playClick(mc);
                 this.onClose();
-                StarfallClientCommands.sendBastionCommand(w.tpCmd);
+                dispatchTpAction(mc, w);
                 return true;
             }
         }
@@ -276,6 +279,17 @@ public final class StarfallTpMapScreen extends Screen {
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private static void dispatchTpAction(Minecraft mc, MapWaypoint w) {
+        if (w == null) return;
+        String escapedCmd = w.tpCmd == null ? "" : w.tpCmd.replace("\\", "\\\\").replace("\"", "\\\"");
+        String escapedName = w.name == null ? "" : w.name.replace("\\", "\\\\").replace("\"", "\\\"");
+        String json = "{\"x\":" + w.x + ",\"y\":" + w.y + ",\"z\":" + w.z
+                + ",\"name\":\"" + escapedName + "\",\"command\":\"" + escapedCmd + "\"}";
+        PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
+                "tp_map", "teleport_node", new BlockPos(w.x, w.y, w.z), -1, json
+        ));
     }
 
     private static int pinColor(MapWaypoint w) {

@@ -151,9 +151,6 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
     if (!_sb_p.getBoolean("sb_minefield_built") && _sb_wallLv >= 2) {
       _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"minecraft:iron_ingot",count:8},sell:{id:"securitycraft:claymore",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[SecurityCraft 智慧雷區] 12組零誤傷外門自動反步兵雷 (鐵×8)\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"security_minefield",sb_refund_iron:4,sb_refund_mat:"minecraft:iron_ingot",sb_refund_mat_cnt:8,sb_refund_mat_label:"鐵錠×8"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    if (!_sb_p.getBoolean("sb_tempad_built") && _sb_wallLv >= 2 && _sb_pLvC >= 1) {
-      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"minecraft:copper_ingot",count:12},sell:{id:"tempad:timedoor_projector",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[Tempad 時間門網路] 核心/前哨/礦機瞬間調度傳送 (銅×12)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"tempad_network",sb_refund_iron:6,sb_refund_mat:"minecraft:copper_ingot",sb_refund_mat_cnt:12,sb_refund_mat_label:"銅錠×12"}}},maxUses:1,xp:0,rewardExp:0b}');
-    }
     let _empLvS = Math.max(0, _sb_p.getInt("sb_tech_emp_lv"));
     if (_empLvS < 3 && _sb_wallLv >= (_empLvS + 2) && _sb_pLvC >= (_empLvS + 1)) {
       let _empSpec = {
@@ -563,11 +560,12 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
 
   if (_sb_key === "eng_build") {
     return {
-      title: "§a§l[工程師] 維修槌・置換藍圖工具・裝甲建材",
+      title: "§a§l[工程師] 維修槌・工兵工具・裝甲建材",
       recipes: [
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"starfall_bastion:repair_hammer",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"buildinggadgets2:gadget_exchanging",count:1,components:{"buildinggadgets2:forge_energy":500000}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"structurize:sceptergold",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"starfall_bastion:sapper_shovel",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"starfall_bastion:sapper_axe",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"starfall_bastion:foxhole_crate",count:1},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_copper",count:3},sell:{id:"minecraft:deepslate_bricks",count:64},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"oritech:carbon_plating_block",count:32},maxUses:9999,xp:0,rewardExp:0b}',
         '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"superbwarfare:dragon_teeth",count:16},maxUses:9999,xp:0,rewardExp:0b}'
@@ -792,42 +790,27 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
 
   if (_sb_key === "tech_ae2") {
     let _r = [
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:redstone",count:4},sell:{id:"ae2:charged_certus_quartz_crystal",count:8},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:copper_ingot",count:4},sell:{id:"ae2:sky_stone_block",count:8},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:redstone",count:4},sell:{id:"ae2:fluix_glass_cable",count:16},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"ae2:crystal_resonance_generator",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"ae2:item_storage_cell_64k",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:redstone",count:2},sell:{id:"minecraft:ender_pearl",count:4},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:redstone",count:4},sell:{id:"tempad:timedoor_projector",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:1},buyB:{id:"minecraft:iron_ingot",count:2},sell:{id:"tempad:location_card",count:2},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:1},buyB:{id:"minecraft:copper_ingot",count:4},sell:{id:"tempad:chronon_cell",count:1},maxUses:9999,xp:0,rewardExp:0b}'
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:redstone",count:4},sell:{id:"minecraft:ender_pearl",count:4},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"starfall_bastion:refined_alloy_ingot",count:4},sell:{id:"celestech:telemetry_chip_1",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"starfall_bastion:refined_alloy_ingot",count:6},sell:{id:"starfall_bastion:airdrop_beacon",count:1},maxUses:9999,xp:0,rewardExp:0b}'
     ];
     if (_sb_wallLv >= 2) {
       _r.push(
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"tempad:chronomark",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"oritech:nickel_ingot",count:2},sell:{id:"tempad:time_steel",count:4},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"tempad:tempad",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:2},buyB:{id:"minecraft:copper_ingot",count:4},sell:{id:"tempad:card_wallet",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"minecraft:redstone",count:4},sell:{id:"tempad:location_broadcaster",count:1},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"starfall_bastion:refined_alloy_ingot",count:8},sell:{id:"celestech:security_console",count:1},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
     if (_sb_wallLv >= 3) {
       _r.push(
-        '{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"ae2:controller",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"ae2:drive",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:3},buyB:{id:"minecraft:redstone",count:4},sell:{id:"ae2:crafting_terminal",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:5},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"tempad:workstation",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"oritech:nickel_ingot",count:4},sell:{id:"tempad:metronome",count:1},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_iron",count:5},buyB:{id:"starfall_bastion:refined_alloy_ingot",count:8},sell:{id:"starfall_bastion:artillery_beacon",count:1},maxUses:9999,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:6},buyB:{id:"starfall_bastion:refined_alloy_crate",count:1},sell:{id:"celestech:rocket_part",count:1},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
     if (_sb_wallLv >= 4) {
       _r.push(
-        '{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"oritech:platinum_ingot",count:2},sell:{id:"fluxnetworks:flux_plug",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"oritech:platinum_ingot",count:2},sell:{id:"fluxnetworks:flux_point",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_iron",count:5},buyB:{id:"oritech:platinum_ingot",count:2},sell:{id:"tempad:chronon_battery",count:1},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_gold",count:1},buyB:{id:"starfall_bastion:refined_alloy_crate",count:1},sell:{id:"celestech:advanced_neural_visor",count:1},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
-    return { title: "§d§l[科技物資] 幣＋礦代工：AE2・Flux・科幻傳送", recipes: _r };
+    return { title: "§d§l[科技物資] 幣＋精煉合金：遙測・信標・護目鏡", recipes: _r };
   }
 
   if (_sb_key === "med_potions") {
@@ -854,19 +837,9 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       '{buy:{id:"lightmanscurrency:coin_copper",count:35},sell:{id:"minecraft:golden_apple",count:16},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"minecraft:golden_apple",count:32},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"minecraft:enchanted_golden_apple",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"minecraft:totem_of_undying",count:1},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[個人自動裝備] 基礎戰術背包 (入背槽)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"bp:backpack"}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[個人自動升級] 鐵製擴容背包 (保留原物)\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"bp:iron_backpack"}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"sophisticatedbackpacks:magnet_upgrade",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[自動裝入背包] 磁鐵吸物升級模組\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"bp_upg:magnet_upgrade"}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"sophisticatedbackpacks:feeding_upgrade",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[自動裝入背包] 自動餵食升級 (倒地自動暫停)\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"bp_upg:feeding_upgrade"}}},maxUses:9999,xp:0,rewardExp:0b}'
+      '{buy:{id:"lightmanscurrency:coin_iron",count:6},sell:{id:"minecraft:totem_of_undying",count:1},maxUses:9999,xp:0,rewardExp:0b}'
     ];
-    if (_sb_wallLv >= 3) {
-      _r.push('{buy:{id:"lightmanscurrency:coin_iron",count:8},sell:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[個人自動升級] 鑽石大型背包 (保留原物)\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"bp:diamond_backpack"}}},maxUses:9999,xp:0,rewardExp:0b}');
-    }
-    if (_sb_wallLv >= 4) {
-      _r.push('{buy:{id:"lightmanscurrency:coin_gold",count:1},buyB:{id:"lightmanscurrency:coin_iron",count:5},sell:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[個人自動升級] 地獄合金終極背包 (保留原物)\\",\\"color\\":\\"light_purple\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"bp:netherite_backpack"}}},maxUses:9999,xp:0,rewardExp:0b}');
-    }
-    return { title: "§a§l[戰地醫護] 大包裝金蘋果・個人自動背包升級", recipes: _r };
+    return { title: "§a§l[戰地醫護] 醫療包・防彈插板與軍需救急補給", recipes: _r };
   }
 
   if (_sb_key.indexOf("outpost_spec_") === 0) {
@@ -1155,19 +1128,16 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       '{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"superbwarfare:drone",count:1},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"superbwarfare:monitor",count:1},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:4},buyB:{id:"minecraft:iron_ingot",count:12},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:speedboat"}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_gold",count:2},buyB:{id:"oritech:nickel_ingot",count:12},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:ah_6"}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_gold",count:2},buyB:{id:"oritech:nickel_ingot",count:16},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"fcp:littlebird_armed"}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_gold",count:3},buyB:{id:"oritech:platinum_ingot",count:10},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:mi_28"}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_gold",count:4},buyB:{id:"oritech:platinum_ingot",count:12},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:a_10a"}}},maxUses:9999,xp:0,rewardExp:0b}'
+      '{buy:{id:"lightmanscurrency:coin_gold",count:2},buyB:{id:"starfall_bastion:refined_alloy_ingot",count:12},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:ah_6"}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_gold",count:2},buyB:{id:"starfall_bastion:refined_alloy_ingot",count:16},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"fcp:littlebird_armed"}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_gold",count:3},buyB:{id:"starfall_bastion:refined_alloy_crate",count:1},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:mi_28"}}},maxUses:9999,xp:0,rewardExp:0b}'
     ];
     if (_sb_wallLv >= 5) {
       _r.push(
-        '{buy:{id:"lightmanscurrency:coin_gold",count:4},buyB:{id:"oritech:platinum_ingot",count:16},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"fcp:ka52"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_gold",count:5},buyB:{id:"oritech:platinum_ingot",count:16},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:j_16"}}},maxUses:9999,xp:0,rewardExp:0b}',
-        '{buy:{id:"lightmanscurrency:coin_gold",count:6},buyB:{id:"oritech:platinum_ingot",count:24},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"superbwarfare:ac_130h"}}},maxUses:9999,xp:0,rewardExp:0b}'
+        '{buy:{id:"lightmanscurrency:coin_gold",count:4},buyB:{id:"starfall_bastion:refined_alloy_crate",count:2},sell:{id:"superbwarfare:container",count:1,components:{"minecraft:block_entity_data":{id:"superbwarfare:container",EntityType:"fcp:ka52"}}},maxUses:9999,xp:0,rewardExp:0b}'
       );
     }
-    return { title: "§6§l[載具官] 武裝直升機・戰機・無人機", recipes: _r };
+    return { title: "§6§l[載具官] 武裝直升機・快艇・無人機", recipes: _r };
   }
 
   if (_sb_key === "veh_heavy") {
@@ -1316,9 +1286,6 @@ function _sb_countMatchingItem(_sb_pl, _sb_targetStack) {
     if (_srv && typeof _sb_ae2CountItem === "function") {
       _sum += _sb_ae2CountItem(_srv.overworld(), _srv.persistentData, _sb_targetStack);
     }
-    if (_srv && typeof _sb_sharedPoolCount === "function") {
-      _sum += _sb_sharedPoolCount(_srv.overworld(), _srv.persistentData, String(_sb_targetStack.id || ""));
-    }
   } catch (_eAeCntS) {}
   return _sum;
 }
@@ -1350,9 +1317,6 @@ function _sb_consumeMatchingItem(_sb_pl, _sb_targetStack, _sb_needCount) {
       let _srv = _sb_pl.server;
       if (_srv && typeof _sb_ae2ConsumeItem === "function") {
         _rem -= _sb_ae2ConsumeItem(_srv.overworld(), _srv.persistentData, _sb_targetStack, _rem);
-      }
-      if (_rem > 0 && _srv && typeof _sb_sharedPoolConsume === "function") {
-        _rem -= _sb_sharedPoolConsume(_srv.overworld(), _srv.persistentData, String(_sb_targetStack.id || ""), _rem);
       }
     } catch (_eAeConsS) {}
   }
@@ -1556,9 +1520,6 @@ function _sb_buildShopInvSnap(_sb_srv, _sb_pl) {
           if (_sb_srv && typeof _sb_ae2CountItem === "function") {
             _ae += _sb_ae2CountItem(_sb_srv.overworld(), _sb_srv.persistentData, _target);
           }
-          if (_sb_srv && typeof _sb_sharedPoolCount === "function") {
-            _ae += _sb_sharedPoolCount(_sb_srv.overworld(), _sb_srv.persistentData, _tid);
-          }
         } catch (_eAeS) {}
         _ae2MatCache[_tcid] = _ae;
       }
@@ -1612,7 +1573,6 @@ function _sb_resolveOfferGuidance(_catKey, _tpl, _sb_p) {
       ct_rocket_shipyard: { desc: "建造太空船塢以發射軌道礦產輸出合約換取高階遙測晶片", prereq: "需圍牆 Lv3＋電網 Lv2＋AE2" },
       mffs_gate_shield: { desc: "於基地四門展開 2000 HP 優先抗傷 MFFS 力場護盾並自動回充", prereq: "需圍牆 Lv2＋電網 Lv2" },
       security_minefield: { desc: "於外門周圍布設 12 組零誤傷智慧反步兵雷區", prereq: "需圍牆 Lv2" },
-      tempad_network: { desc: "連結核心、前哨與礦機的 Tempad 時間門瞬間調度傳送網", prereq: "需圍牆 Lv2＋電網 Lv1" },
       res_miner_yield: { desc: "軌道研發：所有採礦機產出翻倍（×2）", prereq: "需太空船塢或圍牆 Lv3＋火箭組件×2" },
       res_turret_overclock: { desc: "軌道研發：全體砲塔傷害 +35% 且額外鎖定 +1 目標", prereq: "需太空船塢或圍牆 Lv3＋火箭組件×2" },
       res_guard_augments: { desc: "軌道研發：我方衛隊常駐抗性 I＋迅捷 I 強化", prereq: "需太空船塢或圍牆 Lv3＋火箭組件×2" },
@@ -1699,7 +1659,7 @@ function _sb_resolveOfferGuidance(_catKey, _tpl, _sb_p) {
     return { description: _desc || "裝甲載具貨櫃／彈藥／維修裝備，放置後右鍵展開載具", prereqHint: _prereq || "請預留空曠地坪展開，可用撬棍回收" };
   }
   if (_cat.indexOf("tech_") === 0) {
-    return { description: _desc || "礦產換取銀幣或以硬幣＋礦錠代工高階科技/AE2/Tempad 元件", prereqHint: _prereq || "可用於基地擴建、載具與軌道研發" };
+    return { description: _desc || "幣＋精煉合金換取戰術遙測晶片、信標與神經護目鏡", prereqHint: _prereq || "可用於基地擴建、載具與軌道研發" };
   }
   if (_cat.indexOf("eng_") === 0) {
     return { description: _desc || "自動化採礦、供電網路、防爆建材與 MFFS 力場防禦零件", prereqHint: _prereq || "建議搭配 [挖礦機] 與基地電網使用" };
@@ -1767,7 +1727,7 @@ function _sb_openCategoryShop(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _s
   if (_catalog.offers.length === 0) {
     _emptyHint = (typeof _sb_emptyShopHint === "function")
       ? String(_sb_emptyShopHint(_catKey, _sb_p, _sb_pl) || "")
-      : "§f這個分頁目前沒有可買項目：可能已全部解鎖，或需要更高的基地／商人等級。輸入 §b/bastion guide§f 查看解鎖條件。";
+      : "§f這個分頁目前沒有可買項目：可能已全部解鎖，或需要更高的基地／軍需等級。請於 3×3 戰略沙盤查看解鎖條件。";
     if (!_sb_fbMsg) {
       _sb_pl.tell("§e[商店] §f「" + _catalog.title + "§f」目前沒有可買項目。" + _emptyHint);
     }
@@ -2306,43 +2266,8 @@ function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
     return { ok: false, message: "§c前哨載具部署系統尚未載入" };
   }
 
-  if (_sb_kind.indexOf("bp:") === 0) {
-    let _bpBridge = _sb_cls("com.starfall.bridge.StarfallBackpackBridge");
-    if (!_bpBridge) return { ok: false, message: "§c背包個人升級橋接尚未就緒" };
-    let _itemPath = _sb_kind.substring(3);
-    let _resBp = String(_bpBridge.equipOrUpgradeBackpack(_sb_pl, "sophisticatedbackpacks:" + _itemPath) || "");
-    if (_resBp === "ALREADY_OWNED") {
-      return { ok: false, message: "§e你已擁有同階或更高階背包（已全額退款）！" };
-    }
-    if (_resBp === "OK_UPGRADED" || _resBp === "OK_EQUIPPED") {
-      return {
-        ok: true,
-        message: (_resBp === "OK_UPGRADED")
-          ? "§a✔ 個人背包已升級並自動保留原物穿戴於背部槽！"
-          : "§a✔ 個人戰術背包已自動穿戴於背部槽！"
-      };
-    }
-    return { ok: false, message: "§c個人背包裝備失敗：" + _resBp };
-  }
-
-  if (_sb_kind.indexOf("bp_upg:") === 0) {
-    let _bpBridgeU = _sb_cls("com.starfall.bridge.StarfallBackpackBridge");
-    if (!_bpBridgeU) return { ok: false, message: "§c背包個人升級橋接尚未就緒" };
-    let _upgPath = _sb_kind.substring(7);
-    let _resUpg = String(_bpBridgeU.installBackpackUpgrade(_sb_pl, "sophisticatedbackpacks:" + _upgPath) || "");
-    if (_resUpg === "NO_BACKPACK") {
-      return { ok: false, message: "§c請先裝備或購買一個個人背包再安裝此模組（已全額退款）！" };
-    }
-    if (_resUpg === "ALREADY_INSTALLED") {
-      return { ok: false, message: "§e你的個人背包已安裝此升級模組（已全額退款）！" };
-    }
-    if (_resUpg === "SLOTS_FULL") {
-      return { ok: false, message: "§c個人背包升級槽已滿，請先升級高階背包（已全額退款）！" };
-    }
-    if (_resUpg === "OK_INSTALLED") {
-      return { ok: true, message: "§a✔ 升級模組已自動嵌入你的個人背包並即時生效！" };
-    }
-    return { ok: false, message: "§c安裝背包升級失敗：" + _resUpg };
+  if (_sb_kind.indexOf("bp:") === 0 || _sb_kind.indexOf("bp_upg:") === 0) {
+    return { ok: false, message: "§e[系統更動] §f大背包已改版為軍械牆 4 兵種視覺戰術背飾（Curios 槽），不再提供額外擴容背包！" };
   }
 
   if (_sb_kind.indexOf("imp:") === 0) {
@@ -2462,4 +2387,22 @@ function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
   }
   return { ok: false, message: "§c未知動態升級指令" };
 }
+
+function _sb_refillSmartAmmoAndPlates(_sb_srv, _sb_pl) {
+  if (!_sb_srv || !_sb_pl) return { ok: false };
+  let _ow = _sb_srv.overworld();
+  let _p = _sb_srv.persistentData;
+  let _res = _sb_autoBuyLoadout(_sb_srv, _ow, _p, _sb_pl, null);
+  try {
+    // Ensure equipped chestplate / armor plates carry unbreakable durability protection
+    let _DC = _sb_cls("net.minecraft.core.component.DataComponents");
+    let _UB = _sb_cls("net.minecraft.world.item.component.Unbreakable");
+    let _chest = _sb_pl.getInventory().armor.get(2);
+    if (_chest && !_chest.isEmpty() && _DC && _UB) {
+      _chest.set(_DC.UNBREAKABLE, new _UB(true));
+    }
+  } catch (_eUb) {}
+  return _res;
+}
+
 

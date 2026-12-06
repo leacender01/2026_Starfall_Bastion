@@ -5,9 +5,26 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "CreateObbNullGuardMixin",
-    "MffsProjectorLightDeadlockMixin"
+    "MffsProjectorLightDeadlockMixin",
+    "MffsForceFieldBlockImplMixin",
+    "SuperbWarfareVehicleMixin",
+    "VehicleMotionUtilsMixin",
+    "ReviveEventServerMixin",
+    "BleedingMixin"
+  ],
+  "client": [
+    "ClientPreventGunClickMixin",
+    "AimKeyMixin",
+    "XaeroMinimapRendererMixin",
+    "XaeroRadarRendererMixin",
+    "XaeroWaypointTeleportMixin",
+    "XaeroMinimapProcessorMixin",
+    "XaeroWorldMapCaveTpMixin",
+    "XaeroWorldMapPlayerTeleporterMixin",
+    "NeatHealthBarRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   }
 }
+

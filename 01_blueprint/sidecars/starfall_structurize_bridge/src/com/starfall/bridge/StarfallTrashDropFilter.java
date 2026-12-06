@@ -142,6 +142,15 @@ public final class StarfallTrashDropFilter {
             "minecraft:pufferfish"
     );
 
+    private static final Set<String> SEALED_FIXED_WING_JETS = Set.of(
+            "superbwarfare:a_10a",
+            "superbwarfare:j_16",
+            "superbwarfare:ac_130h",
+            "superbwarfare:ju_87",
+            "superbwarfare:kv_16",
+            "superbwarfare:tom_6"
+    );
+
     private StarfallTrashDropFilter() {
     }
 
@@ -168,8 +177,29 @@ public final class StarfallTrashDropFilter {
         return "create".equals(ns) || "createbigcannons".equals(ns) || "ritchiesprojectilelib".equals(ns);
     }
 
+    public static boolean isSealedFixedWingJet(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (key == null) return false;
+        String id = key.toString();
+        if (SEALED_FIXED_WING_JETS.contains(id)) return true;
+        if ("superbwarfare:container".equals(id) || "superbwarfare:small_container".equals(id)) {
+            var beData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
+            if (beData != null) {
+                String entType = beData.copyTag().getString("EntityType");
+                if (SEALED_FIXED_WING_JETS.contains(entType)) return true;
+            }
+            var entData = stack.get(DataComponents.ENTITY_DATA);
+            if (entData != null) {
+                String entType = entData.copyTag().getString("id");
+                if (SEALED_FIXED_WING_JETS.contains(entType)) return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isWildTrashDrop(ItemStack stack) {
-        if (isBlockedCbcOrCreateNamespace(stack)) return true;
+        if (isBlockedCbcOrCreateNamespace(stack) || isSealedFixedWingJet(stack)) return true;
         if (isProtectedCustomItem(stack)) return false;
         ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         String id = key.toString();
@@ -180,7 +210,7 @@ public final class StarfallTrashDropFilter {
     }
 
     public static boolean isMobTrashDrop(ItemStack stack) {
-        if (isBlockedCbcOrCreateNamespace(stack)) return true;
+        if (isBlockedCbcOrCreateNamespace(stack) || isSealedFixedWingJet(stack)) return true;
         if (isProtectedCustomItem(stack)) return false;
         if (isWildTrashDrop(stack)) return true;
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
@@ -209,7 +239,7 @@ public final class StarfallTrashDropFilter {
     private static void onItemJoinLevel(EntityJoinLevelEvent event) {
         if (event == null || event.getLevel() == null || event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ItemEntity ie)) return;
-        if (isBlockedCbcOrCreateNamespace(ie.getItem())) {
+        if (isBlockedCbcOrCreateNamespace(ie.getItem()) || isSealedFixedWingJet(ie.getItem())) {
             event.setCanceled(true);
             FILTERED_COUNT.incrementAndGet();
             return;

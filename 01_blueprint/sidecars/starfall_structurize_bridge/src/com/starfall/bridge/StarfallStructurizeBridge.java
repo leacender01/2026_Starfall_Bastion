@@ -1,8 +1,7 @@
 package com.starfall.bridge;
 
-import com.ldtteam.structurize.api.RotationMirror;
-import com.ldtteam.structurize.blueprints.v1.Blueprint;
-import com.ldtteam.structurize.util.BlockInfo;
+import ballistix.api.blast.IBlast;
+import ballistix.api.event.BlastEvent;
 import io.github.lightman314.lightmanscurrency.api.capability.money.IMoneyHandler;
 import io.github.lightman314.lightmanscurrency.api.money.MoneyAPI;
 import io.github.lightman314.lightmanscurrency.api.money.value.MoneyValue;
@@ -23,6 +22,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -39,16 +39,19 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.NeoForge;
@@ -61,11 +64,14 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import voltaic.api.radiation.RadiationSystem;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -151,8 +157,18 @@ public class StarfallStructurizeBridge {
         MOB_TARGET_SELECTOR_FIELD = targetF;
     }
 
+    @FunctionalInterface
+    public interface TerminalNpcInteractHandler {
+        boolean handle(ServerPlayer sp, Entity target, InteractionHand hand);
+    }
+
+    private static volatile TerminalNpcInteractHandler terminalNpcHandler = null;
+
+    public static void registerTerminalNpcHandler(TerminalNpcInteractHandler handler) {
+        terminalNpcHandler = handler;
+    }
+
     public StarfallStructurizeBridge(IEventBus modEventBus) {
-        modEventBus.addListener(this::onCommonSetup);
         modEventBus.addListener(StarfallHoloNetwork::register);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onArrowJoinLevel);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onEntityTickPre);
@@ -163,6 +179,9 @@ public class StarfallStructurizeBridge {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onNpcEntityInteractSpecific);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onCreeperShardRightClick);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onExplosionDetonate);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onBallistixBlast);
+        NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onPostBlastRadWipeTick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onPortalSpawn);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onTurretJoinLevel);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, StarfallStructurizeBridge::onLivingIncomingDamage);
@@ -177,6 +196,7 @@ public class StarfallStructurizeBridge {
         StarfallBackpackBridge.init();
         StarfallUpdateBridge.init();
         StarfallCbcTurretBridge.init();
+        StarfallCreateMechanismController.init();
         if (FMLEnvironment.dist == Dist.CLIENT) {
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();
@@ -774,6 +794,12 @@ public class StarfallStructurizeBridge {
             handleTurretDirectClick(sp, event.getTarget(), event.getHand());
             return;
         }
+        TerminalNpcInteractHandler customHandler = terminalNpcHandler;
+        if (customHandler != null && customHandler.handle(sp, event.getTarget(), event.getHand())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+            return;
+        }
         String cat = resolveMerchantDefaultCat(event.getTarget());
         if (cat == null) return;
         event.setCanceled(true);
@@ -794,6 +820,12 @@ public class StarfallStructurizeBridge {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.CONSUME);
             handleTurretDirectClick(sp, event.getTarget(), event.getHand());
+            return;
+        }
+        TerminalNpcInteractHandler customHandler = terminalNpcHandler;
+        if (customHandler != null && customHandler.handle(sp, event.getTarget(), event.getHand())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
             return;
         }
         String cat = resolveMerchantDefaultCat(event.getTarget());
@@ -888,7 +920,8 @@ public class StarfallStructurizeBridge {
         Entity ent = event.getEntity();
         if (!isPlayerTurret(ent)) return;
         try {
-            ent.getClass().getMethod("setInfiniteAmmo", boolean.class).invoke(ent, true);
+            ent.getClass().getMethod("setInfiniteAmmo", boolean.class).invoke(ent, false);
+            assignTurretScoreboardTeam(ent);
             CompoundTag pd = persistentTag(ent);
             if (!pd.contains("sb_tur_gun_id")) {
                 ent.getClass().getMethod("setGunStack", ItemStack.class).invoke(ent, ItemStack.EMPTY);
@@ -900,6 +933,23 @@ public class StarfallStructurizeBridge {
                 }
             }
             applyTurretUpgrades(ent, pd.getInt("sb_tur_aim_lv"), pd.getInt("sb_tur_rof_lv"), 0, false, false);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void assignTurretScoreboardTeam(Entity turret) {
+        if (turret == null || !(turret.level() instanceof ServerLevel sl)) return;
+        try {
+            Scoreboard sb = sl.getScoreboard();
+            String teamId = turret.getTags().contains("sb_enemy_turret") ? "sb_enemies" : "sb_allies";
+            PlayerTeam team = sb.getPlayerTeam(teamId);
+            if (team == null) {
+                team = sb.addPlayerTeam(teamId);
+            }
+            String entry = turret.getScoreboardName();
+            if (sb.getPlayersTeam(entry) != team) {
+                sb.addPlayerToTeam(entry, team);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -945,7 +995,7 @@ public class StarfallStructurizeBridge {
             tag.putInt("sb_turret_acc_lv", Math.max(0, accLv));
             st.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
             turret.getClass().getMethod("setGunStack", ItemStack.class).invoke(turret, st);
-            turret.getClass().getMethod("setInfiniteAmmo", boolean.class).invoke(turret, true);
+            turret.getClass().getMethod("setInfiniteAmmo", boolean.class).invoke(turret, false);
             persistentTag(turret).putString("sb_tur_gun_id", gunId);
             return true;
         } catch (Throwable t) {
@@ -959,7 +1009,7 @@ public class StarfallStructurizeBridge {
         if (!isPlayerTurret(turret)) return false;
         ensureTurretReflection();
         try {
-            turret.getClass().getMethod("setInfiniteAmmo", boolean.class).invoke(turret, true);
+            turret.getClass().getMethod("setInfiniteAmmo", boolean.class).invoke(turret, false);
             if (turretRotSpeedField != null) {
                 Object accObj = turretRotSpeedField.get(null);
                 if (accObj instanceof EntityDataAccessor<?> acc) {
@@ -1050,6 +1100,16 @@ public class StarfallStructurizeBridge {
 
     private static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() == null || event.getEntity().level().isClientSide() || event.getSource() == null) return;
+        if (event.getSource().is(DamageTypes.IN_WALL)) {
+            CompoundTag relocPd = persistentTag(event.getEntity());
+            long nowTick = event.getEntity().level().getGameTime();
+            long safeUntil = relocPd.getLong("sb_reloc_safe_until");
+            if (safeUntil > nowTick || (event.getEntity().getTags().contains("sb_reloc_safe") && safeUntil >= nowTick)) {
+                event.setAmount(0.0f);
+                event.setCanceled(true);
+                return;
+            }
+        }
         if (StarfallServerHotpaths.shouldCancelFriendlyFire(event.getEntity(), event.getSource())) {
             event.setAmount(0.0f);
             event.setCanceled(true);
@@ -1673,25 +1733,6 @@ public class StarfallStructurizeBridge {
         }
     }
 
-    private void onCommonSetup(final FMLCommonSetupEvent event) {
-        event.enqueueWork(() -> {
-            StarfallStructurizeHandlers.registerAll();
-            LOGGER.info("[StarfallBastion] Structurize coin-paid survival blueprint handlers registered.");
-        });
-    }
-
-    static final class CostQuote {
-        final int solidBlocks;
-        final long copperCost;
-        final String label;
-
-        CostQuote(int solidBlocks, long copperCost, String label) {
-            this.solidBlocks = solidBlocks;
-            this.copperCost = copperCost;
-            this.label = label;
-        }
-    }
-
     static String formatCoins(long copper) {
         long rem = Math.max(0L, copper);
         if (rem == 0L) return "0 銅";
@@ -1713,132 +1754,6 @@ public class StarfallStructurizeBridge {
         sb.append(part);
     }
 
-    static CostQuote calcCost(Blueprint bp) {
-        int solid = 0;
-        if (bp != null) {
-            try {
-                List<BlockInfo> list = bp.getBlockInfoAsList();
-                for (int i = 0; i < list.size(); i++) {
-                    BlockInfo bi = list.get(i);
-                    if (bi == null) continue;
-                    BlockState st = bi.getState();
-                    if (st == null || st.isAir()) continue;
-                    ResourceLocation key = BuiltInRegistries.BLOCK.getKey(st.getBlock());
-                    String bid = key.toString();
-                    if (bid.startsWith("structurize:blocksubstitution")
-                            || bid.startsWith("structurize:blocksolidsubstitution")
-                            || bid.startsWith("structurize:blockfluidsubstitution")
-                            || bid.startsWith("structurize:blocktagsubstitution")
-                            || "minecraft:structure_void".equals(bid)) {
-                        continue;
-                    }
-                    solid++;
-                }
-            } catch (Throwable t) {
-                solid = 40;
-            }
-        }
-        long cost = Math.max(4L, Math.min(2000L, (solid + 9L) / 10L));
-        return new CostQuote(solid, cost, formatCoins(cost));
-    }
-
-    static boolean overlapsProtectedCoreOrBedrock(Level level, BlockPos pos, Blueprint bp, RotationMirror rotMir) {
-        try {
-            Blueprint probe = bp;
-            probe.setRotationMirror(rotMir, level);
-            BlockPos off = probe.getPrimaryBlockOffset();
-            int sx = probe.getSizeX();
-            int sy = probe.getSizeY();
-            int sz = probe.getSizeZ();
-            int minX = pos.getX() - off.getX();
-            int minY = pos.getY() - off.getY();
-            int minZ = pos.getZ() - off.getZ();
-            int maxX = Math.min(minX + sx, minX + 96);
-            int maxY = Math.min(minY + sy, minY + 64);
-            int maxZ = Math.min(minZ + sz, minZ + 96);
-            BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
-            for (int x = minX; x < maxX; x++) {
-                for (int z = minZ; z < maxZ; z++) {
-                    for (int y = minY; y < maxY; y++) {
-                        mpos.set(x, y, z);
-                        BlockState existing = level.getBlockState(mpos);
-                        ResourceLocation bid = BuiltInRegistries.BLOCK.getKey(existing.getBlock());
-                        String s = bid.toString();
-                        if ("minecraft:bedrock".equals(s)
-                                || "minecraft:beacon".equals(s)
-                                || "oritech:machine_core_7".equals(s)) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return false;
-    }
-
-    static List<BlockPos> collectBlueprintWorldPositions(Blueprint bp, BlockPos pos, RotationMirror rotMir, Level level) {
-        List<BlockPos> out = new ArrayList<>();
-        if (bp == null || pos == null || level == null) return out;
-        try {
-            bp.setRotationMirror(rotMir, level);
-            BlockPos base = pos.subtract(bp.getPrimaryBlockOffset());
-            List<BlockInfo> list = bp.getBlockInfoAsList();
-            for (int i = 0; i < list.size(); i++) {
-                BlockInfo bi = list.get(i);
-                if (bi == null || bi.getPos() == null) continue;
-                BlockState st = bi.getState();
-                if (st == null || st.isAir()) continue;
-                ResourceLocation key = BuiltInRegistries.BLOCK.getKey(st.getBlock());
-                String bid = key.toString();
-                if (bid.startsWith("structurize:blocksubstitution")
-                        || bid.startsWith("structurize:blocksolidsubstitution")
-                        || bid.startsWith("structurize:blockfluidsubstitution")
-                        || bid.startsWith("structurize:blocktagsubstitution")
-                        || "minecraft:structure_void".equals(bid)) {
-                    continue;
-                }
-                out.add(base.offset(bi.getPos()));
-            }
-        } catch (Throwable ignored) {
-        }
-        return out;
-    }
-
-    static boolean isBlueprintAlreadyBuilt(Blueprint bp, BlockPos pos, RotationMirror rotMir, Level level) {
-        if (bp == null || pos == null || level == null) return false;
-        try {
-            bp.setRotationMirror(rotMir, level);
-            BlockPos base = pos.subtract(bp.getPrimaryBlockOffset());
-            List<BlockInfo> list = bp.getBlockInfoAsList();
-            long total = 0L;
-            long matching = 0L;
-            for (int i = 0; i < list.size(); i++) {
-                BlockInfo bi = list.get(i);
-                if (bi == null || bi.getPos() == null) continue;
-                BlockState st = bi.getState();
-                if (st == null || st.isAir()) continue;
-                ResourceLocation key = BuiltInRegistries.BLOCK.getKey(st.getBlock());
-                String bid = key.toString();
-                if (bid.startsWith("structurize:blocksubstitution")
-                        || bid.startsWith("structurize:blocksolidsubstitution")
-                        || bid.startsWith("structurize:blockfluidsubstitution")
-                        || bid.startsWith("structurize:blocktagsubstitution")
-                        || "minecraft:structure_void".equals(bid)) {
-                    continue;
-                }
-                total++;
-                BlockPos wpos = base.offset(bi.getPos());
-                if (level.getBlockState(wpos).getBlock() == st.getBlock()) {
-                    matching++;
-                }
-            }
-            return total > 0L && (matching * 100L >= total * 90L);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
     /** Guard server entities against non-finite coordinates that hang AI line-of-sight raycasts. */
     private static void onEntityTickPre(EntityTickEvent.Pre event) {
         if (event == null) return;
@@ -1856,6 +1771,104 @@ public class StarfallStructurizeBridge {
         } else {
             LOGGER.warn("Discarded entity {} with non-finite pos ({}, {}, {}) before AI raycast", ent.getType(), x, y, z);
             ent.discard();
+        }
+    }
+
+    // --- B-02 Ballistix Intercept + Radiation Wipe + Dynamic Silo/Citadel Tickets ---
+    private static volatile AABB hqProtectionBounds = new AABB(-85.0, -64.0, -85.0, 85.0, 320.0, 85.0);
+    private static volatile AABB citadelFoundationBounds = null;
+    private static volatile BlockPos citadelStrikeCenter = null;
+    private static volatile double citadelStrikeRadiusSq = 56.0 * 56.0;
+    private static volatile java.util.function.Consumer<BlockPos> citadelNuclearStrikeCallback = null;
+    private static volatile int postBlastRadWipeTicks = 0;
+
+    private static void onPostBlastRadWipeTick(ServerTickEvent.Post event) {
+        if (event == null || postBlastRadWipeTicks <= 0) return;
+        postBlastRadWipeTicks--;
+        MinecraftServer srv = event.getServer();
+        if (srv == null) return;
+        for (ServerLevel sl : srv.getAllLevels()) {
+            try {
+                RadiationSystem.wipeAllSources(sl);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static void setHqProtectionBounds(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        hqProtectionBounds = new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    public static void setCitadelFoundationBounds(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        citadelFoundationBounds = new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    public static void setCitadelStrikeTarget(BlockPos center, double radius, java.util.function.Consumer<BlockPos> onStrike) {
+        citadelStrikeCenter = center == null ? null : center.immutable();
+        citadelStrikeRadiusSq = Math.max(16.0, radius) * Math.max(16.0, radius);
+        citadelNuclearStrikeCallback = onStrike;
+    }
+
+    public static void setBlastChunkTicket(ServerLevel level, BlockPos pos, boolean add) {
+        if (level == null || pos == null) return;
+        try {
+            ChunkPos cp = new ChunkPos(pos);
+            level.setChunkForced(cp.x, cp.z, add);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void onBallistixBlast(BlastEvent event) {
+        if (event == null || !(event.world instanceof ServerLevel sl) || event.iExplosion == null) return;
+        BlockPos pos = event.iExplosion.position;
+        if (pos == null) return;
+
+        // Clear all Voltaic/Ballistix radiation sources immediately + for 60 post-blast ticks
+        postBlastRadWipeTicks = Math.max(postBlastRadWipeTicks, 60);
+        try {
+            RadiationSystem.wipeAllSources(sl);
+        } catch (Throwable ignored) {
+        }
+
+        // Protect HQ core & foundations from accidental friendly or enemy Ballistix blasts
+        AABB hq = hqProtectionBounds;
+        if (hq != null && hq.inflate(16.0).contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) {
+            event.setCanceled(true);
+            sl.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.5f, 0.85f);
+            return;
+        }
+
+        // Check Citadel direct nuclear/ICBM strike
+        BlockPos citCenter = citadelStrikeCenter;
+        if (citCenter != null) {
+            double dx = (pos.getX() + 0.5) - (citCenter.getX() + 0.5);
+            double dz = (pos.getZ() + 0.5) - (citCenter.getZ() + 0.5);
+            if ((dx * dx + dz * dz) <= citadelStrikeRadiusSq) {
+                java.util.function.Consumer<BlockPos> cb = citadelNuclearStrikeCallback;
+                if (cb != null) {
+                    try {
+                        cb.accept(pos);
+                    } catch (Throwable t) {
+                        LOGGER.warn("[StarfallBastion] Citadel nuclear strike callback error: " + t);
+                    }
+                }
+            }
+        }
+
+        // Protect AC4 Citadel structural foundation ring
+        AABB citBox = citadelFoundationBounds;
+        if (citBox != null && citBox.contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) {
+            IBlast blastType = event.iExplosion.getBlastType();
+            String id = blastType != null && blastType.id() != null ? blastType.id().toString() : "";
+            if (!id.contains("nuclear") && !id.contains("antimatter")) {
+                event.setCanceled(true);
+            }
+        }
+    }
+
+    private static void onPortalSpawn(BlockEvent.PortalSpawnEvent event) {
+        if (event != null) {
+            event.setCanceled(true);
         }
     }
 }

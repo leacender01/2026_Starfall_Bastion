@@ -153,10 +153,10 @@ def lint_directory(target_dir: Path) -> dict[str, Any]:
 _LANG_ENTRY_ID_RE = re.compile(r"^(entity|block|item|effect|biome|enchantment|potion)\.([a-z0-9_]+)\.([a-z0-9_./-]+)$")
 _OVERRIDE_ID_STR_RE = re.compile(r"""["']([a-z][a-z0-9_]*:[a-z0-9_.-]+)["']""")
 _YAML_ITEM_ID_RE = re.compile(r"""^\s*-\s*['"]?([a-z][a-z0-9_]*:[a-z0-9_.-]+)['"]?\s*$""")
-_SB_READ_KEY_RE = re.compile(r"""\.(?:getInt|getBoolean|getString|getDouble|getFloat|contains)\(\s*["'](sb_[a-z0-9_]+)["']\s*[),]""")
+_SB_READ_KEY_RE = re.compile(r"""\.(?:getInt|getLong|getBoolean|getString|getDouble|getFloat|contains)\(\s*["'](sb_[a-z0-9_]+)["']\s*[),]""")
 _SB_TAGS_CONTAINS_RE = re.compile(r"""\.tags\.contains\(\s*["'](sb_[a-z0-9_]+)["']\s*\)""")
-_SB_WRITE_KEY_RE = re.compile(r"""\.(?:putInt|putBoolean|putString|putDouble|putFloat)\(\s*["'](sb_[a-z0-9_]+)["']\s*,""")
-_SB_PREFIX_WRITE_RE = re.compile(r"""\.(?:putInt|putBoolean|putString|putDouble|putFloat|addTag)\(\s*["'](sb_[a-z0-9_]+_)["']\s*\+""")
+_SB_WRITE_KEY_RE = re.compile(r"""\.(?:putInt|putLong|putBoolean|putString|putDouble|putFloat)\(\s*["'](sb_[a-z0-9_]+)["']\s*,""")
+_SB_PREFIX_WRITE_RE = re.compile(r"""\.(?:putInt|putLong|putBoolean|putString|putDouble|putFloat|addTag)\(\s*["'](sb_[a-z0-9_]+_)["']\s*\+""")
 _SB_TAG_LITERAL_RE = re.compile(r"""(?:addTag\(\s*|tags\s*(?:=|:)\s*\[[^\]]*|\[[^\]]*)["'](sb_[a-z0-9_]+)["']""")
 _SB_SNBT_FIELD_RE = re.compile(r"""\b(sb_[a-z0-9_]+)\s*:""")
 
@@ -168,7 +168,6 @@ _SKIP_NAMESPACES: frozenset[str] = frozenset({
     "enhancedai",
     "improvedmobs",
     "playerrevive",
-    "hordes",
     "http",
     "https",
     "file",
@@ -179,6 +178,34 @@ _SKIP_NAMESPACES: frozenset[str] = frozenset({
     "neoforge",
     "forge",
     "c",
+})
+
+_REMOVED_MOD_NAMESPACES: frozenset[str] = frozenset({
+    "structurize",
+    "buildinggadgets2",
+    "tempad",
+    "blockui",
+    "domum_ornamentum",
+    "sophisticatedbackpacks",
+    "sophisticatedcore",
+    "ftbultimine",
+    "bridgingmod",
+    "ftbessentials",
+    "ftbquests",
+    "ftbchunks",
+    "ftbteams",
+    "ftblibrary",
+    "abandoned_city_buildings",
+    "recruits",
+    "corpse",
+    "lootr",
+    "craftingtweaks",
+    "polymorph",
+    "longerdays",
+    "roadweaver",
+    "incontrol",
+    "hordes",
+    "atlaslib",
 })
 
 _KNOWN_VANILLA_AND_NON_LANG_IDS: frozenset[str] = frozenset({
@@ -277,9 +304,6 @@ _KNOWN_VANILLA_AND_NON_LANG_IDS: frozenset[str] = frozenset({
     "minecraft:long_fire_resistance",
     "minecraft:long_night_vision",
     "minecraft:long_regeneration",
-    "recruits:patrol_leader",
-    "recruits:villager_noble",
-    "buildinggadgets2:forge_energy",
     "celestech:stellar_casing_2",
     "celestech:stellar_casing_3",
 })
@@ -362,15 +386,21 @@ def load_extended_registry_truth(pack_dir: Path) -> tuple[set[str], set[str]]:
                             truth.add(f"{ns}:{jf.stem}")
 
     # Extract non-lang vehicle/turret/block/loot-modifier registry IDs directly from bundled mod JARs
-    mods_dir = pack_dir / "03_instance" / "client" / "mods"
-    if not os.path.isdir(win_long_path(mods_dir)):
-        mods_dir = pack_dir / "03_instance" / "server" / "mods"
-    if os.path.isdir(win_long_path(mods_dir)):
-        sbw_re = re.compile(r"^assets/superbwarfare/sbw/vehicles/([a-z0-9_.-]+)\.json$")
-        tacz_blk_re = re.compile(r"^assets/tacz/custom/[^/]+/data/tacz/index/blocks/([a-z0-9_.-]+)\.json$")
-        tacz_lm_re = re.compile(r"^data/tacz/loot_modifiers/([a-z0-9_.-]+)\.json$")
-        oritech_bs_re = re.compile(r"^assets/oritech/blockstates/([a-z0-9_.-]+)\.json$")
+    seen_jars: set[str] = set()
+    sbw_re = re.compile(r"^assets/superbwarfare/sbw/vehicles/([a-z0-9_.-]+)\.json$")
+    tacz_blk_re = re.compile(r"^assets/tacz/custom/[^/]+/data/tacz/index/blocks/([a-z0-9_.-]+)\.json$")
+    tacz_lm_re = re.compile(r"^data/tacz/loot_modifiers/([a-z0-9_.-]+)\.json$")
+    oritech_bs_re = re.compile(r"^assets/oritech/blockstates/([a-z0-9_.-]+)\.json$")
+    for mods_dir in (
+        pack_dir / "03_instance" / "client" / "mods",
+        pack_dir / "03_instance" / "server" / "mods",
+    ):
+        if not os.path.isdir(win_long_path(mods_dir)):
+            continue
         for jar_p in mods_dir.glob("*.jar"):
+            if jar_p.name in seen_jars:
+                continue
+            seen_jars.add(jar_p.name)
             nl = jar_p.name.lower()
             if not any(tag in nl for tag in ("superbwarfare", "tacz", "oritech")):
                 continue
@@ -389,14 +419,18 @@ def load_extended_registry_truth(pack_dir: Path) -> tuple[set[str], set[str]]:
             except Exception:
                 continue
 
-    # Load vanilla 1.21.1 lang keys (block/entity/effect/biome/enchantment/potion) from Prism MC client-extra jar
+    # Load vanilla 1.21.1 lang keys (block/entity/effect/biome/enchantment/potion) from MC extra jar (client or server)
+    extra_jar_dirs: list[Path] = []
     appdata = os.environ.get("APPDATA", "").strip()
     if appdata:
-        mc_client_dir = Path(appdata) / "PrismLauncher" / "libraries" / "net" / "minecraft" / "client"
-        if os.path.isdir(win_long_path(mc_client_dir)):
-            for extra_jar in sorted(mc_client_dir.rglob("*-extra.jar"))[-1:]:
+        extra_jar_dirs.append(Path(appdata) / "PrismLauncher" / "libraries" / "net" / "minecraft" / "client")
+    extra_jar_dirs.append(pack_dir / "03_instance" / "server" / "libraries" / "net" / "minecraft" / "server")
+    for mc_lib_dir in extra_jar_dirs:
+        if os.path.isdir(win_long_path(mc_lib_dir)):
+            found_extra = sorted(mc_lib_dir.rglob("*-extra.jar"))
+            if found_extra:
                 try:
-                    with zipfile.ZipFile(win_long_path(extra_jar)) as zf:
+                    with zipfile.ZipFile(win_long_path(found_extra[-1])) as zf:
                         if "assets/minecraft/lang/en_us.json" in zf.namelist():
                             v_data = json.loads(zf.read("assets/minecraft/lang/en_us.json").decode("utf-8", errors="replace"))
                             if isinstance(v_data, dict):
@@ -404,6 +438,7 @@ def load_extended_registry_truth(pack_dir: Path) -> tuple[set[str], set[str]]:
                                     m = _LANG_ENTRY_ID_RE.match(str(k))
                                     if m:
                                         truth.add(f"{m.group(2)}:{m.group(3)}")
+                            break
                 except Exception:
                     pass
 
@@ -450,6 +485,11 @@ def lint_registry_ids_in_overrides(
                     candidates.append(ym.group(1))
             for cand in candidates:
                 ns, path = cand.split(":", 1)
+                if ns in _REMOVED_MOD_NAMESPACES:
+                    if "/" in path or "." in path or cand.endswith("_") or cand.endswith("-"):
+                        continue
+                    errors.append(f"{rel}:{lineno}: removed-mod registry ID '{cand}'")
+                    continue
                 if ns in _SKIP_NAMESPACES or ns not in namespaces:
                     continue
                 if "/" in path or "." in path or cand.endswith("_") or cand.endswith("-"):

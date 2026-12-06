@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "starfall_bastion:rig_assault",
+    "starfall_bastion:rig_sapper",
+    "starfall_bastion:rig_medic",
+    "starfall_bastion:rig_heavy"
+  ]
+}

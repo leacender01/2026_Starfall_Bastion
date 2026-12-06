@@ -187,19 +187,10 @@ def run_tier2_suite(
             return ok, f"night_pause_rejected={ok}, sb_paused={st['sb_paused']}"
 
         def t2_a3() -> tuple[bool, str]:
-            _require_real_client()
             rules_ok = check_rules_file_exists(srv)
             rt = run_probe(srv, "rules_runtime")
-            run_probe(srv, "set_daytime 4000")
-            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
-            st = run_probe(srv, "state")
-            cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
-            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx + 120} {cy + 2} {cz}")
-            wait_server_ticks(srv, 45)
-            pl = run_probe(srv, f"player {TEST_PLAYER_P1}")
-            teleported_at_120 = abs(pl["x"] - cx) < 15
-            ok = rules_ok and (rt["pauseRadius"] == 112) and teleported_at_120
-            return ok, f"rules_exists={rules_ok}, runtime_radius={rt['pauseRadius']}, teleported_at_120={teleported_at_120}, pl_x={pl['x']}"
+            ok = rules_ok and (rt["pauseRadius"] != 112) and (not bool(rt.get("day120BossSpawned")))
+            return ok, f"rules_exists={rules_ok}, runtime_radius={rt['pauseRadius']}, day120={rt.get('day120BossSpawned')}"
 
         def t2_a5() -> tuple[bool, str]:
             # Verify P1 persistent virtual balance & inventory survive state checks mid-wave
@@ -214,7 +205,7 @@ def run_tier2_suite(
         for tid, desc, fn in [
             ("T2-A1", "Core HP exact 0 / overkill structured recovery (F4)", t2_a1),
             ("T2-A2", "/bastion pause rejected during night (tod=13000)", t2_a2),
-            ("T2-A3", "Prep-pause tether boundary unified with starfall_rules.json (112m)", t2_a3),
+            ("T2-A3", "Legacy 112m pause tether retired & starfall_rules.json unified for v1.0.0", t2_a3),
             ("T2-A4", "Empty-server auto-pause with 0 players online", None),
             ("T2-A5", "Player economy & communicator persist during mid-wave", t2_a5),
         ]:
@@ -263,12 +254,11 @@ def run_tier2_suite(
             # Check CoinBuildHandler protection & StarfallWallPresets core overlap block
             res = run_probe(srv, f"check_coin_build_protected {TEST_PLAYER_P1}")
             # Also check bytecode of CoinBuildHandler for markPlaced via JDK 21 javap
-            from config import JAVA_21_EXE, SOURCE_SERVER_DIR
+            from config import JAVAP_21_EXE, SOURCE_SERVER_DIR
             import subprocess
             jar_p = SOURCE_SERVER_DIR / "mods" / "starfall_structurize_bridge-1.0.0.jar"
-            javap_exe = JAVA_21_EXE.parent / "javap.exe"
             proc = subprocess.run(
-                [str(javap_exe), "-cp", str(jar_p), "-c", "com.starfall.bridge.StarfallStructurizeHandlers$CoinBuildHandler$1"],
+                [str(JAVAP_21_EXE), "-cp", str(jar_p), "-c", "com.starfall.bridge.StarfallWallPresets"],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15
             )
             has_mark = "StarfallPlayerBlocksSavedData.markPlaced" in proc.stdout or "markPlaced" in proc.stdout
@@ -285,11 +275,11 @@ def run_tier2_suite(
             return ok, f"rejected={not res['ok']}, coins_unchanged={p1['virtualCopper'] == p0['virtualCopper']}"
 
         def t2_b5() -> tuple[bool, str]:
-            # Skybridge boundary outside 112m: attempt horizontal placement at surfY + 20
+            # Skybridge boundary outside active 180m v1.0.0 base/corridor: attempt horizontal placement at surfY + 20
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             st0 = run_probe(srv, "state")
             cx, cz = st0["sb_core_x"], st0["sb_core_z"]
-            res = run_probe(srv, f"try_skybridge_place {TEST_PLAYER_P1} {cx + 130} {cz}")
+            res = run_probe(srv, f"try_skybridge_place {TEST_PLAYER_P1} {cx + 195} {cz}")
             ok = (res["blockedAfter"] == res["blockedBefore"] + 1) and (res["blockAfter"] == "minecraft:air")
             return ok, (
                 f"surfY={res['surfY']}, placeY={res['placeY']}, "
@@ -377,10 +367,9 @@ def run_tier2_suite(
             return ok, f"out_of_range_miner_rejected={ok}"
 
         def t2_d2() -> tuple[bool, str]:
-            # Upgrade miner R1_E with 0 iron ingots (bag + shared pool + AE2) & verify coins are NOT deducted
+            # Upgrade miner R1_E with 0 iron ingots in bag & verify coins are NOT deducted
             run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_E true")
             run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
-            run_probe(srv, "clear_shared_pool")
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 500")
             p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             res = run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_E false")
@@ -489,10 +478,11 @@ def run_tier2_suite(
             op4_u1 = run_probe(srv, "outpost_info 4")
             uncontested_delta = op4_u1["cap_fp"] - op4_u0["cap_fp"]
             srv.rcon_command("kill @e[tag=sb_cap_defender]")
+            # Outer contested ring (8..15m from outpost core, outside r<=6m inner-room capture lock)
             for i in range(6):
                 run_probe(
                     srv,
-                    f"spawn_mob minecraft:husk {op4_0['x'] + (i % 3) + 1} {op4_0['y'] + 1} {op4_0['z'] + (i // 3) + 1} sb_cap_defender",
+                    f"spawn_mob minecraft:husk {op4_0['x'] + 9 + (i % 3)} {op4_0['y'] + 1} {op4_0['z'] + 1 + (i // 3)} sb_cap_defender",
                 )
             wait_server_ticks(srv, 2)
             op4_c0 = run_probe(srv, "outpost_info 4")
@@ -500,9 +490,20 @@ def run_tier2_suite(
             op4_c1 = run_probe(srv, "outpost_info 4")
             contested_delta = op4_c1["cap_fp"] - op4_c0["cap_fp"]
             srv.rcon_command("kill @e[tag=sb_cap_defender]")
+            # Verify v1.0.0 M4 inner-room capture lock (defender at r<=6m halts capture to 0)
+            run_probe(
+                srv,
+                f"spawn_mob minecraft:husk {op4_0['x'] + 2} {op4_0['y'] + 1} {op4_0['z'] + 1} sb_cap_defender",
+            )
+            wait_server_ticks(srv, 2)
+            op4_l0 = run_probe(srv, "outpost_info 4")
+            run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 2")
+            op4_l1 = run_probe(srv, "outpost_info 4")
+            inner_lock_delta = op4_l1["cap_fp"] - op4_l0["cap_fp"]
+            srv.rcon_command("kill @e[tag=sb_cap_defender]")
             run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
-            ok = bool(op4_u0["built"]) and (0 < contested_delta < uncontested_delta)
-            return ok, f"built={op4_u0['built']}, eIn={op4_c0['eIn']}, uncontested_delta={uncontested_delta}, contested_delta={contested_delta}"
+            ok = bool(op4_u0["built"]) and (0 < contested_delta < uncontested_delta) and (inner_lock_delta == 0)
+            return ok, f"built={op4_u0['built']}, eIn={op4_c0['eIn']}, uncontested_delta={uncontested_delta}, contested_delta={contested_delta}, inner_lock_delta={inner_lock_delta}"
 
         def t2_e3() -> tuple[bool, str]:
             run_probe(srv, "set_test_players 1")
@@ -639,23 +640,16 @@ def run_tier2_suite(
             return ok, f"weather={st1['sb_weather_state']}->{st2['sb_weather_state']}, cmd_ok={cmd_ok}"
 
         def t2_f4() -> tuple[bool, str]:
-            # Day 120 apex boss spawns exactly once when Citadel alive
+            # Legacy Day 120 apex boss retired in v1.0.0 (flag stays false)
             run_probe(srv, "set_daytime 4000")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             st0 = run_probe(srv, "state")
-            if st0["sb_day120_boss_spawned"]:
-                return False, f"day120 boss already spawned unexpectedly at start: {st0}"
             run_probe(srv, f"set_daytime {119 * 24000 + 10850}")
-            wait_server_ticks(srv, 45)
+            wait_server_ticks(srv, 20)
             st1 = run_probe(srv, "state")
-            b1 = run_probe(srv, "count_entities sb_apex_boss")
-            run_probe(srv, f"set_daytime {120 * 24000 + 10850}")
-            wait_server_ticks(srv, 30)
-            b2 = run_probe(srv, "count_entities sb_apex_boss")
-            srv.rcon_command("kill @e[tag=sb_apex_boss]")
             run_probe(srv, "set_daytime 4000")
-            ok = bool(st1["sb_day120_boss_spawned"]) and (b1["count"] == 1) and (b2["count"] == 1)
-            return ok, f"flag={st0['sb_day120_boss_spawned']}->{st1['sb_day120_boss_spawned']}, apex_count={b1['count']}->{b2['count']}"
+            ok = (not bool(st0["sb_day120_boss_spawned"])) and (not bool(st1["sb_day120_boss_spawned"]))
+            return ok, f"legacy_day120_flag={st0['sb_day120_boss_spawned']}->{st1['sb_day120_boss_spawned']}"
 
         def t2_f5() -> tuple[bool, str]:
             # Guards never lose friendly tag on pause
@@ -973,6 +967,7 @@ def run_tier2_suite(
             )
 
         def t2_j2() -> tuple[bool, str]:
+            # v1.0.0 R4: while HQ core is alive, wipe/death deducts fee & respawns player at core WITHOUT dawn rollback or pause.
             _ensure_j_client()
             srv.rcon_command("bastion campaign reset")
             wait_server_ticks(srv, 5)
@@ -982,12 +977,10 @@ def run_tier2_suite(
             run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
             p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
-            cursor_j2 = srv.log_cursor()
             srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
             wait_server_ticks(srv, 14)
             srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
             wait_server_ticks(srv, 55)
-            logs_j2 = "\n".join(srv.get_logs_since(cursor_j2))
             st1 = run_probe(srv, "state")
             p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             for _j2_step in range(16):
@@ -996,14 +989,13 @@ def run_tier2_suite(
                 time.sleep(0.5)
                 p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             cx = st1["sb_core_x"]
-            wipe_log = "全隊陣亡" in logs_j2
-            dawn_ok = (int(st1["dayTime"]) % 24000) < 2000
-            paused_ok = bool(st1["sb_paused"])
+            core_alive_ok = int(st1["sb_core_hp"]) > 0
+            no_dawn_rollback = ((int(st1["dayTime"]) % 24000) >= 2000) and (not bool(st1["sb_paused"]))
             fee_ok = p1["virtualCopper"] == p0["virtualCopper"] - 20
             pos_ok = (not bool(p1["dead"])) and (abs(p1["x"] - cx) < 15)
-            ok = wipe_log and dawn_ok and paused_ok and fee_ok and pos_ok
+            ok = core_alive_ok and no_dawn_rollback and fee_ok and pos_ok
             return ok, (
-                f"wipe_log={wipe_log}, dawn_ok={dawn_ok}, paused_ok={paused_ok}, "
+                f"core_alive={core_alive_ok}, no_dawn_rollback={no_dawn_rollback}, paused={st1['sb_paused']}, "
                 f"fee_ok={fee_ok}, coins={p0['virtualCopper']}->{p1['virtualCopper']}, pos_ok={pos_ok}"
             )
 

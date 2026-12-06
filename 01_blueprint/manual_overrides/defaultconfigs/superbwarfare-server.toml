@@ -183,7 +183,7 @@
 [vehicle]
 	#Allow vehicles to pick up items
 	#是否允许载具拾取物品
-	vehicle_item_pickup = true
+	vehicle_item_pickup = false
 	#Allow certain vehicles to load chunks
 	#是否允许部分载具加载区块
 	vehicle_chunk_loading = true
@@ -192,7 +192,7 @@
 	same_team_enter_vehicle = true
 	#Allow vehicles to collect drops after killing other entities by crashing
 	#是否允许载具撞击击杀生物后，自动拾取掉落物
-	collect_drops_by_crashing = true
+	collect_drops_by_crashing = false
 	#Within this distance, the vehicle info will be displayed at client side
 	#载具信息显示的最大距离
 	# Default: 196
@@ -222,7 +222,7 @@
 	#从载具炮塔残骸中回收的材料比例
 	# Default: 0.3
 	# Range: 0.0 ~ 1.0
-	turret_wreckage_loot_rate = 0.3
+	turret_wreckage_loot_rate = 0.0
 	#List of entity types that can be scanned by radar
 	#能够被雷达扫描的实体类型白名单
 	scan_white_list = ["ywzj_vehicle:*"]
@@ -280,7 +280,7 @@
 		#载具自动回血的触发时间，设置为负数时禁用自动回血
 		# Default: 200
 		# Range: -1 ~ 100000000
-		repair_cooldown = 160
+		repair_cooldown = -1
 		#The default amount of health restored per tick when a vehicle is self-repairing
 		#载具每游戏刻自动回血的数值
 		# Default: 0.05

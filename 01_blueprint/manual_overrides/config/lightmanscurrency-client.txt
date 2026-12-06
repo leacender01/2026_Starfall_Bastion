@@ -31,13 +31,13 @@
 [wallet_slot]
 	#The position that the wallet slot will be placed at in the players inventory.
 	#Default: 76,43
-	slot=76,43
+	slot=-999,-999
 	#The position that the wallet slot will be placed at in the players creative inventory.
 	#Default: 126,19
-	creativeSlot=126,19
+	creativeSlot=-999,-999
 	#The offset that the wallet button should be placed at relative to the wallet slot position.
 	#Default: 8,-10
-	button=8,-10
+	button=-999,-999
 #Wallet Overlay Settings
 [wallet_hud]
 	#Whether an overlay should be drawn on your HUD displaying your wallets current money amount.
@@ -77,15 +77,15 @@
 [inventory_buttons]
 	#The position that the notification & team manager buttons will be placed at in the players inventory.
 	#Default: 152,3
-	button=152,3
+	button=-999,-999
 	#The position that the notification & team manager buttons will be placed at in the players creative inventory.
 	#Default: 171,3
-	buttonCreative=171,3
+	buttonCreative=-999,-999
 #Chest Button Settings
 [chest_buttons]
 	#Whether the 'Move Coins into Wallet' button will appear in the top-right corner of the Chest Screen if there are coins in the chest that can be collected.
 	#Default: true
-	enabled=true
+	enabled=false
 	#Whether the 'Move Coins into Wallet' button should collect coins from a side-chain.
 	#By default these would be the coin pile and coin block variants of the coins.
 	#Default: false
@@ -94,15 +94,15 @@
 [notification]
 	#Whether notifications should be posted in your in-game chat when you receive them.
 	#Default: true
-	notificationsInChat=true
+	notificationsInChat=false
 #Tax Warning Settings
 [tax_warnings]
 	#Whether you should recieve a message in chat whenever you place a machine when server-wide taxes are enabled
 	#Default: true
-	serverTaxWarning=true
+	serverTaxWarning=false
 	#Whether you should recieve a message in chat whenever you place a machine in an area that another player is taxing
 	#Default: true
-	playerTaxWarning=true
+	playerTaxWarning=false
 #Slot Machine Animation Settings
 [slot_machine]
 	#The number of Minecraft ticks the slot machine animation will last.

@@ -1,11 +1,14 @@
 package com.starfall.bridge.client;
 
+import com.starfall.bridge.StarfallHoloNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 public final class StarfallAirdropPickerScreen extends Screen {
@@ -148,8 +151,12 @@ public final class StarfallAirdropPickerScreen extends Screen {
         Minecraft mc = this.minecraft;
         playClick(mc);
         this.onClose();
-        if (opt != null && opt.command != null && !opt.command.isEmpty()) {
-            StarfallClientCommands.sendBastionCommand(opt.command);
+        if (mc != null && mc.player != null && opt != null && opt.command != null && !opt.command.isEmpty()) {
+            String escaped = opt.command.replace("\\", "\\\\").replace("\"", "\\\"");
+            BlockPos p = mc.player.blockPosition();
+            PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
+                    "airdrop_picker", "dispatch", p, -1, "{\"command\":\"" + escaped + "\"}"
+            ));
         }
     }
 

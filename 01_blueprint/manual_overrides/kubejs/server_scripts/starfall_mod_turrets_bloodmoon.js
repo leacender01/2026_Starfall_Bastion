@@ -594,13 +594,24 @@ function _sb_saveCbcTurrets(_sb_p, _list) {
   } catch (_eSct) {}
 }
 
-function _sb_isBlockedCbcId(_id) {
+function _sb_isBlockedCbcId(_id, _lvlOpt, _xOpt, _yOpt, _zOpt, _forPlayerSurvival) {
   let _s = String(_id || "");
-  return (
-    _s.indexOf("create:") === 0 ||
-    _s.indexOf("createbigcannons:") === 0 ||
-    _s.indexOf("ritchiesprojectilelib:") === 0
-  );
+  if (
+    _s.indexOf("create:") !== 0 &&
+    _s.indexOf("createbigcannons:") !== 0 &&
+    _s.indexOf("ritchiesprojectilelib:") !== 0
+  ) {
+    return false;
+  }
+  if (_forPlayerSurvival !== true && _lvlOpt && _xOpt !== undefined && _yOpt !== undefined && _zOpt !== undefined) {
+    try {
+      let _MCtrl = (typeof _sb_cls === "function") ? _sb_cls("com.starfall.bridge.StarfallCreateMechanismController") : null;
+      if (_MCtrl && _MCtrl.isSystemMechanismCoord(_lvlOpt, Math.floor(Number(_xOpt)), Math.floor(Number(_yOpt)), Math.floor(Number(_zOpt)))) {
+        return false;
+      }
+    } catch (_eSysMech) {}
+  }
+  return true;
 }
 
 function _sb_isCoordNearCbcTurret(_sb_p, _bx, _by, _bz, _radXZ) {
