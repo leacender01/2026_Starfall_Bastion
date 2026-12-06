@@ -558,6 +558,18 @@ public final class StarfallWallPresets {
             "sb_support_mech"
     );
 
+    private static volatile boolean clientHasCore = false;
+    private static volatile int clientCoreX = 0;
+    private static volatile int clientCoreZ = 0;
+    private static volatile int clientBaseHalf = 30;
+
+    public static void setClientMainBaseBounds(boolean hasCore, int cx, int cz, int baseHalf) {
+        clientHasCore = hasCore;
+        clientCoreX = cx;
+        clientCoreZ = cz;
+        clientBaseHalf = Math.max(26, baseHalf);
+    }
+
     public static boolean isProtectedBlockState(BlockState st) {
         if (st == null || st.isAir()) return false;
         String id = BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString();
@@ -572,7 +584,14 @@ public final class StarfallWallPresets {
         BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
         for (int i = 0; i < rotBlocks.size(); i++) {
             BlockPlacement b = rotBlocks.get(i);
-            mpos.set(origin.getX() + b.dx, origin.getY() + b.dy, origin.getZ() + b.dz);
+            int bx = origin.getX() + b.dx;
+            int bz = origin.getZ() + b.dz;
+            if (level.isClientSide() && clientHasCore
+                    && Math.abs(bx - clientCoreX) <= clientBaseHalf
+                    && Math.abs(bz - clientCoreZ) <= clientBaseHalf) {
+                return true;
+            }
+            mpos.set(bx, origin.getY() + b.dy, bz);
             if (isProtectedBlockState(level.getBlockState(mpos))) {
                 return true;
             }
@@ -748,12 +767,12 @@ public final class StarfallWallPresets {
         return out;
     }
 
-    private static int getWallRadiusForLevel(int wlv) {
+    public static int getWallRadiusForLevel(int wlv) {
         return switch (wlv) {
-            case 3 -> 30;
-            case 4 -> 42;
-            case 5 -> 54;
-            default -> 22;
+            case 3 -> 36;
+            case 4 -> 48;
+            case 5 -> 60;
+            default -> 26;
         };
     }
 
@@ -784,6 +803,10 @@ public final class StarfallWallPresets {
                     && bx >= (cx + 11) && bx <= (cx + 17) && by >= (cy - 1) && by <= (cy + 6);
             if (atNorthSouthGate || atEastWestGate || atHangarDoor) {
                 return "基地城門與停機坪機庫門";
+            }
+            int baseHalf = wallRadius + 4;
+            if (Math.abs(bx - cx) <= baseHalf && Math.abs(bz - cz) <= baseHalf) {
+                return "主基地防線內（禁止蓋快速建築，請至基地外圍或前哨站建構）";
             }
         }
         if (hasVault) {

@@ -67,7 +67,8 @@ var _E2E_DOMAIN_CHECKS = {
     "v069_1_verify",
     "v070_1_verify",
     "v070_3_verify",
-    "r2_mob_cap_curve_verify"
+    "r2_mob_cap_curve_verify",
+    "v078_1_verify"
   ]
 };
 // ==== E2E_DOMAIN_CHECKS END ====
@@ -4442,10 +4443,30 @@ ServerEvents.commandRegistry(_ev => {
             }
           }
           if (_op35 && typeof _sb_applyOutpostSpec === "function") {
+            let _prevHasMain35 = _p.contains("sb_wf_main_lv_" + _op35.idx);
+            let _prevMain35 = _p.getInt("sb_wf_main_lv_" + _op35.idx);
+            _p.putInt("sb_wf_main_lv_" + _op35.idx, 1);
+            let _rLow = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "bunker", _op35.idx, true);
+            _p.putInt("sb_wf_main_lv_" + _op35.idx, 2);
             let _rB = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "bunker", _op35.idx, true);
             let _rM = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "medbay", _op35.idx, true);
             let _rA = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "ae2_hub", _op35.idx, true);
-            _specOk = Boolean(_rB && _rB.ok && _rM && _rM.ok && _rA && _rA.ok && String(_p.getString("sb_wf_spec_" + _op35.idx)) === "ae2_hub");
+            let _rB2 = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "bunker", _op35.idx, true);
+            let _rA2 = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "ae2_hub", _op35.idx, true);
+            let _noDupeTur = true;
+            try {
+              let _AABB35 = _sb_cls("net.minecraft.world.phys.AABB");
+              let _oy35 = _p.getInt("sb_wf_y_" + _op35.idx) || Number(_pl ? _pl.y : 64);
+              let _ents35 = _lvl.getEntitiesWithin(new _AABB35(_op35.x - 20, _oy35 - 6, _op35.z - 20, _op35.x + 20, _oy35 + 18, _op35.z + 20));
+              let _tCnt35 = 0;
+              for (let _ti35 = 0; _ti35 < _ents35.size(); _ti35++) {
+                let _te35 = _ents35.get(_ti35);
+                if (_te35 && String(_te35.type || "").indexOf("tacz_turrets:") === 0) _tCnt35++;
+              }
+              _noDupeTur = (_tCnt35 <= 2);
+            } catch (_eTur35) {}
+            _specOk = Boolean((!_rLow || !_rLow.ok) && _rB && _rB.ok && _rM && _rM.ok && _rA && _rA.ok && _rB2 && _rB2.ok && _rA2 && _rA2.ok && _noDupeTur && String(_p.getString("sb_wf_spec_" + _op35.idx)) === "ae2_hub");
+            if (_prevHasMain35) _p.putInt("sb_wf_main_lv_" + _op35.idx, _prevMain35);
           }
         } catch (_eE35) {}
 
@@ -7124,7 +7145,7 @@ ServerEvents.commandRegistry(_ev => {
             _hpEAfterWallUpg = Number(_p.getInt("sb_gate_hp_east"));
             _eastStillBreached2 = String(_lvl.getBlock(_cx + _r, _cy, _cz).id) === "minecraft:air";
             if (_prevWallLv >= 3 && typeof _sb_openSupersededInnerWall === "function") {
-              _sb_openSupersededInnerWall(_lvl, _cx, _cy, _cz, 26);
+              _sb_openSupersededInnerWall(_lvl, _cx, _cy, _cz, 26, _p);
             }
           }
           _noHealUpgradeOk = Boolean(
@@ -7898,6 +7919,172 @@ ServerEvents.commandRegistry(_ev => {
           citadelOk: _citadelOk,
           outpostOk: _outpostOk,
           blueprintsOk: _blueprintsOk,
+          err: _err
+        });
+        return 1;
+      }
+
+      if (_action === "v078_1_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _cx = _p.getInt("sb_core_x");
+        let _cy = _p.getInt("sb_core_y");
+        let _cz = _p.getInt("sb_core_z");
+        let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+        let _Reg = _sb_cls("net.minecraft.core.registries.BuiltInRegistries");
+        let _err = "";
+        let _innerWallCleanOk = false;
+        let _celestechOk = false;
+        let _mffsDomeOk = false;
+        let _cbcAlignOk = false;
+        let _nightWaveRadiusOk = false;
+        let _airdropOk = false;
+        let _prevPlv = _p.getInt("sb_power_lv");
+        let _prevWlv = _p.getInt("sb_wall_lv");
+        let _prevCbcJson = _p.contains("sb_cbc_turrets_json") ? String(_p.getString("sb_cbc_turrets_json") || "[]") : "[]";
+        let _prevMffsBuilt = Boolean(_p.getBoolean("sb_mffs_shield_built"));
+        let _prevMffsLv = _p.getInt("sb_mffs_lv");
+        let _prevMffsHp = _p.getInt("sb_mffs_shield_hp");
+        let _prevMffsMax = _p.getInt("sb_mffs_shield_max_hp");
+        let _prevDayTime = Number(_lvl.dayTime());
+        let _prevPaused = Boolean(_p.getBoolean("sb_paused"));
+        try {
+          // 1. Superseded inner wall & corner bastions removed on Lv3+, while barracks intact
+          if (_prevWlv >= 3 && typeof _sb_openSupersededInnerWall === "function") {
+            let _oldAnc = _sb_getBasePolyCornerAnchors(_sb_getBasePolyProfile(_p, 26));
+            let _a0 = _oldAnc[0];
+            let _b0 = String(_lvl.getBlock(_cx + _a0[0], _cy + 2, _cz + _a0[1]).id);
+            let _barRoof = String(_lvl.getBlock(_cx - 18, _cy + 3, _cz + 20).id);
+            _innerWallCleanOk = (_b0 === "minecraft:air" && _barRoof !== "minecraft:air");
+            if (!_innerWallCleanOk) _err += "inner={corner2:" + _b0 + ",bar:" + _barRoof + "} ";
+          } else {
+            _innerWallCleanOk = true;
+          }
+
+          // 2. CelesTech generators actually form multiblocks
+          _sb_buildBasePowerPlant(_srv, _lvl, _p, 1);
+          let _be1 = _lvl.getBlockEntity(new _Pos(_p.getInt("sb_power_x"), _p.getInt("sb_power_y"), _p.getInt("sb_power_z")));
+          let _f1 = Boolean(_be1 && typeof _be1.isFormado === "function" && _be1.isFormado());
+          _sb_buildBasePowerPlant(_srv, _lvl, _p, 4);
+          let _be4 = _lvl.getBlockEntity(new _Pos(_p.getInt("sb_power_x"), _p.getInt("sb_power_y"), _p.getInt("sb_power_z")));
+          let _f4 = Boolean(_be4 && typeof _be4.isFormado === "function" && _be4.isFormado());
+          _sb_buildBasePowerPlant(_srv, _lvl, _p, 5);
+          let _be5 = _lvl.getBlockEntity(new _Pos(_p.getInt("sb_power_x"), _p.getInt("sb_power_y"), _p.getInt("sb_power_z")));
+          let _f5 = Boolean(_be5 && typeof _be5.isFormado === "function" && _be5.isFormado());
+          _celestechOk = (_f1 && _f4 && _f5);
+          if (!_celestechOk) _err += "celestech={lv1:" + _f1 + ",lv4:" + _f4 + ",lv5:" + _f5 + "} ";
+
+          // 3. MFFS hemisphere dome projector config & base-covering scale
+          if (typeof _sb_buildMffsGateShield === "function") {
+            if (!_prevMffsBuilt) _sb_buildMffsGateShield(_srv, _lvl, _p, _pl);
+            else _sb_resyncMffsDomeScale(_lvl, _p);
+            let _beM = _lvl.getBlockEntity(new _Pos(_cx + 18, _cy + 5, _cz - 16));
+            if (_beM && typeof _beM.getModeStack === "function") {
+              let _modeId = String(_Reg.ITEM.getKey(_beM.getModeStack().getItem()));
+              let _trans = _beM.getTranslation();
+              let _Mods = _sb_cls("dev.su5ed.mffs.setup.ModModules");
+              let _hasDome = Boolean(_beM.hasModule(_Mods.DOME));
+              let _scaleCnt = Number(_beM.getModuleCount(_Mods.SCALE));
+              let _expScale = _sb_getBaseMffsDomeRadius(_p);
+              _mffsDomeOk = (_modeId === "mffs:sphere_mode" && _hasDome && _trans.getX() === -18 && _trans.getZ() === 16 && _scaleCnt >= _expScale);
+              if (!_mffsDomeOk) _err += "mffs={mode:" + _modeId + ",dome:" + _hasDome + ",tx:" + _trans.getX() + ",tz:" + _trans.getZ() + ",sc:" + _scaleCnt + "/" + _expScale + "} ";
+            }
+          }
+
+          // 4. Base CBC AA & AG alignment (requires wall_lv >= 2)
+          if (typeof _sb_ensureBaseCbcTurrets === "function") {
+            if (_prevWlv < 2) _p.putInt("sb_wall_lv", 2);
+            _sb_ensureBaseCbcTurrets(_lvl, _p);
+            let _listT = _sb_loadCbcTurrets(_p);
+            let _wlvC = Math.max(2, _p.getInt("sb_wall_lv"));
+            let _rC = _sb_getWallRadius(_wlvC);
+            let _ancC = _sb_getBasePolyCornerAnchors(_sb_getBasePolyProfile(_p, _rC));
+            let _expAaY = (_wlvC <= 2) ? (_cy + 6) : ((_wlvC === 3) ? (_cy + 7) : (_cy + 8));
+            let _aa0Ok = false, _ag0Ok = false;
+            for (let _ti = 0; _ti < _listT.length; _ti++) {
+              let _tr = _listT[_ti];
+              if (_tr && _tr.id === "base_aa_0") {
+                _aa0Ok = (_tr.mx === (_cx + _ancC[0][0]) && _tr.mz === (_cz + _ancC[0][1]) && _tr.my === _expAaY);
+              }
+              if (_tr && _tr.id === "base_ag_0") {
+                _ag0Ok = (_tr.mx === (_cx + 8) && _tr.mz === (_cz - _rC));
+              }
+            }
+            _cbcAlignOk = (_aa0Ok && _ag0Ok);
+            if (!_cbcAlignOk) _err += "cbc={aa0:" + _aa0Ok + ",ag0:" + _ag0Ok + ",n:" + _listT.length + "} ";
+          }
+
+          // 5. Night wave persistence, ring radius <= wallR+34, cache reset & hostile scan
+          _p.putBoolean("sb_paused", false);
+          _lvl.setDayTime(24000 + 15000);
+          _sb_hostileCacheTick = -1;
+          let _cntPre = (typeof _sb_countNearHostiles === "function") ? Number(_sb_countNearHostiles(_lvl, _cx, _cy, _cz, _srv.tickCount)) : 0;
+          let _spW = (typeof _sb_spawnTriDomainWave === "function") ? Number(_sb_spawnTriDomainWave(_srv, _lvl, _p, 2, false, false, true)) : 0;
+          let _cacheResetOk = (typeof _sb_hostileCacheTick === "number" && _sb_hostileCacheTick === -1);
+          let _cntWave = (typeof _sb_countNearHostiles === "function") ? Number(_sb_countNearHostiles(_lvl, _cx, _cy, _cz, _srv.tickCount)) : 0;
+          let _rTest = _sb_getWallRadius(Math.max(1, _p.getInt("sb_wall_lv"))) + 10;
+          let _pxTest = _cx + _rTest;
+          let _pyTest = Math.max(_cy, _sb_findSurfaceY(_lvl, _pxTest, _cz));
+          let _mPerim = (typeof _sb_spawnTriMob === "function") ? _sb_spawnTriMob(_lvl, "minecraft:zombie", _pxTest, _pyTest, _cz, ["sb_forced_tri_wave", "sb_tri_mob"], _cx, _cy, _cz, null) : null;
+          let _persOk = Boolean(_mPerim && typeof _mPerim.isPersistenceRequired === "function" && _mPerim.isPersistenceRequired());
+          _sb_hostileCacheTick = -1;
+          let _cntAfter = (typeof _sb_countNearHostiles === "function") ? Number(_sb_countNearHostiles(_lvl, _cx, _cy, _cz, _srv.tickCount)) : 0;
+          if (_mPerim) { try { _mPerim.discard(); } catch (_eDmL) {} }
+          let _AABBw = _sb_cls("net.minecraft.world.phys.AABB");
+          let _entsW = _lvl.getEntitiesWithin(new _AABBw(_cx - 144, _cy - 24, _cz - 144, _cx + 144, _cy + 64, _cz + 144));
+          for (let _wi = 0; _wi < _entsW.size(); _wi++) {
+            let _ew = _entsW.get(_wi);
+            if (_ew && _ew.tags && _ew.tags.contains("sb_forced_tri_wave")) {
+              try { _ew.discard(); } catch (_eDw) {}
+            }
+          }
+          _sb_hostileCacheTick = -1;
+          _nightWaveRadiusOk = (_spW >= 1 && _cacheResetOk && _persOk && _cntWave > _cntPre && _cntAfter > _cntWave);
+          if (!_nightWaveRadiusOk) _err += "night={sp:" + _spW + ",cache:" + _cacheResetOk + ",pers:" + _persOk + ",cnt:" + _cntPre + "->" + _cntWave + "->" + _cntAfter + "} ";
+
+          // 6. Unified bare-hand small_container ammo airdrop
+          let _ax = _cx + 5, _ay = _cy, _az = _cz + 5;
+          let _prevBlkId = String(_lvl.getBlock(_ax, _ay, _az).id);
+          if (typeof _sb_placeAirDropSmallContainer === "function") {
+            _sb_placeAirDropSmallContainer(_srv, _lvl, _ax, _ay, _az, { crateType: "ammo", virtualAmmo: 48, ammoType: "tacz:9mm", customItems: ["superbwarfare:hand_grenade:1"] });
+            let _dropId = String(_lvl.getBlock(_ax, _ay, _az).id);
+            _airdropOk = (_dropId === "superbwarfare:small_container");
+            if (!_airdropOk) _err += "airdrop=" + _dropId + " ";
+            _lvl.getBlock(_ax, _ay, _az).set(_prevBlkId || "minecraft:air");
+          }
+        } catch (_e781) {
+          _err += String(_e781);
+        } finally {
+          _p.putInt("sb_wall_lv", _prevWlv);
+          if (_prevWlv < 2 && typeof _sb_despawnCbcTurretsBySource === "function") {
+            try { _sb_despawnCbcTurretsBySource(_lvl, _p, "base"); } catch (_eDc781) {}
+          }
+          _p.putString("sb_cbc_turrets_json", _prevCbcJson);
+          if (_prevPlv >= 1) {
+            try { _sb_buildBasePowerPlant(_srv, _lvl, _p, _prevPlv); } catch (_eRp) {}
+          } else {
+            _p.putInt("sb_power_lv", 0);
+          }
+          _p.putBoolean("sb_mffs_shield_built", _prevMffsBuilt);
+          _p.putInt("sb_mffs_lv", _prevMffsLv);
+          _p.putInt("sb_mffs_shield_hp", _prevMffsHp);
+          _p.putInt("sb_mffs_shield_max_hp", _prevMffsMax);
+          try { _lvl.setDayTime(_prevDayTime); } catch (_eDtR) {}
+          _p.putBoolean("sb_paused", _prevPaused);
+          _sb_hostileCacheTick = -1;
+        }
+        let _ok781 = Boolean(_innerWallCleanOk && _celestechOk && _mffsDomeOk && _cbcAlignOk && _nightWaveRadiusOk && _airdropOk);
+        _e2e_reply(_ctx, {
+          ok: _ok781,
+          total: 6,
+          failed: _ok781 ? [] : [_err],
+          checks: {
+            innerWallClean: _innerWallCleanOk,
+            celestechMultiblock: _celestechOk,
+            mffsDome: _mffsDomeOk,
+            cbcAlign: _cbcAlignOk,
+            nightScan144: _nightWaveRadiusOk,
+            unifiedAirdrop: _airdropOk
+          },
           err: _err
         });
         return 1;

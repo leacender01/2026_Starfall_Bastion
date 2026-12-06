@@ -551,6 +551,7 @@ function _sb_spawnTriMob(_sb_lvl, _sb_entityId, _sb_x, _sb_y, _sb_z, _sb_tags, _
   for (let _sb_t = 0; _sb_t < _sb_tags.length; _sb_t++) {
     _sb_mob.addTag(_sb_tags[_sb_t]);
   }
+  try { _sb_mob.setPersistenceRequired(); } catch (_ePers) {}
   if (_sb_equipItem) {
     _sb_equipMainHand(_sb_mob, _sb_equipItem);
   }
@@ -823,7 +824,7 @@ function _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick) {
   if (!_javaOk) {
     try {
       let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
-      let _sb_scanBox = new _sb_boxClass(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 64, _sb_cz + 112);
+      let _sb_scanBox = new _sb_boxClass(_sb_cx - 144, _sb_cy - 24, _sb_cz - 144, _sb_cx + 144, _sb_cy + 64, _sb_cz + 144);
       let _sb_list = _sb_lvl.getEntitiesWithin(_sb_scanBox);
       for (let _i = 0; _i < _sb_list.size(); _i++) {
         let _ent = _sb_list.get(_i);
@@ -864,7 +865,7 @@ function _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p) {
     let _sb_kept = [];
     try {
       let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
-      let _sb_box = new _sb_AABB(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 64, _sb_cz + 112);
+      let _sb_box = new _sb_AABB(_sb_cx - 144, _sb_cy - 24, _sb_cz - 144, _sb_cx + 144, _sb_cy + 64, _sb_cz + 144);
       let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
       let _sb_players = _sb_srv ? _sb_srv.players : null;
       for (let _i = 0; _i < _sb_list.size(); _i++) {
@@ -1015,8 +1016,8 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   let _sb_stage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
   let _sb_tick = Number(_sb_srv.tickCount);
   let _sb_wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
-  let _sb_ringMin = Math.max(_sb_wallR + 42, 64);
-  let _sb_ringMax = Math.max(_sb_wallR + 68, 92);
+  let _sb_ringMin = Math.max(_sb_wallR + 18, 44);
+  let _sb_ringMax = Math.max(_sb_wallR + 34, 68);
 
   let _sb_nearCount = _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick);
   if (!_sb_force && _sb_nearCount >= _sb_stage.mobCap) return 0;
@@ -1027,7 +1028,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   if (!_sb_force && _sb_remQuota <= 0) return 0;
 
   let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
-  let _sb_scanBox = new _sb_boxClass(_sb_cx - 110, _sb_cy - 32, _sb_cz - 110, _sb_cx + 110, _sb_cy + 64, _sb_cz + 110);
+  let _sb_scanBox = new _sb_boxClass(_sb_cx - 144, _sb_cy - 32, _sb_cz - 144, _sb_cx + 144, _sb_cy + 64, _sb_cz + 144);
   let _sb_existing = _sb_lvl.getEntitiesWithin(_sb_scanBox);
   let _sb_triCount = 0;
   for (let _sb_i = 0; _sb_i < _sb_existing.size(); _sb_i++) {
@@ -1102,7 +1103,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
 
   let _sb_clusters = [];
   for (let _ci = 0; _ci < 3; _ci++) {
-    let _cPt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_wallR + 42, _sb_wallR + 64, _sb_dirs);
+    let _cPt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_wallR + 18, _sb_wallR + 32, _sb_dirs);
     let _cY = _sb_findSurfaceY(_sb_lvl, _cPt.x, _cPt.z);
     if (_cY >= 50 && _cY >= (_sb_cy - 18)) {
       _sb_clusters.push({ x: _cPt.x, y: _cY, z: _cPt.z });
@@ -1110,7 +1111,7 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   }
   if (_sb_clusters.length === 0) {
     let _d0 = (_sb_dirs && _sb_dirs.length > 0) ? _sb_dirs[0] : "south";
-    let _fbDist = _sb_wallR + 44;
+    let _fbDist = _sb_wallR + 22;
     let _fx = _sb_cx + (_d0 === "east" ? _fbDist : (_d0 === "west" ? -_fbDist : 0));
     let _fz = _sb_cz + (_d0 === "south" ? _fbDist : (_d0 === "north" ? -_fbDist : 0));
     _sb_clusters.push({ x: _fx, y: Math.max(_sb_cy - 2, _sb_findSurfaceY(_sb_lvl, _fx, _fz)), z: _fz });

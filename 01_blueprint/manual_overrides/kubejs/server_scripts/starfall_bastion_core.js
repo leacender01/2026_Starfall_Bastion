@@ -358,6 +358,8 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_contract_z")) _sb_p.putInt("sb_contract_z", 0);
   if (!_sb_p.contains("sb_contract_offered_day")) _sb_p.putInt("sb_contract_offered_day", 0);
   if (!_sb_p.contains("sb_arch_deco_boxes_json")) _sb_p.putString("sb_arch_deco_boxes_json", "{}");
+  if (!_sb_p.contains("sb_wall_upgrade_grace_until")) _sb_p.putInt("sb_wall_upgrade_grace_until", 0);
+  if (!_sb_p.contains("sb_furnace_daily_json")) _sb_p.putString("sb_furnace_daily_json", "{}");
 }
 
 let _sb_archDecoBoxesRaw = "";
@@ -1965,19 +1967,31 @@ function _sb_clearFoliageApron(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_innerR, _sb_
   }
 }
 
-function _sb_fillFoundationSkirt(_sb_lvl, _sb_wx, _sb_cy, _sb_wz, _sb_isButtress) {
+function _sb_fillFoundationSkirt(_sb_lvl, _sb_wx, _sb_cy, _sb_wz, _sb_isButtress, _sb_minY) {
   let _n = _sb_nat();
   let _mp = new _n.MBP();
   let _solidHits = 0;
+  let _hasMinY = (_sb_minY !== undefined && _sb_minY !== null);
+  let _stopY = _hasMinY ? Math.max(_sb_lvl.getMinBuildHeight ? Number(_sb_lvl.getMinBuildHeight()) : -64, Math.floor(Number(_sb_minY))) : (_sb_cy - 16);
   let _isRibPylon = ((Math.abs(_sb_wx) % 4 === 0) || (Math.abs(_sb_wz) % 4 === 0)) && ((Math.abs(_sb_wx) + Math.abs(_sb_wz)) % 4 === 0);
   let _bayPhase = Math.abs(_sb_wx + _sb_wz) % 8;
-  for (let _dy = -2; _dy >= -16; _dy--) {
-    _mp.set(_sb_wx, _sb_cy + _dy, _sb_wz);
+  for (let _wy = _sb_cy - 2; _wy >= _stopY; _wy--) {
+    let _dy = _wy - _sb_cy;
+    _mp.set(_sb_wx, _wy, _sb_wz);
     let _st = _sb_lvl.getBlockState(_mp);
     let _canReplace = _st.isAir();
     if (!_canReplace) {
       let _bid = String(_n.Reg.BLOCK.getKey(_st.getBlock()).toString());
-      _canReplace = _sb_isReplaceable(_bid);
+      _canReplace = _sb_isReplaceable(_bid)
+        || _bid === "minecraft:flowing_water"
+        || _bid === "minecraft:flowing_lava"
+        || _bid === "minecraft:bubble_column"
+        || _bid === "minecraft:kelp"
+        || _bid === "minecraft:kelp_plant"
+        || _bid === "minecraft:seagrass"
+        || _bid === "minecraft:tall_seagrass"
+        || _bid === "minecraft:ice"
+        || _bid === "minecraft:moss_carpet";
     }
     if (_canReplace) {
       _solidHits = 0;
@@ -1986,7 +2000,7 @@ function _sb_fillFoundationSkirt(_sb_lvl, _sb_wx, _sb_cy, _sb_wz, _sb_isButtress
         if (_dy === -2) {
           _fillSt = _n.POLISHED_DEEPSLATE;
         } else if (_isRibPylon) {
-          _fillSt = (_dy >= -13) ? _n.POLISHED_BASALT : _n.DEEPSLATE_BRICKS;
+          _fillSt = (_dy >= -13 || _hasMinY) ? _n.POLISHED_BASALT : _n.DEEPSLATE_BRICKS;
         } else if (_dy === -3 && _bayPhase === 2) {
           _fillSt = _n.SEA_LANTERN;
         } else if (_dy === -3 && (_bayPhase === 1 || _bayPhase === 3)) {
@@ -2000,7 +2014,7 @@ function _sb_fillFoundationSkirt(_sb_lvl, _sb_wx, _sb_cy, _sb_wz, _sb_isButtress
       _sb_lvl.setBlock(_mp, _fillSt, 2);
     } else {
       _solidHits++;
-      if (_solidHits >= 2 && _dy <= -3) break;
+      if (_solidHits >= (_hasMinY ? 6 : 2) && _dy <= -3) break;
     }
   }
 }
@@ -3504,20 +3518,19 @@ EntityEvents.beforeHurt(_sb_ev => {
       _ffHandled = true;
       if (_ff) {
         _sb_ev.setDamage(0.0);
-        _sb_ev.cancel();
+        _sb_shouldCancel = true;
       } else if (String(_vic.type || "") === "minecraft:player" && typeof _sb_tryVehicleEject === "function") {
         let _veh = _vic.vehicle;
         if (_veh && String(_veh.type || "").indexOf("superbwarfare:") === 0 && Number(_vic.health) <= (Number(_sb_ev.damage) + 2.0)) {
           let _eRes = _sb_tryVehicleEject(_vic.server, _vic.level, _vic.server.persistentData, _vic, false);
           if (_eRes && _eRes.ok) {
             _sb_ev.setDamage(0.0);
-            _sb_ev.cancel();
+            _sb_shouldCancel = true;
           }
         }
       }
-      return;
     } catch (_eFfHot) {}
-    if (_ffHandled) return;
+    if (!_ffHandled) {
     let _att = null;
     try { _att = _src.actual || _src.player; } catch (_eSa) {}
     if (!_att) {
@@ -3559,6 +3572,7 @@ EntityEvents.beforeHurt(_sb_ev => {
       try { if (typeof _vic.setLastHurtByMob === "function") _vic.setLastHurtByMob(null); } catch (_eVh2) {}
       try { if (typeof _vic.setLastHurtByPlayer === "function") _vic.setLastHurtByPlayer(null); } catch (_eVh3) {}
       try { if (typeof _att.setTarget === "function") _att.setTarget(null); } catch (_eAh1) {}
+    }
     }
   } catch (_eBH) {}
   if (_sb_shouldCancel) {
@@ -3895,8 +3909,8 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
 
   _sb_pl.give("2x superbwarfare:armor_plate");
   _sb_pl.give("1x superbwarfare:knife");
-  _sb_pl.give("1x minecraft:iron_axe");
   _sb_pl.give("16x minecraft:cooked_beef");
+  _sb_srv.runCommandSilent("clear " + _sb_pname + " celestech:holotablet");
 
   // Credit starter 180x 9mm straight into player's zero-slot virtual tactical ammo bank
   try {
@@ -3946,7 +3960,7 @@ function _sb_sendHelp(_sb_target) {
   _sb_replyTarget(_sb_target, "§a  /bastion upgrade §7- 查詢或直購星殞核心／圍牆／電網／防衛設施升級");
   _sb_replyTarget(_sb_target, "§a  /bastion outpost <main_upgrade|branch> §7- 前哨 Lv0–4 擴建與 4 大變體專精切換");
   _sb_replyTarget(_sb_target, "§a  /bastion mg [deploy|reclaim|repair]    §7- 部署／無損回收／修繕 CBC 座式機槍陣地");
-  _sb_replyTarget(_sb_target, "§a  /bastion road [widen|fix]              §7- 拓寬戰線道路 (5→7→9格) 或清除自然障礙");
+  _sb_replyTarget(_sb_target, "§a  /bastion road widen          §7- 立即拓寬最近戰線道路 (5→7→9格)｜手機槌輪盤可一鍵觸發");
   _sb_replyTarget(_sb_target, "§a  /bastion citadel §7- 查看敵方主堡座標並同步 Xaero 小地圖標記");
   _sb_replyTarget(_sb_target, "§a  /bastion kit     §7- 補領 Glock 17＋180發9mm＋建築藍圖棒＋維修槌＋戰術通信機");
   _sb_replyTarget(_sb_target, "§a  /bastion update  §7- 檢查雲端新版／查看客戶端是否需更新／投票確認自動更新重開");
@@ -4622,7 +4636,7 @@ function _sb_detectPlayerNeededAmmo(_sb_srv, _sb_pl) {
   return _res;
 }
 
-function _sb_placeAirDropSmallContainer(_sb_srv, _sb_lvl, _sb_sx, _sb_sy, _sb_sz, _lootTableId, _customItems, _kind, _expireTick) {
+function _sb_placeAirDropSmallContainer(_sb_srv, _sb_lvl, _sb_sx, _sb_sy, _sb_sz, _lootTableId, _customItems, _kind, _expireTick, _virtualAmmoOpt) {
   let _Pos = _sb_cls("net.minecraft.core.BlockPos");
   _sb_lvl.getBlock(_sb_sx, _sb_sy, _sb_sz).set("superbwarfare:small_container", { facing: "north", opened: "false" });
   if (_lootTableId) {
@@ -4640,13 +4654,15 @@ function _sb_placeAirDropSmallContainer(_sb_srv, _sb_lvl, _sb_sx, _sb_sy, _sb_sz
       _sb_srv.runCommandSilent('data merge block ' + _sb_sx + ' ' + _sb_sy + ' ' + _sb_sz + ' {LootTable:"' + _lootTableId + '"}');
     }
   }
-  if (_customItems && _customItems.length > 0) {
+  let _vAmmo = Array.isArray(_virtualAmmoOpt) ? _virtualAmmoOpt : [];
+  if ((_customItems && _customItems.length > 0) || _vAmmo.length > 0) {
     _sb_supplyCrates.push({
       x: _sb_sx, y: _sb_sy, z: _sb_sz,
       expireTick: _expireTick,
       kind: _kind,
       crateKind: "small_container",
-      customItems: _customItems,
+      customItems: _customItems || [],
+      virtualAmmo: _vAmmo,
       opening: false
     });
   }
@@ -4825,14 +4841,10 @@ function _sb_executeSupport(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind, _sb
     }
 
     let _ammoSummary = [];
+    let _taczLoadList = [];
     if (_sb_supKind === "ammo") {
       let _needed = _sb_detectPlayerNeededAmmo(_sb_srv, _sb_pl);
-      let _storageBlk = (_sb_coreLvNow >= 4 || _sb_wallLvNow >= 4)
-        ? "tacz:ammo_storage_diamond"
-        : ((_sb_coreLvNow >= 2 || _sb_wallLvNow >= 2) ? "tacz:ammo_storage_gold" : "tacz:ammo_storage");
-      _sb_overworld.getBlock(_sb_sx, _sb_sy, _sb_sz).set(_storageBlk, { facing: "north" });
-
-      let _taczLoadList = _needed.taczNeeds.slice();
+      _taczLoadList = _needed.taczNeeds.slice();
       if (_taczLoadList.length === 0 && !_needed.hasAnyWeapon) {
         _taczLoadList = [
           { ammoId: "tacz:9mm", count: 48 },
@@ -4850,28 +4862,9 @@ function _sb_executeSupport(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind, _sb
       if (_sb_supDist >= 600 && _taczLoadList.length > 0) {
         _taczLoadList[Math.min(1, _taczLoadList.length - 1)].count = Math.min(320, _taczLoadList[Math.min(1, _taczLoadList.length - 1)].count + 48);
       }
-
-      try {
-        let _PosAm = _sb_cls("net.minecraft.core.BlockPos");
-        let _RLAm = _sb_cls("net.minecraft.resources.ResourceLocation");
-        let _ASH = _sb_cls("com.tacz.guns.util.AmmoStorageHelper");
-        let _beAm = _sb_overworld.getBlockEntity(new _PosAm(_sb_sx, _sb_sy, _sb_sz));
-        if (_beAm && typeof _beAm.insertAmmo === "function") {
-          for (let _ti = 0; _ti < _taczLoadList.length; _ti++) {
-            let _entA = _taczLoadList[_ti];
-            let _stA = _ASH.createAmmoStack(_RLAm.parse(_entA.ammoId), Math.max(1, _entA.count));
-            if (_stA && !_stA.isEmpty()) {
-              _beAm.insertAmmo(_stA, false);
-              _ammoSummary.push(_entA.ammoId.replace("tacz:", "") + "×" + _entA.count);
-            }
-          }
-          if (typeof _beAm.setChanged === "function") _beAm.setChanged();
-        }
-      } catch (_eAs) {
-        console.warn("[StarfallBastion] AmmoStorage populate error: " + _eAs);
+      for (let _ti = 0; _ti < _taczLoadList.length; _ti++) {
+        _ammoSummary.push(_taczLoadList[_ti].ammoId.replace("tacz:", "") + "×" + _taczLoadList[_ti].count);
       }
-      _sb_supplyCrates.push({ x: _sb_sx, y: _sb_sy, z: _sb_sz, expireTick: _sb_tick + 3600, kind: "ammo", crateKind: "ammo_storage" });
-
       for (let _oi = 0; _oi < _needed.otherNeeds.length; _oi++) {
         let _oN = _needed.otherNeeds[_oi];
         _sb_addCustom(_oN.expr, _oN.count);
@@ -4882,15 +4875,15 @@ function _sb_executeSupport(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind, _sb
     }
 
     if (_sb_supDist >= 300) {
-      if (_sb_supKind !== "ammo") _sb_addCustom('tacz:ammo[minecraft:custom_data={AmmoId:"tacz:762x39"}]', 32);
+      if (_sb_supKind !== "ammo") _taczLoadList.push({ ammoId: "tacz:762x39", count: 32 });
       _sb_addCustom("superbwarfare:medium_shell_he", 6);
       _sb_addCustom("superbwarfare:armor_plate", 2);
       _sb_addCustom("lightmanscurrency:coin_iron", 2);
     }
     if (_sb_supDist >= 600) {
       if (_sb_supKind !== "ammo") {
-        _sb_addCustom('tacz:ammo[minecraft:custom_data={AmmoId:"tacz:50bmg"}]', 16);
-        _sb_addCustom('tacz:ammo[minecraft:custom_data={AmmoId:"tacz:rpg_rocket"}]', 4);
+        _taczLoadList.push({ ammoId: "tacz:50bmg", count: 16 });
+        _taczLoadList.push({ ammoId: "tacz:rpg_rocket", count: 4 });
       }
       _sb_addCustom("superbwarfare:large_shell_ap", 6);
       _sb_addCustom("superbwarfare:medium_aerial_bomb", 2);
@@ -4898,29 +4891,13 @@ function _sb_executeSupport(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind, _sb
       _sb_addCustom("lightmanscurrency:coin_gold", 1);
     }
 
-    if (_sb_supKind === "ammo") {
-      if (_sb_customItems.length > 0) {
-        let _auxX = _sb_sx + 1;
-        let _auxZ = _sb_sz;
-        let _auxY = _sb_sy;
-        let _auxBlk = String(_sb_overworld.getBlock(_auxX, _auxY, _auxZ).id || "");
-        if (_auxBlk !== "minecraft:air" && _auxBlk !== "minecraft:cave_air" && _auxBlk !== "minecraft:short_grass") {
-          _auxY = _sb_findSurfaceY(_sb_overworld, _auxX, _auxZ);
-          if (Math.abs(_auxY - _sb_sy) > 4) _auxY = _sb_sy + 1;
-        }
-        _sb_placeAirDropSmallContainer(_sb_srv, _sb_overworld, _auxX, _auxY, _auxZ, null, _sb_customItems, "ammo_aux", _sb_tick + 3600);
-      }
-    } else {
-      _sb_placeAirDropSmallContainer(_sb_srv, _sb_overworld, _sb_sx, _sb_sy, _sb_sz, null, _sb_customItems, _sb_supKind, _sb_tick + 3600);
-    }
+    _sb_placeAirDropSmallContainer(_sb_srv, _sb_overworld, _sb_sx, _sb_sy, _sb_sz, null, _sb_customItems, _sb_supKind, _sb_tick + 3600, _taczLoadList);
 
     // Visual-only flare column (NEVER spawn lightning_bolt over airdrop crates)
     _sb_spawnAirdropFlareFx(_sb_srv, _sb_sx, _sb_sy, _sb_sz);
 
     let _ammoMsg = (_ammoSummary.length > 0) ? ("｜客製彈藥：§a" + _ammoSummary.join(", ") + "§f") : "";
-    let _howOpen = (_sb_supKind === "ammo")
-      ? "右鍵彈藥庫或用彈藥箱抽彈；附屬軍規箱可§a空手右鍵§f開啟！"
-      : "請直接§a空手右鍵§f軍規空投貨櫃開啟領取（無需撬棍）！";
+    let _howOpen = "請直接§a空手右鍵§f軍規空投貨櫃開啟領取（彈藥／手榴彈／補給全數入庫，無需撬棍）！";
     _sb_srv.tell("§b§l[緊急空投抵達] §f" + _sb_pname + " 呼叫的「§e" + _sb_km.zh + "§f」已降落於 §e(" + _sb_sx + ", " + _sb_sy + ", " + _sb_sz + ")§f" + _ammoMsg + "（" + _howOpen + "）");
     return true;
   }
@@ -5122,6 +5099,22 @@ PlayerEvents.loggedIn(_sb_ev => {
       _sb_upgradePlayerCommunicators(_sb_pl);
     }
     _sb_srv.runCommandSilent("clear " + String(_sb_pl.scoreboardName) + " ftbquests:book");
+    let _sb_loginName = String(_sb_pl.scoreboardName);
+    _sb_srv.runCommandSilent("clear " + _sb_loginName + " celestech:holotablet");
+    _sb_srv.scheduleInTicks(10, () => {
+      try {
+        if (_sb_srv.playerList.getPlayerByName(_sb_loginName)) {
+          _sb_srv.runCommandSilent("clear " + _sb_loginName + " celestech:holotablet");
+        }
+      } catch (_eClrHt1) {}
+    });
+    _sb_srv.scheduleInTicks(40, () => {
+      try {
+        if (_sb_srv.playerList.getPlayerByName(_sb_loginName)) {
+          _sb_srv.runCommandSilent("clear " + _sb_loginName + " celestech:holotablet");
+        }
+      } catch (_eClrHt2) {}
+    });
 
     let _sb_pausedNow = _sb_p.getBoolean("sb_paused");
     if (_sb_pausedNow) {
@@ -5941,17 +5934,17 @@ function _sb_tickSupplyCrates(_sb_srv, _sb_overworld, _sb_tick) {
 }
 
 BlockEvents.rightClicked("superbwarfare:small_container", _sb_ev => {
+  let _sb_cancelSc = false;
   try {
     if (!_sb_ev.level || _sb_ev.level.isClientSide() || !_sb_ev.server || !_sb_ev.player || !_sb_ev.block) return;
     let _bx = Math.floor(Number(_sb_ev.block.x));
     let _by = Math.floor(Number(_sb_ev.block.y));
     let _bz = Math.floor(Number(_sb_ev.block.z));
     let _supEntry = null;
-    let _supIdx = -1;
     for (let _i = 0; _i < _sb_supplyCrates.length; _i++) {
       let _c = _sb_supplyCrates[_i];
       if (_c.x === _bx && _c.y === _by && _c.z === _bz) {
-        _supEntry = _c; _supIdx = _i; break;
+        _supEntry = _c; break;
       }
     }
     let _wildEntry = null;
@@ -5964,7 +5957,7 @@ BlockEvents.rightClicked("superbwarfare:small_container", _sb_ev => {
       }
     }
     if (!_supEntry && !_wildEntry) return;
-    _sb_ev.cancel();
+    _sb_cancelSc = true;
     let _entry = _supEntry || _wildEntry;
     if (_entry.opening) return;
     _entry.opening = true;
@@ -5987,6 +5980,7 @@ BlockEvents.rightClicked("superbwarfare:small_container", _sb_ev => {
 
     if (_supEntry) {
       let _itemsToGive = (_supEntry.customItems || []).slice();
+      let _virtualAmmoGive = (_supEntry.virtualAmmo || []).slice();
       _srv.scheduleInTicks(20, () => {
         try {
           let _curBlk = _lvl.getBlock(_bx, _by, _bz);
@@ -5995,6 +5989,34 @@ BlockEvents.rightClicked("superbwarfare:small_container", _sb_ev => {
           }
           _srv.runCommandSilent("particle minecraft:cloud " + (_bx + 0.5) + " " + (_by + 0.6) + " " + (_bz + 0.5) + " 0.45 0.45 0.45 0.06 18 force");
           let _openPl = _srv.playerList.getPlayerByName(_pname) || _pl;
+          let _vaNote = [];
+          if (_virtualAmmoGive.length > 0) {
+            let _VACls = null;
+            try { _VACls = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo"); } catch (_eVaCls) {}
+            for (let _vi = 0; _vi < _virtualAmmoGive.length; _vi++) {
+              let _va = _virtualAmmoGive[_vi];
+              if (!_va || !_va.ammoId || !(_va.count > 0)) continue;
+              let _creditedVa = false;
+              if (_VACls && _openPl && _openPl.isAlive()) {
+                try {
+                  _VACls.addAmmo(_openPl, _va.ammoId, Math.floor(_va.count));
+                  _creditedVa = true;
+                  _vaNote.push(_va.ammoId.replace("tacz:", "") + "×" + Math.floor(_va.count));
+                } catch (_eAddVa) {}
+              }
+              if (!_creditedVa) {
+                let _ammoExpr = 'tacz:ammo[minecraft:custom_data={AmmoId:"' + _va.ammoId + '"}]';
+                if (_openPl && _openPl.isAlive()) {
+                  _srv.runCommandSilent("give " + String(_openPl.scoreboardName) + " " + _ammoExpr + " " + Math.floor(_va.count));
+                } else {
+                  _srv.runCommandSilent('execute in minecraft:overworld positioned ' + (_bx + 0.5) + ' ' + (_by + 0.8) + ' ' + (_bz + 0.5) + ' run summon item ~ ~ ~ {Item:{id:"tacz:ammo",count:' + Math.floor(_va.count) + ',components:{"minecraft:custom_data":{AmmoId:"' + _va.ammoId + '"}}}}');
+                }
+              }
+            }
+            if (_VACls && _openPl && _openPl.isAlive()) {
+              try { _VACls.syncPlayer(_openPl); } catch (_eSyncVa) {}
+            }
+          }
           for (let _k = 0; _k < _itemsToGive.length; _k++) {
             let _it = _itemsToGive[_k];
             if (_openPl && _openPl.isAlive()) {
@@ -6003,7 +6025,10 @@ BlockEvents.rightClicked("superbwarfare:small_container", _sb_ev => {
               _srv.runCommandSilent("execute in minecraft:overworld positioned " + (_bx + 0.5) + " " + (_by + 0.8) + " " + (_bz + 0.5) + " run summon item ~ ~ ~ {Item:{id:\"" + _it.expr.split("[")[0] + "\",count:" + _it.count + "}}");
             }
           }
-          if (_openPl) _openPl.tell("§a[軍規空投] §f已空手開啟補給箱並領取全部物資！");
+          if (_openPl) {
+            let _vaExtra = (_vaNote.length > 0) ? ("（含虛擬彈藥：§b" + _vaNote.join(", ") + "§f）") : "";
+            _openPl.tell("§a[軍規空投] §f已空手開啟補給貨櫃並領取全部物資！" + _vaExtra);
+          }
         } catch (_eOpenSup) {}
         for (let _rm = _sb_supplyCrates.length - 1; _rm >= 0; _rm--) {
           let _rc = _sb_supplyCrates[_rm];
@@ -6016,6 +6041,7 @@ BlockEvents.rightClicked("superbwarfare:small_container", _sb_ev => {
       _wildEntry.removeAtTick = Number(_srv.tickCount) + 45;
     }
   } catch (_eSc) {}
+  if (_sb_cancelSc) _sb_ev.cancel();
 });
 
 var _sb_gateOpenMap = {};
@@ -6930,6 +6956,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _sb_cx + " " + _sb_cy + " " + _sb_cz + " 1.0 1.0");
     _sb_srv.tell("§b§l[基地升級完成] §f" + _sb_pname + " 將堡壘核心強化至 §eLv" + _sb_nextLv + "（血量上限 " + _sb_newMax + " HP 並已回滿）！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -6947,6 +6974,11 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
       return false;
     }
     _sb_p.putInt("sb_wall_lv", _sb_nextW);
+    _sb_p.putInt("sb_wall_upgrade_grace_until", Number(_sb_srv.tickCount || 0) + 120);
+    _sb_p.putInt("sb_last_wall_alert_n", 0);
+    _sb_p.putInt("sb_last_wall_alert_s", 0);
+    _sb_p.putInt("sb_last_wall_alert_e", 0);
+    _sb_p.putInt("sb_last_wall_alert_w", 0);
     if (_sb_nextW === 1) {
       _sb_buildFortressTier1Walls(_sb_srv, _sb_overworld, _sb_p, _sb_cx, _sb_cy, _sb_cz);
       _sb_p.putBoolean("sb_fortress_ladders_built", true);
@@ -6969,7 +7001,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
       _sb_ensureBaseGuards(_sb_srv, _sb_overworld, _sb_p);
       _sb_syncAllGateHolograms(_sb_srv, _sb_overworld, _sb_p);
       _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _sb_cx + " " + _sb_cy + " " + _sb_cz + " 1.0 1.0");
-      _sb_srv.tell("§6§l[基地擴建 Lv3] §f" + _sb_pname + " 完成§e73×73 外城（打通內環大道＋4角爬梯）與外圍尖刺陣§f，擴編至 §66 名鑽石裝衛隊§f，並開放「§c重裝軍火官(RPG/配件/彈藥台)§f」與「§b防具商 Lv2(外骨骼/地獄合金)§f」！");
+      _sb_srv.tell("§6§l[基地擴建 Lv3] §f" + _sb_pname + " 完成§e73×73 外城（拆除舊內牆擴建外城＋4角爬梯）與外圍尖刺陣§f，擴編至 §66 名鑽石裝衛隊§f，並開放「§c重裝軍火官(RPG/配件/彈藥台)§f」與「§b防具商 Lv2(外骨骼/地獄合金)§f」！");
     } else if (_sb_nextW === 4) {
       _sb_buildFortressTier4_47x47(_sb_srv, _sb_overworld, _sb_cx, _sb_cy, _sb_cz, _sb_glv);
       _sb_ensureBaseGuards(_sb_srv, _sb_overworld, _sb_p);
@@ -6988,7 +7020,11 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     if (typeof _sb_ensureBaseCbcTurrets === "function") {
       try { _sb_ensureBaseCbcTurrets(_sb_overworld, _sb_p); } catch (_eBaseCbcU) {}
     }
+    if (_sb_p.getBoolean("sb_mffs_shield_built") && typeof _sb_resyncMffsDomeScale === "function") {
+      try { _sb_resyncMffsDomeScale(_sb_overworld, _sb_p); } catch (_eResMffsW) {}
+    }
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7015,6 +7051,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _sb_cx + " " + _sb_cy + " " + _sb_cz + " 1.0 1.2");
     _sb_srv.tell("§b§l[城門階級升級] §f" + _sb_pname + " 將基地最外圍城門全面換裝為 §e" + _gDesc + "§f！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7055,6 +7092,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:item.armor.equip_netherite master @a " + _sb_cx + " " + _sb_cy + " " + _sb_cz + " 1.0 1.0");
     _sb_srv.tell("§a§l[兵營軍備升級 Lv" + _newTlv + "] §f" + _sb_pname + " 完成軍備升級！基地守衛與 5 路戰線士兵全面換裝為 §e" + _descAr + "§f！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7083,6 +7121,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _sb_cx + " " + (_sb_cy - 6) + " " + (_sb_cz - 6) + " 1.0 1.1");
     _sb_srv.tell("§d§l[AE2 終端機房落成・第 1 階] §f" + _sb_pname + " 已在 §eB1 地下室北牆玻璃機房 (" + (_sb_cx - 2) + ", " + (_sb_cy - 5) + ", " + (_sb_cz - 6) + ") §f架設完畢！CS 商店購買升級時將自動協助扣除倉庫內材料！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7237,6 +7276,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
       try { _sb_syncAe2PowerFeed(_sb_srv, _sb_overworld, _sb_p, true); } catch (_eAeFeed) {}
     }
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7273,6 +7313,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + (_sb_cx - 10) + " " + _sb_cy + " " + (_sb_cz + 13) + " 1.0 1.1");
     _sb_srv.tell("§9§l[防具商" + (_sb_curA === 0 ? "進駐" : "升級 Lv" + _sb_nextA) + "] §f" + _sb_pname + " 開放「§b" + (_sb_nextA === 1 ? "戰術防具商 Lv1（附魔鐵甲/PASGT/鑽石裝/噴射背包）" : (_sb_nextA === 2 ? "外骨骼防具師 Lv2（Oritech動力外骨骼/地獄合金）" : "頂級裝甲大師 Lv3（保護IV修補神裝/終極外骨骼鞘翅）")) + "」位於 §e(" + (_sb_cx - 10) + ", " + (_sb_cz + 13) + ")§f！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7297,6 +7338,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:block.anvil.place master @a " + (_sb_cx + 9) + " " + _sb_cy + " " + (_sb_cz - 15) + " 1.0 1.1");
     _sb_srv.tell("§e§l[戰術槍匠官" + (_gsCur === 0 ? "進駐" : "升級 Lv" + _gsNext) + "] §f" + _sb_pname + " " + (_gsCur === 0 ? "招募了「[戰術槍匠官 Lv1]」（販售 Glock/UMP/M4A1/AK-47/M700・基礎瞄具・回收賣槍）" : ("將槍匠官強化至 §bLv" + _gsNext + "§f（解鎖更多進階步槍/連狙/機槍與高階配件）")) + " 於 §e(" + (_sb_cx + 9) + ", " + (_sb_cz - 15) + ")§f！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7319,6 +7361,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:entity.player.levelup master @a " + (_sb_cx + 31) + " " + _sb_cy + " " + (_sb_cz - 14) + " 1.0 1.0");
     _sb_srv.tell("§c§l[新軍需官進駐] §f" + _sb_pname + " 解鎖了「[重裝軍火官]」(" + (_sb_cx + 31) + ", " + (_sb_cz - 14) + ")！販售 RPG-7/M249/M134/高階砲塔，館內後排附設§e「配件台＆彈藥台」§f！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7337,6 +7380,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:entity.villager.celebrate master @a " + (_sb_cx + 13) + " " + _sb_cy + " " + (_sb_cz + 18) + " 1.0 1.0");
     _sb_srv.tell("§a§l[新軍需官進駐] §f" + _sb_pname + " 解鎖了「[戰地醫護補給官]」(" + (_sb_cx + 13) + ", " + (_sb_cz + 18) + ")！可購買強化藥水、醫療包、金蘋果、不死圖騰、精巧背包與彈藥箱！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7359,6 +7403,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:entity.villager.celebrate master @a " + (_sb_cx + 14) + " " + _sb_cy + " " + (_sb_cz + 7) + " 1.0 1.0");
     _sb_srv.tell("§a§l[NPC 解鎖] §f" + _sb_pname + " 召喚了「[基地工程師]」(" + (_sb_cx + 14) + ", " + (_sb_cz + 7) + ")，並於南側 (" + (_sb_cx + 14) + ", " + (_sb_cz + 11) + ") 架設 2×1 §e「砲塔工作台」§f！販售深層鑽礦機、終界雷射臂、目標設計器與 Pipez 管線！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7373,6 +7418,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:entity.villager.celebrate master @a " + (_sb_cx + 16) + " " + _sb_cy + " " + (_sb_cz - 7) + " 1.0 1.0");
     _sb_srv.tell("§d§l[NPC 解鎖] §f" + _sb_pname + " 召喚了「[科技物資商] 戰略科技原料商」(" + (_sb_cx + 16) + ", " + (_sb_cz - 7) + ")！可購買鎳／鉑／生體鋼／電路／矽／AE2 元件！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   }
 
@@ -7400,6 +7446,7 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
     _sb_srv.runCommandSilent("playsound minecraft:entity.villager.celebrate master @a " + (_sb_cx + 26) + " " + _sb_cy + " " + (_sb_cz + 35) + " 1.0 1.0");
     _sb_srv.tell("§6§l[載具整備區解鎖] §f" + _sb_pname + " 啟用 13×13 東南停機坪＆「[軍武載具官]」(" + (_sb_cx + 26) + ", " + (_sb_cz + 35) + ")！停機坪東側 (+22) 設有自動造車台、SBW 充電站與載具整補站！");
     _sb_ensureCoreTerminal(_sb_srv, _sb_overworld, _sb_p, true);
+    try { _sb_cls("com.starfall.bridge.StarfallVirtualEconomy").broadcastHudSync(_sb_srv); } catch (_eSyncW) {}
     return true;
   } else if (_sb_kind === "skip_to_night") {
     if (!_sb_p.getBoolean("sb_started")) {
@@ -7587,47 +7634,121 @@ function _sb_tickAutoApplyUpgrades(_sb_srv, _sb_overworld, _sb_p) {
 function _sb_checkPerimeterWallBreach(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz, _sb_tick) {
   let _sb_wlv = _sb_p.getInt("sb_wall_lv");
   if (_sb_wlv <= 0) return;
+  let _graceUntil = _sb_p.getInt("sb_wall_upgrade_grace_until");
+  if (_graceUntil > 0 && Number(_sb_srv.tickCount || _sb_tick || 0) < _graceUntil) return;
   let _sb_r = _sb_getWallRadius(_sb_wlv);
-  let _sb_sides = [
-    { key: "sb_last_wall_alert_n", zh: "北側", fixed: "z", fval: -_sb_r },
-    { key: "sb_last_wall_alert_s", zh: "南側", fixed: "z", fval: _sb_r },
-    { key: "sb_last_wall_alert_w", zh: "西側", fixed: "x", fval: -_sb_r },
-    { key: "sb_last_wall_alert_e", zh: "東側", fixed: "x", fval: _sb_r }
-  ];
-  for (let _si = 0; _si < _sb_sides.length; _si++) {
-    let _sd = _sb_sides[_si];
-    let _lastA = _sb_p.getInt(_sd.key);
-    if (_lastA > 0 && (_sb_tick - _lastA) < 200) continue;
-      let _sb_expectedWallId = _sb_wlv >= 3 ? "factory_blocks:hazard" : (_sb_wlv >= 2 ? "minecraft:deepslate_bricks" : "minecraft:polished_deepslate");
-      let _sb_breachedFirst = null;
-      let _sb_scannedMiss = 0;
-      for (let _off = -(_sb_r - 1); _off <= (_sb_r - 1); _off++) {
-        if (Math.abs(_off) <= 2) continue;
-        if (_sb_wlv >= 4 && _sd.key === "sb_last_wall_alert_s" && _off >= 12 && _off <= 16) continue;
-        let _wx = _sb_cx + (_sd.fixed === "x" ? _sd.fval : _off);
-        let _wz = _sb_cz + (_sd.fixed === "z" ? _sd.fval : _off);
-        for (let _dyB = 0; _dyB <= 1; _dyB++) {
-          let _wyB = _sb_cy + _dyB;
-          let _bid = String(_sb_lvl.getBlock(_wx, _wyB, _wz).id);
-          if (_bid === "minecraft:air" || _bid === "minecraft:cave_air") {
-            _sb_recordDamagedBlock(_sb_p, _wx, _wyB, _wz, _sb_expectedWallId);
-            _sb_scannedMiss++;
-            if (_sb_breachedFirst == null) {
-              _sb_breachedFirst = [_wx, _wyB, _wz];
-            }
-            if (_sb_scannedMiss >= 12) break;
-          }
+  let _poly = (typeof _sb_getBasePolyProfile === "function") ? _sb_getBasePolyProfile(_sb_p, _sb_r) : null;
+  let _ext = _poly ? _poly.maxExtent : _sb_r;
+  let _anchors = (_poly && typeof _sb_getBasePolyCornerAnchors === "function") ? _sb_getBasePolyCornerAnchors(_poly) : [];
+  let _sb_expectedWallId = _sb_wlv >= 4 ? "minecraft:polished_blackstone_bricks" : (_sb_wlv >= 3 ? "factory_blocks:hazard" : (_sb_wlv >= 2 ? "minecraft:deepslate_bricks" : "minecraft:polished_deepslate"));
+  let _sidesMeta = {
+    sb_last_wall_alert_n: { zh: "北側", first: null, miss: 0 },
+    sb_last_wall_alert_s: { zh: "南側", first: null, miss: 0 },
+    sb_last_wall_alert_w: { zh: "西側", first: null, miss: 0 },
+    sb_last_wall_alert_e: { zh: "東側", first: null, miss: 0 }
+  };
+  let _isSkippedFeature = function (_dx, _dz) {
+    if (Math.abs(_dz) >= _sb_r - 1 && Math.abs(_dx) <= 4) return true;
+    if (Math.abs(_dx) >= _sb_r - 1 && Math.abs(_dz) <= 4) return true;
+    if (_sb_wlv >= 4 && _dz >= _sb_r - 2 && _dx >= 9 && _dx <= 19) return true;
+    for (let _ai = 0; _ai < _anchors.length; _ai++) {
+      if (Math.max(Math.abs(_dx - _anchors[_ai][0]), Math.abs(_dz - _anchors[_ai][1])) <= 5) return true;
+    }
+    return false;
+  };
+  for (let _dx = -_ext; _dx <= _ext; _dx++) {
+    for (let _dz = -_ext; _dz <= _ext; _dz++) {
+      let _onWall = _poly
+        ? _sb_isOnBasePolyWall(_dx, _dz, _poly)
+        : ((Math.abs(_dx) === _sb_r && Math.abs(_dz) <= _sb_r) || (Math.abs(_dz) === _sb_r && Math.abs(_dx) <= _sb_r));
+      if (!_onWall || _isSkippedFeature(_dx, _dz)) continue;
+      let _sideKey = (Math.abs(_dz) >= Math.abs(_dx))
+        ? ((_dz < 0) ? "sb_last_wall_alert_n" : "sb_last_wall_alert_s")
+        : ((_dx < 0) ? "sb_last_wall_alert_w" : "sb_last_wall_alert_e");
+      let _lastA = _sb_p.getInt(_sideKey);
+      if (_lastA > 0 && (_sb_tick - _lastA) < 200) continue;
+      let _sm = _sidesMeta[_sideKey];
+      let _wx = _sb_cx + _dx;
+      let _wz = _sb_cz + _dz;
+      let _id1 = String(_sb_lvl.getBlock(_wx, _sb_cy + 1, _wz).id);
+      let _id2 = String(_sb_lvl.getBlock(_wx, _sb_cy + 2, _wz).id);
+      let _air1 = (_id1 === "minecraft:air" || _id1 === "minecraft:cave_air");
+      let _air2 = (_id2 === "minecraft:air" || _id2 === "minecraft:cave_air");
+      if (_air1 && _air2) {
+        if (_sm.miss < 12) {
+          _sb_recordDamagedBlock(_sb_p, _wx, _sb_cy + 1, _wz, _sb_expectedWallId);
+          _sb_recordDamagedBlock(_sb_p, _wx, _sb_cy + 2, _wz, _sb_expectedWallId);
+          _sm.miss++;
+          if (_sm.first == null) _sm.first = [_wx, _sb_cy + 1, _wz];
         }
-        if (_sb_scannedMiss >= 12) break;
       }
-      if (_sb_breachedFirst != null) {
-        _sb_p.putInt(_sd.key, _sb_tick);
-        _sb_urgentActionBarUntilTick = Math.max(_sb_urgentActionBarUntilTick, Number(_sb_srv.tickCount || _sb_tick || 0) + 100);
-        _sb_sendActionBarAll(_sb_srv, "§4§l⚠ 【" + _sd.zh + "城牆遭破壞】出現缺口 (" + _sb_breachedFirst[0] + ", " + _sb_breachedFirst[2] + ")，請按 R 搶修！");
-        _sb_emitAlert(_sb_srv, _sb_p, "crit", "§4§l[" + _sd.zh + "城牆遭破壞！] §f" + _sd.zh + "防禦牆 §e(" + _sb_breachedFirst[0] + ", " + _sb_breachedFirst[2] + ") §f出現缺口，已標記全息補牆輪廓（按 R 一鍵搶修）！");
-        _sb_srv.runCommandSilent("playsound minecraft:block.note_block.pling hostile @a " + _sb_breachedFirst[0] + " " + _sb_breachedFirst[1] + " " + _sb_breachedFirst[2] + " 1.0 0.7");
-      }
+    }
   }
+  let _sideKeys = ["sb_last_wall_alert_n", "sb_last_wall_alert_s", "sb_last_wall_alert_w", "sb_last_wall_alert_e"];
+  for (let _si = 0; _si < _sideKeys.length; _si++) {
+    let _sk = _sideKeys[_si];
+    let _sm = _sidesMeta[_sk];
+    if (_sm.first != null) {
+      _sb_p.putInt(_sk, _sb_tick);
+      _sb_urgentActionBarUntilTick = Math.max(_sb_urgentActionBarUntilTick, Number(_sb_srv.tickCount || _sb_tick || 0) + 100);
+      _sb_sendActionBarAll(_sb_srv, "§4§l⚠ 【" + _sm.zh + "城牆遭破壞】出現缺口 (" + _sm.first[0] + ", " + _sm.first[2] + ")，請按 R 搶修！");
+      _sb_emitAlert(_sb_srv, _sb_p, "crit", "§4§l[" + _sm.zh + "城牆遭破壞！] §f" + _sm.zh + "防禦牆 §e(" + _sm.first[0] + ", " + _sm.first[2] + ") §f出現缺口，已標記全息補牆輪廓（按 R 一鍵搶修）！");
+      _sb_srv.runCommandSilent("playsound minecraft:block.note_block.pling hostile @a " + _sm.first[0] + " " + _sm.first[1] + " " + _sm.first[2] + " 1.0 0.7");
+    }
+  }
+}
+
+function _sb_flushDailyFurnaceReport(_sb_srv, _sb_p) {
+  if (!_sb_srv || !_sb_p) return "";
+  let _raw = "";
+  try { _raw = String(_sb_p.getString("sb_furnace_daily_json") || "{}"); } catch (_eR) {}
+  _sb_p.putString("sb_furnace_daily_json", "{}");
+  if (!_raw || _raw.charAt(0) !== "{") return "";
+  try {
+    let _map = JSON.parse(_raw);
+    let _keys = Object.keys(_map || {});
+    let _parts = [];
+    for (let _i = 0; _i < _keys.length; _i++) {
+      let _k = _keys[_i];
+      let _v = Math.floor(Number(_map[_k]) || 0);
+      if (_v > 0) _parts.push(_k + "×" + _v);
+    }
+    if (_parts.length === 0) return "";
+    let _msg = "§b[每日熔爐日報] §f昨日基地熔爐自動存入公共資源池：§e" + _parts.join("、") + "§f！";
+    _sb_emitAlert(_sb_srv, _sb_p, "info", _msg);
+    return _msg;
+  } catch (_eP) {
+    return "";
+  }
+}
+
+function _sb_canPlayerOpenShopHere(_sb_p, _sb_pl, _cat) {
+  if (!_sb_pl || (typeof _sb_pl.isCreative === "function" && _sb_pl.isCreative())) return true;
+  let _c = String(_cat || "");
+  if (
+    _c === "base_upgrade" ||
+    _c.indexOf("outpost_spec_") === 0 ||
+    _c.indexOf("miner_rig_") === 0 ||
+    _c.indexOf("turret_") === 0
+  ) {
+    return true;
+  }
+  if (!_sb_p) return false;
+  let _px = Number(_sb_pl.x), _pz = Number(_sb_pl.z);
+  let _cx = _sb_p.getInt("sb_core_x"), _cz = _sb_p.getInt("sb_core_z");
+  let _wlv = Math.max(0, _sb_p.getInt("sb_wall_lv"));
+  let _wallR = (_wlv >= 1) ? _sb_getWallRadius(_wlv) : 26;
+  if (Math.abs(_px - _cx) <= (_wallR + 12) && Math.abs(_pz - _cz) <= (_wallR + 12)) {
+    return true;
+  }
+  if (typeof _sb_findNearestFriendlyOutpost === "function") {
+    let _opS = _sb_findNearestFriendlyOutpost(_sb_p, _sb_pl, 40);
+    if (_opS && _opS.owner === "friendly" && _sb_p.getBoolean("sb_wf_built_" + _opS.idx)) {
+      let _mLv = _sb_p.contains("sb_wf_main_lv_" + _opS.idx) ? _sb_p.getInt("sb_wf_main_lv_" + _opS.idx) : Number(_opS.mainLv || 0);
+      if (_mLv >= 1) return true;
+    }
+  }
+  return false;
 }
 
 ItemEvents.rightClicked("minecraft:nether_star", _sb_handleUpgradeItem);
@@ -7654,6 +7775,7 @@ ItemEvents.rightClicked("minecraft:diamond_sword", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:netherite_sword", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("minecraft:redstone_block", _sb_handleUpgradeItem);
 ItemEvents.rightClicked("tempad:timedoor_projector", _sb_ev => {
+  let _sb_cancelTp = false;
   try {
     let _srv = _sb_ev.server;
     let _pl = _sb_ev.player;
@@ -7666,8 +7788,9 @@ ItemEvents.rightClicked("tempad:timedoor_projector", _sb_ev => {
     if (typeof _sb_cmdTpPanel === "function") {
       _sb_cmdTpPanel(_srv, _lvl, _p, _pl);
     }
-    _sb_ev.cancel();
+    _sb_cancelTp = true;
   } catch (_eTpItem) {}
+  if (_sb_cancelTp) _sb_ev.cancel();
 });
 ItemEvents.rightClicked("minecraft:echo_shard", _sb_ev => {
   try {
@@ -7863,6 +7986,8 @@ function _sb_resetBattleToDawn(_sb_srv, _sb_overworld, _sb_p, _sb_dayTime, _sb_r
   _sb_p.putBoolean("sb_night_cleared_announced", false);
   _sb_p.putInt("sb_last_alert_day", -1);
   _sb_p.putInt("sb_last_heal_day", -1);
+  _sb_p.putInt("sb_wall_upgrade_grace_until", Number(_sb_srv.tickCount || 0) + 120);
+  _sb_p.putString("sb_furnace_daily_json", "{}");
   _sb_p.putInt("sb_weather_roll_day", 0);
   _sb_p.putInt("sb_attack_dirs_day", 0);
   _sb_p.putString("sb_attack_dirs", "");
@@ -7941,6 +8066,8 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target, _
   _sb_p.putBoolean("sb_night_cleared_announced", false);
   _sb_p.putInt("sb_last_alert_day", -1);
   _sb_p.putInt("sb_last_heal_day", -1);
+  _sb_p.putInt("sb_wall_upgrade_grace_until", Number(_sb_srv.tickCount || 0) + 120);
+  _sb_p.putString("sb_furnace_daily_json", "{}");
   _sb_p.putInt("sb_weather_roll_day", 0);
   _sb_p.putInt("sb_attack_dirs_day", 0);
   _sb_p.putString("sb_attack_dirs", "");
@@ -8659,6 +8786,7 @@ ServerEvents.tick(_sb_ev => {
       _sb_clearPlayerBlockMarksInBox(_sb_p, _sb_fcx - 24, _sb_fcy - 8, _sb_fcz - 24, _sb_fcx + 24, _sb_fcy + 32, _sb_fcz + 24);
       _sb_p.putBoolean("sb_starter_fortress_built", true);
       _sb_p.putBoolean("sb_fortress_ladders_built", true);
+      _sb_p.putInt("sb_wall_upgrade_grace_until", Number(_sb_srv.tickCount || 0) + 120);
       let _sb_fPlayers = _sb_srv.players;
       for (let _sb_fi = 0; _sb_fi < _sb_fPlayers.size(); _sb_fi++) {
         let _sb_fpl = _sb_fPlayers.get(_sb_fi);
@@ -9157,6 +9285,7 @@ ServerEvents.tick(_sb_ev => {
       if (_sb_replenished > 0) {
         _sb_emitAlert(_sb_srv, _sb_p, "info", "§b[基地駐軍補充] §f已補充 §e" + _sb_replenished + " 名基地守衛§f返回防線崗位！");
       }
+      _sb_flushDailyFurnaceReport(_sb_srv, _sb_p);
     }
 
     // 2-minute pre-dusk wave alert & Day 120 Boss spawn
@@ -9226,7 +9355,11 @@ ServerEvents.tick(_sb_ev => {
       if (_sb_isNight && !_sb_p.getBoolean("sb_night_cleared_announced")) {
         let _qNow = _sb_p.getInt("sb_night_quota");
         let _spNow = _sb_p.getInt("sb_night_spawned");
-        if (_qNow > 0 && _spNow >= _qNow && _sb_countNearHostiles(_sb_overworld, _sb_cx, _sb_cy, _sb_cz, _sb_tick) === 0) {
+        let _lastWaveAge = _sb_tick - _sb_p.getInt("sb_night_last_wave_tick");
+        if (_qNow > 0 && _spNow >= _qNow && _lastWaveAge >= 60) {
+          if (typeof _sb_hostileCacheTick !== "undefined") _sb_hostileCacheTick = -1;
+        }
+        if (_qNow > 0 && _spNow >= _qNow && _lastWaveAge >= 60 && _sb_countNearHostiles(_sb_overworld, _sb_cx, _sb_cy, _sb_cz, _sb_tick) === 0) {
           _sb_p.putBoolean("sb_night_cleared_announced", true);
           let _bonusCoins = Math.min(30, 6 + _sb_dayNum * 2);
           let _ammoResupply = (_sb_dayNum <= 5) ? 48 : 0;
@@ -9973,6 +10106,10 @@ ServerEvents.commandRegistry(_sb_ev => {
           _sb_Cmd.literal("shop")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (_pl && typeof _sb_openCategoryShop === "function") {
+                if (!_sb_canPlayerOpenShopHere(_p, _pl, "qm_tactical")) {
+                  _pl.tell("§c[無法遠端交易] §f戰術手機不提供遠端商店，請返回主基地找 §e軍需官 NPC §f或前往 §b已升級的我方前哨站 (Lv1+) §f交易！");
+                  return;
+                }
                 _sb_openCategoryShop(_s, _w, _p, _pl, "qm_tactical");
               }
             }))
@@ -9985,6 +10122,10 @@ ServerEvents.commandRegistry(_sb_ev => {
                     _sb_ensureDefaults(_p);
                     let _cat = String(_sb_StrArg.getString(_sb_ctx, "cat"));
                     let _pl = _sb_ctx.source.player;
+                    if (_pl && !_sb_canPlayerOpenShopHere(_p, _pl, _cat)) {
+                      _pl.tell("§c[無法遠端交易] §f戰術手機不提供遠端商店，請返回主基地找 §e軍需官 NPC §f或前往 §b已升級的我方前哨站 (Lv1+) §f交易！");
+                      return 0;
+                    }
                     _sb_openCategoryShop(_s, _s.overworld(), _p, _pl, _cat);
                     return 1;
                   } catch (_eSh) {
@@ -12847,7 +12988,16 @@ ServerEvents.commandRegistry(_sb_ev => {
           _sb_Cmd.literal("upgrade")
             .executes(_sb_exec((_s, _w, _p, _pl) => {
               if (_pl && typeof _sb_openCategoryShop === "function") {
-                _sb_openCategoryShop(_s, _w, _p, _pl, "core_expand");
+                let _cxU = _p.getInt("sb_core_x"), _czU = _p.getInt("sb_core_z");
+                let _wlvU = Math.max(0, _p.getInt("sb_wall_lv"));
+                let _wallRU = (_wlvU >= 1) ? _sb_getWallRadius(_wlvU) : 26;
+                let _outBase = (Math.abs(Number(_pl.x) - _cxU) > (_wallRU + 12)) || (Math.abs(Number(_pl.z) - _czU) > (_wallRU + 12));
+                let _opNearU = (_outBase && typeof _sb_findNearestFriendlyOutpost === "function") ? _sb_findNearestFriendlyOutpost(_p, _pl, 40) : null;
+                if (_opNearU && _opNearU.owner === "friendly" && _p.getBoolean("sb_wf_built_" + _opNearU.idx)) {
+                  _sb_openCategoryShop(_s, _w, _p, _pl, "outpost_spec_" + _opNearU.idx, "", false);
+                } else {
+                  _sb_openCategoryShop(_s, _w, _p, _pl, "core_expand");
+                }
               } else if (_pl) {
                 _pl.tell("§e[基地升級] §f核心 Lv" + _p.getInt("sb_core_lv") + "｜圍牆 Lv" + _p.getInt("sb_wall_lv"));
               }

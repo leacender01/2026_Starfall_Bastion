@@ -1,6 +1,7 @@
 package com.starfall.bridge;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -104,7 +105,15 @@ public final class StarfallHoloNetwork {
         }
     }
 
-    public record SyncHudStatePayload(long personalCopper, long teamCopper, Map<String, Integer> ammoCounts) implements CustomPacketPayload {
+    public record SyncHudStatePayload(
+            long personalCopper,
+            long teamCopper,
+            Map<String, Integer> ammoCounts,
+            boolean hasCore,
+            int coreX,
+            int coreZ,
+            int baseHalf
+    ) implements CustomPacketPayload {
         public static final Type<SyncHudStatePayload> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_hud_state")
         );
@@ -121,7 +130,11 @@ public final class StarfallHoloNetwork {
                     int v = buf.readVarInt();
                     ammo.put(k, v);
                 }
-                return new SyncHudStatePayload(personal, team, ammo);
+                boolean hasCore = buf.readBoolean();
+                int coreX = buf.readInt();
+                int coreZ = buf.readInt();
+                int baseHalf = buf.readVarInt();
+                return new SyncHudStatePayload(personal, team, ammo, hasCore, coreX, coreZ, baseHalf);
             }
 
             @Override
@@ -140,6 +153,10 @@ public final class StarfallHoloNetwork {
                         written++;
                     }
                 }
+                buf.writeBoolean(val.hasCore());
+                buf.writeInt(val.coreX());
+                buf.writeInt(val.coreZ());
+                buf.writeVarInt(Math.max(26, val.baseHalf()));
             }
         };
 
@@ -570,7 +587,13 @@ public final class StarfallHoloNetwork {
     public static void sendHudState(ServerPlayer sp, long personalCopper, long teamCopper, Map<String, Integer> ammoCounts) {
         if (sp == null || sp.isRemoved()) return;
         try {
-            PacketDistributor.sendToPlayer(sp, new SyncHudStatePayload(personalCopper, teamCopper, ammoCounts));
+            CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(sp.getServer());
+            boolean hasCore = pdata != null && pdata.contains("sb_core_x") && pdata.getBoolean("sb_core_built");
+            int coreX = hasCore ? pdata.getInt("sb_core_x") : 0;
+            int coreZ = hasCore ? pdata.getInt("sb_core_z") : 0;
+            int wallLv = (pdata != null) ? pdata.getInt("sb_wall_lv") : 1;
+            int baseHalf = StarfallWallPresets.getWallRadiusForLevel(wallLv) + 4;
+            PacketDistributor.sendToPlayer(sp, new SyncHudStatePayload(personalCopper, teamCopper, ammoCounts, hasCore, coreX, coreZ, baseHalf));
         } catch (Throwable ignored) {
         }
     }

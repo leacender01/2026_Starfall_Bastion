@@ -49,7 +49,12 @@ public final class StarfallHudClient {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        StarfallHoloNetwork.setClientHudConsumer(payload -> applySync(payload.personalCopper(), payload.teamCopper(), payload.ammoCounts()));
+        StarfallHoloNetwork.setClientHudConsumer(payload -> {
+            applySync(payload.personalCopper(), payload.teamCopper(), payload.ammoCounts());
+            com.starfall.bridge.StarfallWallPresets.setClientMainBaseBounds(
+                    payload.hasCore(), payload.coreX(), payload.coreZ(), payload.baseHalf()
+            );
+        });
         StarfallHoloNetwork.setClientDamagedConsumer(StarfallHoloBuilderClient::applyDamagedGhosts);
         StarfallHoloNetwork.setClientTelemetryConsumer(StarfallHudClient::applyTelemetry);
         NeoForge.EVENT_BUS.addListener(StarfallHudClient::onRenderGui);
@@ -226,6 +231,7 @@ public final class StarfallHudClient {
         teamCopper = 0L;
         cachedAmmo = Collections.emptyMap();
         cachedSharedPool = Collections.emptyMap();
+        com.starfall.bridge.StarfallWallPresets.setClientMainBaseBounds(false, 0, 0, 30);
         applyTelemetry(null);
     }
 

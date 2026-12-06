@@ -77,14 +77,17 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   let _n = _sb_nat();
   let _mp = new _n.MBP();
 
-  // 1. Clear surface foliage/debris & fill perimeter foundation skirts before stamping 65x65 Citadel complex quadrants
+  // 1. Clear surface foliage/debris & extend solid foundations down to Y=0 before stamping 65x65 Citadel complex
   for (let _dx = -32; _dx <= 32; _dx++) {
     for (let _dz = -32; _dz <= 32; _dz++) {
       let _wx = _sb_rx + _dx;
       let _wz = _sb_rz + _dz;
       let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-      if (_r >= 26) {
-        _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_ry, _wz, true);
+      _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_ry, _wz, _r >= 26, 0);
+      _mp.set(_wx, _sb_ry - 1, _wz);
+      let _fStC = _sb_lvl.getBlockState(_mp);
+      if (_fStC.isAir() || _sb_isReplaceable(String(_n.Reg.BLOCK.getKey(_fStC.getBlock()).toString()))) {
+        _sb_lvl.setBlock(_mp, _n.DEEPSLATE_BRICKS, 2);
       }
       _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_ry, _sb_ry + 44, _mp);
     }

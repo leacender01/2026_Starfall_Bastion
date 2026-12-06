@@ -752,40 +752,63 @@ function _sb_ensureBaseCbcTurrets(_sb_lvl, _sb_p) {
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
   let _r = _sb_getWallRadius(_wlv);
-  let _aaY = (_wlv >= 3) ? (_cy + 5) : (_cy + 4);
-  let _aaOff = _r - 2;
-  let _aaSpecs = [
-    { id: "base_aa_0", dx: -_aaOff, dz: -_aaOff, facing: "north" },
-    { id: "base_aa_1", dx: _aaOff, dz: -_aaOff, facing: "east" },
-    { id: "base_aa_2", dx: -_aaOff, dz: _aaOff, facing: "west" },
-    { id: "base_aa_3", dx: _aaOff, dz: _aaOff, facing: "south" }
-  ];
-  for (let _i = 0; _i < _aaSpecs.length; _i++) {
-    let _s = _aaSpecs[_i];
-    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _s.id, "friendly_aa", _cx + _s.dx, _aaY, _cz + _s.dz, _s.facing, "base");
+  let _poly = (typeof _sb_getBasePolyProfile === "function") ? _sb_getBasePolyProfile(_sb_p, _r) : null;
+  let _anchors = (_poly && typeof _sb_getBasePolyCornerAnchors === "function")
+    ? _sb_getBasePolyCornerAnchors(_poly)
+    : [[-(_r - 2), -(_r - 2)], [-(_r - 2), (_r - 2)], [(_r - 2), -(_r - 2)], [(_r - 2), (_r - 2)]];
+  let _aaY = (_wlv <= 2) ? (_cy + 6) : ((_wlv === 3) ? (_cy + 7) : (_cy + 8));
+  let _prepTurretPad = function (_tx, _ty, _tz, _clearTop) {
+    try {
+      for (let _dxP = -1; _dxP <= 1; _dxP++) {
+        for (let _dzP = -1; _dzP <= 1; _dzP++) {
+          for (let _dyP = 0; _dyP <= _clearTop; _dyP++) {
+            let _bP = _sb_lvl.getBlock(_tx + _dxP, _ty + _dyP, _tz + _dzP);
+            if (String(_bP.id || "") !== "minecraft:air") _bP.set("minecraft:air");
+          }
+        }
+      }
+      _sb_safeSetBlock(_sb_lvl, _tx, _ty - 1, _tz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+    } catch (_ePadT) {}
+  };
+
+  for (let _i = 0; _i < _anchors.length; _i++) {
+    let _ax = Number(_anchors[_i][0]);
+    let _az = Number(_anchors[_i][1]);
+    let _aaFace = (_ax < 0 && _az < 0) ? "north" : ((_ax < 0 && _az > 0) ? "west" : ((_ax > 0 && _az < 0) ? "east" : "south"));
+    let _mx = _cx + _ax;
+    let _mz = _cz + _az;
+    _prepTurretPad(_mx, _aaY, _mz, 3);
+    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, "base_aa_" + _i, "friendly_aa", _mx, _aaY, _mz, _aaFace, "base");
   }
 
   let _agY = (_wlv >= 3) ? (_cy + 5) : (_cy + 4);
   let _agSpecs = [
-    { id: "base_ag_0", dx: 6, dz: -_r, facing: "north" },
-    { id: "base_ag_1", dx: -6, dz: _r, facing: "south" },
-    { id: "base_ag_2", dx: _r, dz: 6, facing: "east" },
-    { id: "base_ag_3", dx: -_r, dz: -6, facing: "west" }
+    { id: "base_ag_0", dx: 8, dz: -_r, facing: "north" },
+    { id: "base_ag_1", dx: -8, dz: _r, facing: "south" },
+    { id: "base_ag_2", dx: _r, dz: 8, facing: "east" },
+    { id: "base_ag_3", dx: -_r, dz: -8, facing: "west" }
   ];
   for (let _j = 0; _j < _agSpecs.length; _j++) {
     let _g = _agSpecs[_j];
-    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _g.id, "friendly_ag", _cx + _g.dx, _agY, _cz + _g.dz, _g.facing, "base");
+    let _gx = _cx + _g.dx;
+    let _gz = _cz + _g.dz;
+    _prepTurretPad(_gx, _agY, _gz, 2);
+    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _g.id, "friendly_ag", _gx, _agY, _gz, _g.facing, "base");
   }
 }
 
 function _sb_pickOutpostTurretSlot(_sb_p, _sb_op, _slotOrder) {
+  let _opR = (typeof _sb_getOutpostFootprintRadius === "function")
+    ? _sb_getOutpostFootprintRadius(_sb_p, _sb_op, null)
+    : 16;
+  let _d = Math.max(10, _opR - 2);
   let _cands = [
-    { dx: -7, dz: 0, facing: "west" },
-    { dx: 0, dz: -7, facing: "north" },
-    { dx: 7, dz: 0, facing: "east" },
-    { dx: 0, dz: 7, facing: "south" },
-    { dx: -6, dz: 3, facing: "west" },
-    { dx: 6, dz: -1, facing: "east" }
+    { dx: -_d, dz: 0, facing: "west" },
+    { dx: 0, dz: -_d, facing: "north" },
+    { dx: _d, dz: 0, facing: "east" },
+    { dx: 0, dz: _d, facing: "south" },
+    { dx: -_d, dz: 4, facing: "west" },
+    { dx: _d, dz: -4, facing: "east" }
   ];
   let _valid = [];
   for (let _i = 0; _i < _cands.length; _i++) {
@@ -793,10 +816,6 @@ function _sb_pickOutpostTurretSlot(_sb_p, _sb_op, _slotOrder) {
     if (typeof _sb_isCircularOutpostRoadAngle === "function" && _sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _c.dx, _c.dz)) {
       continue;
     }
-    if (_c.dx <= -4 && _c.dz <= -4) continue;
-    if (_c.dx >= 3 && _c.dz <= -3) continue;
-    if (_c.dx >= 2 && _c.dz >= 2) continue;
-    if (_c.dx <= -1 && _c.dz >= 1) continue;
     _valid.push(_c);
   }
   if (_valid.length === 0) _valid = _cands;
@@ -814,16 +833,49 @@ function _sb_syncOutpostCbcTurrets(_sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_phase) {
     _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, _src);
   }
 
+  let _mountOutpostTurret = function (_tid, _trole, _slot) {
+    let _tx = _sb_op.x + _slot.dx;
+    let _tz = _sb_op.z + _slot.dz;
+    let _topY = _sb_oy - 1;
+    try {
+      for (let _sy = _sb_oy + 10; _sy >= _sb_oy; _sy--) {
+        let _bid = String(_sb_lvl.getBlock(_tx, _sy, _tz).id || "");
+        if (_bid !== "minecraft:air" && _bid !== "minecraft:cave_air" && _bid !== "minecraft:void_air") {
+          _topY = _sy;
+          break;
+        }
+      }
+      if (_topY <= _sb_oy) {
+        for (let _py = _sb_oy; _py <= _sb_oy + 2; _py++) {
+          _sb_safeSetBlock(_sb_lvl, _tx, _py, _tz, "minecraft:polished_deepslate", "minecraft:deepslate_bricks");
+        }
+        _topY = _sb_oy + 2;
+      } else {
+        let _topId = String(_sb_lvl.getBlock(_tx, _topY, _tz).id || "");
+        if (_topId.indexOf("slab") !== -1 || _topId.indexOf("bars") !== -1 || _topId.indexOf("fence") !== -1 || _topId.indexOf("wall") !== -1 || _topId.indexOf("light") !== -1) {
+          _sb_safeSetBlock(_sb_lvl, _tx, _topY, _tz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+        }
+      }
+      for (let _dxC = -1; _dxC <= 1; _dxC++) {
+        for (let _dzC = -1; _dzC <= 1; _dzC++) {
+          for (let _cy = _topY + 1; _cy <= _topY + 4; _cy++) {
+            let _cb = _sb_lvl.getBlock(_tx + _dxC, _cy, _tz + _dzC);
+            if (String(_cb.id || "") !== "minecraft:air") _cb.set("minecraft:air");
+          }
+        }
+      }
+    } catch (_eOpPad) {}
+    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _tid, _trole, _tx, _topY + 1, _tz, _slot.facing, _src, _allowRespawnDead);
+  };
+
   if (_owner === "enemy") {
     if (_tier < 3) {
       _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, _src);
       return;
     }
-    let _s0 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 0);
-    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_eaa", "enemy_aa", _sb_op.x + _s0.dx, _sb_oy + 2, _sb_op.z + _s0.dz, _s0.facing, _src, _allowRespawnDead);
+    _mountOutpostTurret(_src + "_eaa", "enemy_aa", _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 0));
     if (_tier >= 4) {
-      let _s1 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 1);
-      _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_eag", "enemy_ag", _sb_op.x + _s1.dx, _sb_oy + 2, _sb_op.z + _s1.dz, _s1.facing, _src, _allowRespawnDead);
+      _mountOutpostTurret(_src + "_eag", "enemy_ag", _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 1));
     }
     return;
   }
@@ -834,11 +886,9 @@ function _sb_syncOutpostCbcTurrets(_sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_phase) {
   let _mainLv = _sb_p.contains("sb_wf_main_lv_" + _sb_op.idx) ? _sb_p.getInt("sb_wf_main_lv_" + _sb_op.idx) : Number(_sb_op.mainLv || 0);
   let _ammoLv = _sb_p.getInt("sb_wf_ammo_lv_" + _sb_op.idx);
   if (_spec === "bunker" || _fort || _mainLv >= 2 || _ammoLv >= 3) {
-    let _sf0 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 0);
-    _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_faa", "friendly_aa", _sb_op.x + _sf0.dx, _sb_oy + 2, _sb_op.z + _sf0.dz, _sf0.facing, _src, _allowRespawnDead);
+    _mountOutpostTurret(_src + "_faa", "friendly_aa", _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 0));
     if (_fort || _mainLv >= 3 || (_spec === "bunker" && _mainLv >= 2)) {
-      let _sf1 = _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 1);
-      _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _src + "_fag", "friendly_ag", _sb_op.x + _sf1.dx, _sb_oy + 2, _sb_op.z + _sf1.dz, _sf1.facing, _src, _allowRespawnDead);
+      _mountOutpostTurret(_src + "_fag", "friendly_ag", _sb_pickOutpostTurretSlot(_sb_p, _sb_op, 1));
     }
   }
 }

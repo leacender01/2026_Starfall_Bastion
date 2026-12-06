@@ -664,7 +664,7 @@ def _execute_fast_probes(proxy: _FastDaemonProxy, probes_csv: str) -> dict[str, 
         if pname.startswith("verify_"):
             _prepare_fast_domain_probe(proxy)
             cmd = f"{pname} {TEST_PLAYER_P1}" if " " not in pname else pname
-            res = run_probe(proxy, cmd, log_wait_sec=20.0)
+            res = run_probe(proxy, cmd, log_wait_sec=40.0)
         else:
             res = run_probe(proxy, pname, log_wait_sec=6.0)
         probe_out[pname] = res

@@ -47,7 +47,7 @@ public final class StarfallRadialScreen extends Screen {
             new Slice("精準空襲", "2 鐵幣 / 信標", 0xF87171, "bastion radial airstrike", SliceAction.COMMAND),
             new Slice("緊急空投", "挑選 4 種補給箱", 0x2DD4BF, "", SliceAction.OPEN_AIRDROP_PICKER),
             new Slice("機甲增援", "2 鐵幣 / 信標", 0xFBBF24, "bastion radial reinforce", SliceAction.COMMAND),
-            new Slice("商店總覽", "軍武・補給交易", 0xFB923C, "bastion shop", SliceAction.COMMAND),
+            new Slice("據點戰報", "查看戰線與前哨佔領", 0xFB923C, "bastion outpost status", SliceAction.COMMAND),
             new Slice("戰情指揮", "戰報・開戰・搬遷", 0xA78BFA, "", SliceAction.OPEN_COMMAND_MENU),
             new Slice("傳送網路", "地圖點擊傳送", 0x22D3EE, "bastion radial tp", SliceAction.OPEN_TP_MAP),
             new Slice("更新檢查", "查新版 / 伺服器", 0x4ADE80, "bastion update check", SliceAction.COMMAND)
@@ -55,9 +55,9 @@ public final class StarfallRadialScreen extends Screen {
 
     private static final Slice[] HAMMER_SLICES = new Slice[] {
             new Slice("城牆路防", "Lv1-5 與路防藍圖", 0xF59E0B, "", SliceAction.OPEN_WALL_BUILDER),
-            new Slice("升級主基地", "基地擴編 / 防線進化", 0x38BDF8, "bastion upgrade", SliceAction.COMMAND),
+            new Slice("升級基地/哨站", "主基地或身旁前哨擴建", 0x38BDF8, "bastion upgrade", SliceAction.COMMAND),
             new Slice("據點建設", "前哨擴建 / 分支商店", 0x22D3EE, "bastion outpost shop", SliceAction.COMMAND),
-            new Slice("道路拓寬", "公路拓寬與平滑接軌", 0x94A3B8, "bastion road", SliceAction.COMMAND),
+            new Slice("道路拓寬", "立即拓寬最近路段 (5→7→9格)", 0x94A3B8, "bastion road widen", SliceAction.COMMAND),
             new Slice("機槍陣地", "部署 / 補給 CBC 機槍", 0x4ADE80, "bastion mg", SliceAction.COMMAND),
             new Slice("回收陣地", "安全拆除保留路面", 0xF87171, "bastion mg reclaim", SliceAction.COMMAND),
             new Slice("搶修防線", "總修復城牆機槍電網", 0xFBBF24, "bastion repair all", SliceAction.COMMAND),

@@ -310,6 +310,175 @@ public class StarfallStructurizeBridge {
         }
     }
 
+    /** Configures the main base MFFS Projector as an elevated hemisphere dome centered on base core. */
+    public static boolean configureMffsDomeProjector(
+            ServerLevel level,
+            int x,
+            int y,
+            int z,
+            int frequency,
+            int radius,
+            int translateX,
+            int translateZ
+    ) {
+        if (level == null) return false;
+        BlockPos pos = new BlockPos(x, y, z);
+        if (!level.isLoaded(pos)) return false;
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be == null) return false;
+        try {
+            Class<?> fortronBeCls = Class.forName("dev.su5ed.mffs.blockentity.FortronBlockEntity");
+            Class<?> projCls = Class.forName("dev.su5ed.mffs.blockentity.ProjectorBlockEntity");
+            if (!fortronBeCls.isInstance(be) || !projCls.isInstance(be)) return false;
+
+            Object fortronStorage = fortronBeCls.getField("fortronStorage").get(be);
+            if (fortronStorage != null) {
+                fortronStorage.getClass().getMethod("setFrequency", int.class).invoke(fortronStorage, frequency);
+            }
+            Item freqItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:frequency_card"));
+            if (freqItem != Items.AIR) {
+                ItemStack card = new ItemStack(freqItem, 1);
+                try {
+                    Class<?> modCapsCls = Class.forName("dev.su5ed.mffs.setup.ModCapabilities");
+                    Object cardCap = modCapsCls.getField("FREQUENCY_CARD").get(null);
+                    if (cardCap != null) {
+                        Method getCap = ItemStack.class.getMethod("getCapability", Class.forName("net.neoforged.neoforge.capabilities.ItemCapability"));
+                        Object capObj = getCap.invoke(card, cardCap);
+                        if (capObj != null) {
+                            capObj.getClass().getMethod("setFrequency", int.class).invoke(capObj, frequency);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                Object freqSlot = fortronBeCls.getField("frequencySlot").get(be);
+                if (freqSlot != null) {
+                    freqSlot.getClass().getMethod("setItem", ItemStack.class).invoke(freqSlot, card);
+                }
+            }
+
+            try {
+                projCls.getMethod("destroyField").invoke(be);
+            } catch (Throwable ignored) {
+            }
+
+            Item modeItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:sphere_mode"));
+            if (modeItem != Items.AIR) {
+                Object modeSlot = projCls.getField("projectorModeSlot").get(be);
+                if (modeSlot != null) {
+                    modeSlot.getClass().getMethod("setItem", ItemStack.class).invoke(modeSlot, new ItemStack(modeItem, 1));
+                }
+            }
+
+            Object upgradeListObj = projCls.getField("upgradeSlots").get(be);
+            java.util.List<?> uList = (upgradeListObj instanceof java.util.List<?> l) ? l : java.util.Collections.emptyList();
+            for (Object slot : uList) {
+                if (slot != null) {
+                    slot.getClass().getMethod("setItem", ItemStack.class).invoke(slot, ItemStack.EMPTY);
+                }
+            }
+
+            Object fieldMapObj = projCls.getField("fieldModuleSlots").get(be);
+            if (fieldMapObj != null) {
+                Object values = fieldMapObj.getClass().getMethod("values").invoke(fieldMapObj);
+                if (values instanceof java.util.Collection<?> fList) {
+                    for (Object slot : fList) {
+                        if (slot != null) {
+                            slot.getClass().getMethod("setItem", ItemStack.class).invoke(slot, ItemStack.EMPTY);
+                        }
+                    }
+                }
+            }
+
+            int clampedR = Math.max(12, Math.min(96, radius));
+            java.util.List<ItemStack> wantedUpgrades = new java.util.ArrayList<>();
+            Item domeItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:dome_module"));
+            if (domeItem != Items.AIR) wantedUpgrades.add(new ItemStack(domeItem, 1));
+            Item silenceItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:silence_module"));
+            if (silenceItem != Items.AIR) wantedUpgrades.add(new ItemStack(silenceItem, 1));
+            Item speedItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:speed_module"));
+            if (speedItem != Items.AIR) wantedUpgrades.add(new ItemStack(speedItem, 24));
+            Item scaleItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:scale_module"));
+            if (scaleItem != Items.AIR) {
+                int remScale = clampedR;
+                while (remScale > 0) {
+                    int chunk = Math.min(64, remScale);
+                    wantedUpgrades.add(new ItemStack(scaleItem, chunk));
+                    remScale -= chunk;
+                }
+            }
+
+            int uIdx = 0;
+            for (ItemStack stUp : wantedUpgrades) {
+                boolean placed = false;
+                while (uIdx < uList.size()) {
+                    Object slot = uList.get(uIdx++);
+                    if (slot == null) continue;
+                    boolean accepts = (Boolean) slot.getClass().getMethod("accepts", ItemStack.class).invoke(slot, stUp);
+                    if (accepts) {
+                        slot.getClass().getMethod("setItem", ItemStack.class).invoke(slot, stUp);
+                        placed = true;
+                        break;
+                    }
+                }
+                if (!placed && fieldMapObj != null) {
+                    for (Direction fallbackDir : new Direction[]{Direction.UP, Direction.DOWN}) {
+                        Object dirListObj = fieldMapObj.getClass().getMethod("get", Object.class).invoke(fieldMapObj, fallbackDir);
+                        if (dirListObj instanceof java.util.Collection<?> dSlots) {
+                            for (Object slot : dSlots) {
+                                if (slot == null) continue;
+                                ItemStack cur = (ItemStack) slot.getClass().getMethod("getItem").invoke(slot);
+                                if (cur != null && !cur.isEmpty()) continue;
+                                boolean accepts = (Boolean) slot.getClass().getMethod("accepts", ItemStack.class).invoke(slot, stUp);
+                                if (accepts) {
+                                    slot.getClass().getMethod("setItem", ItemStack.class).invoke(slot, stUp);
+                                    placed = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (placed) break;
+                    }
+                }
+            }
+
+            Item transItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mffs:translation_module"));
+            if (transItem != Items.AIR && fieldMapObj != null) {
+                java.util.Map<Direction, Integer> transWanted = new java.util.EnumMap<>(Direction.class);
+                if (translateX > 0) transWanted.put(Direction.EAST, Math.min(64, translateX));
+                else if (translateX < 0) transWanted.put(Direction.WEST, Math.min(64, -translateX));
+                if (translateZ > 0) transWanted.put(Direction.SOUTH, Math.min(64, translateZ));
+                else if (translateZ < 0) transWanted.put(Direction.NORTH, Math.min(64, -translateZ));
+
+                for (java.util.Map.Entry<Direction, Integer> entry : transWanted.entrySet()) {
+                    int cnt = entry.getValue();
+                    if (cnt <= 0) continue;
+                    Object dirListObj = fieldMapObj.getClass().getMethod("get", Object.class).invoke(fieldMapObj, entry.getKey());
+                    if (dirListObj instanceof java.util.Collection<?> dSlots) {
+                        ItemStack transStack = new ItemStack(transItem, cnt);
+                        for (Object slot : dSlots) {
+                            if (slot == null) continue;
+                            boolean accepts = (Boolean) slot.getClass().getMethod("accepts", ItemStack.class).invoke(slot, transStack);
+                            if (accepts) {
+                                slot.getClass().getMethod("setItem", ItemStack.class).invoke(slot, transStack);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            try {
+                be.getClass().getMethod("clearCache").invoke(be);
+            } catch (Throwable ignored) {
+            }
+            be.setChanged();
+            tickMffsBlock(level, x, y, z, true, 0);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /** Keeps an MFFS Fortron array (CoercionDeriver / Capacitor / Projector) active & energized cleanly. */
     public static boolean tickMffsBlock(ServerLevel level, int x, int y, int z, boolean active, int radiusScale) {
         if (level == null) return false;
@@ -345,6 +514,7 @@ public class StarfallStructurizeBridge {
         if (level == null) return false;
         boolean any = false;
         any |= tickMffsBlock(level, px, py, pz, active, 0);
+        any |= tickMffsBlock(level, px, py + 5, pz, active, 0);
         any |= tickMffsBlock(level, px + 1, py, pz, active, 0);
         any |= tickMffsBlock(level, px, py, pz - 1, active, 0);
         if (active) {

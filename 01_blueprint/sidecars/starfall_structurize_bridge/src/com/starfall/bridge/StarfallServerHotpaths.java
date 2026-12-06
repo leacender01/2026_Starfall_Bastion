@@ -417,7 +417,7 @@ public final class StarfallServerHotpaths {
 
     public static int countNearHostiles(ServerLevel level, int cx, int cy, int cz) {
         if (level == null) return 0;
-        AABB box = new AABB(cx - 112.0, cy - 24.0, cz - 112.0, cx + 112.0, cy + 64.0, cz + 112.0);
+        AABB box = new AABB(cx - 144.0, cy - 24.0, cz - 144.0, cx + 144.0, cy + 64.0, cz + 144.0);
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, StarfallServerHotpaths::isHostileEnemy);
         int cnt = 0;
         for (int i = 0; i < ents.size(); i++) {
@@ -446,7 +446,7 @@ public final class StarfallServerHotpaths {
             boolean allowHeavyUndead
     ) {
         if (level == null) return 0;
-        AABB box = new AABB(cx - 112.0, cy - 24.0, cz - 112.0, cx + 112.0, cy + 64.0, cz + 112.0);
+        AABB box = new AABB(cx - 144.0, cy - 24.0, cz - 144.0, cx + 144.0, cy + 64.0, cz + 144.0);
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, StarfallServerHotpaths::isHostileEnemy);
         List<ServerPlayer> players = new ArrayList<>();
         for (ServerPlayer sp : level.players()) {

@@ -829,7 +829,7 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
     for (let _dz = -_rad; _dz <= _rad; _dz++) {
       let _wx = _px + _dx;
       let _wz = _pz + _dz;
-      _sb_fillFoundationSkirt(_sb_lvl, _wx, _py, _wz, Math.abs(_dx) === _rad || Math.abs(_dz) === _rad);
+      _sb_fillFoundationSkirt(_sb_lvl, _wx, _py, _wz, Math.abs(_dx) === _rad || Math.abs(_dz) === _rad, 0);
       _sb_lvl.getBlock(_wx, _py - 1, _wz).set("minecraft:cobbled_deepslate");
       for (let _ay = 0; _ay <= 14; _ay++) {
         _sb_lvl.getBlock(_wx, _py + _ay, _wz).set("minecraft:air");

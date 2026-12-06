@@ -427,9 +427,16 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
     return { ok: false, error: "not_at_friendly_outpost", message: _msgNo };
   }
 
+  let _curMainLvGate = _sb_p.contains("sb_wf_main_lv_" + _op.idx) ? _sb_p.getInt("sb_wf_main_lv_" + _op.idx) : Number(_op.mainLv || 0);
+  if (_curMainLvGate < 2) {
+    let _msgLv = "§c[前哨等級不足] §f前哨專精改裝需先將哨站主堡升級至 §eLv2 以上§f（目前 Lv" + _curMainLvGate + "）！";
+    if (_sb_pl) _sb_pl.tell(_msgLv);
+    return { ok: false, error: "outpost_tier_required", required: 2, message: _msgLv };
+  }
+
   let _specKey = "sb_wf_spec_" + _op.idx;
   let _prevSpec = String(_sb_p.getString(_specKey) || "");
-  if (!_sb_force && _prevSpec === _spec) {
+  if (_prevSpec === _spec) {
     let _msgSame = "§a[前哨專精] §f「" + _op.code + " " + _op.name + "」已完成 " + _meta.zh + " 改裝！";
     if (_sb_pl) _sb_pl.tell(_msgSame);
     return { ok: false, error: "already_specialized", message: _msgSame };
@@ -448,6 +455,27 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
   let _ox = _op.x;
   let _oy = _sb_p.contains("sb_wf_y_" + _op.idx) ? _sb_p.getInt("sb_wf_y_" + _op.idx) : Math.floor(_sb_findSurfaceY(_sb_lvl, _ox, _op.z));
   let _oz = _op.z;
+
+  // Despawn any previous outpost spec turrets & dropped gun items cleanly BEFORE rebuilding quadrant
+  try {
+    let _AABBC = _sb_cls("net.minecraft.world.phys.AABB");
+    let _ItemEntC = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
+    let _clrBox = new _AABBC(_ox + 1, _oy - 2, _oz + 1, _ox + 9, _oy + 8, _oz + 9);
+    let _oldTurEnts = _sb_lvl.getEntitiesWithin(_clrBox);
+    for (let _ti = 0; _ti < _oldTurEnts.size(); _ti++) {
+      let _te = _oldTurEnts.get(_ti);
+      if (!_te) continue;
+      let _teType = String(_te.type || "");
+      if (_teType.indexOf("tacz_turrets:") === 0 || (_te.tags && _te.tags.contains("sb_outpost_spec_turret"))) {
+        _te.discard();
+      } else if (_ItemEntC && (_te instanceof _ItemEntC)) {
+        try {
+          let _stDrop = _te.getItem();
+          if (_stDrop && String(_stDrop.id || "").indexOf("tacz:") === 0) _te.discard();
+        } catch (_eDrp) {}
+      }
+    }
+  } catch (_eClrTur) {}
 
   // Clear dedicated quadrant pad (+2..+7, +2..+7) safely so specs can be switched cleanly
   for (let _dx = 2; _dx <= 7; _dx++) {
@@ -484,6 +512,7 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
       let _ownerPl = _sb_pl || ((_sb_srv.players && _sb_srv.players.size() > 0) ? _sb_srv.players.get(0) : null);
       if (_ownerPl) {
         let _tur = new _TurClsB(_sb_lvl, new _BPosB(_ox + 4, _oy + 1, _oz + 4), _ownerPl, _tType);
+        try { _tur.addTag("sb_outpost_spec_turret"); _tur.addTag("sb_op_spec_" + _op.idx); } catch (_eTagT) {}
         _sb_lvl.addFreshEntity(_tur);
         let _gunId = (_sb_p.getInt("sb_wall_lv") >= 3) ? "tacz:ak47" : "tacz:glock_17";
         _BridgeT.configureTurretGun(_tur, _gunId, 1);
@@ -3193,7 +3222,12 @@ ServerEvents.tick(_ev => {
         _beF.setItem(2, _IS_f.EMPTY);
         if (typeof _beF.setChanged === "function") _beF.setChanged();
         _sb_sharedPoolInsert(_srv, _lvl, _p, _canonId, _cntF);
-        _srv.tell("§b[公共資源池] §f熔爐產出 §e" + _zhName + "×" + _cntF + " §f已自動存入基地公共資源池！");
+        try {
+          let _rawDailyF = String(_p.getString("sb_furnace_daily_json") || "{}");
+          let _dailyMapF = (_rawDailyF && _rawDailyF.charAt(0) === "{") ? JSON.parse(_rawDailyF) : {};
+          _dailyMapF[_zhName] = (Number(_dailyMapF[_zhName]) || 0) + _cntF;
+          _p.putString("sb_furnace_daily_json", JSON.stringify(_dailyMapF));
+        } catch (_eDailyF) {}
       };
       _tryDrainFurnace(_cx - 18, _cy, _cz - 19);
       _tryDrainFurnace(_cx - 17, _cy, _cz - 19);

@@ -16,6 +16,27 @@ const _SB_MFFS_TIERS = {
   5: { maxHp: 16000, regen: 500, label: "Lv5 星核絕對力場壁" }
 };
 
+function _sb_getBaseMffsDomeRadius(_sb_p) {
+  let _wlv = _sb_p ? Math.max(1, _sb_p.getInt("sb_wall_lv")) : 1;
+  let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_wlv) : 26;
+  return _wallR + 12;
+}
+
+function _sb_resyncMffsDomeScale(_sb_lvl, _sb_p) {
+  if (!_sb_lvl || !_sb_p || !_sb_p.getBoolean("sb_mffs_shield_built")) return false;
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _domeR = _sb_getBaseMffsDomeRadius(_sb_p);
+  try {
+    let _BrMffs = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_BrMffs && typeof _BrMffs.configureMffsDomeProjector === "function") {
+      return Boolean(_BrMffs.configureMffsDomeProjector(_sb_lvl, _cx + 18, _cy + 5, _cz - 16, 1001, _domeR, -18, 16));
+    }
+  } catch (_eResDome) {}
+  return false;
+}
+
 function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
   _sb_ensureDefaults(_sb_p);
@@ -31,6 +52,7 @@ function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cz = _sb_p.getInt("sb_core_z");
   let _px = _cx + 18;
   let _pz = _cz - 16;
+  let _domeR = _sb_getBaseMffsDomeRadius(_sb_p);
 
   try {
     _sb_srv.runCommandSilent("forceload add " + (_px - 8) + " " + (_pz - 8) + " " + (_px + 8) + " " + (_pz + 8));
@@ -42,9 +64,9 @@ function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
         let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
         let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
         _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, _isCorner ? "minecraft:sea_lantern" : (_isEdge ? "oritech:carbon_plating_block" : "oritech:machine_plating_block"), "minecraft:polished_deepslate");
-        _sb_lvl.getBlock(_wx, _cy, _wz).set("minecraft:air");
-        _sb_lvl.getBlock(_wx, _cy + 1, _wz).set("minecraft:air");
-        _sb_lvl.getBlock(_wx, _cy + 2, _wz).set("minecraft:air");
+        for (let _cyA = 0; _cyA <= 7; _cyA++) {
+          _sb_lvl.getBlock(_wx, _cy + _cyA, _wz).set("minecraft:air");
+        }
         if (_isCorner && _nextLv >= 2) {
           _sb_safeSetBlock(_sb_lvl, _wx, _cy, _wz, "oritech:magnetic_coil", "minecraft:iron_block");
           if (_nextLv >= 4) {
@@ -53,18 +75,28 @@ function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
         }
       }
     }
-    _sb_lvl.getBlock(_px, _cy - 1, _pz).set("minecraft:redstone_block");
     _sb_lvl.getBlock(_px + 1, _cy - 1, _pz).set("minecraft:sea_lantern");
     _sb_lvl.getBlock(_px, _cy - 1, _pz - 1).set("minecraft:redstone_block");
-    _sb_safeSetBlock(_sb_lvl, _px, _cy, _pz, "mffs:projector", "minecraft:beacon");
     _sb_safeSetBlock(_sb_lvl, _px + 1, _cy, _pz, "mffs:fortron_capacitor", "minecraft:iron_block");
     _sb_safeSetBlock(_sb_lvl, _px, _cy, _pz - 1, "mffs:coercion_deriver", "minecraft:copper_block");
+
+    // 5-block armored projector pylon so MFFS Sphere+Dome hemisphere sits flush atop base perimeter walls
+    _sb_safeSetBlock(_sb_lvl, _px, _cy, _pz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+    for (let _pyOff = 1; _pyOff <= 3; _pyOff++) {
+      _sb_safeSetBlock(_sb_lvl, _px, _cy + _pyOff, _pz, "celestech:plasma_conduit", "oritech:metal_girder_block");
+    }
+    _sb_lvl.getBlock(_px, _cy + 4, _pz).set("minecraft:redstone_block");
+    _sb_safeSetBlock(_sb_lvl, _px, _cy + 5, _pz, "mffs:projector", "minecraft:beacon");
     try {
       let _BrMffs = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
       if (_BrMffs) {
         _BrMffs.configureMffsBlock(_sb_lvl, _px, _cy, _pz - 1, 1001, false, 0);
         _BrMffs.configureMffsBlock(_sb_lvl, _px + 1, _cy, _pz, 1001, false, 0);
-        _BrMffs.configureMffsBlock(_sb_lvl, _px, _cy, _pz, 1001, true, 2);
+        if (typeof _BrMffs.configureMffsDomeProjector === "function") {
+          _BrMffs.configureMffsDomeProjector(_sb_lvl, _px, _cy + 5, _pz, 1001, _domeR, -18, 16);
+        } else {
+          _BrMffs.configureMffsBlock(_sb_lvl, _px, _cy + 5, _pz, 1001, true, _domeR);
+        }
         _BrMffs.pushEnergyToAdjacent(_sb_lvl, _px, _cy, _pz - 1, 2, 10000);
       }
     } catch (_eCfgMffs) {}
@@ -78,9 +110,9 @@ function _sb_buildMffsGateShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   _sb_p.putInt("sb_mffs_shield_hp", _tier.maxHp);
   if (_nextLv === 1) _sb_p.putInt("sb_mffs_shield_absorbed", 0);
 
-  _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _px + " " + _cy + " " + _pz + " 1.2 1.15");
-  _sb_srv.runCommandSilent("particle minecraft:soul_fire_flame " + (_px + 0.5) + " " + (_cy + 1.2) + " " + (_pz + 0.5) + " 1.2 0.8 1.2 0.05 24 force");
-  _sb_srv.tell("§b§l[MFFS 力場護盾 " + _tier.label + " 上線！] §f已於基地東北陣列 (+18, -16) 部署完畢！護盾上限提升至 §e" + _tier.maxHp + " HP§f（每次回充 +" + _tier.regen + "）！");
+  _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _px + " " + (_cy + 5) + " " + _pz + " 1.2 1.15");
+  _sb_srv.runCommandSilent("particle minecraft:soul_fire_flame " + (_px + 0.5) + " " + (_cy + 6.0) + " " + (_pz + 0.5) + " 1.2 0.8 1.2 0.05 24 force");
+  _sb_srv.tell("§b§l[MFFS 力場護盾 " + _tier.label + " 上線！] §f已於基地東北陣列 (+18, -16) 部署§e全景半球力場罩 (半徑 " + _domeR + "m)§f！護盾上限提升至 §e" + _tier.maxHp + " HP§f（每次回充 +" + _tier.regen + "）！");
   _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);
   return true;
 }
@@ -191,39 +223,17 @@ function _sb_syncBaseMffsBarrier(_sb_srv, _sb_lvl, _sb_p, _wantActive) {
   let _cz = _sb_p.getInt("sb_core_z");
   let _px = _cx + 18;
   let _pz = _cz - 16;
-  let _wlv = Math.max(1, _sb_p.getInt("sb_wall_lv"));
-  let _r = _sb_getWallRadius(_wlv);
 
-  let _syncPos = function (_bx, _by, _bz) {
-    try {
-      let _blk = _sb_lvl.getBlock(_bx, _by, _bz);
-      let _bid = String(_blk.id || "");
-      if (_wantActive) {
-        if (_bid === "minecraft:air" || _bid === "minecraft:cave_air" || (typeof _sb_isReplaceable === "function" && _sb_isReplaceable(_bid))) {
-          _blk.set("mffs:force_field");
-        }
-      } else {
-        if (_bid === "mffs:force_field") {
-          _blk.set("minecraft:air");
-        }
-      }
-    } catch (_eFf) {}
-  };
-
-  // Visible MFFS projector ring halo above (+18, -16) & overhead gate crests
+  // Clean up any legacy manual 5x5 halo force_field blocks so the real MFFS dome projector controls the field cleanly
   for (let _dx = -2; _dx <= 2; _dx++) {
     for (let _dz = -2; _dz <= 2; _dz++) {
       if (Math.abs(_dx) !== 2 && Math.abs(_dz) !== 2) continue;
-      _syncPos(_px + _dx, _cy + 2, _pz + _dz);
-      _syncPos(_px + _dx, _cy + 3, _pz + _dz);
-    }
-  }
-  if (_sb_p.getInt("sb_wall_lv") >= 1) {
-    for (let _g = -2; _g <= 2; _g++) {
-      _syncPos(_cx + _g, _cy + 6, _cz - _r);
-      _syncPos(_cx + _g, _cy + 6, _cz + _r);
-      _syncPos(_cx - _r, _cy + 6, _cz + _g);
-      _syncPos(_cx + _r, _cy + 6, _cz + _g);
+      for (let _dy = 2; _dy <= 3; _dy++) {
+        try {
+          let _blk = _sb_lvl.getBlock(_px + _dx, _cy + _dy, _pz + _dz);
+          if (String(_blk.id || "") === "mffs:force_field") _blk.set("minecraft:air");
+        } catch (_eClFf) {}
+      }
     }
   }
 }

@@ -429,7 +429,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       '{buy:{id:"lightmanscurrency:coin_copper",count:6},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[1× 全息瞄具] EOTech 552\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"tacz:sight_552"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[手槍紅點] ACRO P-2\\",\\"color\\":\\"gray\\"}","minecraft:custom_data":{AttachmentId:"tacz:sight_acro_pistol"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[DTO 紅點] 反射全息瞄具\\",\\"color\\":\\"aqua\\"}","minecraft:custom_data":{AttachmentId:"daffas_arsenal:reflect_redot"}}},maxUses:9999,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[2× 輕型倍鏡] 復古 2× 倍鏡\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_retro_2x"}}},maxUses:9999,xp:0,rewardExp:0b}',
+      '{buy:{id:"lightmanscurrency:coin_iron",count:1},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[2-3× 戰術倍鏡] QMK152 輕型倍鏡\\",\\"color\\":\\"green\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_qmk152"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:1},buyB:{id:"lightmanscurrency:coin_copper",count:5},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[4× 戰術倍鏡] ACOG TA31\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_acog_ta31"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[1-6× 步槍倍鏡] LPVO 可變倍鏡\\",\\"color\\":\\"gold\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_lpvo_1_6"}}},maxUses:9999,xp:0,rewardExp:0b}',
       '{buy:{id:"lightmanscurrency:coin_iron",count:2},sell:{id:"tacz:attachment",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[8× 狙擊倍鏡] 標準狙擊鏡\\",\\"color\\":\\"yellow\\"}","minecraft:custom_data":{AttachmentId:"tacz:scope_standard_8x"}}},maxUses:9999,xp:0,rewardExp:0b}'
@@ -905,7 +905,7 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       let _mTbl = [
         null,
         { cash: 40, cashRes: 20, m1: "minecraft:iron_ingot", c1: 16, reqWall: 1, desc: "Lv1 通用野戰前哨（解鎖附屬設施）" },
-        { cash: 80, cashRes: 40, m1: "minecraft:iron_ingot", c1: 24, reqWall: 1, desc: "Lv2 強化戰術堡壘（附屬建築分化＋雙子設施）" },
+        { cash: 80, cashRes: 40, m1: "minecraft:iron_ingot", c1: 24, reqWall: 1, desc: "Lv2 強化戰術堡壘（解鎖 4 大專精改裝＋附屬建築）" },
         { cash: 140, cashRes: 70, m1: "celestech:steel_ingot", c1: 16, reqWall: 3, desc: "Lv3 重裝複合據點（需基地T3・雙CBC砲塔）" },
         { cash: 220, cashRes: 110, m1: "celestech:steel_ingot", c1: 24, reqWall: 4, desc: "Lv4 前線要塞（需基地T4・9格重坦閘口）" }
       ];
@@ -932,12 +932,18 @@ function _sb_getCategoryShop(_sb_p, _sb_cat, _sb_pl) {
       let _rc = _rCostTbl[_rLv];
       _rOp.push('{buy:{id:"' + _rc.coin + '",count:' + _rc.cnt + '},sell:{id:"minecraft:chest",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[自動補給站 Lv' + _rLv + '→Lv' + (_rLv + 1) + '] 20m 自動補彈・回血・修甲\\",\\"color\\":\\"gold\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_resupply:' + _opIdxS + '",sb_desc:"目前 Lv' + _rLv + '/3 → 升級後 ' + _rc.bonus + '",sb_prereq:"前哨自動補給｜費用 ' + _rc.lbl + '"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
-    _rOp.push(
-      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz_turrets:modern_turret",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "bunker" ? "[已啟用] " : "[火力掩體] ") + '碳纖碉堡＋自動砲塔\\",\\"color\\":\\"' + (_curSp === "bunker" ? "green" : "red") + '\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':bunker",sb_desc:"於前哨構築碳纖鋼鐵碉堡、尖刺與自動供電砲塔",sb_prereq:"前哨四選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"mffs:projector",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "medbay" ? "[已啟用] " : "[野戰醫護] ") + '回血防彈板＋戰車維修\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':medbay",sb_desc:"於前哨架設防護力場醫護棚：18m 持續回血、補防彈板並修補載具",sb_prereq:"前哨四選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"ae2:controller",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "ae2_hub" ? "[已啟用] " : "[AE2前哨] ") + '直連時間門＋無限補彈\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':ae2_hub",sb_desc:"於前哨架設 AE2 合成終端與時間門傳送點，供電時 18m 自動量子補彈",sb_prereq:"前哨四選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}',
-      '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"fcp:rearm_station",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "motor_depot" ? "[已啟用] " : "[裝甲車庫] ") + '重裝補給站＋前線修車\\",\\"color\\":\\"' + (_curSp === "motor_depot" ? "green" : "gold") + '\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':motor_depot",sb_desc:"於前哨興建裝甲載具整備庫，加速前線戰車修理與重新裝填",sb_prereq:"前哨四選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}'
-    );
+    if (_mainLv >= 2) {
+      _rOp.push(
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"tacz_turrets:modern_turret",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "bunker" ? "[已啟用] " : "[火力掩體] ") + '碳纖碉堡＋自動砲塔\\",\\"color\\":\\"' + (_curSp === "bunker" ? "green" : "red") + '\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':bunker",sb_desc:"於前哨構築碳纖鋼鐵碉堡、尖刺與自動供電砲塔",sb_prereq:"前哨四選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"mffs:projector",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "medbay" ? "[已啟用] " : "[野戰醫護] ") + '回血防彈板＋戰車維修\\",\\"color\\":\\"green\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':medbay",sb_desc:"於前哨架設防護力場醫護棚：18m 持續回血、補防彈板並修補載具",sb_prereq:"前哨四選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"ae2:controller",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "ae2_hub" ? "[已啟用] " : "[AE2前哨] ") + '直連時間門＋無限補彈\\",\\"color\\":\\"aqua\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':ae2_hub",sb_desc:"於前哨架設 AE2 合成終端與時間門傳送點，供電時 18m 自動量子補彈",sb_prereq:"前哨四選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}',
+        '{buy:{id:"lightmanscurrency:coin_iron",count:4},sell:{id:"fcp:rearm_station",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"' + (_curSp === "motor_depot" ? "[已啟用] " : "[裝甲車庫] ") + '重裝補給站＋前線修車\\",\\"color\\":\\"' + (_curSp === "motor_depot" ? "green" : "gold") + '\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':motor_depot",sb_desc:"於前哨興建裝甲載具整備庫，加速前線戰車修理與重新裝填",sb_prereq:"前哨四選一專精（目前：' + (_curSp || "未設定") + '）"}}},maxUses:1,xp:0,rewardExp:0b}'
+      );
+    } else {
+      _rOp.push(
+        '{buy:{id:"lightmanscurrency:coin_copper",count:0},sell:{id:"minecraft:barrier",count:1,components:{"minecraft:custom_name":"{\\"text\\":\\"[前哨專精已鎖定] 需先將前哨主堡升至 Lv2 以上\\",\\"color\\":\\"gray\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_spec:' + _opIdxS + ':bunker",sb_desc:"Lv2 強化戰術堡壘以上才會解鎖 4 大專精建築改裝（火力掩體/野戰醫護/AE2/裝甲車庫）",sb_prereq:"需前哨 Lv2+（目前 Lv' + _mainLv + '）"}}},maxUses:1,xp:0,rewardExp:0b}'
+      );
+    }
     if (!_fortified) {
       _rOp.push('{buy:{id:"lightmanscurrency:coin_iron",count:3},sell:{id:"superbwarfare:steel_block",count:1,components:{"minecraft:enchantment_glint_override":1b,"minecraft:custom_name":"{\\"text\\":\\"[橋頭堡鋼鐵加固] 四角裝甲柱＋探照燈＋沙包牆\\",\\"color\\":\\"yellow\\",\\"bold\\":true}","minecraft:custom_data":{sb_upgrade:"outpost_fortify:' + _opIdxS + '",sb_desc:"加固前哨四隅鋼鐵裝甲防禦塔、雙探照燈與外圍沙包掩體",sb_prereq:"一次性據點加固（3 鐵幣）"}}},maxUses:1,xp:0,rewardExp:0b}');
     }
@@ -2005,7 +2011,7 @@ function _sb_buyShopOffer(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_cat, _sb_of
   } else if (_offer.isInstantUpgrade) {
     let _dynRes = null;
     let _uOk = false;
-    if (_offer.upgradeKind.indexOf("imp:") === 0 || _offer.upgradeKind.indexOf("tur:") === 0 || _offer.upgradeKind.indexOf("outpost_spec:") === 0 || _offer.upgradeKind.indexOf("outpost_garrison:") === 0 || _offer.upgradeKind.indexOf("outpost_resupply:") === 0 || _offer.upgradeKind.indexOf("outpost_fortify:") === 0 || _offer.upgradeKind.indexOf("outpost_ammo_") === 0 || _offer.upgradeKind.indexOf("outpost_veh_") === 0 || _offer.upgradeKind === "vehicle_rearm" || _offer.upgradeKind.indexOf("bp:") === 0 || _offer.upgradeKind.indexOf("bp_upg:") === 0) {
+    if (_offer.upgradeKind.indexOf("imp:") === 0 || _offer.upgradeKind.indexOf("tur:") === 0 || _offer.upgradeKind.indexOf("outpost_main_") === 0 || _offer.upgradeKind.indexOf("outpost_spec:") === 0 || _offer.upgradeKind.indexOf("outpost_garrison:") === 0 || _offer.upgradeKind.indexOf("outpost_resupply:") === 0 || _offer.upgradeKind.indexOf("outpost_fortify:") === 0 || _offer.upgradeKind.indexOf("outpost_ammo_") === 0 || _offer.upgradeKind.indexOf("outpost_veh_") === 0 || _offer.upgradeKind === "vehicle_rearm" || _offer.upgradeKind.indexOf("bp:") === 0 || _offer.upgradeKind.indexOf("bp_upg:") === 0) {
       _dynRes = _sb_executeDynamicUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _offer.upgradeKind);
       _uOk = Boolean(_dynRes && _dynRes.ok);
     } else {
@@ -2219,6 +2225,10 @@ function _sb_executeDynamicUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) {
     let _psO = _sb_kind.split(":");
     let _opIdxD = parseInt(_psO[1] || "0", 10);
     let _specName = _psO[2] || "bunker";
+    let _curMainLvS = _sb_p.contains("sb_wf_main_lv_" + _opIdxD) ? _sb_p.getInt("sb_wf_main_lv_" + _opIdxD) : 0;
+    if (_curMainLvS < 2) {
+      return { ok: false, closeAfter: false, message: "§c[前哨等級不足] §f專精改裝需先將哨站主堡升級至 Lv2 以上（目前 Lv" + _curMainLvS + "）！" };
+    }
     if (typeof _sb_applyOutpostSpec === "function") {
       let _rSp = _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _specName, _opIdxD, true);
       return { ok: Boolean(_rSp && _rSp.ok), closeAfter: Boolean(_rSp && _rSp.ok), message: String((_rSp && _rSp.message) || "§c前哨專精套用失敗") };

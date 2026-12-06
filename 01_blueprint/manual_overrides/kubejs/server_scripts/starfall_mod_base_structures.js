@@ -213,6 +213,38 @@ function _sb_upgradeBasePerimeterArch(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _w
   }
 }
 
+function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
+  if (!_sb_lvl) return false;
+  try {
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _Reg = _sb_cls("net.minecraft.core.registries.BuiltInRegistries");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+    let _IS = _sb_cls("net.minecraft.world.item.ItemStack");
+    let _BSP = _sb_cls("net.minecraft.world.level.block.state.properties.BlockStateProperties");
+    let _pos = new _Pos(Math.floor(_x), Math.floor(_y), Math.floor(_z));
+    if (!_isReactor) {
+      _sb_lvl.getBlock(_pos.getX(), _pos.getY() + 1, _pos.getZ()).set("minecraft:air");
+      let _st = _sb_lvl.getBlockState(_pos);
+      _st.getBlock().setPlacedBy(_sb_lvl, _pos, _st, null, _IS.EMPTY);
+      return true;
+    }
+    let _stR = _sb_lvl.getBlockState(_pos);
+    let _beR = _sb_lvl.getBlockEntity(_pos);
+    if (!_beR) return false;
+    let _facingR = _stR.getValue(_BSP.HORIZONTAL_FACING);
+    let _mbR = _beR.formaDeEstructura();
+    let _structLv = Math.max(1, Math.min(5, Number(_lv || 4)));
+    let _wallBlk = _Reg.BLOCK.get(_RL.parse("celestech:machine_structure_" + _structLv));
+    if (_mbR && _wallBlk) {
+      _mbR.construir(_sb_lvl, _pos, _facingR, _wallBlk.defaultBlockState());
+    }
+    _beR.comprobarEstructura();
+    return true;
+  } catch (_eCtMb) {
+    return false;
+  }
+}
+
 function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
   if (!_sb_lvl || !_sb_p) return false;
   let _lv = Math.max(1, Math.min(5, Number(_sb_plv || 1)));
@@ -248,8 +280,8 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
     _sb_safeSetBlock(_sb_lvl, _sx0, _cy + 2, _sz0, "minecraft:sea_lantern", "minecraft:sea_lantern");
     _sb_placeWallSign(_sb_srv, _sb_lvl, _sx0 - 2, _cy, _sz0, "west", ["§b[東北高壓變電站]", "§f主電網已遷至西北反應廳", "§e連接 MFFS 力場＆軍工區", "§a自動供電中"]);
 
-    // 11x9 Grand Fusion Reactor Hall at NW Outer Ring (-39, -16)
-    _sb_clearVolumeAir(_sb_lvl, _px - 5, _px + 5, _pz - 4, _pz + 4, _py, _py + 8);
+    // 11x9 Grand Fusion Reactor Hall at NW Outer Ring (-39, -16), tall enough for 5x6x5 Penrose Engine
+    _sb_clearVolumeAir(_sb_lvl, _px - 5, _px + 5, _pz - 4, _pz + 4, _py, _py + 10);
     for (let _dx = -5; _dx <= 5; _dx++) {
       for (let _dz = -4; _dz <= 4; _dz++) {
         let _wx = _px + _dx;
@@ -259,7 +291,7 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
         _sb_fillFoundationSkirt(_sb_lvl, _wx, _py, _wz, _isEdge);
         _sb_safeSetBlock(_sb_lvl, _wx, _py - 1, _wz, _isEdge ? "securitycraft:reinforced_polished_blackstone_bricks" : ((Math.abs(_dz) <= 1 && Math.abs(_dx) <= 3) ? "minecraft:waxed_copper_grate" : "oritech:machine_plating_block"), "minecraft:polished_blackstone_bricks");
         if (_isCorner) {
-          for (let _h = 0; _h <= 4; _h++) {
+          for (let _h = 0; _h <= 7; _h++) {
             _sb_safeSetBlock(_sb_lvl, _wx, _py + _h, _wz, "oritech:carbon_plating_block", "minecraft:polished_blackstone_bricks");
           }
         } else if (_isEdge) {
@@ -267,52 +299,66 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
           if (!_isGate) {
             let _isView = (Math.abs(_dx) <= 3 && Math.abs(_dz) === 4) || (_dx === -5 && Math.abs(_dz) <= 2);
             _sb_safeSetBlock(_sb_lvl, _wx, _py, _wz, "oritech:reactor_wall", "minecraft:polished_blackstone_bricks");
-            _sb_safeSetBlock(_sb_lvl, _wx, _py + 1, _wz, _isView ? "celestech:containment_glass" : "oritech:reactor_wall", "minecraft:tinted_glass");
-            _sb_safeSetBlock(_sb_lvl, _wx, _py + 2, _wz, _isView ? "celestech:containment_glass" : "oritech:reactor_vent", "minecraft:tinted_glass");
-            _sb_safeSetBlock(_sb_lvl, _wx, _py + 3, _wz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+            for (let _hv = 1; _hv <= 3; _hv++) {
+              _sb_safeSetBlock(_sb_lvl, _wx, _py + _hv, _wz, _isView ? "celestech:containment_glass" : "oritech:reactor_wall", "minecraft:tinted_glass");
+            }
+            for (let _hv2 = 4; _hv2 <= 5; _hv2++) {
+              _sb_safeSetBlock(_sb_lvl, _wx, _py + _hv2, _wz, _isView ? "celestech:containment_glass" : "oritech:reactor_vent", "minecraft:tinted_glass");
+            }
+            _sb_safeSetBlock(_sb_lvl, _wx, _py + 6, _wz, "oritech:carbon_plating_block", "minecraft:polished_deepslate");
           }
         }
         if (Math.abs(_dx) <= 4 && Math.abs(_dz) <= 3) {
-          let _isSky = (Math.abs(_dx) <= 2 && Math.abs(_dz) <= 1);
-          _sb_safeSetBlock(_sb_lvl, _wx, _py + 4, _wz, _isSky ? "celestech:containment_glass" : "oritech:carbon_plating_block", "minecraft:polished_deepslate");
+          let _isSky = (Math.abs(_dx) <= 2 && Math.abs(_dz) <= 2);
+          _sb_safeSetBlock(_sb_lvl, _wx, _py + 7, _wz, _isSky ? "celestech:containment_glass" : "oritech:carbon_plating_block", "minecraft:polished_deepslate");
         }
       }
     }
-    // Dual CelesTech Thermal/Energy Sub-cores (-2 & +2 along X) + Central Dwarf Reactor / Penrose Engine (locked visual-only deco_boxes)
-    let _cxs = [_px - 2, _px + 2];
-    for (let _ci = 0; _ci < _cxs.length; _ci++) {
-      let _rcx = _cxs[_ci];
+    // Dual CelesTech Thermoelectric Sub-cores at dx = -4 & +4 (keeping 5x6x5 center bay |dx|<=2,|dz|<=2 completely clear!)
+    let _subSpecs = [{ dx: -4, facing: "east" }, { dx: 4, facing: "west" }];
+    for (let _ci = 0; _ci < _subSpecs.length; _ci++) {
+      let _rcx = _px + _subSpecs[_ci].dx;
       _sb_safeSetBlock(_sb_lvl, _rcx, _py - 1, _pz, "celestech:machine_structure_" + _lv, "minecraft:polished_deepslate");
-      _sb_safeSetBlock(_sb_lvl, _rcx, _py, _pz, "celestech:thermoelectric_generator", "minecraft:iron_block");
-      _sb_safeSetBlock(_sb_lvl, _rcx, _py + 1, _pz, "celestech:energy_bank", "minecraft:diamond_block");
-      _sb_safeSetBlock(_sb_lvl, _rcx, _py + 2, _pz, _lv >= 5 ? "celestech:stellar_conduit" : "celestech:plasma_conduit", "minecraft:sea_lantern");
-      _sb_safeSetBlock(_sb_lvl, _rcx, _py + 3, _pz, "minecraft:sea_lantern", "minecraft:sea_lantern");
+      try {
+        _sb_lvl.getBlock(_rcx, _py, _pz).set("celestech:thermoelectric_generator", { facing: _subSpecs[_ci].facing });
+      } catch (_eSubTg) {
+        _sb_safeSetBlock(_sb_lvl, _rcx, _py, _pz, "celestech:thermoelectric_generator", "minecraft:iron_block");
+      }
+      _sb_lvl.getBlock(_rcx, _py + 1, _pz).set("minecraft:air");
+      _sb_activateCelesTechMultiblock(_sb_lvl, _rcx, _py, _pz, _lv, false);
     }
-    _sb_safeSetBlock(_sb_lvl, _px - 1, _py, _pz, _lv >= 5 ? "celestech:superconductor_cable" : "celestech:solar_alloy_cable", "minecraft:copper_block");
-    _sb_safeSetBlock(_sb_lvl, _px + 1, _py, _pz, _lv >= 5 ? "celestech:superconductor_cable" : "celestech:solar_alloy_cable", "minecraft:copper_block");
-    _sb_safeSetBlock(_sb_lvl, _px - 3, _py, _pz - 1, "celestech:containment_crystal", "minecraft:amethyst_block");
-    _sb_safeSetBlock(_sb_lvl, _px + 3, _py, _pz + 1, "celestech:containment_crystal", "minecraft:amethyst_block");
-    _sb_safeSetBlock(_sb_lvl, _px - 3, _py, _pz + 1, _lv >= 5 ? "celestech:starlight_crystal" : "celestech:energy_bank", "minecraft:sea_lantern");
-    _sb_safeSetBlock(_sb_lvl, _px + 3, _py, _pz - 1, _lv >= 5 ? "celestech:starlight_crystal" : "celestech:energy_bank", "minecraft:sea_lantern");
+    // Feed cables & crystals strictly outside central |dx|<=2 && |dz|<=2 multiblock volume
+    _sb_safeSetBlock(_sb_lvl, _px - 3, _py, _pz, _lv >= 5 ? "celestech:superconductor_cable" : "celestech:solar_alloy_cable", "minecraft:copper_block");
+    _sb_safeSetBlock(_sb_lvl, _px + 3, _py, _pz, _lv >= 5 ? "celestech:superconductor_cable" : "celestech:solar_alloy_cable", "minecraft:copper_block");
+    _sb_safeSetBlock(_sb_lvl, _px - 3, _py, _pz - 2, "celestech:containment_crystal", "minecraft:amethyst_block");
+    _sb_safeSetBlock(_sb_lvl, _px + 3, _py, _pz + 2, "celestech:containment_crystal", "minecraft:amethyst_block");
+    _sb_safeSetBlock(_sb_lvl, _px - 3, _py, _pz + 2, _lv >= 5 ? "celestech:starlight_crystal" : "celestech:energy_bank", "minecraft:sea_lantern");
+    _sb_safeSetBlock(_sb_lvl, _px + 3, _py, _pz - 2, _lv >= 5 ? "celestech:starlight_crystal" : "celestech:energy_bank", "minecraft:sea_lantern");
+
+    // Central Dwarf Reactor (Lv4, 3x4x3) / Penrose Engine (Lv5, 5x6x5) formed via Mod Multiblock.construir() + comprobarEstructura()
     _sb_safeSetBlock(_sb_lvl, _px, _py - 1, _pz, "celestech:machine_structure_" + _lv, "minecraft:netherite_block");
-    _sb_safeSetBlock(_sb_lvl, _px, _py, _pz, _lv >= 5 ? "celestech:penrose_engine" : "celestech:dwarf_reactor", _spec.coreBlock);
-    _sb_safeSetBlock(_sb_lvl, _px, _py + 1, _pz, _lv >= 5 ? "celestech:starlight_crystal" : "celestech:containment_crystal", "minecraft:netherite_block");
-    _sb_safeSetBlock(_sb_lvl, _px, _py + 2, _pz, _lv >= 5 ? "celestech:stellar_conduit" : "celestech:plasma_conduit", "minecraft:sea_lantern");
-    _sb_safeSetBlock(_sb_lvl, _px, _py, _pz - 2, "celestech:solar_panel", "minecraft:daylight_detector");
-    _sb_safeSetBlock(_sb_lvl, _px, _py, _pz + 2, "celestech:solar_panel", "minecraft:daylight_detector");
-    _sb_safeSetBlock(_sb_lvl, _px - 3, _py + 5, _pz - 2, "celestech:solar_panel", "minecraft:daylight_detector");
-    _sb_safeSetBlock(_sb_lvl, _px + 3, _py + 5, _pz - 2, "celestech:solar_panel", "minecraft:daylight_detector");
-    _sb_safeSetBlock(_sb_lvl, _px - 3, _py + 5, _pz + 2, "celestech:solar_panel", "minecraft:daylight_detector");
-    _sb_safeSetBlock(_sb_lvl, _px + 3, _py + 5, _pz + 2, "celestech:solar_panel", "minecraft:daylight_detector");
-    // Corners for _sb_setPowerLamps compatibility (dx=+-2, dy=+2, dz=+-2) + outer corners (+-4, +2, +-3)
-    let _lampPos = [[-2, -2], [-2, 2], [2, -2], [2, 2], [-4, -3], [-4, 3], [4, -3], [4, 3]];
+    let _coreIdR = _lv >= 5 ? "celestech:penrose_engine" : "celestech:dwarf_reactor";
+    try {
+      _sb_lvl.getBlock(_px, _py, _pz).set(_coreIdR, { facing: "east" });
+    } catch (_eCoreR) {
+      _sb_safeSetBlock(_sb_lvl, _px, _py, _pz, _coreIdR, _spec.coreBlock);
+    }
+    _sb_activateCelesTechMultiblock(_sb_lvl, _px, _py, _pz, _lv, true);
+
+    // Roof solar panels above _py + 7 roof
+    _sb_safeSetBlock(_sb_lvl, _px - 3, _py + 8, _pz - 2, "celestech:solar_panel", "minecraft:daylight_detector");
+    _sb_safeSetBlock(_sb_lvl, _px + 3, _py + 8, _pz - 2, "celestech:solar_panel", "minecraft:daylight_detector");
+    _sb_safeSetBlock(_sb_lvl, _px - 3, _py + 8, _pz + 2, "celestech:solar_panel", "minecraft:daylight_detector");
+    _sb_safeSetBlock(_sb_lvl, _px + 3, _py + 8, _pz + 2, "celestech:solar_panel", "minecraft:daylight_detector");
+    // Outer corners only (+-4, +2, +-3) matching _sb_setPowerLamps without colliding with central multiblock
+    let _lampPos = [[-4, -3], [-4, 3], [4, -3], [4, 3]];
     for (let _li = 0; _li < _lampPos.length; _li++) {
       _sb_lvl.getBlock(_px + _lampPos[_li][0], _py + 2, _pz + _lampPos[_li][1]).set("minecraft:redstone_lamp", { lit: "true" });
     }
-    _sb_lvl.getBlock(_px + 5, _py + 4, _pz).set("minecraft:lightning_rod");
+    _sb_lvl.getBlock(_px + 5, _py + 7, _pz).set("minecraft:lightning_rod");
     _sb_placeWallSign(_sb_srv, _sb_lvl, _px + 4, _py + 1, _pz - 2, "east", ["§b[CelesTech 反應爐大廳 Lv" + _lv + "]", "§e" + _spec.label, "§a出力: " + _spec.kw + " kW", "§7右鍵核心搶修/查看"]);
     if (typeof _sb_registerArchDecoBoxes === "function") {
-      _sb_registerArchDecoBoxes(_sb_p, "power_plant", [[-5, -1, -4, 5, 5, 4]], _px, _py, _pz, "none");
+      _sb_registerArchDecoBoxes(_sb_p, "power_plant", [[-5, -1, -4, 5, 8, 4]], _px, _py, _pz, "none");
     }
   } else {
     // 7x5 Styled CelesTech Generator Hall at NE Inner Ring (+14, -22)
@@ -336,17 +382,36 @@ function _sb_buildBasePowerPlant(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
       }
     }
     _sb_lvl.getBlock(_px, _py - 1, _pz).set("minecraft:magma_block");
-    _sb_safeSetBlock(_sb_lvl, _px, _py, _pz, "celestech:thermoelectric_generator", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _px, _py + 1, _pz, _lv >= 3 ? "celestech:energy_bank" : "celestech:machine_structure_" + _lv, "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _px + 1, _py, _pz, _lv >= 2 ? "celestech:solar_panel" : "celestech:thermoelectric_generator", "minecraft:copper_block");
+    try {
+      _sb_lvl.getBlock(_px, _py, _pz).set("celestech:thermoelectric_generator", { facing: "south" });
+    } catch (_eTgMain) {
+      _sb_safeSetBlock(_sb_lvl, _px, _py, _pz, "celestech:thermoelectric_generator", "minecraft:iron_block");
+    }
+    _sb_lvl.getBlock(_px, _py + 1, _pz).set("minecraft:air");
+    _sb_activateCelesTechMultiblock(_sb_lvl, _px, _py, _pz, _lv, false);
+
+    if (_lv === 1) {
+      try {
+        _sb_lvl.getBlock(_px + 1, _py, _pz).set("celestech:thermoelectric_generator", { facing: "south" });
+      } catch (_eTgAux) {
+        _sb_safeSetBlock(_sb_lvl, _px + 1, _py, _pz, "celestech:thermoelectric_generator", "minecraft:copper_block");
+      }
+      _sb_lvl.getBlock(_px + 1, _py + 1, _pz).set("minecraft:air");
+      _sb_activateCelesTechMultiblock(_sb_lvl, _px + 1, _py, _pz, _lv, false);
+    } else {
+      _sb_safeSetBlock(_sb_lvl, _px + 1, _py, _pz, "celestech:solar_panel", "minecraft:copper_block");
+      _sb_lvl.getBlock(_px + 2, _py + 1, _pz).set("minecraft:sea_lantern");
+    }
     _sb_safeSetBlock(_sb_lvl, _px - 1, _py, _pz, "celestech:energy_bank", "minecraft:iron_block");
+    if (_lv >= 3) {
+      _sb_safeSetBlock(_sb_lvl, _px - 1, _py + 1, _pz, "celestech:energy_bank", "minecraft:iron_block");
+    }
     _sb_safeSetBlock(_sb_lvl, _px - 1, _py, _pz - 1, _lv >= 3 ? "celestech:solar_alloy_cable" : "celestech:steel_cable", "minecraft:copper_block");
     _sb_safeSetBlock(_sb_lvl, _px + 1, _py + 1, _pz - 1, "minecraft:lightning_rod", "minecraft:lightning_rod");
     if (_lv >= 2) {
       _sb_safeSetBlock(_sb_lvl, _px + 2, _py, _pz, "celestech:steel_cable", "minecraft:copper_block");
       _sb_safeSetBlock(_sb_lvl, _px - 1, _py + 4, _pz - 1, "celestech:solar_panel", "minecraft:daylight_detector");
       _sb_safeSetBlock(_sb_lvl, _px + 1, _py + 4, _pz + 1, "celestech:solar_panel", "minecraft:daylight_detector");
-      _sb_lvl.getBlock(_px + 1, _py + 1, _pz).set("minecraft:sea_lantern");
     }
     if (_lv >= 3) {
       _sb_safeSetBlock(_sb_lvl, _px - 2, _py, _pz, "celestech:containment_crystal", "minecraft:sea_lantern");
@@ -1029,52 +1094,128 @@ function _sb_placeHangarDoor5Wide(_sb_srv, _sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_
 function _sb_openSupersededInnerWall(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_oldR, _sb_p) {
   let _oldPoly = _sb_getBasePolyProfile(_sb_p, _sb_oldR);
   let _extO = _oldPoly.maxExtent + 2;
-  // 1. Clear ALL spikes & early barbed wire on superseded polygon ring (and protruding salient walls outside oldR)
+  let _isProtectedInterior = function (_dx, _dz) {
+    if (typeof _sb_isInnerOrePad === "function" && _sb_isInnerOrePad(_dx, _dz)) return true;
+    if (_sb_p && typeof _sb_isProtectedMinerRigCoord === "function" && _sb_isProtectedMinerRigCoord(_sb_p, _sb_cx + _dx, _sb_cz + _dz)) return true;
+    // SW Barracks Lodge (-23..-12, +17..+24)
+    if (_dx >= -23 && _dx <= -12 && _dz >= 17 && _dz <= 24) return true;
+    // NW Command HQ + Observation Balcony (-21..-6, -21..-10)
+    if (_dx >= -21 && _dx <= -6 && _dz >= -21 && _dz <= -10) return true;
+    // NE Power Plant / Substation (+11..+17, -25..-19)
+    if (_dx >= 11 && _dx <= 17 && _dz >= -25 && _dz <= -19) return true;
+    // Tech Trader Booth (+14..+18, -9..-5)
+    if (_dx >= 14 && _dx <= 18 && _dz >= -9 && _dz <= -5) return true;
+    // NE Heavy Arms Hall (+27..+35, -18..-10)
+    if (_dx >= 27 && _dx <= 35 && _dz >= -18 && _dz <= -10) return true;
+    // SE Helipad + ATC Radar (+8..+21, +29..+41)
+    if (_dx >= 8 && _dx <= 21 && _dz >= 29 && _dz <= 41) return true;
+    // SE Vehicle Dealer Booth (+22..+30, +32..+38)
+    if (_dx >= 22 && _dx <= 30 && _dz >= 32 && _dz <= 38) return true;
+    // NW Grand Fusion Reactor Hall (-45..-33, -21..-11)
+    if (_dx >= -45 && _dx <= -33 && _dz >= -21 && _dz <= -11) return true;
+    // SW Orbital Launch Pad (-44..-34, +11..+21)
+    if (_dx >= -44 && _dx <= -34 && _dz >= 11 && _dz <= 21) return true;
+    return false;
+  };
+  let _curbBlk = (_sb_oldR >= 36) ? "minecraft:polished_blackstone_bricks" : "oritech:machine_plating_block";
+  let _yardBlk = (_sb_oldR >= 36) ? "minecraft:gray_concrete" : "minecraft:deepslate_tiles";
+  let _clearedMap = {};
+  let _clearAndPaveCol = function (_dx, _dz, _topY) {
+    let _k = _dx + "," + _dz;
+    if (_clearedMap[_k]) return;
+    _clearedMap[_k] = true;
+    if (_isProtectedInterior(_dx, _dz)) return;
+    let _wx = _sb_cx + _dx;
+    let _wz = _sb_cz + _dz;
+    for (let _wy = 0; _wy <= _topY; _wy++) {
+      let _b = _sb_lvl.getBlock(_wx, _sb_cy + _wy, _wz);
+      if (String(_b.id) !== "minecraft:air") _b.set("minecraft:air");
+    }
+    let _isHighway = (Math.abs(_dx) <= 1 || Math.abs(_dz) <= 1);
+    let _isCurb = (!_isHighway && (Math.abs(_dx) === 2 || Math.abs(_dz) === 2));
+    let _floorBlk = _isHighway ? "minecraft:gray_concrete" : (_isCurb ? _curbBlk : _yardBlk);
+    _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy - 1, _wz, _floorBlk, "minecraft:gray_concrete");
+  };
+
+  // 1. Demolish entire old polygon wall, salient wings, spikes/barbed wire & old gate beacons
   for (let _dx = -_extO; _dx <= _extO; _dx++) {
     for (let _dz = -_extO; _dz <= _extO; _dz++) {
       let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-      let _onSpike = _sb_isOnBasePolySpikeRing(_dx, _dz, _oldPoly);
-      let _onSalWall = (_r > _sb_oldR && _sb_isOnBasePolyWall(_dx, _dz, _oldPoly));
-      let _nearOld = (_r === _sb_oldR + 2 || _r === _sb_oldR + 1 || _r === _sb_oldR - 1);
-      if (!_onSpike && !_onSalWall && !_nearOld) continue;
-      if (_onSalWall) {
-        for (let _sy = 0; _sy <= 6; _sy++) {
-          let _wb = _sb_lvl.getBlock(_sb_cx + _dx, _sb_cy + _sy, _sb_cz + _dz);
-          if (String(_wb.id) !== "minecraft:air") _wb.set("minecraft:air");
-        }
+      if (_sb_isOnBasePolyWall(_dx, _dz, _oldPoly)) {
+        _clearAndPaveCol(_dx, _dz, 12);
         continue;
       }
-      let _blk = _sb_lvl.getBlock(_sb_cx + _dx, _sb_cy, _sb_cz + _dz);
-      let _bid = String(_blk.id);
-      if (_bid === "spikyspikes:iron_spike" || _bid === "superbwarfare:barbed_wire") {
-        _blk.set("minecraft:air");
+      let _onSpike = _sb_isOnBasePolySpikeRing(_dx, _dz, _oldPoly);
+      let _nearOld = (_r === _sb_oldR + 2 || _r === _sb_oldR + 1 || _r === _sb_oldR - 1);
+      if (_onSpike || _nearOld) {
+        let _blk = _sb_lvl.getBlock(_sb_cx + _dx, _sb_cy, _sb_cz + _dz);
+        let _bid = String(_blk.id);
+        if (_bid === "spikyspikes:iron_spike" || _bid === "superbwarfare:barbed_wire") {
+          _blk.set("minecraft:air");
+        }
       }
     }
   }
-  // 2. Open wide 11-block cardinal avenues (|off| <= 5) + R19 SE airfield corridor (dx=10..17)
-  for (let _off = -5; _off <= 5; _off++) {
-    let _spots = [
-      [_sb_cx + _off, _sb_cz - _sb_oldR],
-      [_sb_cx + _off, _sb_cz + _sb_oldR],
-      [_sb_cx - _sb_oldR, _sb_cz + _off],
-      [_sb_cx + _sb_oldR, _sb_cz + _off]
-    ];
-    for (let _si = 0; _si < _spots.length; _si++) {
-      for (let _wy = 0; _wy <= 6; _wy++) {
-        let _b = _sb_lvl.getBlock(_spots[_si][0], _sb_cy + _wy, _spots[_si][1]);
-        if (String(_b.id) !== "minecraft:air") _b.set("minecraft:air");
-      }
-    }
-  }
-  let _pillars = [
-    [_sb_cx - 6, _sb_cz - _sb_oldR], [_sb_cx + 6, _sb_cz - _sb_oldR],
-    [_sb_cx - 6, _sb_cz + _sb_oldR], [_sb_cx + 6, _sb_cz + _sb_oldR],
-    [_sb_cx - _sb_oldR, _sb_cz - 6], [_sb_cx - _sb_oldR, _sb_cz + 6],
-    [_sb_cx + _sb_oldR, _sb_cz - 6], [_sb_cx + _sb_oldR, _sb_cz + 6]
+  let _oldLamps = [
+    [0, -(_sb_oldR + 1)], [0, _sb_oldR + 1],
+    [-(_sb_oldR + 1), 0], [_sb_oldR + 1, 0]
   ];
-  for (let _pi = 0; _pi < _pillars.length; _pi++) {
-    _sb_lvl.getBlock(_pillars[_pi][0], _sb_cy + 3, _pillars[_pi][1]).set("minecraft:sea_lantern");
+  for (let _li = 0; _li < _oldLamps.length; _li++) {
+    let _lx = _sb_cx + _oldLamps[_li][0];
+    let _lz = _sb_cz + _oldLamps[_li][1];
+    for (let _ly = 0; _ly <= 5; _ly++) {
+      let _lb = _sb_lvl.getBlock(_lx, _sb_cy + _ly, _lz);
+      if (String(_lb.id) !== "minecraft:air") _lb.set("minecraft:air");
+    }
   }
+
+  // 2. Demolish all 4 old corner bastions (9x10x9), 5x5 watchtower platforms & ladders
+  let _oldAnc = _sb_getBasePolyCornerAnchors(_oldPoly);
+  for (let _ci = 0; _ci < _oldAnc.length; _ci++) {
+    let _ax = _oldAnc[_ci][0];
+    let _az = _oldAnc[_ci][1];
+    for (let _bx = _ax - 4; _bx <= _ax + 4; _bx++) {
+      for (let _bz = _az - 4; _bz <= _az + 4; _bz++) {
+        _clearAndPaveCol(_bx, _bz, 12);
+      }
+    }
+  }
+
+  // 3. Demolish all 4 old cardinal gatehouses (11x11x7) & cheek piers
+  let _cardSign = [-1, 1];
+  for (let _csi = 0; _csi < _cardSign.length; _csi++) {
+    let _sgn = _cardSign[_csi];
+    for (let _off = -6; _off <= 6; _off++) {
+      for (let _dep = -4; _dep <= 4; _dep++) {
+        _clearAndPaveCol(_off, _sgn * _sb_oldR + _dep, 12);
+        _clearAndPaveCol(_sgn * _sb_oldR + _dep, _off, 12);
+      }
+    }
+  }
+
+  // 4. Demolish both old interior battlement staircases
+  let _oldRun = (_sb_oldR <= 26) ? 6 : ((_sb_oldR <= 36) ? 7 : 8);
+  for (let _sxS = -10; _sxS <= -7; _sxS++) {
+    for (let _szS = _sb_oldR - _oldRun; _szS <= _sb_oldR; _szS++) {
+      _clearAndPaveCol(_sxS, _szS, 10);
+    }
+  }
+  for (let _sxE = _sb_oldR - _oldRun; _sxE <= _sb_oldR; _sxE++) {
+    for (let _szE = -11; _szE <= -8; _szE++) {
+      _clearAndPaveCol(_sxE, _szE, 10);
+    }
+  }
+
+  // 5. Demolish old Lv4 SE Hangar Door & Gantry when expanding to Lv5 (oldR === 48)
+  if (_sb_oldR === 48) {
+    for (let _hx = 10; _hx <= 18; _hx++) {
+      for (let _hz = 47; _hz <= 49; _hz++) {
+        _clearAndPaveCol(_hx, _hz, 8);
+      }
+    }
+  }
+
+  _sb_sweepStrayBuildDrops(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_oldR + 8);
 }
 
 function _sb_setHangarDoor5WideOpen(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_dzWall, _sb_openBool) {
@@ -1351,7 +1492,7 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
   }
   _sb_applyGateTierToAllWalls(_sb_srv, _sb_lvl, _sb_p, false);
   if (_sb_wlv >= 4) {
-    let _dzRep = (_sb_wlv >= 5) ? [48, 60] : [48];
+    let _dzRep = [(_sb_wlv >= 5) ? 60 : 48];
     for (let _hri = 0; _hri < _dzRep.length; _hri++) {
       let _hdz = _dzRep[_hri];
       let _hz = _sb_cz + _hdz;

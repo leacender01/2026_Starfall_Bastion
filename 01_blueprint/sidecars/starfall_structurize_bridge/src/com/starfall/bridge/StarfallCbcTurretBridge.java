@@ -1511,8 +1511,8 @@ public final class StarfallCbcTurretBridge {
         try {
             Class<?> cls = breechBe.getClass();
             cls.getMethod("setMagazine", ItemStack.class).invoke(breechBe, mag);
-            cls.getMethod("setSeatColor", DyeColor.class).invoke(breechBe, DyeColor.CYAN);
-            cls.getMethod("setFireRate", int.class).invoke(breechBe, 3);
+            cls.getMethod("setSeatColor", DyeColor.class).invoke(breechBe, DyeColor.BLACK);
+            cls.getMethod("setFireRate", int.class).invoke(breechBe, 12);
             cls.getMethod("setChanged").invoke(breechBe);
         } catch (Throwable t) {
             LOGGER.warn("[StarfallCbcTurretBridge] applyBreechMagazineReflective failed: " + t);
@@ -1527,28 +1527,25 @@ public final class StarfallCbcTurretBridge {
         Direction facing = parseHorizontalFacing(facingStr);
         BlockPos carriagePos = new BlockPos(mx, my, mz);
         Block carriageBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:cannon_carriage"));
-        Block breechBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:steel_autocannon_breech"));
-        Block recoilBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:steel_autocannon_recoil_spring"));
-        Block barrelBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:steel_autocannon_barrel"));
+        Block breechBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:cast_iron_autocannon_breech"));
+        Block recoilBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:cast_iron_autocannon_recoil_spring"));
+        Block barrelBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("createbigcannons:cast_iron_autocannon_barrel"));
 
         BlockState carriageState = applyFacing(carriageBlk.defaultBlockState(), facing);
         if (carriageState.hasProperty(CannonCarriageBlock.SADDLED)) {
-            carriageState = carriageState.setValue(CannonCarriageBlock.SADDLED, true);
+            carriageState = carriageState.setValue(CannonCarriageBlock.SADDLED, false);
         }
         level.setBlock(carriagePos, carriageState, 2 | 16);
 
         BlockPos p0 = carriagePos.above();
         BlockPos p1 = p0.relative(facing, 1);
         BlockPos p2 = p0.relative(facing, 2);
-        BlockPos p3 = p0.relative(facing, 3);
         level.setBlock(p0, applyFacing(breechBlk.defaultBlockState(), facing), 2 | 16);
         level.setBlock(p1, applyFacing(recoilBlk.defaultBlockState(), facing), 2 | 16);
         level.setBlock(p2, applyFacing(barrelBlk.defaultBlockState(), facing), 2 | 16);
-        level.setBlock(p3, applyFacing(barrelBlk.defaultBlockState(), facing), 2 | 16);
 
         connectCannonBlockPair(level, p0, p1, facing);
         connectCannonBlockPair(level, p1, p2, facing);
-        connectCannonBlockPair(level, p2, p3, facing);
 
         BlockEntity be0 = level.getBlockEntity(p0);
         if (be0 != null) {
