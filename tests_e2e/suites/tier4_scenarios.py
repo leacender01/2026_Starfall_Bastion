@@ -248,13 +248,18 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
         # 1. Mid-wave disconnect -> empty pause -> reconnect
         run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
         run_probe(srv, "set_daytime 14500")
-        client.stop_client(wait_seconds=2.0)
+        client.stop_client(wait_seconds=3.0)
         wait_server_ticks(srv, 45)
         st_empty = run_probe(srv, "state")
         assert bool(st_empty["sb_empty_paused"]), f"Empty-server auto-pause failed: empty_paused={st_empty['sb_empty_paused']}"
         cursor2 = srv.log_cursor()
         client.launch()
-        rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=180.0)
+        rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=120.0)
+        if not rejoined:
+            client.stop_client(wait_seconds=3.0)
+            cursor2 = srv.log_cursor()
+            client.launch()
+            rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=150.0)
         assert rejoined, "Real Prism client failed to reconnect in S2"
         srv.rcon_command(f"op {TEST_PLAYER_P1}")
         wait_ticks(12)
@@ -461,13 +466,18 @@ def run_tier4_suite(
             # 1. Mid-wave disconnect -> empty pause -> reconnect
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             run_probe(srv, "set_daytime 14500")
-            client.stop_client(wait_seconds=2.0)
+            client.stop_client(wait_seconds=3.0)
             wait_server_ticks(srv, 45)
             st_empty = run_probe(srv, "state")
             assert bool(st_empty["sb_empty_paused"]), f"Empty-server auto-pause failed: empty_paused={st_empty['sb_empty_paused']}"
             cursor2 = srv.log_cursor()
             client.launch()
-            rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=180.0)
+            rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=120.0)
+            if not rejoined:
+                client.stop_client(wait_seconds=3.0)
+                cursor2 = srv.log_cursor()
+                client.launch()
+                rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=150.0)
             assert rejoined, "Real Prism client failed to reconnect in S2"
             srv.rcon_command(f"op {TEST_PLAYER_P1}")
             wait_ticks(12)

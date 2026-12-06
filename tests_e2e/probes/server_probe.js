@@ -5745,10 +5745,13 @@ ServerEvents.commandRegistry(_ev => {
           _oz = Number(_wf[_idx].z);
         }
         _srv.runCommandSilent("forceload add " + (Math.floor(_ox) - 32) + " " + (Math.floor(_oz) - 32) + " " + (Math.floor(_ox) + 32) + " " + (Math.floor(_oz) + 32));
-        for (let _cxC = -1; _cxC <= 1; _cxC++) {
-          for (let _czC = -1; _czC <= 1; _czC++) {
+        for (let _cxC = -2; _cxC <= 2; _cxC++) {
+          for (let _czC = -2; _czC <= 2; _czC++) {
             try { _lvl.getChunk((Math.floor(_ox) >> 4) + _cxC, (Math.floor(_oz) >> 4) + _czC); } catch (_eGc) {}
           }
+        }
+        if (_wf && _wf[_idx] && !_p.getBoolean("sb_wf_built_" + _idx) && typeof _sb_materializeWarfrontOutpost === "function") {
+          try { _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _wf[_idx]); } catch (_eMatOp) {}
         }
         let _oy = _p.contains("sb_wf_y_" + _idx) ? _p.getInt("sb_wf_y_" + _idx) : _sb_findSurfaceY(_lvl, _ox, _oz);
         if (!isFinite(_oy) || _oy < 48) _oy = _sb_findSurfaceY(_lvl, _ox, _oz);
@@ -5768,6 +5771,22 @@ ServerEvents.commandRegistry(_ev => {
         let _opY = Math.max(Math.floor(_oy + _dy), (isFinite(_surfCam) && _surfCam >= 48 ? Math.floor(_surfCam) : Math.floor(_oy)) + 1);
         for (let _clY = 0; _clY <= 2; _clY++) {
           _lvl.setBlock(new _BPo(_opX, _opY + _clY, _opZ), _BlocksO.AIR.defaultBlockState(), 3);
+        }
+        let _stepZ = (_opZ > _oz) ? -1 : ((_opZ < _oz) ? 1 : 0);
+        if (_stepZ !== 0) {
+          for (let _sDist = 0; _sDist <= 4; _sDist++) {
+            let _cZ = _opZ + _stepZ * _sDist;
+            for (let _cDx = -1; _cDx <= 1; _cDx++) {
+              for (let _cDy = 0; _cDy <= 3; _cDy++) {
+                try {
+                  let _cId = String(_lvl.getBlock(_opX + _cDx, _opY + _cDy, _cZ).id);
+                  if (_cId !== "minecraft:air" && typeof _sb_isSurfaceIgnored === "function" && _sb_isSurfaceIgnored(_cId)) {
+                    _lvl.setBlock(new _BPo(_opX + _cDx, _opY + _cDy, _cZ), _BlocksO.AIR.defaultBlockState(), 3);
+                  }
+                } catch (_eClrSig) {}
+              }
+            }
+          }
         }
         try {
           let _footState = _lvl.getBlockState(new _BPo(_opX, _opY - 1, _opZ));
