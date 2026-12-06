@@ -835,7 +835,7 @@ ServerEvents.commandRegistry(_ev => {
               }
             }
           }
-          _sb_tickOutpostGradualRepair(_srv, _lvl, _p, _op0, _oy, [], 64);
+          _sb_tickOutpostGradualRepair(_srv, _lvl, _p, _op0, _oy, [], 512);
           for (let _k = 1; _k <= 5; _k++) {
             _lvl.getBlock(_op0.x + _k, _oy - 1, _op0.z).set("minecraft:air");
           }

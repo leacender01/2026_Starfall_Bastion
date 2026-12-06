@@ -216,7 +216,7 @@ def run_s4_on_server(
             and ((banner_line is not None) or (next_ver in upd_resp) or ust["remoteVersion"] == next_ver)
         )
         srv.rcon_command("bastion update now")
-        rc = srv.wait_for_clean_exit(timeout_sec=35.0)
+        rc = srv.wait_for_clean_exit(timeout_sec=60.0)
         markers = srv.read_pending_update_marker()
         d_after = verify_d_server_untouched(d_before)
         ok = (

@@ -1673,6 +1673,8 @@ function _sb_isSurfaceIgnored(_sb_id) {
     _sb_id === "minecraft:air" ||
     _sb_id === "minecraft:cave_air" ||
     _sb_id === "minecraft:void_air" ||
+    _sb_id === "mffs:force_field" ||
+    _sb_id.indexOf("mffs:force_field") === 0 ||
     _sb_id.indexOf("leaves") !== -1 ||
     _sb_id.indexOf("log") !== -1 ||
     _sb_id.indexOf("wood") !== -1 ||
