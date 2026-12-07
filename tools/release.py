@@ -143,7 +143,7 @@ def verify_release_reports(
         for r in results_list
         if isinstance(r, dict) and str(r.get("status")) == "PASS"
     }
-    required_gui = {c.upper() for c in GUI_CLIENT_ONLY_CASES} | {"T2-H5", "S5"}
+    required_gui = {c.upper() for c in GUI_CLIENT_ONLY_CASES} | {"T1-J5", "T2-H5", "S5"}
     missing_gui = sorted(required_gui - passed_ids)
     if missing_gui:
         return False, f"missing/unpassed GUI/VQA cases in e2e_report.json: {missing_gui}"
@@ -303,7 +303,7 @@ def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
         for r in rep.get("results", [])
         if isinstance(r, dict) and str(r.get("status")) == "PASS"
     }
-    missing_gui = sorted(({c.upper() for c in GUI_CLIENT_ONLY_CASES} | {"T2-H5", "S5"}) - passed_ids)
+    missing_gui = sorted(({c.upper() for c in GUI_CLIENT_ONLY_CASES} | {"T1-J5", "T2-H5", "S5"}) - passed_ids)
     if missing_gui:
         problems.append(f"missing_gui_cases={missing_gui}")
     if int(counts.get("PASS", 0) or 0) < MIN_EXPECTED_FULL_CASES:

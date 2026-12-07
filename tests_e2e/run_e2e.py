@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -49,6 +50,7 @@ from config import (
     TMP_SERVER_DIR,
     TOOLS_DIR,
     VISUAL_QA_REPORT_PATH,
+    VLM_MODEL,
     WORLD_SNAPSHOT_CACHE_DIR,
     get_next_patch_version,
 )
@@ -902,6 +904,43 @@ def write_json_atomic_fast(path: Path, payload: dict[str, Any]) -> None:
     write_json_utf8(path, payload)
 
 
+def _ensure_ollama_ready_preflight(model: str, check_fn: Any) -> tuple[bool, str]:
+    """Fail-fast or auto-start local Ollama daemon at second 0 before booting any Minecraft JVM (0 MB idle VRAM)."""
+    if check_fn(model):
+        return True, f"already_online(model={model})"
+
+    ollama_exe = shutil.which("ollama")
+    if not ollama_exe and os.name == "nt":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        cand = Path(local_app) / "Programs" / "Ollama" / "ollama.exe" if local_app else None
+        if cand is not None and is_file(cand):
+            ollama_exe = str(cand)
+    if not ollama_exe:
+        return False, f"Ollama offline on 127.0.0.1:11434 and 'ollama' executable not found for model '{model}'"
+
+    creationflags = 0
+    if os.name == "nt":
+        creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        subprocess.Popen(
+            [ollama_exe, "serve"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=creationflags,
+            close_fds=True,
+        )
+    except OSError as exc:
+        return False, f"Failed to auto-launch '{ollama_exe} serve': {exc}"
+
+    deadline = time.monotonic() + 15.0
+    while time.monotonic() < deadline:
+        time.sleep(0.5)
+        if check_fn(model):
+            return True, f"auto_started_daemon(model={model})"
+    return False, f"Auto-launched '{ollama_exe} serve', but model '{model}' not ready on 127.0.0.1:11434 within 15s"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     _configure_utf8()
     parser = argparse.ArgumentParser(description="Starfall Bastion Isolated E2E & 4090 Visual QA Runner")
@@ -977,6 +1016,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     from visual_qa import (
         analyze_visual_qa_screenshots,
+        check_ollama_available,
         load_cached_visual_qa_report,
         run_visual_qa_pipeline,
         write_vqa_capture_manifest,
@@ -1009,7 +1049,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if str(r.get("status", "")) == "PASS"
         }
     if args.exclude_gui_cases:
-        gui_excl = set(GUI_CLIENT_ONLY_CASES) | {"T2-H5", "S5"}
+        gui_excl = set(GUI_CLIENT_ONLY_CASES) | {"T1-J5", "T2-H5", "S5"}
         exclude_cases = gui_excl if exclude_cases is None else (exclude_cases | gui_excl)
     exclude_tiers = {t.strip().upper() for t in str(args.exclude_tiers).split(",") if t.strip()} or None
     set_case_filter(include_cases, exclude_cases)
@@ -1019,6 +1059,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         stop_info = _stop_fast_daemon()
         print(f"[FAST DAEMON STOPPED] {json.dumps(stop_info)}")
         return 0
+
+    # 1b. Zero-second Ollama pre-flight (auto-starts idle daemon or aborts immediately before booting any Minecraft JVM)
+    need_ollama_preflight = (not args.skip_vlm) and (
+        args.mode in ("visual_qa", "tier4")
+        or (args.mode == "tier1" and is_case_selected("T1-J5", tier="T1"))
+        or (
+            args.mode == "full"
+            and (
+                is_case_selected("T1-J5", tier="T1")
+                or (
+                    is_case_selected("S5", tier="T4")
+                    and (args.force_vqa or args.analyze_only or load_cached_visual_qa_report() is None)
+                )
+            )
+        )
+    )
+    if need_ollama_preflight:
+        ol_ok, ol_detail = _ensure_ollama_ready_preflight(VLM_MODEL, check_ollama_available)
+        print(f"[OLLAMA PREFLIGHT] ok={ol_ok} detail={ol_detail}", flush=True)
+        if not ol_ok:
+            print(f"  [ERR] {ol_detail}", file=sys.stderr)
+            return 1
 
     # 2. Pre-run D:\server baseline snapshot
     d_before = snapshot_d_server()

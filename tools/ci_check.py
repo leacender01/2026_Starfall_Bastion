@@ -21,8 +21,10 @@ if str(TOOLS_DIR) not in sys.path:
 from build_pack import build_pack  # noqa: E402
 from economy_sim import run_economy_simulation  # noqa: E402
 from gen_symbol_map import build_symbol_map_markdown  # noqa: E402
+from unittest import mock as _umock  # noqa: E402
 from utils import (  # noqa: E402
     PACK_ROOT,
+    _normalized_charter_bytes,
     configure_utf8_stdio,
     get_tool_cache_dir,
     read_json_utf8,
@@ -518,6 +520,64 @@ def _check_mod_light_thread_deadlocks() -> dict[str, int]:
     return out_res
 
 
+def _check_clean_checkout_and_fingerprint_guards(sym_actual: str) -> None:
+    """Enforce Linux/clean-checkout SYMBOL_MAP parity, cross-platform Path sort keys, and version-agnostic charter hashing."""
+    orig_isfile = os.path.isfile
+    orig_isdir = os.path.isdir
+
+    def _no_inst_isfile(p: str | os.PathLike[str]) -> bool:
+        if "03_instance" in os.fspath(p).replace("\\", "/").split("/"):
+            return False
+        return orig_isfile(p)
+
+    def _no_inst_isdir(p: str | os.PathLike[str]) -> bool:
+        if "03_instance" in os.fspath(p).replace("\\", "/").split("/"):
+            return False
+        return orig_isdir(p)
+
+    with _umock.patch("os.path.isfile", side_effect=_no_inst_isfile), _umock.patch(
+        "os.path.isdir", side_effect=_no_inst_isdir
+    ):
+        clean_sym = build_symbol_map_markdown(PACK_ROOT)
+    if clean_sym != sym_actual:
+        raise RuntimeError(
+            "Clean-checkout SYMBOL_MAP.md mismatch (gen_symbol_map.py differs when gitignored 03_instance/ is absent on Linux CI)"
+        )
+
+    # Guard against bare sorted(<expr>.rglob/glob/iterdir(...)) without explicit key= in deterministic symbol extractor
+    gen_sym_p = TOOLS_DIR / "gen_symbol_map.py"
+    gen_tree = ast.parse(read_utf8(gen_sym_p), filename=str(gen_sym_p))
+    for node in ast.walk(gen_tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "sorted"
+            and node.args
+        ):
+            arg0 = node.args[0]
+            has_key = any(kw.arg == "key" for kw in node.keywords)
+            if (
+                not has_key
+                and isinstance(arg0, ast.Call)
+                and isinstance(arg0.func, ast.Attribute)
+                and arg0.func.attr in ("rglob", "glob", "iterdir")
+            ):
+                raise RuntimeError(
+                    f"gen_symbol_map.py:{node.lineno}: bare sorted(*.{arg0.func.attr}(...)) without cross-platform key= "
+                    "(WindowsPath is case-insensitive while PosixPath on Linux CI is case-sensitive)"
+                )
+
+    # Guard that bumping charter['version'] never alters _normalized_charter_bytes
+    charter_p = PACK_ROOT / "00_pack_charter.json"
+    base_norm = _normalized_charter_bytes(charter_p)
+    fake_charter = dict(read_json_utf8(charter_p))
+    fake_charter["version"] = "99.88.77"
+    with _umock.patch("utils.read_json_utf8", return_value=fake_charter):
+        bumped_norm = _normalized_charter_bytes(charter_p)
+    if base_norm != bumped_norm:
+        raise RuntimeError("_normalized_charter_bytes changed on version-only bump!")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     configure_utf8_stdio()
     # 1. Scope-aware AST undefined-symbol scan on tools/**/*.py and sidecar build_sidecar.py
@@ -589,6 +649,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sym_actual = read_utf8(sym_path)
     assert sym_actual.strip(), f"Empty {sym_path}"
     assert sym_actual == build_symbol_map_markdown(PACK_ROOT), f"Stale {sym_path}"
+    _check_clean_checkout_and_fingerprint_guards(sym_actual)
 
     # 7. Coverage gate: every starfall_sys_*.js module must be exercised by the Full E2E (Area K)
     import importlib.util as _ilu

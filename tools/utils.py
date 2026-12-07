@@ -974,8 +974,20 @@ def _normalized_charter_bytes(charter_path: Path) -> bytes:
         return fh.read()
 
 
+_RUNTIME_TOOL_FILES: frozenset[str] = frozenset(
+    {
+        "build_pack.py",
+        "economy_sim.py",
+        "preflight_lint.py",
+        "update_classes.py",
+        "update_classes.json",
+        "update_server.ps1",
+    }
+)
+
+
 def compute_source_tree_sha256(pack_dir: Optional[Union[str, os.PathLike[str]]] = None) -> str:
-    """Compute a fast deterministic SHA-256 over pack blueprint, tools, probes, and E2E source files."""
+    """Compute deterministic SHA-256 over runtime pack blueprint, core build/update scripts, and E2E suite/probes."""
     root = Path(os.path.abspath(os.fspath(pack_dir))) if pack_dir is not None else PACK_ROOT
     h = hashlib.sha256()
 
@@ -984,11 +996,14 @@ def compute_source_tree_sha256(pack_dir: Optional[Union[str, os.PathLike[str]]] 
         h.update(b"F:00_pack_charter.json\n")
         h.update(_normalized_charter_bytes(charter_sf))
 
-    sym_sf = root / "SYMBOL_MAP.md"
-    if _path_exists(sym_sf) and os.path.isfile(win_long_path(sym_sf)):
-        h.update(b"F:SYMBOL_MAP.md\n")
-        sym_norm = re.sub(r"\(`version=[^`]*`,", "(`version=*`,", read_utf8(sym_sf))
-        h.update(sym_norm.encode("utf-8"))
+    tools_dir = root / "tools"
+    for tf_name in sorted(_RUNTIME_TOOL_FILES):
+        tf_p = tools_dir / tf_name
+        if _path_exists(tf_p) and os.path.isfile(win_long_path(tf_p)):
+            h.update(f"F:tools/{tf_name}\n".encode("utf-8"))
+            with open(win_long_path(tf_p), "rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    h.update(chunk)
 
     skip_dirs = {
         "__pycache__",
@@ -1005,9 +1020,7 @@ def compute_source_tree_sha256(pack_dir: Optional[Union[str, os.PathLike[str]]] 
     }
     walk_roots = [
         root / "01_blueprint",
-        root / "tools",
         root / "tests_e2e",
-        root / ".github" / "workflows",
     ]
     entries: list[tuple[str, str]] = []
     for wr in walk_roots:
