@@ -79,7 +79,7 @@ def _extract_json_schema_lines(pack_root: Path) -> list[str]:
         meta = read_json_utf8(meta_p)
         meta_keys = ", ".join(f"`{k}`" for k in meta.keys())
     else:
-        meta_keys = "`version`, `github_repo`, `manifest_url`, `client_mods_fingerprint`, `client_fingerprint`"
+        meta_keys = "`version`, `github_repo`, `manifest_url`, `client_mods_fingerprint`, `client_fingerprint`, `server_hot_fingerprint`, `server_cold_fingerprint`"
     lines.append(f"- `config/starfall_build_meta.json`: {meta_keys}")
     lines.append("")
     return lines
@@ -89,7 +89,10 @@ def _extract_python_lines(pack_root: Path) -> list[str]:
     lines: list[str] = ["## 2. Python Tooling (`tools/*.py` & `build_sidecar.py`)", ""]
     py_files = [
         p
-        for p in sorted((pack_root / "tools").rglob("*.py"))
+        for p in sorted(
+            (pack_root / "tools").rglob("*.py"),
+            key=lambda p: p.relative_to(pack_root).as_posix().lower(),
+        )
         if "__pycache__" not in p.parts
     ]
     sidecar_build = (
@@ -161,7 +164,10 @@ def _extract_kubejs_lines(pack_root: Path) -> list[str]:
 
     other_js = [
         p
-        for p in sorted(kjs_root.rglob("*.js"))
+        for p in sorted(
+            kjs_root.rglob("*.js"),
+            key=lambda p: p.relative_to(kjs_root).as_posix().lower(),
+        )
         if p.resolve() != core_js.resolve()
     ]
     if other_js:
@@ -196,7 +202,10 @@ def _extract_java_sidecar_lines(pack_root: Path) -> list[str]:
         ver = ver_m.group(1) if ver_m else "1.0.0"
         lines.append(f"- **Mod Metadata**: `modId={mod_id}`, `version={ver}`")
 
-    java_files = sorted((sidecar_dir / "src").rglob("*.java"))
+    java_files = sorted(
+        (sidecar_dir / "src").rglob("*.java"),
+        key=lambda p: p.relative_to(sidecar_dir / "src").as_posix().lower(),
+    )
     packet_ids: list[str] = []
     for jf in java_files:
         jtxt = read_utf8(jf)
