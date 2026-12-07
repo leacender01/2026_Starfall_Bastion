@@ -33,11 +33,19 @@ from pathlib import Path
 PACK_DIR = Path(__file__).resolve().parent.parent
 TOOLS_DIR = PACK_DIR / "tools"
 E2E_DIR = PACK_DIR / "tests_e2e"
+for _p in (str(TOOLS_DIR), str(E2E_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from config import GUI_CLIENT_ONLY_CASES  # noqa: E402
+from utils import compute_build_fingerprint_info  # noqa: E402
+
 ARTIFACTS_DIR = E2E_DIR / "artifacts"
 VERIFIED_FP_PATH = ARTIFACTS_DIR / "verified_build_fingerprint.json"
 E2E_REPORT_PATH = ARTIFACTS_DIR / "e2e_report.json"
 VQA_REPORT_PATH = ARTIFACTS_DIR / "visual_qa_report.json"
 HOT_REPORT_PATH = ARTIFACTS_DIR / "hot_update_report.json"
+MIN_EXPECTED_FULL_CASES = 151
 REPO = "leacender01/2026_Starfall_Bastion"
 EXPECTED_ASSETS = {
     "manifest.json",
@@ -89,28 +97,17 @@ def _write_json(path: Path, data: dict) -> None:
 
 
 def compute_build_fingerprint() -> dict[str, object]:
-    """Compute a deterministic fingerprint of the current built pack & sidecar."""
-    meta_path = PACK_DIR / "03_instance" / "server" / "config" / "starfall_build_meta.json"
-    charter_path = PACK_DIR / "00_pack_charter.json"
-    dist_jar = PACK_DIR / "01_blueprint" / "sidecars" / "starfall_structurize_bridge" / "dist" / "starfall_structurize_bridge-1.0.0.jar"
-    srv_jar = PACK_DIR / "03_instance" / "server" / "mods" / "starfall_structurize_bridge-1.0.0.jar"
-    meta = _read_json(meta_path) if os.path.isfile(win_long_path(meta_path)) else {}
-    charter_sha256 = _sha256_file(charter_path) if os.path.isfile(win_long_path(charter_path)) else ""
-    sidecar_jar = dist_jar if os.path.isfile(win_long_path(dist_jar)) else srv_jar
-    sidecar_sha1 = _sha1_file(sidecar_jar) if os.path.isfile(win_long_path(sidecar_jar)) else ""
-    components = {
-        "version": str(meta.get("version") or ""),
-        "server_hot_fingerprint": str(meta.get("server_hot_fingerprint") or ""),
-        "server_cold_fingerprint": str(meta.get("server_cold_fingerprint") or ""),
-        "client_mods_fingerprint": str(meta.get("client_mods_fingerprint") or ""),
-        "charter_sha256": charter_sha256,
-        "sidecar_sha1": sidecar_sha1,
-    }
-    digest = hashlib.sha256(json.dumps(components, sort_keys=True).encode("utf-8")).hexdigest()
-    return {"build_fingerprint": digest, "components": components}
+    """Compute canonical build_fingerprint + source_tree_sha256 of the current built pack & sidecar."""
+    return compute_build_fingerprint_info(PACK_DIR)
 
 
-def _reports_pass_all(expected_fp: str = "") -> tuple[bool, str]:
+def verify_release_reports(
+    *,
+    expected_fp: str,
+    expected_source_sha256: str,
+    require_stamps: bool = True,
+) -> tuple[bool, str]:
+    """Strictly verify all 3 release reports: SHA-256 + build_fingerprint + 0 failures + 100% GUI_CLIENT_ONLY_CASES PASS."""
     for pth in (E2E_REPORT_PATH, VQA_REPORT_PATH, HOT_REPORT_PATH):
         if not os.path.isfile(win_long_path(pth)):
             return False, f"missing {pth.name}"
@@ -120,16 +117,37 @@ def _reports_pass_all(expected_fp: str = "") -> tuple[bool, str]:
         hot = _read_json(HOT_REPORT_PATH)
     except Exception as exc:
         return False, f"unreadable report JSON: {exc}"
-    if expected_fp:
-        for name, obj in (("e2e_report.json", rep), ("visual_qa_report.json", vqa), ("hot_update_report.json", hot)):
-            stamped = str(obj.get("build_fingerprint") or "")
-            if stamped and stamped != expected_fp:
-                return False, f"{name} build_fingerprint mismatch ({stamped[:12]} != {expected_fp[:12]})"
+
+    for name, obj in (("e2e_report.json", rep), ("visual_qa_report.json", vqa), ("hot_update_report.json", hot)):
+        stamped_fp = str(obj.get("build_fingerprint") or "")
+        stamped_sha = str(obj.get("source_tree_sha256") or "")
+        if require_stamps and not stamped_fp:
+            return False, f"{name} missing build_fingerprint stamp"
+        if stamped_fp and expected_fp and stamped_fp != expected_fp:
+            return False, f"{name} build_fingerprint mismatch ({stamped_fp[:12]} != {expected_fp[:12]})"
+        if require_stamps and not stamped_sha:
+            return False, f"{name} missing source_tree_sha256 stamp"
+        if stamped_sha and expected_source_sha256 and stamped_sha != expected_source_sha256:
+            return False, f"{name} source_tree_sha256 mismatch ({stamped_sha[:12]} != {expected_source_sha256[:12]})"
+
     counts = (rep.get("summary") or {}).get("counts") or {}
-    if counts.get("FAIL_REGRESSION", 0):
-        return False, f"FAIL_REGRESSION={counts.get('FAIL_REGRESSION')}"
-    if counts.get("FAIL_HARNESS", 0):
-        return False, f"FAIL_HARNESS={counts.get('FAIL_HARNESS')}"
+    for fail_key in ("FAIL_REGRESSION", "FAIL_HARNESS", "FAIL_BASELINE_V0220"):
+        if int(counts.get(fail_key, 0) or 0) != 0:
+            return False, f"{fail_key}={counts.get(fail_key)}"
+    if int(counts.get("PASS", 0) or 0) < MIN_EXPECTED_FULL_CASES:
+        return False, f"PASS={counts.get('PASS', 0)} < {MIN_EXPECTED_FULL_CASES}"
+
+    results_list = rep.get("results") or []
+    passed_ids = {
+        str(r.get("test_id")).strip().upper()
+        for r in results_list
+        if isinstance(r, dict) and str(r.get("status")) == "PASS"
+    }
+    required_gui = {c.upper() for c in GUI_CLIENT_ONLY_CASES} | {"T2-H5", "S5"}
+    missing_gui = sorted(required_gui - passed_ids)
+    if missing_gui:
+        return False, f"missing/unpassed GUI/VQA cases in e2e_report.json: {missing_gui}"
+
     if not (rep.get("d_server_integrity") or {}).get("ok", True):
         return False, "d_server_integrity not ok"
     if not vqa.get("ok"):
@@ -139,32 +157,53 @@ def _reports_pass_all(expected_fp: str = "") -> tuple[bool, str]:
     return True, "ok"
 
 
-def has_valid_cached_e2e(build_fp: str) -> bool:
-    if not build_fp or not os.path.isfile(win_long_path(VERIFIED_FP_PATH)):
-        return False
+def has_valid_cached_e2e(build_fp: str, source_sha256: str) -> tuple[bool, str]:
+    """Return True when fresh Phase 3 reports on disk or verified_build_fingerprint.json match current build & SHA-256."""
+    if not build_fp or not source_sha256:
+        return False, "empty fingerprint"
+    # Direct Phase 3 report sign-off match (even before release.py stamped verified_build_fingerprint.json!)
+    ok_direct, reason_direct = verify_release_reports(
+        expected_fp=build_fp,
+        expected_source_sha256=source_sha256,
+        require_stamps=True,
+    )
+    if ok_direct:
+        return True, "direct_phase3_reports_verified"
+
+    if not os.path.isfile(win_long_path(VERIFIED_FP_PATH)):
+        return False, reason_direct
     try:
         cached = _read_json(VERIFIED_FP_PATH)
-    except Exception:
-        return False
+    except Exception as exc:
+        return False, f"unreadable {VERIFIED_FP_PATH.name}: {exc}"
     if str(cached.get("build_fingerprint") or "") != build_fp:
-        return False
-    ok, _reason = _reports_pass_all(expected_fp=build_fp)
-    return ok
+        return False, "verified_build_fingerprint mismatch"
+    cached_sha = str(cached.get("source_tree_sha256") or "")
+    if cached_sha and cached_sha != source_sha256:
+        return False, "verified source_tree_sha256 mismatch"
+    return verify_release_reports(
+        expected_fp=build_fp,
+        expected_source_sha256=source_sha256,
+        require_stamps=bool(cached_sha),
+    )
 
 
 def stamp_verified_build_fingerprint(tag: str, fp_info: dict[str, object]) -> None:
     build_fp = str(fp_info["build_fingerprint"])
+    source_sha = str(fp_info.get("source_tree_sha256") or "")
     for pth in (E2E_REPORT_PATH, VQA_REPORT_PATH, HOT_REPORT_PATH):
         if os.path.isfile(win_long_path(pth)):
             obj = _read_json(pth)
-            if obj.get("build_fingerprint") != build_fp:
+            if obj.get("build_fingerprint") != build_fp or obj.get("source_tree_sha256") != source_sha:
                 obj["build_fingerprint"] = build_fp
+                obj["source_tree_sha256"] = source_sha
                 _write_json(pth, obj)
     rep = _read_json(E2E_REPORT_PATH)
     vqa = _read_json(VQA_REPORT_PATH)
     hot = _read_json(HOT_REPORT_PATH)
     payload = {
         "build_fingerprint": build_fp,
+        "source_tree_sha256": source_sha,
         "components": fp_info["components"],
         "tag": tag,
         "verified_at": datetime.now(timezone.utc).isoformat(),
@@ -173,7 +212,7 @@ def stamp_verified_build_fingerprint(tag: str, fp_info: dict[str, object]) -> No
         "hot_checks": len(hot.get("checks", [])),
     }
     _write_json(VERIFIED_FP_PATH, payload)
-    print(f"[OK] stamped verified_build_fingerprint={build_fp[:12]} -> {VERIFIED_FP_PATH.name}")
+    print(f"[OK] stamped verified_build_fingerprint={build_fp[:12]} sha256={source_sha[:12]} -> {VERIFIED_FP_PATH.name}")
 
 
 def run(cmd: list[str], *, check: bool = True, capture: bool = False, timeout: int | None = None) -> subprocess.CompletedProcess:
@@ -215,10 +254,10 @@ def preconditions(tag: str, *, dry_run: bool = False) -> None:
 
 
 def static_gates(*, colab_verified: bool = False) -> None:
+    _ = colab_verified
     run([PY, str(TOOLS_DIR / "build_pack.py")])
     run([PY, str(TOOLS_DIR / "ci_check.py")])
-    if not colab_verified:
-        run([PY, str(E2E_DIR / "run_e2e.py"), "--mode", "static"])
+    run([PY, str(E2E_DIR / "run_e2e.py"), "--mode", "static"])
     if git("status", "--porcelain"):
         raise SystemExit("[FAIL] gates modified tracked files (e.g. stale SYMBOL_MAP.md); commit them first")
     print("[OK] static gates")
@@ -257,6 +296,18 @@ def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
         problems.append(f"FAIL_REGRESSION={counts['FAIL_REGRESSION']}")
     if counts.get("FAIL_HARNESS", 0):
         problems.append(f"FAIL_HARNESS={counts['FAIL_HARNESS']}")
+    if counts.get("FAIL_BASELINE_V0220", 0):
+        problems.append(f"FAIL_BASELINE_V0220={counts['FAIL_BASELINE_V0220']}")
+    passed_ids = {
+        str(r.get("test_id")).strip().upper()
+        for r in rep.get("results", [])
+        if isinstance(r, dict) and str(r.get("status")) == "PASS"
+    }
+    missing_gui = sorted(({c.upper() for c in GUI_CLIENT_ONLY_CASES} | {"T2-H5", "S5"}) - passed_ids)
+    if missing_gui:
+        problems.append(f"missing_gui_cases={missing_gui}")
+    if int(counts.get("PASS", 0) or 0) < MIN_EXPECTED_FULL_CASES:
+        problems.append(f"PASS={counts.get('PASS', 0)}<{MIN_EXPECTED_FULL_CASES}")
     if not vqa.get("ok"):
         problems.append("visual QA not ok")
     if not rep.get("d_server_integrity", {}).get("ok", True):
@@ -384,10 +435,29 @@ def main(argv: list[str] | None = None) -> int:
     static_gates(colab_verified=args.colab_verified)
     fp_info = compute_build_fingerprint()
     build_fp = str(fp_info["build_fingerprint"])
+    source_sha = str(fp_info.get("source_tree_sha256") or "")
     skip_cached_fp = ""
-    if not args.colab_verified and not args.force_e2e and has_valid_cached_e2e(build_fp):
-        skip_cached_fp = build_fp
-        print(f"[OK] E2E cache hit: verified_build_fingerprint={build_fp[:12]} matches current build and all 3 reports pass")
+
+    if args.colab_verified:
+        ok_cv, reason_cv = verify_release_reports(
+            expected_fp=build_fp,
+            expected_source_sha256=source_sha,
+            require_stamps=True,
+        )
+        if not ok_cv:
+            raise SystemExit(
+                f"[FAIL] --colab-verified rejected stale/incomplete reports: {reason_cv}\n"
+                "Re-run Colab + `run_e2e.py --mode full --remaining` + `scenario_hot_update.py` on current commit first."
+            )
+        print(f"[OK] --colab-verified verified SHA-256={source_sha[:12]}, build_fp={build_fp[:12]}, and all 16 GUI + S5 cases PASS")
+    elif not args.force_e2e:
+        ok_cache, reason_cache = has_valid_cached_e2e(build_fp, source_sha)
+        if ok_cache:
+            skip_cached_fp = build_fp
+            print(
+                f"[OK] E2E sign-off cache hit ({reason_cache}): build_fp={build_fp[:12]} sha256={source_sha[:12]} "
+                "matches current clean main and all 3 reports + 16 GUI cases pass"
+            )
 
     fast_domain_gate(colab_verified=args.colab_verified, skip_cached_fp=skip_cached_fp)
     if args.dry_run:
@@ -396,8 +466,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     full_e2e(colab_verified=args.colab_verified, skip_cached_fp=skip_cached_fp)
     hot_update_e2e(colab_verified=args.colab_verified, skip_cached_fp=skip_cached_fp)
-    if not skip_cached_fp:
-        stamp_verified_build_fingerprint(args.tag, fp_info)
+    stamp_verified_build_fingerprint(args.tag, fp_info)
     archive_vqa(args.tag)
     publish(args.tag, args.message or f"release {args.tag}")
     wait_release(args.tag)

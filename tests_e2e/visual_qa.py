@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -10,6 +11,8 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
+import threading
 import time
 from typing import Any
 
@@ -20,11 +23,13 @@ import requests
 
 from client_runner import PrismClientRunner
 from config import (
+    ARTIFACTS_DIR,
     BLUEPRINT_DIR,
     CLIENT_LOG_FALLBACK_PATH,
     GUARDRAIL_19_WAIT_SEC,
     OLLAMA_CHAT_URL,
     OLLAMA_TAGS_URL,
+    PACK_DIR,
     SCREENSHOTS_DIR,
     TEST_PLAYER_P1,
     TEST_RCON_PORT,
@@ -32,6 +37,7 @@ from config import (
     TEST_SERVER_PORT,
     TESTS_E2E_DIR,
     TMP_SERVER_DIR,
+    TOOLS_DIR,
     VISUAL_QA_REPORT_PATH,
     VISUAL_QA_SHOTS,
     VLM_CONCURRENCY,
@@ -42,6 +48,7 @@ from probe_bridge import PROBE_SRV_FILENAME, build_server_probe_js, run_probe
 from safety import (
     assert_not_protected_target,
     enforce_guardrail_19,
+    ensure_dir,
     is_dir,
     is_file,
     kill_test_java,
@@ -145,7 +152,7 @@ def compute_vqa_visual_fingerprint() -> str:
         BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "assets",
         BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "startup_scripts",
         BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "client_scripts",
-        BLUEPRINT_DIR / "manual_overrides" / "data" / "starfall_architect" / "structure",
+        BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "data" / "starfall_architect" / "structure",
         BLUEPRINT_DIR / "sidecars" / "starfall_structurize_bridge" / "dist",
     ]
     single_files = [
@@ -176,8 +183,86 @@ def compute_vqa_visual_fingerprint() -> str:
     return h.hexdigest()[:24]
 
 
+CAPTURE_MANIFEST_FILENAME = "capture_manifest.json"
+
+
+def _sha256_file_hex(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(win_long_path(path), "rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_vqa_capture_manifest(
+    screenshots_dir: Path | None = None,
+    *,
+    full_capture: bool = True,
+    visual_fingerprint: str | None = None,
+) -> dict[str, Any]:
+    """Record screenshot SHA-256s + visual_fingerprint at actual Prism capture time (prevents --analyze-only laundering)."""
+    ss_dir = screenshots_dir or SCREENSHOTS_DIR
+    ensure_dir(ss_dir)
+    manifest_path = ss_dir / CAPTURE_MANIFEST_FILENAME
+    prev_fp = ""
+    if not full_capture and is_file(manifest_path):
+        try:
+            prev_obj = read_json_utf8(manifest_path)
+            if isinstance(prev_obj, dict):
+                prev_fp = str(prev_obj.get("visual_fingerprint") or "")
+        except Exception:
+            prev_fp = ""
+
+    shot_hashes: dict[str, str] = {}
+    if is_dir(ss_dir):
+        for fn in sorted(os.listdir(win_long_path(ss_dir))):
+            if fn.lower().endswith(".png"):
+                p = ss_dir / fn
+                if is_file(p):
+                    shot_hashes[fn] = _sha256_file_hex(p)
+
+    stamped_fp = (visual_fingerprint or compute_vqa_visual_fingerprint()) if full_capture else prev_fp
+    payload: dict[str, Any] = {
+        "visual_fingerprint": stamped_fp,
+        "captured_at": int(time.time()),
+        "full_capture": bool(full_capture),
+        "shot_sha256": shot_hashes,
+    }
+    write_json_utf8(manifest_path, payload)
+    return payload
+
+
+def read_verified_capture_fingerprint(screenshots_dir: Path | None = None) -> str:
+    """Return the capture-bound visual_fingerprint only if capture_manifest.json matches all 15 PNGs on disk."""
+    ss_dir = screenshots_dir or SCREENSHOTS_DIR
+    manifest_path = ss_dir / CAPTURE_MANIFEST_FILENAME
+    if not is_file(manifest_path):
+        return ""
+    try:
+        manifest = read_json_utf8(manifest_path)
+        if not isinstance(manifest, dict):
+            return ""
+        fp = str(manifest.get("visual_fingerprint") or "")
+        hashes = manifest.get("shot_sha256")
+        if not fp or not isinstance(hashes, dict):
+            return ""
+        for meta in VISUAL_QA_SHOTS:
+            fn = f"{meta['id']}.png"
+            png_p = ss_dir / fn
+            if not is_file(png_p):
+                return ""
+            if str(hashes.get(fn) or "") != _sha256_file_hex(png_p):
+                return ""
+        return fp
+    except Exception:
+        return ""
+
+
 def load_cached_visual_qa_report(screenshots_dir: Path | None = None) -> dict[str, Any] | None:
-    """Return existing PASS visual_qa_report.json when visual fingerprint and all 15 PNGs match."""
+    """Return existing PASS visual_qa_report.json when capture-bound visual fingerprint and all 15 PNGs match."""
     ss_dir = screenshots_dir or SCREENSHOTS_DIR
     if not is_file(VISUAL_QA_REPORT_PATH):
         return None
@@ -189,6 +274,9 @@ def load_cached_visual_qa_report(screenshots_dir: Path | None = None) -> dict[st
             return None
         cur_fp = compute_vqa_visual_fingerprint()
         if str(rep.get("visual_fingerprint") or "") != cur_fp:
+            return None
+        manifest_path = ss_dir / CAPTURE_MANIFEST_FILENAME
+        if is_file(manifest_path) and read_verified_capture_fingerprint(ss_dir) != cur_fp:
             return None
         for meta in VISUAL_QA_SHOTS:
             if not is_file(ss_dir / f"{meta['id']}.png"):
@@ -215,17 +303,42 @@ def _encode_vqa_image_b64(img_path: Path, max_width: int = VLM_MAX_WIDTH) -> str
     if max_width > 0:
         try:
             with Image.open(win_long_path(img_path)) as im:
-                rgb = im.convert("RGB")
-                if rgb.width > max_width:
+                if im.width > max_width:
+                    rgb = im.convert("RGB")
                     new_h = max(1, int(round(rgb.height * (max_width / rgb.width))))
                     rgb = rgb.resize((max_width, new_h), Image.Resampling.LANCZOS)
-                buf = io.BytesIO()
-                rgb.save(buf, format="JPEG", quality=92, optimize=True)
-                return base64.b64encode(buf.getvalue()).decode("ascii")
+                    buf = io.BytesIO()
+                    rgb.save(buf, format="PNG", optimize=True)
+                    return base64.b64encode(buf.getvalue()).decode("ascii")
         except Exception:
             pass
     with open(win_long_path(img_path), "rb") as fh:
         return base64.b64encode(fh.read()).decode("ascii")
+
+
+_VLM_CACHE_LOCK = threading.Lock()
+_VLM_AUDIT_CACHE_PATH = ARTIFACTS_DIR / "_tool_cache" / "vlm_audit_cache.json"
+
+
+def _load_vlm_audit_cache() -> dict[str, dict[str, Any]]:
+    if not is_file(_VLM_AUDIT_CACHE_PATH):
+        return {}
+    try:
+        raw = read_json_utf8(_VLM_AUDIT_CACHE_PATH)
+        return {str(k): dict(v) for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_vlm_audit_cache(cache: dict[str, dict[str, Any]]) -> None:
+    try:
+        ensure_dir(_VLM_AUDIT_CACHE_PATH.parent)
+        if len(cache) > 600:
+            keys = list(cache.keys())[-450:]
+            cache = {k: cache[k] for k in keys}
+        write_json_utf8(_VLM_AUDIT_CACHE_PATH, cache)
+    except Exception:
+        pass
 
 
 def audit_screenshot_vlm(
@@ -237,7 +350,9 @@ def audit_screenshot_vlm(
     expected_subject: str = "",
     model: str = VLM_MODEL,
 ) -> dict[str, Any]:
-    """Invoke Ollama VLM (local 4090 or remote Colab A100) with category-aware, hideGui-aware prompt."""
+    """Invoke Ollama VLM (local 4090 or remote Colab A100) with category-aware, hideGui-aware prompt & SHA-256 cache."""
+    with open(win_long_path(img_path), "rb") as raw_fh:
+        png_sha256 = hashlib.sha256(raw_fh.read()).hexdigest()
     b64_img = _encode_vqa_image_b64(img_path)
 
     subject_req = expected_subject or desc
@@ -283,6 +398,16 @@ def audit_screenshot_vlm(
         '"ui_overlap": false/true, "floating_or_clipped": false/true, "missing_textures": false/true, "issues": ["..."]}.'
     )
 
+    prompt_sha256 = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:24]
+    cache_key = f"{png_sha256[:32]}:{prompt_sha256}:{model}:w{VLM_MAX_WIDTH}"
+    with _VLM_CACHE_LOCK:
+        vlm_cache = _load_vlm_audit_cache()
+        cached_entry = vlm_cache.get(cache_key)
+    if isinstance(cached_entry, dict) and "pass" in cached_entry:
+        out_cached = dict(cached_entry)
+        out_cached["cached"] = True
+        return out_cached
+
     last_err: Exception | None = None
     for attempt in range(2):
         try:
@@ -308,7 +433,7 @@ def audit_screenshot_vlm(
                 style_fit = "warn"
             issues = [str(x) for x in parsed.get("issues", [])] if isinstance(parsed.get("issues"), list) else []
             passed = bool(parsed.get("pass", True)) and subj_vis and (not ui_ov) and (not flt) and (not miss) and (style_fit != "fail")
-            return {
+            verdict = {
                 "pass": passed,
                 "subject_visible": subj_vis,
                 "category": category,
@@ -318,6 +443,12 @@ def audit_screenshot_vlm(
                 "missing_textures": miss,
                 "issues": issues,
             }
+            if passed:
+                with _VLM_CACHE_LOCK:
+                    latest_cache = _load_vlm_audit_cache()
+                    latest_cache[cache_key] = verdict
+                    _save_vlm_audit_cache(latest_cache)
+            return verdict
         except (requests.RequestException, ValueError, KeyError) as exc:
             last_err = exc
             if attempt == 0:
@@ -335,9 +466,11 @@ def capture_visual_qa_screenshots(
     keep_server_alive: bool = False,
     build_meta_override: dict[str, Any] | None = None,
     extra_jvm_flags: list[str] | None = None,
+    shot_ids: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Capture 15 VQA screenshots via Prism, enforce Guardrail #19, and release GPU VRAM before VLM."""
+    """Capture VQA screenshots via Prism, enforce Guardrail #19, and release GPU VRAM before VLM."""
     ss_dir = screenshots_dir or SCREENSHOTS_DIR
+    wanted_shots = {s.strip() for s in shot_ids if s.strip()} if shot_ids else None
     client_log_text = ""
     tracked_pids: set[int] = set()
     client_pids: set[int] = set()
@@ -349,7 +482,9 @@ def capture_visual_qa_screenshots(
         if is_dir(ss_dir):
             assert_not_protected_target(ss_dir)
             for fn in os.listdir(win_long_path(ss_dir)):
-                if fn.lower().endswith(".png"):
+                if not fn.lower().endswith(".png"):
+                    continue
+                if wanted_shots is None or any(fn == f"{sid}.png" or fn == f"{sid}__alt.png" for sid in wanted_shots):
                     os.remove(win_long_path(ss_dir / fn))
         srv = IsolatedServerManager(
             tmp_dir=tmp_dir or TMP_SERVER_DIR,
@@ -373,7 +508,7 @@ def capture_visual_qa_screenshots(
             tracked_pids.update(srv.tracked_pids)
             # Ensure base core is booted and player has OP + clean daytime
             cursor = srv.log_cursor()
-            client.prepare(capture_visual_qa=True, inject_probe=True)
+            client.prepare(capture_visual_qa=True, inject_probe=True, shot_ids=wanted_shots)
             client.launch()
             joined = client.wait_for_server_join(srv, since_cursor=cursor, timeout_sec=180.0)
             if not joined:
@@ -389,6 +524,9 @@ def capture_visual_qa_screenshots(
                 raise TimeoutError("Client visual QA capture timed out waiting for ALL_SHOTS_COMPLETE")
 
             client.collect_screenshots(ss_dir)
+            all_expected_ids = {str(m["id"]) for m in VISUAL_QA_SHOTS}
+            is_full_cap = (wanted_shots is None) or (all_expected_ids.issubset(wanted_shots))
+            write_vqa_capture_manifest(ss_dir, full_capture=is_full_cap)
             client_log_text = client.read_client_latest_log()
         except Exception:
             capture_failed = True
@@ -449,6 +587,10 @@ def capture_visual_qa_screenshots(
         "client_tracked_pids": sorted(client_pids),
         "client_run_id": client_run_id,
         "server_run_id": active_run_id,
+        "shot_ids": sorted(wanted_shots) if wanted_shots else None,
+        "fresh_full_capture": (not analyze_only) and (
+            wanted_shots is None or {str(m["id"]) for m in VISUAL_QA_SHOTS}.issubset(wanted_shots)
+        ),
     }
 
 
@@ -457,11 +599,32 @@ def analyze_visual_qa_screenshots(
     *,
     skip_vlm: bool = False,
     vlm_model: str = VLM_MODEL,
+    shot_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     """Run client log audit, OpenCV scan, and 4090 Ollama qwen2.5vl:7b VLM audit on captured shots."""
     ss_dir = Path(capture_ctx["ss_dir"])
     client_log_text = str(capture_ctx.get("client_log_text") or "")
     guardrail_res = dict(capture_ctx.get("guardrail_res") or {})
+    ctx_shots = capture_ctx.get("shot_ids")
+    wanted_shots = (
+        {s.strip() for s in shot_ids if s.strip()}
+        if shot_ids
+        else ({str(s) for s in ctx_shots} if isinstance(ctx_shots, list) and ctx_shots else None)
+    )
+
+    prev_by_id: dict[str, dict[str, Any]] = {}
+    prev_visual_fp = ""
+    if is_file(VISUAL_QA_REPORT_PATH):
+        try:
+            prev_rep = read_json_utf8(VISUAL_QA_REPORT_PATH)
+            if isinstance(prev_rep, dict):
+                prev_visual_fp = str(prev_rep.get("visual_fingerprint") or "")
+                if wanted_shots and isinstance(prev_rep.get("results"), list):
+                    for r in prev_rep["results"]:
+                        if isinstance(r, dict) and r.get("id"):
+                            prev_by_id[str(r["id"])] = r
+        except Exception:
+            prev_by_id = {}
 
     log_audit = scan_client_log_gl_and_assets(client_log_text)
 
@@ -474,6 +637,9 @@ def analyze_visual_qa_screenshots(
 
     for idx_meta, meta in enumerate(VISUAL_QA_SHOTS):
         shot_id = str(meta["id"])
+        if wanted_shots is not None and shot_id not in wanted_shots and shot_id in prev_by_id:
+            shot_results_by_idx[idx_meta] = prev_by_id[shot_id]
+            continue
         png_path = ss_dir / f"{shot_id}.png"
         if not is_file(png_path):
             missing_shots.append(f"{shot_id}.png")
@@ -567,13 +733,25 @@ def analyze_visual_qa_screenshots(
         shot_results_by_idx[i] for i in range(len(VISUAL_QA_SHOTS))
     ]
 
+    if str(TOOLS_DIR) not in sys.path:
+        sys.path.insert(0, str(TOOLS_DIR))
+    from utils import compute_build_fingerprint_info  # type: ignore[import-not-found]
+
+    fp_stamps = compute_build_fingerprint_info(PACK_DIR)
     all_shots_ok = (len(missing_shots) == 0) and all(bool(r["ok"]) for r in shot_results)
     categories_covered = sorted({str(r["category"]) for r in shot_results if r.get("exists")})
+    if bool(capture_ctx.get("fresh_full_capture")):
+        stamped_visual_fp = compute_vqa_visual_fingerprint()
+    else:
+        manifest_fp = read_verified_capture_fingerprint(ss_dir)
+        stamped_visual_fp = manifest_fp if manifest_fp else prev_visual_fp
     report = {
         "ok": all_shots_ok and bool(log_audit["clean"]),
         "shots_ok": all_shots_ok,
         "log_clean": bool(log_audit["clean"]),
-        "visual_fingerprint": compute_vqa_visual_fingerprint(),
+        "visual_fingerprint": stamped_visual_fp,
+        "build_fingerprint": fp_stamps["build_fingerprint"],
+        "source_tree_sha256": fp_stamps["source_tree_sha256"],
         "viewport": {"target_width": 1920, "target_height": 1080, "gui_scale": 2},
         "guardrail_19": guardrail_res,
         "categories_covered": categories_covered,
@@ -596,17 +774,44 @@ def run_visual_qa_pipeline(
     server_port: int = TEST_SERVER_PORT,
     rcon_port: int = TEST_RCON_PORT,
     tmp_dir: Path | None = None,
+    shot_ids: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Execute full 6-category capture, log scan, Guardrail #19, OpenCV & qwen2.5vl:7b audit."""
+    """Execute full or targeted 6-category capture, log scan, Guardrail #19, OpenCV & qwen2.5vl:7b audit."""
     ctx = capture_visual_qa_screenshots(
         analyze_only=analyze_only,
         screenshots_dir=screenshots_dir,
         server_port=server_port,
         rcon_port=rcon_port,
         tmp_dir=tmp_dir,
+        shot_ids=shot_ids,
     )
     return analyze_visual_qa_screenshots(
         ctx,
         skip_vlm=skip_vlm,
         vlm_model=vlm_model,
+        shot_ids=shot_ids,
     )
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Starfall Bastion 1080p Visual QA Pipeline")
+    ap.add_argument("--analyze-only", action="store_true", help="Audit existing screenshots without launching Prism")
+    ap.add_argument("--skip-vlm", action="store_true", help="Skip Ollama VLM inference")
+    ap.add_argument("--shots", default="", help="Comma-separated shot IDs for targeted recapture/re-audit")
+    ap.add_argument("--port", type=int, default=TEST_SERVER_PORT)
+    ap.add_argument("--rcon-port", type=int, default=TEST_RCON_PORT)
+    args = ap.parse_args(argv)
+    wanted = {s.strip() for s in args.shots.split(",") if s.strip()} or None
+    rep = run_visual_qa_pipeline(
+        analyze_only=args.analyze_only,
+        skip_vlm=args.skip_vlm,
+        server_port=args.port,
+        rcon_port=args.rcon_port,
+        shot_ids=wanted,
+    )
+    print(f"[VISUAL_QA] ok={rep['ok']} shots={rep['captured_shots']}/{rep['total_expected_shots']} log_clean={rep['log_clean']}")
+    return 0 if rep["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

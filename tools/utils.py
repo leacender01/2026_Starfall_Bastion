@@ -700,12 +700,27 @@ def copy_file_long(
     src: Union[str, os.PathLike[str]],
     dst: Union[str, os.PathLike[str]],
 ) -> Path:
-    """Copy a file with Windows long-path protection and automatic parent creation."""
+    """Copy a file with Windows long-path protection, skipping redundant writes when bytes match."""
     abs_dst = os.path.abspath(os.fspath(dst))
+    lp_src = win_long_path(src)
+    lp_dst = win_long_path(abs_dst)
+    if os.path.isfile(lp_dst):
+        try:
+            st_s = os.stat(lp_src)
+            st_d = os.stat(lp_dst)
+            if st_s.st_size == st_d.st_size:
+                if st_s.st_mtime_ns == st_d.st_mtime_ns:
+                    return Path(abs_dst)
+                if st_s.st_size <= 4 * 1024 * 1024:
+                    with open(lp_src, "rb") as fs, open(lp_dst, "rb") as fd:
+                        if fs.read() == fd.read():
+                            return Path(abs_dst)
+        except OSError:
+            pass
     parent = os.path.dirname(abs_dst)
     if parent:
         ensure_dir(parent)
-    shutil.copy2(win_long_path(src), win_long_path(abs_dst))
+    shutil.copy2(lp_src, lp_dst)
     return Path(abs_dst)
 
 
@@ -892,6 +907,169 @@ class FailureBreaker:
             for key in [k for k in state if k.startswith(prefix)]:
                 state.pop(key, None)
         save_checkpoint(self.state_file, state)
+
+
+_DEFAULT_REMOVED_MOD_NAMESPACES: frozenset[str] = frozenset(
+    {
+        "structurize",
+        "buildinggadgets2",
+        "tempad",
+        "blockui",
+        "domum_ornamentum",
+        "sophisticatedbackpacks",
+        "sophisticatedcore",
+        "ftbultimine",
+        "bridgingmod",
+        "ftbessentials",
+        "ftbquests",
+        "ftbchunks",
+        "ftbteams",
+        "ftblibrary",
+        "abandoned_city_buildings",
+        "recruits",
+        "corpse",
+        "lootr",
+        "craftingtweaks",
+        "polymorph",
+        "longerdays",
+        "roadweaver",
+        "incontrol",
+        "hordes",
+        "atlaslib",
+    }
+)
+
+
+def get_removed_mod_namespaces(pack_dir: Optional[Union[str, os.PathLike[str]]] = None) -> frozenset[str]:
+    """Load canonical removed mod namespaces from 00_pack_charter.json (with fallback)."""
+    root = Path(os.path.abspath(os.fspath(pack_dir))) if pack_dir is not None else PACK_ROOT
+    charter_p = root / "00_pack_charter.json"
+    if _path_exists(charter_p):
+        try:
+            raw = read_json_utf8(charter_p).get("removed_mod_namespaces")
+            if isinstance(raw, list) and raw:
+                return frozenset(str(x).strip().lower() for x in raw if str(x).strip())
+        except Exception:
+            pass
+    return _DEFAULT_REMOVED_MOD_NAMESPACES
+
+
+def get_tool_cache_dir(pack_dir: Optional[Union[str, os.PathLike[str]]] = None) -> Path:
+    """Return gitignored local tool cache directory under tests_e2e/artifacts/_tool_cache."""
+    root = Path(os.path.abspath(os.fspath(pack_dir))) if pack_dir is not None else PACK_ROOT
+    return ensure_dir(root / "tests_e2e" / "artifacts" / "_tool_cache")
+
+
+def _normalized_charter_bytes(charter_path: Path) -> bytes:
+    """Return canonical charter bytes with only the release version string masked out."""
+    try:
+        obj = read_json_utf8(charter_path)
+        if isinstance(obj, dict):
+            norm = dict(obj)
+            norm["version"] = ""
+            return json.dumps(norm, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    except Exception:
+        pass
+    with open(win_long_path(charter_path), "rb") as fh:
+        return fh.read()
+
+
+def compute_source_tree_sha256(pack_dir: Optional[Union[str, os.PathLike[str]]] = None) -> str:
+    """Compute a fast deterministic SHA-256 over pack blueprint, tools, probes, and E2E source files."""
+    root = Path(os.path.abspath(os.fspath(pack_dir))) if pack_dir is not None else PACK_ROOT
+    h = hashlib.sha256()
+
+    charter_sf = root / "00_pack_charter.json"
+    if _path_exists(charter_sf) and os.path.isfile(win_long_path(charter_sf)):
+        h.update(b"F:00_pack_charter.json\n")
+        h.update(_normalized_charter_bytes(charter_sf))
+
+    sym_sf = root / "SYMBOL_MAP.md"
+    if _path_exists(sym_sf) and os.path.isfile(win_long_path(sym_sf)):
+        h.update(b"F:SYMBOL_MAP.md\n")
+        sym_norm = re.sub(r"\(`version=[^`]*`,", "(`version=*`,", read_utf8(sym_sf))
+        h.update(sym_norm.encode("utf-8"))
+
+    skip_dirs = {
+        "__pycache__",
+        ".git",
+        "node_modules",
+        "_build_cls",
+        ".cache",
+        "artifacts",
+        "_world_snapshot_cache",
+        "_tmp_server",
+        "_tmp_server_s5",
+        "_tmp_fast_server",
+        "_tmp_hot_server",
+    }
+    walk_roots = [
+        root / "01_blueprint",
+        root / "tools",
+        root / "tests_e2e",
+        root / ".github" / "workflows",
+    ]
+    entries: list[tuple[str, str]] = []
+    for wr in walk_roots:
+        lp_wr = win_long_path(wr)
+        if not os.path.isdir(lp_wr):
+            continue
+        for cur_root, dirs, files in os.walk(lp_wr):
+            dirs[:] = sorted(
+                d
+                for d in dirs
+                if d not in skip_dirs and not d.startswith("_tmp_")
+            )
+            clean_cur = cur_root[4:] if cur_root.startswith("\\\\?\\") else cur_root
+            for fn in sorted(files):
+                if fn.endswith((".pyc", ".pyo", ".tmp", ".bak", ".lock")) or fn in (
+                    ".managed_java_pids.json",
+                    ".failure_breaker.json",
+                ):
+                    continue
+                fp_abs = os.path.join(clean_cur, fn)
+                rel_p = os.path.relpath(fp_abs, os.path.abspath(os.fspath(root))).replace("\\", "/")
+                entries.append((rel_p, win_long_path(fp_abs)))
+
+    for rel_p, lp_fp in sorted(entries, key=lambda x: x[0]):
+        h.update(f"F:{rel_p}\n".encode("utf-8"))
+        try:
+            with open(lp_fp, "rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    h.update(chunk)
+        except OSError:
+            pass
+    return h.hexdigest()
+
+
+def compute_build_fingerprint_info(pack_dir: Optional[Union[str, os.PathLike[str]]] = None) -> dict[str, Any]:
+    """Compute canonical build_fingerprint + source_tree_sha256 for release/E2E report verification."""
+    root = Path(os.path.abspath(os.fspath(pack_dir))) if pack_dir is not None else PACK_ROOT
+    meta_path = root / "03_instance" / "server" / "config" / "starfall_build_meta.json"
+    charter_path = root / "00_pack_charter.json"
+    dist_jar = root / "01_blueprint" / "sidecars" / "starfall_structurize_bridge" / "dist" / "starfall_structurize_bridge-1.0.0.jar"
+    srv_jar = root / "03_instance" / "server" / "mods" / "starfall_structurize_bridge-1.0.0.jar"
+    meta = read_json_utf8(meta_path) if os.path.isfile(win_long_path(meta_path)) else {}
+    charter_sha256 = (
+        hashlib.sha256(_normalized_charter_bytes(charter_path)).hexdigest().lower()
+        if os.path.isfile(win_long_path(charter_path))
+        else ""
+    )
+    sidecar_jar = dist_jar if os.path.isfile(win_long_path(dist_jar)) else srv_jar
+    sidecar_sha1 = hash_file(sidecar_jar, "sha1").lower() if os.path.isfile(win_long_path(sidecar_jar)) else ""
+    components = {
+        "server_hot_fingerprint": str(meta.get("server_hot_fingerprint") or ""),
+        "server_cold_fingerprint": str(meta.get("server_cold_fingerprint") or ""),
+        "client_mods_fingerprint": str(meta.get("client_mods_fingerprint") or ""),
+        "charter_sha256": charter_sha256,
+        "sidecar_sha1": sidecar_sha1,
+    }
+    digest = hashlib.sha256(json.dumps(components, sort_keys=True).encode("utf-8")).hexdigest()
+    return {
+        "build_fingerprint": digest,
+        "source_tree_sha256": compute_source_tree_sha256(root),
+        "components": components,
+    }
 
 
 if __name__ == "__main__":

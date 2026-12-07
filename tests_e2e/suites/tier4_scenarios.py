@@ -29,7 +29,14 @@ from probe_bridge import (
 )
 from safety import is_file, snapshot_d_server, verify_d_server_untouched
 from server_manager import IsolatedServerManager
-from suites import execute_test_case, is_case_selected, reset_shared_server_state, wait_server_ticks, wait_ticks
+from suites import (
+    execute_test_case,
+    is_case_selected,
+    kick_and_wait_auto_reconnect,
+    reset_shared_server_state,
+    wait_server_ticks,
+    wait_ticks,
+)
 from visual_qa import (
     analyze_visual_qa_screenshots,
     capture_visual_qa_screenshots,
@@ -250,21 +257,11 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
         run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
         wait_ticks(12)
 
-        # 1. Mid-wave disconnect -> empty pause -> reconnect
+        # 1. Mid-wave disconnect -> empty pause -> reconnect (fast RCON kick + DisconnectedScreen auto-reconnect)
         run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
         run_probe(srv, "set_daytime 14500")
-        client.stop_client(wait_seconds=3.0)
-        wait_server_ticks(srv, 45)
-        st_empty = run_probe(srv, "state")
+        st_empty, rejoined = kick_and_wait_auto_reconnect(srv, client, TEST_PLAYER_P1)
         assert bool(st_empty["sb_empty_paused"]), f"Empty-server auto-pause failed: empty_paused={st_empty['sb_empty_paused']}"
-        cursor2 = srv.log_cursor()
-        client.launch()
-        rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=120.0)
-        if not rejoined:
-            client.stop_client(wait_seconds=3.0)
-            cursor2 = srv.log_cursor()
-            client.launch()
-            rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=150.0)
         assert rejoined, "Real Prism client failed to reconnect in S2"
         srv.rcon_command(f"op {TEST_PLAYER_P1}")
         wait_server_ticks(srv, 65)
@@ -304,7 +301,7 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
         bleed_detail = f"b0={rv0['isBleeding']},b1={rv1['isBleeding']},hp0={rv0.get('health')},coins={p0['virtualCopper']}->{p1['virtualCopper']}"
 
         # 4. Solo party wipe settlement (v1.0.0 R4: -20 copper + respawn at core without dawn rollback while HQ core alive)
-        srv.rcon_command("bastion campaign reset")
+        srv.rcon_command("bastion campaign reset skip_citadel")
         wait_server_ticks(srv, 5)
         run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
         run_probe(srv, "set_daytime 18000")
@@ -481,21 +478,11 @@ def run_tier4_suite(
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
             wait_ticks(20)
 
-            # 1. Mid-wave disconnect -> empty pause -> reconnect
+            # 1. Mid-wave disconnect -> empty pause -> reconnect (fast RCON kick + DisconnectedScreen auto-reconnect)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             run_probe(srv, "set_daytime 14500")
-            client.stop_client(wait_seconds=3.0)
-            wait_server_ticks(srv, 45)
-            st_empty = run_probe(srv, "state")
+            st_empty, rejoined = kick_and_wait_auto_reconnect(srv, client, TEST_PLAYER_P1)
             assert bool(st_empty["sb_empty_paused"]), f"Empty-server auto-pause failed: empty_paused={st_empty['sb_empty_paused']}"
-            cursor2 = srv.log_cursor()
-            client.launch()
-            rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=120.0)
-            if not rejoined:
-                client.stop_client(wait_seconds=3.0)
-                cursor2 = srv.log_cursor()
-                client.launch()
-                rejoined = client.wait_for_server_join(srv, since_cursor=cursor2, timeout_sec=150.0)
             assert rejoined, "Real Prism client failed to reconnect in S2"
             srv.rcon_command(f"op {TEST_PLAYER_P1}")
             wait_server_ticks(srv, 65)
@@ -534,7 +521,7 @@ def run_tier4_suite(
             )
 
             # 4. Solo party wipe settlement (v1.0.0 R4: -20 copper + respawn at core without dawn rollback while HQ core alive)
-            srv.rcon_command("bastion campaign reset")
+            srv.rcon_command("bastion campaign reset skip_citadel")
             wait_server_ticks(srv, 5)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             run_probe(srv, "set_daytime 18000")

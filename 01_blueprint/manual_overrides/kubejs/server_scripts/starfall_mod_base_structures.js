@@ -2421,7 +2421,7 @@ function _sb_relocateFriendlyBeforeHqBuild(_sb_lvl, _cx, _cy, _cz, _radius) {
     let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _box = new _AABB(_cx - _radius, _cy - 12, _cz - _radius, _cx + _radius, _cy + 42, _cz + _radius);
     let _ents = _sb_lvl.getEntitiesWithin(_box);
-    let _safeUntil = Number(_sb_lvl.getGameTime()) + 80;
+    let _safeUntil = Number(_sb_lvl && _sb_lvl.server ? _sb_lvl.server.tickCount : 0) + 80;
     for (let _i = 0; _i < _ents.size(); _i++) {
       let _e = _ents.get(_i);
       if (!_e || !_e.isAlive()) continue;

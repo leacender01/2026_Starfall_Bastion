@@ -90,6 +90,15 @@ ServerEvents.loaded(_e2e_ldEv => {
   } catch (_ePgSkip) {}
 });
 
+ServerEvents.tick(_e2e_tkEv => {
+  try {
+    let _srvT = _e2e_tkEv.server;
+    if (_srvT.players.size() === 0 && _srvT.persistentData.getInt("sb_test_player_count") > 0) {
+      _srvT.overworld().resetEmptyTime();
+    }
+  } catch (_eRstEmp) {}
+});
+
 function _e2e_unlockCitadelLink(_p) {
   if (!_p) return false;
   try {
@@ -292,6 +301,23 @@ ServerEvents.commandRegistry(_ev => {
     let _Bridge = Java.loadClass("com.starfall.bridge.StarfallStructurizeBridge");
 
     try {
+      if (_action === "batch") {
+        let _cmds = String(_rest || "").split("|");
+        let _batchOut = [];
+        for (let _bi = 0; _bi < _cmds.length; _bi++) {
+          let _subStr = String(_cmds[_bi] || "").trim();
+          if (!_subStr) continue;
+          let _spIdx = _subStr.indexOf(" ");
+          let _subAct = _spIdx >= 0 ? _subStr.substring(0, _spIdx).trim() : _subStr;
+          let _subRest = _spIdx >= 0 ? _subStr.substring(_spIdx + 1).trim() : "";
+          let _capB = { __capture: [], source: _ctx.source };
+          _runRaw(_capB, _subAct, _subRest);
+          _batchOut.push(_capB.__capture.length > 0 ? _capB.__capture[0] : { ok: false, error: "no_reply" });
+        }
+        _e2e_reply(_ctx, { ok: true, count: _batchOut.length, results: _batchOut });
+        return 1;
+      }
+
       if (_E2E_DOMAIN_CHECKS[_action]) {
         let _checks = _E2E_DOMAIN_CHECKS[_action];
         let _out = {};
@@ -420,6 +446,14 @@ ServerEvents.commandRegistry(_ev => {
         }
         if (_srv.players.size() === 0 && _p.getInt("sb_test_player_count") <= 0) {
           _p.putInt("sb_test_player_count", 1);
+        }
+        if (_srv.players.size() === 0) {
+          try {
+            _lvl.resetEmptyTime();
+            let _cxFk = _p.getInt("sb_core_x");
+            let _czFk = _p.getInt("sb_core_z");
+            _srv.runCommandSilent("forceload add " + (_cxFk - 64) + " " + (_czFk - 64) + " " + (_cxFk + 64) + " " + (_czFk + 64));
+          } catch (_eFkFl) {}
         }
         _e2e_reply(_ctx, { ok: true, name: String(_fp.scoreboardName), x: Number(_fp.x), y: Number(_fp.y), z: Number(_fp.z) });
         return 1;
@@ -5430,8 +5464,33 @@ ServerEvents.commandRegistry(_ev => {
         let _dz = Math.floor(Number(_a4 || 6));
         let _BlockPos = Java.loadClass("net.minecraft.core.BlockPos");
         let _pos = new _BlockPos(Math.floor(_pl.x) + _dx, Math.floor(_pl.y), Math.floor(_pl.z) + _dz);
+        for (let _dcxW = -1; _dcxW <= 1; _dcxW++) {
+          for (let _dczW = -1; _dczW <= 1; _dczW++) {
+            try { _lvl.getChunk((_pos.getX() >> 4) + _dcxW, (_pos.getZ() >> 4) + _dczW); } catch (_eChW) {}
+          }
+        }
+        let _presetObj = _WP.getById(_presetId);
+        let _rotB = _presetObj ? _presetObj.getRotatedBlocks(0) : null;
+        let _diagReason = _rotB ? _WP.findProtectedStructureReason(_lvl, _pos, _rotB) : "no_preset";
+        let _diagEnt = _rotB ? Boolean(_WP.overlapsProtectedEntities(_lvl, _pos, _rotB)) : false;
+        let _diagSky = _rotB ? Boolean(_WP.violatesSkyBridgeLimit(_lvl, _pos, _rotB)) : false;
+        let _diagBuilt = _presetObj ? Boolean(_WP.isPresetAlreadyBuilt(_lvl, _pos, _presetObj, 0)) : false;
         let _ok = Boolean(_WP.placeOnServer(_lvl, _pl, _presetId, _pos, 0));
-        _e2e_reply(_ctx, { ok: _ok, preset: _presetId, ox: _pos.getX(), oy: _pos.getY(), oz: _pos.getZ(), markedOrigin: Boolean(_PB.isPlayerPlaced(_srv, _pos.getX(), _pos.getY(), _pos.getZ())) });
+        _e2e_reply(_ctx, {
+          ok: _ok,
+          preset: _presetId,
+          ox: _pos.getX(),
+          oy: _pos.getY(),
+          oz: _pos.getZ(),
+          markedOrigin: Boolean(_PB.isPlayerPlaced(_srv, _pos.getX(), _pos.getY(), _pos.getZ())),
+          alive: Boolean(_pl && _pl.isAlive()),
+          health: _pl ? Number(_pl.getHealth()) : -1,
+          structReason: _diagReason ? String(_diagReason) : "",
+          overlapsEnt: _diagEnt,
+          skyBridge: _diagSky,
+          alreadyBuilt: _diagBuilt,
+          surfY: Number(_WP.findSurfaceY(_lvl, _pos.getX(), _pos.getZ()))
+        });
         return 1;
       }
 
@@ -5859,14 +5918,23 @@ ServerEvents.commandRegistry(_ev => {
         let _cy = _p.getInt("sb_core_y");
         let _cz = _p.getInt("sb_core_z");
         let _tx = _cx + Number(_a2 || 0);
-        let _ty = _cy + Number(_a3 || 1);
         let _tz = _cz + Number(_a4 || 0);
+        _srv.runCommandSilent("forceload add " + (Math.floor(_tx) - 16) + " " + (Math.floor(_tz) - 16) + " " + (Math.floor(_tx) + 16) + " " + (Math.floor(_tz) + 16));
+        let _ty = (String(_a3) === "ground")
+          ? (function() {
+              for (let _dcxG = -1; _dcxG <= 1; _dcxG++) {
+                for (let _dczG = -1; _dczG <= 1; _dczG++) {
+                  try { _lvl.getChunk((Math.floor(_tx) >> 4) + _dcxG, (Math.floor(_tz) >> 4) + _dczG); } catch (_eCg) {}
+                }
+              }
+              return Number(_WP.findSurfaceY(_lvl, Math.floor(_tx), Math.floor(_tz)));
+            })()
+          : (_cy + Number(_a3 || 1));
         let _yaw = (_parts.length >= 5) ? Number(_parts[4]) : 180;
         let _pitch = (_parts.length >= 6) ? Number(_parts[5]) : 15;
         while (_yaw > 180) _yaw -= 360;
         while (_yaw < -180) _yaw += 360;
         _pitch = Math.max(-89, Math.min(89, _pitch));
-        _srv.runCommandSilent("forceload add " + (Math.floor(_tx) - 16) + " " + (Math.floor(_tz) - 16) + " " + (Math.floor(_tx) + 16) + " " + (Math.floor(_tz) + 16));
         try { _pl.teleportTo(_lvl, _tx, _ty, _tz, _yaw, _pitch); } catch (_eTpR) {
           try { _pl.teleportTo("minecraft:overworld", _tx, _ty, _tz, _yaw, _pitch); } catch (_eTpR2) {}
         }
@@ -6289,15 +6357,27 @@ ServerEvents.commandRegistry(_ev => {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _itemSpec = String(_a2 || "minecraft:stone").replace(/~/g, " ");
         let _cnt = Math.max(1, Math.floor(Number(_a3 || 1)));
-        if (_srv.playerList.getPlayerByName(String(_pl.scoreboardName))) {
+        if (_itemSpec.indexOf("[") !== -1 && _srv.playerList.getPlayerByName(String(_pl.scoreboardName))) {
           _srv.runCommandSilent("give " + String(_pl.scoreboardName) + " " + _itemSpec + " " + _cnt);
         } else {
+          let _added = false;
           try {
-            let _ItemCls = Java.loadClass("dev.latvian.mods.kubejs.item.ItemStackJS");
-            _pl.give(Item.of(_itemSpec, _cnt));
+            let _stk = Item.of(_itemSpec, _cnt);
+            if (_pl.inventory && typeof _pl.inventory.add === "function") {
+              _added = Boolean(_pl.inventory.add(_stk));
+            }
+            if (!_added) _pl.give(_stk);
+            _added = true;
           } catch (_eG) {
-            _pl.give(_cnt + "x " + _itemSpec);
+            try {
+              _pl.give(_cnt + "x " + _itemSpec);
+              _added = true;
+            } catch (_eG2) {}
           }
+          if (!_added && _srv.playerList.getPlayerByName(String(_pl.scoreboardName))) {
+            _srv.runCommandSilent("give " + String(_pl.scoreboardName) + " " + _itemSpec + " " + _cnt);
+          }
+          try { if (_pl.containerMenu) _pl.containerMenu.broadcastChanges(); } catch (_eBc) {}
         }
         _e2e_reply(_ctx, { ok: true, player: String(_pl.scoreboardName), item: _itemSpec, count: _cnt });
         return 1;
@@ -6393,9 +6473,21 @@ ServerEvents.commandRegistry(_ev => {
       if (_action === "set_gamemode") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _mode = String(_a2 || "survival");
+        try {
+          if (_pl && _e2e_fakePlayers[String(_pl.scoreboardName)] != null && _srv.playerList.getPlayerByName(String(_pl.scoreboardName)) == null) {
+            if (_pl.isRemoved()) _pl.unsetRemoved();
+            if (Number(_pl.getHealth()) <= 0) {
+              _pl.setHealth(_pl.getMaxHealth());
+              _pl.deathTime = 0;
+            }
+          }
+        } catch (_eGmRev) {}
         let _GameType = Java.loadClass("net.minecraft.world.level.GameType");
         let _gt = _GameType.byName(_mode);
         if (_gt) _pl.setGameMode(_gt);
+        if (_mode === "survival") {
+          try { _pl.invulnerableTime = 0; } catch (_eIv1) {}
+        }
         _e2e_reply(_ctx, { ok: true, mode: _mode });
         return 1;
       }
@@ -6576,6 +6668,7 @@ ServerEvents.commandRegistry(_ev => {
             _pat.setPos(_gx + 0.5, _cy + 1.0, _gz + 0.5);
             _pat.addTag("sb_lane_friendly");
             _pat.addTag("sb_e2e_gate_patrol");
+            try { _pat.setNoAi(true); } catch (_eNaiG) {}
             try { _pat.setPersistenceRequired(); } catch (_ePpG) {}
             _pat.spawn();
             _moved++;
@@ -6856,6 +6949,15 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "reset_player_cds") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        try {
+          if (_pl && _e2e_fakePlayers[String(_pl.scoreboardName)] != null && _srv.playerList.getPlayerByName(String(_pl.scoreboardName)) == null) {
+            if (_pl.isRemoved()) _pl.unsetRemoved();
+            if (Number(_pl.getHealth()) <= 0) {
+              _pl.setHealth(_pl.getMaxHealth());
+              _pl.deathTime = 0;
+            }
+          }
+        } catch (_eRstFk) {}
         if (_pl && _pl.persistentData) {
           let _pd = _pl.persistentData;
           _pd.putInt("sb_cd_airstrike", 0);
@@ -6916,14 +7018,14 @@ ServerEvents.commandRegistry(_ev => {
         let _r = _sb_getWallRadius(_wlv);
         let _BP = Java.loadClass("net.minecraft.core.BlockPos");
         let _expWall = _wlv >= 3 ? "factory_blocks:factory_hazard" : (_wlv >= 2 ? "minecraft:deepslate_bricks" : "minecraft:polished_deepslate");
-        for (let _dx = 3; _dx <= 6; _dx++) {
+        for (let _dx = 7; _dx <= 10; _dx++) {
           for (let _dy = 0; _dy <= 1; _dy++) {
             _lvl.getBlock(_cx + _dx, _cy + _dy, _cz - _r).set("minecraft:air");
             _sb_recordDamagedBlock(_p, _cx + _dx, _cy + _dy, _cz - _r, _expWall);
           }
         }
         // Clear exterior line-of-sight outside north wall & lay solid footing so camera is never inside a wall block
-        for (let _cxOff = 2; _cxOff <= 7; _cxOff++) {
+        for (let _cxOff = 6; _cxOff <= 11; _cxOff++) {
           for (let _pz = 1; _pz <= 8; _pz++) {
             if (_pz >= 5) {
               _lvl.getBlock(_cx + _cxOff, _cy - 1, _cz - _r - _pz).set("minecraft:polished_deepslate");
@@ -6934,7 +7036,7 @@ ServerEvents.commandRegistry(_ev => {
           }
         }
         _sb_scanAndSyncDamagedGhosts(_srv, _lvl, _p, _pl);
-        _pl.teleportTo("minecraft:overworld", _cx + 4.5, _cy, _cz - _r - 6.5, 0.0, 6.0);
+        _pl.teleportTo("minecraft:overworld", _cx + 8.5, _cy, _cz - _r - 6.5, 0.0, 6.0);
         _e2e_reply(_ctx, { ok: true, wallRadius: _r, damagedCount: 8 });
         return 1;
       }
@@ -7029,11 +7131,17 @@ ServerEvents.commandRegistry(_ev => {
               try { if (typeof _ze.setBaby === "function") _ze.setBaby(false); } catch (_eB) {}
               try {
                 let _ha = _ze.getAttribute(_Attributes.MAX_HEALTH);
-                if (_ha) _ha.removeModifier(_lzbMod);
+                if (_ha) {
+                  _ha.removeModifiers();
+                  _ha.setBaseValue(20.0);
+                }
               } catch (_eH) {}
               try {
                 let _sa = _ze.getAttribute(_Attributes.MOVEMENT_SPEED);
-                if (_sa) _sa.removeModifier(_babyMod);
+                if (_sa) {
+                  _sa.removeModifiers();
+                  _sa.setBaseValue(0.23);
+                }
               } catch (_eS) {}
             };
             _p.putInt("sb_threat_score", 0);
@@ -8742,17 +8850,33 @@ ServerEvents.commandRegistry(_ev => {
           let _cx = _p.getInt("sb_core_x"), _cy = _p.getInt("sb_core_y"), _cz = _p.getInt("sb_core_z");
 
           // 1. <=180m corridor (HQ & friendly outpost) vs >180m (incl. uncaptured enemy outpost) & skybridge +4/+8m & >8m dig guard
+          if (typeof _sb_m2SyncCorridorAnchors === "function") {
+            _sb_m2SyncCorridorAnchors(_p);
+          }
           let _corrDistIn = (typeof _sb_getFrontlineCorridorDistance === "function")
             ? Number(_sb_getFrontlineCorridorDistance(_lvl, _p, _cx + 90, _cz))
             : -1;
           let _insideHqCorr = Boolean(_CorrB && _CorrB.isInsideCorridor(_lvl, _cx + 10, _cz));
           let _enemyOutpostOutside = true;
           let _opsM2 = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+          let _friendlyPts = [[_cx, _cz]];
+          for (let _fi = 0; _fi < _opsM2.length; _fi++) {
+            let _fop = _opsM2[_fi];
+            if (_fop && String(_p.getString("sb_wf_owner_" + _fop.idx) || _fop.owner || "enemy") === "friendly") {
+              _friendlyPts.push([Number(_fop.x), Number(_fop.z)]);
+            }
+          }
           for (let _oi = 0; _oi < _opsM2.length; _oi++) {
             let _op = _opsM2[_oi];
             if (!_op) continue;
             let _own = String(_p.getString("sb_wf_owner_" + _op.idx) || _op.owner || "enemy");
-            if (_own !== "friendly" && Math.hypot(_op.x - _cx, _op.z - _cz) > 220) {
+            if (_own === "friendly") continue;
+            let _minFrDist = 1e9;
+            for (let _fpi = 0; _fpi < _friendlyPts.length; _fpi++) {
+              let _df = Math.hypot(_op.x - _friendlyPts[_fpi][0], _op.z - _friendlyPts[_fpi][1]);
+              if (_df < _minFrDist) _minFrDist = _df;
+            }
+            if (_minFrDist > 220) {
               if (_CorrB && _CorrB.isInsideCorridor(_lvl, _op.x, _op.z)) {
                 _enemyOutpostOutside = false;
                 _err += "enemyOpInsideCorr=" + _op.idx + " ";
@@ -9144,20 +9268,21 @@ ServerEvents.commandRegistry(_ev => {
           if (!_citadelBridgeOk || !_uiBridgesOk) _err += "m5Bridge={cit:" + Boolean(_CitB) + ",ballistix:" + _ballistixLoaded + ",pathA:" + _pathAOk + ",shieldZone:" + _shieldZoneOk + ",term:" + Boolean(_TermR) + "} ";
 
           // 2. All 5-surface terminal routing (M5 routes "*" via _sb_m5_handleTerminal + _SB_TERMINAL_HANDLERS overrides)
-          let _reqTerms = ["sand_table", "armory", "medbay", "quartermaster", "garage", "tp_map", "tp_ring", "tactical_phone", "esc_settings", "downed", "mvp"];
-          let _hasStarHandler = (typeof _sb_m5_handleTerminal === "function");
+          let _reqTerms = [
+            "sand_table", "armory", "medbay", "quartermaster", "garage",
+            "tp_map", "tp_ring", "tactical_phone", "esc_settings", "downed", "mvp",
+            "citadel_icbm", "sb_convoy_mode"
+          ];
           let _missingT = [];
-          if (!_hasStarHandler) {
-            if (typeof _SB_TERMINAL_HANDLERS !== "object" || !_SB_TERMINAL_HANDLERS) {
-              _missingT.push("_SB_TERMINAL_HANDLERS");
-            } else {
-              for (let _ti = 0; _ti < _reqTerms.length; _ti++) {
-                if (typeof _SB_TERMINAL_HANDLERS[_reqTerms[_ti]] !== "function") _missingT.push(_reqTerms[_ti]);
-              }
+          if (typeof _SB_TERMINAL_HANDLERS !== "object" || !_SB_TERMINAL_HANDLERS) {
+            _missingT.push("_SB_TERMINAL_HANDLERS");
+          } else {
+            for (let _ti = 0; _ti < _reqTerms.length; _ti++) {
+              if (typeof _SB_TERMINAL_HANDLERS[_reqTerms[_ti]] !== "function") _missingT.push(_reqTerms[_ti]);
             }
           }
-          _terminalHandlersOk = (_hasStarHandler || _missingT.length === 0);
-          if (!_terminalHandlersOk) _err += "terms={star:" + _hasStarHandler + ",missing:" + _missingT.join(",") + "} ";
+          _terminalHandlersOk = (_missingT.length === 0);
+          if (!_terminalHandlersOk) _err += "terms={missing:" + _missingT.join(",") + "} ";
 
           // 3. sb_friendly_fire + sb_ambient_crew_count + sb_power_max_kw + _sb_cmdConvoyLog
           _ambientCrewOk = Boolean(
@@ -9179,6 +9304,113 @@ ServerEvents.commandRegistry(_ev => {
           terminalHandlersOk: _terminalHandlersOk,
           ambientCrewOk: _ambientCrewOk,
           err: _err
+        });
+        return 1;
+      }
+
+      if (_action === "set_hot_countdown_sec") {
+        let _sec = Math.floor(Number(_a1 || 2));
+        if (_sec <= 0) {
+          _p.remove("sb_test_hot_countdown_sec");
+        } else {
+          _p.putInt("sb_test_hot_countdown_sec", Math.max(1, Math.min(300, _sec)));
+        }
+        _e2e_reply(_ctx, { ok: true, sb_test_hot_countdown_sec: _p.contains("sb_test_hot_countdown_sec") ? Number(_p.getInt("sb_test_hot_countdown_sec")) : -1 });
+        return 1;
+      }
+
+      if (_action === "reload_hooks_audit") {
+        let _reqT = [
+          "citadel_icbm", "citadel_icbm:launch_icbm", "launch_icbm",
+          "sand_table", "armory", "medbay", "quartermaster", "garage",
+          "tp_map", "tp_ring", "tactical_phone", "esc_settings", "downed", "mvp",
+          "sb_convoy_mode", "convoy_mode", "hq_forge_deposit", "hq_craft_crate",
+          "garage_tow", "garage_spawn"
+        ];
+        let _missT = [];
+        let _tKeys = (typeof _SB_TERMINAL_HANDLERS === "object" && _SB_TERMINAL_HANDLERS) ? Object.keys(_SB_TERMINAL_HANDLERS) : [];
+        for (let _i = 0; _i < _reqT.length; _i++) {
+          if (!_SB_TERMINAL_HANDLERS || typeof _SB_TERMINAL_HANDLERS[_reqT[_i]] !== "function") {
+            _missT.push(_reqT[_i]);
+          }
+        }
+        let _expHk = {
+          serverTick: 4,
+          playerTick: 1,
+          blockPlaced: 1,
+          blockBroken: 1,
+          entityDeath: 2,
+          playerRespawn: 2,
+          entityMount: 1,
+          buildRoadSegment: 1,
+          postHqBuild: 2,
+          postOutpostBuild: 2
+        };
+        let _hkCounts = {};
+        let _badHooks = [];
+        let _hkOk = false;
+        if (typeof _SB_HOOKS === "object" && _SB_HOOKS) {
+          let _hkNames = Object.keys(_expHk);
+          _hkOk = true;
+          for (let _hi = 0; _hi < _hkNames.length; _hi++) {
+            let _hn = _hkNames[_hi];
+            let _c = Array.isArray(_SB_HOOKS[_hn]) ? _SB_HOOKS[_hn].length : 0;
+            _hkCounts[_hn] = _c;
+            if (_c !== _expHk[_hn]) {
+              _hkOk = false;
+              _badHooks.push(_hn + ":" + _c + "!=" + _expHk[_hn]);
+            }
+          }
+        }
+        let _allOk = (_missT.length === 0) && _hkOk;
+        _e2e_reply(_ctx, {
+          ok: _allOk,
+          terminalCount: _tKeys.length,
+          missingTerminals: _missT,
+          hookCounts: _hkCounts,
+          badHooks: _badHooks
+        });
+        return 1;
+      }
+
+      if (_action === "reset_hq_t0") {
+        let _okRst = (typeof _sb_resetHqToStarterT0 === "function")
+          ? Boolean(_sb_resetHqToStarterT0(_srv, _lvl, _p))
+          : false;
+        _e2e_reply(_ctx, {
+          ok: _okRst,
+          sb_core_lv: _p.getInt("sb_core_lv"),
+          sb_wall_lv: _p.getInt("sb_wall_lv"),
+          sb_gate_lv: _p.getInt("sb_gate_lv")
+        });
+        return 1;
+      }
+
+      if (_action === "vqa_ensure_lv") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _targetLv = Math.max(1, Math.min(5, Math.floor(Number(_a2 || 5))));
+        let _steps = 0;
+        while (_p.getInt("sb_wall_lv") < _targetLv && _steps < 20) {
+          _steps++;
+          let _wlv = _p.getInt("sb_wall_lv");
+          let _clv = _p.getInt("sb_core_lv");
+          let _glv = _p.getInt("sb_gate_lv");
+          let _nextLv = _wlv + 1;
+          if (_nextLv >= 2 && _clv < _nextLv) {
+            _sb_executeUpgrade(_srv, _lvl, _p, _pl, "core_hp");
+          }
+          if (_nextLv >= 3 && _glv < _wlv) {
+            _sb_executeUpgrade(_srv, _lvl, _p, _pl, "gate_upgrade");
+          }
+          if (!_sb_executeUpgrade(_srv, _lvl, _p, _pl, "wall_gate")) {
+            break;
+          }
+        }
+        _e2e_reply(_ctx, {
+          ok: _p.getInt("sb_wall_lv") >= _targetLv,
+          wall_lv: _p.getInt("sb_wall_lv"),
+          core_lv: _p.getInt("sb_core_lv"),
+          gate_lv: _p.getInt("sb_gate_lv")
         });
         return 1;
       }

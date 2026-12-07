@@ -2620,6 +2620,14 @@ function _sb_m5_initHooksAndBindings() {
   } catch (_eInit) {}
 }
 
+_sb_m5_initHooksAndBindings();
+
 ServerEvents.loaded(_ev => {
   _sb_m5_initHooksAndBindings();
+});
+
+ServerEvents.tick(_ev => {
+  if (!_sb_m5HooksBound) {
+    _sb_m5_initHooksAndBindings();
+  }
 });

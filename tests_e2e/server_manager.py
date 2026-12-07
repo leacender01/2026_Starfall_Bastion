@@ -121,19 +121,57 @@ def _copy_tree_long(src_dir: Path, dst_dir: Path, *, exclude_names: frozenset[st
             copy_file_long(os.path.join(root, fname), target_root / fname)
 
 
-def compute_world_snapshot_fingerprint(level_seed: str = TEST_LEVEL_SEED) -> str:
-    """Hash ONLY worldgen/structure-affecting inputs (seed, ores/structures, datapacks, initial build JS, structure Java).
+def compute_layer0_terrain_fingerprint(level_seed: str = TEST_LEVEL_SEED) -> str:
+    """Hash ONLY pure worldgen/terrain inputs (seed, third-party mods, ores/structures, worldgen datapacks).
 
-    Pure combat, shop, UI, HUD, and hotpath changes reuse the cached clean .mca snapshot cleanly.
+    Decoupled from KubeJS gameplay/structure scripts and sidecar Java edits so terrain chunks survive JS/Java work.
     """
     h = hashlib.sha1()
-    h.update(f"seed={level_seed}\n".encode("utf-8"))
+    h.update(f"layer0_seed={level_seed}\n".encode("utf-8"))
+
+    mod_list_p = PACK_DIR / "01_blueprint" / "mod_list.json"
+    if is_file(mod_list_p):
+        try:
+            ml = read_json_utf8(mod_list_p)
+            mods_ter = [
+                f"{m.get('filename')}:{m.get('sha1') or m.get('sha512')}"
+                for m in ml.get("mods", [])
+                if isinstance(m, dict)
+                and m.get("slug") != "starfall-structurize-bridge"
+                and str(m.get("side", "both")) in ("both", "server")
+            ]
+            h.update("\n".join(sorted(mods_ter)).encode("utf-8"))
+        except Exception:
+            pass
 
     for bp_name in ("ores.json", "structures.json"):
         bp_file = PACK_DIR / "01_blueprint" / bp_name
         if is_file(bp_file):
             h.update(bp_name.encode("utf-8"))
             h.update(read_text_utf8(bp_file).encode("utf-8", errors="replace"))
+
+    for wg_root in (
+        SOURCE_SERVER_DIR / "datapacks",
+        SOURCE_SERVER_DIR / "kubejs" / "data",
+    ):
+        if is_dir(wg_root):
+            for dp_file in sorted(wg_root.rglob("*")):
+                if not is_file(dp_file):
+                    continue
+                rel = dp_file.relative_to(wg_root).as_posix()
+                if wg_root.name == "data" and "/worldgen/" not in f"/{rel}":
+                    continue
+                h.update(rel.encode("utf-8"))
+                with open(win_long_path(dp_file), "rb") as fh:
+                    h.update(hashlib.sha1(fh.read()).digest())
+
+    return h.hexdigest()[:12]
+
+
+def compute_world_snapshot_fingerprint(level_seed: str = TEST_LEVEL_SEED) -> str:
+    """Hash Layer-0 terrain + initial T0/Citadel structure scripts & sidecar handlers."""
+    h = hashlib.sha1()
+    h.update(f"layer0={compute_layer0_terrain_fingerprint(level_seed)}\n".encode("utf-8"))
 
     datapacks_dir = SOURCE_SERVER_DIR / "datapacks"
     if is_dir(datapacks_dir):
@@ -142,6 +180,15 @@ def compute_world_snapshot_fingerprint(level_seed: str = TEST_LEVEL_SEED) -> str
                 rel = dp_file.relative_to(datapacks_dir).as_posix()
                 h.update(rel.encode("utf-8"))
                 with open(win_long_path(dp_file), "rb") as fh:
+                    h.update(hashlib.sha1(fh.read()).digest())
+
+    arch_dir = SOURCE_SERVER_DIR / "kubejs" / "data" / "starfall_architect" / "structure"
+    if is_dir(arch_dir):
+        for nbt_f in sorted(arch_dir.rglob("*.nbt")):
+            if is_file(nbt_f):
+                rel_n = nbt_f.relative_to(arch_dir).as_posix()
+                h.update(rel_n.encode("utf-8"))
+                with open(win_long_path(nbt_f), "rb") as fh:
                     h.update(hashlib.sha1(fh.read()).digest())
 
     scripts_dir = SOURCE_SERVER_DIR / "kubejs" / "server_scripts"
@@ -161,27 +208,21 @@ def compute_world_snapshot_fingerprint(level_seed: str = TEST_LEVEL_SEED) -> str
     return h.hexdigest()[:12]
 
 
-def ensure_clean_world_snapshot(
+def ensure_layer0_terrain_snapshot(
     *,
     level_seed: str = TEST_LEVEL_SEED,
     tmp_dir: Path = TMP_SERVER_DIR,
     server_port: int = TEST_SERVER_PORT,
     rcon_port: int = TEST_RCON_PORT,
 ) -> Path:
-    """Ensure a clean seeded world snapshot exists for current code fingerprint; create once if missing."""
-    fp = compute_world_snapshot_fingerprint(level_seed)
-    snap_root = WORLD_SNAPSHOT_CACHE_DIR / fp
-    snap_world = snap_root / "world"
-    if is_file(snap_world / "level.dat"):
-        return snap_world
+    """Ensure a Layer-0 pure terrain world snapshot (before Starfall T0/Citadel stamp) exists."""
+    fp0 = compute_layer0_terrain_fingerprint(level_seed)
+    snap0_root = WORLD_SNAPSHOT_CACHE_DIR / f"layer0_{fp0}"
+    snap0_world = snap0_root / "world"
+    if is_file(snap0_world / "level.dat"):
+        return snap0_world
 
-    # Prune outdated snapshot hashes so disk usage stays bounded
-    if is_dir(WORLD_SNAPSHOT_CACHE_DIR):
-        for old_dir in list(WORLD_SNAPSHOT_CACHE_DIR.iterdir()):
-            if old_dir.name != fp and path_exists(old_dir):
-                rmtree_long(old_dir)
-
-    ensure_dir(snap_root)
+    ensure_dir(snap0_root)
     builder = IsolatedServerManager(
         tmp_dir=tmp_dir,
         server_port=server_port,
@@ -190,10 +231,14 @@ def ensure_clean_world_snapshot(
         view_distance=6,
     )
     builder.stage_clone(clean_world=True, use_world_snapshot=False)
+    # Strip starfall_*.js temporarily so NeoForge generates pure terrain + spawn chunks without stamping T0
+    srv_scripts = tmp_dir / "kubejs" / "server_scripts"
+    if is_dir(srv_scripts):
+        for js_p in list(srv_scripts.glob("starfall_*.js")):
+            os.remove(win_long_path(js_p))
     try:
         builder.start()
-        builder.wait_for_log(r"戰地前哨|基地金庫", timeout=15.0)
-        time.sleep(2.5)
+        time.sleep(1.5)
         try:
             builder.rcon_command("save-all flush")
         except Exception:
@@ -203,9 +248,63 @@ def ensure_clean_world_snapshot(
 
     src_world = tmp_dir / "world"
     if not is_file(src_world / "level.dat"):
+        raise RuntimeError(f"Layer-0 terrain builder did not generate world/level.dat at {src_world}")
+    _copy_tree_long(src_world, snap0_world, exclude_names=frozenset({"session.lock"}))
+    write_json_utf8(snap0_root / "snapshot_meta.json", {"layer": 0, "fingerprint": fp0, "seed": level_seed, "created_ts": int(time.time())})
+    return snap0_world
+
+
+def ensure_clean_world_snapshot(
+    *,
+    level_seed: str = TEST_LEVEL_SEED,
+    tmp_dir: Path = TMP_SERVER_DIR,
+    server_port: int = TEST_SERVER_PORT,
+    rcon_port: int = TEST_RCON_PORT,
+) -> Path:
+    """Ensure a clean Layer-1 seeded T0 world snapshot exists; seed from Layer-0 terrain on miss."""
+    fp0 = compute_layer0_terrain_fingerprint(level_seed)
+    fp = compute_world_snapshot_fingerprint(level_seed)
+    keep_names = {fp, f"layer0_{fp0}"}
+    snap_root = WORLD_SNAPSHOT_CACHE_DIR / fp
+    snap_world = snap_root / "world"
+    if is_file(snap_world / "level.dat"):
+        return snap_world
+
+    # Prune outdated snapshot hashes while preserving current Layer-0 + Layer-1
+    if is_dir(WORLD_SNAPSHOT_CACHE_DIR):
+        for old_dir in list(WORLD_SNAPSHOT_CACHE_DIR.iterdir()):
+            if old_dir.name not in keep_names and path_exists(old_dir):
+                rmtree_long(old_dir)
+
+    snap0_world = WORLD_SNAPSHOT_CACHE_DIR / f"layer0_{fp0}" / "world"
+    ensure_dir(snap_root)
+    builder = IsolatedServerManager(
+        tmp_dir=tmp_dir,
+        server_port=server_port,
+        rcon_port=rcon_port,
+        level_seed=level_seed,
+        view_distance=6,
+    )
+    builder.stage_clone(clean_world=True, use_world_snapshot=False)
+    if is_file(snap0_world / "level.dat"):
+        _copy_tree_long(snap0_world, tmp_dir / "world", exclude_names=frozenset({"session.lock"}))
+    try:
+        builder.start()
+        builder.wait_for_log(r"戰地前哨|基地金庫", timeout=15.0)
+        time.sleep(2.5)
+        try:
+            builder.rcon_command("save-all flush")
+            # If Layer-0 was not cached yet, we still get Layer-1 in a single JVM boot!
+        except Exception:
+            pass
+    finally:
+        builder.stop()
+
+    src_world = tmp_dir / "world"
+    if not is_file(src_world / "level.dat"):
         raise RuntimeError(f"Snapshot builder did not generate world/level.dat at {src_world}")
     _copy_tree_long(src_world, snap_world, exclude_names=frozenset({"session.lock"}))
-    write_json_utf8(snap_root / "snapshot_meta.json", {"fingerprint": fp, "seed": level_seed, "created_ts": int(time.time())})
+    write_json_utf8(snap_root / "snapshot_meta.json", {"layer": 1, "fingerprint": fp, "layer0": fp0, "seed": level_seed, "created_ts": int(time.time())})
     return snap_world
 
 
@@ -400,7 +499,7 @@ class IsolatedServerManager:
     def start(
         self,
         *,
-        extra_jvm_flags: Sequence[str] = (),
+        extra_jvm_flags: Sequence[str] | None = (),
         startup_timeout_sec: float | None = None,
     ) -> None:
         """Start the isolated NeoForge server and wait until RCON + Core controller are ready."""
@@ -431,7 +530,7 @@ class IsolatedServerManager:
             f"-Dstarfall.e2e.run_id={self.run_id}",
             "-Dstdout.encoding=UTF-8",
             "-Dstderr.encoding=UTF-8",
-            *list(extra_jvm_flags),
+            *list(extra_jvm_flags or ()),
             "@user_jvm_args.txt",
             NEOFORGE_PLATFORM_ARGS_REL,
             "nogui",

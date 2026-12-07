@@ -432,7 +432,13 @@ class PrismClientRunner:
         if list_windows_prism_processes():
             raise RuntimeError("Failed to close idle prismlauncher.exe GUI before instance.cfg mutation.")
 
-    def _patch_prism_for_e2e(self, *, capture_visual_qa: bool, inject_probe: bool) -> None:
+    def _patch_prism_for_e2e(
+        self,
+        *,
+        capture_visual_qa: bool,
+        inject_probe: bool,
+        shot_ids: list[str] | set[str] | None = None,
+    ) -> None:
         # 1. Disable PreLaunchCommand packwiz auto-overwrite, enforce 1920x1080 window under [General], and tag JVM
         cfg_path = PRISM_INSTANCE_ROOT / "instance.cfg"
         raw_cfg = read_text_utf8(cfg_path)
@@ -613,7 +619,11 @@ class PrismClientRunner:
             probe_path = PRISM_MINECRAFT_DIR / "kubejs" / "client_scripts" / PROBE_CLI_FILENAME
             write_text_utf8(
                 probe_path,
-                build_client_probe_js(target_server=self.server_addr, capture_visual_qa=capture_visual_qa),
+                build_client_probe_js(
+                    target_server=self.server_addr,
+                    capture_visual_qa=capture_visual_qa,
+                    shot_ids=shot_ids,
+                ),
             )
 
     def _restore_prism_state(self) -> None:
@@ -705,7 +715,13 @@ class PrismClientRunner:
     def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
         self.cleanup()
 
-    def prepare(self, *, capture_visual_qa: bool = False, inject_probe: bool = True) -> None:
+    def prepare(
+        self,
+        *,
+        capture_visual_qa: bool = False,
+        inject_probe: bool = True,
+        shot_ids: list[str] | set[str] | None = None,
+    ) -> None:
         if not path_exists(PRISM_EXE):
             raise FileNotFoundError(f"PrismLauncher executable not found: {PRISM_EXE}")
         if not is_dir(PRISM_MINECRAFT_DIR):
@@ -716,7 +732,11 @@ class PrismClientRunner:
             if not self._active:
                 self._backup_prism_state()
                 self._active = True
-            self._patch_prism_for_e2e(capture_visual_qa=capture_visual_qa, inject_probe=inject_probe)
+            self._patch_prism_for_e2e(
+                capture_visual_qa=capture_visual_qa,
+                inject_probe=inject_probe,
+                shot_ids=shot_ids,
+            )
         except Exception:
             if not self._active:
                 self._release_instance_lock()
@@ -771,10 +791,35 @@ class PrismClientRunner:
         since_cursor: int = 0,
         timeout_sec: float = 180.0,
     ) -> bool:
-        line = server.wait_for_log(rf"{self.account}.*joined the game", timeout=timeout_sec, since_cursor=since_cursor)
-        if line is not None:
-            self._capture_spawned_client_pids()
-        return line is not None
+        log_path = PRISM_MINECRAFT_DIR / "logs" / "latest.log"
+        deadline = time.monotonic() + timeout_sec
+        join_pat = rf"{self.account}.*joined the game"
+        while time.monotonic() < deadline:
+            rem = max(0.2, min(1.5, deadline - time.monotonic()))
+            line = server.wait_for_log(join_pat, timeout=rem, since_cursor=since_cursor)
+            if line is not None:
+                self._capture_spawned_client_pids()
+                return True
+            if is_file(log_path):
+                try:
+                    mtime = os.stat(win_long_path(log_path)).st_mtime
+                    if mtime >= self._launch_time - 1.0:
+                        lines = read_text_utf8(log_path).splitlines()
+                        start_idx = self._log_line_offset if len(lines) >= self._log_line_offset else 0
+                        recent = "\n".join(lines[start_idx:])
+                        if (
+                            "[EARLYDISPLAY/]: ERROR DISPLAY" in recent
+                            or "Failed to initialize the mod loading system and display" in recent
+                            or "---- Minecraft Crash Report ----" in recent
+                        ):
+                            raise RuntimeError(
+                                "Prism client aborted during window/mod init before joining server "
+                                "(check if primary DisplayPort monitors are in Windows DPMS sleep): "
+                                + recent[-320:].replace("\n", " | ")
+                            )
+                except OSError:
+                    pass
+        return False
 
     def wait_for_client_log_marker(self, marker: str, *, timeout_sec: float = 180.0) -> Optional[str]:
         log_path = PRISM_MINECRAFT_DIR / "logs" / "latest.log"

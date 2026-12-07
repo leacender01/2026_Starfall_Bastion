@@ -33,7 +33,13 @@ from probe_bridge import (
 )
 from safety import is_file, run_static_gate, snapshot_d_server, verify_d_server_untouched
 from server_manager import IsolatedServerManager
-from suites import execute_test_case, get_cached_ci_check_result, wait_server_ticks, wait_ticks
+from suites import (
+    execute_test_case,
+    get_cached_ci_check_result,
+    kick_and_wait_auto_reconnect,
+    wait_server_ticks,
+    wait_ticks,
+)
 
 
 def run_tier3_suite(
@@ -104,18 +110,25 @@ def run_tier3_suite(
         # T3-P1: Friendly Guards (F8) x Auto-Gates (F8) x Warfront Bridges (F10)
         def t3_p1() -> tuple[bool, str]:
             st = run_probe(srv, "state")
+            if not bool(st.get("sb_started")) or bool(st.get("sb_paused")):
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
-            run_probe(srv, "move_guard_away")
-            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
-            wait_server_ticks(srv, 10)
-            mv = run_probe(srv, "move_guard_to_gate north patrol")
-            wait_server_ticks(srv, 12)
-            door = run_probe(srv, f"get_door_state {mv['gateX']} {mv['gateY']} {mv['gateZ']}")
-            run_probe(srv, "move_guard_away")
-            br = run_probe(srv, "check_bridge_along_lane center")
-            bridge_ok = br["bridgeBlocks"] >= 10
-            ok = (door["open"] is True) and bridge_ok
-            return ok, f"guard_gate_open={door}, bridge_ok={bridge_ok}, bridge={br}"
+            srv.rcon_command(f"forceload add {cx - 56} {cz - 56} {cx + 56} {cz + 56}")
+            try:
+                run_probe(srv, "move_guard_away")
+                run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
+                wait_server_ticks(srv, 10)
+                mv = run_probe(srv, "move_guard_to_gate north patrol")
+                wait_server_ticks(srv, 12)
+                door = run_probe(srv, f"get_door_state {mv['gateX']} {mv['gateY']} {mv['gateZ']}")
+                run_probe(srv, "move_guard_away")
+                br = run_probe(srv, "check_bridge_along_lane center")
+                bridge_ok = br["bridgeBlocks"] >= 10
+                ok = (door["open"] is True) and bridge_ok
+                return ok, f"guard_gate_open={door}, bridge_ok={bridge_ok}, bridge={br}"
+            finally:
+                srv.rcon_command(f"forceload remove {cx - 56} {cz - 56} {cx + 56} {cz + 56}")
+                srv.rcon_command(f"forceload add {cx - 24} {cz - 24} {cx + 24} {cz + 24}")
 
         # T3-P2: Virtual Economy (F7) x Support Calls (F7) x Structurize markPlaced (F3)
         def t3_p2() -> tuple[bool, str]:
@@ -150,15 +163,10 @@ def run_tier3_suite(
             rules_ok = check_rules_file_exists(srv)
             rt = run_probe(srv, "rules_runtime")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
-            client.stop_client(wait_seconds=2.0)
-            wait_server_ticks(srv, 45)
-            st_empty = run_probe(srv, "state")
-            cursor_rec = srv.log_cursor()
-            client.launch()
-            rejoined = client.wait_for_server_join(srv, since_cursor=cursor_rec, timeout_sec=180.0)
+            st_empty, rejoined = kick_and_wait_auto_reconnect(srv, client, TEST_PLAYER_P1)
             assert rejoined, "Real Prism client failed to reconnect in T3-P3"
             srv.rcon_command(f"op {TEST_PLAYER_P1}")
-            wait_ticks(10)
+            wait_server_ticks(srv, 65)
             run_probe(srv, "set_daytime 4000")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
             st_pause = run_probe(srv, "state")
@@ -212,6 +220,12 @@ def run_tier3_suite(
             srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
             wait_server_ticks(srv, 6)
             rv = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
+            if not bool(rv.get("isBleeding")):
+                # Wait out any residual vanilla 60-tick login spawnInvulnerableTime and re-apply damage
+                wait_server_ticks(srv, 45)
+                srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
+                wait_server_ticks(srv, 6)
+                rv = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
             wait_server_ticks(srv, 12)
             srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
             wait_server_ticks(srv, 25)
@@ -279,6 +293,9 @@ def run_tier3_suite(
             srv.rcon_command("bastion triwave")
             wait_server_ticks(srv, 15)
             tri = run_probe(srv, "count_entities sb_tri_mob")
+            srv.rcon_command("kill @e[type=!player,tag=sb_tri_mob]")
+            run_probe(srv, "set_daytime 4000")
+            run_probe(srv, f"reset_player_cds {TEST_PLAYER_P1}")
             ok = (op4_after["cap_fp"] > 0 or op4_after["owner"] == "friendly") and tri["count"] > 0
             return ok, f"outpost={op4_after}, tri_mobs={tri['count']}"
 
@@ -336,13 +353,14 @@ def run_tier3_suite(
 
         # T3-P10: Starter/Upgraded Kit x StarfallWallPresets x SavedData
         def t3_p10() -> tuple[bool, str]:
+            run_probe(srv, f"reset_player_cds {TEST_PLAYER_P1}")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive")
             run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:instant_health 1 5 true")
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 2000")
-            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 76 2 10 180 0")
+            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 76 ground 10 180 0")
             res = run_probe(srv, f"wall_preset {TEST_PLAYER_P1} lv2_gate_7 6 6")
             ok = bool(res["ok"]) and bool(res["markedOrigin"])
             return ok, f"wall_preset_lv2={res}"

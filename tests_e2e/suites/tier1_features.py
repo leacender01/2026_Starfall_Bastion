@@ -40,6 +40,7 @@ from probe_bridge import (
     build_server_probe_js,
     read_playerrevive_config,
     run_probe,
+    run_probe_batch,
     wait_until_update_idle,
 )
 from safety import is_file, read_text_utf8, win_long_path
@@ -203,61 +204,113 @@ def run_tier1_suite(
 
         def t1_b4() -> tuple[bool, str]:
             # Progress Lv2->Lv3->Lv4->Lv5 meeting exact prerequisites
-            for kind in ("core_hp", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "wall_gate"):
-                run_probe(srv, f"upgrade {TEST_PLAYER_P1} {kind}")
+            run_probe_batch(
+                srv,
+                [
+                    f"upgrade {TEST_PLAYER_P1} {kind}"
+                    for kind in ("core_hp", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "wall_gate")
+                ]
+                + ["state", "count_entities sb_base_guard"],
+                log_wait_sec=35.0,
+            )
             st = run_probe(srv, "state")
             guards = run_probe(srv, "count_entities sb_base_guard")
             ok = st["sb_wall_lv"] == 5 and guards["count"] >= 8
             return ok, f"wall_lv={st['sb_wall_lv']}, core_lv={st['sb_core_lv']}, gate_lv={st['sb_gate_lv']}, guards={guards['count']}"
 
         def t1_b5() -> tuple[bool, str]:
-            unlocked = []
-            for fac in ("gunsmith", "engineer", "medic_trader", "tech_trader", "heavy_arms", "vehicle", "b1_ae2"):
-                r = run_probe(srv, f"upgrade {TEST_PLAYER_P1} {fac}")
-                unlocked.append((fac, bool(r["ok"])))
-            run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
-            run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
-            m1_res = run_probe(srv, "m1_baseline_verify")
-            run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
-            run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
-            ae2_lv2 = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ae2_lv2")
-            run_probe(srv, f"upgrade {TEST_PLAYER_P1} power_grid")
-            ae2_lv3 = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ae2_lv3")
-            ct_drone = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_drone_hangar")
-            ct_shield = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_weather_shield")
-            ct_cannon = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_stellar_cannon")
-            ct_hit = run_probe(srv, f"ct_strike {TEST_PLAYER_P1}")
-            ct_ship = run_probe(srv, f"upgrade {TEST_PLAYER_P1} ct_rocket_shipyard")
-            run_probe(srv, f"give_item {TEST_PLAYER_P1} minecraft:iron_ingot 32")
-            ct_exp = run_probe(srv, f"orbital_export {TEST_PLAYER_P1}")
-            ad_sp = run_probe(srv, "spawn_airdrop")
-            ad_cl = run_probe(srv, f"claim_airdrop {TEST_PLAYER_P1}")
-            mvp_chk = run_probe(srv, "mvp_info")
-            mvp_cmd = run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~mvp")
-            v32_mf = run_probe(srv, f"v032_mffs_minefield {TEST_PLAYER_P1}")
-            v32_hr = run_probe(srv, f"v032_helipad_research {TEST_PLAYER_P1}")
-            v32_prep = run_probe(srv, "v032_prep_repulse")
+            st_pre_b5 = run_probe(srv, "state")
+            if int(st_pre_b5.get("sb_wall_lv", 0)) < 5:
+                run_probe(srv, f"vqa_ensure_lv {TEST_PLAYER_P1} 5", log_wait_sec=35.0)
+            if not bool(st_pre_b5.get("sb_started")) or bool(st_pre_b5.get("sb_paused")):
+                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+                wait_server_ticks(srv, 3)
+            fac_names = ("gunsmith", "engineer", "medic_trader", "tech_trader", "heavy_arms", "vehicle", "b1_ae2")
+            b_part1 = run_probe_batch(
+                srv,
+                [f"upgrade {TEST_PLAYER_P1} {fac}" for fac in fac_names]
+                + [
+                    f"upgrade {TEST_PLAYER_P1} power_grid",
+                    f"upgrade {TEST_PLAYER_P1} power_grid",
+                    "m1_baseline_verify",
+                    f"clear_inv {TEST_PLAYER_P1}",
+                    f"give_starter {TEST_PLAYER_P1}",
+                    f"upgrade {TEST_PLAYER_P1} ae2_lv2",
+                    f"upgrade {TEST_PLAYER_P1} power_grid",
+                    f"upgrade {TEST_PLAYER_P1} ae2_lv3",
+                    f"upgrade {TEST_PLAYER_P1} ct_drone_hangar",
+                    f"upgrade {TEST_PLAYER_P1} ct_weather_shield",
+                    f"upgrade {TEST_PLAYER_P1} ct_stellar_cannon",
+                    f"ct_strike {TEST_PLAYER_P1}",
+                    f"upgrade {TEST_PLAYER_P1} ct_rocket_shipyard",
+                    f"give_item {TEST_PLAYER_P1} minecraft:iron_ingot 32",
+                    f"orbital_export {TEST_PLAYER_P1}",
+                    "spawn_airdrop",
+                    f"claim_airdrop {TEST_PLAYER_P1}",
+                    "mvp_info",
+                    f"cmd_as {TEST_PLAYER_P1} bastion~mvp",
+                    f"v032_mffs_minefield {TEST_PLAYER_P1}",
+                    f"v032_helipad_research {TEST_PLAYER_P1}",
+                    "v032_prep_repulse",
+                ],
+                log_wait_sec=40.0,
+            )
+            unlocked = [(fac_names[i], bool(b_part1[i].get("ok"))) for i in range(len(fac_names))]
+            m1_res = b_part1[9]
+            ae2_lv2 = b_part1[12]
+            ae2_lv3 = b_part1[14]
+            ct_drone = b_part1[15]
+            ct_shield = b_part1[16]
+            ct_cannon = b_part1[17]
+            ct_hit = b_part1[18]
+            ct_ship = b_part1[19]
+            ct_exp = b_part1[21]
+            ad_sp = b_part1[22]
+            ad_cl = b_part1[23]
+            mvp_chk = b_part1[24]
+            mvp_cmd = b_part1[25]
+            v32_mf = b_part1[26]
+            v32_hr = b_part1[27]
+            v32_prep = b_part1[28]
+
             wait_server_ticks(srv, 4)
             v32_spg = run_probe(srv, "v032_spawn_repulse_guards")
             wait_server_ticks(srv, 4)
-            v32_pf = run_probe(srv, f"v032_playtest_fixes {TEST_PLAYER_P1}")
-            v33_pf = run_probe(srv, f"v033_verify {TEST_PLAYER_P1}")
-            v34_pf = run_probe(srv, f"v034_verify {TEST_PLAYER_P1}")
-            v35_pf = run_probe(srv, f"v035_verify {TEST_PLAYER_P1}")
-            v36_pf = run_probe(srv, f"v036_verify {TEST_PLAYER_P1}")
-            v37_pf = run_probe(srv, f"v037_verify {TEST_PLAYER_P1}")
-            run_probe(srv, "v038_spawn")
+
+            b_part2 = run_probe_batch(
+                srv,
+                [
+                    f"v032_playtest_fixes {TEST_PLAYER_P1}",
+                    f"v033_verify {TEST_PLAYER_P1}",
+                    f"v034_verify {TEST_PLAYER_P1}",
+                    f"v035_verify {TEST_PLAYER_P1}",
+                    f"v036_verify {TEST_PLAYER_P1}",
+                    f"v037_verify {TEST_PLAYER_P1}",
+                    "v038_spawn",
+                ],
+                log_wait_sec=35.0,
+            )
+            v32_pf, v33_pf, v34_pf, v35_pf, v36_pf, v37_pf, _ = b_part2
+
             wait_server_ticks(srv, 2)
-            v38_pf = run_probe(srv, f"v038_verify {TEST_PLAYER_P1}")
-            run_probe(srv, "v039_spawn")
+            v38_pf, _ = run_probe_batch(srv, [f"v038_verify {TEST_PLAYER_P1}", "v039_spawn"], log_wait_sec=25.0)
             wait_server_ticks(srv, 4)
-            v39_pf = run_probe(srv, f"v039_verify {TEST_PLAYER_P1}")
-            v40_pf = run_probe(srv, f"v040_verify {TEST_PLAYER_P1}")
-            v41_pf = run_probe(srv, f"v041_verify {TEST_PLAYER_P1}")
-            v42_pf = run_probe(srv, f"v042_verify {TEST_PLAYER_P1}")
-            v43_pf = run_probe(srv, f"v043_verify {TEST_PLAYER_P1}")
-            v44_pf = run_probe(srv, f"v044_verify {TEST_PLAYER_P1}")
-            run_probe(srv, "v045_prep")
+
+            b_part3 = run_probe_batch(
+                srv,
+                [
+                    f"v039_verify {TEST_PLAYER_P1}",
+                    f"v040_verify {TEST_PLAYER_P1}",
+                    f"v041_verify {TEST_PLAYER_P1}",
+                    f"v042_verify {TEST_PLAYER_P1}",
+                    f"v043_verify {TEST_PLAYER_P1}",
+                    f"v044_verify {TEST_PLAYER_P1}",
+                    "v045_prep",
+                ],
+                log_wait_sec=35.0,
+            )
+            v39_pf, v40_pf, v41_pf, v42_pf, v43_pf, v44_pf, _ = b_part3
+
             wait_server_ticks(srv, 5)
             v45_pf = run_probe(srv, f"v045_verify {TEST_PLAYER_P1}")
             tacz_txt = read_text_utf8(srv.tmp_dir / "config" / "tacz-server.toml")

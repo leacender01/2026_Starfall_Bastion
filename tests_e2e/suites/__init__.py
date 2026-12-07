@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from config import KNOWN_BASELINE_V0220, PACK_DIR, TOOLS_DIR
 _CI_CHECK_CACHE: tuple[bool, str] | None = None
 _ACTIVE_INCLUDE_CASES: set[str] | None = None
 _ACTIVE_EXCLUDE_CASES: set[str] | None = None
+_ACTIVE_EXCLUDE_TIERS: set[str] | None = None
 
 
 def set_case_filter(include_ids: set[str] | None = None, exclude_ids: set[str] | None = None) -> None:
@@ -23,7 +25,22 @@ def set_case_filter(include_ids: set[str] | None = None, exclude_ids: set[str] |
     _ACTIVE_EXCLUDE_CASES = {str(x).strip().upper() for x in exclude_ids if str(x).strip()} if exclude_ids else None
 
 
-def is_case_selected(test_id: str) -> bool:
+def set_tier_filter(exclude_tiers: set[str] | None = None) -> None:
+    """Exclude entire test tiers (e.g. T1,V1 for multi-shard parallel runs)."""
+    global _ACTIVE_EXCLUDE_TIERS
+    _ACTIVE_EXCLUDE_TIERS = {str(x).strip().upper() for x in exclude_tiers if str(x).strip()} if exclude_tiers else None
+
+
+def is_tier_selected(tier: str) -> bool:
+    t = str(tier).strip().upper()
+    if _ACTIVE_EXCLUDE_TIERS is not None and t in _ACTIVE_EXCLUDE_TIERS:
+        return False
+    return True
+
+
+def is_case_selected(test_id: str, tier: str | None = None) -> bool:
+    if tier is not None and not is_tier_selected(tier):
+        return False
     tid = str(test_id).strip().upper()
     if _ACTIVE_INCLUDE_CASES is not None and tid not in _ACTIVE_INCLUDE_CASES:
         return False
@@ -33,10 +50,24 @@ def is_case_selected(test_id: str) -> bool:
 
 
 def get_cached_ci_check_result(force_refresh: bool = False) -> tuple[bool, str]:
-    """Run tools/ci_check.py once per process and cache result across T1-I1 and T3-P12."""
+    """Run tools/ci_check.py once per process (or reuse STARFALL_PREVERIFIED_CI_HASH) across T1-I1 and T3-P12."""
     global _CI_CHECK_CACHE
     if _CI_CHECK_CACHE is not None and not force_refresh:
         return _CI_CHECK_CACHE
+
+    pre_hash = os.environ.get("STARFALL_PREVERIFIED_CI_HASH", "").strip()
+    if pre_hash and not force_refresh:
+        if str(TOOLS_DIR) not in sys.path:
+            sys.path.insert(0, str(TOOLS_DIR))
+        try:
+            from utils import compute_source_tree_sha256  # type: ignore[import-not-found]
+            if compute_source_tree_sha256(PACK_DIR) == pre_hash:
+                res = (True, f"preverified_ci_hash={pre_hash[:12]}")
+                _CI_CHECK_CACHE = res
+                return res
+        except Exception:
+            pass
+
     ci_script = TOOLS_DIR / "ci_check.py"
     if not ci_script.is_file():
         res = (False, f"Missing ci_check.py at {ci_script}")
@@ -54,7 +85,50 @@ def get_cached_ci_check_result(force_refresh: bool = False) -> tuple[bool, str]:
     ok = proc.returncode == 0 and "[OK] ci_check passed" in proc.stdout
     res = (ok, (proc.stdout + "\n" + proc.stderr).strip()[-300:])
     _CI_CHECK_CACHE = res
+    if ok:
+        if str(TOOLS_DIR) not in sys.path:
+            sys.path.insert(0, str(TOOLS_DIR))
+        try:
+            from utils import compute_source_tree_sha256  # type: ignore[import-not-found]
+            os.environ["STARFALL_PREVERIFIED_CI_HASH"] = compute_source_tree_sha256(PACK_DIR)
+        except Exception:
+            pass
     return res
+
+
+def kick_and_wait_auto_reconnect(
+    server: Any,
+    client: Any,
+    player_name: str,
+) -> tuple[dict[str, Any], bool]:
+    """Disconnect a connected Prism client via RCON kick, capture sb_empty_paused, and await DisconnectedScreen auto-rejoin."""
+    from probe_bridge import run_probe
+
+    run_probe(server, "set_test_players 0")
+    cursor_kick = server.log_cursor()
+    server.rcon_command(f"kick {player_name} E2E_RECONNECT_TEST")
+    server.wait_for_log(
+        rf"{player_name}.*(?:left the game|lost connection)",
+        timeout=12.0,
+        since_cursor=cursor_kick,
+    )
+    # Capture rejoin cursor BEFORE polling state so fast auto-reconnect can never be missed
+    cursor_rejoin = server.log_cursor()
+    st_empty = run_probe(server, "state")
+    for _ in range(20):
+        if bool(st_empty.get("sb_empty_paused")):
+            break
+        time.sleep(0.15)
+        st_empty = run_probe(server, "state")
+
+    rejoined = client.wait_for_server_join(server, since_cursor=cursor_rejoin, timeout_sec=35.0)
+    if not rejoined:
+        # Resilient fallback to cold relaunch if DisconnectedScreen auto-connect was interrupted
+        client.stop_client(wait_seconds=2.5)
+        cursor_rejoin = server.log_cursor()
+        client.launch()
+        rejoined = client.wait_for_server_join(server, since_cursor=cursor_rejoin, timeout_sec=150.0)
+    return st_empty, bool(rejoined)
 
 
 def reset_shared_server_state(
@@ -62,9 +136,11 @@ def reset_shared_server_state(
     player_name: str,
     mock_update_url: str | None = None,
     mock_update_srv: Any = None,
+    *,
+    skip_citadel: bool = True,
 ) -> None:
     """Cleanly isolate shared server state between merged T1 -> T2 -> T3 -> S2 suites."""
-    from probe_bridge import run_probe, wait_until_update_idle
+    from probe_bridge import run_probe, run_probe_batch, wait_until_update_idle
 
     wait_until_update_idle(server, timeout_sec=12.0)
     if mock_update_srv is not None:
@@ -79,24 +155,21 @@ def reset_shared_server_state(
         except Exception:
             pass
     try:
-        server.rcon_command("bastion campaign reset")
+        reset_cmd = "bastion campaign reset skip_citadel" if skip_citadel else "bastion campaign reset"
+        server.rcon_command(reset_cmd)
     except Exception:
         pass
     wait_server_ticks(server, 6)
-    try:
-        run_probe(server, "set_test_topo_seed 20260101")
-    except Exception:
-        pass
     try:
         server.rcon_command(f"effect clear {player_name}")
         server.rcon_command(f"effect give {player_name} minecraft:resistance 1200 4 true")
     except Exception:
         pass
+    test_players_val = 0
     try:
-        run_probe(server, f"reset_player_cds {player_name}")
-    except Exception:
-        pass
-    try:
+        st_cur = run_probe(server, "state")
+        if int(st_cur.get("playerCount", 0)) == 0:
+            test_players_val = 1
         p_chk = run_probe(server, f"player {player_name}")
         for _ in range(16):
             if p_chk.get("alive", False) is True and not p_chk.get("dead", False):
@@ -105,12 +178,19 @@ def reset_shared_server_state(
             p_chk = run_probe(server, f"player {player_name}")
     except Exception:
         pass
-    run_probe(server, f"clear_inv {player_name}")
-    run_probe(server, f"give_starter {player_name}")
-    run_probe(server, f"set_gamemode {player_name} survival")
-    run_probe(server, "set_daytime 4000")
-    run_probe(server, "set_test_players 0")
-    run_probe(server, f"tp_rel {player_name} 0 1 0 180 0")
+    run_probe_batch(
+        server,
+        [
+            "set_test_topo_seed 20260101",
+            f"reset_player_cds {player_name}",
+            f"clear_inv {player_name}",
+            f"give_starter {player_name}",
+            f"set_gamemode {player_name} survival",
+            "set_daytime 4000",
+            f"set_test_players {test_players_val}",
+            f"tp_rel {player_name} 0 1 0 180 0",
+        ],
+    )
     wait_ticks(4)
 
 
@@ -171,7 +251,7 @@ def execute_test_case(
     fn: Callable[[], tuple[bool, str]],
 ) -> dict[str, Any]:
     """Run a single test callable and catch unexpected harness exceptions cleanly."""
-    if not is_case_selected(test_id):
+    if not is_case_selected(test_id, tier=tier):
         return {
             "test_id": test_id,
             "tier": tier,

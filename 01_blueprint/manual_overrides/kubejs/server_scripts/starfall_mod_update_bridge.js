@@ -70,6 +70,16 @@ var _sb_updateState = {
 
 var _SB_HOT_COUNTDOWN_SEC = 30;
 
+function _sb_getHotCountdownSec(_sb_srv) {
+  try {
+    if (_sb_srv && _sb_srv.persistentData && _sb_srv.persistentData.contains("sb_test_hot_countdown_sec")) {
+      let _ov = Math.floor(Number(_sb_srv.persistentData.getInt("sb_test_hot_countdown_sec")));
+      if (_ov >= 1 && _ov <= 300) return _ov;
+    }
+  } catch (_eHcs) {}
+  return _SB_HOT_COUNTDOWN_SEC;
+}
+
 function _sb_hotNightBlocked(_sb_srv) {
   // Defer hot updates while a night siege can be running (players online, not paused).
   try {
@@ -101,15 +111,16 @@ function _sb_tickHotUpdate(_sb_srv, _sb_tick) {
     }
     let _sum = {};
     try { _sum = JSON.parse(_s.substring(6)); } catch (_eHj) {}
+    let _cdSec = _sb_getHotCountdownSec(_sb_srv);
     _st.hotFiles = Number(_sum.writes || 0) + Number(_sum.deletes || 0);
     _st.hotPhase = "countdown";
-    _st.hotCountdownSec = _SB_HOT_COUNTDOWN_SEC;
+    _st.hotCountdownSec = _cdSec;
     _st.hotLastTick = _sb_tick;
     _sb_srv.runCommandSilent("tellraw @a " + JSON.stringify([
       "",
       { "text": "\n[星殞熱更新] ", "color": "aqua", "bold": true },
       { "text": "v" + _sb_getBuildMeta().version + " -> v" + _st.hotVersion, "color": "gold", "bold": true },
-      { "text": " 只更動伺服器腳本/設定（" + _st.hotFiles + " 個檔案），" + _SB_HOT_COUNTDOWN_SEC + " 秒後自動套用，", "color": "white" },
+      { "text": " 只更動伺服器腳本/設定（" + _st.hotFiles + " 個檔案），" + _cdSec + " 秒後自動套用，", "color": "white" },
       { "text": "不重啟、不影響存檔。\n", "color": "green" },
       { "text": "客戶端：", "color": "gray" },
       { "text": _st.clientDesc + "  ", "color": (_st.clientNeed === "none") ? "green" : "yellow" },
@@ -123,9 +134,10 @@ function _sb_tickHotUpdate(_sb_srv, _sb_tick) {
   let _night = _sb_hotNightBlocked(_sb_srv);
   if (_st.hotPhase === "deferred") {
     if (_night) return;
+    let _cdSecDef = _sb_getHotCountdownSec(_sb_srv);
     _st.hotPhase = "countdown";
-    _st.hotCountdownSec = _SB_HOT_COUNTDOWN_SEC;
-    _sb_srv.tell("§b[星殞熱更新] §f天亮了，將於 §e" + _SB_HOT_COUNTDOWN_SEC + " 秒§f 後熱更新至 §ev" + _st.hotVersion + "§f（不重啟）。");
+    _st.hotCountdownSec = _cdSecDef;
+    _sb_srv.tell("§b[星殞熱更新] §f天亮了，將於 §e" + _cdSecDef + " 秒§f 後熱更新至 §ev" + _st.hotVersion + "§f（不重啟）。");
     return;
   }
   if (_night) {

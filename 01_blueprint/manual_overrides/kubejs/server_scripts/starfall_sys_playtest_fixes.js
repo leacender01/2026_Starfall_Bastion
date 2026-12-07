@@ -965,6 +965,8 @@ function _sb_m3BindPlaytestOverrides() {
   });
 }
 
+_sb_m3BindPlaytestOverrides();
+
 ServerEvents.loaded(_ev => {
   _sb_m3BindPlaytestOverrides();
 });

@@ -518,7 +518,20 @@ def build_pack(pack_name: str = "2026_Starfall_Bastion") -> dict[str, Any]:
             shutil.rmtree(win_long_path(stale_bp_dir))
     override_count = _overlay_manual_overrides(bp, (server_dir, client_dir))
 
-    # 7b. Sync first-party sidecar jar if built in 01_blueprint/sidecars/.../dist/
+    # 7b. Compile (when local JDK 21 + classpath jars exist; ~2ms when cached) & sync first-party sidecar jar
+    sidecar_script = bp / "sidecars" / "starfall_structurize_bridge" / "build_sidecar.py"
+    if os.path.isfile(win_long_path(sidecar_script)):
+        import importlib.util as _ilu_sc
+        _sc_spec = _ilu_sc.spec_from_file_location("starfall_build_sidecar", str(sidecar_script))
+        if _sc_spec is not None and _sc_spec.loader is not None:
+            _sc_mod = _ilu_sc.module_from_spec(_sc_spec)
+            _sc_spec.loader.exec_module(_sc_mod)
+            try:
+                if _sc_mod._collect_classpath_jars():
+                    _sc_mod.build_sidecar(sync_instances=False, update_mod_list=True, force=False)
+            except FileNotFoundError:
+                pass
+
     sidecar_jar = bp / "sidecars" / "starfall_structurize_bridge" / "dist" / "starfall_structurize_bridge-1.0.0.jar"
     sidecar_synced = False
     if os.path.isfile(win_long_path(sidecar_jar)):

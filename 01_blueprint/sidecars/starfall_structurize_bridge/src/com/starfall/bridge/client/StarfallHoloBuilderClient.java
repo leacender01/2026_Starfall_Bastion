@@ -178,6 +178,7 @@ public final class StarfallHoloBuilderClient {
     public static void init() {
         if (initialized) return;
         initialized = true;
+        StarfallHoloNetwork.setClientDamagedConsumer(StarfallHoloBuilderClient::applyDamagedGhosts);
         StarfallHoloNetwork.registerCorridorTelemetryConsumer(StarfallHoloBuilderClient::applyCorridorTelemetry);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderLevel);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderGui);

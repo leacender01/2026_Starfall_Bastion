@@ -8364,10 +8364,21 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target, _
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
   let _wfCfg = _sb_getWarfrontConfig(_sb_p.getString("sb_difficulty"));
-  _sb_p.putInt("sb_citadel_x", _cx + _wfCfg.citadelDist);
-  _sb_p.putInt("sb_citadel_z", _cz + _wfCfg.citadelDist);
-  _sb_p.putBoolean("sb_citadel_built", false);
-  _sb_p.putInt("sb_citadel_version", 0);
+  let _targetCitX = _cx + _wfCfg.citadelDist;
+  let _targetCitZ = _cz + _wfCfg.citadelDist;
+  let _keepExistingCitadel = Boolean(
+    _skipCitadelImmediate
+    && _sb_p.getBoolean("sb_citadel_built")
+    && _sb_p.getInt("sb_citadel_version") >= 3
+    && _sb_p.getInt("sb_citadel_built_x") === _targetCitX
+    && _sb_p.getInt("sb_citadel_built_z") === _targetCitZ
+  );
+  _sb_p.putInt("sb_citadel_x", _targetCitX);
+  _sb_p.putInt("sb_citadel_z", _targetCitZ);
+  if (!_keepExistingCitadel) {
+    _sb_p.putBoolean("sb_citadel_built", false);
+    _sb_p.putInt("sb_citadel_version", 0);
+  }
   _sb_p.putBoolean("sb_citadel_garrison_spawned", false);
   _sb_p.putInt("sb_citadel_turret_dead_mask", 0);
   _sb_p.putInt("sb_citadel_reinforce_waves", 0);
@@ -8407,8 +8418,34 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target, _
 
   _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, "calm", 0, true);
   _sb_clearBossbarsAndHostiles(_sb_srv, _sb_overworld, _sb_p, true);
-  if (!_skipCitadelImmediate) {
+  if (!_skipCitadelImmediate && !_keepExistingCitadel) {
     _sb_ensureCitadel(_sb_srv, _sb_overworld, _sb_p);
+  } else if (_keepExistingCitadel) {
+    let _citY = _sb_p.getInt("sb_citadel_built_y");
+    _sb_p.putInt("sb_citadel_y", _citY);
+    _sb_p.putBoolean("sb_citadel_barrier_down", false);
+    _sb_p.putBoolean("sb_citadel_road_connected", false);
+    _sb_p.putBoolean("sb_path_a_holdout_active", false);
+    _sb_p.putBoolean("sb_path_a_holdout_complete", false);
+    _sb_p.putBoolean("sb_citadel_icbm_impact", false);
+    _sb_p.putString("sb_citadel_pylon_hp_json", JSON.stringify({ "6": 2, "7": 2, "8": 2, "9": 2 }));
+    try {
+      _sb_safeSetBlock(_sb_overworld, _targetCitX, _citY - 1, _targetCitZ, "minecraft:redstone_block", "minecraft:redstone_block");
+      _sb_safeSetBlock(_sb_overworld, _targetCitX, _citY, _targetCitZ, "minecraft:beacon", "minecraft:beacon");
+      let _cs = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+      for (let _pi = 0; _pi < _cs.length; _pi++) {
+        let _px = _targetCitX + _cs[_pi][0] * 11;
+        let _pz = _targetCitZ + _cs[_pi][1] * 11;
+        _sb_safeSetBlock(_sb_overworld, _px, _citY + 10, _pz, "ballistix:laserturret", "minecraft:respawn_anchor");
+      }
+      if (typeof _sb_registerOrSpawnCbcTurret === "function") {
+        for (let _ci = 0; _ci < _cs.length; _ci++) {
+          _sb_registerOrSpawnCbcTurret(_sb_overworld, _sb_p, "citadel_aa_" + _ci, "enemy_aa", _targetCitX + _cs[_ci][0] * 26, _citY + 11, _targetCitZ + _cs[_ci][1] * 26, (_cs[_ci][1] < 0) ? "north" : "south", "citadel");
+        }
+        _sb_registerOrSpawnCbcTurret(_sb_overworld, _sb_p, "citadel_ag_0", "enemy_ag", _targetCitX + 18, _citY + 3, _targetCitZ - 18, "north", "citadel");
+        _sb_registerOrSpawnCbcTurret(_sb_overworld, _sb_p, "citadel_ag_1", "enemy_ag", _targetCitX - 18, _citY + 3, _targetCitZ + 18, "south", "citadel");
+      }
+    } catch (_eFastCit) {}
   }
   _sb_repairFortressGates(_sb_overworld, _cx, _cy, _cz, _sb_p.getInt("sb_wall_lv"));
   _sb_resetAllGateHp(_sb_srv, _sb_overworld, _sb_p);
@@ -10086,6 +10123,20 @@ ServerEvents.commandRegistry(_sb_ev => {
                   _sb_replyTarget(_pl, "§c僅限通關後或管理員可使用 /bastion campaign reset。");
                   return 0;
                 })
+                .then(
+                  _sb_Cmd.literal("skip_citadel")
+                    .requires(_src => _src.hasPermission(2))
+                    .executes(_sb_ctx => {
+                      let _src = _sb_ctx.source;
+                      let _s = _src.server;
+                      let _p = _s.persistentData;
+                      _sb_ensureDefaults(_p);
+                      let _pl = null;
+                      try { _pl = _src.player; } catch (_e) {}
+                      _sb_resetCampaignForReplay(_s, _s.overworld(), _p, _pl, true);
+                      return 1;
+                    })
+                )
             )
             .then(
               _sb_Cmd.literal("confirm")
@@ -13680,3 +13731,67 @@ PlayerEvents.chat(_sb_ev => {
   }
   if (_sb_handled) _sb_ev.cancel();
 });
+
+function _sb_resetHqToStarterT0(_sb_srv, _sb_lvl, _sb_p) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
+  let _cx = Number(_sb_p.getInt("sb_core_x"));
+  let _cy = Number(_sb_p.getInt("sb_core_y"));
+  let _cz = Number(_sb_p.getInt("sb_core_z"));
+  _sb_p.putInt("sb_core_lv", 1);
+  _sb_p.putInt("sb_core_max_hp", 1000);
+  _sb_p.putInt("sb_core_hp", 1000);
+  _sb_p.putInt("sb_wall_lv", 0);
+  _sb_p.putInt("sb_gate_lv", 0);
+  _sb_p.putInt("sb_power_lv", 0);
+  _sb_p.putInt("sb_power_built_lv", 0);
+  _sb_p.putInt("sb_power_hp", 100);
+  _sb_p.putBoolean("sb_b1_built", false);
+  _sb_p.putBoolean("sb_ae2_unlocked", false);
+  _sb_p.putInt("sb_ae2_lv", 0);
+  _sb_p.putBoolean("sb_gunsmith_unlocked", false);
+  _sb_p.putInt("sb_gunsmith_lv", 0);
+  _sb_p.putBoolean("sb_engineer_unlocked", false);
+  _sb_p.putBoolean("sb_medic_unlocked", false);
+  _sb_p.putBoolean("sb_tech_trader_unlocked", false);
+  _sb_p.putBoolean("sb_heavy_arms_unlocked", false);
+  _sb_p.putBoolean("sb_vehicle_unlocked", false);
+  _sb_p.putBoolean("sb_mffs_shield_built", false);
+  _sb_p.putInt("sb_mffs_lv", 0);
+  _sb_p.putBoolean("sb_mffs_field_on", false);
+  _sb_p.putBoolean("sb_minefield_built", false);
+  _sb_p.putInt("sb_ct_drone_lv", 0);
+  _sb_p.putBoolean("sb_ct_weather_shield", false);
+  _sb_p.putBoolean("sb_ct_cannon_built", false);
+  _sb_p.putBoolean("sb_ct_shipyard_built", false);
+  _sb_p.putString("sb_base_layout_json", "{}");
+  try {
+    let _allKeysR = _sb_p.getAllKeys().toArray();
+    for (let _ri = 0; _ri < _allKeysR.length; _ri++) {
+      let _rk = String(_allKeysR[_ri]);
+      if (_rk.indexOf("sb_rig_") === 0) _sb_p.remove(_rk);
+    }
+    _sb_srv.runCommandSilent("kill @e[type=!player,tag=sb_base_guard]");
+    _sb_srv.runCommandSilent("kill @e[type=!player,tag=sb_hired_guard]");
+    _sb_srv.runCommandSilent("kill @e[type=!player,tag=sb_tri_mob]");
+    _sb_srv.runCommandSilent("kill @e[type=!player,tag=sb_lane_friendly]");
+    _sb_srv.runCommandSilent("kill @e[type=!player,tag=sb_lane_enemy]");
+    if (typeof _sb_despawnCbcTurretsBySource === "function") {
+      _sb_despawnCbcTurretsBySource(_sb_lvl, _sb_p, "hq");
+    }
+    if (typeof _sb_buildCoreMonument === "function") _sb_buildCoreMonument(_sb_lvl, _cx, _cy, _cz);
+    if (typeof _sb_buildStarterCampT0 === "function") _sb_buildStarterCampT0(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz);
+    if (typeof _sb_resetAllGateHp === "function") _sb_resetAllGateHp(_sb_srv, _sb_lvl, _sb_p);
+    if (typeof _sb_syncBasePowerCapacity === "function") _sb_syncBasePowerCapacity(_sb_p, Number(_sb_srv.tickCount || 0));
+  } catch (_eRstHqT0) {}
+  return true;
+}
+
+// Immediately bind Priority-1 starfall_sys_*.js hooks/terminals synchronously on load & /reload (zero-tick window)
+try {
+  if (typeof _sb_registerM2Hooks === "function") _sb_registerM2Hooks();
+  if (typeof _sb_m5_initHooksAndBindings === "function") _sb_m5_initHooksAndBindings();
+  if (typeof _sb_m3BindHooksAndHandlers === "function") _sb_m3BindHooksAndHandlers();
+  if (typeof _sb_m3BindPlaytestOverrides === "function") _sb_m3BindPlaytestOverrides();
+  if (typeof _sb_registerM4TacticalHooks === "function") _sb_registerM4TacticalHooks();
+} catch (_eCoreHookSync) {}
+

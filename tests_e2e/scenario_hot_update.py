@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import sys
 import time
 import zipfile
@@ -33,7 +34,7 @@ from mock_update_server import MockUpdateServer  # noqa: E402
 from safety import rmtree_long, snapshot_d_server, verify_d_server_untouched  # noqa: E402
 from server_manager import IsolatedServerManager  # noqa: E402
 from update_classes import NEOFORGE_VERSION, compute_server_update_info  # noqa: E402
-from utils import read_json_utf8, win_long_path, write_json_utf8  # noqa: E402
+from utils import compute_build_fingerprint_info, read_json_utf8, win_long_path, write_json_utf8  # noqa: E402
 
 HOT_TMP_DIR = TESTS_E2E_DIR / "_tmp_hot_server"
 HOT_PORT, HOT_RCON = 25579, 25589
@@ -42,10 +43,14 @@ STALE = "zz_hot_e2e_stale.js"
 SCRIPTS_REL = "kubejs/server_scripts/"
 
 
-def marker_js(tag: str) -> str:
-    # Logs once on the first server tick after (re)load, proving the new script runs and that
-    # persistentData written at startup survived the hot /reload. Also disables Chunky boot pregen
-    # on the ephemeral _tmp_hot_server clone so worldgen cannot trigger ServerWatchdog during tests.
+def marker_js(tag: str, *, countdown_sec: int = 2) -> str:
+    # Logs once on the first server tick after (re)load, proving the new script runs, persistentData
+    # written at startup survived the hot /reload, and ALL _SB_TERMINAL_HANDLERS & _SB_HOOKS rebound cleanly.
+    cd_line = (
+        f"  event.server.persistentData.putInt(\"sb_test_hot_countdown_sec\", {int(countdown_sec)});\n"
+        if countdown_sec > 0
+        else ""
+    )
     return (
         "// HOT_E2E marker (tests_e2e/scenario_hot_update.py)\n"
         "try {\n"
@@ -55,7 +60,8 @@ def marker_js(tag: str) -> str:
         "} catch (_eHotPg0) {}\n"
         "ServerEvents.loaded(event => {\n"
         "  event.server.persistentData.putString(\"sb_test_hot_keep\", \"kept\");\n"
-        "  try {\n"
+        + cd_line
+        + "  try {\n"
         "    if (typeof _sb_bootPregenState === \"object\" && _sb_bootPregenState) {\n"
         "      _sb_bootPregenState.done = true;\n"
         "    }\n"
@@ -70,9 +76,13 @@ def marker_js(tag: str) -> str:
         "      _sb_bootPregenState.done = true;\n"
         "    }\n"
         "  } catch (_eHotPg2) {}\n"
-        "  if (_sb_hotE2eLogged) return;\n"
+        + cd_line
+        + "  if (_sb_hotE2eLogged) return;\n"
         "  _sb_hotE2eLogged = true;\n"
-        f"  console.info(\"[HOT_E2E] loaded v={tag} keep=\" + event.server.persistentData.getString(\"sb_test_hot_keep\"));\n"
+        "  let _tCnt = (typeof _SB_TERMINAL_HANDLERS === \"object\" && _SB_TERMINAL_HANDLERS) ? Object.keys(_SB_TERMINAL_HANDLERS).length : -1;\n"
+        "  let _rCnt = (typeof _SB_HOOKS === \"object\" && _SB_HOOKS && Array.isArray(_SB_HOOKS.buildRoadSegment)) ? _SB_HOOKS.buildRoadSegment.length : -1;\n"
+        "  let _pCnt = (typeof _SB_HOOKS === \"object\" && _SB_HOOKS && Array.isArray(_SB_HOOKS.playerTick)) ? _SB_HOOKS.playerTick.length : -1;\n"
+        f"  console.info(\"[HOT_E2E] loaded v={tag} keep=\" + event.server.persistentData.getString(\"sb_test_hot_keep\") + \" terms=\" + _tCnt + \" roadHooks=\" + _rCnt + \" playerHooks=\" + _pCnt);\n"
         "});\n"
     )
 
@@ -131,7 +141,9 @@ def build_release(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--keep", action="store_true", help="leave _tmp_hot_server for inspection")
+    ap.add_argument("--real-countdown", action="store_true", help="use production 30s hot countdown instead of 2s test override")
     args = ap.parse_args(argv)
+    cd_sec = 0 if args.real_countdown else 2
 
     t0 = time.monotonic()
     checks: list[dict[str, Any]] = []
@@ -151,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         srv.stage_clone(
             clean_world=True,
             build_meta_override={"manifest_url": mock.manifest_url},
-            extra_server_scripts={MARKER: marker_js("pre"), STALE: "// HOT_E2E stale script (must be pruned)\n"},
+            extra_server_scripts={MARKER: marker_js("pre", countdown_sec=cd_sec), STALE: "// HOT_E2E stale script (must be pruned)\n"},
         )
         meta_path = HOT_TMP_DIR / "config" / "starfall_build_meta.json"
         for leftover in ("_hot_backups", "_hot_staging", "tools"):
@@ -176,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
 
         manifest_a = build_release(
             base_files, base_meta, ver_a,
-            {SCRIPTS_REL + MARKER: marker_js("A")}, {SCRIPTS_REL + STALE}, mock.port, mock,
+            {SCRIPTS_REL + MARKER: marker_js("A", countdown_sec=cd_sec)}, {SCRIPTS_REL + STALE}, mock.port, mock,
         )
         mock.configure(raw_body=manifest_a)
 
@@ -193,6 +205,15 @@ def main(argv: list[str] | None = None) -> int:
                 "H2",
                 "new marker script active and persistentData kept across /reload",
                 lambda: ("[HOT_E2E] loaded v=A keep=kept" in log_txt, "marker A line present" if "v=A" in log_txt else "no v=A line"),
+            )
+            m_hooks_a = re.search(r"\[HOT_E2E\] loaded v=A keep=kept terms=(\d+) roadHooks=(\d+) playerHooks=(\d+)", log_txt)
+            check(
+                "H2b",
+                "all 20 _SB_TERMINAL_HANDLERS and _SB_HOOKS rebound idempotently across /reload",
+                lambda: (
+                    bool(m_hooks_a and int(m_hooks_a.group(1)) >= 20 and int(m_hooks_a.group(2)) >= 1 and int(m_hooks_a.group(3)) >= 1),
+                    m_hooks_a.group(0) if m_hooks_a else "missing hook telemetry line",
+                ),
             )
             meta_now = read_json_utf8(meta_path)
             check("H3", "build meta bumped to A", lambda: (meta_now.get("version") == ver_a, f"version={meta_now.get('version')}"))
@@ -221,14 +242,18 @@ def main(argv: list[str] | None = None) -> int:
             fail_line = srv.wait_for_log(r"熱更新失敗|熱更新完成", timeout=150.0, since_cursor=cur_b)
             check("H6", "broken release B detected", lambda: (bool(fail_line and "熱更新失敗" in fail_line), str(fail_line)[:200]))
             reloaded = srv.wait_for_log(r"\[HOT_E2E\] loaded v=A", timeout=60.0, since_cursor=cur_b)
+            m_hooks_rb = re.search(r"terms=(\d+) roadHooks=(\d+) playerHooks=(\d+)", str(reloaded or ""))
             meta_rb = read_json_utf8(meta_path)
             marker_txt = (HOT_TMP_DIR / "kubejs" / "server_scripts" / MARKER).read_text(encoding="utf-8")
             check(
                 "H7",
-                "rolled back to A (meta, marker script, clean reload)",
+                "rolled back to A (meta, marker script, clean reload, hooks rebound)",
                 lambda: (
-                    meta_rb.get("version") == ver_a and "v=A" in marker_txt and bool(reloaded),
-                    f"meta={meta_rb.get('version')} marker_A={'v=A' in marker_txt} reloaded={bool(reloaded)}",
+                    meta_rb.get("version") == ver_a
+                    and "v=A" in marker_txt
+                    and bool(reloaded)
+                    and bool(m_hooks_rb and int(m_hooks_rb.group(1)) >= 20 and int(m_hooks_rb.group(2)) >= 1 and int(m_hooks_rb.group(3)) >= 1),
+                    f"meta={meta_rb.get('version')} marker_A={'v=A' in marker_txt} reloaded={str(reloaded)[-90:] if reloaded else False}",
                 ),
             )
             blocked = HOT_TMP_DIR / "_hot_backups" / f"hot_blocked_{ver_b}"
@@ -243,9 +268,12 @@ def main(argv: list[str] | None = None) -> int:
     check("H10", "D:\\server untouched", lambda: (bool(d_after["ok"]), "; ".join(d_after.get("diffs", [])[:3]) or "clean"))
 
     ok = all(c["ok"] for c in checks)
+    fp_stamps = compute_build_fingerprint_info(PACK)
     report = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "ok": ok,
+        "build_fingerprint": fp_stamps["build_fingerprint"],
+        "source_tree_sha256": fp_stamps["source_tree_sha256"],
         "elapsed_sec": round(time.monotonic() - t0, 1),
         "checks": checks,
     }

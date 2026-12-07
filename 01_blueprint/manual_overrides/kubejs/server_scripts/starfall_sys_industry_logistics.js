@@ -3440,7 +3440,7 @@ function _sb_m3BindHooksAndHandlers() {
     if (!_pl || !_lvl) return { ok: false };
     let _Br = _sb_m3BridgeCls();
     if (!_Br) return { ok: false, reason: "NO_BRIDGE" };
-    let _now = _p.contains("sb_m3_active_ticks") ? Number(_p.getLong("sb_m3_active_ticks")) : Number(_lvl.getGameTime());
+    let _now = _p.contains("sb_m3_active_ticks") ? Number(_p.getLong("sb_m3_active_ticks")) : Number(_srv ? _srv.tickCount : 0);
     let _cdKey = "sb_tow_cd_" + String(_pl.uuid);
     let _cdUntil = _p.contains(_cdKey) ? Number(_p.getLong(_cdKey)) : 0;
     if (_now < _cdUntil) {
@@ -3456,7 +3456,7 @@ function _sb_m3BindHooksAndHandlers() {
     for (let _i = 0; _i < _list.size(); _i++) {
       let _v = _list.get(_i);
       if (!_v) continue;
-      let _vu = String(_v.getUUID());
+      let _vu = _sb_m3EntityUuid(_v);
       if (_reqUuid && _vu !== _reqUuid) continue;
       let _st = String(_Br.canRemoteTowVehicle(_lvl, _v, _now));
       if (_st !== "OK") {
@@ -3489,11 +3489,12 @@ function _sb_m3BindHooksAndHandlers() {
     } catch (_eQ) { _queue = []; }
     if (!Array.isArray(_queue)) _queue = [];
     let _completeTick = _now + 700; // 35s tow duration (30-45s spec)
-    _queue.push({ uuid: String(_target.getUUID()), playerUuid: String(_pl.uuid), completeAt: _completeTick });
+    let _tUuid = _sb_m3EntityUuid(_target);
+    _queue.push({ uuid: _tUuid, playerUuid: String(_pl.uuid), completeAt: _completeTick });
     _p.putString("sb_tow_queue_json", JSON.stringify(_queue));
     _p.putLong(_cdKey, _now + 4800); // 4 minutes cooldown (3-5m spec)
     _pl.tell("§b[車庫遠端拖吊啟動] §f拖吊作業進行中，預計 §e35 秒§f後將空載具送回主堡車場！");
-    return { ok: true, etaSec: 35, vehicleUuid: String(_target.getUUID()) };
+    return { ok: true, etaSec: 35, vehicleUuid: _tUuid };
   };
 
   // 5. Garage Vehicle Spawn Handler (Independent Player Fleet Cap)
@@ -3975,7 +3976,7 @@ function _sb_m3TickAutoRefuelAndTow(_srv, _lvl, _p, _ops, _now) {
           }
           let _matched = null;
           for (let _vi = 0; _vi < _vehs.size(); _vi++) {
-            if (String(_vehs.get(_vi).getUUID()) === String(_job.uuid)) {
+            if (_sb_m3EntityUuid(_vehs.get(_vi)) === String(_job.uuid)) {
               _matched = _vehs.get(_vi);
               break;
             }
@@ -3993,15 +3994,38 @@ function _sb_m3TickAutoRefuelAndTow(_srv, _lvl, _p, _ops, _now) {
   }
 }
 
+function _sb_m3EntityUuid(_e) {
+  if (!_e) return "";
+  try {
+    if (_e.uuid != null) return String(_e.uuid);
+  } catch (_eu1) {}
+  try {
+    if (typeof _e.getUUID === "function") return String(_e.getUUID());
+  } catch (_eu2) {}
+  return "";
+}
+
+function _sb_m3EntityId(_e) {
+  if (!_e) return -1;
+  try {
+    if (typeof _e.id === "number") return Math.floor(_e.id);
+  } catch (_ei1) {}
+  try {
+    if (typeof _e.getId === "function") return Math.floor(Number(_e.getId()));
+  } catch (_ei2) {}
+  return -1;
+}
+
 function _sb_m3TickVtolDrones(_srv, _lvl, _p) {
   let _Hot = _sb_m3HotpathsCls();
   let _Holo = _sb_m3HoloNetCls();
   let _HM = _sb_v070_2_cls("net.minecraft.world.level.levelgen.Heightmap$Types");
   let _AABB = _sb_v070_2_cls("net.minecraft.world.phys.AABB");
   let _Living = _sb_v070_2_cls("net.minecraft.world.entity.LivingEntity");
+  let _Vec3 = _sb_v070_2_cls("net.minecraft.world.phys.Vec3");
   let _ArrayList = _sb_v070_2_cls("java.util.ArrayList");
   let _Integer = _sb_v070_2_cls("java.lang.Integer");
-  if (!_HM || !_AABB || !_Living) return;
+  if (!_HM || !_AABB || !_Living || !_Vec3) return;
 
   let _spottedIds = new _ArrayList();
   let _pls = _srv.players;
@@ -4019,18 +4043,20 @@ function _sb_m3TickVtolDrones(_srv, _lvl, _p) {
       let _isTaggedDrone = false;
       try { _isTaggedDrone = Boolean(_dr.tags && (_dr.tags.contains("sb_ct_drone") || _dr.tags.contains("sb_combat_drone"))); } catch (_eDt) {}
       if (_did !== "celestech:combat_drone" && !_isTaggedDrone) continue;
-      let _duuid = String(_dr.getUUID());
-      if (_seenDrones[_duuid]) continue;
+      let _duuid = _sb_m3EntityUuid(_dr);
+      if (!_duuid || _seenDrones[_duuid]) continue;
       _seenDrones[_duuid] = true;
 
       // Enforce 18-22m VTOL clearance flight layer (clears MFFS shields cleanly)
       let _groundY = Number(_lvl.getHeight(_HM.MOTION_BLOCKING_NO_LEAVES, Math.floor(_dr.x), Math.floor(_dr.z)));
       let _targetAlt = _groundY + 20.0;
       let _dy = _targetAlt - Number(_dr.y);
-      let _motion = _dr.getDeltaMovement();
+      let _motion = _dr.deltaMovement || (typeof _dr.getDeltaMovement === "function" ? _dr.getDeltaMovement() : null);
+      let _mx = _motion ? Number(typeof _motion.x === "function" ? _motion.x() : _motion.x) : 0.0;
+      let _mz = _motion ? Number(typeof _motion.z === "function" ? _motion.z() : _motion.z) : 0.0;
       let _vy = Math.max(-0.22, Math.min(0.28, _dy * 0.08));
       if (Math.abs(_dy) > 1.2) {
-        _dr.setDeltaMovement(_motion.x, _vy, _motion.z);
+        _dr.setDeltaMovement(new _Vec3(_mx, _vy, _mz));
         _dr.hurtMarked = true;
       }
 
@@ -4040,7 +4066,8 @@ function _sb_m3TickVtolDrones(_srv, _lvl, _p) {
         for (let _ti = 0; _ti < _targets.size(); _ti++) {
           let _tg = _targets.get(_ti);
           if (_tg && _tg.isAlive() && _Hot.isHostileEnemy(_tg)) {
-            _spottedIds.add(_Integer.valueOf(_tg.getId()));
+            let _tid = _sb_m3EntityId(_tg);
+            if (_tid >= 0) _spottedIds.add(_Integer.valueOf(_tid));
           }
         }
       }
@@ -4056,6 +4083,8 @@ function _sb_m3TickVtolDrones(_srv, _lvl, _p) {
     }
   }
 }
+
+_sb_m3BindHooksAndHandlers();
 
 ServerEvents.loaded(_ev => {
   _sb_m3BindHooksAndHandlers();

@@ -21,14 +21,27 @@ def build_server_probe_js() -> str:
     return read_text_utf8(PROBES_DIR / "server_probe.js")
 
 
-def build_client_probe_js(*, target_server: str = "127.0.0.1:25577", capture_visual_qa: bool = False) -> str:
+def build_client_probe_js(
+    *,
+    target_server: str = "127.0.0.1:25577",
+    capture_visual_qa: bool = False,
+    shot_ids: list[str] | set[str] | None = None,
+) -> str:
     """Return ephemeral client_scripts/_e2e_probe_cli.js (source: tests_e2e/probes/client_probe.js)."""
     cap_flag = "true" if capture_visual_qa else "false"
+    body = read_text_utf8(PROBES_DIR / "client_probe.js")
+    if shot_ids:
+        wanted = sorted({str(s).strip() for s in shot_ids if str(s).strip()})
+        body += (
+            "\n// Targeted --shots filter\n"
+            f"var _E2E_SHOT_FILTER = {json.dumps(wanted)};\n"
+            "_E2E_SHOTS = _E2E_SHOTS.filter(s => _E2E_SHOT_FILTER.indexOf(s.id) !== -1);\n"
+        )
     return (
         "// Ephemeral E2E client probe (auto-restored in finally)\n"
         f"let _e2e_targetAddr = {json.dumps(target_server)};\n"
         f"let _e2e_captureEnabled = {cap_flag};\n"
-        + read_text_utf8(PROBES_DIR / "client_probe.js")
+        + body
     )
 
 
@@ -54,6 +67,48 @@ def run_probe(server: IsolatedServerManager, subcmd: str, *, log_wait_sec: float
     if matched is not None:
         return parse_probe_json(matched)
     raise RuntimeError(f"e2e_probe '{subcmd}' returned no JSON marker (rcon={resp!r})")
+
+
+def run_probe_batch(
+    server: IsolatedServerManager,
+    subcmds: list[str],
+    *,
+    log_wait_sec: float = 30.0,
+) -> list[dict[str, Any]]:
+    """Execute multiple probe subcommands in a single RCON round-trip via `e2e_probe batch`."""
+    cleaned = [c.strip() for c in subcmds if c and c.strip()]
+    if not cleaned:
+        return []
+    joined = "|".join(cleaned)
+    # RCON max packet payload is ~1446 bytes; chunk into safe <=1100-char batches automatically
+    results: list[dict[str, Any]] = []
+    if len(joined.encode("utf-8")) <= 1100 and all("|" not in c for c in cleaned):
+        res = run_probe(server, f"batch {joined}", log_wait_sec=log_wait_sec)
+        items = res.get("results")
+        if isinstance(items, list) and len(items) == len(cleaned):
+            return [dict(x) if isinstance(x, dict) else {"ok": False, "raw": x} for x in items]
+        raise RuntimeError(f"e2e_probe batch count mismatch: expected {len(cleaned)}, got {res}")
+
+    cur_chunk: list[str] = []
+    cur_bytes = 0
+    for cmd in cleaned:
+        if "|" in cmd:
+            if cur_chunk:
+                results.extend(run_probe_batch(server, cur_chunk, log_wait_sec=log_wait_sec))
+                cur_chunk = []
+                cur_bytes = 0
+            results.append(run_probe(server, cmd, log_wait_sec=log_wait_sec))
+            continue
+        b_len = len(cmd.encode("utf-8")) + 1
+        if cur_chunk and (cur_bytes + b_len > 1100):
+            results.extend(run_probe_batch(server, cur_chunk, log_wait_sec=log_wait_sec))
+            cur_chunk = []
+            cur_bytes = 0
+        cur_chunk.append(cmd)
+        cur_bytes += b_len
+    if cur_chunk:
+        results.extend(run_probe_batch(server, cur_chunk, log_wait_sec=log_wait_sec))
+    return results
 
 
 def read_playerrevive_config(server: IsolatedServerManager) -> dict[str, Any]:

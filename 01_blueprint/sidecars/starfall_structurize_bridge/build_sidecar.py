@@ -25,6 +25,7 @@ from utils import (  # noqa: E402
     configure_utf8_stdio,
     copy_file_long,
     ensure_dir,
+    get_tool_cache_dir,
     read_json_utf8,
     scan_local_java_paths,
     win_long_path,
@@ -205,9 +206,43 @@ def _write_deterministic_jar(cls_dir: Path, toml_path: Path, dist_jar: Path) -> 
     os.replace(win_long_path(tmp_jar), win_long_path(dist_jar))
 
 
-def build_sidecar(*, sync_instances: bool = True, update_mod_list: bool = True) -> dict[str, Any]:
+def _compute_sidecar_input_fingerprint(java_srcs: list[Path], toml_path: Path) -> str:
+    h = hashlib.sha256()
+    meta_files = [
+        Path(__file__).resolve(),
+        toml_path,
+        SIDECAR_DIR / "starfall_structurize_bridge.mixins.json",
+        SIDECAR_DIR / "shouldersurfing_plugin.json",
+        BP_DIR / "mod_list.json",
+    ]
+    for mf in meta_files:
+        if os.path.isfile(win_long_path(mf)):
+            rel = mf.name
+            if mf.name == "mod_list.json":
+                # Hash mod_list excluding our own sidecar sha1 entry so updating sha1 doesn't self-invalidate
+                ml = read_json_utf8(mf)
+                mods_clean = [
+                    {k: v for k, v in m.items() if not (m.get("slug") == "starfall-structurize-bridge" and k == "sha1")}
+                    for m in ml.get("mods", [])
+                    if isinstance(m, dict)
+                ]
+                h.update(b"mod_list:")
+                h.update(json.dumps(mods_clean, sort_keys=True).encode("utf-8"))
+            else:
+                h.update(f"M:{rel}:{_compute_sha1(mf)}\n".encode("utf-8"))
+    for js in java_srcs:
+        rel_j = js.relative_to(SIDECAR_DIR).as_posix()
+        h.update(f"J:{rel_j}:{_compute_sha1(js)}\n".encode("utf-8"))
+    return h.hexdigest()
+
+
+def build_sidecar(
+    *,
+    sync_instances: bool = True,
+    update_mod_list: bool = True,
+    force: bool = False,
+) -> dict[str, Any]:
     """Compile all sidecar Java sources, package jar, update mod_list.json sha1, and sync instances."""
-    javac_exe = find_jdk21_javac()
     src_dir = SIDECAR_DIR / "src"
     toml_path = SIDECAR_DIR / "META-INF" / "neoforge.mods.toml"
     if not os.path.isfile(win_long_path(toml_path)):
@@ -216,6 +251,56 @@ def build_sidecar(*, sync_instances: bool = True, update_mod_list: bool = True) 
     java_srcs = sorted(src_dir.rglob("*.java"))
     if not java_srcs:
         raise FileNotFoundError(f"No .java files found under {src_dir}")
+
+    dist_jar = SIDECAR_DIR / "dist" / JAR_NAME
+    cache_path = get_tool_cache_dir(PACK_ROOT) / "sidecar_build_cache.json"
+    input_fp = _compute_sidecar_input_fingerprint(java_srcs, toml_path)
+
+    if not force and os.path.isfile(win_long_path(dist_jar)) and os.path.isfile(win_long_path(cache_path)):
+        try:
+            cached = read_json_utf8(cache_path)
+            cur_jar_sha1 = _compute_sha1(dist_jar)
+            if (
+                isinstance(cached, dict)
+                and cached.get("input_fingerprint") == input_fp
+                and cached.get("jar_sha1") == cur_jar_sha1
+            ):
+                if update_mod_list:
+                    mod_list_path = BP_DIR / "mod_list.json"
+                    if os.path.isfile(win_long_path(mod_list_path)):
+                        ml = read_json_utf8(mod_list_path)
+                        dirty_ml = False
+                        for m in ml.get("mods", []):
+                            if isinstance(m, dict) and (
+                                m.get("slug") == "starfall-structurize-bridge" or m.get("filename") == JAR_NAME
+                            ):
+                                if str(m.get("sha1") or "").lower() != cur_jar_sha1:
+                                    m["sha1"] = cur_jar_sha1
+                                    dirty_ml = True
+                        if dirty_ml:
+                            write_json_utf8(mod_list_path, ml)
+                synced_c: list[str] = []
+                if sync_instances:
+                    for side in ("server", "client"):
+                        mods_dir = PACK_ROOT / "03_instance" / side / "mods"
+                        if os.path.isdir(win_long_path(mods_dir)):
+                            dst = mods_dir / JAR_NAME
+                            copy_file_long(dist_jar, dst)
+                            synced_c.append(str(dst))
+                return {
+                    "ok": True,
+                    "cached": True,
+                    "java_files": len(java_srcs),
+                    "class_files": int(cached.get("class_files") or 0),
+                    "jar_path": str(dist_jar),
+                    "size_bytes": os.path.getsize(win_long_path(dist_jar)),
+                    "sha1": cur_jar_sha1,
+                    "synced": synced_c,
+                }
+        except Exception:
+            pass
+
+    javac_exe = find_jdk21_javac()
 
     jars = _collect_classpath_jars()
     if not jars:
@@ -306,8 +391,22 @@ def build_sidecar(*, sync_instances: bool = True, update_mod_list: bool = True) 
                 copy_file_long(dist_jar, dst)
                 synced.append(str(dst))
 
+    try:
+        write_json_utf8(
+            cache_path,
+            {
+                "input_fingerprint": input_fp,
+                "jar_sha1": sha1,
+                "class_files": class_count,
+                "java_files": len(java_srcs),
+            },
+        )
+    except Exception:
+        pass
+
     return {
         "ok": True,
+        "cached": False,
         "java_files": len(java_srcs),
         "class_files": class_count,
         "jar_path": str(dist_jar),
@@ -322,9 +421,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build starfall_structurize_bridge sidecar jar.")
     parser.add_argument("--no-sync", action="store_true", help="Do not copy jar into 03_instance/{server,client}/mods.")
     parser.add_argument("--no-modlist", action="store_true", help="Do not update sha1 in 01_blueprint/mod_list.json.")
+    parser.add_argument("--force", action="store_true", help="Bypass input fingerprint cache and recompile unconditionally.")
     args = parser.parse_args(argv)
 
-    res = build_sidecar(sync_instances=not args.no_sync, update_mod_list=not args.no_modlist)
+    res = build_sidecar(
+        sync_instances=not args.no_sync,
+        update_mod_list=not args.no_modlist,
+        force=args.force,
+    )
     print(f"[OK] build_sidecar: {json.dumps(res, ensure_ascii=False)}")
     return 0
 

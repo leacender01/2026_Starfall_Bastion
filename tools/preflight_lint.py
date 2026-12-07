@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,11 +19,16 @@ if str(ENGINE_DIR) not in sys.path:
 
 from truth_dump import parse_symbol_map  # noqa: E402
 from utils import (  # noqa: E402
+    PACK_ROOT,
     PACKS_DIR,
     configure_utf8_stdio,
     find_node_exe,
+    get_removed_mod_namespaces,
+    get_tool_cache_dir,
+    read_json_utf8,
     read_utf8,
     win_long_path,
+    write_json_utf8,
 )
 
 _CREATE_NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -85,28 +91,117 @@ def check_snbt_syntax(text: str) -> list[str]:
     return errors
 
 
+_NODE_BATCH_VM_SCRIPT = (
+    "const vm=require('vm'),fs=require('fs');"
+    "const items=JSON.parse(fs.readFileSync(0,'utf8'));"
+    "const out={};"
+    "for(const it of items){"
+    "try{new vm.Script(it.code,{filename:it.rel});out[it.sha1]='';}"
+    "catch(e){out[it.sha1]=String((e&&e.stack)||e);}"
+    "}"
+    "process.stdout.write(JSON.stringify(out));"
+)
+_JS_SYNTAX_MEM_CACHE: dict[str, str] | None = None
+
+
+def _load_js_syntax_cache() -> dict[str, str]:
+    global _JS_SYNTAX_MEM_CACHE
+    if _JS_SYNTAX_MEM_CACHE is not None:
+        return _JS_SYNTAX_MEM_CACHE
+    cache_p = get_tool_cache_dir(PACK_ROOT) / "js_syntax_cache.json"
+    if os.path.isfile(win_long_path(cache_p)):
+        try:
+            raw = read_json_utf8(cache_p)
+            if isinstance(raw, dict):
+                _JS_SYNTAX_MEM_CACHE = {str(k): str(v) for k, v in raw.items()}
+                return _JS_SYNTAX_MEM_CACHE
+        except Exception:
+            pass
+    _JS_SYNTAX_MEM_CACHE = {}
+    return _JS_SYNTAX_MEM_CACHE
+
+
+def _save_js_syntax_cache(cache: dict[str, str]) -> None:
+    cache_p = get_tool_cache_dir(PACK_ROOT) / "js_syntax_cache.json"
+    try:
+        # Keep bounded to recent 1000 hashes
+        if len(cache) > 1000:
+            keys = list(cache.keys())[-800:]
+            trimmed = {k: cache[k] for k in keys}
+            cache.clear()
+            cache.update(trimmed)
+        write_json_utf8(cache_p, cache)
+    except Exception:
+        pass
+
+
+def lint_js_sources_batch(items: list[tuple[str | Path, str]]) -> list[str]:
+    """Syntax-check multiple (rel_name, js_source) pairs in a single Node vm.Script batch with SHA-1 caching."""
+    if not items:
+        return []
+    node_exe = find_node_exe()
+    if not node_exe:
+        return [f"{rel}: node.exe not found for JS syntax check" for rel, _ in items]
+
+    cache = _load_js_syntax_cache()
+    to_eval: list[dict[str, str]] = []
+    seen_pending: set[str] = set()
+    item_hashes: list[tuple[str, str]] = []
+    eval_errors: dict[str, str] = {}
+
+    for rel, code in items:
+        rel_str = str(rel)
+        # Strip optional shebang line just like `node --check`
+        norm_code = code.split("\n", 1)[1] if code.startswith("#!") and "\n" in code else code
+        digest = hashlib.sha1(norm_code.encode("utf-8", errors="surrogatepass")).hexdigest()
+        item_hashes.append((rel_str, digest))
+        if cache.get(digest) != "" and digest not in seen_pending:
+            seen_pending.add(digest)
+            to_eval.append({"sha1": digest, "rel": rel_str, "code": norm_code})
+
+    if to_eval:
+        proc = subprocess.run(
+            [node_exe, "-e", _NODE_BATCH_VM_SCRIPT],
+            input=json.dumps(to_eval, ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=45,
+            creationflags=_CREATE_NO_WINDOW,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout).strip()[:400]
+            return [f"node batch vm.Script failed (rc={proc.returncode}): {detail}"]
+        parsed = json.loads(proc.stdout or "{}")
+        cache_updated = False
+        for k, v in parsed.items():
+            key_s = str(k)
+            val_s = str(v or "")
+            if val_s == "":
+                cache[key_s] = ""
+                cache_updated = True
+            else:
+                eval_errors[key_s] = val_s
+        if cache_updated:
+            _save_js_syntax_cache(cache)
+
+    errors: list[str] = []
+    for rel_str, digest in item_hashes:
+        err_msg = eval_errors.get(digest, "")
+        if err_msg:
+            errors.append(f"{rel_str}: {err_msg}")
+    return errors
+
+
 def lint_single_file(file_path: Path, base_dir: Path | None = None) -> tuple[str | None, str | None]:
     """Lint a single .js, .json, or .snbt file, returning (kind, error_or_none)."""
     suffix = file_path.suffix.lower()
     rel = str(file_path.relative_to(base_dir)) if base_dir else str(file_path)
 
     if suffix == ".js":
-        node_exe = find_node_exe()
-        if not node_exe:
-            return "js", f"{rel}: node.exe not found for JS syntax check"
-        proc = subprocess.run(
-            [node_exe, "--check", str(file_path)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=15,
-            creationflags=_CREATE_NO_WINDOW,
-        )
-        if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout).strip()
-            return "js", f"{rel}: {detail}"
-        return "js", None
+        errs = lint_js_sources_batch([(rel, read_utf8(file_path))])
+        return "js", (errs[0] if errs else None)
 
     if suffix == ".json":
         try:
@@ -125,22 +220,31 @@ def lint_single_file(file_path: Path, base_dir: Path | None = None) -> tuple[str
 
 
 def lint_directory(target_dir: Path) -> dict[str, Any]:
-    """Lint all .js, .json, and .snbt files under target_dir."""
+    """Lint all .js, .json, and .snbt files under target_dir using batched JS vm.Script compilation."""
     abs_dir = Path(os.path.abspath(os.fspath(target_dir)))
     if not os.path.isdir(win_long_path(abs_dir)):
         raise FileNotFoundError(f"Lint target directory does not exist: {abs_dir}")
 
     errors: list[str] = []
     checked = {"js": 0, "json": 0, "snbt": 0}
+    js_batch: list[tuple[str, str]] = []
 
     for file_path in sorted(abs_dir.rglob("*")):
         if not os.path.isfile(win_long_path(file_path)):
             continue
-        kind, err = lint_single_file(file_path, base_dir=abs_dir)
-        if kind is not None:
-            checked[kind] += 1
-        if err is not None:
-            errors.append(err)
+        suffix = file_path.suffix.lower()
+        if suffix == ".js":
+            checked["js"] += 1
+            js_batch.append((str(file_path.relative_to(abs_dir)), read_utf8(file_path)))
+        elif suffix in (".json", ".snbt"):
+            kind, err = lint_single_file(file_path, base_dir=abs_dir)
+            if kind is not None:
+                checked[kind] += 1
+            if err is not None:
+                errors.append(err)
+
+    if js_batch:
+        errors.extend(lint_js_sources_batch(js_batch))
 
     return {
         "ok": len(errors) == 0,
@@ -180,33 +284,7 @@ _SKIP_NAMESPACES: frozenset[str] = frozenset({
     "c",
 })
 
-_REMOVED_MOD_NAMESPACES: frozenset[str] = frozenset({
-    "structurize",
-    "buildinggadgets2",
-    "tempad",
-    "blockui",
-    "domum_ornamentum",
-    "sophisticatedbackpacks",
-    "sophisticatedcore",
-    "ftbultimine",
-    "bridgingmod",
-    "ftbessentials",
-    "ftbquests",
-    "ftbchunks",
-    "ftbteams",
-    "ftblibrary",
-    "abandoned_city_buildings",
-    "recruits",
-    "corpse",
-    "lootr",
-    "craftingtweaks",
-    "polymorph",
-    "longerdays",
-    "roadweaver",
-    "incontrol",
-    "hordes",
-    "atlaslib",
-})
+_REMOVED_MOD_NAMESPACES: frozenset[str] = get_removed_mod_namespaces(PACK_ROOT)
 
 _KNOWN_VANILLA_AND_NON_LANG_IDS: frozenset[str] = frozenset({
     "minecraft:air",
@@ -470,6 +548,7 @@ def lint_registry_ids_in_overrides(
         for rel, body in extra_texts.items():
             targets.append((rel, body))
 
+    removed_mod_ns = get_removed_mod_namespaces(pack_dir)
     errors: list[str] = []
     refs_checked = 0
     for rel, body in targets:
@@ -485,7 +564,7 @@ def lint_registry_ids_in_overrides(
                     candidates.append(ym.group(1))
             for cand in candidates:
                 ns, path = cand.split(":", 1)
-                if ns in _REMOVED_MOD_NAMESPACES:
+                if ns in removed_mod_ns:
                     if "/" in path or "." in path or cand.endswith("_") or cand.endswith("-"):
                         continue
                     errors.append(f"{rel}:{lineno}: removed-mod registry ID '{cand}'")
@@ -873,7 +952,12 @@ def _scan_tokens_no_undef(
             k += 1
         return pnames
 
+    var_hoist_memo: dict[int, set[str]] = {}
+
     def _collect_block_var_hoists(open_brace_idx: int) -> set[str]:
+        cached_h = var_hoist_memo.get(open_brace_idx)
+        if cached_h is not None:
+            return cached_h
         hoisted: set[str] = set(block_hoist_cache.get(open_brace_idx, set()))
         k = open_brace_idx + 1
         depth = 1
@@ -899,6 +983,7 @@ def _scan_tokens_no_undef(
                 if k + 1 < n and tokens[k + 1][0] == "ID":
                     hoisted.add(tokens[k + 1][1])
             k += 1
+        var_hoist_memo[open_brace_idx] = hoisted
         return hoisted
 
     # Precompute all arrow-expr vs arrow-block ranges? We handle expression arrows inline by pushing a local scope.
@@ -1072,31 +1157,75 @@ def lint_kubejs_no_undef(
 ) -> dict[str, Any]:
     """Blind-Spot Check C: scope-aware static undefined-identifier scan for server_scripts & client_scripts."""
     kubejs_dir = pack_dir / "01_blueprint" / "manual_overrides" / "kubejs"
+    cache_p = get_tool_cache_dir(pack_dir) / "no_undef_cache.json"
+    cache_data: dict[str, Any] = {}
+    if not extra_js_texts and os.path.isfile(win_long_path(cache_p)):
+        try:
+            loaded = read_json_utf8(cache_p)
+            if isinstance(loaded, dict):
+                cache_data = loaded
+        except Exception:
+            cache_data = {}
+
+    allow_sig = hashlib.sha1("\n".join(sorted(_KUBEJS_GLOBAL_ALLOWLIST)).encode("utf-8")).hexdigest()[:16]
     errors: list[str] = []
     files_checked = 0
+    cache_dirty = False
 
     for sub in ("server_scripts", "client_scripts", "startup_scripts"):
         sub_dir = kubejs_dir / sub
-        parsed_files: list[tuple[str, list[tuple[str, str, int]]]] = []
-        shared_globals: set[str] = set(_KUBEJS_GLOBAL_ALLOWLIST)
+        raw_files: list[tuple[str, str]] = []
+        sub_hasher = hashlib.sha256()
+        sub_hasher.update(f"allow={allow_sig};sub={sub}\n".encode("utf-8"))
 
         if os.path.isdir(win_long_path(sub_dir)):
             for fp in sorted(sub_dir.rglob("*.js")):
                 rel = fp.relative_to(pack_dir).as_posix()
-                toks = _scan_js_tokens(read_utf8(fp))
-                shared_globals.update(_collect_top_level_js_decls(toks))
-                parsed_files.append((rel, toks))
+                body = read_utf8(fp)
+                raw_files.append((rel, body))
+                sub_hasher.update(rel.encode("utf-8"))
+                sub_hasher.update(hashlib.sha1(body.encode("utf-8", errors="surrogatepass")).digest())
 
         if extra_js_texts:
-            for rel, body in extra_js_texts.items():
-                if f"/{sub}/" in rel.replace("\\", "/") or rel.replace("\\", "/").startswith(f"{sub}/"):
-                    toks = _scan_js_tokens(body)
-                    shared_globals.update(_collect_top_level_js_decls(toks))
-                    parsed_files.append((rel, toks))
+            for rel, body in sorted(extra_js_texts.items()):
+                norm_rel = rel.replace("\\", "/")
+                matched_sub = None
+                for cand_sub in ("server_scripts", "client_scripts", "startup_scripts"):
+                    if f"/{cand_sub}/" in norm_rel or norm_rel.startswith(f"{cand_sub}/"):
+                        matched_sub = cand_sub
+                        break
+                if (matched_sub or "server_scripts") == sub:
+                    raw_files.append((rel, body))
+                    sub_hasher.update(rel.encode("utf-8"))
+                    sub_hasher.update(hashlib.sha1(body.encode("utf-8", errors="surrogatepass")).digest())
 
+        files_checked += len(raw_files)
+        sub_sig = sub_hasher.hexdigest()
+        if not extra_js_texts and cache_data.get(sub) and isinstance(cache_data[sub], dict):
+            if cache_data[sub].get("sig") == sub_sig and isinstance(cache_data[sub].get("errors"), list):
+                errors.extend(str(e) for e in cache_data[sub]["errors"])
+                continue
+
+        parsed_files: list[tuple[str, list[tuple[str, str, int]]]] = []
+        shared_globals: set[str] = set(_KUBEJS_GLOBAL_ALLOWLIST)
+        for rel, body in raw_files:
+            toks = _scan_js_tokens(body)
+            shared_globals.update(_collect_top_level_js_decls(toks))
+            parsed_files.append((rel, toks))
+
+        sub_errs: list[str] = []
         for rel, toks in parsed_files:
-            files_checked += 1
-            errors.extend(_scan_tokens_no_undef(rel, toks, shared_globals))
+            sub_errs.extend(_scan_tokens_no_undef(rel, toks, shared_globals))
+        errors.extend(sub_errs)
+        if not extra_js_texts:
+            cache_data[sub] = {"sig": sub_sig, "errors": sub_errs}
+            cache_dirty = True
+
+    if cache_dirty and not extra_js_texts:
+        try:
+            write_json_utf8(cache_p, cache_data)
+        except Exception:
+            pass
 
     return {"ok": len(errors) == 0, "files_checked": files_checked, "errors": errors}
 

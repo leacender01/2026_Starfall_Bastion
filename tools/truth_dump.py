@@ -17,10 +17,12 @@ if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
 from utils import (
+    PACK_ROOT,
     resolve_pack_dir,  # noqa: E402
     PACKS_DIR,
     configure_utf8_stdio,
     ensure_dir,
+    get_removed_mod_namespaces,
     load_charter_and_verify_lock,
     read_json_utf8,
     read_utf8,
@@ -38,33 +40,7 @@ _SECTION_MAP: dict[str, str] = {
 }
 
 
-_REMOVED_MOD_NAMESPACES: frozenset[str] = frozenset({
-    "structurize",
-    "buildinggadgets2",
-    "tempad",
-    "blockui",
-    "domum_ornamentum",
-    "sophisticatedbackpacks",
-    "sophisticatedcore",
-    "ftbultimine",
-    "bridgingmod",
-    "ftbessentials",
-    "ftbquests",
-    "ftbchunks",
-    "ftbteams",
-    "ftblibrary",
-    "abandoned_city_buildings",
-    "recruits",
-    "corpse",
-    "lootr",
-    "craftingtweaks",
-    "polymorph",
-    "longerdays",
-    "roadweaver",
-    "incontrol",
-    "hordes",
-    "atlaslib",
-})
+_REMOVED_MOD_NAMESPACES: frozenset[str] = get_removed_mod_namespaces(PACK_ROOT)
 
 
 def extract_jar_langs(pack_dir: Path) -> dict[str, list[str]]:
@@ -196,12 +172,14 @@ def sync_raw_registry_dump_static(pack_dir: Path, raw_dump_path: Path) -> dict[s
     if not isinstance(raw, dict):
         raise ValueError(f"Invalid registry dump JSON in {raw_dump_path}")
 
+    removed_ns = get_removed_mod_namespaces(pack_dir)
+
     def _keep_entry(val: str) -> bool:
         s = str(val or "").strip()
         if not s or ":" not in s:
             return False
         ns = s.lstrip("#").split(":", 1)[0]
-        return ns not in _REMOVED_MOD_NAMESPACES
+        return ns not in removed_ns
 
     cleaned: dict[str, set[str]] = {
         "items": {str(x) for x in raw.get("items", []) if _keep_entry(str(x))},
@@ -227,7 +205,7 @@ def sync_raw_registry_dump_static(pack_dir: Path, raw_dump_path: Path) -> dict[s
             if len(parts) >= 4 and parts[1] == "tags":
                 tag_ns = parts[0]
                 tag_path = "/".join(parts[3:])[:-5]
-                if tag_ns not in _REMOVED_MOD_NAMESPACES:
+                if tag_ns not in removed_ns:
                     cleaned["tags"].add(f"{tag_ns}:{tag_path}")
 
     out_raw = {k: sorted(v) for k, v in cleaned.items()}

@@ -7808,8 +7808,16 @@ function _sb_registerM4TacticalHooks() {
   });
 }
 
+_sb_registerM4TacticalHooks();
+
 ServerEvents.loaded(_ev => {
   _sb_registerM4TacticalHooks();
+});
+
+ServerEvents.tick(_ev => {
+  if (!_sb_m4TacticalBound) {
+    _sb_registerM4TacticalHooks();
+  }
 });
 
 ServerEvents.commandRegistry(_sb_ev => {

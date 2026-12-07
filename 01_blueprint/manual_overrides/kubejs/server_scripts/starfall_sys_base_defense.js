@@ -2863,13 +2863,29 @@ function _sb_registerM2Hooks() {
   }
 }
 
+var _sb_m2ReloadAnchorsSynced = false;
+try { _sb_registerM2Hooks(); } catch (_eTopM2) {}
+
 ServerEvents.loaded(_sb_ev => {
   try {
     _sb_registerM2Hooks();
     if (_sb_ev && _sb_ev.server && _sb_ev.server.persistentData) {
+      _sb_m2ReloadAnchorsSynced = true;
       _sb_m2SyncCorridorAnchors(_sb_ev.server.persistentData);
     }
   } catch (_eLdM2) {}
+});
+
+ServerEvents.tick(_sb_ev => {
+  if (!_sb_m2HooksRegistered || !_sb_m2ReloadAnchorsSynced) {
+    try {
+      _sb_registerM2Hooks();
+      if (_sb_ev && _sb_ev.server && _sb_ev.server.persistentData) {
+        _sb_m2ReloadAnchorsSynced = true;
+        _sb_m2SyncCorridorAnchors(_sb_ev.server.persistentData);
+      }
+    } catch (_eTkM2) {}
+  }
 });
 
 function verify_base_defense(_srv, _lvl, _p) {

@@ -32,23 +32,42 @@ RX_TABLE = re.compile(
 )
 
 
-def _node_check(path: Path, prefix: str = "") -> str | None:
+def _node_check_batch(items: list[tuple[str, str]]) -> dict[str, str]:
     node = shutil.which("node")
+    if not node and os.name == "nt":
+        localappdata = os.environ.get("LOCALAPPDATA", "")
+        for cand in (
+            os.path.join(localappdata, "Programs", "nodejs", "node.exe") if localappdata else "",
+            r"C:\Program Files\nodejs\node.exe",
+        ):
+            if cand and os.path.isfile(cand):
+                node = cand
+                break
     if not node:
-        return None
-    target = path
-    tmp_name = None
-    if prefix:
-        fd, tmp_name = tempfile.mkstemp(suffix=".js")
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(prefix + path.read_text(encoding="utf-8"))
-        target = Path(tmp_name)
-    try:
-        proc = subprocess.run([node, "--check", str(target)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-        return None if proc.returncode == 0 else (proc.stderr or proc.stdout).strip()[:400]
-    finally:
-        if tmp_name:
-            os.remove(tmp_name)
+        return {}
+    vm_code = (
+        "const vm=require('vm'),fs=require('fs');"
+        "const items=JSON.parse(fs.readFileSync(0,'utf8'));"
+        "const out={};"
+        "for(const it of items){"
+        "try{new vm.Script(it.code,{filename:it.name});out[it.name]='';}"
+        "catch(e){out[it.name]=String((e&&e.stack)||e).slice(0,400);}"
+        "}"
+        "process.stdout.write(JSON.stringify(out));"
+    )
+    payload = [{"name": n, "code": c} for n, c in items]
+    proc = subprocess.run(
+        [node, "-e", vm_code],
+        input=json.dumps(payload, ensure_ascii=False),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    if proc.returncode != 0:
+        return {items[0][0]: (proc.stderr or proc.stdout).strip()[:400]}
+    return {str(k): str(v) for k, v in json.loads(proc.stdout or "{}").items() if v}
 
 
 def run_gate() -> dict:
@@ -78,13 +97,13 @@ def run_gate() -> dict:
         errors.append(f"_E2E_DOMAIN_CHECKS has entries for modules that no longer exist: {stale}")
 
     node_note = ""
-    e1 = _node_check(PROBE_SRV)
-    e2 = _node_check(PROBE_CLI, prefix="let _e2e_targetAddr = '';\nlet _e2e_captureEnabled = false;\n")
-    if shutil.which("node") is None:
+    cli_txt = "let _e2e_targetAddr = '';\nlet _e2e_captureEnabled = false;\n" + PROBE_CLI.read_text(encoding="utf-8")
+    syntax_errs = _node_check_batch([("server_probe.js", probe_txt), ("client_probe.js", cli_txt)])
+    if shutil.which("node") is None and not syntax_errs:
         node_note = "node not found: probe syntax check skipped"
-    for name, err in (("server_probe.js", e1), ("client_probe.js", e2)):
+    for name, err in syntax_errs.items():
         if err:
-            errors.append(f"{name}: node --check failed: {err}")
+            errors.append(f"{name}: node vm.Script check failed: {err}")
 
     return {
         "ok": not errors,

@@ -82,8 +82,12 @@ def run_v1_acceptance_suite(srv: Any) -> list[dict[str, Any]]:
                 "com/starfall/bridge/client/StarfallHoloBuilderClient.class",
             )
         )
+        dmg_wire_ok, dmg_wire_missing = _jar_class_contains_tokens(
+            "com/starfall/bridge/client/StarfallHoloBuilderClient.class",
+            (b"setClientDamagedConsumer", b"applyDamagedGhosts"),
+        )
         ok_d, msg_d = _probe_ok(srv, "v076_0_verify", "outpostOk")
-        return bool(has_cls and ok_d), f"missing_cls={missing}, {msg_d}"
+        return bool(has_cls and dmg_wire_ok and ok_d), f"missing_cls={missing}, dmg_wire_missing={dmg_wire_missing}, {msg_d}"
 
     def m2_power_raid_guard() -> tuple[bool, str]:
         return _probe_ok(srv, "m2_corridor_sapper_verify", "powerRaidOk")

@@ -37,10 +37,11 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run Preflight Compile & Economy Checks
+      - name: Run Preflight Compile, Static CI Gate & Economy Checks
         run: |
-          python3 tools/build_pack.py
-          python3 tools/economy_sim.py
+          python3 tools/gen_symbol_map.py --check
+          python3 tools/ci_check.py
+          python3 tests_e2e/run_e2e.py --mode static
 
       - name: Build Differential Release & Packwiz Site
         env:

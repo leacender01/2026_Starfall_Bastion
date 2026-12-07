@@ -87,9 +87,7 @@ public final class StarfallHudClient {
                 applySync(p.personalCopper(), p.teamCopper(), p.ammoCounts());
             }
         });
-        StarfallHoloNetwork.setClientDamagedConsumer(p -> {
-            // Forwarded cleanly for repair overlay
-        });
+        StarfallHoloNetwork.setClientDamagedConsumer(StarfallHoloBuilderClient::applyDamagedGhosts);
         StarfallHoloNetwork.setClientTelemetryConsumer(StarfallHudClient::applyTelemetry);
         StarfallHoloNetwork.registerCorridorTelemetryConsumer(StarfallHudClient::applyCorridorTelemetry);
         StarfallHoloNetwork.registerPing3DConsumer(StarfallHudClient::applyPing3D);

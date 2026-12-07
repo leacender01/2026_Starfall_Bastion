@@ -21,7 +21,17 @@ if str(TOOLS_DIR) not in sys.path:
 from build_pack import build_pack  # noqa: E402
 from economy_sim import run_economy_simulation  # noqa: E402
 from gen_symbol_map import build_symbol_map_markdown  # noqa: E402
-from utils import PACK_ROOT, configure_utf8_stdio, read_json_utf8, read_utf8, win_long_path  # noqa: E402
+from utils import (  # noqa: E402
+    PACK_ROOT,
+    configure_utf8_stdio,
+    get_tool_cache_dir,
+    read_json_utf8,
+    read_utf8,
+    win_long_path,
+    write_json_utf8,
+)
+
+_CTRL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 _BUILTIN_NAMES: set[str] = set(dir(builtins)) | {
     "__file__",
@@ -258,7 +268,12 @@ def _check_control_chars() -> list[str]:
     targets: list[Path] = []
     allowed_suffixes = {".js", ".json", ".snbt", ".py", ".ps1", ".bat", ".toml", ".yml", ".yaml", ".txt"}
 
-    for root_dir in (PACK_ROOT / "01_blueprint", TOOLS_DIR, PACK_ROOT / ".github" / "workflows"):
+    for root_dir in (
+        PACK_ROOT / "01_blueprint",
+        TOOLS_DIR,
+        PACK_ROOT / "tests_e2e" / "probes",
+        PACK_ROOT / ".github" / "workflows",
+    ):
         if not os.path.isdir(win_long_path(root_dir)):
             continue
         for fp in sorted(root_dir.rglob("*")):
@@ -275,8 +290,8 @@ def _check_control_chars() -> list[str]:
 
     for fp in targets:
         raw = read_utf8(fp)
-        bad = [ord(c) for c in raw if ord(c) < 32 and c not in ("\n", "\r", "\t")]
-        if bad:
+        if _CTRL_CHAR_RE.search(raw):
+            bad = [ord(m.group(0)) for m in _CTRL_CHAR_RE.finditer(raw)]
             ctrl_errs.append(f"{fp}: control chars {bad[:5]}")
     return ctrl_errs
 
@@ -430,12 +445,36 @@ def _check_mod_light_thread_deadlocks() -> dict[str, int]:
     if not os.path.isdir(win_long_path(mods_dir)):
         return {"jars_scanned": 0, "guarded": len(mixin_targets), "unguarded": 0}
 
+    jar_files = [
+        jp
+        for jp in sorted(mods_dir.glob("*.jar"))
+        if not jp.name.lower().startswith("starfall_structurize_bridge")
+    ]
+    sig_h = hashlib.sha256()
+    sig_h.update(("ns=" + ",".join(sorted(namespaces)) + "\n").encode("utf-8"))
+    sig_h.update(("mx=" + ",".join(sorted(mixin_targets)) + "\n").encode("utf-8"))
+    for jp in jar_files:
+        try:
+            st = os.stat(win_long_path(jp))
+            sig_h.update(f"J:{jp.name}:{st.st_size}:{st.st_mtime_ns}\n".encode("utf-8"))
+        except OSError:
+            pass
+    scan_sig = sig_h.hexdigest()
+    cache_p = get_tool_cache_dir(PACK_ROOT) / "light_deadlock_cache.json"
+    if os.path.isfile(win_long_path(cache_p)):
+        try:
+            cached = read_json_utf8(cache_p)
+            if isinstance(cached, dict) and cached.get("sig") == scan_sig and cached.get("unguarded") == []:
+                res_c = dict(cached.get("result") or {})
+                res_c["cached"] = True
+                return res_c
+        except Exception:
+            pass
+
     scanned = 0
     guarded = 0
     unguarded: list[str] = []
-    for jar_path in sorted(mods_dir.glob("*.jar")):
-        if jar_path.name.lower().startswith("starfall_structurize_bridge"):
-            continue
+    for jar_path in jar_files:
         try:
             with zipfile.ZipFile(win_long_path(jar_path), "r") as zf:
                 names = zf.namelist()
@@ -471,7 +510,12 @@ def _check_mod_light_thread_deadlocks() -> dict[str, int]:
             "Potential ScalableLux lighting-thread AB-BA deadlock (getLightEmission calls getCapability/getChunk without sidecar Mixin guard): "
             + ", ".join(unguarded)
         )
-    return {"jars_scanned": scanned, "guarded": guarded, "unguarded": 0}
+    out_res = {"jars_scanned": scanned, "guarded": guarded, "unguarded": 0}
+    try:
+        write_json_utf8(cache_p, {"sig": scan_sig, "unguarded": unguarded, "result": out_res})
+    except Exception:
+        pass
+    return out_res
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -498,7 +542,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if script_errs:
         raise RuntimeError(f"BAT/PS1 compliance check failed: {script_errs}")
 
-    # 4. Validate mod_list.json (_notes.total_mods, URLs, hashes) & extras_list.json
+    # 4. Run build_pack & economy_sim first (auto-rebuilds sidecar when local Java sources changed, lints KubeJS & generates SYMBOL_MAP.md)
+    build_res = build_pack("2026_Starfall_Bastion")
+    econ_res = run_economy_simulation("2026_Starfall_Bastion")
+    if not econ_res.get("ok"):
+        raise RuntimeError(f"Economy sim failed: {econ_res}")
+
+    # 5. Validate mod_list.json (_notes.total_mods, URLs, hashes) & extras_list.json
     mod_list_data = read_json_utf8(PACK_ROOT / "01_blueprint" / "mod_list.json")
     mods = mod_list_data.get("mods", [])
     assert mods, "Empty mod_list.json"
@@ -527,12 +577,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         for ex in read_json_utf8(extras_p).get("extras", []):
             assert ex.get("target") and str(ex.get("url", "")).startswith("https://"), f"Bad extra: {ex}"
 
-    # 5. Run build_pack & economy_sim (also runs node --check on KubeJS & generates SYMBOL_MAP.md)
-    build_res = build_pack("2026_Starfall_Bastion")
-    econ_res = run_economy_simulation("2026_Starfall_Bastion")
-    if not econ_res.get("ok"):
-        raise RuntimeError(f"Economy sim failed: {econ_res}")
-
     # 6. Verify 03_instance/{server,client}/mods sidecar jar SHA-1 parity & SYMBOL_MAP.md freshness
     for side in ("server", "client"):
         inst_jar = PACK_ROOT / "03_instance" / side / "mods" / dist_jar.name
@@ -559,6 +603,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # 8. Static Mod light-thread deadlock scan (getLightEmission + getCapability/getChunk)
     light_scan = _check_mod_light_thread_deadlocks()
+
+    # 9. E2E harness Python AST + assembled probe JS syntax gate
+    e2e_safety_p = PACK_ROOT / "tests_e2e" / "safety.py"
+    if os.path.isfile(win_long_path(e2e_safety_p)):
+        e2e_dir_str = str(PACK_ROOT / "tests_e2e")
+        if e2e_dir_str not in sys.path:
+            sys.path.insert(0, e2e_dir_str)
+        import safety as _e2e_safety  # type: ignore[import-not-found]
+        sg_res = _e2e_safety.run_static_gate()
+        if not sg_res.get("ok"):
+            raise RuntimeError(f"tests_e2e static gate failed: {sg_res.get('errors')}")
 
     print(
         f"[OK] ci_check passed: ast_checked={len(py_targets)}, mods={len(mods)}, "

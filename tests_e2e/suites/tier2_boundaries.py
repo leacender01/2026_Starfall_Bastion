@@ -88,7 +88,9 @@ def run_tier2_suite(
     rcon_port: int = TEST_RCON_PORT,
     tmp_dir: Path | None = None,
     precomputed_t2_a4: dict[str, Any] | None = None,
+    defer_t2_h5: bool = False,
     defer_t2_j5: bool = False,
+    deferred_out: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Run all 52 Tier 2 boundary & corner-case tests across Areas A-J."""
     results: list[dict[str, Any]] = []
@@ -465,31 +467,40 @@ def run_tier2_suite(
             op4_0 = run_probe(srv, "outpost_info 4")
             srv.rcon_command(f"forceload add {op4_0['x'] - 32} {op4_0['z'] - 32} {op4_0['x'] + 32} {op4_0['z'] + 32}")
             wait_server_ticks(srv, 2)
-            srv.rcon_command("kill @e[tag=sb_cap_defender]")
-            srv.rcon_command("kill @e[tag=sb_lane_enemy]")
+            def _clear_op4_hostiles() -> None:
+                ox4, oy4, oz4 = op4_0["x"], op4_0["y"], op4_0["z"]
+                srv.rcon_command("kill @e[tag=sb_cap_defender]")
+                srv.rcon_command("kill @e[tag=sb_lane_enemy]")
+                for e_tag in ("sb_enemy_soldier", "sb_outpost_guard", "sb_enemy_creep"):
+                    srv.rcon_command(f"kill @e[tag={e_tag},x={ox4},y={oy4},z={oz4},distance=..32]")
+                srv.rcon_command(f"kill @e[type=#minecraft:raiders,x={ox4},y={oy4},z={oz4},distance=..28]")
+                srv.rcon_command(f"kill @e[type=minecraft:zombie,x={ox4},y={oy4},z={oz4},distance=..28]")
+                srv.rcon_command(f"kill @e[type=minecraft:husk,x={ox4},y={oy4},z={oz4},distance=..28]")
+                srv.rcon_command(f"kill @e[type=minecraft:skeleton,x={ox4},y={oy4},z={oz4},distance=..28]")
+
+            _clear_op4_hostiles()
             if op4_0["cap_fp"] > 0:
                 run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
                 run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 15")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {op4_0['x']} {op4_0['y'] + 1} {op4_0['z']}")
-            srv.rcon_command("kill @e[tag=sb_cap_defender]")
-            srv.rcon_command("kill @e[tag=sb_lane_enemy]")
+            _clear_op4_hostiles()
             op4_u0 = run_probe(srv, "outpost_info 4")
             run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 2")
             op4_u1 = run_probe(srv, "outpost_info 4")
             uncontested_delta = op4_u1["cap_fp"] - op4_u0["cap_fp"]
-            srv.rcon_command("kill @e[tag=sb_cap_defender]")
-            # Outer contested ring (8..15m from outpost core, outside r<=6m inner-room capture lock)
+            _clear_op4_hostiles()
+            # Outer contested ring (11..14m from outpost core: inside 18m contested ring, safely outside [-8..+8] inner-room lock)
             for i in range(6):
                 run_probe(
                     srv,
-                    f"spawn_mob minecraft:husk {op4_0['x'] + 9 + (i % 3)} {op4_0['y'] + 1} {op4_0['z'] + 1 + (i // 3)} sb_cap_defender",
+                    f"spawn_mob minecraft:husk {op4_0['x'] + 11 + (i % 3)} {op4_0['y'] + 1} {op4_0['z'] + 1 + (i // 3)} sb_cap_defender",
                 )
-            wait_server_ticks(srv, 2)
+            wait_server_ticks(srv, 1)
             op4_c0 = run_probe(srv, "outpost_info 4")
             run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 2")
             op4_c1 = run_probe(srv, "outpost_info 4")
             contested_delta = op4_c1["cap_fp"] - op4_c0["cap_fp"]
-            srv.rcon_command("kill @e[tag=sb_cap_defender]")
+            _clear_op4_hostiles()
             # Verify v1.0.0 M4 inner-room capture lock (defender at r<=6m halts capture to 0)
             run_probe(
                 srv,
@@ -843,6 +854,10 @@ def run_tier2_suite(
             ("T2-H4", "Virtual ammo summary formats cleanly with 0 ammo", t2_h4),
             ("T2-H5", "HUD scaling stability check", t2_h5),
         ]:
+            if tid == "T2-H5" and defer_t2_h5:
+                if deferred_out is not None:
+                    deferred_out["t2_h5_spec"] = (tid, ["F11", "F12", "F14"], "T2", "H", desc, fn)
+                continue
             results.append(execute_test_case(tid, feature_ids=["F11", "F12", "F14"], tier="T2", area="H", description=desc, fn=fn))
 
         # ---- Area I: R3 Update & Static Gates (F1, F2, F15) ----
@@ -941,7 +956,7 @@ def run_tier2_suite(
 
         def t2_j1() -> tuple[bool, str]:
             _ensure_j_client()
-            srv.rcon_command("bastion campaign reset")
+            srv.rcon_command("bastion campaign reset skip_citadel")
             wait_server_ticks(srv, 5)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             srv.rcon_command(f"effect clear {TEST_PLAYER_P1}")
@@ -969,7 +984,7 @@ def run_tier2_suite(
         def t2_j2() -> tuple[bool, str]:
             # v1.0.0 R4: while HQ core is alive, wipe/death deducts fee & respawns player at core WITHOUT dawn rollback or pause.
             _ensure_j_client()
-            srv.rcon_command("bastion campaign reset")
+            srv.rcon_command("bastion campaign reset skip_citadel")
             wait_server_ticks(srv, 5)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             run_probe(srv, "set_daytime 18000")

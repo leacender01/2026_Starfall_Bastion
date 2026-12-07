@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import py_compile
+import re
 import shutil
 import signal
 import socket
@@ -857,14 +858,18 @@ def scan_undefined_symbols(tree: ast.Module) -> list[tuple[int, str]]:
     return errors
 
 
+_CTRL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
 def run_static_gate(root_dir: Path | None = None) -> dict[str, Any]:
-    """Run control-char (<32), py_compile, and AST zero-undefined checks across tests_e2e/*.py."""
+    """Run control-char (<32), py_compile, AST zero-undefined, and probe JS syntax checks across tests_e2e."""
     scan_root = root_dir or TESTS_E2E_DIR
     py_files = sorted(
         p
         for p in scan_root.rglob("*.py")
-        if not any(part.startswith("_tmp_server") for part in p.parts)
+        if not any(part.startswith("_tmp_") for part in p.parts)
         and "artifacts" not in p.parts
+        and "_world_snapshot_cache" not in p.parts
         and "__pycache__" not in p.parts
     )
     errors: list[str] = []
@@ -874,8 +879,8 @@ def run_static_gate(root_dir: Path | None = None) -> dict[str, Any]:
         rel = pf.relative_to(scan_root).as_posix()
         checked.append(rel)
         src = read_text_utf8(pf)
-        bad_ctrl = [(i + 1, ord(c)) for i, c in enumerate(src) if ord(c) < 32 and c not in ("\n", "\r", "\t")]
-        if bad_ctrl:
+        if _CTRL_CHAR_RE.search(src):
+            bad_ctrl = [(m.start() + 1, ord(m.group(0))) for m in _CTRL_CHAR_RE.finditer(src)]
             errors.append(f"{rel}: control chars {bad_ctrl[:5]}")
         try:
             py_compile.compile(win_long_path(pf), doraise=True)
@@ -886,6 +891,69 @@ def run_static_gate(root_dir: Path | None = None) -> dict[str, Any]:
         undef = scan_undefined_symbols(tree)
         if undef:
             errors.append(f"{rel}: undefined symbols {undef[:10]}")
+
+    # Also check raw & assembled probe JS files (<32 control chars + Node vm.Script syntax)
+    probes_dir = scan_root / "probes"
+    if is_dir(probes_dir):
+        js_items: list[tuple[str, str]] = []
+        for jf in sorted(probes_dir.rglob("*.js")):
+            if not is_file(jf):
+                continue
+            rel_j = jf.relative_to(scan_root).as_posix()
+            checked.append(rel_j)
+            j_src = read_text_utf8(jf)
+            if _CTRL_CHAR_RE.search(j_src):
+                bad_j = [(m.start() + 1, ord(m.group(0))) for m in _CTRL_CHAR_RE.finditer(j_src)]
+                errors.append(f"{rel_j}: control chars {bad_j[:5]}")
+            if jf.name == "client_probe.js":
+                assembled_cli = (
+                    "// Ephemeral E2E client probe\n"
+                    'let _e2e_targetAddr = "127.0.0.1:25577";\n'
+                    "let _e2e_captureEnabled = true;\n"
+                    + j_src
+                )
+                js_items.append(("_e2e_probe_cli.js", assembled_cli))
+            else:
+                js_items.append((rel_j, j_src))
+
+        if js_items:
+            node_exe = shutil.which("node")
+            if not node_exe and os.name == "nt":
+                localappdata = os.environ.get("LOCALAPPDATA", "")
+                for cand in (
+                    os.path.join(localappdata, "Programs", "nodejs", "node.exe") if localappdata else "",
+                    r"C:\Program Files\nodejs\node.exe",
+                ):
+                    if cand and path_exists(cand):
+                        node_exe = cand
+                        break
+            if node_exe:
+                vm_script = (
+                    "const vm=require('vm'),fs=require('fs');"
+                    "const items=JSON.parse(fs.readFileSync(0,'utf8'));"
+                    "const errs=[];"
+                    "for(const it of items){"
+                    "try{new vm.Script(it.code,{filename:it.rel});}"
+                    "catch(e){errs.push(it.rel+': '+String((e&&e.stack)||e));}"
+                    "}"
+                    "process.stdout.write(JSON.stringify(errs));"
+                )
+                payload = [{"rel": r, "code": c} for r, c in js_items]
+                proc = subprocess.run(
+                    [node_exe, "-e", vm_script],
+                    input=json.dumps(payload, ensure_ascii=False),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=30,
+                    creationflags=_CREATE_NO_WINDOW,
+                )
+                if proc.returncode != 0:
+                    errors.append(f"probe JS vm.Script runner failed: {(proc.stderr or proc.stdout).strip()[:300]}")
+                else:
+                    for e in json.loads(proc.stdout or "[]"):
+                        errors.append(str(e))
 
     return {
         "ok": len(errors) == 0,

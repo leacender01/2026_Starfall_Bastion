@@ -2824,7 +2824,7 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
   if (_sb_testPl) {
     let _tBleed = false;
     try { if (_PRS_cap) _tBleed = Boolean(_PRS_cap.isBleeding(_sb_testPl)); } catch (_eBlT) {}
-    if (!_tBleed) _allPls.push(_sb_testPl);
+    if (!_tBleed && (!_pls || !_pls.contains(_sb_testPl))) _allPls.push(_sb_testPl);
   }
 
   let _ArrayList = _sb_cls("java.util.ArrayList");

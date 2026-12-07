@@ -80,31 +80,24 @@ function _e2e_prepareShot(_mc, _shot) {
 
   if (_p === "cat1_lv2") {
     _e2e_sendCmd(_mc, "gamemode spectator");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender wall_gate");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender core_hp");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender gate_upgrade");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender wall_gate");
+    _e2e_sendCmd(_mc, "e2e_probe vqa_ensure_lv leacender 2");
     _e2e_sendCmd(_mc, "e2e_probe tp_vqa_cam leacender -12 24 22 145 38");
   } else if (_p === "cat1_lv5_hud") {
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender wall_gate");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender core_hp");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender gate_upgrade");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender wall_gate");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender core_hp");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender gate_upgrade");
-    _e2e_sendCmd(_mc, "e2e_probe upgrade leacender wall_gate");
+    _e2e_sendCmd(_mc, "e2e_probe vqa_ensure_lv leacender 5");
     _e2e_sendCmd(_mc, "gamemode survival");
     _e2e_sendCmd(_mc, "effect give @s minecraft:resistance 600 4 true");
     _e2e_sendCmd(_mc, "e2e_probe add_coins leacender 500");
     _e2e_sendCmd(_mc, "e2e_probe tp_rel leacender 0 1 46 180 5");
   } else if (_p === "cat2_gate_wall") {
     _e2e_sendCmd(_mc, "gamemode spectator");
+    _e2e_sendCmd(_mc, "e2e_probe vqa_ensure_lv leacender 5");
     _e2e_sendCmd(_mc, "e2e_probe add_coins leacender 5000");
     _e2e_sendCmd(_mc, "e2e_probe tp_rel leacender 68 10 14 -90 25");
     _e2e_sendCmd(_mc, "e2e_probe wall_preset leacender lv1_straight_7 8 0");
     _e2e_sendCmd(_mc, "e2e_probe wall_preset leacender lv2_gate_7 8 8");
     _e2e_sendCmd(_mc, "e2e_probe tp_vqa_cam leacender 0 13 -64 0 24");
   } else if (_p === "cat2_holo") {
+    _e2e_sendCmd(_mc, "e2e_probe vqa_ensure_lv leacender 5");
     _e2e_sendCmd(_mc, "gamemode survival");
     _e2e_sendCmd(_mc, "effect give @s minecraft:resistance 600 4 true");
     _e2e_sendCmd(_mc, "bastion gate_test north 120");
@@ -120,6 +113,7 @@ function _e2e_prepareShot(_mc, _shot) {
       }
     } catch (_eH) {}
   } else if (_p === "cat2_damaged_ghost") {
+    _e2e_sendCmd(_mc, "e2e_probe vqa_ensure_lv leacender 5");
     _e2e_sendCmd(_mc, "gamemode survival");
     _e2e_sendCmd(_mc, "effect give @s minecraft:resistance 600 4 true");
     try {
@@ -165,8 +159,21 @@ function _e2e_prepareShot(_mc, _shot) {
     _e2e_sendCmd(_mc, "item replace entity @s weapon.mainhand with minecraft:echo_shard[minecraft:custom_model_data=1801,minecraft:custom_data={sb_communicator:1b}]");
     try { if (_mc.player && _mc.player.inventory) _mc.player.inventory.selected = 0; } catch (_eInv) {}
   } else if (_p === "cat5_hud_marquee") {
+    _e2e_sendCmd(_mc, "gamemode survival");
+    _e2e_sendCmd(_mc, "effect give @s minecraft:resistance 600 4 true");
+    _e2e_sendCmd(_mc, "effect clear @s minecraft:invisibility");
+    if (_e2e_shotIdx === 0) {
+      _e2e_sendCmd(_mc, "e2e_probe add_coins leacender 500");
+      _e2e_sendCmd(_mc, "e2e_probe tp_rel leacender 0 1 8 180 5");
+    }
     _e2e_sendCmd(_mc, "bastion status");
   } else if (_p === "cat5_radial") {
+    _e2e_sendCmd(_mc, "gamemode survival");
+    _e2e_sendCmd(_mc, "effect clear @s minecraft:invisibility");
+    if (_e2e_shotIdx === 0) {
+      _e2e_sendCmd(_mc, "e2e_probe add_coins leacender 500");
+      _e2e_sendCmd(_mc, "e2e_probe tp_rel leacender 0 1 8 180 5");
+    }
     try {
       let _Rad = Java.loadClass("com.starfall.bridge.client.StarfallRadialScreen");
       let _TM = Java.loadClass("com.starfall.bridge.client.StarfallRadialScreen$TriggerMode");
@@ -179,9 +186,16 @@ function _e2e_prepareShot(_mc, _shot) {
       _mc.setScreen(_scr);
     } catch (_eR) {}
   } else if (_p === "cat5_merchant") {
+    _e2e_sendCmd(_mc, "gamemode survival");
+    _e2e_sendCmd(_mc, "effect clear @s minecraft:invisibility");
+    if (_e2e_shotIdx === 0) {
+      _e2e_sendCmd(_mc, "e2e_probe add_coins leacender 500");
+      _e2e_sendCmd(_mc, "e2e_probe tp_rel leacender 0 1 8 180 5");
+    }
     _e2e_sendCmd(_mc, "bastion shop qm_ammo");
   } else if (_p === "cat6_vehicles_combat") {
     _e2e_sendCmd(_mc, "gamemode spectator");
+    _e2e_sendCmd(_mc, "e2e_probe vqa_ensure_lv leacender 5");
     _e2e_sendCmd(_mc, "e2e_probe upgrade leacender vehicle");
     _e2e_sendCmd(_mc, "e2e_probe setup_vehicle_showcase leacender");
     _e2e_sendCmd(_mc, "e2e_probe set_daytime 14500");
@@ -245,7 +259,7 @@ ClientEvents.tick(_ev => {
         _ConnectScreen.startConnecting(_mc.screen, _mc, _addr, _sdata, false, null);
       } else if ((_e2e_joinedOnce || _e2e_connectTriggered || _e2e_tick > 80) && _sCls.indexOf("DisconnectedScreen") !== -1) {
         _e2e_reconnectWait++;
-        if (_e2e_reconnectWait >= 70) {
+        if (_e2e_reconnectWait >= 120) {
           _e2e_reconnectWait = 0;
           console.info("[E2E_CLI] Reconnecting from DisconnectedScreen to " + _e2e_targetAddr);
           let _ConnectScreen2 = Java.loadClass("net.minecraft.client.gui.screens.ConnectScreen");
@@ -284,6 +298,17 @@ ClientEvents.tick(_ev => {
       }
 
       if (_e2e_shotIdx >= _E2E_SHOTS.length) {
+        if (typeof _E2E_SHOT_FILTER !== "undefined") {
+          _e2e_allShotsDone = true;
+          _mc.options.hideGui = false;
+          _mc.setScreen(null);
+          try {
+            let _HoloEndF = Java.loadClass("com.starfall.bridge.client.StarfallHoloBuilderClient");
+            _HoloEndF.deactivate();
+          } catch (_eHef) {}
+          console.info("[E2E_CLI] ALL_SHOTS_COMPLETE " + _E2E_SHOTS.length);
+          return;
+        }
         _e2e_finishWait++;
         if (_e2e_finishWait === 1) {
           _mc.options.hideGui = false;
@@ -309,6 +334,10 @@ ClientEvents.tick(_ev => {
         _e2e_allShotsDone = true;
         _mc.options.hideGui = false;
         _mc.setScreen(null);
+        try {
+          let _HoloEnd = Java.loadClass("com.starfall.bridge.client.StarfallHoloBuilderClient");
+          _HoloEnd.deactivate();
+        } catch (_eHe) {}
         console.info("[E2E_CLI] ALL_SHOTS_COMPLETE " + _E2E_SHOTS.length);
         return;
       }
@@ -325,9 +354,9 @@ ClientEvents.tick(_ev => {
           let _st35 = (_mc.player && _mc.player.inventory) ? _mc.player.inventory.getItem(35) : null;
           _synced = Boolean(_st35 && !_st35.isEmpty() && Number(_st35.getCount()) === (_e2e_shotIdx + 1));
         } catch (_eSy) {}
-        if (!_synced && _e2e_syncWait < 400) {
+        if (!_synced && _e2e_syncWait < 900) {
           _e2e_syncWait++;
-          if (_e2e_syncWait === 200) {
+          if (_e2e_syncWait === 300 || _e2e_syncWait === 600) {
             _e2e_sendCmd(_mc, "e2e_probe vqa_sync leacender " + (_e2e_shotIdx + 1));
           }
           return;

@@ -569,7 +569,7 @@ function _sb_spawnMinerPhysicalCrate(_sb_overworld, _sb_p, _n, _rx, _ry, _rz) {
       let _MechCtrl = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
       if (_MechCtrl) {
         _MechCtrl.triggerGantryCrane(_sb_overworld, "mine_gantry_" + _nid, true);
-        let _activeNow = _sb_p.contains("sb_m3_active_ticks") ? Number(_sb_p.getLong("sb_m3_active_ticks")) : Number(_sb_overworld.getGameTime());
+        let _activeNow = _sb_p.contains("sb_m3_active_ticks") ? Number(_sb_p.getLong("sb_m3_active_ticks")) : Number(_sb_overworld && _sb_overworld.server ? _sb_overworld.server.tickCount : 0);
         _sb_p.putInt("sb_rig_gantry_active_until_" + _nid, _activeNow + 80);
       }
     } catch (_eTrg) {}
@@ -584,7 +584,7 @@ function _sb_tickMiningRigs(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   let _BlockPos = _sb_cls("net.minecraft.core.BlockPos");
   let _powerLv = Math.max(0, _sb_p.getInt("sb_power_lv"));
   let _powerOnline = (_powerLv >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
-  let _activeNowTick = _sb_p.contains("sb_m3_active_ticks") ? Number(_sb_p.getLong("sb_m3_active_ticks")) : Number(_sb_overworld.getGameTime());
+  let _activeNowTick = _sb_p.contains("sb_m3_active_ticks") ? Number(_sb_p.getLong("sb_m3_active_ticks")) : Number(_sb_tick || 0);
   let _nodes = _sb_getAllOreNodes(_sb_p);
   for (let _i = 0; _i < _nodes.length; _i++) {
     let _n = _nodes[_i];

@@ -1332,8 +1332,19 @@ function _sb_m5_initCitadelAsymmetric(_srvLoad) {
   } catch (_eInitCit) {}
 }
 
+var _sb_m5CitadelReloadSynced = false;
+_sb_m5_initCitadelAsymmetric(null);
+
 ServerEvents.loaded(_ev => {
+  _sb_m5CitadelReloadSynced = true;
   _sb_m5_initCitadelAsymmetric(_ev ? _ev.server : null);
+});
+
+ServerEvents.tick(_ev => {
+  if (!_sb_m5CitadelBound || !_sb_m5CitadelReloadSynced) {
+    _sb_m5CitadelReloadSynced = true;
+    _sb_m5_initCitadelAsymmetric(_ev ? _ev.server : null);
+  }
 });
 
 

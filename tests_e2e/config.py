@@ -134,14 +134,8 @@ FAST_RCON_PORT: int = 25588
 FAST_TMP_DIR: Path = TESTS_E2E_DIR / "_tmp_fast_server"
 FAST_STATE_PATH: Path = ARTIFACTS_DIR / "fast_daemon_state.json"
 FAST_MAX_RELOADS: int = 10
-HOT_RELOAD_DISALLOWED_SERVER_SCRIPTS: frozenset[str] = frozenset(
-    {
-        "starfall_mod_base_structures.js",
-        "starfall_mod_warfront.js",
-        "starfall_mod_citadel.js",
-        "starfall_mod_miners_worldgen.js",
-    }
-)
+# All server_scripts/*.js now rebind hooks idempotently across /reload; pass --force-cold when altering worldgen geometry.
+HOT_RELOAD_DISALLOWED_SERVER_SCRIPTS: frozenset[str] = frozenset()
 
 
 def get_next_patch_version() -> str:
@@ -163,7 +157,7 @@ OLLAMA_CHAT_URL: str = f"{OLLAMA_BASE_URL}/api/chat"
 OLLAMA_TAGS_URL: str = f"{OLLAMA_BASE_URL}/api/tags"
 VLM_MODEL: str = os.environ.get("STARFALL_VLM_MODEL", "qwen2.5vl:7b").strip() or "qwen2.5vl:7b"
 VLM_CONCURRENCY: int = max(1, int(os.environ.get("STARFALL_VLM_CONCURRENCY", "1") or "1"))
-VLM_MAX_WIDTH: int = max(0, int(os.environ.get("STARFALL_VLM_MAX_WIDTH", "0") or "0"))
+VLM_MAX_WIDTH: int = max(0, int(os.environ.get("STARFALL_VLM_MAX_WIDTH", "1920") or "1920"))
 GUARDRAIL_19_WAIT_SEC: float = 5.0
 
 GUI_CLIENT_ONLY_CASES: frozenset[str] = frozenset(
@@ -212,230 +206,8 @@ COPY_ROOT_FILES: tuple[str, ...] = (
     "usercache.json",
 )
 
-KNOWN_BASELINE_V0220: dict[str, dict[str, Any]] = {
-    "T1-I3": {
-        "owner": "M1",
-        "feature": "F2",
-        "reason": "StarfallUpdateBridge.startManifestCheckAsync rejects http://127.0.0.1 without -Dstarfall.update.allowLocalhost=true",
-        "expected_patterns": [
-            r"startmanifestcheckasync rejected localhost url",
-            r"allowlocalhost missing in v0\.22\.0;\s*d_server_clean=true\b",
-        ],
-    },
-    "T1-I4": {
-        "owner": "M1",
-        "feature": "F2",
-        "reason": "R3 localhost manifest check blocked in v0.22.0 before M1 loopback allowlist",
-        "expected_patterns": [
-            r"hasupdate=false\b",
-            r"announcedversion=(?:''|\"\"|,|\s|$)",
-        ],
-    },
-    "T1-I5": {
-        "owner": "M1",
-        "feature": "F2",
-        "reason": "R3 confirm countdown requires mock manifest detection first (blocked before M1)",
-        "expected_patterns": [
-            r"update check failed before update now:",
-            r"'update': none\b.*d_server_clean=true\b",
-        ],
-    },
-    "T2-B3": {
-        "owner": "M1",
-        "feature": "F3",
-        "reason": "CoinBuildHandler does not yet mark StarfallPlayerBlocksSavedData or block all protected targets in v0.22.0",
-        "expected_patterns": [r"coinbuildmarksplaced=false\b", r"wallpresetblocked=false\b"],
-    },
-    "T2-B6": {
-        "owner": "M2",
-        "feature": "F3",
-        "reason": "starfall_bastion_core.js:9372-9425 BlockEvents.broken wraps _sb_ev.cancel() inside try/catch, swallowing KubeJS EventExit so survival players can break protected blocks",
-        "expected_patterns": [r"['\"]after['\"]:\s*['\"]minecraft:air['\"]"],
-    },
-    "T3-P2": {
-        "owner": "M1",
-        "feature": "F3,F7",
-        "reason": "CoinBuildHandler missing StarfallPlayerBlocksSavedData.markPlaced & _sb_executeSupport physical coin check",
-        "expected_patterns": [r"coin_build_marks=false\b", r"support_digital_debit=false\b"],
-    },
-    "T3-P9": {
-        "owner": "M2",
-        "feature": "F3,F7",
-        "reason": "Base Vault break protection in BlockEvents.broken swallows EventExit inside try/catch (starfall_bastion_core.js:9372-9425)",
-        "expected_patterns": [r"vault_protected=false\b", r"skybridge_blocked=false\b"],
-    },
-    "T1-G5": {
-        "owner": "M2",
-        "feature": "F4",
-        "reason": "Full victory campaign replay/reset loop not yet implemented in v0.22.0",
-        "expected_patterns": [
-            r"replay_cmd_resp=['\"][^'\"]*(?:unknown|incorrect)",
-            r"victory_after=true\b",
-            r"started_after=true\b",
-        ],
-    },
-    "T2-A1": {
-        "owner": "M2",
-        "feature": "F4",
-        "reason": "Core=0 resets in-place without structured dawn-rollback / fail-state recovery in v0.22.0",
-        "expected_patterns": [r"structured_recovery=false\b"],
-    },
-    "T1-J3": {
-        "owner": "M2",
-        "feature": "F5",
-        "reason": "PlayerRevive medical fee / core respawn integration missing in v0.22.0",
-        "expected_patterns": [r"isbleeding=false\b", r"fee_charged=false\b", r"selfrevive=false\b"],
-    },
-    "T1-J4": {
-        "owner": "M2",
-        "feature": "F5",
-        "reason": "playerrevive.json selfRevive.enabled is false in v0.22.0",
-        "expected_patterns": [r"selfreviveenabled=false\b"],
-    },
-    "T2-J1": {
-        "owner": "M2",
-        "feature": "F5",
-        "reason": "Bleedout medical fee & teammate ransom fallback missing in v0.22.0",
-        "expected_patterns": [r"isbleeding=false->", r"selfrevive_ok=false\b", r"fee_ok=false\b"],
-    },
-    "T2-J2": {
-        "owner": "M2",
-        "feature": "F5",
-        "reason": "Total party wipe settlement missing in v0.22.0",
-        "expected_patterns": [r"wipe_log=false\b", r"dawn_ok=false\b", r"paused_ok=false\b", r"fee_ok=false\b"],
-    },
-    "T2-A3": {
-        "owner": "M2",
-        "feature": "F6",
-        "reason": "Pause tether chat says 112 while tick checks 148 and starfall_rules.json is absent in v0.22.0",
-        "expected_patterns": [r"rules_exists=false\b", r"runtime_radius=(?!112\b)"],
-    },
-    "T2-D5": {
-        "owner": "M2",
-        "feature": "F7",
-        "reason": "MerchantMenu coin materialization with 0 free slots edge case awaiting M2",
-        "expected_patterns": [r"coins_before=(\d+),\s*after_full_inv_shop=(?!\1\b)\d+"],
-    },
-    "T2-D6": {
-        "owner": "M2",
-        "feature": "F7",
-        "reason": "_sb_executeSupport(consumeCoins=true) checks physical coin_iron only instead of StarfallVirtualEconomy",
-        "expected_patterns": [r"support_digital_debit:\s*coins=(\d+)->\1\b"],
-    },
-    "T1-F4": {
-        "owner": "M2",
-        "feature": "F8",
-        "reason": "_sb_tickAutoMilitaryGates iterates only players, ignoring sb_base_guard/sb_hired_guard",
-        "expected_patterns": [r"guard_at_gate=\{[^}]*['\"]ok['\"]:\s*true[^}]*\}.*['\"]open['\"]:\s*(?:false|none)\b"],
-    },
-    "T3-P1": {
-        "owner": "M2",
-        "feature": "F8,F10",
-        "reason": "Guards ignored by auto-gates and warfront lanes lack procedural bridges in v0.22.0",
-        "expected_patterns": [
-            r"guard_gate_open=\{[^}]*['\"]open['\"]:\s*(?:false|none)\b",
-            r"['\"]bridgeblocks['\"]:\s*0\b",
-        ],
-    },
-    "T1-E4": {
-        "owner": "M3",
-        "feature": "F10",
-        "reason": "Procedural brutalist military bridges across rivers/cliffs not yet implemented in v0.22.0",
-        "expected_patterns": [r"['\"]bridgeblocks['\"]:\s*0\b"],
-    },
-    "T1-E5": {
-        "owner": "M3",
-        "feature": "F10",
-        "reason": "_sb_tickWarfrontLane uses flat moveTo without bridge waypoints in v0.22.0",
-        "expected_patterns": [r"bridgeblocks=0\b"],
-    },
-    "T2-E4": {
-        "owner": "M3",
-        "feature": "F10",
-        "reason": "Steep cliff / deep river bridge piers & deck generation awaiting M3",
-        "expected_patterns": [r"['\"]bridgeblocks['\"]:\s*0\b"],
-    },
-    "T2-E5": {
-        "owner": "M3",
-        "feature": "F10",
-        "reason": "Bridge NPC traversal & anti-stall routing awaiting M3",
-        "expected_patterns": [r"bridgeblocks=0\b"],
-    },
-    "T1-H6": {
-        "owner": "M3",
-        "feature": "F12",
-        "reason": "Client latest.log emits GL ERROR 65539 Invalid key -1 / undead_revamp2 missing models / tacz_sounds in v0.22.0",
-        "expected_patterns": [r"gl_65539=[1-9]\d*\b", r"missing_assets=[1-9]\d*\b"],
-    },
-    "T2-H5": {
-        "owner": "M3",
-        "feature": "F11,F14",
-        "reason": "1920x1080 normal-scale HUD/Radial/Merchant UI overlaps detected in 4090 visual_qa_report.json awaiting M3",
-        "expected_patterns": [
-            r"viewport=(?:19[2-9]\d|[2-9]\d{3})x(?:10[89]\d|1[1-9]\d{2}|[2-9]\d{3})\b.*vqa_vp_ok=true,\s*id_parity=true,\s*ui_overlap_count=[1-9]\d*\b",
-        ],
-    },
-    "T3-P5": {
-        "owner": "M2",
-        "feature": "F5,F7",
-        "reason": "PlayerRevive medical fee deduction from StarfallVirtualEconomy awaiting M2",
-        "expected_patterns": [r"isbleeding=false\b", r"fee_charged=false\b", r"selfrevive=false\b"],
-    },
-    "T3-P6": {
-        "owner": "M2",
-        "feature": "F4,F8",
-        "reason": "Structured Core=0 dawn-rollback / fail-state recovery awaiting M2",
-        "expected_patterns": [r"structured=false\b", r"post_core0_gate=0\b"],
-    },
-    "T3-P8": {
-        "owner": "M2",
-        "feature": "F7",
-        "reason": "Full-inventory MerchantMenu coin materialization awaiting M2",
-        "expected_patterns": [r"full_inv_shop_coins=(\d+)->(?!\1\b)\d+"],
-    },
-    "S2": {
-        "owner": "M2",
-        "feature": "F4,F5,F6",
-        "reason": "Core=0 fail-state, self-revive & party wipe settlement awaiting M2",
-        "expected_patterns": [
-            r"core0_structured=false\b",
-            r"selfrevive=false\b",
-            r"bleed_ok=false\b",
-            r"wipe_ok=false\b",
-            r"tether_ok=false\b",
-        ],
-    },
-    "S3": {
-        "owner": "M3",
-        "feature": "F10",
-        "reason": "Warfront river/cliff procedural bridge & NPC traversal awaiting M3",
-        "expected_patterns": [r"['\"]bridgeblocks['\"]:\s*0\b"],
-    },
-    "S4": {
-        "owner": "M1",
-        "feature": "F2",
-        "reason": "R3 localhost manifest check blocked by StarfallUpdateBridge.java:42 before M1",
-        "expected_patterns": [
-            r"starfallupdatebridge rejected mock localhost url",
-            r"^(?!.*d_server_ok=false\b).*announcedversion=(?:''|\"\"|,|\s|$)",
-        ],
-    },
-    "S5": {
-        "owner": "M3",
-        "feature": "F11,F12,F14",
-        "reason": "Client GL ERROR 65539 Invalid key -1 & missing model/texture log scan & cobble/oak visual polish awaiting M3",
-        "expected_patterns": [
-            r"^(?!.*d_server_ok=false\b).*gl_65539=[1-9]\d*\b",
-            r"^(?!.*d_server_ok=false\b).*missing_assets=[1-9]\d*\b",
-        ],
-    },
-    "VISUAL_QA_LOG": {
-        "owner": "M3",
-        "feature": "F12",
-        "reason": "Client latest.log contains v0.22.0 GL ERROR 65539 Invalid key -1 and missing asset warnings awaiting M3",
-        "expected_patterns": [r"gl_65539=[1-9]\d*\b", r"missing_assets=[1-9]\d*\b"],
-    },
-}
+# Retired in v1.0.0: all 151 E2E cases pass with zero baseline exemptions.
+KNOWN_BASELINE_V0220: dict[str, dict[str, Any]] = {}
 
 VISUAL_QA_SHOTS: list[dict[str, Any]] = [
     # Category 1: Base Upgrade Stages (Lv2 & Lv5)

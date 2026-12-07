@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import io
 import json
 import os
@@ -499,19 +500,42 @@ def build_world_snapshot_tarball(out_tar_gz: Path) -> dict[str, Any]:
 
 
 def build_screenshots_tarball(out_tar: Path) -> dict[str, Any]:
-    """Bundle existing 1080p screenshots in tests_e2e/artifacts/screenshots for cloud OpenCV + VLM audit."""
+    """Bundle existing 1080p screenshots + capture_manifest.json with content SHA-256 marker for --keep-warm."""
     ensure_dir(out_tar.parent)
     count = 0
+    h_all = hashlib.sha256()
     pack_arc = "packs/2026_Starfall_Bastion/tests_e2e/artifacts/screenshots"
     with open(win_long_path(out_tar), "wb") as raw_fh:
         with tarfile.open(fileobj=raw_fh, mode="w") as tf:
             if is_dir(SCREENSHOTS_DIR):
                 for fn in sorted(os.listdir(win_long_path(SCREENSHOTS_DIR))):
-                    if fn.lower().endswith(".png"):
-                        _add_file_to_tar(tf, SCREENSHOTS_DIR / fn, f"{pack_arc}/{fn}")
-                        count += 1
+                    low = fn.lower()
+                    if low.endswith(".png") or fn == "capture_manifest.json":
+                        src_p = SCREENSHOTS_DIR / fn
+                        if not is_file(src_p):
+                            continue
+                        _add_file_to_tar(tf, src_p, f"{pack_arc}/{fn}")
+                        h_all.update(fn.encode("utf-8"))
+                        with open(win_long_path(src_p), "rb") as fh_s:
+                            h_all.update(hashlib.sha256(fh_s.read()).digest())
+                        if low.endswith(".png"):
+                            count += 1
+            shots_sha = h_all.hexdigest()[:24]
+            marker_name = f"_shots_sha256_{shots_sha}.marker"
+            if count > 0:
+                ti = tarfile.TarInfo(name=f"{pack_arc}/{marker_name}")
+                ti.size = 0
+                ti.mtime = int(time.time())
+                ti.mode = 0o644
+                tf.addfile(ti, io.BytesIO(b""))
     size_mb = round(os.path.getsize(win_long_path(out_tar)) / (1024 * 1024), 2)
-    return {"tar_path": str(out_tar), "shot_count": count, "size_mb": size_mb}
+    return {
+        "tar_path": str(out_tar),
+        "shot_count": count,
+        "size_mb": size_mb,
+        "shots_sha256": shots_sha,
+        "marker_name": marker_name,
+    }
 
 
 REMOTE_WORKER_DRIVER_PY: str = r"""from __future__ import annotations
@@ -600,6 +624,9 @@ def unpack_archives() -> None:
     shots_tar = Path("/content/sf_shots.tar")
     if shots_tar.is_file():
         log(f"Extracting VQA screenshots ({shots_tar.stat().st_size // (1024 * 1024)} MB)...")
+        shots_dst = E2E_DIR / "artifacts" / "screenshots"
+        if shots_dst.is_dir():
+            shutil.rmtree(shots_dst, ignore_errors=True)
         with tarfile.open(shots_tar, "r") as tf:
             tf.extractall(WS, filter="data")
         shots_tar.unlink(missing_ok=True)
@@ -827,7 +854,34 @@ def run_e2e_shard(shard: dict[str, object], base_env: dict[str, str]) -> dict[st
         "STARFALL_LIVE_STATUS_PATH": str(REPORTS_DIR / f"live_{name}.json"),
     }
     rep_out = REPORTS_DIR / f"report_{name}.json"
-    if shard.get("kind") == "scenarios_s1_s3_s4":
+    if shard.get("kind") == "hot_update":
+        cmd = [sys.executable, "tests_e2e/scenario_hot_update.py"]
+        log(f"Starting shard '{name}' (scenario_hot_update.py on {shard['port']}/{shard['rcon_port']}) ...")
+        p = subprocess.Popen(cmd, cwd=str(PACK_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        lines_h: list[str] = []
+        assert p.stdout is not None
+        for ln in p.stdout:
+            s = ln.rstrip("\r\n")
+            lines_h.append(s)
+            if "[PASS]" in s or "[FAIL" in s or "[SUMMARY]" in s:
+                log(f"  [{name}] {s.strip()}")
+        rc_h = p.wait()
+        elapsed_h = round(time.monotonic() - t0, 2)
+        hot_src = E2E_DIR / "artifacts" / "hot_update_report.json"
+        hot_data = json.loads(hot_src.read_text("utf-8")) if hot_src.is_file() else {"ok": False}
+        if hot_src.is_file():
+            shutil.copy2(hot_src, REPORTS_DIR / "hot_update_report.json")
+        return {
+            "shard": name,
+            "kind": "hot_update",
+            "rc": rc_h,
+            "elapsed_sec": elapsed_h,
+            "summary": {"ok": bool(hot_data.get("ok")), "checks": len(hot_data.get("checks", []))},
+            "results": [],
+            "hot_update_ok": bool(hot_data.get("ok")),
+            "tail": lines_h[-25:],
+        }
+    elif shard.get("kind") == "scenarios_s1_s3_s4":
         code = "\n".join(
             [
                 "import json, sys",
@@ -851,7 +905,7 @@ def run_e2e_shard(shard: dict[str, object], base_env: dict[str, str]) -> dict[st
                 "    finally:",
                 "        srv.stop()",
                 "res = [*r13, r4]",
-                "summary = summarize_results(res, 'warn')",
+                "summary = summarize_results(res, 'fail')",
                 f"Path({str(rep_out)!r}).write_text(json.dumps({{'shard': {name!r}, 'summary': summary, 'results': res}}, ensure_ascii=False, indent=2), 'utf-8')",
             ]
         )
@@ -932,9 +986,10 @@ def main() -> int:
         "STARFALL_OLLAMA_BASE_URL": "http://127.0.0.1:11434",
         "STARFALL_VLM_MODEL": vlm_model,
         "STARFALL_VLM_CONCURRENCY": str(vlm_conc),
-        "STARFALL_VLM_MAX_WIDTH": "1280",
+        "STARFALL_VLM_MAX_WIDTH": "1920",
         "STARFALL_STARTUP_TIMEOUT_SEC": "420.0",
         "STARFALL_CLIENT_LOG_PATH": str(E2E_DIR / "artifacts" / "client_latest.log"),
+        "STARFALL_PREVERIFIED_CI_HASH": str(cfg.get("preverified_ci_hash") or ""),
     }
 
     if run_vqa:
@@ -1037,42 +1092,28 @@ def main() -> int:
                 )
                 idx_b += 1
         else:
-            # parallel_e2e: 4-way sharded full headless suite across parallel isolated NeoForge JVMs!
+            # parallel_e2e: 3 balanced single-wave shards across --workers=3 NeoForge JVMs (zero wave-2 tail)!
             shards = [
                 {
-                    "name": "fast_domains",
-                    "port": 25578,
-                    "rcon_port": 25588,
-                    "tmp_dir": "/content/sf_ws/tmp_fast",
-                    "cli_args": ["--mode", "fast", "--probes", "all_domains", "--force-cold"],
-                },
-                {
-                    "name": "tier1_headless",
+                    "name": "e2e_headless_a",
                     "port": 25577,
                     "rcon_port": 25587,
                     "tmp_dir": "/content/sf_ws/tmp_w0",
                     "cli_args": ["--mode", "tier1", "--no-real-client", "--exclude-gui-cases"],
                 },
                 {
-                    "name": "tier2_headless",
+                    "name": "e2e_headless_b",
                     "port": 25597,
                     "rcon_port": 25607,
                     "tmp_dir": "/content/sf_ws/tmp_w1",
-                    "cli_args": ["--mode", "tier2", "--no-real-client", "--exclude-gui-cases"],
+                    "cli_args": ["--mode", "full", "--no-real-client", "--exclude-gui-cases", "--exclude-tiers", "T1,V1"],
                 },
                 {
-                    "name": "tier3_headless",
-                    "port": 25617,
-                    "rcon_port": 25627,
-                    "tmp_dir": "/content/sf_ws/tmp_w2",
-                    "cli_args": ["--mode", "tier3", "--no-real-client", "--exclude-gui-cases"],
-                },
-                {
-                    "name": "tier4_s1_s3_s4",
-                    "kind": "scenarios_s1_s3_s4",
-                    "port": 25637,
-                    "rcon_port": 25647,
-                    "tmp_dir": "/content/sf_ws/tmp_w3",
+                    "name": "hot_update",
+                    "kind": "hot_update",
+                    "port": 25579,
+                    "rcon_port": 25589,
+                    "tmp_dir": "/content/sf_ws/tmp_hot",
                 },
             ]
 
@@ -1114,7 +1155,9 @@ def main() -> int:
         st = str(r.get("status", "FAIL_HARNESS"))
         counts[st] = counts.get(st, 0) + 1
 
-    e2e_ok = (counts["FAIL_HARNESS"] == 0 and counts["FAIL_REGRESSION"] == 0)
+    hot_shards = [s for s in shard_outputs if s.get("kind") == "hot_update"]
+    hot_ok = all(bool(s.get("hot_update_ok")) and int(s.get("rc", 1)) == 0 for s in hot_shards) if hot_shards else True
+    e2e_ok = (counts["FAIL_HARNESS"] == 0 and counts["FAIL_REGRESSION"] == 0 and counts["FAIL_BASELINE_V0220"] == 0) and hot_ok
     if vqa_res is None:
         cached_vqa = REPORTS_DIR / "visual_qa_report.json"
         if cached_vqa.is_file():
@@ -1163,7 +1206,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--mode",
         choices=("parallel_e2e", "fast", "smoke", "vqa_only", "custom_cases"),
         default="parallel_e2e",
-        help="Cloud execution mode (default: parallel_e2e = 4-way sharded E2E + 4-way parallel A100 VQA)",
+        help="Cloud execution mode (default: parallel_e2e = 3-way balanced sharded E2E + 4-way parallel A100 VQA)",
     )
     p.add_argument("--gpu", default=DEFAULT_GPU_TIER, choices=SUPPORTED_GPUS, help="Colab GPU tier (default: A100)")
     p.add_argument("--high-mem", dest="high_mem", action="store_true", default=True, help="Request High-RAM VM shape (default)")
@@ -1171,7 +1214,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--workers", type=int, default=3, help="Concurrent NeoForge server JVMs inside the Colab VM (default: 3)")
     p.add_argument("--vlm-model", default="qwen2.5vl:7b", help="Ollama VLM model on Colab GPU (e.g. qwen2.5vl:7b or qwen2.5vl:32b)")
     p.add_argument("--vlm-concurrency", type=int, default=4, help="Parallel VLM requests on Colab GPU (default: 4)")
-    p.add_argument("--skip-vqa", action="store_true", help="Skip VLM screenshot QA during E2E modes")
+    p.add_argument("--skip-vqa", action="store_true", help="Skip VLM screenshot QA during parallel_e2e/vqa_only modes")
+    p.add_argument("--with-vqa", action="store_true", help="Explicitly enable VLM screenshot QA in fast/smoke/custom_cases modes")
     p.add_argument("--probes", default="all_domains", help="Probes for --mode fast (default: all_domains)")
     p.add_argument("--cases", default="", help="Comma-separated test IDs for --mode custom_cases")
     p.add_argument("--session", default=DEFAULT_SESSION_NAME, help="Colab session name")
@@ -1204,7 +1248,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     d_before = snapshot_d_server()
     cu_before = query_compute_units(colab_exe)
     t0 = time.time()
-    run_vqa = (args.mode == "vqa_only") or (not args.skip_vqa)
+    run_vqa = (not args.skip_vqa) and (args.mode in ("parallel_e2e", "vqa_only") or args.with_vqa)
 
     print(
         f"[COLAB-QA] Starting mode={args.mode} gpu={args.gpu} high_mem={args.high_mem} "
@@ -1223,8 +1267,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if tools_dir_str not in sys.path:
             sys.path.insert(0, tools_dir_str)
         from build_pack import build_pack  # type: ignore[import-not-found]
+        from utils import compute_build_fingerprint_info  # type: ignore[import-not-found]
 
         build_pack("2026_Starfall_Bastion")
+        fp_stamps = compute_build_fingerprint_info(PACK_DIR)
 
         session_info = ensure_colab_session(colab_exe, args.session, gpu=args.gpu, high_mem=args.high_mem)
 
@@ -1260,23 +1306,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                         print(f"[COLAB-QA] Reusing cached world snapshot {snap_meta['fingerprint']} on Colab VM.", flush=True)
 
             if run_vqa:
-                chk_shots = run_colab_cli(
-                    colab_exe,
-                    ["ls", "-s", args.session, "content/sf_ws/packs/2026_Starfall_Bastion/tests_e2e/artifacts/screenshots"],
-                    timeout_sec=20.0,
-                    check=False,
-                )
-                if chk_shots.returncode != 0 or ".png" not in (chk_shots.stdout or ""):
-                    shots_tar = stage_dir / "sf_shots.tar"
-                    shots_meta = build_screenshots_tarball(shots_tar)
-                    if shots_meta["shot_count"] > 0:
+                shots_tar = stage_dir / "sf_shots.tar"
+                shots_meta = build_screenshots_tarball(shots_tar)
+                if shots_meta["shot_count"] > 0:
+                    chk_shots = run_colab_cli(
+                        colab_exe,
+                        ["ls", "-s", args.session, "content/sf_ws/packs/2026_Starfall_Bastion/tests_e2e/artifacts/screenshots"],
+                        timeout_sec=20.0,
+                        check=False,
+                    )
+                    marker_name = str(shots_meta["marker_name"])
+                    if chk_shots.returncode != 0 or marker_name not in (chk_shots.stdout or ""):
                         print(
-                            f"[COLAB-QA] Uploading {shots_meta['shot_count']} VQA screenshots ({shots_meta['size_mb']} MB) ...",
+                            f"[COLAB-QA] Uploading {shots_meta['shot_count']} VQA screenshots ({shots_meta['size_mb']} MB, sha={shots_meta['shots_sha256'][:12]}) ...",
                             flush=True,
                         )
                         upload_file_chunked(colab_exe, args.session, shots_tar, "content/sf_shots.tar")
-                else:
-                    print("[COLAB-QA] Reusing cached VQA screenshots on Colab VM.", flush=True)
+                    else:
+                        print(f"[COLAB-QA] Reusing verified VQA screenshots on Colab VM (sha={shots_meta['shots_sha256'][:12]}).", flush=True)
 
             job_cfg = {
                 "mode": args.mode,
@@ -1286,7 +1333,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "run_vqa": run_vqa,
                 "probes": args.probes,
                 "cases": args.cases,
-                "gui_only_cases": sorted(GUI_CLIENT_ONLY_CASES),
+                "gui_only_cases": sorted(set(GUI_CLIENT_ONLY_CASES) | {"T2-H5", "S5"}),
+                "preverified_ci_hash": fp_stamps["source_tree_sha256"],
             }
             cfg_file = stage_dir / "sf_job_config.json"
             write_json_utf8(cfg_file, job_cfg)
@@ -1341,12 +1389,32 @@ def main(argv: Sequence[str] | None = None) -> int:
             if dl_proc.returncode == 0 and is_file(dl_combined):
                 remote_payload = read_json_utf8(dl_combined)
 
-            run_colab_cli(
-                colab_exe,
-                ["download", "-s", args.session, "content/sf_ws/reports/visual_qa_report.json", str(VISUAL_QA_REPORT_PATH)],
-                timeout_sec=90.0,
-                check=False,
-            )
+            if run_vqa:
+                dl_vqa = run_colab_cli(
+                    colab_exe,
+                    ["download", "-s", args.session, "content/sf_ws/reports/visual_qa_report.json", str(VISUAL_QA_REPORT_PATH)],
+                    timeout_sec=90.0,
+                    check=False,
+                )
+                if dl_vqa.returncode == 0 and is_file(VISUAL_QA_REPORT_PATH):
+                    vqa_obj = read_json_utf8(VISUAL_QA_REPORT_PATH)
+                    vqa_obj["build_fingerprint"] = fp_stamps["build_fingerprint"]
+                    vqa_obj["source_tree_sha256"] = fp_stamps["source_tree_sha256"]
+                    write_json_utf8(VISUAL_QA_REPORT_PATH, vqa_obj)
+
+            if args.mode == "parallel_e2e":
+                hot_dst = ARTIFACTS_DIR / "hot_update_report.json"
+                dl_hot = run_colab_cli(
+                    colab_exe,
+                    ["download", "-s", args.session, "content/sf_ws/reports/hot_update_report.json", str(hot_dst)],
+                    timeout_sec=90.0,
+                    check=False,
+                )
+                if dl_hot.returncode == 0 and is_file(hot_dst):
+                    hot_obj = read_json_utf8(hot_dst)
+                    hot_obj["build_fingerprint"] = fp_stamps["build_fingerprint"]
+                    hot_obj["source_tree_sha256"] = fp_stamps["source_tree_sha256"]
+                    write_json_utf8(hot_dst, hot_obj)
     finally:
         if args.keep_warm:
             print(f"[COLAB-QA] Keeping session '{args.session}' warm (--keep-warm). Remember to run `--stop-only` when finished!", flush=True)
@@ -1383,13 +1451,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         seeded = {
             "generated_at": final_report["generated_at"],
             "mode": "colab_headless_seed",
+            "build_fingerprint": fp_stamps["build_fingerprint"],
+            "source_tree_sha256": fp_stamps["source_tree_sha256"],
             "total_elapsed_sec": final_report["total_wall_sec"],
             "report_path": str(E2E_REPORT_PATH),
             "static_gate": static_res,
             "d_server_integrity": d_verify,
             "summary": {
                 "ok": final_ok,
-                "baseline_policy": "warn",
+                "baseline_policy": "fail",
                 "total": remote_payload.get("total_cases_executed", 0),
                 "counts": remote_payload.get("counts", {}),
             },
