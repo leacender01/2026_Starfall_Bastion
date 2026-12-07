@@ -56,8 +56,8 @@ public final class StarfallAirdropPickerScreen extends Screen {
 
     @Override
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        int panelW = Math.min(368, this.width - 16);
-        int panelH = Math.min(224, this.height - 16);
+        int panelW = Math.min(380, this.width - 16);
+        int panelH = Math.min(236, this.height - 14);
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
@@ -100,7 +100,9 @@ public final class StarfallAirdropPickerScreen extends Screen {
             int badgeW = StarfallCelesTheme.drawPillBadge(gg, this.font, opt.keyLabel, cx0 + cardW - 6, cy0 + 6, accent, accent);
             gg.drawString(this.font, trimToFit(opt.title, cardW - 20 - badgeW), cx0 + 8, cy0 + 8, StarfallCelesTheme.TEXT_BRIGHT);
             gg.drawString(this.font, trimToFit(opt.summary, cardW - 14), cx0 + 8, cy0 + 22, accent);
-            gg.drawString(this.font, trimToFit(opt.extra, cardW - 14), cx0 + 8, cy0 + 35, StarfallCelesTheme.TEXT);
+            if (cardH >= 58) {
+                gg.drawString(this.font, trimToFit(opt.extra, cardW - 14), cx0 + 8, cy0 + 35, StarfallCelesTheme.TEXT);
+            }
             gg.drawString(this.font, hov ? "▶ 點擊呼叫空投" : "1 鐵幣 / 信標", cx0 + 8, cy0 + cardH - 13, hov ? StarfallCelesTheme.ACCENT_2 : StarfallCelesTheme.GRAY);
         }
 

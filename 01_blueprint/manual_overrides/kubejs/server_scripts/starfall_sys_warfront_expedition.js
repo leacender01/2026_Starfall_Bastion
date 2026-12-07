@@ -1028,18 +1028,28 @@ function _sb_isProtectedRoadBlock(_p, _bx, _by, _bz, _id, _perp, _dy, _isBridge,
   let _cx = _p.getInt("sb_core_x");
   let _cy = _p.getInt("sb_core_y");
   let _cz = _p.getInt("sb_core_z");
-  let _wlv = Math.max(1, Number(_p.getInt("sb_wall_lv") || 0));
-  let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_wlv) : 22;
-  if (_by === (_cy + 3) && (_s === "minecraft:sea_lantern" || _s === "minecraft:glowstone")) {
-    if ((Math.abs(_bx - _cx) === (_wallR + 1) && Math.abs(_bz - _cz) <= 1) ||
-        (Math.abs(_bz - _cz) === (_wallR + 1) && Math.abs(_bx - _cx) <= 1)) {
-      return true;
+  let _wlv = Math.max(0, Number(_p.getInt("sb_wall_lv") || 0));
+  let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_wlv) : 24;
+  if (_s === "minecraft:sea_lantern" || _s === "minecraft:glowstone") {
+    if (typeof _sb_getGateSpecs === "function") {
+      let _gsP = _sb_getGateSpecs(_cx, _cy, _cz, _wlv, _p);
+      for (let _gi = 0; _gi < _gsP.length; _gi++) {
+        let _gP = _gsP[_gi];
+        let _gyP = (_gP && _gP.gy !== undefined) ? Number(_gP.gy) : _cy;
+        if (_gP && Math.hypot(_bx - _gP.gx, _bz - _gP.gz) <= 3.5 && Math.abs(_by - _gyP) <= 6) return true;
+      }
     }
   }
   if (Math.abs(_bx - _cx) <= 2 && Math.abs(_bz - _cz) <= 2) return true;
-  if (Math.abs(_bx - (_cx - 7)) <= 2 && Math.abs(_bz - (_cz + 7)) <= 2) return true; // Commander booth
-  if (Math.abs(_bx - (_cx + 7)) <= 2 && Math.abs(_bz - (_cz - 7)) <= 2) return true; // Quartermaster booth
-  if (_bx >= (_cx + 4) && _bx <= (_cx + 8) && _bz >= (_cz + 4) && _bz <= (_cz + 10) && _by >= (_cy - 6) && _by <= (_cy + 3)) return true; // B1 Stairwell Hood
+  if (typeof _sb_getZoneAnchor === "function") {
+    let _zKeys = ["zone_a_core", "zone_b_armory", "zone_c_reactor", "zone_d_hangar", "zone_e_medbay_comms"];
+    for (let _zi = 0; _zi < _zKeys.length; _zi++) {
+      let _za = _sb_getZoneAnchor(_p, _zKeys[_zi], 0, 0, 0);
+      if (_za && _za.minX !== undefined && _bx >= _za.minX && _bx <= _za.maxX && _bz >= _za.minZ && _bz <= _za.maxZ && _by >= (_za.y - 2) && _by <= (_za.y + 8)) {
+        return true;
+      }
+    }
+  }
   if (typeof _sb_isVaultProtectedBlock === "function" && _sb_isVaultProtectedBlock(_p, _bx, _by, _bz)) return true;
   if (_p.getInt("sb_power_lv") > 0 && _p.getInt("sb_power_built_lv") > 0) {
     let _prx = (_p.getInt("sb_power_lv") >= 4) ? 5 : 3;
@@ -1048,9 +1058,11 @@ function _sb_isProtectedRoadBlock(_p, _bx, _by, _bz, _id, _perp, _dy, _isBridge,
   if (typeof _sb_isProtectedMinerRigCoord === "function" && _sb_isProtectedMinerRigCoord(_p, _bx, _bz)) return true;
   if (typeof _sb_isInnerOrePad === "function" && _sb_isInnerOrePad(_bx - _cx, _bz - _cz)) return true;
   if (_s === "superbwarfare:barbed_wire" || _s === "spikyspikes:iron_spike") {
-    if (Math.abs(_bx - _cx) > 2 && Math.abs(_bz - _cz) > 2) {
-      if (Math.abs(Math.abs(_bx - _cx) - _wallR) <= 4 || Math.abs(Math.abs(_bz - _cz) - _wallR) <= 4 ||
-          Math.abs(Math.abs(_bx - _cx) - 26) <= 3 || Math.abs(Math.abs(_bz - _cz) - 26) <= 3) {
+    if (typeof _sb_getBasePolyProfile === "function" && typeof _sb_isOnBasePolySpikeRing === "function") {
+      let _polyR = _sb_getBasePolyProfile(_p, _wallR);
+      if (_sb_isOnBasePolySpikeRing(_bx - _cx, _bz - _cz, _polyR)) return true;
+    } else if (Math.abs(_bx - _cx) > 2 && Math.abs(_bz - _cz) > 2) {
+      if (Math.abs(Math.abs(_bx - _cx) - _wallR) <= 4 || Math.abs(Math.abs(_bz - _cz) - _wallR) <= 4) {
         return true;
       }
     }
@@ -1094,7 +1106,7 @@ function _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, _fix, _limit
     let _perp = _SB_ROAD_PERP_ORDER[_pi];
     let _bx = Math.round(_wx + _nx * _perp);
     let _bz = Math.round(_wz + _nz * _perp);
-    for (let _dy = 0; _dy <= 3; _dy++) {
+    for (let _dy = 0; _dy <= 4; _dy++) {
       let _by = Math.round(_wy) + _dy;
       let _k = _bx + "," + _by + "," + _bz;
       if (_seen[_k]) continue;
@@ -1147,23 +1159,29 @@ function _sb_auditRoadClearance(_srv, _lvl, _p, _fix, _maxFix) {
   let _Pos = _sb_cls("net.minecraft.core.BlockPos");
   let _seen = {};
 
-  // 1. Cardinal base avenues & gate causeways (dist = 4 .. wallR + 10)
+  // 1. Road-aligned gate portals & exterior causeways (from sb_base_gates_json)
   if (_p.getBoolean("sb_core_built") || _wlv >= 1) {
-    let _cardDirs = [
-      { dx: 0, dz: -1, px: 1, pz: 0 },
-      { dx: 0, dz: 1, px: 1, pz: 0 },
-      { dx: -1, dz: 0, px: 0, pz: 1 },
-      { dx: 1, dz: 0, px: 0, pz: 1 }
-    ];
-    for (let _di = 0; _di < _cardDirs.length; _di++) {
-      let _cd = _cardDirs[_di];
-      for (let _dist = 4; _dist <= _wallR + 10; _dist++) {
-        if (_wlv >= 1 && _dist === _wallR) continue; // perimeter gate doorway
-        let _ax = _cx + _cd.dx * _dist;
-        let _az = _cz + _cd.dz * _dist;
+    let _gateSpecsA = (typeof _sb_getGateSpecs === "function")
+      ? _sb_getGateSpecs(_cx, _cy, _cz, _wlv, _p)
+      : [
+          { gx: _cx, gy: _cy, gz: _cz - _wallR, ux: 0, uz: -1 },
+          { gx: _cx, gy: _cy, gz: _cz + _wallR, ux: 0, uz: 1 },
+          { gx: _cx - _wallR, gy: _cy, gz: _cz, ux: -1, uz: 0 },
+          { gx: _cx + _wallR, gy: _cy, gz: _cz, ux: 1, uz: 0 }
+        ];
+    for (let _di = 0; _di < _gateSpecsA.length; _di++) {
+      let _gsA = _gateSpecsA[_di];
+      let _uxA = (_gsA.ux !== undefined) ? Number(_gsA.ux) : 0;
+      let _uzA = (_gsA.uz !== undefined) ? Number(_gsA.uz) : 1;
+      let _pxA = -_uzA, _pzA = _uxA;
+      let _gyA = (_gsA.gy !== undefined) ? Math.floor(Number(_gsA.gy)) : _cy;
+      for (let _dist = -2; _dist <= 12; _dist++) {
+        if (_wlv >= 1 && _dist === 0) continue; // perimeter gate doorway
+        let _ax = Math.round(Number(_gsA.gx) + _uxA * _dist);
+        let _az = Math.round(Number(_gsA.gz) + _uzA * _dist);
         if (!_lvl.isLoaded(new _Pos(_ax, 64, _az))) continue;
-        let _ay = _sb_resolveCardinalColumnY(_lvl, _ax, _cy, _az, _dist, _wallR);
-        _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, _fix, _limit, _ax, _ay, _az, _cd.px, _cd.pz, false);
+        let _ay = _sb_resolveCardinalColumnY(_lvl, _ax, _gyA, _az, _wallR + Math.max(1, _dist), _wallR);
+        _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, _fix, _limit, _ax, _ay, _az, _pxA, _pzA, false);
       }
     }
   }
@@ -1232,26 +1250,33 @@ function _sb_stepRoadCleanV1(_srv, _lvl, _p) {
   let _maxColsTick = 32;
 
   if (!_st.cardDone && (_p.getBoolean("sb_core_built") || _wlv >= 1)) {
-    let _cardDirs = [
-      { dx: 0, dz: -1, px: 1, pz: 0 },
-      { dx: 0, dz: 1, px: 1, pz: 0 },
-      { dx: -1, dz: 0, px: 0, pz: 1 },
-      { dx: 1, dz: 0, px: 0, pz: 1 }
-    ];
-    while (_st.cardDirIdx < _cardDirs.length && _res.waypoints < _maxColsTick && _res.fixed < _maxFixTick) {
-      let _cd = _cardDirs[_st.cardDirIdx];
+    let _gateSpecsS = (typeof _sb_getGateSpecs === "function")
+      ? _sb_getGateSpecs(_cx, _cy, _cz, _wlv, _p)
+      : [
+          { gx: _cx, gy: _cy, gz: _cz - _wallR, ux: 0, uz: -1 },
+          { gx: _cx, gy: _cy, gz: _cz + _wallR, ux: 0, uz: 1 },
+          { gx: _cx - _wallR, gy: _cy, gz: _cz, ux: -1, uz: 0 },
+          { gx: _cx + _wallR, gy: _cy, gz: _cz, ux: 1, uz: 0 }
+        ];
+    if (_st.cardDist < 0 || _st.cardDist > 12) _st.cardDist = -2;
+    while (_st.cardDirIdx < _gateSpecsS.length && _res.waypoints < _maxColsTick && _res.fixed < _maxFixTick) {
+      let _gsS = _gateSpecsS[_st.cardDirIdx];
+      let _uxS = (_gsS.ux !== undefined) ? Number(_gsS.ux) : 0;
+      let _uzS = (_gsS.uz !== undefined) ? Number(_gsS.uz) : 1;
+      let _pxS = -_uzS, _pzS = _uxS;
+      let _gyS = (_gsS.gy !== undefined) ? Math.floor(Number(_gsS.gy)) : _cy;
       let _dist = _st.cardDist;
-      if (_dist > _wallR + 10) {
+      if (_dist > 12) {
         _st.cardDirIdx++;
-        _st.cardDist = 4;
+        _st.cardDist = -2;
         continue;
       }
-      if (!(_wlv >= 1 && _dist === _wallR)) {
-        let _ax = _cx + _cd.dx * _dist;
-        let _az = _cz + _cd.dz * _dist;
+      if (!(_wlv >= 1 && _dist === 0)) {
+        let _ax = Math.round(Number(_gsS.gx) + _uxS * _dist);
+        let _az = Math.round(Number(_gsS.gz) + _uzS * _dist);
         if (_lvl.isLoaded(new _Pos(_ax, 64, _az))) {
-          let _ay = _sb_resolveCardinalColumnY(_lvl, _ax, _cy, _az, _dist, _wallR);
-          _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, true, _maxFixTick, _ax, _ay, _az, _cd.px, _cd.pz, false);
+          let _ay = _sb_resolveCardinalColumnY(_lvl, _ax, _gyS, _az, _wallR + Math.max(1, _dist), _wallR);
+          _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, true, _maxFixTick, _ax, _ay, _az, _pxS, _pzS, false);
           if (_res.fixed >= _maxFixTick) {
             break;
           }
@@ -1259,7 +1284,7 @@ function _sb_stepRoadCleanV1(_srv, _lvl, _p) {
       }
       _st.cardDist++;
     }
-    if (_st.cardDirIdx >= _cardDirs.length && _res.fixed < _maxFixTick) {
+    if (_st.cardDirIdx >= _gateSpecsS.length && _res.fixed < _maxFixTick) {
       _st.cardDone = true;
     }
   } else if (!_p.getBoolean("sb_core_built") && _wlv < 1) {

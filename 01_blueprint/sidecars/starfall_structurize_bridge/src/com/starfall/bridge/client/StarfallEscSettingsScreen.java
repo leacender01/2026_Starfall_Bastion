@@ -63,32 +63,48 @@ public final class StarfallEscSettingsScreen extends Screen {
     public static void onPauseScreenInit(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof PauseScreen pause)) return;
         int w = pause.width;
+        int bw = Math.min(204, Math.max(120, w - 16));
         event.addListener(Button.builder(Component.literal("★ 星殞設定"), b ->
                 Minecraft.getInstance().setScreen(new StarfallEscSettingsScreen(pause, "{}"))
-        ).bounds(w / 2 - 102, 16, 204, 20).build());
+        ).bounds(w / 2 - bw / 2, 16, bw, 20).build());
+    }
+
+    private int panelW() {
+        return Math.min(410, Math.max(280, this.width - 16));
+    }
+
+    private int panelH() {
+        return Math.min(266, Math.max(220, this.height - 14));
     }
 
     @Override
     protected void init() {
         this.clearWidgets();
-        int px = (this.width - 390) / 2;
-        int py = (this.height - 260) / 2;
+        int pw = panelW();
+        int ph = panelH();
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2;
 
-        this.addRenderableWidget(Button.builder(Component.literal("返回"), b -> this.minecraft.setScreen(parent))
-                .bounds(px + 332, py + 6, 48, 18).build());
+        this.addRenderableWidget(Button.builder(Component.literal("返回"), b -> {
+            if (this.minecraft != null) this.minecraft.setScreen(parent);
+        }).bounds(px + pw - 56, py + 4, 48, 18).build());
+
+        int gapX = 8;
+        int col2W = (pw - 32 - gapX) / 2;
+        int col2X = px + 16 + col2W + gapX;
 
         // Row 1: AFK Pause & PvP FF
         this.addRenderableWidget(Button.builder(Component.literal("小隊掛機暫停: " + (afkPaused ? "已暫停" : "運行中")), b -> {
             afkPaused = !afkPaused;
             send("toggle_afk_pause", "{}");
             this.init();
-        }).bounds(px + 16, py + 38, 175, 22).build());
+        }).bounds(px + 16, py + 36, col2W, 22).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("PvP 友軍誤傷: " + (pvpFf ? "開啟" : "關閉")), b -> {
             pvpFf = !pvpFf;
             send("toggle_pvp_ff", "{}");
             this.init();
-        }).bounds(px + 199, py + 38, 175, 22).build());
+        }).bounds(col2X, py + 36, col2W, 22).build());
 
         // Row 2: Iris Shaders & Distant Horizons
         boolean irisOn = queryIrisShadersEnabled();
@@ -96,51 +112,56 @@ public final class StarfallEscSettingsScreen extends Screen {
             toggleIrisShaders(!queryIrisShadersEnabled());
             this.statusToast = "已切換 Iris 光影狀態";
             this.init();
-        }).bounds(px + 16, py + 66, 175, 22).build());
+        }).bounds(px + 16, py + 64, col2W, 22).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("遠景 LOD (DH): " + (dhLodEnabled ? "開啟" : "關閉")), b -> {
             dhLodEnabled = !dhLodEnabled;
             applyDistantHorizonsLod(dhLodEnabled);
             this.statusToast = "已切換 Distant Horizons LOD";
             this.init();
-        }).bounds(px + 199, py + 66, 175, 22).build());
+        }).bounds(col2X, py + 64, col2W, 22).build());
 
         // Row 3: Minimap Lock-North vs Rotate + Cold Update Vote
         this.addRenderableWidget(Button.builder(
                 Component.literal("小地圖方向: " + (StarfallClientPrefs.lockNorth ? "鎖定正北" : "隨視角旋轉")), b -> {
                     StarfallClientPrefs.lockNorth = !StarfallClientPrefs.lockNorth;
                     this.init();
-                }).bounds(px + 16, py + 94, 175, 22).build());
+                }).bounds(px + 16, py + 92, col2W, 22).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("冷更新投票 / 確認套用"), b -> {
             send("vote_cold_update", "{}");
             this.statusToast = "已送出冷更新就緒確認票";
-        }).bounds(px + 199, py + 94, 175, 22).build());
+        }).bounds(col2X, py + 92, col2W, 22).build());
 
         // Row 4: Layered Tactical Audio Sliders (stepped 0..100%)
-        this.addRenderableWidget(Button.builder(Component.literal("語音呼喊音量: " + audioVoicePct + "%"), b -> {
+        int col3Gap = 6;
+        int col3W = (pw - 32 - col3Gap * 2) / 3;
+        this.addRenderableWidget(Button.builder(Component.literal("語音音量: " + audioVoicePct + "%"), b -> {
             audioVoicePct = (audioVoicePct + 25) % 125;
             StarfallHudClient.applyLayeredAudioSettings(audioVoicePct, audioCombatPct, audioUiPct);
             this.statusToast = "已套用語音音量 " + audioVoicePct + "%";
             this.init();
-        }).bounds(px + 16, py + 128, 114, 22).build());
+        }).bounds(px + 16, py + 124, col3W, 22).build());
 
-        this.addRenderableWidget(Button.builder(Component.literal("槍戰爆破音: " + audioCombatPct + "%"), b -> {
+        this.addRenderableWidget(Button.builder(Component.literal("戰鬥音量: " + audioCombatPct + "%"), b -> {
             audioCombatPct = (audioCombatPct + 25) % 125;
             StarfallHudClient.applyLayeredAudioSettings(audioVoicePct, audioCombatPct, audioUiPct);
             this.statusToast = "已套用戰鬥音量 " + audioCombatPct + "%";
             this.init();
-        }).bounds(px + 138, py + 128, 114, 22).build());
+        }).bounds(px + 16 + col3W + col3Gap, py + 124, col3W, 22).build());
 
-        this.addRenderableWidget(Button.builder(Component.literal("電台與UI音: " + audioUiPct + "%"), b -> {
+        this.addRenderableWidget(Button.builder(Component.literal("電台/UI: " + audioUiPct + "%"), b -> {
             audioUiPct = (audioUiPct + 25) % 125;
             StarfallHudClient.applyLayeredAudioSettings(audioVoicePct, audioCombatPct, audioUiPct);
             this.statusToast = "已套用電台音量 " + audioUiPct + "%";
             this.init();
-        }).bounds(px + 260, py + 128, 114, 22).build());
+        }).bounds(px + 16 + (col3W + col3Gap) * 2, py + 124, col3W, 22).build());
 
         // Row 5: Bug / Idea Feedback Box
-        this.feedbackBox = new EditBox(this.font, px + 16, py + 174, 260, 22, Component.literal("輸入 Bug 回報或建議..."));
+        int sendW = 86;
+        int boxW = pw - 32 - sendW - 6;
+        int fbY = py + 170;
+        this.feedbackBox = new EditBox(this.font, px + 16, fbY, boxW, 22, Component.literal("輸入 Bug 回報或建議..."));
         this.feedbackBox.setMaxLength(180);
         this.feedbackBox.setHint(Component.literal("輸入 Bug 回報或遊戲建議..."));
         this.addRenderableWidget(this.feedbackBox);
@@ -153,7 +174,7 @@ public final class StarfallEscSettingsScreen extends Screen {
                 this.feedbackBox.setValue("");
                 this.statusToast = "已成功寫入回饋收件匣！";
             }
-        }).bounds(px + 282, py + 174, 92, 22).build());
+        }).bounds(px + 16 + boxW + 6, fbY, sendW, 22).build());
     }
 
     private void send(String actionId, String json) {
@@ -207,16 +228,21 @@ public final class StarfallEscSettingsScreen extends Screen {
     @Override
     public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
         renderBackground(gfx, mouseX, mouseY, partialTick);
-        int px = (this.width - 390) / 2;
-        int py = (this.height - 260) / 2;
-        StarfallCelesTheme.drawChassis(gfx, px, py, 390, 260, StarfallCelesTheme.ACCENT);
-        StarfallCelesTheme.drawHeaderBar(gfx, px + 2, py + 2, 386, 24, StarfallCelesTheme.ACCENT, true);
-        gfx.drawString(this.font, "星殞設定 (ESC 戰術系統面板)", px + 12, py + 9, StarfallCelesTheme.TEXT_BRIGHT, false);
-        gfx.drawString(this.font, "開發團隊回饋 / Bug 回報：", px + 16, py + 160, StarfallCelesTheme.TEXT, false);
+        int pw = panelW();
+        int ph = panelH();
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2;
+        StarfallCelesTheme.drawChassis(gfx, px, py, pw, ph, StarfallCelesTheme.ACCENT);
+        StarfallCelesTheme.drawHeaderBar(gfx, px + 2, py + 2, pw - 4, 24, StarfallCelesTheme.ACCENT, true);
+        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, "星殞設定 (ESC 戰術系統面板)", pw - 76),
+                px + 12, py + 9, StarfallCelesTheme.TEXT_BRIGHT, false);
+        gfx.drawString(this.font, "開發團隊回饋 / Bug 回報：", px + 16, py + 156, StarfallCelesTheme.TEXT, false);
         if (!statusToast.isEmpty()) {
-            gfx.drawString(this.font, statusToast, px + 16, py + 212, StarfallCelesTheme.GREEN, false);
+            gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, statusToast, pw - 32),
+                    px + 16, py + ph - 42, StarfallCelesTheme.GREEN, false);
         }
-        gfx.drawString(this.font, "所有切換即時生效，無需重開客戶端或編輯設定檔。", px + 16, py + 234, StarfallCelesTheme.GRAY, false);
+        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, "所有切換即時生效，無需重開客戶端或編輯設定檔。", pw - 32),
+                px + 16, py + ph - 20, StarfallCelesTheme.GRAY, false);
         super.render(gfx, mouseX, mouseY, partialTick);
     }
 }

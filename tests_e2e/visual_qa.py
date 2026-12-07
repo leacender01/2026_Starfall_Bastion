@@ -1,4 +1,4 @@
-"""6-category 4090 Screenshot QA pipeline: capture, OpenCV scan, log audit, Guardrail #19, and qwen2.5vl:7b."""
+"""VQA 2.0 14-shot 4090 Screenshot QA pipeline: capture, OpenCV scan, log audit, Guardrail #19, and qwen2.5vl:7b."""
 
 from __future__ import annotations
 
@@ -236,7 +236,7 @@ def write_vqa_capture_manifest(
 
 
 def read_verified_capture_fingerprint(screenshots_dir: Path | None = None) -> str:
-    """Return the capture-bound visual_fingerprint only if capture_manifest.json matches all 15 PNGs on disk."""
+    """Return the capture-bound visual_fingerprint only if capture_manifest.json matches all 14 VQA 2.0 PNGs on disk."""
     ss_dir = screenshots_dir or SCREENSHOTS_DIR
     manifest_path = ss_dir / CAPTURE_MANIFEST_FILENAME
     if not is_file(manifest_path):
@@ -262,7 +262,7 @@ def read_verified_capture_fingerprint(screenshots_dir: Path | None = None) -> st
 
 
 def load_cached_visual_qa_report(screenshots_dir: Path | None = None) -> dict[str, Any] | None:
-    """Return existing PASS visual_qa_report.json when capture-bound visual fingerprint and all 15 PNGs match."""
+    """Return existing PASS visual_qa_report.json when capture-bound visual fingerprint and all 14 VQA 2.0 PNGs match."""
     ss_dir = screenshots_dir or SCREENSHOTS_DIR
     if not is_file(VISUAL_QA_REPORT_PATH):
         return None
@@ -356,16 +356,65 @@ def audit_screenshot_vlm(
     b64_img = _encode_vqa_image_b64(img_path)
 
     subject_req = expected_subject or desc
-    merchant_extra = ""
-    if "Buy Menu" in subject_req or "StarfallBuyShopScreen" in subject_req or "Merchant" in subject_req:
-        merchant_extra = (
-            " Specifically for the CelesTech-unified CS-style Tactical Buy Menu (StarfallBuyShopScreen), there MUST be a centered dark gunmetal & amber-orange tactical buy window "
-            "with category tabs at top, a [F1] auto-buy button, a 2-column grid of item cards showing framed icons/badges/prices, top copper balance & bag slot header, "
-            "and a compact virtual ammo bar near the bottom (without villager trade slots or a 3x9 player inventory grid); "
-            "if no GUI window is open and only a 3D courtyard/player hand appears, set subject_visible=false and pass=false."
+    shot_name = img_path.stem.replace("__alt", "")
+    extra_rules = ""
+
+    if shot_name == "vqa2_01_base_overhead_panorama" or "Direct top-down overhead" in subject_req:
+        extra_rules += (
+            " OVERHEAD LAYOUT CRITICAL CHECK: You MUST verify the base is an asymmetric, staggered multi-zone compound "
+            "with chamfered polygonal perimeter walls and connecting ramps/roads meeting gates cleanly. "
+            "If you see a rigid symmetric square '田' grid or an orthogonal '+' crossroad highway bisecting the base "
+            "into 4 identical square quadrants, set \"style_fit\": \"fail\" and \"pass\": false immediately."
         )
+    if shot_name == "vqa2_04_hud_full_open_overlap" or "HUD Full-Open Overlap" in subject_req:
+        extra_rules += (
+            " STRICT HUD OVERLAP AUDIT: Inspect EVERY visible HUD element simultaneously — Top-Left Xaero Minimap, "
+            "Left-Column Resource/Power card + Corridor chip + Onboarding bar below the minimap, Top-Center BossBar + "
+            "Ticker Marquee + Corridor Alert, Top-Right difficulty label, Middle-Right Scoreboard, and Bottom-Center "
+            "Hotbar + ActionBar + Status Pill / Holo preview. If ANY two panels, cards, or text labels overlap or clip "
+            "each other, you MUST set \"ui_overlap\": true and \"pass\": false."
+        )
+    if shot_name == "vqa2_02_base_3d_buildings_ground":
+        extra_rules += (
+            " Check that buildings have layered 3D sci-fi silhouettes (NO flat rectangular matchboxes), solid retaining "
+            "foundations grounded on terrain (NO floating corners or buried 1F entrances), and smooth door-to-road ramps."
+        )
+    if shot_name == "vqa2_03_base_1f_interior_clear":
+        extra_rules += (
+            " Check that the 1F building interior floor and doorway are 100% clear and walkable with NO natural dirt, "
+            "stone, grass, or tree leaves intruding inside the room."
+        )
+    if shot_name == "vqa2_05_outpost_upgraded_clean":
+        extra_rules += (
+            " Check that the upgraded outpost apron is clean with NO stray old-tier leftover wall/block clutter and "
+            "NO dropped ItemEntity items scattered on the ground."
+        )
+    if shot_name == "vqa2_07_turret_pedestal_seat":
+        extra_rules += (
+            " Check that the player sits directly on the CBC autocannon breech native seat (eye-level with barrel, "
+            "above a fixed createbigcannons:yaw_controller + cannon_mount pedestal). "
+            "If a wooden wheeled cannon carriage (cannon_carriage) OR a ground-level create:gray_seat appears, "
+            "set \"style_fit\": \"fail\" and \"pass\": false."
+        )
+    if shot_name == "vqa2_08_friendly_tactical_skins_anim":
+        extra_rules += (
+            " Check that friendly soldiers wear custom dark sci-fi armored tactical skins with helmets/visors and role "
+            "colors. If ANY soldier renders with the default vanilla Minecraft Steve skin, set \"style_fit\": \"fail\" and \"pass\": false."
+        )
+    if shot_name == "vqa2_09_downed_crawl_action":
+        extra_rules += (
+            " Check that the player is visibly prone in a SWIMMING crawl pose on the ground AND a non-blocking downed "
+            "tactical HUD prompt is shown without a full-screen modal dialog locking movement."
+        )
+    if shot_name in ("vqa2_10_gui_bastion_control", "vqa2_11_gui_outpost_terminal", "vqa2_12_gui_sand_table", "vqa2_13_gui_buy_shop") or "StarfallBuyShopScreen" in subject_req:
+        extra_rules += (
+            " GUI TERMINAL AUDIT: The centered CelesTech OS GUI window MUST be open and legible with ZERO clipped cards, "
+            "zero text overflowing button borders, and zero overlapping panels/labels. If no GUI window is open and only "
+            "a 3D world/hand appears, set \"subject_visible\": false and \"pass\": false."
+        )
+
     subject_clause = (
-        f"REQUIRED SUBJECT: {subject_req}.{merchant_extra} "
+        f"REQUIRED SUBJECT: {subject_req}.{extra_rules} "
         'You MUST verify this subject is clearly visible and reasonably framed in the screenshot. '
         'If the required subject is missing, hidden, blocked by a wall/mob face, or pushed into a tiny corner (<10% of frame) '
         'while empty grass/sky fills the frame, set "subject_visible": false and "pass": false.'
@@ -376,19 +425,26 @@ def audit_screenshot_vlm(
             f"Scene focus ({category} - {desc}, hideGui=true): {subject_clause} Also check for "
             "(1) floating or clipped custom structures/piers/bridges or floating disconnected tree leaves/canopies, "
             "(2) magenta-black or broken missing textures/models, "
-            "(3) glaring non-modern/non-post-apocalyptic structural anomalies (ignore normal Minecraft grass/trees/sky). "
+            "(3) glaring non-modern/non-sci-fi-military structural anomalies (ignore normal Minecraft grass/trees/sky). "
             "Set ui_overlap=false since HUD is hidden."
         )
     else:
+        strict_hud_note = (
+            "Any collision between any two HUD boxes or text labels MUST set ui_overlap=true and pass=false."
+            if shot_name == "vqa2_04_hud_full_open_overlap"
+            else "Do NOT falsely flag properly separated safe-zone HUD/toast/scoreboard/EMI sidebars around a centered GUI as overlapping; ONLY flag real colliding/clipped panels or illegible overlapping text."
+        )
         focus = (
-            f"UI/HUD focus ({category} - {desc}, 1920x1080 desktop viewport, hideGui=false): {subject_clause} Also check ONLY for "
-            "(1) two distinct UI panels/windows colliding and making text illegible, "
+            f"UI/HUD focus ({category} - {desc}, 1920x1080 desktop viewport, hideGui=false): {subject_clause} Also check for "
+            "(1) any two UI panels/windows/HUD badges colliding or text overflowing/clipping, "
             "(2) untranslated raw keys like item.modid.xxx, "
             "(3) floating/clipped structures, floating disconnected tree leaves/canopies, or broken textures in the background. "
-            "IMPORTANT: All of these are NORMAL separated 1080p HUD elements (NOT ui_overlap): top-left Xaero minimap (x=0..160) + waypoint labels, top-center bossbars (x=778..1142) + Jade block tooltip, "
-            "top-right vanilla recipe/advancement/unverified-chat toast, right-side Starfall scoreboard (auto-hidden when chest/Merchant GUI is open), bottom-left coin card (+ cleared/small chat if non-overlapping), bottom-center vanilla hotbar + compact amber repair pill above it, "
-            "bottom-right ticker marquee + difficulty badge + right-hand held item, and centered 8-slice tactical radial menu (its 8 cards sit in the center without colliding with the right-edge scoreboard) or centered shop/Merchant overlay flanked by left EMI bookmarks & right EMI item grid. "
-            "Do NOT falsely flag separated HUD/toast/scoreboard/EMI sidebars around a centered GUI as overlapping."
+            "v2.0 Safe-Zone HUD layout: Top-Left Xaero minimap (x=6..158, y=6..158), Left Column below minimap (x=6..164, y=166..256) "
+            "holding Resource/Power card + Corridor chip + Onboarding chip, Top-Center Tier 1 BossHealthOverlay (y=12..), "
+            "Top-Center Tier 2 StarfallTickerClient marquee strictly below BossBars, Top-Center Tier 3 Corridor Alert strictly below Ticker, "
+            "Top-Right difficulty label, Middle-Right Starfall scoreboard (auto-hidden when centered GUI is open), and "
+            "Bottom-Center stack (vanilla Hotbar -> ActionBar -> unified Status Pill -> HoloBuilder preview bar). "
+            + strict_hud_note
         )
 
     prompt = (

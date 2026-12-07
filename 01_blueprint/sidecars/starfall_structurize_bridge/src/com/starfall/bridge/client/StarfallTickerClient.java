@@ -270,7 +270,7 @@ public final class StarfallTickerClient {
         int screenW = mc.getWindow().getGuiScaledWidth();
         int screenH = mc.getWindow().getGuiScaledHeight();
         int bossCount = Math.max(1, getActiveBossBarCount(mc));
-        int barW = Math.min(340, Math.max(200, screenW / 2));
+        int barW = Math.min(340, Math.max(180, screenW / 2));
         int barH = 14;
         int x0 = (screenW - barW) / 2;
         int y0 = Math.min(screenH - 60, 12 + bossCount * 19 + 4);
@@ -329,5 +329,26 @@ public final class StarfallTickerClient {
         } catch (Throwable ignored) {
         }
         return 1;
+    }
+
+    /**
+     * Returns the bottom Y coordinate (in scaled GUI pixels) occupied by BossBar + active Ticker marquee.
+     * Used by StarfallHudClient.renderCorridorAlerts to stack dynamically with zero overlap.
+     */
+    public static int getActiveBottomY(Minecraft mc) {
+        if (mc == null || mc.options == null || mc.options.hideGui || mc.screen != null) {
+            return 32;
+        }
+        int screenH = mc.getWindow().getGuiScaledHeight();
+        int bossCount = Math.max(1, getActiveBossBarCount(mc));
+        boolean hasTicker;
+        synchronized (StarfallTickerClient.class) {
+            hasTicker = (currentItem != null);
+        }
+        if (hasTicker) {
+            int y0 = Math.min(screenH - 60, 12 + bossCount * 19 + 4);
+            return y0 + 14;
+        }
+        return 12 + bossCount * 19;
     }
 }

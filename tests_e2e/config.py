@@ -170,8 +170,10 @@ GUI_CLIENT_ONLY_CASES: frozenset[str] = frozenset(
         "T1-J3",
         "T2-A3",
         "T2-D5",
+        "T2-H6",
         "T2-J1",
         "T2-J2",
+        "T2-J6",
         "T3-P3",
         "T3-P5",
         "T3-P8",
@@ -210,115 +212,161 @@ COPY_ROOT_FILES: tuple[str, ...] = (
 KNOWN_BASELINE_V0220: dict[str, dict[str, Any]] = {}
 
 VISUAL_QA_SHOTS: list[dict[str, Any]] = [
-    # Category 1: Base Upgrade Stages (Lv2 & Lv5)
     {
-        "id": "c1_lv2_bunker_true",
-        "category": "base_stages",
+        "id": "vqa2_01_base_overhead_panorama",
+        "category": "base_overview",
         "hide_gui": True,
-        "desc": "Lv2 2F command HQ & B1 4-high bunker",
-        "expected_subject": "Multi-building modern fortress compound with stone/concrete walls, HQ building, guard towers and glowing beacon (centered, not mostly empty grass)",
+        "desc": "Main Base Direct Overhead Panorama (Y+95 straight down)",
+        "expected_subject": (
+            "Direct top-down overhead view of the Starfall Bastion sci-fi military base showing a non-grid "
+            "staggered asymmetric multi-zone layout (Central Citadel, WNW Armory/Barracks, ENE Reactor, "
+            "SE Vehicle Hangar, SW Medbay/Comms), chamfered polygonal perimeter walls, continuous sloped "
+            "connecting ramps, and warfront roads cleanly meeting angled gate entrances "
+            "(NO orthogonal '+' crossroad or symmetric square '田' grid)"
+        ),
     },
     {
-        "id": "c1_lv5_overview_false",
-        "category": "base_stages",
-        "hide_gui": False,
-        "desc": "Lv5 fortress overview with HUD & Xaero minimap",
-        "expected_subject": "Large multi-ring Lv5 fortress overview with separated 1080p HUD (minimap, bossbars, scoreboard, coin card, ticker)",
-    },
-    # Category 2: Gate & Wall Durability / HoloBuilder Preview
-    {
-        "id": "c2_gate_wall_true",
-        "category": "gates_walls",
+        "id": "vqa2_02_base_3d_buildings_ground",
+        "category": "base_architecture",
         "hide_gui": True,
-        "desc": "Lv4 intact tech_door gate, spikes & wall presets",
-        "expected_subject": "Tall dark deepslate fortified walls, iron spikes, and a centered metallic 3-wide military gate",
+        "desc": "Multi-Layered 3D Functional Buildings & Terrain Grading",
+        "expected_subject": (
+            "Oblique eye-level/low-aerial view of multi-layered 3D sci-fi military buildings (Command Core, "
+            "Barracks, Reactor, Hangar) with recessed vestibules, ribbed structural pillars, stepped roofs/antennae, "
+            "solid retaining foundations grounded on terrain (not floating or buried), and <=1 block threshold-to-road "
+            "transitions (NO flat matchboxes)"
+        ),
     },
     {
-        "id": "c2_gate_hologram_false",
-        "category": "gates_walls",
-        "hide_gui": False,
-        "desc": "Gate text_display HP hologram + HoloBuilder preview + HUD",
-        "expected_subject": "A visible translucent blue/cyan 3D hologram wall blueprint preview projected in the world ahead of the player",
-    },
-    {
-        "id": "c2_damaged_ghost_false",
-        "category": "gates_walls",
-        "hide_gui": False,
-        "desc": "Translucent 3D block-model damaged ghost projection & HUD",
-        "expected_subject": "Translucent orange/amber damaged wall repair ghost blocks in a wall gap with the bottom repair prompt pill",
-    },
-    # Category 3: 5-Tier Miners & Warfront Outposts
-    {
-        "id": "c3_miners_outposts_true",
-        "category": "miners_outposts",
+        "id": "vqa2_03_base_1f_interior_clear",
+        "category": "base_interior",
         "hide_gui": True,
-        "desc": "5-tier dark_matter_collector miner rig & warfront outpost",
-        "expected_subject": "A centered industrial ore drilling rig / dark_matter_collector machine and barrel array on a mining pad (NOT an empty grass hillside)",
+        "desc": "Base 1F Interior Clearance",
+        "expected_subject": (
+            "Interior 1F view inside the Command Core / Barracks / Hangar showing a 100% clear walkable floor, "
+            "unobstructed doorway, intact sci-fi furniture/terminals, and zero dirt/stone/terrain intrusion"
+        ),
     },
     {
-        "id": "c3_outpost_capture_bar_false",
-        "category": "miners_outposts",
+        "id": "vqa2_04_hud_full_open_overlap",
+        "category": "hud_layout",
         "hide_gui": False,
-        "desc": "Enemy outpost capture bossbar + HUD",
-        "expected_subject": "An enemy military outpost courtyard with defenders/sandbags and top capture progress bossbar (NOT blocked by a close-up single block and NO floating tree leaves)",
+        "desc": "HUD Full-Open Overlap Inspection (1080p)",
+        "expected_subject": (
+            "Full-open 1920x1080 in-game HUD with Top-Left Xaero Minimap, Left-Column Resource/Power card + "
+            "Corridor chip + Onboarding bar, Top-Center BossBar + Ticker Marquee + Corridor Alert, Top-Right "
+            "difficulty text, Middle-Right Scoreboard, and Bottom-Center Carry/Holo/ActionBar status pill ALL "
+            "active simultaneously with ZERO panel or text overlaps"
+        ),
     },
-    # Category 4: Warfront Bridges & Terrain/Cliff Junctions
     {
-        "id": "c4_bridge_cliff_npc_true",
-        "category": "bridges_terrain",
+        "id": "vqa2_05_outpost_upgraded_clean",
+        "category": "outposts",
         "hide_gui": True,
-        "desc": "Warfront procedural bridge, cliff junction & NPC traversal",
-        "expected_subject": "A procedural military bridge/causeway with railings/lamps spanning terrain or water with NPCs visible (NOT an outpost courtyard or close-up block)",
+        "desc": "Zero-Residue Upgraded Outpost (T1 -> T3/T4)",
+        "expected_subject": (
+            "Upgraded friendly warfront outpost (Lv3/Lv4) showing clean sci-fi military bunker/depot silhouette, "
+            "smooth apron grading, zero old-tier leftover blocks outside footprint, and zero dropped ItemEntity "
+            "clutter on the ground"
+        ),
     },
     {
-        "id": "c4_bridge_warfront_false",
-        "category": "bridges_terrain",
-        "hide_gui": False,
-        "desc": "Warfront crossing with Xaero minimap + HUD",
-        "expected_subject": "A clear forward view along a military warfront bridge deck/highway with HUD (NOT face-first into a single concrete wall)",
-    },
-    # Category 5: HUD / Tactical Phone / Radial / Ammo Merchant UI
-    {
-        "id": "c5_phone_item_inhand_true",
-        "category": "hud_ui",
-        "hide_gui": False,
-        "desc": "First-person tactical phone echo_shard in hand",
-        "expected_subject": "The custom dark sci-fi tactical smartphone item visibly held in the player's right hand in first-person view",
-    },
-    {
-        "id": "c5_hud_coin_marquee_false",
-        "category": "hud_ui",
-        "hide_gui": False,
-        "desc": "StarfallHudClient coin card + StarfallTickerClient marquee",
-        "expected_subject": "Bottom-left dark gunmetal/amber coin balance card, bottom-right industrial amber ticker marquee, and right-side Starfall scoreboard",
-    },
-    {
-        "id": "c5_radial_wheel_false",
-        "category": "hud_ui",
-        "hide_gui": False,
-        "desc": "StarfallRadialScreen 8-slice radial wheel (CelesTech theme)",
-        "expected_subject": "Centered 8-slice Starfall dark gunmetal & amber-orange tactical radial wheel menu with clearly legible Traditional Chinese labels",
-    },
-    {
-        "id": "c5_ammo_merchant_false",
-        "category": "hud_ui",
-        "hide_gui": False,
-        "desc": "StarfallBuyShopScreen CelesTech-unified CS Buy Menu",
-        "expected_subject": "Centered dark gunmetal & amber-orange tactical CS-style Buy Menu (StarfallBuyShopScreen) showing [F1] auto-buy button, category tabs, 2-column scrollable item cards with framed icons/badges/prices, top copper balance & free bag slot header, and compact virtual ammo strip at bottom",
-    },
-    # Category 6: Vehicles, Combat & Citadel Bossbar
-    {
-        "id": "c6_vehicles_combat_true",
-        "category": "combat_vehicles",
+        "id": "vqa2_06_road_continuity_terrain",
+        "category": "roads_terrain",
         "hide_gui": True,
-        "desc": "SE helipad, vehicles & night tri-domain combat",
-        "expected_subject": "At least one military vehicle or aircraft (tank/APC/biplane) parked on or near the yellow-bordered H helipad at night",
+        "desc": "Continuous Terrain-Conforming Road & Gate Junction",
+        "expected_subject": (
+            "Continuous military road/causeway with deepslate/concrete deck, hazard curbs, and 1-block slab ramps "
+            "smoothly conforming to varied terrain elevation and connecting to a base gate or outpost junction with "
+            "zero air gaps or vertical cliff breaks"
+        ),
     },
     {
-        "id": "c6_citadel_bossbar_false",
-        "category": "combat_vehicles",
+        "id": "vqa2_07_turret_pedestal_seat",
+        "category": "emplacements",
+        "hide_gui": True,
+        "desc": "Fixed CBC Pedestal (yaw_controller + cannon_mount) & Native Breech Seat Emplacement",
+        "expected_subject": (
+            "Third-person view of player seated directly on the CBC autocannon breech native seat "
+            "(PitchOrientedContraptionEntity, hands gripping breech handlebars, eye-level aligned with barrel) "
+            "mounted atop fixed createbigcannons:yaw_controller + cannon_mount pedestal on polished_deepslate, "
+            "with an adjacent fixed field artillery emplacement (NO wooden wheeled cannon_carriage, NO ground create:gray_seat)"
+        ),
+    },
+    {
+        "id": "vqa2_08_friendly_tactical_skins_anim",
+        "category": "npc_visuals",
+        "hide_gui": True,
+        "desc": "Friendly Tactical Soldiers & Local Sci-Fi Skins",
+        "expected_subject": (
+            "Close-up of friendly Starfall tactical soldiers (rifleman, medic, heavy, anti-armor, marksman) "
+            "holding TaCZ firearms in tactical poses wearing custom sci-fi armored tactical skins with helmets/visors "
+            "and role colors (NO default vanilla Steve skins)"
+        ),
+    },
+    {
+        "id": "vqa2_09_downed_crawl_action",
+        "category": "downed_crawl",
         "hide_gui": False,
-        "desc": "Enemy Citadel bossbar + HUD",
-        "expected_subject": "The dark obsidian Enemy Citadel fortress and top red Citadel bossbars clearly visible (NOT blocked by a zombie/mob face)",
+        "desc": "Player Downed Crawl State & Non-Blocking HUD",
+        "expected_subject": (
+            "Third-person view of player in bleeding/downed state physically prone in SWIMMING crawl pose on the "
+            "ground while the non-blocking downed tactical HUD prompt ([G] 呼叫醫護兵 / [X] 放棄) is visible "
+            "without any modal screen blocking movement"
+        ),
+    },
+    {
+        "id": "vqa2_10_gui_bastion_control",
+        "category": "terminal_guis",
+        "hide_gui": False,
+        "desc": "StarfallBastionControlScreen Tactical Phone GUI",
+        "expected_subject": (
+            "Centered CelesTech OS Tactical Phone / Bastion Control screen (StarfallBastionControlScreen) with "
+            "clean dark gunmetal/cyan/amber cards, category tabs, and crisp Traditional Chinese labels completely "
+            "inside viewport with zero overlapping cards or clipped text"
+        ),
+    },
+    {
+        "id": "vqa2_11_gui_outpost_terminal",
+        "category": "terminal_guis",
+        "hide_gui": False,
+        "desc": "StarfallOutpostTerminalScreen Redesigned Outpost Panel",
+        "expected_subject": (
+            "Centered CelesTech OS Outpost Terminal screen (StarfallOutpostTerminalScreen) displaying outpost "
+            "level, upkeep segmented gauge, sub-facility status (Ammo/Vehicle/Resupply), specialization branch, "
+            "and categorized action cards with zero text/widget overlap"
+        ),
+    },
+    {
+        "id": "vqa2_12_gui_sand_table",
+        "category": "terminal_guis",
+        "hide_gui": False,
+        "desc": "StarfallSandTableScreen 3x3 Base Command Terminal",
+        "expected_subject": (
+            "Centered CelesTech OS 3x3 Sand Table Command Terminal screen (StarfallSandTableScreen) showing clean "
+            "tabbed overview/upgrades/logistics/ICBM dashboard with segmented gauges and zero overlapping labels"
+        ),
+    },
+    {
+        "id": "vqa2_13_gui_buy_shop",
+        "category": "terminal_guis",
+        "hide_gui": False,
+        "desc": "StarfallBuyShopScreen CS-Style Quartermaster Buy Menu",
+        "expected_subject": (
+            "Centered dark gunmetal & amber-orange tactical CS-style Buy Menu (StarfallBuyShopScreen) showing "
+            "[F1] auto-buy button, category tabs, 2-column scrollable item cards with framed icons/badges/prices, "
+            "top copper balance & bag slot header, and compact virtual ammo strip with zero clipped cards or badges"
+        ),
+    },
+    {
+        "id": "vqa2_14_combat_wave_perimeter",
+        "category": "combat_perimeter",
+        "hide_gui": True,
+        "desc": "Night Raid Wave at Outer Engagement Perimeter",
+        "expected_subject": (
+            "Night-time view of outer base perimeter showing enemy raid wave mobs spawning and advancing "
+            "coherently outside the base perimeter walls (>= baseOuterR + 24m) toward fortified gates under "
+            "floodlights without spawning inside walls or wall-stalling"
+        ),
     },
 ]

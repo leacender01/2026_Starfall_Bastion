@@ -6,15 +6,8 @@
     "bleedingMessage": true,
     "bleedingMessageTrackingOnly": false,
     "shouldGlow": true,
-    "disableJump": true,
-    "bleedingEffects": [
-      {
-        "effect": "minecraft:slowness",
-        "amplifier": 2,
-        "duration": 10,
-        "hideParticles": true
-      }
-    ],
+    "disableJump": false,
+    "bleedingEffects": [],
     "affectHunger": false,
     "remainingHunger": 6,
     "initialDamageCooldown": 10,

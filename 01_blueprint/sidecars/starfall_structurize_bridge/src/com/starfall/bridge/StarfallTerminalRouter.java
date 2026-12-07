@@ -28,6 +28,7 @@ import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import team.creative.playerrevive.server.PlayerReviveServer;
 
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -122,12 +123,32 @@ public final class StarfallTerminalRouter {
             boolean wasDowned = spData.getBoolean("sb_ui_downed_active");
             if (bleeding && !wasDowned) {
                 spData.putBoolean("sb_ui_downed_active", true);
+                int secLeft = 60;
+                try {
+                    int ticksLeft = PlayerReviveServer.timeLeft(sp);
+                    if (ticksLeft > 0) secLeft = Math.max(1, (ticksLeft + 19) / 20);
+                } catch (Throwable ignored) {
+                }
                 JsonObject obj = new JsonObject();
                 obj.addProperty("bleeding", true);
-                obj.addProperty("timeLeft", 60);
+                obj.addProperty("timeLeft", secLeft);
                 StarfallHoloNetwork.sendOpenTerminal(sp, "downed", sp.blockPosition(), -1, obj.toString());
             } else if (!bleeding && wasDowned) {
                 spData.putBoolean("sb_ui_downed_active", false);
+                spData.putBoolean("sb_medic_requested", false);
+                try {
+                    net.minecraft.world.entity.player.Player.class
+                            .getMethod("setForcedPose", net.minecraft.world.entity.Pose.class)
+                            .invoke(sp, (Object) null);
+                    if (sp.getPose() == net.minecraft.world.entity.Pose.SWIMMING) {
+                        sp.setPose(net.minecraft.world.entity.Pose.STANDING);
+                    }
+                } catch (Throwable ignored) {
+                }
+                JsonObject obj = new JsonObject();
+                obj.addProperty("bleeding", false);
+                obj.addProperty("timeLeft", 0);
+                StarfallHoloNetwork.sendOpenTerminal(sp, "downed", sp.blockPosition(), -1, obj.toString());
             }
         }
     }
@@ -165,7 +186,7 @@ public final class StarfallTerminalRouter {
 
         if (sp.level() instanceof ServerLevel sl) {
             StarfallHoloNetwork.broadcastNpcVisualState(
-                    sl, target.getId(), "SALUTE", role, "bastion", "",
+                    sl, target.getId(), "salute", role, "bastion", "",
                     false, 0, 0, 0, false, 0, 0, 0, 0
             );
         }
@@ -283,6 +304,12 @@ public final class StarfallTerminalRouter {
                         StarfallFeedbackBridge.submitFeedback(sp, cat, msg, "1.0.0", day,
                                 pos.getX(), pos.getY(), pos.getZ(), false);
                     }
+                    return true;
+                }
+            }
+            case "turret_fire" -> {
+                if ("fire".equals(action) || "turret_fire".equals(action) || action.isEmpty()) {
+                    StarfallCbcTurretBridge.fireSeatedEmplacement(sp);
                     return true;
                 }
             }
@@ -441,7 +468,268 @@ public final class StarfallTerminalRouter {
         root.addProperty("outpostCount", friendlyOps);
         root.addProperty("fleetUsed", fleet[0]);
         root.addProperty("fleetCap", fleet[1]);
+
+        long serverTick = srv != null ? srv.getTickCount() : 0L;
+        int dayCount = (int) Math.max(1L, (sp.level().getDayTime() / 24000L) + 1L);
+        String wavePhase = pdata.getString("sb_wave_phase");
+        if (wavePhase.isEmpty()) {
+            wavePhase = sp.level().isNight() ? "night_assault" : "day_prep";
+        }
+        long personalCopper = StarfallStructurizeBridge.queryPlayerCopper(sp);
+        long teamCopper = pdata.contains("sb_team_copper") ? pdata.getLong("sb_team_copper") : personalCopper;
+
+        // Warfront topology + Sand-Table schema
+        JsonObject topoObj = safeParseJson(pdata.getString("sb_wf_topology_json"));
+        JsonArray wfNodes = (topoObj.has("nodes") && topoObj.get("nodes").isJsonArray())
+                ? topoObj.getAsJsonArray("nodes") : new JsonArray();
+        JsonArray wfEdges = (topoObj.has("edges") && topoObj.get("edges").isJsonArray())
+                ? topoObj.getAsJsonArray("edges") : new JsonArray();
+
+        JsonArray unlockedTechs = new JsonArray();
+        for (String key : pdata.getAllKeys()) {
+            if (key.startsWith("sb_res_") && pdata.getBoolean(key)) {
+                unlockedTechs.add(key.substring("sb_res_".length()));
+            }
+        }
+        int mffsLv = Math.max(0, pdata.getInt("sb_mffs_lv"));
+        int powerLv = Math.max(0, pdata.getInt("sb_power_lv"));
+        int turretLv = Math.max(0, pdata.getInt("sb_turret_lv"));
+        int ae2Lv = pdata.contains("sb_ae2_lv")
+                ? Math.max(0, pdata.getInt("sb_ae2_lv"))
+                : (pdata.getBoolean("sb_ae2_unlocked") ? 1 : 0);
+        if (mffsLv > 0 || pdata.getBoolean("sb_mffs_shield_built")) unlockedTechs.add("mffs");
+        if (ae2Lv > 0 || pdata.getBoolean("sb_ae2_unlocked")) unlockedTechs.add("ae2");
+        if (pdata.getInt("sb_tech_emp_lv") > 0) unlockedTechs.add("emp_tower");
+        if (pdata.getInt("sb_tech_refinery_lv") > 0) unlockedTechs.add("refinery");
+        if (pdata.getInt("sb_tech_biodome_lv") > 0) unlockedTechs.add("biodome");
+        if (pdata.getInt("sb_tech_artillery_lv") > 0) unlockedTechs.add("artillery");
+
+        int icbmCooldownSec = remainingCooldownSec(pdata, serverTick, "sb_citadel_icbm_cd_tick", "sb_icbm_cd_tick", "sb_ct_orbital_cd_tick");
+        int overdriveCooldownSec = remainingCooldownSec(pdata, serverTick, "sb_overdrive_cd_tick", "sb_def_hub_cd_tick", null);
+
+        root.add("warfrontNodes", wfNodes);
+        root.add("warfrontEdges", wfEdges);
+        root.add("baseZones", safeParseJsonArray(pdata.getString("sb_base_zones_json")));
+        root.addProperty("baseOuterR", pdata.contains("sb_base_outer_r") ? Math.max(24, pdata.getInt("sb_base_outer_r")) : 26);
+        root.add("activeConvoys", safeParseJsonArray(pdata.getString("sb_convoys_json")));
+        root.add("activePings", safeParseJsonArray(pdata.getString("sb_active_pings_json")));
+        root.addProperty("dayCount", dayCount);
+        root.addProperty("wavePhase", wavePhase);
+        root.add("unlockedTechs", unlockedTechs);
+        root.addProperty("mffsLv", mffsLv);
+        root.addProperty("powerLv", powerLv);
+        root.addProperty("turretLv", turretLv);
+        root.addProperty("ae2Lv", ae2Lv);
+        root.addProperty("icbmCooldownSec", icbmCooldownSec);
+        root.addProperty("overdriveCooldownSec", overdriveCooldownSec);
+
+        // Outpost terminal schema (Contract #4)
+        JsonObject opNode = null;
+        if (outpostIdx >= 0 && outpostIdx < wfNodes.size() && wfNodes.get(outpostIdx).isJsonObject()) {
+            opNode = wfNodes.get(outpostIdx).getAsJsonObject();
+        } else if (outpostIdx >= 0) {
+            for (JsonElement el : wfNodes) {
+                if (el.isJsonObject()) {
+                    JsonObject cand = el.getAsJsonObject();
+                    if (cand.has("idx") && cand.get("idx").getAsInt() == outpostIdx) {
+                        opNode = cand;
+                        break;
+                    }
+                }
+            }
+        }
+        String opName = opNode != null
+                ? getJsonStr(opNode, "name", getJsonStr(opNode, "label", "前哨站 #" + (Math.max(0, outpostIdx) + 1)))
+                : (outpostIdx >= 0 ? "前哨站 #" + (outpostIdx + 1) : "前哨陣地");
+        String opOwner = opNode != null ? getJsonStr(opNode, "owner", "neutral") : "neutral";
+        if (outpostIdx >= 0 && !pdata.getString("sb_wf_owner_" + outpostIdx).isEmpty()) {
+            opOwner = pdata.getString("sb_wf_owner_" + outpostIdx);
+        }
+        int outpostLv = (outpostIdx >= 0 && pdata.contains("sb_wf_main_lv_" + outpostIdx))
+                ? Math.max(0, pdata.getInt("sb_wf_main_lv_" + outpostIdx))
+                : getNodeInt(opNode, "outpostLv", "lv", (outpostIdx >= 0 && pdata.getBoolean("sb_wf_built_" + outpostIdx)) ? 1 : 0);
+        int upkeepPct = (outpostIdx >= 0 && pdata.contains("sb_wf_upkeep_" + outpostIdx))
+                ? Math.max(0, Math.min(100, pdata.getInt("sb_wf_upkeep_" + outpostIdx)))
+                : Math.max(0, Math.min(100, getNodeInt(opNode, "upkeepPct", "upkeep", 100)));
+        int resupplyLv = (outpostIdx >= 0 && pdata.contains("sb_wf_resupply_lv_" + outpostIdx))
+                ? Math.max(0, pdata.getInt("sb_wf_resupply_lv_" + outpostIdx))
+                : getNodeInt(opNode, "resupplyLv", "resupply_lv", 0);
+        int ammoLv = (outpostIdx >= 0 && pdata.contains("sb_wf_ammo_lv_" + outpostIdx))
+                ? Math.max(0, pdata.getInt("sb_wf_ammo_lv_" + outpostIdx))
+                : getNodeInt(opNode, "ammoLv", "ammo_lv", 0);
+        int vehDepotLv = (outpostIdx >= 0 && pdata.contains("sb_wf_veh_depot_lv_" + outpostIdx))
+                ? Math.max(0, pdata.getInt("sb_wf_veh_depot_lv_" + outpostIdx))
+                : getNodeInt(opNode, "vehDepotLv", "vehicleLv", 0);
+        String specBranch = (outpostIdx >= 0 && !pdata.getString("sb_op_spec_" + outpostIdx).isEmpty())
+                ? pdata.getString("sb_op_spec_" + outpostIdx)
+                : getJsonStr(opNode, "specBranch", getJsonStr(opNode, "spec", "none"));
+        if (specBranch.isEmpty()) specBranch = "none";
+        int garrisonCount = (outpostIdx >= 0 && pdata.contains("sb_wf_garrison_lv_" + outpostIdx))
+                ? Math.max(0, pdata.getInt("sb_wf_garrison_lv_" + outpostIdx))
+                : getNodeInt(opNode, "garrisonCount", "guardCount", 0);
+        int garrisonCap = Math.max(2, getNodeInt(opNode, "garrisonCap", "guardCap", 4));
+        int roadTier = outpostIdx >= 0 && pdata.contains("sb_road_tier_" + outpostIdx)
+                ? Math.max(1, pdata.getInt("sb_road_tier_" + outpostIdx))
+                : Math.max(1, getNodeInt(opNode, "roadTier", "road_tier", 1));
+        int minSubLv = Math.min(resupplyLv, Math.min(ammoLv, vehDepotLv));
+        int nextUpgradeCost = opNode != null && opNode.has("nextUpgradeCost")
+                ? opNode.get("nextUpgradeCost").getAsInt()
+                : (160 + minSubLv * 140);
+
+        root.addProperty("outpostName", opName);
+        root.addProperty("outpostOwner", opOwner);
+        root.addProperty("outpostLv", outpostLv);
+        root.addProperty("upkeepPct", upkeepPct);
+        root.addProperty("resupplyLv", resupplyLv);
+        root.addProperty("ammoLv", ammoLv);
+        root.addProperty("vehDepotLv", vehDepotLv);
+        root.addProperty("vehicleLv", vehDepotLv);
+        root.addProperty("specBranch", specBranch);
+        root.addProperty("garrisonCount", garrisonCount);
+        root.addProperty("guardCount", garrisonCount);
+        root.addProperty("garrisonCap", garrisonCap);
+        root.addProperty("guardCap", garrisonCap);
+        root.addProperty("roadTier", roadTier);
+        root.addProperty("nextUpgradeCost", nextUpgradeCost);
+
+        // Quartermaster schema (Contract #4)
+        int resupplyCooldownSec = remainingCooldownSec(pdata, serverTick, "sb_qm_supply_cd_until", "sb_turret_resupply_cd", "sb_qm_resupply_cd_tick");
+        int medkitStock = Math.max(0, pdata.getInt("sb_medkit_stock")) + countPlayerMedkits(sp);
+        int alloyStock = pdata.contains("sb_team_alloy")
+                ? Math.max(0, pdata.getInt("sb_team_alloy"))
+                : Math.max(0, pdata.getInt("sb_hq_alloy_crates_deposited"));
+        int techCoreStock = pdata.contains("sb_tech_core_stock")
+                ? Math.max(0, pdata.getInt("sb_tech_core_stock"))
+                : Math.max(0, pdata.getInt("sb_team_tech_core"));
+        int ammoPoolTotal = queryTotalVirtualAmmo(sp);
+        root.addProperty("teamCopper", teamCopper);
+        root.addProperty("personalCopper", personalCopper);
+        root.addProperty("alloyStock", alloyStock);
+        root.addProperty("techCoreStock", techCoreStock);
+        root.addProperty("ammoPoolTotal", ammoPoolTotal);
+        root.addProperty("resupplyCooldownSec", resupplyCooldownSec);
+        root.addProperty("supplyCooldownSec", resupplyCooldownSec);
+        root.addProperty("medkitStock", medkitStock);
+        root.add("activeBuffs", safeParseJsonArray(pdata.getString("sb_active_buffs_json")));
+
+        // Garage schema (Contract #4)
+        int repairCooldownSec = remainingCooldownSec(pdata, serverTick, "sb_garage_repair_cd_until", null, null);
+        int airdropCooldownSec = remainingCooldownSec(pdata, serverTick, "sb_airdrop_cd_tick", "sb_airdrop_cd_until", null);
+        int garageSpawnCooldownSec = remainingCooldownSec(pdata, serverTick, "sb_garage_spawn_cd_tick", "sb_garage_cd_tick", "sb_garage_repair_cd_until");
+        int[] vCounts = countActiveVehicleClasses(sp.level());
+        JsonArray ownedVehicles = safeParseJsonArray(pdata.getString("sb_garage_vehicles_json"));
+        if (ownedVehicles.isEmpty()) {
+            ownedVehicles = safeParseJsonArray(pdata.getString("sb_vehicle_fleet_json"));
+        }
+        boolean depotUnlocked = pdata.getBoolean("sb_garage_unlocked")
+                || pdata.getBoolean("sb_garage_depot_unlocked")
+                || pdata.getInt("sb_wall_lv") >= 2;
+        root.add("ownedVehicles", ownedVehicles);
+        root.addProperty("depotUnlocked", depotUnlocked);
+        root.addProperty("repairCooldownSec", repairCooldownSec);
+        root.addProperty("activeTrucks", vCounts[0]);
+        root.addProperty("activeTanks", vCounts[1]);
+        root.addProperty("activeHelis", vCounts[2]);
+        root.addProperty("airdropCooldownSec", airdropCooldownSec);
+        root.addProperty("garageSpawnCooldownSec", garageSpawnCooldownSec);
+        root.addProperty("convoyHaltedCount", Math.max(0, pdata.getInt("sb_convoy_halted_count")));
+
         return root.toString();
+    }
+
+    private static int remainingCooldownSec(CompoundTag pdata, long serverTick, String k1, String k2, String k3) {
+        if (pdata == null) return 0;
+        long bestUntil = 0L;
+        for (String k : new String[]{k1, k2, k3}) {
+            if (k != null && pdata.contains(k)) {
+                long v = pdata.getLong(k);
+                if (v == 0L) v = pdata.getInt(k);
+                if (v > bestUntil) bestUntil = v;
+            }
+        }
+        return bestUntil > serverTick ? (int) ((bestUntil - serverTick + 19L) / 20L) : 0;
+    }
+
+    private static int queryTotalVirtualAmmo(ServerPlayer sp) {
+        if (sp == null) return 0;
+        try {
+            Map<String, Integer> map = StarfallVirtualAmmo.getAmmoMap(sp);
+            int sum = 0;
+            if (map != null) {
+                for (Integer v : map.values()) {
+                    if (v != null && v > 0) sum += v;
+                }
+            }
+            return sum;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static int[] countActiveVehicleClasses(net.minecraft.world.level.Level lvl) {
+        int trucks = 0;
+        int tanks = 0;
+        int helis = 0;
+        if (!(lvl instanceof ServerLevel sl)) return new int[]{0, 0, 0};
+        try {
+            for (Entity e : sl.getAllEntities()) {
+                if (e == null || !e.isAlive()) continue;
+                ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
+                if (id == null) continue;
+                String ns = id.getNamespace();
+                if (!"superbwarfare".equals(ns) && !"fcp".equals(ns) && !"automobility".equals(ns)) continue;
+                String path = id.getPath().toLowerCase();
+                if (path.contains("heli") || path.contains("vtol") || path.contains("ah_") || path.contains("mi_")
+                        || path.contains("drone") || path.contains("plane") || path.contains("jet") || path.contains("annihilator")) {
+                    helis++;
+                } else if (path.contains("tank") || path.contains("yx_") || path.contains("bmp") || path.contains("apc")
+                        || path.contains("ifv") || path.contains("lav") || path.contains("m1a") || path.contains("t90")
+                        || path.contains("bradley") || path.contains("prism")) {
+                    tanks++;
+                } else if (path.contains("truck") || path.contains("car") || path.contains("rover") || path.contains("jeep")
+                        || path.contains("automobile") || path.contains("wheel") || path.contains("buggy") || path.contains("sedan")) {
+                    trucks++;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new int[]{trucks, tanks, helis};
+    }
+
+    private static JsonArray safeParseJsonArray(String json) {
+        try {
+            if (json == null || json.isEmpty()) return new JsonArray();
+            JsonElement el = JsonParser.parseString(json);
+            return el.isJsonArray() ? el.getAsJsonArray() : new JsonArray();
+        } catch (Throwable t) {
+            return new JsonArray();
+        }
+    }
+
+    private static int getNodeInt(JsonObject node, String k1, String k2, int def) {
+        if (node == null) return def;
+        if (node.has(k1) && !node.get(k1).isJsonNull()) {
+            try { return node.get(k1).getAsInt(); } catch (Throwable ignored) {}
+        }
+        if (k2 != null && node.has(k2) && !node.get(k2).isJsonNull()) {
+            try { return node.get(k2).getAsInt(); } catch (Throwable ignored) {}
+        }
+        return def;
+    }
+
+    private static int countPlayerMedkits(ServerPlayer sp) {
+        if (sp == null) return 0;
+        int total = 0;
+        for (int i = 0; i < sp.getInventory().getContainerSize(); i++) {
+            ItemStack st = sp.getInventory().getItem(i);
+            if (st.isEmpty()) continue;
+            ResourceLocation id = BuiltInRegistries.ITEM.getKey(st.getItem());
+            if (id != null && ("superbwarfare:medical_kit".equals(id.toString())
+                    || "minecraft:golden_apple".equals(id.toString()))) {
+                total += st.getCount();
+            }
+        }
+        return total;
     }
 
     private static int countFriendlyOutposts(CompoundTag pdata) {

@@ -28,19 +28,38 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
 
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * M5 Tactical Soldier Renderer.
+ * M5 / v2.0 Tactical Soldier Renderer.
  * - Registers after EasyNPCClient (LOWEST priority) on HUMANOID / HUMANOID_SLIM.
- * - Preserves sb_officer_npc static skins via super.getTextureLocation(entity).
+ * - Binds 7 local sci-fi tactical skins (assets/starfall_bastion/textures/entity/soldiers/*.png)
+ *   for all friendly roles, officers, ambient crew, and enemy humanoid raiders (zero Steve fallback).
  * - Drives TaCZ/SBW 3D gun poses via vanilla ItemInHandLayer + IGunOperator aim progress
- *   + post-setupAnim pose re-application (PATROL, AIMING, CROUCH_COVER, FIRING, RELOADING, REVIVING, SALUTE, WORKING).
+ *   + post-setupAnim pose re-application (PATROL, SEEK_COVER, CROUCH_COVER, STAND_FIRE/FIRING,
+ *   RELOAD/RELOADING, AIMING, REVIVING, SALUTE, WORKING, RETREAT) while preserving walk/run leg stride.
  * - Renders 1.5s Spotter laser beam & 2.5s blinking grenade telegraph.
  */
 @EventBusSubscriber(modid = "starfall_structurize_bridge", value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public class StarfallSoldierRenderer extends PlayerRenderer<PathfinderMob> {
+    private static final ResourceLocation TEX_ALLY_RIFLEMAN = ResourceLocation.fromNamespaceAndPath(
+            "starfall_bastion", "textures/entity/soldiers/ally_rifleman.png");
+    private static final ResourceLocation TEX_ALLY_HEAVY = ResourceLocation.fromNamespaceAndPath(
+            "starfall_bastion", "textures/entity/soldiers/ally_heavy.png");
+    private static final ResourceLocation TEX_ALLY_AT = ResourceLocation.fromNamespaceAndPath(
+            "starfall_bastion", "textures/entity/soldiers/ally_at.png");
+    private static final ResourceLocation TEX_ALLY_MEDIC = ResourceLocation.fromNamespaceAndPath(
+            "starfall_bastion", "textures/entity/soldiers/ally_medic.png");
+    private static final ResourceLocation TEX_ALLY_MARKSMAN = ResourceLocation.fromNamespaceAndPath(
+            "starfall_bastion", "textures/entity/soldiers/ally_marksman.png");
+    private static final ResourceLocation TEX_ALLY_SAPPER = ResourceLocation.fromNamespaceAndPath(
+            "starfall_bastion", "textures/entity/soldiers/ally_sapper.png");
+    private static final ResourceLocation TEX_ENEMY_RAIDER = ResourceLocation.fromNamespaceAndPath(
+            "starfall_bastion", "textures/entity/soldiers/enemy_raider.png");
+
     private static final long VISUAL_TTL_MS = 3500L;
     private static final long LASER_DURATION_MS = 1500L;
     private static final Map<Integer, VisualStateEntry> VISUAL_STATES = new ConcurrentHashMap<>();
@@ -94,7 +113,48 @@ public class StarfallSoldierRenderer extends PlayerRenderer<PathfinderMob> {
 
     @Override
     public ResourceLocation getTextureLocation(PathfinderMob entity) {
-        return super.getTextureLocation(entity);
+        if (entity == null) {
+            return TEX_ALLY_RIFLEMAN;
+        }
+        Set<String> tags = entity.getTags();
+        var pdata = ((IEntityExtension) (Object) entity).getPersistentData();
+        StarfallHoloNetwork.SyncNpcVisualStatePayload st = getActiveVisualState(entity.getId());
+
+        boolean isEnemy = (tags != null && (tags.contains("sb_enemy_humanoid")
+                || tags.contains("sb_enemy_soldier")
+                || tags.contains("sb_lane_enemy")
+                || tags.contains("sb_citadel_guard")
+                || tags.contains("sb_cap_defender")))
+                || (st != null && "enemy".equalsIgnoreCase(st.faction()))
+                || (entity.getTeam() != null && "sb_enemies".equals(entity.getTeam().getName()));
+        if (isEnemy) {
+            return TEX_ENEMY_RAIDER;
+        }
+
+        if (tags != null) {
+            if (tags.contains("sb_role_medic")) return TEX_ALLY_MEDIC;
+            if (tags.contains("sb_role_heavy") || tags.contains("sb_role_breacher")) return TEX_ALLY_HEAVY;
+            if (tags.contains("sb_role_at")) return TEX_ALLY_AT;
+            if (tags.contains("sb_role_marksman") || tags.contains("sb_role_crossbowman")) return TEX_ALLY_MARKSMAN;
+            if (tags.contains("sb_role_sapper")) return TEX_ALLY_SAPPER;
+            if (tags.contains("sb_role_rifleman")) return TEX_ALLY_RIFLEMAN;
+        }
+
+        String role = (st != null && st.role() != null && !st.role().isEmpty()) ? st.role() : "";
+        if (role.isEmpty()) role = pdata.getString("sb_role");
+        if (role.isEmpty()) role = pdata.getString("sb_bay_role");
+        if (role.isEmpty()) role = pdata.getString("sb_npc_role");
+        if (!role.isEmpty()) {
+            String r = role.toLowerCase(Locale.ROOT);
+            if (r.contains("medic") || r.contains("medbay") || r.contains("quarter")) return TEX_ALLY_MEDIC;
+            if (r.contains("heavy") || r.contains("breach") || r.contains("armory") || r.contains("ordnance") || r.contains("weapons")) return TEX_ALLY_HEAVY;
+            if (r.equals("at") || r.contains("anti_armor")) return TEX_ALLY_AT;
+            if (r.contains("marksman") || r.contains("sniper") || r.contains("crossbow") || r.contains("recon")) return TEX_ALLY_MARKSMAN;
+            if (r.contains("sapper") || r.contains("garage") || r.contains("mech") || r.contains("vehicle") || r.contains("engineer")) return TEX_ALLY_SAPPER;
+            if (r.contains("raider") || r.contains("enemy")) return TEX_ENEMY_RAIDER;
+        }
+
+        return TEX_ALLY_RIFLEMAN;
     }
 
     @Override
@@ -179,7 +239,7 @@ public class StarfallSoldierRenderer extends PlayerRenderer<PathfinderMob> {
         @Override
         public void setupAnim(PathfinderMob entity, float limbSwing, float limbSwingAmount,
                               float ageInTicks, float netHeadYaw, float headPitch) {
-            String pose = resolvePose(entity);
+            String pose = normalizePose(resolvePose(entity));
             boolean holdingGun = false;
             float aimProgress = 0.0F;
             try {
@@ -187,7 +247,7 @@ public class StarfallSoldierRenderer extends PlayerRenderer<PathfinderMob> {
                 IGunOperator op = IGunOperator.fromLivingEntity(entity);
                 if (op != null) {
                     aimProgress = op.getSynAimingProgress();
-                    if (op.getSynIsAiming() && "PATROL".equals(pose)) {
+                    if (op.getSynIsAiming() && ("PATROL".equals(pose) || "SEEK_COVER".equals(pose))) {
                         pose = "AIMING";
                     }
                 }
@@ -200,10 +260,13 @@ public class StarfallSoldierRenderer extends PlayerRenderer<PathfinderMob> {
                         : HumanoidModel.ArmPose.CROSSBOW_HOLD;
             }
 
+            // Preserve full vanilla walk/run leg stride from super.setupAnim whenever moving
             super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
 
             float headPitchRad = headPitch * Mth.DEG_TO_RAD;
             float headYawRad = this.head.yRot;
+            boolean moving = limbSwingAmount >= 0.08F;
+            float carryBob = moving ? Mth.cos(limbSwing * 0.6662F) * 0.08F * Math.min(1.0F, limbSwingAmount) : 0.0F;
 
             switch (pose) {
                 case "AIMING" -> {
@@ -220,12 +283,16 @@ public class StarfallSoldierRenderer extends PlayerRenderer<PathfinderMob> {
                     this.leftArm.yRot = headYawRad + 0.54F;
                 }
                 case "CROUCH_COVER" -> {
-                    this.body.xRot = 0.35F;
-                    this.rightLeg.xRot = -0.45F;
-                    this.leftLeg.xRot = -0.35F;
-                    this.rightArm.xRot = -1.15F + headPitchRad * 0.5F;
+                    if (!moving) {
+                        this.body.xRot = 0.35F;
+                        this.rightLeg.xRot = -0.45F;
+                        this.leftLeg.xRot = -0.35F;
+                    } else {
+                        this.body.xRot = 0.14F;
+                    }
+                    this.rightArm.xRot = -1.15F + headPitchRad * 0.5F + carryBob;
                     this.rightArm.yRot = headYawRad - 0.1F;
-                    this.leftArm.xRot = -1.2F + headPitchRad * 0.5F;
+                    this.leftArm.xRot = -1.2F + headPitchRad * 0.5F - carryBob * 0.5F;
                     this.leftArm.yRot = headYawRad + 0.5F;
                 }
                 case "RELOADING" -> {
@@ -237,7 +304,9 @@ public class StarfallSoldierRenderer extends PlayerRenderer<PathfinderMob> {
                 }
                 case "REVIVING" -> {
                     float work = Mth.sin(ageInTicks * 0.45F) * 0.14F;
-                    this.body.xRot = 0.52F;
+                    if (!moving) {
+                        this.body.xRot = 0.52F;
+                    }
                     this.rightArm.xRot = -0.95F + work;
                     this.leftArm.xRot = -0.95F - work;
                     this.rightArm.yRot = -0.15F;
@@ -258,31 +327,60 @@ public class StarfallSoldierRenderer extends PlayerRenderer<PathfinderMob> {
                     this.rightArm.yRot = -0.18F;
                     this.leftArm.yRot = 0.35F;
                 }
+                case "SEEK_COVER", "RETREAT" -> {
+                    this.body.xRot = moving ? 0.16F : 0.08F;
+                    if (holdingGun) {
+                        this.rightArm.xRot = -0.92F + carryBob;
+                        this.rightArm.yRot = -0.18F;
+                        this.leftArm.xRot = -0.98F - carryBob * 0.6F;
+                        this.leftArm.yRot = 0.48F;
+                    }
+                }
                 case "PATROL" -> {
                     if (holdingGun) {
-                        this.rightArm.xRot = -0.78F;
+                        this.rightArm.xRot = -0.78F + carryBob;
                         this.rightArm.yRot = -0.14F;
-                        this.leftArm.xRot = -0.88F;
+                        this.leftArm.xRot = -0.88F - carryBob * 0.6F;
                         this.leftArm.yRot = 0.48F;
                     }
                 }
                 default -> {
+                    if (holdingGun) {
+                        this.rightArm.xRot = -0.78F + carryBob;
+                        this.rightArm.yRot = -0.14F;
+                        this.leftArm.xRot = -0.88F - carryBob * 0.6F;
+                        this.leftArm.yRot = 0.48F;
+                    }
                 }
             }
+            this.hat.copyFrom(this.head);
             this.rightSleeve.copyFrom(this.rightArm);
             this.leftSleeve.copyFrom(this.leftArm);
+            this.rightPants.copyFrom(this.rightLeg);
+            this.leftPants.copyFrom(this.leftLeg);
             this.jacket.copyFrom(this.body);
+        }
+
+        private static String normalizePose(String raw) {
+            if (raw == null || raw.isEmpty()) return "PATROL";
+            String up = raw.trim().toUpperCase(Locale.ROOT);
+            return switch (up) {
+                case "STAND_FIRE", "STAND_BURST" -> "FIRING";
+                case "RELOAD", "CROUCH_RELOAD" -> "RELOADING";
+                case "CROUCH_DR", "LOD_STATIONARY" -> "CROUCH_COVER";
+                default -> up;
+            };
         }
 
         private static String resolvePose(PathfinderMob entity) {
             StarfallHoloNetwork.SyncNpcVisualStatePayload st = getActiveVisualState(entity.getId());
             if (st != null && st.poseState() != null && !st.poseState().isEmpty()) {
-                return st.poseState().toUpperCase();
+                return st.poseState().toUpperCase(Locale.ROOT);
             }
             var pdata = ((IEntityExtension) (Object) entity).getPersistentData();
             String tagPose = pdata.getString("sb_pose");
             if (!tagPose.isEmpty()) {
-                return tagPose.toUpperCase();
+                return tagPose.toUpperCase(Locale.ROOT);
             }
             if (pdata.getBoolean("sb_officer_npc")) {
                 return "PATROL";

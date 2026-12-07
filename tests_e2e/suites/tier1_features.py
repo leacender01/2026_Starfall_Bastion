@@ -360,7 +360,7 @@ def run_tier1_suite(
                 and "repair_amount = 0.06" in sbw_cfg_txt
                 and "sync_entity_interval = 4" in sbw_cfg_txt
                 and "max_projectile_chunks_force_loaded = 64" in sbw_cfg_txt
-                and '"Max visited nodes multiplier" = 1.5' in eai_cfg_txt
+                and '"Max visited nodes multiplier" = 3.0' in eai_cfg_txt
                 and "mixin.perf.deduplicate_location=true" in mfix_txt
                 and "tickRateAILoop = 20" in za_gen_txt
                 and "blockBreakEvent_PlayersOnly = true" in za_gen_txt
@@ -426,6 +426,11 @@ def run_tier1_suite(
             ok = st["sb_power_lv"] >= 1 and st["sb_army_lv"] >= 1
             return ok, f"power_lv={st['sb_power_lv']}, army_lv={st['sb_army_lv']}"
 
+        def t1_b7() -> tuple[bool, str]:
+            res = run_probe(srv, f"v2_base_spatial_integrity_verify {TEST_PLAYER_P1}", log_wait_sec=25.0)
+            ok = bool(res.get("ok"))
+            return ok, f"base_spatial={json.dumps(res, ensure_ascii=False)[:600]}"
+
         for tid, desc, fn in [
             ("T1-B1", "core_hp Lv1->Lv2 (1000->2000 HP)", t1_b1),
             ("T1-B2", "wall_gate T0->Lv1 walls, towers & gates", t1_b2),
@@ -433,6 +438,7 @@ def run_tier1_suite(
             ("T1-B4", "wall_gate Lv3->Lv4->Lv5 outer expansion & fortress", t1_b4),
             ("T1-B5", "NPC & facility unlocks (gunsmith, engineer, medic, tech, heavy_arms, vehicle, b1_ae2)", t1_b5),
             ("T1-B6", "power_grid & army_upgrade sync", t1_b6),
+            ("T1-B7", "v2.0 non-grid base spatial integrity, 1F 100% clearance, zero buried/floating corners & door-road <=1", t1_b7),
         ]:
             results.append(execute_test_case(tid, feature_ids=["F3", "F7", "F11"], tier="T1", area="B", description=desc, fn=fn))
 
@@ -458,36 +464,62 @@ def run_tier1_suite(
                     run_probe(srv, f"upgrade {TEST_PLAYER_P1} {kind}")
                 st = run_probe(srv, "state")
             cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
+            ginfo = run_probe(srv, "gate_info north")
+            gx, gy, gz = int(ginfo["gx"]), int(ginfo["gy"]), int(ginfo["gz"])
+            ax, ay, az = int(ginfo["approachX"]), int(ginfo["approachY"]), int(ginfo["approachZ"])
             run_probe(srv, "move_guard_away")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
             wait_server_ticks(srv, 10)
-            door0 = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 60}")
-            # Move real player close to north Lv5 gate (r=60 -> z=cz-60)
-            run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz - 59}")
+            door0 = run_probe(srv, f"get_door_state {gx} {gy} {gz}")
+            # Move real player close to actual v2.0 gate portal
+            run_probe(srv, f"tp {TEST_PLAYER_P1} {ax} {ay} {az}")
             wait_server_ticks(srv, 10)
-            door1 = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 60}")
+            door1 = run_probe(srv, f"get_door_state {gx} {gy} {gz}")
             ok = (door0["open"] is False) and (door1["open"] is True)
-            return ok, f"door0={door0}, north_door={door1}"
+            return ok, f"gate=({gx},{gy},{gz}), door0={door0}, door1={door1}"
 
         def t1_c4() -> tuple[bool, str]:
             _require_real_client()
             st = run_probe(srv, "state")
             cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
+            ginfo = run_probe(srv, "gate_info north")
+            gx, gy, gz = int(ginfo["gx"]), int(ginfo["gy"]), int(ginfo["gz"])
             # Move real player away so auto-door closes back
             run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
             wait_server_ticks(srv, 12)
-            door = run_probe(srv, f"get_door_state {cx} {cy + 1} {cz - 60}")
+            door = run_probe(srv, f"get_door_state {gx} {gy} {gz}")
             ok = door["open"] is False
-            return ok, f"door_after_leave={door}"
+            return ok, f"gate=({gx},{gy},{gz}), door_after_leave={door}"
 
         def t1_c5() -> tuple[bool, str]:
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 2000")
-            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 70 2 10 270 15")
-            res = run_probe(srv, f"wall_preset {TEST_PLAYER_P1} lv1_straight_7 8 0")
+            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 82 ground 10 270 15")
+            res = run_probe(srv, f"wall_preset {TEST_PLAYER_P1} lv1_straight_7 8 0 ground")
             # Return player safely onto solid core beacon before long D3 miner wait (avoid mid-air allow-flight kick)
             run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
             ok = bool(res["ok"]) and bool(res["markedOrigin"])
             return ok, f"wall_preset={res}"
+
+        def t1_c6() -> tuple[bool, str]:
+            res = run_probe(srv, f"v2_fixed_turret_emplacement_verify {TEST_PLAYER_P1}", log_wait_sec=20.0)
+            p_start = run_probe(srv, "v2_turret_push_step start")
+            wait_server_ticks(srv, 40)
+            p_fin = run_probe(srv, "v2_turret_push_step finish")
+            disp = 999.0
+            if p_start.get("ok") and p_fin.get("ok") and isinstance(p_fin.get("pos"), dict):
+                disp = math.hypot(
+                    float(p_fin["pos"]["x"]) - float(p_start["x"]),
+                    float(p_fin["pos"]["z"]) - float(p_start["z"]),
+                )
+            ok = (
+                bool(res.get("ok"))
+                and bool(res.get("seatPosOk"))
+                and bool(res.get("lookSync360Ok"))
+                and bool(res.get("mountAndFireOk"))
+                and bool(res.get("ammoDecrOk"))
+                and disp == 0.0
+            )
+            return ok, f"turret_verify={res}, push_40t_disp={disp}"
 
         for tid, desc, fn in [
             ("T1-C1", "/bastion gate_test reduces gate HP & updates hologram", t1_c1),
@@ -495,6 +527,7 @@ def run_tier1_suite(
             ("T1-C3", "Player approach triggers auto-opening gate", t1_c3),
             ("T1-C4", "Gate closes back after player leaves proximity", t1_c4),
             ("T1-C5", "StarfallWallPresets places blocks, charges copper & marks StarfallPlayerBlocksSavedData", t1_c5),
+            ("T1-C6", "Fixed yaw_controller+cannon_mount & CBC breech native-seat MG/artillery (0 carriage, 0 gray_seat, 0.0m disp, contraption mount/fire/reclaim)", t1_c6),
         ]:
             results.append(execute_test_case(tid, feature_ids=["F3", "F8", "F11"], tier="T1", area="C", description=desc, fn=fn))
 
@@ -625,12 +658,22 @@ def run_tier1_suite(
             ok = br["bridgeBlocks"] >= 10 and len(disps) >= 1 and max_disp >= 1.5
             return ok, f"bridgeBlocks={br['bridgeBlocks']}, matched={len(disps)}, max_disp={max_disp}"
 
+        def t1_e6() -> tuple[bool, str]:
+            res = run_probe(srv, f"v2_outpost_clean_upgrade_verify {TEST_PLAYER_P1}", log_wait_sec=25.0)
+            return bool(res.get("ok")), f"outpost_clean={json.dumps(res, ensure_ascii=False)[:500]}"
+
+        def t1_e7() -> tuple[bool, str]:
+            res = run_probe(srv, f"v2_road_continuity_verify {TEST_PLAYER_P1}", log_wait_sec=25.0)
+            return bool(res.get("ok")), f"road_continuity={json.dumps(res, ensure_ascii=False)[:500]}"
+
         for tid, desc, fn in [
             ("T1-E1", "Warfront outposts materialize (F1 friendly, A1 enemy)", t1_e1),
             ("T1-E2", "Player standing in 18m zone advances sb_wf_cap_fp", t1_e2),
             ("T1-E3", "Warfront lane friendly/enemy units spawn & march", t1_e3),
             ("T1-E4", "Procedural brutalist military bridges span river/cliff along warfront lane", t1_e4),
             ("T1-E5", "Warfront NPCs route cleanly across bridge waypoints without cliff stall", t1_e5),
+            ("T1-E6", "Outpost clean upgrade: ItemEntity == 0 & zero old-tier block residue", t1_e6),
+            ("T1-E7", "Road continuity: 0 deck gaps, step delta <= 1, headroom >= 4", t1_e7),
         ]:
             results.append(execute_test_case(tid, feature_ids=["F10", "F13"], tier="T1", area="E", description=desc, fn=fn))
 
@@ -715,6 +758,30 @@ def run_tier1_suite(
             load_desc = load_m.group(0) if load_m else "kubejs_load_summary_missing"
             return ok, f"{load_desc}; own_errors={len(own_errors)} sample={own_errors[:2]}; third_party_noise={third_party_noise}"
 
+        def t1_f7() -> tuple[bool, str]:
+            perim = run_probe(srv, "v2_ai_spawn_perimeter_verify", log_wait_sec=25.0)
+            d0 = run_probe(srv, "v2_ai_displacement_step start", log_wait_sec=15.0)
+            wait_server_ticks(srv, 100, timeout_sec=25.0)
+            d1 = run_probe(srv, "v2_ai_displacement_step finish", log_wait_sec=15.0)
+            epos0 = d0.get("enemyPos0") or d0.get("pos0") or {}
+            epos1 = d1.get("enemyPos1") or d1.get("pos1") or {}
+            fpos0 = d0.get("friendlyPos0") or {}
+            fpos1 = d1.get("friendlyPos1") or {}
+            edisps = [
+                round(math.hypot(float(epos1[uid]["x"]) - float(epos0[uid]["x"]), float(epos1[uid]["z"]) - float(epos0[uid]["z"])), 2)
+                for uid in epos0
+                if uid in epos1
+            ]
+            fdisps = [
+                round(math.hypot(float(fpos1[uid]["x"]) - float(fpos0[uid]["x"]), float(fpos1[uid]["z"]) - float(fpos0[uid]["z"])), 2)
+                for uid in fpos0
+                if uid in fpos1
+            ]
+            max_edisp = round(max(edisps), 2) if edisps else 0.0
+            max_fdisp = round(max(fdisps), 2) if fdisps else 0.0
+            ok = bool(perim.get("ok")) and len(edisps) >= 1 and max_edisp >= 8.0 and len(fdisps) >= 1 and max_fdisp >= 8.0
+            return ok, f"perim={perim}, enemy_disps={edisps}, max_enemy_100t={max_edisp}, friendly_disps={fdisps}, max_friendly_100t={max_fdisp}"
+
         for tid, desc, fn in [
             ("T1-F1", "Night onset sets positive night quota", t1_f1),
             ("T1-F2", "Tri-domain wave & dynamic night weather trigger", t1_f2),
@@ -722,6 +789,7 @@ def run_tier1_suite(
             ("T1-F4", "Friendly guard triggers _sb_tickAutoMilitaryGates to open gate", t1_f4),
             ("T1-F5", "Base power raid activates sb_power_raid_active", t1_f5),
             ("T1-F6", "KubeJS scripts load with 0 errors and run without own ERROR/WARN lines (third-party noise counted only)", t1_f6),
+            ("T1-F7", "AI pathing >= 8.0m in 100t, speed curve & inner+outer engagement-perimeter spawn guard", t1_f7),
         ]:
             results.append(execute_test_case(tid, feature_ids=["F6", "F8", "F9"], tier="T1", area="F", description=desc, fn=fn))
 
@@ -833,6 +901,47 @@ def run_tier1_suite(
             audit = scan_client_log_gl_and_assets(txt)
             return bool(audit["clean"]), f"gl_65539={audit['gl_65539_invalid_key_count']}, missing_assets={audit['missing_asset_count']}"
 
+        def t1_h7() -> tuple[bool, str]:
+            import zipfile
+            res = run_probe(srv, "v2_tactical_skins_anim_verify", log_wait_sec=15.0)
+            req_pngs = (
+                "ally_rifleman.png",
+                "ally_heavy.png",
+                "ally_at.png",
+                "ally_medic.png",
+                "ally_marksman.png",
+                "ally_sapper.png",
+                "enemy_raider.png",
+            )
+            skin_dir = BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "assets" / "starfall_bastion" / "textures" / "entity" / "soldiers"
+            cli_skin_dir = PACK_DIR / "03_instance" / "client" / "kubejs" / "assets" / "starfall_bastion" / "textures" / "entity" / "soldiers"
+            missing_pngs = [fn for fn in req_pngs if not is_file(skin_dir / fn)]
+            missing_cli_pngs = [fn for fn in req_pngs if not is_file(cli_skin_dir / fn)]
+            jar_p = BLUEPRINT_DIR / "sidecars" / "starfall_structurize_bridge" / "dist" / "starfall_structurize_bridge-1.0.0.jar"
+            jar_ok = False
+            jar_detail = ""
+            if is_file(jar_p):
+                with zipfile.ZipFile(win_long_path(jar_p), "r") as zf:
+                    names = set(zf.namelist())
+                    has_rend = "com/starfall/bridge/client/StarfallSoldierRenderer.class" in names
+                    has_mod = "com/starfall/bridge/client/StarfallSoldierRenderer$StarfallSoldierModel.class" in names
+                    has_comb = "com/starfall/bridge/StarfallCombatBridge.class" in names
+                    has_cov = "com/starfall/bridge/StarfallCombatBridge$CoverState.class" in names
+                    rend_raw = zf.read("com/starfall/bridge/client/StarfallSoldierRenderer.class") if has_rend else b""
+                    mod_raw = zf.read("com/starfall/bridge/client/StarfallSoldierRenderer$StarfallSoldierModel.class") if has_mod else b""
+                    comb_raw = (zf.read("com/starfall/bridge/StarfallCombatBridge.class") if has_comb else b"") + (
+                        zf.read("com/starfall/bridge/StarfallCombatBridge$CoverState.class") if has_cov else b""
+                    )
+                    has_skin_path = b"textures/entity/soldiers/" in rend_raw
+                    pose_tokens = (b"PATROL", b"CROUCH_COVER", b"STAND_FIRE", b"FIRING", b"RELOAD", b"AIMING")
+                    miss_poses = [t.decode() for t in pose_tokens if t not in mod_raw]
+                    comb_tokens = (b"PATROL", b"CROUCH_DR", b"STAND_BURST", b"CROUCH_RELOAD", b"AIMING")
+                    miss_comb = [t.decode() for t in comb_tokens if t not in comb_raw]
+                    jar_ok = bool(has_rend and has_mod and has_comb and has_skin_path and not miss_poses and not miss_comb)
+                    jar_detail = f"rend={has_rend}, mod={has_mod}, comb={has_comb}, skinPath={has_skin_path}, missPoses={miss_poses}, missComb={miss_comb}"
+            ok = bool(res.get("ok")) and not missing_pngs and not missing_cli_pngs and jar_ok
+            return ok, f"probe={res}, missing_pngs={missing_pngs}, missing_cli_pngs={missing_cli_pngs}, jar=({jar_detail})"
+
         for tid, desc, fn in [
             ("T1-H1", "Starter echo_shard tactical communicator present", t1_h1),
             ("T1-H2", "Radial command /bastion radial ops executes cleanly", t1_h2),
@@ -840,6 +949,7 @@ def run_tier1_suite(
             ("T1-H4", "Virtual economy HUD backing team copper sync available", t1_h4),
             ("T1-H5", "Tactical phone item texture asset exists in pack", t1_h5),
             ("T1-H6", "Client latest.log free of GL ERROR 65539 Invalid key -1 & missing assets", t1_h6),
+            ("T1-H7", "Friendly tactical skins (7 PNGs) & StarfallSoldierRenderer/Model pose parity", t1_h7),
         ]:
             results.append(execute_test_case(tid, feature_ids=["F7", "F11", "F12", "F14"], tier="T1", area="H", description=desc, fn=fn))
 

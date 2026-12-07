@@ -32,22 +32,42 @@ public final class StarfallTacticalPhoneScreen extends Screen {
         this.playerPos = pos == null ? BlockPos.ZERO : pos;
     }
 
+    private int panelW() {
+        return Math.min(410, Math.max(300, this.width - 16));
+    }
+
+    private int panelH() {
+        return Math.min(266, Math.max(210, this.height - 14));
+    }
+
     @Override
     protected void init() {
         this.clearWidgets();
-        int px = (this.width - 390) / 2;
-        int py = (this.height - 250) / 2;
+        int pw = panelW();
+        int ph = panelH();
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2;
 
         this.addRenderableWidget(Button.builder(Component.literal("✕"), b -> this.onClose())
-                .bounds(px + 364, py + 6, 20, 18).build());
+                .bounds(px + pw - 26, py + 4, 20, 18).build());
+
+        int rs = Math.max(112, Math.min(160, ph - 96));
+        int leftColW = rs;
+        int rightX = px + 14 + leftColW + 10;
+        int rightW = Math.max(130, (px + pw - 12) - rightX);
 
         // Crosshair 3D Ping CTA (Battlefield style)
-        this.addRenderableWidget(Button.builder(Component.literal("⌖ 對準心視線發出 3D 戰術標記 (Ping)"), b -> {
+        int pingY = py + 34;
+        this.addRenderableWidget(Button.builder(Component.literal("⌖ 準心 3D 戰術標記 (Ping)"), b -> {
             emitCrosshairPing();
             this.onClose();
-        }).bounds(px + 186, py + 36, 190, 24).build());
+        }).bounds(rightX, pingY, rightW, 22).build());
 
-        // 6 Commander Beacons
+        // 6 Commander Beacons evenly spaced in right column
+        int beaconTop = pingY + 28;
+        int beaconAvailH = Math.max(120, (py + ph - 10) - beaconTop);
+        int bGap = 4;
+        int bH = Math.max(18, Math.min(24, (beaconAvailH - bGap * 5) / 6));
         for (int i = 0; i < BEACON_KINDS.length; i++) {
             final String kind = BEACON_KINDS[i];
             this.addRenderableWidget(Button.builder(Component.literal(BEACON_LABELS[i]), b -> {
@@ -57,21 +77,24 @@ public final class StarfallTacticalPhoneScreen extends Screen {
                         "{\"kind\":\"" + kind + "\",\"x\":" + playerPos.getX() + ",\"y\":" + (playerPos.getY() + 2) + ",\"z\":" + playerPos.getZ() + "}"
                 ));
                 this.onClose();
-            }).bounds(px + 186, py + 68 + i * 26, 190, 22).build());
+            }).bounds(rightX, beaconTop + i * (bH + bGap), rightW, bH).build());
         }
 
-        // Open TP Hub Map directly
+        // Bottom-left controls strictly below radar label (no 4px squeeze!)
+        int botBtn2Y = py + ph - 28;
+        int botBtn1Y = botBtn2Y - 22;
         this.addRenderableWidget(Button.builder(Component.literal("開啟戰術傳送樞紐地圖"), b -> {
-            this.minecraft.setScreen(new StarfallTpMapScreen());
-        }).bounds(px + 14, py + 204, 162, 18).build());
+            if (this.minecraft != null) {
+                this.minecraft.setScreen(new StarfallTpMapScreen());
+            }
+        }).bounds(px + 14, botBtn1Y, leftColW, 18).build());
 
-        // Path B ICBM launch trigger from tactical phone when ready
         this.addRenderableWidget(Button.builder(Component.literal("發射 Path B 洲際彈道飛彈"), b -> {
             PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
                     "citadel_icbm", "launch_icbm", playerPos, -1, "{}"
             ));
             this.onClose();
-        }).bounds(px + 14, py + 224, 162, 18).build());
+        }).bounds(px + 14, botBtn2Y, leftColW, 18).build());
     }
 
     private void emitCrosshairPing() {
@@ -97,16 +120,19 @@ public final class StarfallTacticalPhoneScreen extends Screen {
     @Override
     public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
         renderBackground(gfx, mouseX, mouseY, partialTick);
-        int px = (this.width - 390) / 2;
-        int py = (this.height - 250) / 2;
-        StarfallCelesTheme.drawChassis(gfx, px, py, 390, 250, StarfallCelesTheme.CYAN_INFO);
-        StarfallCelesTheme.drawHeaderBar(gfx, px + 2, py + 2, 386, 24, StarfallCelesTheme.CYAN_INFO, true);
-        gfx.drawString(this.font, "單兵戰術終端 (Tactical Phone)", px + 12, py + 9, StarfallCelesTheme.TEXT_BRIGHT, false);
+        int pw = panelW();
+        int ph = panelH();
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2;
+        StarfallCelesTheme.drawChassis(gfx, px, py, pw, ph, StarfallCelesTheme.CYAN_INFO);
+        StarfallCelesTheme.drawHeaderBar(gfx, px + 2, py + 2, pw - 4, 24, StarfallCelesTheme.CYAN_INFO, true);
+        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, "單兵戰術終端 (Tactical Phone)", pw - 40),
+                px + 12, py + 9, StarfallCelesTheme.TEXT_BRIGHT, false);
 
         // Tactical Radar Canvas (left side)
         int rx = px + 14;
-        int ry = py + 36;
-        int rs = 162;
+        int ry = py + 34;
+        int rs = Math.max(112, Math.min(160, ph - 96));
         gfx.fill(rx, ry, rx + rs, ry + rs, 0xFF0A1118);
         StarfallCelesTheme.drawOutline(gfx, rx, ry, rs, rs, StarfallCelesTheme.STEEL_BORDER);
         int rcx = rx + rs / 2;
@@ -130,7 +156,8 @@ public final class StarfallTacticalPhoneScreen extends Screen {
         }
         // Self marker
         gfx.fill(rcx - 2, rcy - 2, rcx + 2, rcy + 2, 0xFFFFFFFF);
-        gfx.drawString(this.font, "戰術雷達掃描 (180m 走廊)", rx + 6, ry + rs + 4, StarfallCelesTheme.GRAY, false);
+        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, "戰術雷達掃描 (180m 走廊)", rs),
+                rx + 4, ry + rs + 4, StarfallCelesTheme.GRAY, false);
 
         super.render(gfx, mouseX, mouseY, partialTick);
     }

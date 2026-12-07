@@ -1,9 +1,13 @@
 package com.starfall.bridge.client;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.starfall.bridge.StarfallHoloNetwork;
 import com.starfall.bridge.StarfallVehicleFleetHelper;
 import net.minecraft.client.Camera;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -14,6 +18,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -25,6 +30,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
@@ -32,8 +38,10 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -71,6 +79,36 @@ public final class StarfallHudClient {
     private static volatile int combatVolumePct = 90;
     private static volatile int uiVolumePct = 85;
     private static final List<ActivePing> ACTIVE_PINGS = new CopyOnWriteArrayList<>();
+
+    private static volatile boolean downedActive = false;
+    private static volatile int downedTimeLeftSec = 75;
+    private static volatile long downedLastSyncMs = 0L;
+    private static volatile boolean downedMedicCalled = false;
+    private static int downedGiveUpHoldTicks = 0;
+    private static boolean downedMedicKeyWasDown = false;
+    private static final int DOWNED_GIVE_UP_REQUIRED_TICKS = 30;
+
+    public static final KeyMapping KEY_DOWNED_CALL_MEDIC = new KeyMapping(
+            "key.starfall.downed_call_medic",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_G,
+            "key.categories.starfall_bastion"
+    );
+    public static final KeyMapping KEY_DOWNED_GIVE_UP = new KeyMapping(
+            "key.starfall.downed_give_up",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_X,
+            "key.categories.starfall_bastion"
+    );
+
+    @EventBusSubscriber(modid = "starfall_structurize_bridge", value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+    public static final class ModBus {
+        @SubscribeEvent
+        public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+            event.register(KEY_DOWNED_CALL_MEDIC);
+            event.register(KEY_DOWNED_GIVE_UP);
+        }
+    }
 
     private static boolean initialized = false;
     private static final String E2E_AUTO_RECONNECT_ADDR = System.getProperty("starfall.e2e.autoReconnectAddr", "").trim();
@@ -162,12 +200,98 @@ public final class StarfallHudClient {
                 case "tp_map" -> mc.setScreen(new StarfallTpMapScreen());
                 case "tactical_phone" -> mc.setScreen(new StarfallTacticalPhoneScreen(pos, json));
                 case "esc_settings" -> mc.setScreen(new StarfallEscSettingsScreen(mc.screen, json));
-                case "downed" -> mc.setScreen(new StarfallDownedScreen(json));
+                case "downed" -> applyDownedState(mc, json);
                 case "mvp" -> mc.setScreen(new StarfallVictoryMvpScreen(json));
                 case "bastion_control" -> mc.setScreen(new StarfallBastionControlScreen());
                 default -> mc.setScreen(new StarfallSandTableScreen(pos, json));
             }
         });
+    }
+
+    private static void applyDownedState(Minecraft mc, String json) {
+        boolean bleeding = true;
+        int timeLeft = 75;
+        try {
+            if (json != null && !json.isEmpty()) {
+                JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
+                if (obj.has("bleeding")) bleeding = obj.get("bleeding").getAsBoolean();
+                if (obj.has("timeLeft")) timeLeft = Math.max(0, obj.get("timeLeft").getAsInt());
+            }
+        } catch (Throwable ignored) {
+        }
+        if (bleeding) {
+            if (!downedActive) {
+                downedMedicCalled = false;
+                downedGiveUpHoldTicks = 0;
+                downedMedicKeyWasDown = false;
+            }
+            downedActive = true;
+            downedTimeLeftSec = timeLeft;
+            downedLastSyncMs = System.currentTimeMillis();
+            if (mc != null && mc.screen instanceof StarfallDownedScreen) {
+                mc.setScreen(null);
+            }
+        } else {
+            downedActive = false;
+            downedGiveUpHoldTicks = 0;
+            downedMedicCalled = false;
+            downedMedicKeyWasDown = false;
+            if (mc != null && mc.screen instanceof StarfallDownedScreen) {
+                mc.setScreen(null);
+            }
+        }
+    }
+
+    public static boolean isDownedActive() {
+        return downedActive;
+    }
+
+    public static int getDownedBannerHeight() {
+        if (!downedActive) return 0;
+        return downedGiveUpHoldTicks > 0 ? 30 : 24;
+    }
+
+    public static int getCarryBannerBottomY(Minecraft mc, int sh) {
+        return sh - 76;
+    }
+
+    public static int getDownedBannerBottomY(Minecraft mc, int sh) {
+        int y = sh - 76;
+        if (StarfallCarryRenderer.hasLocalCarry(mc)) {
+            y -= 22;
+        }
+        return y;
+    }
+
+    public static int getDamagedGhostBottomY(Minecraft mc, int sh) {
+        int y = getDownedBannerBottomY(mc, sh);
+        if (downedActive) {
+            y -= (getDownedBannerHeight() + 4);
+        }
+        return y;
+    }
+
+    public static int getHoloBuilderBottomY(Minecraft mc, int sh) {
+        int y = getDamagedGhostBottomY(mc, sh);
+        if (StarfallHoloBuilderClient.hasDamagedGhosts()) {
+            y -= 20;
+        }
+        return y;
+    }
+
+    /**
+     * Computes horizontal [x, w] bounds for bottom-center HUD pills/bars.
+     * When topY < 260 on narrow viewports (sw < 760), keeps bounds strictly clear of
+     * Left-Column HUD (x=6..164, y=166..256) inside [170 .. sw - 10].
+     */
+    public static int[] computeBottomCenterBounds(int sw, int topY, int desiredW) {
+        boolean avoidLeftCol = (sw < 760 && topY < 260);
+        int minX = avoidLeftCol ? 170 : 12;
+        int maxRight = avoidLeftCol ? (sw - 10) : (sw - 12);
+        int maxW = Math.max(80, maxRight - minX);
+        int w = Math.min(maxW, Math.max(80, desiredW));
+        int x = minX + Math.max(0, (maxW - w) / 2);
+        return new int[]{x, w};
     }
 
     public static void applyLayeredAudioSettings(int voicePct, int combatPct, int uiPct) {
@@ -277,6 +401,10 @@ public final class StarfallHudClient {
         cachedCorridor = null;
         onboardingStartMs = 0L;
         ffWarningUntilMs = 0L;
+        downedActive = false;
+        downedGiveUpHoldTicks = 0;
+        downedMedicCalled = false;
+        downedMedicKeyWasDown = false;
         ACTIVE_PINGS.clear();
     }
 
@@ -331,9 +459,48 @@ public final class StarfallHudClient {
                 }
             }
             mutantPounceStruggleTicks = Math.max(0, pounce);
-            // Close downed screen cleanly if player was revived or respawned
-            if (mc.screen instanceof StarfallDownedScreen && !mc.player.isAlive()) {
-                mc.setScreen(null);
+            if (!mc.player.isAlive()) {
+                downedActive = false;
+                downedGiveUpHoldTicks = 0;
+                downedMedicCalled = false;
+                downedMedicKeyWasDown = false;
+                if (mc.screen instanceof StarfallDownedScreen) {
+                    mc.setScreen(null);
+                }
+            } else if (downedActive && mc.screen == null) {
+                long win = mc.getWindow().getWindow();
+                boolean medicDown = KEY_DOWNED_CALL_MEDIC.isDown()
+                        || (KEY_DOWNED_CALL_MEDIC.matches(GLFW.GLFW_KEY_G, 0)
+                        && GLFW.glfwGetKey(win, GLFW.GLFW_KEY_G) == GLFW.GLFW_PRESS);
+                if (medicDown && !downedMedicKeyWasDown) {
+                    downedMedicCalled = true;
+                    PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
+                            "downed", "call_medic", mc.player.blockPosition(), -1, "{}"
+                    ));
+                    if (mc.getSoundManager() != null) {
+                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.2F));
+                    }
+                }
+                downedMedicKeyWasDown = medicDown;
+
+                boolean giveUpDown = KEY_DOWNED_GIVE_UP.isDown()
+                        || (KEY_DOWNED_GIVE_UP.matches(GLFW.GLFW_KEY_X, 0)
+                        && GLFW.glfwGetKey(win, GLFW.GLFW_KEY_X) == GLFW.GLFW_PRESS);
+                if (giveUpDown) {
+                    downedGiveUpHoldTicks++;
+                    if (downedGiveUpHoldTicks >= DOWNED_GIVE_UP_REQUIRED_TICKS) {
+                        downedGiveUpHoldTicks = 0;
+                        downedActive = false;
+                        PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
+                                "downed", "give_up", mc.player.blockPosition(), -1, "{}"
+                        ));
+                    }
+                } else {
+                    downedGiveUpHoldTicks = 0;
+                }
+            } else {
+                downedGiveUpHoldTicks = 0;
+                downedMedicKeyWasDown = false;
             }
         }
     }
@@ -353,42 +520,24 @@ public final class StarfallHudClient {
         render3DPings(gfx, font, mc, sw, sh);
         if (mc.screen != null) return;
 
-        renderTopOnboardingAndPowerHud(gfx, font, sw);
-        renderCorridorAlerts(gfx, font, sw);
+        renderLeftColumnTelemetryAndOnboarding(gfx, font, sw, sh);
+        renderCorridorAlerts(gfx, font, mc, sw);
+        renderDownedBanner(gfx, font, mc, sw, sh);
         renderMutantPounceBar(gfx, font, sw, sh);
         renderFriendlyFireCrosshairX(gfx, font, sw, sh);
     }
 
-    private static void renderTopOnboardingAndPowerHud(GuiGraphics gfx, Font font, int sw) {
+    private static void renderLeftColumnTelemetryAndOnboarding(GuiGraphics gfx, Font font, int sw, int sh) {
         StarfallHoloNetwork.SyncTelemetryPayload tel = cachedTelemetry;
-        int topY = 6;
 
-        // 1. 10-min Onboarding Dynamic Objective Bar (during first 10 minutes or day <= 1)
-        if (onboardingStartMs > 0L) {
-            long elapsedSec = (System.currentTimeMillis() - onboardingStartMs) / 1000L;
-            if (elapsedSec < 600L || (tel != null && tel.day() <= 1)) {
-                long remainSec = Math.max(0L, 600L - elapsedSec);
-                int barW = 240;
-                int x = (sw - barW) / 2;
-                gfx.fill(x, topY, x + barW, topY + 20, 0xCC0D131A);
-                StarfallCelesTheme.drawOutline(gfx, x, topY, barW, 20, StarfallCelesTheme.STEEL_BORDER);
-                String obj = (tel != null && tel.outpostsFriendly() > 0)
-                        ? ("目標: 擴展戰線與能源網 (" + (remainSec / 60) + ":" + String.format("%02d", remainSec % 60) + ")")
-                        : ("新手整備引導: 打開兵工廠切換職業並奪取前哨 (" + (remainSec / 60) + ":" + String.format("%02d", remainSec % 60) + ")");
-                gfx.drawCenteredString(font, obj, sw / 2, topY + 6, StarfallCelesTheme.ACCENT);
-                topY += 24;
-            }
-        }
-
-        // 2. Power Capacity & Telemetry compact bar (top-left)
-        int boxX = 8;
-        int boxY = 8;
-        int boxW = 166;
-        int boxH = 42;
-        gfx.fill(boxX, boxY, boxX + boxW, boxY + boxH, 0xB80E141B);
-        StarfallCelesTheme.drawOutline(gfx, boxX, boxY, boxW, boxH, StarfallCelesTheme.STEEL_BORDER);
-        gfx.drawString(font, "個人銅幣: " + formatCoins(personalCopper) + " | 公用: " + formatCoins(teamCopper),
-                boxX + 6, boxY + 5, StarfallCelesTheme.COPPER, false);
+        // 1. Power Capacity & Currency compact card strictly below Minimap (x=6..164, y=166..210)
+        int boxX = 6;
+        int boxY = 166;
+        int boxW = 158;
+        int boxH = 44;
+        StarfallCelesTheme.drawHudBox(gfx, boxX, boxY, boxW, boxH, StarfallCelesTheme.COPPER);
+        String coinLine = trimToWidth(font, "個人銅幣 " + formatCoins(personalCopper) + " | 公用 " + formatCoins(teamCopper), boxW - 12);
+        gfx.drawString(font, coinLine, boxX + 7, boxY + 5, StarfallCelesTheme.COPPER, false);
 
         int powerLv = tel == null ? 1 : tel.powerLv();
         int powerKw = tel == null ? 100 : tel.powerKw();
@@ -396,46 +545,118 @@ public final class StarfallHudClient {
         boolean blackout = tel != null && tel.powerBlackout();
         float pRatio = Math.min(1.0F, Math.max(0.0F, (float) powerKw / powerCap));
         int barColor = blackout ? StarfallCelesTheme.RED : (pRatio < 0.25F ? StarfallCelesTheme.AMBER : StarfallCelesTheme.GREEN);
-        gfx.drawString(font, blackout ? "電力過載斷電!" : ("電網容量 Lv" + powerLv + ": " + powerKw + "/" + powerCap + " kW"),
-                boxX + 6, boxY + 17, blackout ? StarfallCelesTheme.RED : StarfallCelesTheme.TEXT_BRIGHT, false);
-        StarfallCelesTheme.drawSegmentedBar(gfx, boxX + 6, boxY + 29, boxW - 12, 6, 12, pRatio, barColor, 0xFF1A222D);
+        String pwrLine = trimToWidth(font, blackout ? "電力過載斷電!" : ("電網 Lv" + powerLv + ": " + powerKw + "/" + powerCap + "kW"), boxW - 12);
+        gfx.drawString(font, pwrLine, boxX + 7, boxY + 17, blackout ? StarfallCelesTheme.RED : StarfallCelesTheme.TEXT_BRIGHT, false);
+        StarfallCelesTheme.drawSegmentedBar(gfx, boxX + 7, boxY + 30, boxW - 14, 6, 12, pRatio, barColor, 0xFF1A222D);
 
-        // If corridor telemetry active, show compact corridor distance chip
+        // 2. Corridor Telemetry Chip (x=6..164, y=214..228)
         if (cachedCorridor != null) {
             int cX = boxX;
-            int cY = boxY + boxH + 4;
+            int cY = 214;
             String cText = cachedCorridor.inCorridor()
-                    ? String.format("戰術走廊內 %.0fm / %dm", cachedCorridor.corridorDist(), cachedCorridor.safeLimit())
+                    ? String.format("戰術走廊 %.0fm / %dm", cachedCorridor.corridorDist(), cachedCorridor.safeLimit())
                     : String.format("偏離走廊 %.0fm! 請回線內", cachedCorridor.corridorDist());
             int cCol = cachedCorridor.inCorridor() ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.AMBER;
-            gfx.fill(cX, cY, cX + boxW, cY + 14, 0xA80E141B);
-            gfx.drawString(font, cText, cX + 6, cY + 3, cCol, false);
+            StarfallCelesTheme.drawHudBox(gfx, cX, cY, boxW, 14, cCol);
+            gfx.drawString(font, trimToWidth(font, cText, boxW - 12), cX + 7, cY + 3, cCol, false);
+        }
+
+        // 3. 10-min Onboarding Objective Chip relocated out of top-center (x=6..164, y=232..256)
+        if (onboardingStartMs > 0L) {
+            long elapsedSec = (System.currentTimeMillis() - onboardingStartMs) / 1000L;
+            if (elapsedSec < 600L || (tel != null && tel.day() <= 1)) {
+                long remainSec = Math.max(0L, 600L - elapsedSec);
+                int oX = boxX;
+                int oY = 232;
+                int oH = 24;
+                if (oY + oH <= sh - 8) {
+                    StarfallCelesTheme.drawHudBox(gfx, oX, oY, boxW, oH, StarfallCelesTheme.ACCENT);
+                    String timer = (remainSec / 60) + ":" + String.format("%02d", remainSec % 60);
+                    String l1 = "戰備目標 (" + timer + ")";
+                    String l2 = (tel != null && tel.outpostsFriendly() > 0)
+                            ? "擴展戰線與能源網"
+                            : "打開兵工廠換職奪前哨";
+                    gfx.drawString(font, trimToWidth(font, l1, boxW - 12), oX + 7, oY + 3, StarfallCelesTheme.ACCENT_2, false);
+                    gfx.drawString(font, trimToWidth(font, l2, boxW - 12), oX + 7, oY + 13, StarfallCelesTheme.TEXT_BRIGHT, false);
+                }
+            }
         }
     }
 
-    private static void renderCorridorAlerts(GuiGraphics gfx, Font font, int sw) {
+    private static void renderCorridorAlerts(GuiGraphics gfx, Font font, Minecraft mc, int sw) {
         StarfallHoloNetwork.SyncCorridorTelemetryPayload c = cachedCorridor;
         if (c == null) return;
-        int y = 34;
+        int y = Math.max(35, StarfallTickerClient.getActiveBottomY(mc) + 3);
         if (c.activeConvoyHalted() > 0) {
             boolean flash = ((System.currentTimeMillis() / 350L) % 2L) == 0L;
             int col = flash ? StarfallCelesTheme.AMBER : StarfallCelesTheme.RED;
-            int bw = 270;
+            int bw = Math.min(270, sw - 24);
             int x = (sw - bw) / 2;
             gfx.fill(x, y, x + bw, y + 18, 0xD024120E);
             StarfallCelesTheme.drawOutline(gfx, x, y, bw, 18, col);
-            gfx.drawCenteredString(font, "SOS: 護衛車隊受阻 (" + c.activeConvoyHalted() + " 輛) — 120s 內前往支援!",
+            gfx.drawCenteredString(font, trimToWidth(font, "SOS: 護衛車隊受阻 (" + c.activeConvoyHalted() + " 輛) — 120s 內支援!", bw - 12),
                     sw / 2, y + 5, col);
-            y += 22;
+            y += 21;
         }
         if (c.aaThreatDist() > 0) {
-            int bw = 220;
+            int bw = Math.min(220, sw - 24);
             int x = (sw - bw) / 2;
             gfx.fill(x, y, x + bw, y + 16, 0xD02A0F14);
             StarfallCelesTheme.drawOutline(gfx, x, y, bw, 16, StarfallCelesTheme.RED);
-            gfx.drawCenteredString(font, "防空鎖定警告! AA 砲火距離 " + c.aaThreatDist() + "m",
+            gfx.drawCenteredString(font, trimToWidth(font, "防空鎖定警告! AA 砲火距離 " + c.aaThreatDist() + "m", bw - 12),
                     sw / 2, y + 4, StarfallCelesTheme.RED);
         }
+    }
+
+    private static void renderDownedBanner(GuiGraphics gfx, Font font, Minecraft mc, int sw, int sh) {
+        if (!downedActive) return;
+        int h = getDownedBannerHeight();
+        int bottomY = getDownedBannerBottomY(mc, sh);
+        int topY = bottomY - h;
+
+        long elapsed = Math.max(0L, (System.currentTimeMillis() - downedLastSyncMs) / 1000L);
+        int remSec = Math.max(0, downedTimeLeftSec - (int) elapsed);
+        String line1 = "§c§l[重傷倒地爬行中] §f剩餘 " + remSec + "s  §7|  WASD 移動尋掩蔽";
+        String medicPart = downedMedicCalled ? "§a✔ 已呼叫醫護兵" : "§e[G] 呼叫醫護兵救援";
+        String line2 = medicPart + "  §7|  §c按住 [X] 1.5s 放棄回前哨";
+
+        int rawTextW = Math.max(font.width(line1), font.width(line2));
+        int desiredW = Math.max(220, rawTextW + 20);
+        int[] bounds = computeBottomCenterBounds(sw, topY, desiredW);
+        int x = bounds[0];
+        int bw = bounds[1];
+        float centerX = x + bw * 0.5F;
+        StarfallCelesTheme.drawHudBox(gfx, x, topY, bw, h, StarfallCelesTheme.RED);
+        float ts = (rawTextW + 20 > bw) ? Math.max(0.58F, (float) (bw - 12) / (float) Math.max(1, rawTextW)) : (sw < 700 ? 0.85F : 1.0F);
+        int maxScaledW = Math.max(40, Math.round((bw - 10) / ts));
+        String d1 = trimToWidth(font, line1, maxScaledW);
+        String d2 = trimToWidth(font, line2, maxScaledW);
+        if (ts < 0.99F) {
+            gfx.pose().pushPose();
+            gfx.pose().scale(ts, ts, 1.0F);
+            gfx.drawCenteredString(font, d1, Math.round(centerX / ts), Math.round((topY + 3) / ts), StarfallCelesTheme.TEXT_BRIGHT);
+            gfx.drawCenteredString(font, d2, Math.round(centerX / ts), Math.round((topY + 13) / ts), StarfallCelesTheme.TEXT);
+            gfx.pose().popPose();
+        } else {
+            gfx.drawCenteredString(font, d1, Math.round(centerX), topY + 3, StarfallCelesTheme.TEXT_BRIGHT);
+            gfx.drawCenteredString(font, d2, Math.round(centerX), topY + 13, StarfallCelesTheme.TEXT);
+        }
+        if (downedGiveUpHoldTicks > 0) {
+            float prog = Math.min(1.0F, (float) downedGiveUpHoldTicks / DOWNED_GIVE_UP_REQUIRED_TICKS);
+            StarfallCelesTheme.drawSegmentedBar(gfx, x + 8, topY + h - 6, bw - 16, 4, 14, prog, StarfallCelesTheme.AMBER, 0xFF281216);
+        }
+    }
+
+    public static String trimToWidth(Font font, String s, int maxW) {
+        if (s == null || font == null) return "";
+        if (maxW <= 8 || font.width(s) <= maxW) return s;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (font.width(sb.toString() + ch + "…") > maxW) break;
+            sb.append(ch);
+        }
+        return sb.append("…").toString();
     }
 
     private static void renderMutantPounceBar(GuiGraphics gfx, Font font, int sw, int sh) {

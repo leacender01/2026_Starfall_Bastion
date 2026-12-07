@@ -145,7 +145,8 @@ public final class StarfallServerHotpaths {
             "sb_lane_enemy",
             "sb_cap_defender",
             "sb_contract_target",
-            "sb_bm_sapper"
+            "sb_bm_sapper",
+            "sb_forced_tri_wave"
     );
 
     private static final Set<String> PREP_PURGE_EXCLUDED_TAGS = Set.of(
@@ -580,7 +581,8 @@ public final class StarfallServerHotpaths {
                     || tags.contains("sb_citadel_aa")
                     || tags.contains("sb_bm_sapper")
                     || tags.contains("sb_poi_guard")
-                    || tags.contains("sb_cap_defender"));
+                    || tags.contains("sb_cap_defender")
+                    || tags.contains("sb_forced_tri_wave"));
             boolean isLaneEnemy = tags != null && (tags.contains("sb_lane_enemy")
                     || tags.contains("sb_cap_defender"));
             trimmables.add(new GlobalHostileEntry(le, nearPlayer, keepPriority, isLaneEnemy, minDistSq));
@@ -717,31 +719,31 @@ public final class StarfallServerHotpaths {
         if (d <= 3) {
             double t = (d - 1) / 2.0;
             hpMult = 1.15 + t * 0.15;
-            speedMult = 0.55 + t * 0.10;
+            speedMult = 0.85 + t * 0.10;
             atkSpeedMult = 0.40;
             dmgMult = 0.65;
         } else if (d <= 7) {
             double t = (d - 4) / 3.0;
             hpMult = 1.35 + t * 0.20;
-            speedMult = 0.68 + t * 0.10;
+            speedMult = 0.95 + t * 0.05;
             atkSpeedMult = 0.55;
             dmgMult = 0.80;
         } else if (d <= 14) {
             double t = (d - 8) / 6.0;
             hpMult = 1.65 + t * 0.35;
-            speedMult = 0.82 + t * 0.10;
+            speedMult = 1.00 + t * 0.05;
             atkSpeedMult = 0.72;
             dmgMult = 0.95;
         } else if (d <= 30) {
             double t = (d - 15) / 15.0;
             hpMult = 2.15 + t * 0.65;
-            speedMult = 0.95 + t * 0.10;
+            speedMult = 1.05 + t * 0.07;
             atkSpeedMult = 0.90;
             dmgMult = 1.10;
         } else if (d <= 60) {
             double t = (d - 31) / 29.0;
             hpMult = 2.90 + t * 0.85;
-            speedMult = 1.08 + t * 0.10;
+            speedMult = 1.12 + t * 0.06;
             atkSpeedMult = 1.10;
             dmgMult = 1.25;
             armorAdd = 4.0 + t * 4.0;
@@ -749,7 +751,7 @@ public final class StarfallServerHotpaths {
         } else if (d <= 99) {
             double t = (d - 61) / 38.0;
             hpMult = 3.90 + t * 0.85;
-            speedMult = 1.20 + t * 0.08;
+            speedMult = 1.18 + t * 0.07;
             atkSpeedMult = 1.22;
             dmgMult = 1.40;
             armorAdd = 8.0 + t * 4.0;
@@ -757,7 +759,7 @@ public final class StarfallServerHotpaths {
         } else {
             double t = Math.min(1.0, (d - 100) / 20.0);
             hpMult = 5.00 + t * 0.80;
-            speedMult = 1.30;
+            speedMult = 1.25 + t * 0.05;
             atkSpeedMult = 1.35;
             dmgMult = 1.55;
             armorAdd = 12.0;

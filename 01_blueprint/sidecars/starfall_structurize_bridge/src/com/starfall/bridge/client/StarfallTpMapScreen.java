@@ -55,7 +55,7 @@ public final class StarfallTpMapScreen extends Screen {
     @Override
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
         int panelW = Math.min(436, this.width - 16);
-        int panelH = Math.min(286, this.height - 16);
+        int panelH = Math.min(286, this.height - 14);
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
@@ -63,7 +63,7 @@ public final class StarfallTpMapScreen extends Screen {
         StarfallCelesTheme.drawChassis(gg, left, top, panelW, panelH, StarfallCelesTheme.CYAN_INFO);
         StarfallCelesTheme.drawHeaderBar(gg, left, top, panelW, 24, StarfallCelesTheme.CYAN_INFO, false);
 
-        gg.drawString(this.font, "§b§l[星殞折躍網路] §f點擊友軍基地或據點傳送", left + 10, top + 8, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawString(this.font, trimToFit("§b§l[星殞折躍網路] §f點擊友軍基地或據點傳送", panelW - 24), left + 10, top + 8, StarfallCelesTheme.TEXT_BRIGHT);
 
         int mapSize = Math.min(panelH - 58, 224);
         int mapX = left + 10;

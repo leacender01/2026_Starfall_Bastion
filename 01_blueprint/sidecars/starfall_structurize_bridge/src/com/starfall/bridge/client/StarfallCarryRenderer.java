@@ -113,6 +113,12 @@ public final class StarfallCarryRenderer {
         return CARRY_STATES.get(entityId);
     }
 
+    public static boolean hasLocalCarry(Minecraft mc) {
+        if (mc == null || mc.player == null) return false;
+        CarryVisualState st = CARRY_STATES.get(mc.player.getId());
+        return st != null && (st.isCrate() || st.isWounded());
+    }
+
     private static BlockState resolveCrateBlockState(String crateItemId) {
         if (crateItemId != null && !crateItemId.isEmpty()) {
             ResourceLocation rl = ResourceLocation.tryParse(crateItemId);
@@ -404,10 +410,24 @@ public final class StarfallCarryRenderer {
         GuiGraphics gg = event.getGuiGraphics();
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
-        int w = Math.max(210, mc.font.width(msg) + 20);
-        int x = (sw - w) / 2;
-        int y = sh - 66;
+        int rawTextW = mc.font.width(msg);
+        int desiredW = Math.max(200, rawTextW + 20);
+        int bottomY = StarfallHudClient.getCarryBannerBottomY(mc, sh);
+        int y = bottomY - 18;
+        int[] bounds = StarfallHudClient.computeBottomCenterBounds(sw, y, desiredW);
+        int x = bounds[0];
+        int w = bounds[1];
+        float centerX = x + w * 0.5F;
         StarfallCelesTheme.drawHudBox(gg, x, y, w, 18, accent);
-        gg.drawCenteredString(mc.font, msg, sw / 2, y + 5, StarfallCelesTheme.TEXT_BRIGHT);
+        float ts = (rawTextW + 20 > w) ? Math.max(0.62F, (float) (w - 14) / (float) Math.max(1, rawTextW)) : 1.0F;
+        String drawMsg = StarfallHudClient.trimToWidth(mc.font, msg, Math.max(40, Math.round((w - 12) / ts)));
+        if (ts < 0.99F) {
+            gg.pose().pushPose();
+            gg.pose().scale(ts, ts, 1.0F);
+            gg.drawCenteredString(mc.font, drawMsg, Math.round(centerX / ts), Math.round((y + 5) / ts), StarfallCelesTheme.TEXT_BRIGHT);
+            gg.pose().popPose();
+        } else {
+            gg.drawCenteredString(mc.font, drawMsg, Math.round(centerX), y + 5, StarfallCelesTheme.TEXT_BRIGHT);
+        }
     }
 }

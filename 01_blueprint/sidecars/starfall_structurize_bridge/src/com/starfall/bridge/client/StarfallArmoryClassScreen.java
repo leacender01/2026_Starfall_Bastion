@@ -85,16 +85,29 @@ public final class StarfallArmoryClassScreen extends Screen {
         }
     }
 
+    private int panelW() {
+        return Math.min(400, Math.max(280, this.width - 16));
+    }
+
+    private int panelH() {
+        return Math.min(256, Math.max(210, this.height - 14));
+    }
+
     @Override
     protected void init() {
         this.clearWidgets();
-        int px = (this.width - 380) / 2;
-        int py = (this.height - 246) / 2;
+        int pw = panelW();
+        int ph = panelH();
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2;
 
         this.addRenderableWidget(Button.builder(Component.literal("✕"), b -> this.onClose())
-                .bounds(px + 354, py + 6, 20, 18).build());
+                .bounds(px + pw - 26, py + 4, 20, 18).build());
 
-        // 4 Classes
+        int gapX = 8;
+        int clsW = (pw - 32 - gapX) / 2;
+        int clsY = py + 48;
+        int clsH = 22;
         for (int i = 0; i < CLASSES.length; i++) {
             final String clsId = CLASSES[i];
             String label = (clsId.equals(currentClass) ? "★ " : "") + CLASS_NAMES[i];
@@ -102,26 +115,31 @@ public final class StarfallArmoryClassScreen extends Screen {
                 this.currentClass = clsId;
                 sendAction("switch_class", "{\"classId\":\"" + clsId + "\"}");
                 this.init();
-            }).bounds(px + 16 + (i % 2) * 176, py + 48 + (i / 2) * 28, 170, 24).build());
+            }).bounds(px + 16 + (i % 2) * (clsW + gapX), clsY + (i / 2) * 26, clsW, clsH).build());
         }
 
         // 1-Click Smart Caliber Ammo & Unbreakable Armor Plate Refill
+        int refillY = clsY + 56;
         this.addRenderableWidget(Button.builder(Component.literal("⚡ 一鍵智能補彈＋防彈插板補滿"), b -> {
             sendAction("refill_smart", "{}");
-        }).bounds(px + 16, py + 114, 346, 26).build());
+        }).bounds(px + 16, refillY, pw - 32, 24).build());
 
         // Free Attachment Modding (Scopes & Muzzles)
+        int attGap = 5;
+        int attW = (pw - 32 - attGap * 2) / 3;
+        int scopeY = refillY + 42;
+        int muzzleY = scopeY + 26;
         for (int i = 0; i < SIGHTS.length; i++) {
             final String att = SIGHTS[i];
             this.addRenderableWidget(Button.builder(Component.literal(SIGHT_NAMES[i]), b -> {
                 sendAction("toggle_attachment", "{\"slot\":\"SCOPE\",\"attachmentId\":\"" + att + "\"}");
-            }).bounds(px + 16 + i * 116, py + 162, 112, 22).build());
+            }).bounds(px + 16 + i * (attW + attGap), scopeY, attW, 22).build());
         }
         for (int i = 0; i < MUZZLES.length; i++) {
             final String att = MUZZLES[i];
             this.addRenderableWidget(Button.builder(Component.literal(MUZZLE_NAMES[i]), b -> {
                 sendAction("toggle_attachment", "{\"slot\":\"MUZZLE\",\"attachmentId\":\"" + att + "\"}");
-            }).bounds(px + 16 + i * 116, py + 190, 112, 22).build());
+            }).bounds(px + 16 + i * (attW + attGap), muzzleY, attW, 22).build());
         }
     }
 
@@ -144,18 +162,24 @@ public final class StarfallArmoryClassScreen extends Screen {
     @Override
     public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
         renderBackground(gfx, mouseX, mouseY, partialTick);
-        int px = (this.width - 380) / 2;
-        int py = (this.height - 246) / 2;
-        StarfallCelesTheme.drawChassis(gfx, px, py, 380, 246, StarfallCelesTheme.GREEN);
-        StarfallCelesTheme.drawHeaderBar(gfx, px + 2, py + 2, 376, 24, StarfallCelesTheme.GREEN, true);
-        gfx.drawString(this.font, "戰術軍械兵工廠 — 職業切換 & 免費改槍", px + 12, py + 9, StarfallCelesTheme.TEXT_BRIGHT, false);
+        int pw = panelW();
+        int ph = panelH();
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2;
+        StarfallCelesTheme.drawChassis(gfx, px, py, pw, ph, StarfallCelesTheme.GREEN);
+        StarfallCelesTheme.drawHeaderBar(gfx, px + 2, py + 2, pw - 4, 24, StarfallCelesTheme.GREEN, true);
+        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, "戰術軍械兵工廠 — 職業切換 & 免費改槍", pw - 40),
+                px + 12, py + 9, StarfallCelesTheme.TEXT_BRIGHT, false);
 
-        gfx.drawString(this.font, "當前職業: " + currentClass.toUpperCase() + " | 銅幣: " + StarfallHudClient.formatCoins(copper),
+        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
+                "當前職業: " + currentClass.toUpperCase() + " | 銅幣: " + StarfallHudClient.formatCoins(copper), pw - 32),
                 px + 16, py + 34, StarfallCelesTheme.TEXT, false);
-        gfx.drawString(this.font, "免費配件改裝槽 (野外按 [Z] 速切瞄具，[Shift+Z] 速切槍口)：",
-                px + 16, py + 148, StarfallCelesTheme.CYAN_INFO, false);
-        gfx.drawString(this.font, "註：無線電／實戰補彈依主副手槍枝自動偵測口徑與補充防彈插板。",
-                px + 16, py + 224, StarfallCelesTheme.GRAY, false);
+        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
+                "免費配件改裝槽 (野外按 [Z] 速切瞄具，[Shift+Z] 速切槍口)：", pw - 32),
+                px + 16, py + 134, StarfallCelesTheme.CYAN_INFO, false);
+        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
+                "註：無線電／實戰補彈依主副手槍枝自動偵測口徑與補充防彈插板。", pw - 32),
+                px + 16, py + ph - 18, StarfallCelesTheme.GRAY, false);
         super.render(gfx, mouseX, mouseY, partialTick);
     }
 }

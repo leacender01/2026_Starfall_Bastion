@@ -10,7 +10,8 @@
     "SuperbWarfareVehicleMixin",
     "VehicleMotionUtilsMixin",
     "ReviveEventServerMixin",
-    "BleedingMixin"
+    "BleedingMixin",
+    "PlayerPoseMixin"
   ],
   "client": [
     "ClientPreventGunClickMixin",

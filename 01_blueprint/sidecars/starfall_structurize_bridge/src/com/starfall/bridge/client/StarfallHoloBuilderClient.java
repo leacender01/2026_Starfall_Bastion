@@ -224,6 +224,10 @@ public final class StarfallHoloBuilderClient {
         return activePreset != null;
     }
 
+    public static boolean hasDamagedGhosts() {
+        return damagedGhosts != null && !damagedGhosts.isEmpty();
+    }
+
     public static void applyDamagedGhosts(SyncDamagedGhostsPayload payload) {
         if (payload == null || payload.entries() == null || payload.entries().isEmpty()) {
             damagedGhosts = List.of();
@@ -487,11 +491,13 @@ public final class StarfallHoloBuilderClient {
             String dText = "§6[破損 " + damagedGhosts.size()
                     + " 處] §e" + StarfallHudClient.formatCoins(damagedEstimatedCost)
                     + " §7| §aR 鍵搶修";
-            int dw = Math.min(210, mc.font.width(dText) + 18);
-            int dx = (sw - dw) / 2;
-            int dy = (activePreset != null) ? (sh - 124) : (sh - 64);
+            int desiredDw = Math.min(220, mc.font.width(dText) + 18);
+            int dy = StarfallHudClient.getDamagedGhostBottomY(mc, sh) - 16;
+            int[] dBounds = StarfallHudClient.computeBottomCenterBounds(sw, dy, desiredDw);
+            int dx = dBounds[0];
+            int dw = dBounds[1];
             StarfallCelesTheme.drawHudBox(gg, dx, dy, dw, 16, StarfallCelesTheme.ACCENT);
-            gg.drawCenteredString(mc.font, dText, sw / 2, dy + 4, StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawCenteredString(mc.font, StarfallHudClient.trimToWidth(mc.font, dText, dw - 12), dx + dw / 2, dy + 4, StarfallCelesTheme.TEXT_BRIGHT);
         }
 
         if (activePreset == null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) return;
@@ -507,13 +513,36 @@ public final class StarfallHoloBuilderClient {
                 + " §7| §fY偏移 " + (yOffset >= 0 ? "+" + yOffset : yOffset);
         String line2 = "§a[右鍵] §f鋪設工程框   §e[R] §f轉90°   §b[Shift+滾輪] §f高低   §b[Ctrl+滾輪] §f遠近   §d[Tab] §f換藍圖   §7[完工後長按3s回收]";
 
-        int w = Math.max(mc.font.width(line1), mc.font.width(line2)) + 24;
-        int x = (sw - w) / 2;
-        int y = sh - 104;
+        int holoBottomY = StarfallHudClient.getHoloBuilderBottomY(mc, sh);
+        int prelimTopY = holoBottomY - ((sw < 700) ? 28 : 32);
+        int maxAllowedW = StarfallHudClient.computeBottomCenterBounds(sw, prelimTopY, sw)[1];
+        int rawTextW = Math.max(mc.font.width(line1), mc.font.width(line2));
+        float ts = (sw < 700) ? 0.78F : 1.0F;
+        if (Math.round(rawTextW * ts) + 20 > maxAllowedW) {
+            ts = Math.max(0.56F, (float) (maxAllowedW - 20) / (float) Math.max(1, rawTextW));
+        }
+        int desiredW = Math.min(maxAllowedW, Math.round(rawTextW * ts) + 20);
+        int h = (ts < 0.90F) ? 28 : 32;
+        int y = holoBottomY - h;
+        int[] hBounds = StarfallHudClient.computeBottomCenterBounds(sw, y, desiredW);
+        int x = hBounds[0];
+        int w = hBounds[1];
+        float centerX = x + w * 0.5F;
+        int maxScaledW = Math.max(40, Math.round((w - 12) / ts));
+        String dLine1 = StarfallHudClient.trimToWidth(mc.font, line1, maxScaledW);
+        String dLine2 = StarfallHudClient.trimToWidth(mc.font, line2, maxScaledW);
 
-        StarfallCelesTheme.drawHudBox(gg, x, y, w, 32, StarfallCelesTheme.CYAN_INFO);
-        gg.drawCenteredString(mc.font, line1, sw / 2, y + 6, StarfallCelesTheme.TEXT_BRIGHT);
-        gg.drawCenteredString(mc.font, line2, sw / 2, y + 18, StarfallCelesTheme.TEXT);
+        StarfallCelesTheme.drawHudBox(gg, x, y, w, h, StarfallCelesTheme.CYAN_INFO);
+        if (ts < 0.99F) {
+            gg.pose().pushPose();
+            gg.pose().scale(ts, ts, 1.0F);
+            gg.drawCenteredString(mc.font, dLine1, Math.round(centerX / ts), Math.round((y + 5) / ts), StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawCenteredString(mc.font, dLine2, Math.round(centerX / ts), Math.round((y + 15) / ts), StarfallCelesTheme.TEXT);
+            gg.pose().popPose();
+        } else {
+            gg.drawCenteredString(mc.font, dLine1, Math.round(centerX), y + 6, StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawCenteredString(mc.font, dLine2, Math.round(centerX), y + 18, StarfallCelesTheme.TEXT);
+        }
     }
 
     private static void onKeyInput(InputEvent.Key event) {

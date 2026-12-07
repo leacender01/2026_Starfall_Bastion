@@ -694,9 +694,10 @@ function _sb_cmdVehicleRearm(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _sx = _sb_pl ? Number(_sb_pl.x) : (_cx + 14);
-  let _sy = _sb_pl ? Number(_sb_pl.y) : _cy;
-  let _sz = _sb_pl ? Number(_sb_pl.z) : (_cz + 35);
+  let _hz = _sb_resolveZoneAnchor(_sb_p, "helipad", 14, 0, 35);
+  let _sx = _sb_pl ? Number(_sb_pl.x) : _hz.x;
+  let _sy = _sb_pl ? Number(_sb_pl.y) : _hz.y;
+  let _sz = _sb_pl ? Number(_sb_pl.z) : _hz.z;
 
   let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _box = new _AABB(_sx - 14, _sy - 6, _sz - 14, _sx + 14, _sy + 10, _sz + 14);
@@ -943,7 +944,9 @@ function _sb_launchIncomingMissile(_sb_srv, _sb_lvl, _sb_p, _sb_force) {
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
   let _wlv = Math.max(1, _sb_p.getInt("sb_wall_lv"));
-  let _r = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_wlv) : 22;
+  let _r = (_sb_p.contains("sb_base_outer_r") && _sb_p.getInt("sb_base_outer_r") >= 24)
+    ? _sb_p.getInt("sb_base_outer_r")
+    : ((typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_wlv) : 22);
   let _dirs = (typeof _sb_getNightAttackDirs === "function") ? _sb_getNightAttackDirs(_sb_p, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1, _sb_srv, false) : ["north"];
   let _dir = (_dirs && _dirs.length > 0) ? _dirs[0] : "north";
   let _tx = _cx + (_dir === "east" ? _r : (_dir === "west" ? -_r : 0));
@@ -1118,7 +1121,9 @@ function _sb_tickNightMobClarity(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _quotaCl = _sb_p.getInt("sb_night_quota");
   let _spawnedCl = _sb_p.getInt("sb_night_spawned");
   let _enableRadar = (_quotaCl > 0 && _spawnedCl >= _quotaCl);
-  let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_sb_p.getInt("sb_wall_lv")) : 22;
+  let _wallR = (_sb_p.contains("sb_base_outer_r") && _sb_p.getInt("sb_base_outer_r") >= 24)
+    ? _sb_p.getInt("sb_base_outer_r")
+    : ((typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_sb_p.getInt("sb_wall_lv")) : 22);
   try {
     let _HP = _sb_v35Cls("com.starfall.bridge.StarfallServerHotpaths");
     let _dirs = (typeof _sb_getNightAttackDirs === "function") ? _sb_getNightAttackDirs(_sb_p, Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1, _sb_srv, false) : ["south"];
@@ -1239,6 +1244,135 @@ function _sb_resolveFriendlyOutpostForAction(_sb_p, _sb_pl, _sb_opIdxOverride) {
   return _sb_findNearestFriendlyOutpost(_sb_p, _sb_pl, 28);
 }
 
+function _sb_resolveZoneAnchor(_p, _zoneId, _defDx, _defDy, _defDz) {
+  let _cx = _p ? _p.getInt("sb_core_x") : 0;
+  let _cy = _p ? _p.getInt("sb_core_y") : 64;
+  let _cz = _p ? _p.getInt("sb_core_z") : 0;
+  let _aliasMap = {
+    b1_storage: ["b1_ae2", "b1_storage"],
+    b1_ae2: ["b1_ae2", "b1_storage"],
+    med_tent: ["zone_e_medbay_comms", "bay_medbay", "med_tent"],
+    radar: ["zone_c_reactor", "radar"],
+    ammo_bench: ["zone_b_armory", "bay_armory", "ammo_bench"],
+    mffs: ["mffs_projector", "mffs"],
+    mffs_projector: ["mffs_projector", "mffs"],
+    helipad: ["helipad", "zone_d_hangar"]
+  };
+  let _lookupKeys = _aliasMap[String(_zoneId)] || [String(_zoneId)];
+  if (_p && _p.contains("sb_base_zones_json")) {
+    try {
+      let _rawZ = String(_p.getString("sb_base_zones_json") || "");
+      if (_rawZ && _rawZ.charAt(0) === "{") {
+        let _objZ = JSON.parse(_rawZ);
+        for (let _ki = 0; _ki < _lookupKeys.length; _ki++) {
+          let _zn = _objZ ? _objZ[_lookupKeys[_ki]] : null;
+          if (_zn && typeof _zn === "object" && (_zn.x !== undefined || _zn.cx !== undefined) && (_zn.z !== undefined || _zn.cz !== undefined)) {
+            let _zx = Number(_zn.x !== undefined ? _zn.x : _zn.cx);
+            let _zy = Number(_zn.y !== undefined ? _zn.y : (_zn.terrace_y !== undefined ? _zn.terrace_y : (_cy + _defDy)));
+            let _zz = Number(_zn.z !== undefined ? _zn.z : _zn.cz);
+            return { x: Math.floor(_zx), y: Math.floor(_zy), z: Math.floor(_zz) };
+          }
+        }
+      } else if (_rawZ && _rawZ.charAt(0) === "[") {
+        let _arrZ = JSON.parse(_rawZ);
+        for (let _zi = 0; _zi < _arrZ.length; _zi++) {
+          let _zn = _arrZ[_zi];
+          if (_zn && _lookupKeys.indexOf(String(_zn.id || _zn.zone_id || "")) >= 0) {
+            let _zx = Number(_zn.x !== undefined ? _zn.x : (_zn.cx !== undefined ? _zn.cx : (_cx + _defDx)));
+            let _zy = Number(_zn.y !== undefined ? _zn.y : (_zn.terrace_y !== undefined ? _zn.terrace_y : (_cy + _defDy)));
+            let _zz = Number(_zn.z !== undefined ? _zn.z : (_zn.cz !== undefined ? _zn.cz : (_cz + _defDz)));
+            return { x: Math.floor(_zx), y: Math.floor(_zy), z: Math.floor(_zz) };
+          }
+        }
+      }
+    } catch (_eZj) {}
+  }
+  if (_p && typeof _sb_getZoneAnchor === "function") {
+    try {
+      let _za = _sb_getZoneAnchor(_p, _lookupKeys[0], _defDx, _defDy, _defDz);
+      if (_za && _za.x !== undefined && _za.z !== undefined) {
+        return { x: Math.floor(Number(_za.x)), y: Math.floor(Number(_za.y !== undefined ? _za.y : (_cy + _defDy))), z: Math.floor(Number(_za.z)) };
+      }
+    } catch (_eZa) {}
+  }
+  return { x: _cx + _defDx, y: _cy + _defDy, z: _cz + _defDz };
+}
+
+function _sb_setBlockNoDrop(_sb_lvl, _bx, _by, _bz, _blockId, _fallbackId) {
+  if (!_sb_lvl) return false;
+  try {
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _BuiltIn = _sb_cls("net.minecraft.core.registries.BuiltInRegistries");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+    let _Blocks = _sb_cls("net.minecraft.world.level.block.Blocks");
+    let _Clearable = _sb_cls("net.minecraft.world.Clearable");
+    let _pos = new _Pos(Math.floor(_bx), Math.floor(_by), Math.floor(_bz));
+    try {
+      let _be = _sb_lvl.getBlockEntity(_pos);
+      if (_be) {
+        if (_Clearable && (_be instanceof _Clearable || typeof _be.clearContent === "function")) {
+          _be.clearContent();
+        } else if (typeof _be.getContainerSize === "function" && typeof _be.setItem === "function") {
+          let _ItemStack = _sb_cls("net.minecraft.world.item.ItemStack");
+          let _sz = Number(_be.getContainerSize() || 0);
+          for (let _si = 0; _si < _sz; _si++) {
+            _be.setItem(_si, _ItemStack.EMPTY);
+          }
+          if (typeof _be.setChanged === "function") _be.setChanged();
+        }
+      }
+    } catch (_eClrInv) {}
+    let _blk = null;
+    if (_blockId && _blockId !== "minecraft:air") {
+      try {
+        let _cand = _BuiltIn.BLOCK.get(_RL.parse(String(_blockId)));
+        if (_cand && _cand !== _Blocks.AIR) _blk = _cand;
+      } catch (_eLk1) {}
+    } else if (_blockId === "minecraft:air") {
+      _blk = _Blocks.AIR;
+    }
+    if (!_blk && _fallbackId) {
+      try {
+        if (_fallbackId === "minecraft:air") {
+          _blk = _Blocks.AIR;
+        } else {
+          let _fb = _BuiltIn.BLOCK.get(_RL.parse(String(_fallbackId)));
+          if (_fb && _fb !== _Blocks.AIR) _blk = _fb;
+        }
+      } catch (_eLk2) {}
+    }
+    if (!_blk) _blk = _Blocks.AIR;
+    try { let _be = _sb_lvl.getBlockEntity(_pos); if (_be && typeof _be.clearContent === "function") _be.clearContent(); } catch (_eClrNd) {}
+    return Boolean(_sb_lvl.setBlock(_pos, _blk.defaultBlockState(), 50));
+  } catch (_eNd) {
+    try { _sb_lvl.getBlock(_bx, _by, _bz).set(_fallbackId || _blockId || "minecraft:air"); } catch (_eFb) {}
+    return false;
+  }
+}
+
+function _sb_purgeLocalStrayDrops(_sb_lvl, _ox, _oy, _oz, _rad) {
+  if (!_sb_lvl) return 0;
+  let _purged = 0;
+  try {
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+    let _ItemEnt = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
+    let _r = Math.max(4, Number(_rad || 9));
+    let _ents = _sb_lvl.getEntitiesOfClass(_ItemEnt, new _AABB(_ox - _r, _oy - 4, _oz - _r, _ox + _r, _oy + 12, _oz + _r));
+    for (let _i = 0; _i < _ents.size(); _i++) {
+      let _ie = _ents.get(_i);
+      if (!_ie || !_ie.isAlive()) continue;
+      if (_ie.tags && _ie.tags.contains("sb_strategic_crate")) continue;
+      let _stId = _ie.item ? String(_ie.item.id || "") : "";
+      if (_stId.indexOf("starfall_bastion:") === 0) continue;
+      if (Number(_ie.age || 0) <= 10) {
+        _ie.discard();
+        _purged++;
+      }
+    }
+  } catch (_ePg) {}
+  return _purged;
+}
+
 function _sb_buildOutpostResupplyDepot(_sb_lvl, _ox, _oy, _oz, _lv) {
   if (!_sb_lvl || _lv < 1) return;
   let _baseBlk = (_lv >= 3) ? "oritech:carbon_plating_block" : (_lv === 2 ? "factory_blocks:hazard" : "minecraft:polished_deepslate");
@@ -1246,22 +1380,23 @@ function _sb_buildOutpostResupplyDepot(_sb_lvl, _ox, _oy, _oz, _lv) {
     for (let _dz = 4; _dz <= 5; _dz++) {
       for (let _dy = 0; _dy <= 2; _dy++) {
         if (_dz === 5 && _dy === 0) continue; // keep (ox-5..4, oy, oz+5) available for vehicle bay stations
-        try { _sb_lvl.getBlock(_ox + _dx, _oy + _dy, _oz + _dz).set("minecraft:air"); } catch (_eClrD) {}
+        _sb_setBlockNoDrop(_sb_lvl, _ox + _dx, _oy + _dy, _oz + _dz, "minecraft:air", "minecraft:air");
       }
-      _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy - 1, _oz + _dz, _baseBlk, "minecraft:polished_deepslate");
+      _sb_setBlockNoDrop(_sb_lvl, _ox + _dx, _oy - 1, _oz + _dz, _baseBlk, "minecraft:polished_deepslate");
     }
   }
   let _crateBlk = (_lv >= 2) ? "oritech:small_storage_block" : "minecraft:barrel";
-  _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy, _oz + 4, _crateBlk, "minecraft:barrel");
-  _sb_safeSetBlock(_sb_lvl, _ox - 4, _oy, _oz + 4, _crateBlk, "minecraft:barrel");
+  _sb_setBlockNoDrop(_sb_lvl, _ox - 5, _oy, _oz + 4, _crateBlk, "minecraft:barrel");
+  _sb_setBlockNoDrop(_sb_lvl, _ox - 4, _oy, _oz + 4, _crateBlk, "minecraft:barrel");
   if (_lv === 1) {
-    _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy + 1, _oz + 4, "minecraft:torch", "minecraft:torch");
+    _sb_setBlockNoDrop(_sb_lvl, _ox - 5, _oy + 1, _oz + 4, "minecraft:torch", "minecraft:torch");
   } else if (_lv === 2) {
-    _sb_safeSetBlock(_sb_lvl, _ox - 4, _oy + 1, _oz + 4, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_setBlockNoDrop(_sb_lvl, _ox - 4, _oy + 1, _oz + 4, "minecraft:sea_lantern", "minecraft:glowstone");
   } else {
-    _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy + 1, _oz + 4, "minecraft:sea_lantern", "minecraft:glowstone");
-    _sb_safeSetBlock(_sb_lvl, _ox - 4, _oy + 1, _oz + 4, "minecraft:beacon", "minecraft:sea_lantern");
+    _sb_setBlockNoDrop(_sb_lvl, _ox - 5, _oy + 1, _oz + 4, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_setBlockNoDrop(_sb_lvl, _ox - 4, _oy + 1, _oz + 4, "minecraft:beacon", "minecraft:sea_lantern");
   }
+  _sb_purgeLocalStrayDrops(_sb_lvl, _ox, _oy, _oz, 14);
 }
 
 function _sb_getOutpostAmmoMaxStock(_lv) {
@@ -1274,23 +1409,24 @@ function _sb_buildOutpostAmmoDepot(_sb_lvl, _ox, _oy, _oz, _lv) {
   let _padBlk = (_lv >= 2) ? "oritech:carbon_plating_block" : "oritech:machine_plating_block";
   for (let _dx = 4; _dx <= 6; _dx++) {
     for (let _dz = -6; _dz <= -4; _dz++) {
-      _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy - 1, _oz + _dz, _padBlk, "minecraft:polished_deepslate");
+      _sb_setBlockNoDrop(_sb_lvl, _ox + _dx, _oy - 1, _oz + _dz, _padBlk, "minecraft:polished_deepslate");
       if (_dx === 4 && _dz === -4) continue; // preserve outpost reward chest
       for (let _dy = 0; _dy <= 2; _dy++) {
-        try { _sb_lvl.getBlock(_ox + _dx, _oy + _dy, _oz + _dz).set("minecraft:air"); } catch (_eClrA) {}
+        _sb_setBlockNoDrop(_sb_lvl, _ox + _dx, _oy + _dy, _oz + _dz, "minecraft:air", "minecraft:air");
       }
     }
   }
-  _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy, _oz - 6, "oritech:machine_plating_block", "minecraft:iron_block");
-  _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy, _oz - 6, "superbwarfare:ammo_box", "minecraft:barrel");
-  _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy, _oz - 5, "superbwarfare:ammo_box", "minecraft:barrel");
+  _sb_setBlockNoDrop(_sb_lvl, _ox + 5, _oy, _oz - 6, "oritech:machine_plating_block", "minecraft:iron_block");
+  _sb_setBlockNoDrop(_sb_lvl, _ox + 6, _oy, _oz - 6, "superbwarfare:ammo_box", "minecraft:barrel");
+  _sb_setBlockNoDrop(_sb_lvl, _ox + 6, _oy, _oz - 5, "superbwarfare:ammo_box", "minecraft:barrel");
   if (_lv >= 2) {
-    _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 1, _oz - 6, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_setBlockNoDrop(_sb_lvl, _ox + 5, _oy + 1, _oz - 6, "minecraft:sea_lantern", "minecraft:glowstone");
   }
   if (_lv >= 3) {
-    _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy + 1, _oz - 6, "oritech:carbon_plating_slab", "minecraft:deepslate_brick_slab");
-    _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy + 1, _oz - 5, "oritech:carbon_plating_slab", "minecraft:deepslate_brick_slab");
+    _sb_setBlockNoDrop(_sb_lvl, _ox + 6, _oy + 1, _oz - 6, "oritech:carbon_plating_slab", "minecraft:deepslate_brick_slab");
+    _sb_setBlockNoDrop(_sb_lvl, _ox + 6, _oy + 1, _oz - 5, "oritech:carbon_plating_slab", "minecraft:deepslate_brick_slab");
   }
+  _sb_purgeLocalStrayDrops(_sb_lvl, _ox, _oy, _oz, 14);
 }
 
 function _sb_buildOutpostVehicleDepot(_sb_lvl, _ox, _oy, _oz, _lv) {
@@ -1299,27 +1435,28 @@ function _sb_buildOutpostVehicleDepot(_sb_lvl, _ox, _oy, _oz, _lv) {
   for (let _dx = -7; _dx <= -2; _dx++) {
     for (let _dz = 2; _dz <= 7; _dz++) {
       let _isBorder = (_dx === -7 || _dx === -2 || _dz === 2 || _dz === 7);
-      _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy - 1, _oz + _dz, _isBorder ? "minecraft:yellow_concrete" : _innerBlk, "minecraft:polished_deepslate");
+      _sb_setBlockNoDrop(_sb_lvl, _ox + _dx, _oy - 1, _oz + _dz, _isBorder ? "minecraft:yellow_concrete" : _innerBlk, "minecraft:polished_deepslate");
       if ((_dx === -5 || _dx === -4) && _dz === 4) {
         let _exId = String(_sb_lvl.getBlock(_ox + _dx, _oy, _oz + _dz).id || "");
         if (_exId === "minecraft:barrel" || _exId === "oritech:small_storage_block") continue;
       }
       for (let _dy = 0; _dy <= 3; _dy++) {
-        try { _sb_lvl.getBlock(_ox + _dx, _oy + _dy, _oz + _dz).set("minecraft:air"); } catch (_eClrV) {}
+        _sb_setBlockNoDrop(_sb_lvl, _ox + _dx, _oy + _dy, _oz + _dz, "minecraft:air", "minecraft:air");
       }
     }
   }
-  _sb_safeSetBlock(_sb_lvl, _ox - 5, _oy, _oz + 5, "fcp:rearm_station", "oritech:machine_plating_block");
-  _sb_safeSetBlock(_sb_lvl, _ox - 4, _oy, _oz + 5, "superbwarfare:charging_station", "minecraft:iron_block");
+  _sb_setBlockNoDrop(_sb_lvl, _ox - 5, _oy, _oz + 5, "fcp:rearm_station", "oritech:machine_plating_block");
+  _sb_setBlockNoDrop(_sb_lvl, _ox - 4, _oy, _oz + 5, "superbwarfare:charging_station", "minecraft:iron_block");
   if (_lv >= 2) {
-    _sb_safeSetBlock(_sb_lvl, _ox - 7, _oy, _oz + 7, "minecraft:sea_lantern", "minecraft:glowstone");
-    _sb_safeSetBlock(_sb_lvl, _ox - 2, _oy, _oz + 7, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_setBlockNoDrop(_sb_lvl, _ox - 7, _oy, _oz + 7, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_setBlockNoDrop(_sb_lvl, _ox - 2, _oy, _oz + 7, "minecraft:sea_lantern", "minecraft:glowstone");
   }
   if (_lv >= 3) {
-    _sb_safeSetBlock(_sb_lvl, _ox - 7, _oy, _oz + 2, "oritech:machine_frame_block", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _ox - 7, _oy + 1, _oz + 2, "oritech:machine_frame_block", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _ox - 7, _oy + 2, _oz + 2, "minecraft:sea_lantern", "minecraft:glowstone");
+    _sb_setBlockNoDrop(_sb_lvl, _ox - 7, _oy, _oz + 2, "oritech:machine_frame_block", "minecraft:iron_block");
+    _sb_setBlockNoDrop(_sb_lvl, _ox - 7, _oy + 1, _oz + 2, "oritech:machine_frame_block", "minecraft:iron_block");
+    _sb_setBlockNoDrop(_sb_lvl, _ox - 7, _oy + 2, _oz + 2, "minecraft:sea_lantern", "minecraft:glowstone");
   }
+  _sb_purgeLocalStrayDrops(_sb_lvl, _ox, _oy, _oz, 14);
 }
 
 function _sb_countPlayerInvItem(_sb_pl, _itemId) {
@@ -2444,15 +2581,14 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
   if (!_p.getBoolean("sb_ae2_unlocked")) {
     return { ok: false, reason: "ae2_locked" };
   }
-  let _cx = _p.getInt("sb_core_x");
-  let _cy = _p.getInt("sb_core_y");
-  let _cz = _p.getInt("sb_core_z");
-  let _by = _cy - 6;
-  let _bz = _cz - 7;
+  let _b1z = _sb_resolveZoneAnchor(_p, "b1_ae2", -1, -6, -6);
+  let _bx = _b1z.x;
+  let _by = _b1z.y;
+  let _bz = _b1z.z;
 
   let _Pos = _sb_cls("net.minecraft.core.BlockPos");
   try {
-    if (!_lvl.isLoaded(new _Pos(_cx - 4, _by, _bz)) || !_lvl.isLoaded(new _Pos(_cx, _by, _bz))) {
+    if (!_lvl.isLoaded(new _Pos(_bx - 4, _by, _bz)) || !_lvl.isLoaded(new _Pos(_bx, _by, _bz))) {
       return { ok: false, reason: "unloaded" };
     }
   } catch (_eLd) {
@@ -2466,8 +2602,8 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
     ? (_blackout ? "ae2:energy_cell" : "ae2:creative_energy_cell")
     : "ae2:crystal_resonance_generator";
 
-  let _srcBlk = _lvl.getBlock(_cx - 4, _by, _bz);
-  let _cellBlk = _lvl.getBlock(_cx, _by, _bz);
+  let _srcBlk = _lvl.getBlock(_bx - 4, _by, _bz);
+  let _cellBlk = _lvl.getBlock(_bx, _by, _bz);
   let _curSrcId = String(_srcBlk.id || "");
   let _curCellId = String(_cellBlk.id || "");
   let _changed = false;
@@ -2482,9 +2618,9 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
   }
 
   let _driveCells = 0;
-  let _driveBlkId = String(_lvl.getBlock(_cx - 1, _by, _bz).id || "");
+  let _driveBlkId = String(_lvl.getBlock(_bx - 1, _by, _bz).id || "");
   if (_driveBlkId === "ae2:drive" && typeof _sb_ensureAe2DriveCells === "function") {
-    _driveCells = _sb_ensureAe2DriveCells(_lvl, _cx - 1, _by, _bz, "ae2:item_storage_cell_64k", 4);
+    _driveCells = _sb_ensureAe2DriveCells(_lvl, _bx - 1, _by, _bz, "ae2:item_storage_cell_64k", 4);
   }
 
   let _prevSyncLv = Number(_p.getInt("sb_ae2_power_synced_lv"));
@@ -2497,8 +2633,8 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
     ok: true,
     powerLv: _plv,
     blackout: _blackout,
-    sourceBlock: String(_lvl.getBlock(_cx - 4, _by, _bz).id || ""),
-    cellBlock: String(_lvl.getBlock(_cx, _by, _bz).id || ""),
+    sourceBlock: String(_lvl.getBlock(_bx - 4, _by, _bz).id || ""),
+    cellBlock: String(_lvl.getBlock(_bx, _by, _bz).id || ""),
     driveCells: _driveCells,
     changed: _changed,
     syncs: Number(_p.getInt("sb_ae2_power_syncs")),
@@ -2851,42 +2987,44 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
       if (_pl) _pl.tell("§c[階級不足] §f升級急救站 Lv" + _nextMed + " 需先建成 §eLv" + _nextMed + " 基地§f！");
       return false;
     }
-    let _mx = _cx + 20;
-    let _mz = _cz + 18;
+    let _medZ = _sb_resolveZoneAnchor(_p, "med_tent", 20, 0, 18);
+    let _mx = _medZ.x;
+    let _my = (typeof _sb_queryBaseTerraceY === "function") ? _sb_queryBaseTerraceY(_p, _mx, _medZ.z, _medZ.y) : _medZ.y;
+    let _mz = _medZ.z;
     for (let _dx = -2; _dx <= 2; _dx++) {
       for (let _dz = -2; _dz <= 2; _dz++) {
         let _wx = _mx + _dx;
         let _wz = _mz + _dz;
-        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_lvl, _wx, _cy, _wz, false);
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_lvl, _wx, _my, _wz, false);
         let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
         let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
-        _lvl.getBlock(_wx, _cy - 1, _wz).set(_isEdge ? "minecraft:polished_deepslate" : "minecraft:white_concrete");
+        _lvl.getBlock(_wx, _my - 1, _wz).set(_isEdge ? "minecraft:polished_deepslate" : "minecraft:white_concrete");
         for (let _dy = 0; _dy <= 3; _dy++) {
-          _lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
+          _lvl.getBlock(_wx, _my + _dy, _wz).set("minecraft:air");
         }
         if (_isCorner) {
           if (typeof _sb_safeSetBlock === "function") {
-            _sb_safeSetBlock(_lvl, _wx, _cy, _wz, _nextMed >= 2 ? "oritech:metal_beam_block" : "superbwarfare:steel_block", "minecraft:polished_deepslate");
+            _sb_safeSetBlock(_lvl, _wx, _my, _wz, _nextMed >= 2 ? "oritech:metal_beam_block" : "superbwarfare:steel_block", "minecraft:polished_deepslate");
           }
-          _lvl.getBlock(_wx, _cy + 1, _wz).set("minecraft:iron_bars");
-          _lvl.getBlock(_wx, _cy + 2, _wz).set("minecraft:iron_bars");
+          _lvl.getBlock(_wx, _my + 1, _wz).set("minecraft:iron_bars");
+          _lvl.getBlock(_wx, _my + 2, _wz).set("minecraft:iron_bars");
         }
         let _isCross = (_dx === 0 || _dz === 0) && (Math.abs(_dx) <= 1 && Math.abs(_dz) <= 1);
-        _lvl.getBlock(_wx, _cy + 3, _wz).set(_isCross ? "minecraft:red_wool" : (_isEdge ? "minecraft:light_gray_wool" : "minecraft:white_wool"));
+        _lvl.getBlock(_wx, _my + 3, _wz).set(_isCross ? "minecraft:red_wool" : (_isEdge ? "minecraft:light_gray_wool" : "minecraft:white_wool"));
       }
     }
-    _lvl.getBlock(_mx, _cy, _mz).set("minecraft:brewing_stand");
-    _lvl.getBlock(_mx - 1, _cy, _mz).set("minecraft:barrel");
-    _lvl.getBlock(_mx + 1, _cy, _mz).set(_nextMed >= 3 ? "minecraft:beacon" : "minecraft:white_bed");
-    _lvl.getBlock(_mx, _cy + 2, _mz).set("minecraft:sea_lantern");
+    _lvl.getBlock(_mx, _my, _mz).set("minecraft:brewing_stand");
+    _lvl.getBlock(_mx - 1, _my, _mz).set("minecraft:barrel");
+    _lvl.getBlock(_mx + 1, _my, _mz).set(_nextMed >= 3 ? "minecraft:beacon" : "minecraft:white_bed");
+    _lvl.getBlock(_mx, _my + 2, _mz).set("minecraft:sea_lantern");
     if (typeof _sb_placeWallSign === "function") {
       let _mDesc = { 1: "14m 再生 I", 2: "20m 再生+吸收", 3: "28m 再生II+吸收" }[_nextMed] || "自動療傷";
-      _sb_placeWallSign(_srv, _lvl, _mx, _cy + 1, _mz - 2, "north", ["§a[戰地急救站 Lv" + _nextMed + "]", "§f" + _mDesc, "§e24h 醫護力場"]);
+      _sb_placeWallSign(_srv, _lvl, _mx, _my + 1, _mz - 2, "north", ["§a[戰地急救站 Lv" + _nextMed + "]", "§f" + _mDesc, "§e24h 醫護力場"]);
     }
     _p.putBoolean("sb_early_med_tent", true);
     _p.putInt("sb_early_med_lv", _nextMed);
-    _srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _mx + " " + _cy + " " + _mz + " 0.9 1.15");
-    _srv.tell("§a§l[戰地急救站 Lv" + _nextMed + " 完工] §f" + _who + " 於東南醫護區 (+20, +18) 建成 5×5 §e[戰地急救站 Lv" + _nextMed + "]§f！");
+    _srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _mx + " " + _my + " " + _mz + " 0.9 1.15");
+    _srv.tell("§a§l[戰地急救站 Lv" + _nextMed + " 完工] §f" + _who + " 於醫護區 (" + _mx + ", " + _mz + ") 建成 5×5 §e[戰地急救站 Lv" + _nextMed + "]§f！");
     return true;
   }
 
@@ -2902,40 +3040,42 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
       if (_pl) _pl.tell("§c[階級不足] §f升級雷達塔 Lv" + _nextRad + " 需先建成 §eLv" + _nextRad + " 基地§f！");
       return false;
     }
-    let _rx = _cx + 21;
-    let _rz = _cz - 22;
+    let _radZ = _sb_resolveZoneAnchor(_p, "radar", 21, 0, -22);
+    let _rx = _radZ.x;
+    let _ry0 = (typeof _sb_queryBaseTerraceY === "function") ? _sb_queryBaseTerraceY(_p, _rx, _radZ.z, _radZ.y) : _radZ.y;
+    let _rz = _radZ.z;
     let _hTop = 4 + _nextRad * 2;
     for (let _dx = -2; _dx <= 2; _dx++) {
       for (let _dz = -2; _dz <= 2; _dz++) {
         let _wx = _rx + _dx;
         let _wz = _rz + _dz;
-        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_lvl, _wx, _cy, _wz, false);
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_lvl, _wx, _ry0, _wz, false);
         let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
-        _lvl.getBlock(_wx, _cy - 1, _wz).set(_isEdge ? "minecraft:deepslate_tiles" : "minecraft:polished_deepslate");
+        _lvl.getBlock(_wx, _ry0 - 1, _wz).set(_isEdge ? "minecraft:deepslate_tiles" : "minecraft:polished_deepslate");
         for (let _dy = 0; _dy <= 11; _dy++) {
-          _lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
+          _lvl.getBlock(_wx, _ry0 + _dy, _wz).set("minecraft:air");
         }
       }
     }
     if (typeof _sb_safeSetBlock === "function") {
-      _sb_safeSetBlock(_lvl, _rx, _cy, _rz, "superbwarfare:steel_block", "minecraft:polished_deepslate");
-      _sb_safeSetBlock(_lvl, _rx - 1, _cy, _rz, "celestech:security_console", "minecraft:crafting_table");
+      _sb_safeSetBlock(_lvl, _rx, _ry0, _rz, "superbwarfare:steel_block", "minecraft:polished_deepslate");
+      _sb_safeSetBlock(_lvl, _rx - 1, _ry0, _rz, "celestech:security_console", "minecraft:crafting_table");
     } else {
-      _lvl.getBlock(_rx, _cy, _rz).set("minecraft:polished_deepslate");
+      _lvl.getBlock(_rx, _ry0, _rz).set("minecraft:polished_deepslate");
     }
     for (let _ry = 1; _ry <= _hTop; _ry++) {
-      _lvl.getBlock(_rx, _cy + _ry, _rz).set("minecraft:iron_bars");
+      _lvl.getBlock(_rx, _ry0 + _ry, _rz).set("minecraft:iron_bars");
     }
-    _lvl.getBlock(_rx, _cy + _hTop + 1, _rz).set("minecraft:sea_lantern");
-    _lvl.getBlock(_rx, _cy + _hTop + 2, _rz).set("minecraft:lightning_rod");
+    _lvl.getBlock(_rx, _ry0 + _hTop + 1, _rz).set("minecraft:sea_lantern");
+    _lvl.getBlock(_rx, _ry0 + _hTop + 2, _rz).set("minecraft:lightning_rod");
     if (typeof _sb_placeWallSign === "function") {
       let _rRange = ({ 1: 48, 2: 72, 3: 96 })[_nextRad] || 48;
-      _sb_placeWallSign(_srv, _lvl, _rx - 1, _cy + 1, _rz - 1, "north", ["§b[探照雷達 Lv" + _nextRad + "]", "§f半徑" + _rRange + "m 敵軍掃描", _nextRad >= 3 ? "§c附加緩速標記" : "§e自動高光輪廓"]);
+      _sb_placeWallSign(_srv, _lvl, _rx - 1, _ry0 + 1, _rz - 1, "north", ["§b[探照雷達 Lv" + _nextRad + "]", "§f半徑" + _rRange + "m 敵軍掃描", _nextRad >= 3 ? "§c附加緩速標記" : "§e自動高光輪廓"]);
     }
     _p.putBoolean("sb_early_watch_radar", true);
     _p.putInt("sb_early_radar_lv", _nextRad);
-    _srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _rx + " " + (_cy + 3) + " " + _rz + " 0.9 1.3");
-    _srv.tell("§b§l[前哨探照雷達 Lv" + _nextRad + " 完工] §f" + _who + " 於東北角 (+21, -22) 升級 5×5 §e[前哨探照雷達塔 Lv" + _nextRad + "]§f！");
+    _srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _rx + " " + (_ry0 + 3) + " " + _rz + " 0.9 1.3");
+    _srv.tell("§b§l[前哨探照雷達 Lv" + _nextRad + " 完工] §f" + _who + " 於雷達哨區 (" + _rx + ", " + _rz + ") 升級 5×5 §e[前哨探照雷達塔 Lv" + _nextRad + "]§f！");
     return true;
   }
 
@@ -2949,11 +3089,14 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
       return false;
     }
     let _placed = 0;
+    let _ringOff = (_p.contains("sb_base_outer_r") && _p.getInt("sb_base_outer_r") >= 24)
+      ? (_p.getInt("sb_base_outer_r") + 2)
+      : 28;
     let _offsets = [-6, -5, -4, -3, 3, 4, 5, 6];
     let _placeWire = function (_wx, _wz) {
       try {
         let _wy = (typeof _sb_findSurfaceY === "function") ? Number(_sb_findSurfaceY(_lvl, _wx, _wz)) : _cy;
-        if (Math.abs(_wy - _cy) > 4) _wy = _cy;
+        if (Math.abs(_wy - _cy) > 6) _wy = _cy;
         if (typeof _sb_safeSetBlock === "function") {
           _sb_safeSetBlock(_lvl, _wx, _wy, _wz, "superbwarfare:barbed_wire", "spikyspikes:iron_spike");
         } else {
@@ -2964,10 +3107,10 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
     };
     for (let _oi = 0; _oi < _offsets.length; _oi++) {
       let _d = _offsets[_oi];
-      _placeWire(_cx + _d, _cz - 28);
-      _placeWire(_cx + _d, _cz + 28);
-      _placeWire(_cx - 28, _cz + _d);
-      _placeWire(_cx + 28, _cz + _d);
+      _placeWire(_cx + _d, _cz - _ringOff);
+      _placeWire(_cx + _d, _cz + _ringOff);
+      _placeWire(_cx - _ringOff, _cz + _d);
+      _placeWire(_cx + _ringOff, _cz + _d);
     }
     _p.putBoolean("sb_early_barbed_ring", true);
     _srv.runCommandSilent("playsound minecraft:block.anvil.place master @a " + _cx + " " + _cy + " " + _cz + " 1.0 0.9");
@@ -2988,39 +3131,41 @@ function _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, _kind) {
       if (_pl) _pl.tell("§c[階級不足] §f彈藥整備作坊 Lv" + _nextAb + " 需先建成 §eLv" + _reqWAb + " 基地§f！");
       return false;
     }
-    let _ax = _cx - 21;
-    let _az = _cz + 6;
+    let _abZ = _sb_resolveZoneAnchor(_p, "ammo_bench", -21, 0, 6);
+    let _ax = _abZ.x;
+    let _ay0 = (typeof _sb_queryBaseTerraceY === "function") ? _sb_queryBaseTerraceY(_p, _ax, _abZ.z, _abZ.y) : _abZ.y;
+    let _az = _abZ.z;
     for (let _dx = -2; _dx <= 2; _dx++) {
       for (let _dz = -2; _dz <= 2; _dz++) {
         let _wx = _ax + _dx;
         let _wz = _az + _dz;
-        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_lvl, _wx, _cy, _wz, false);
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_lvl, _wx, _ay0, _wz, false);
         let _isEdge = (Math.abs(_dx) === 2 || Math.abs(_dz) === 2);
         let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
-        _lvl.getBlock(_wx, _cy - 1, _wz).set(_isEdge ? "minecraft:deepslate_tiles" : "minecraft:polished_deepslate");
+        _lvl.getBlock(_wx, _ay0 - 1, _wz).set(_isEdge ? "minecraft:deepslate_tiles" : "minecraft:polished_deepslate");
         for (let _dy = 0; _dy <= 3; _dy++) {
-          _lvl.getBlock(_wx, _cy + _dy, _wz).set("minecraft:air");
+          _lvl.getBlock(_wx, _ay0 + _dy, _wz).set("minecraft:air");
         }
         if (_isCorner) {
-          _lvl.getBlock(_wx, _cy, _wz).set("minecraft:polished_deepslate");
-          _lvl.getBlock(_wx, _cy + 1, _wz).set("minecraft:iron_bars");
-          _lvl.getBlock(_wx, _cy + 2, _wz).set("minecraft:iron_bars");
+          _lvl.getBlock(_wx, _ay0, _wz).set("minecraft:polished_deepslate");
+          _lvl.getBlock(_wx, _ay0 + 1, _wz).set("minecraft:iron_bars");
+          _lvl.getBlock(_wx, _ay0 + 2, _wz).set("minecraft:iron_bars");
         }
         if (typeof _sb_safeSetBlock === "function") {
-          _sb_safeSetBlock(_lvl, _wx, _cy + 3, _wz, (_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : "oritech:iron_plating_slab", "minecraft:polished_deepslate_slab");
+          _sb_safeSetBlock(_lvl, _wx, _ay0 + 3, _wz, (_dx === 0 && _dz === 0) ? "minecraft:sea_lantern" : "oritech:iron_plating_slab", "minecraft:polished_deepslate_slab");
         }
       }
     }
-    _lvl.getBlock(_ax, _cy, _az).set("minecraft:smithing_table");
-    _lvl.getBlock(_ax - 1, _cy, _az).set("minecraft:blast_furnace", { facing: "east" });
+    _lvl.getBlock(_ax, _ay0, _az).set("minecraft:smithing_table");
+    _lvl.getBlock(_ax - 1, _ay0, _az).set("minecraft:blast_furnace", { facing: "east" });
     if (typeof _sb_safeSetBlock === "function") {
-      _sb_safeSetBlock(_lvl, _ax, _cy, _az + 1, "superbwarfare:ammo_box", "minecraft:barrel");
+      _sb_safeSetBlock(_lvl, _ax, _ay0, _az + 1, "superbwarfare:ammo_box", "minecraft:barrel");
     } else {
-      _lvl.getBlock(_ax, _cy, _az + 1).set("minecraft:barrel");
+      _lvl.getBlock(_ax, _ay0, _az + 1).set("minecraft:barrel");
     }
     if (typeof _sb_placeWallSign === "function") {
       let _abLine = { 1: "9mm+32 & 5.56+24", 2: "48/36 & 7.62+16", 3: "全口徑+.338+8" }[_nextAb] || "每日配彈";
-      _sb_placeWallSign(_srv, _lvl, _ax + 2, _cy + 1, _az, "east", ["§e[彈藥整備坊 Lv" + _nextAb + "]", "§f每日黎明自動配發", "§a" + _abLine]);
+      _sb_placeWallSign(_srv, _lvl, _ax + 2, _ay0 + 1, _az, "east", ["§e[彈藥整備坊 Lv" + _nextAb + "]", "§f每日黎明自動配發", "§a" + _abLine]);
     }
     let _dayNow = Math.floor(Math.max(0, Number(_lvl.dayTime())) / 24000) + 1;
     _p.putBoolean("sb_early_ammo_bench", true);
@@ -3072,8 +3217,9 @@ ServerEvents.tick(_ev => {
     if (_MEI && _ME) {
       let _mLv = Math.max(1, Math.min(3, Number(_p.getInt("sb_early_med_lv") || 1)));
       let _mRad = ({ 1: 14.0, 2: 20.0, 3: 28.0 })[_mLv] || 14.0;
-      let _mx = _cx + 20.5;
-      let _mz = _cz + 18.5;
+      let _medZ2 = _sb_resolveZoneAnchor(_p, "med_tent", 20, 0, 18);
+      let _mx = _medZ2.x + 0.5;
+      let _mz = _medZ2.z + 0.5;
       for (let _pi = 0; _pi < _srv.players.size(); _pi++) {
         let _pl = _srv.players.get(_pi);
         if (!_pl || !_pl.isAlive() || _pl.isSpectator()) continue;
@@ -3811,13 +3957,21 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
 
     if (_mode === "background_direct") {
       // Mode 3: timer delivery with zero mid-road ambush spawns
+      if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+        try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc) {}
+      }
       _rt.halted = false;
       _rt.sosUntil = 0;
       _rt.prog = Number(_rt.prog || 0) + 10;
     } else {
-      // Mode 1: armed_escort (hybrid chunk sim: advances cleanly when unloaded, roof MG clears minor strays when loaded)
+      // Mode 1: armed_escort (spawns & drives physical sb_convoy_unit when loaded; clean virtual fallback when unloaded)
       let _chunkLoaded = false;
       try { _chunkLoaded = _lvl.isLoaded(new _Pos(_cx, _cy, _cz)); } catch (_eCl) {}
+      if (_chunkLoaded && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
+        try {
+          _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _cx + 0.5, _cy, _cz + 0.5, _ox + 0.5, _oz + 0.5, 1.18);
+        } catch (_eScv) {}
+      }
       if (_chunkLoaded && _Hot && _AABB && _Living) {
         let _nearHostiles = [];
         try {
@@ -3838,6 +3992,9 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
           }
           _haltedCount++;
           if (_rt.sosUntil > 0 && _now >= _rt.sosUntil) {
+            if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+              try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc2) {}
+            }
             // Convoy overrun: drop intact physical crates on road
             if (_Br) {
               _Br.spawnProtectedCrateItem(_lvl, _cx + 0.5, _cy + 0.5, _cz + 0.5, "starfall_bastion:ammo_supply_crate");
@@ -3863,6 +4020,9 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
     }
 
     if (_rt.prog >= 100) {
+      if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+        try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc3) {}
+      }
       _rt.prog = 0;
       let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
       if (_curUp < 95) {

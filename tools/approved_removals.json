@@ -1,5 +1,5 @@
 {
-  "_doc": "v0.74 P3 approved removals: 30 self-audit/info /bastion subcommands (user-approved 2026-12-04; readiness kept as gameplay reward). Generated from verified diff. Also removes the display-only reads of sb_rating_last_score (warroom) and sb_ridx_last (brief) whose writers were the removed rating/readiness_idx commands.",
+  "_doc": "Approved KubeJS server_scripts surface diffs: preserves v0.74 P3 removed 30 self-audit/info /bastion subcommands & view-counter keys, and adds v2.0 architectural/combat/emplacement overhaul removals & additions (M1+M2+M3).",
   "commands": [
     "audit",
     "quick_audit",
@@ -33,6 +33,21 @@
     "overview"
   ],
   "functions": [
+    "_sb_assembleHqCompound",
+    "_sb_buildB1Bunker",
+    "_sb_buildBasePowerPlant",
+    "_sb_buildBooth",
+    "_sb_buildDecoratedRoomsAndSecondFloor",
+    "_sb_buildFortressLadders",
+    "_sb_buildFortressTier1Walls",
+    "_sb_buildFortressTier4_47x47",
+    "_sb_buildFortressTier5_71x71",
+    "_sb_buildHangarExitRoad",
+    "_sb_buildHelipad13x13",
+    "_sb_buildOuterExpansion37x37",
+    "_sb_buildQuartermasterStall",
+    "_sb_buildStarterCampT0",
+    "_sb_buildWallCornerLadders",
     "_sb_cmdAlertCheck",
     "_sb_cmdApexTelemetry",
     "_sb_cmdAudit",
@@ -63,13 +78,57 @@
     "_sb_cmdWarfrontAudit",
     "_sb_computeCommanderDigest",
     "_sb_getFacilityLayoutCoords",
+    "_sb_m5_buildBayRoom",
+    "_sb_m5_buildHqBays",
+    "_sb_openSupersededInnerWall",
+    "_sb_placeHangarDoor5Wide",
+    "_sb_setHangarDoor5WideOpen",
+    "_sb_stampFramedSlopedGeometry",
+    "_sb_upgradeBasePerimeterArch",
+    "_sb_upgradeWallsAndDoors",
     "_sb_v640_stageZh",
     "_sb_v680_msg",
     "_sb_v681_inHqRoof",
     "_sb_v681_manhattan",
     "_sb_v681_msg"
   ],
+  "functions_added": [
+    "_sb_buildB1BunkerV2",
+    "_sb_buildBaseCompoundV2",
+    "_sb_buildHelipadV2",
+    "_sb_buildPlayerRoadStrip",
+    "_sb_buildPowerSubstationV2",
+    "_sb_buildSlopedWalkway",
+    "_sb_clampCoordToRing",
+    "_sb_clearAndVerify1FInterior",
+    "_sb_clearBlockEntityInventory",
+    "_sb_deployPlayerEmplacementAt",
+    "_sb_distPointToSeg2D",
+    "_sb_getBaseGateApproach",
+    "_sb_getDefenseOuterR",
+    "_sb_getEffectiveOuterR",
+    "_sb_getSpawnPerimeterZones",
+    "_sb_getTurretBaseOuterR",
+    "_sb_getZoneAnchor",
+    "_sb_gradeZonePadAndSkirt",
+    "_sb_isAllowed1FInteriorBlock",
+    "_sb_m5_syncHqMechanismsAndStaff",
+    "_sb_purgeLocalStrayDrops",
+    "_sb_purgeOutpostItemDrops",
+    "_sb_resolveDefenseZoneAnchor",
+    "_sb_resolveZoneAnchor",
+    "_sb_sampleZonePadY",
+    "_sb_setBlockNoDrop",
+    "_sb_setBlockSuppressDrops"
+  ],
+  "topvars": [],
+  "topvars_added": [
+    "_sb_spawnPerimeterCache",
+    "_sb_terraceQueryCache"
+  ],
   "typeof_guards": [
+    "_sb_assembleHqCompound",
+    "_sb_buildStarterCampT0",
     "_sb_cmdAlertCheck",
     "_sb_cmdApexTelemetry",
     "_sb_cmdAudit",
@@ -99,6 +158,25 @@
     "_sb_cmdUxAudit",
     "_sb_cmdWarfrontAudit"
   ],
+  "typeof_guards_added": [
+    "_sb_buildBaseCompoundV2",
+    "_sb_buildBaseVault",
+    "_sb_buildHelipadV2",
+    "_sb_buildPlayerRoadStrip",
+    "_sb_buildPowerSubstationV2",
+    "_sb_findCausewayEndSurfaceY",
+    "_sb_getEffectiveOuterR",
+    "_sb_getGateSpecs",
+    "_sb_getServerSafe",
+    "_sb_getZoneAnchor",
+    "_sb_gradeZonePadAndSkirt",
+    "_sb_isInsideBasePoly",
+    "_sb_isOnBasePolySpikeRing",
+    "_sb_isProtectedInfraCoord",
+    "_sb_m2GetFrontlineCorridorDistance",
+    "_sb_sampleTerrainProfile",
+    "_sb_sampleZonePadY"
+  ],
   "sb_keys": [
     "sb_alert_checks",
     "sb_alert_flags_count",
@@ -118,6 +196,7 @@
     "sb_faudit_views",
     "sb_forecast_checks",
     "sb_forecast_last",
+    "sb_friendly_npc",
     "sb_gate_report_checks",
     "sb_gate_report_last",
     "sb_grid_report_checks",
@@ -153,7 +232,17 @@
     "sb_uxaudit_last",
     "sb_uxaudit_views",
     "sb_wfaudit_last",
-    "sb_wfaudit_views"
+    "sb_wfaudit_views",
+    "sb_worker"
+  ],
+  "sb_keys_added": [
+    "sb_base_gates_json",
+    "sb_base_outer_r",
+    "sb_base_zones_json",
+    "sb_strategic_crate",
+    "sb_wf_base_road_wlv",
+    "sb_wf_built_r_",
+    "sb_wf_seg_sig_"
   ],
   "literals": {
     "alert_check": 1,
@@ -188,5 +277,13 @@
     "turret_audit": 1,
     "ux_audit": 1,
     "warfront_audit": 1
+  },
+  "literals_added": {
+    "build": 1,
+    "repair": 1
+  },
+  "events": {},
+  "events_added": {
+    "BlockEvents.placed": 2
   }
 }

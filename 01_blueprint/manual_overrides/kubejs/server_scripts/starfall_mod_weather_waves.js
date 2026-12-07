@@ -878,7 +878,7 @@ function _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick) {
       for (let _i = 0; _i < _sb_list.size(); _i++) {
         let _ent = _sb_list.get(_i);
         if (!_sb_isHostileEnemy(_ent)) continue;
-        if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper"))) continue;
+        if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper") || _ent.tags.contains("sb_forced_tri_wave"))) continue;
         _sb_cnt++;
       }
     } catch (_eCnt) {}
@@ -920,7 +920,7 @@ function _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p) {
       for (let _i = 0; _i < _sb_list.size(); _i++) {
         let _ent = _sb_list.get(_i);
         if (!_sb_isHostileEnemy(_ent)) continue;
-        if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper"))) continue;
+        if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper") || _ent.tags.contains("sb_forced_tri_wave"))) continue;
         if (!_sb_isMobAllowedForDay(String(_ent.type), _sb_dayNum)) {
           _ent.discard();
           continue;
@@ -1037,7 +1037,7 @@ function _sb_retreatDaytimeSurfaceMobs(_sb_srv, _sb_overworld, _sb_p) {
     for (let _i = 0; _i < _sb_list.size(); _i++) {
       let _ent = _sb_list.get(_i);
       if (!_sb_isHostileEnemy(_ent)) continue;
-      if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper"))) continue;
+      if (_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_aa") || _ent.tags.contains("sb_citadel_guard") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_lane_enemy") || _ent.tags.contains("sb_cap_defender") || _ent.tags.contains("sb_contract_target") || _ent.tags.contains("sb_bm_sapper") || _ent.tags.contains("sb_forced_tri_wave"))) continue;
       let _isSurface = Number(_ent.y) >= (_sb_cy - 10);
       if (!_isSurface) {
         try { _isSurface = Boolean(_sb_overworld.canSeeSky(_ent.blockPosition())); } catch (_eSky) {}
@@ -1054,6 +1054,92 @@ function _sb_retreatDaytimeSurfaceMobs(_sb_srv, _sb_overworld, _sb_p) {
   return _sb_retreated;
 }
 
+function _sb_getEffectiveOuterR(_sb_p) {
+  if (_sb_p && _sb_p.contains("sb_base_outer_r")) {
+    let _r = Number(_sb_p.getInt("sb_base_outer_r"));
+    if (_r >= 24) return Math.min(70, Math.max(24, _r));
+  }
+  return _sb_getWallRadius(_sb_p ? _sb_p.getInt("sb_wall_lv") : 1);
+}
+
+let _sb_spawnPerimeterCache = { tick: -999, nodes: [], edges: [], pois: [] };
+function _sb_getSpawnPerimeterZones(_sb_p, _tickNow) {
+  if (!_sb_p) return _sb_spawnPerimeterCache;
+  if (_sb_spawnPerimeterCache.tick >= 0 && Math.abs(_tickNow - _sb_spawnPerimeterCache.tick) < 40) {
+    return _sb_spawnPerimeterCache;
+  }
+  let _nodes = [];
+  let _edges = [];
+  let _pois = [];
+  try {
+    let _rawTopo = String(_sb_p.getString("sb_wf_topology_json") || "");
+    if (_rawTopo && _rawTopo.charAt(0) === "{") {
+      let _topo = JSON.parse(_rawTopo);
+      if (Array.isArray(_topo.nodes)) _nodes = _topo.nodes;
+      if (Array.isArray(_topo.edges)) _edges = _topo.edges;
+    }
+  } catch (_eTp) {}
+  try {
+    let _allK = _sb_p.allKeys;
+    if (_allK) {
+      let _itK = _allK.iterator();
+      while (_itK.hasNext()) {
+        let _k = String(_itK.next());
+        if (_k.indexOf("sb_flank_poi_x_") === 0) {
+          let _suf = _k.substring("sb_flank_poi_x_".length);
+          let _zk = "sb_flank_poi_z_" + _suf;
+          if (_sb_p.contains(_zk)) {
+            _pois.push({ x: Number(_sb_p.getInt(_k)), z: Number(_sb_p.getInt(_zk)), active: true });
+          }
+        }
+      }
+    }
+    if (typeof _SB_WORLD_FEATURES !== "undefined" && Array.isArray(_SB_WORLD_FEATURES)) {
+      let _cxF = Number(_sb_p.getInt("sb_core_x"));
+      let _czF = Number(_sb_p.getInt("sb_core_z"));
+      for (let _fi = 0; _fi < _SB_WORLD_FEATURES.length; _fi++) {
+        let _f = _SB_WORLD_FEATURES[_fi];
+        if (!_f || _f.kind !== "pois") continue;
+        if (!_sb_p.getBoolean("sb_poi_cleared_" + _f.id)) {
+          _pois.push({ x: _cxF + Number(_f.dx || 0), z: _czF + Number(_f.dz || 0), active: true });
+        }
+      }
+    }
+  } catch (_ePoi) {}
+  _sb_spawnPerimeterCache = { tick: _tickNow, nodes: _nodes, edges: _edges, pois: _pois };
+  return _sb_spawnPerimeterCache;
+}
+
+function _sb_distPointToSeg2D(_px, _pz, _ax, _az, _bx, _bz) {
+  let _vx = _bx - _ax, _vz = _bz - _az;
+  let _len2 = _vx * _vx + _vz * _vz;
+  if (_len2 <= 1e-4) return Math.hypot(_px - _ax, _pz - _az);
+  let _t = Math.max(0, Math.min(1, ((_px - _ax) * _vx + (_pz - _az) * _vz) / _len2));
+  return Math.hypot(_px - (_ax + _vx * _t), _pz - (_az + _vz * _t));
+}
+
+function _sb_clampCoordToRing(_cx, _cz, _x, _z, _rMin, _rMax) {
+  let _dx = (_x + 0.5) - _cx;
+  let _dz = (_z + 0.5) - _cz;
+  let _d = Math.hypot(_dx, _dz);
+  if (_d >= _rMin && _d <= _rMax) {
+    return { x: Math.floor(_x), z: Math.floor(_z) };
+  }
+  let _ang = (_d > 0.05) ? Math.atan2(_dz, _dx) : (Math.random() * Math.PI * 2);
+  let _targetR = (_d < _rMin) ? (_rMin + 1.5) : (_rMax - 1.5);
+  let _nx = Math.round(_cx + Math.cos(_ang) * _targetR - 0.5);
+  let _nz = Math.round(_cz + Math.sin(_ang) * _targetR - 0.5);
+  let _nd = Math.hypot((_nx + 0.5) - _cx, (_nz + 0.5) - _cz);
+  if (_nd < _rMin) {
+    _nx = Math.round(_cx + Math.cos(_ang) * (_rMin + 2.0) - 0.5);
+    _nz = Math.round(_cz + Math.sin(_ang) * (_rMin + 2.0) - 0.5);
+  } else if (_nd > _rMax) {
+    _nx = Math.round(_cx + Math.cos(_ang) * (_rMax - 2.0) - 0.5);
+    _nz = Math.round(_cz + Math.sin(_ang) * (_rMax - 2.0) - 0.5);
+  }
+  return { x: _nx, z: _nz };
+}
+
 function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBloodMoon, _sb_isStorm, _sb_force) {
   let _sb_cx = _sb_p.getInt("sb_core_x");
   let _sb_cy = _sb_p.getInt("sb_core_y");
@@ -1061,9 +1147,9 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   let _sb_diff = String(_sb_p.getString("sb_difficulty") || "standard").toLowerCase();
   let _sb_stage = _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p);
   let _sb_tick = Number(_sb_srv.tickCount);
-  let _sb_wallR = _sb_getWallRadius(_sb_p.getInt("sb_wall_lv"));
-  let _sb_ringMin = Math.max(_sb_wallR + 18, 44);
-  let _sb_ringMax = Math.max(_sb_wallR + 34, 68);
+  let _sb_wallR = _sb_getEffectiveOuterR(_sb_p);
+  let _sb_ringMin = _sb_wallR + 24;
+  let _sb_ringMax = _sb_wallR + 48;
 
   let _sb_nearCount = _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick);
   if (!_sb_force && _sb_nearCount >= _sb_stage.mobCap) return 0;
@@ -1118,9 +1204,10 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
       }
     }
     if (_sb_spawned < _sb_budget && (_sb_dayNum >= 25 && (_sb_isBloodMoon || _sb_dayNum >= 50 || _sb_diff === "apocalypse"))) {
-      let _sb_gp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 6, _sb_dirs);
-      let _sb_gy = _sb_findSurfaceY(_sb_lvl, _sb_gp.x, _sb_gp.z) + 14;
-      if (_sb_spawnTriMob(_sb_lvl, "minecraft:ghast", _sb_gp.x, _sb_gy, _sb_gp.z, _sb_tagWithForced(["sb_air_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
+      let _sb_gp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 2, _sb_ringMax - 2, _sb_dirs);
+      let _sb_gc = _sb_clampCoordToRing(_sb_cx, _sb_cz, _sb_gp.x, _sb_gp.z, _sb_ringMin, _sb_ringMax);
+      let _sb_gy = _sb_findSurfaceY(_sb_lvl, _sb_gc.x, _sb_gc.z) + 14;
+      if (_sb_spawnTriMob(_sb_lvl, "minecraft:ghast", _sb_gc.x, _sb_gy, _sb_gc.z, _sb_tagWithForced(["sb_air_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
         _sb_spawned++;
       }
     }
@@ -1129,10 +1216,14 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   // 2. Sea / Amphibious Domain (Day 11+ only unless forced)
   if ((_sb_stage.allowSea || _sb_force) && _sb_spawned < _sb_budget) {
     let _sb_waterSpot = _sb_findPerimeterWater(_sb_lvl, _sb_cx, _sb_cy, _sb_cz);
-    if (_sb_spawnTriMob(_sb_lvl, "minecraft:drowned", _sb_waterSpot.x, _sb_waterSpot.y, _sb_waterSpot.z, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, "minecraft:trident")) {
+    let _sb_wc = _sb_clampCoordToRing(_sb_cx, _sb_cz, _sb_waterSpot.x, _sb_waterSpot.z, _sb_ringMin, _sb_ringMax);
+    let _sb_wy = _sb_findSurfaceY(_sb_lvl, _sb_wc.x, _sb_wc.z);
+    if (_sb_spawnTriMob(_sb_lvl, "minecraft:drowned", _sb_wc.x, _sb_wy, _sb_wc.z, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, "minecraft:trident")) {
       _sb_spawned++;
     }
-    if (_sb_spawned < _sb_budget && _sb_spawnTriMob(_sb_lvl, "minecraft:guardian", _sb_waterSpot.x + 1, _sb_waterSpot.y, _sb_waterSpot.z + 1, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
+    let _sb_wc2 = _sb_clampCoordToRing(_sb_cx, _sb_cz, _sb_wc.x + 1, _sb_wc.z + 1, _sb_ringMin, _sb_ringMax);
+    let _sb_wy2 = _sb_findSurfaceY(_sb_lvl, _sb_wc2.x, _sb_wc2.z);
+    if (_sb_spawned < _sb_budget && _sb_spawnTriMob(_sb_lvl, "minecraft:guardian", _sb_wc2.x, _sb_wy2, _sb_wc2.z, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
       _sb_spawned++;
     }
   }
@@ -1149,15 +1240,16 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
 
   let _sb_clusters = [];
   for (let _ci = 0; _ci < 3; _ci++) {
-    let _cPt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_wallR + 18, _sb_wallR + 32, _sb_dirs);
-    let _cY = _sb_findSurfaceY(_sb_lvl, _cPt.x, _cPt.z);
+    let _cPt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 5, _sb_ringMax - 5, _sb_dirs);
+    let _cClamp = _sb_clampCoordToRing(_sb_cx, _sb_cz, _cPt.x, _cPt.z, _sb_ringMin, _sb_ringMax);
+    let _cY = _sb_findSurfaceY(_sb_lvl, _cClamp.x, _cClamp.z);
     if (_cY >= 50 && _cY >= (_sb_cy - 18)) {
-      _sb_clusters.push({ x: _cPt.x, y: _cY, z: _cPt.z });
+      _sb_clusters.push({ x: _cClamp.x, y: _cY, z: _cClamp.z });
     }
   }
   if (_sb_clusters.length === 0) {
     let _d0 = (_sb_dirs && _sb_dirs.length > 0) ? _sb_dirs[0] : "south";
-    let _fbDist = _sb_wallR + 22;
+    let _fbDist = _sb_wallR + 28;
     let _fx = _sb_cx + (_d0 === "east" ? _fbDist : (_d0 === "west" ? -_fbDist : 0));
     let _fz = _sb_cz + (_d0 === "south" ? _fbDist : (_d0 === "north" ? -_fbDist : 0));
     _sb_clusters.push({ x: _fx, y: Math.max(_sb_cy - 2, _sb_findSurfaceY(_sb_lvl, _fx, _fz)), z: _fz });
@@ -1178,8 +1270,11 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   while (_sb_spawned < _sb_budget && _sb_landIdx < _sb_maxLandAttempts) {
     let _clIdx = Math.floor(_sb_landIdx / 8) % _sb_clusters.length;
     let _cl = _sb_clusters[_clIdx];
-    let _jx = _cl.x + Math.floor(Math.random() * 11) - 5;
-    let _jz = _cl.z + Math.floor(Math.random() * 11) - 5;
+    let _jxRaw = _cl.x + Math.floor(Math.random() * 11) - 5;
+    let _jzRaw = _cl.z + Math.floor(Math.random() * 11) - 5;
+    let _jc = _sb_clampCoordToRing(_sb_cx, _sb_cz, _jxRaw, _jzRaw, _sb_ringMin, _sb_ringMax);
+    let _jx = _jc.x;
+    let _jz = _jc.z;
     let _sb_ly = _sb_findSurfaceY(_sb_lvl, _jx, _jz);
     _sb_landIdx++;
     if (_sb_ly < 50 || _sb_ly < (_sb_cy - 18)) _sb_ly = _cl.y;
@@ -1190,13 +1285,14 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   }
   let _eliteSlots = (_sb_dayNum >= 15) ? 3 : ((_sb_dayNum >= 6) ? 2 : ((_sb_dayNum >= 4) ? 1 : 0));
   for (let _ei = 0; _ei < _eliteSlots && _sb_spawned < _sb_budget; _ei++) {
-    let _sb_mp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 4, _sb_ringMax + 4, _sb_dirs);
-    let _sb_my = _sb_findSurfaceY(_sb_lvl, _sb_mp.x, _sb_mp.z);
+    let _sb_mp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 2, _sb_ringMax - 2, _sb_dirs);
+    let _sb_mc = _sb_clampCoordToRing(_sb_cx, _sb_cz, _sb_mp.x, _sb_mp.z, _sb_ringMin, _sb_ringMax);
+    let _sb_my = _sb_findSurfaceY(_sb_lvl, _sb_mc.x, _sb_mc.z);
     let _elitePool = (_sb_dayNum >= 12 && _sb_stage.allowMutant)
       ? ["mutantmonsters:mutant_zombie", "mutantmonsters:mutant_skeleton", "undead_revamp2:theheavy", "undead_revamp2:thebeartamer"]
       : ["undead_revamp2:theheavy", "undead_revamp2:bomber", "undead_revamp2:thespitter"];
     let _sb_eliteId = _elitePool[(_sb_dayNum + _ei) % _elitePool.length];
-    if (_sb_spawnTriMob(_sb_lvl, _sb_eliteId, _sb_mp.x, _sb_my, _sb_mp.z, _sb_tagWithForced(["sb_land_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
+    if (_sb_spawnTriMob(_sb_lvl, _sb_eliteId, _sb_mc.x, _sb_my, _sb_mc.z, _sb_tagWithForced(["sb_land_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
       _sb_spawned++;
     }
   }
@@ -1315,8 +1411,11 @@ function _sb_tickCreepSunburnShield(_srv, _lvl, _p, _tick) {
 }
 
 EntityEvents.spawned(_sb_ev => {
+  let _sb_shouldCancel = false;
+  let _entRef = null;
   try {
     let _ent = _sb_ev.entity;
+    _entRef = _ent;
     let _lvl = _sb_ev.level;
     let _srv = _sb_ev.server;
     if (!_ent || !_lvl || !_srv || _lvl.isClientSide()) return;
@@ -1325,24 +1424,125 @@ EntityEvents.spawned(_sb_ev => {
     if (typeof _sb_isFriendlyDefender === "function" && _sb_isFriendlyDefender(_ent)) return;
     let _p = _srv.persistentData;
     if (!_p) return;
-    let _dayNum = Math.max(1, Math.floor(Number(_lvl.dayTime()) / 24000) + 1);
-    let _diffId = String(_p.getString("sb_difficulty") || "standard");
-    let _dCfg = (typeof _sb_getDiffConfig === "function") ? _sb_getDiffConfig(_diffId) : { mobHpMult: 1.0 };
-    let _mobHpMult = Number(_dCfg.mobHpMult || 1.0);
-    let _eid = String(_ent.type || "");
-    let _isElite = (_eid.indexOf("mutantmonsters:") === 0 || _eid.indexOf("undead_revamp2:") === 0 || (typeof _sb_isSpecialInfected === "function" && _sb_isSpecialInfected(_ent)));
-    let _HP = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
-    _HP.applyDayMobCurve(_ent, _dayNum, _mobHpMult, _isElite);
-    if (_dayNum < 15) {
-      _srv.scheduleInTicks(2, () => {
-        try {
-          if (_ent && _ent.isAlive()) {
-            _HP.stripEarlyBurstGoals(_ent);
+
+    // Strict Engagement-Perimeter Spawn Control (R3)
+    let _tags = _ent.tags;
+    let _isBossOrCitadel = Boolean(_tags && (_tags.contains("sb_apex_boss") || _tags.contains("sb_citadel_boss") || _tags.contains("sb_citadel_guard") || _tags.contains("sb_citadel_aa") || _tags.contains("sb_citadel_dispatch")));
+    let _isForcedTriWave = Boolean(_tags && _tags.contains("sb_forced_tri_wave"));
+    let _isScriptedInnerExempt = Boolean(_tags && (
+      _tags.contains("sb_hvt_target") || _tags.contains("sb_cap_defender") || _tags.contains("sb_lane_enemy")
+      || _tags.contains("sb_contract_target") || _tags.contains("sb_poi_guard") || _tags.contains("sb_bm_sapper")
+      || _tags.contains("sb_event_mob") || _tags.contains("sb_elite_repulse") || _tags.contains("sb_enemy_humanoid")
+    ));
+    let _isScriptedWaveOrContract = _isBossOrCitadel || _isScriptedInnerExempt || _isForcedTriWave || Boolean(_tags && (
+      _tags.contains("sb_tri_mob")
+    ));
+    if ((_p.getBoolean("sb_core_built") || _p.contains("sb_core_x")) && !_isBossOrCitadel) {
+      let _ex = Number(_ent.x);
+      let _ez = Number(_ent.z);
+      let _cx = Number(_p.getInt("sb_core_x"));
+      let _cz = Number(_p.getInt("sb_core_z"));
+      let _outerR = _sb_getEffectiveOuterR(_p);
+      let _distCore = Math.hypot(_ex - _cx, _ez - _cz);
+
+      // 1. Inner exclusion: never spawn natural/ambient/wave mobs inside base wall + 20m or friendly outpost radius + 12m
+      if (!_isScriptedInnerExempt && _distCore < (_outerR + 20)) {
+        _sb_shouldCancel = true;
+      } else {
+        let _zones = _sb_getSpawnPerimeterZones(_p, Number(_srv.tickCount || 0));
+        let _nearOutpostEngage = false;
+        let _nodeMap = {};
+        for (let _ni = 0; _ni < _zones.nodes.length; _ni++) {
+          let _nd = _zones.nodes[_ni];
+          if (!_nd || _nd.x === undefined || _nd.z === undefined) continue;
+          if (_nd.id) _nodeMap[String(_nd.id)] = _nd;
+          let _isOutpostNode = (_nd.kind === "outpost") || (String(_nd.id || "").indexOf("op_") === 0) || (String(_nd.id || "").indexOf("wf_outpost_") === 0);
+          if (!_isOutpostNode) continue;
+          let _nx = Number(_nd.x), _nz = Number(_nd.z);
+          let _opR = Math.max(12, Number(_nd.radius || 18));
+          let _dOp = Math.hypot(_ex - _nx, _ez - _nz);
+          let _isFriendlyOp = String(_nd.owner || "") === "friendly"
+            || (_nd.idx !== undefined && String(_p.getString("sb_wf_owner_" + _nd.idx) || "") === "friendly");
+          if (!_isScriptedInnerExempt && !_isForcedTriWave && _isFriendlyOp && _dOp < (_opR + 12)) {
+            _sb_shouldCancel = true;
+            break;
           }
-        } catch (_eSt2) {}
-      });
+          if (_dOp <= (_opR + 36)) {
+            _nearOutpostEngage = true;
+          }
+        }
+
+        // 2. Outer engagement-range cancellation for non-exempt natural/ambient hostiles
+        if (!_sb_shouldCancel && !_isScriptedWaveOrContract) {
+          let _inEngageZone = (_distCore <= (_outerR + 56)) || _nearOutpostEngage;
+          if (!_inEngageZone) {
+            for (let _ei2 = 0; _ei2 < _zones.edges.length; _ei2++) {
+              let _ed = _zones.edges[_ei2];
+              if (!_ed) continue;
+              let _na = _nodeMap[String(_ed.a || _ed.from || "")];
+              let _nb = _nodeMap[String(_ed.b || _ed.to || "")];
+              let _ax = _na ? Number(_na.x) : _cx;
+              let _az = _na ? Number(_na.z) : _cz;
+              let _bx = _nb ? Number(_nb.x) : _cx;
+              let _bz = _nb ? Number(_nb.z) : _cz;
+              if (_sb_distPointToSeg2D(_ex, _ez, _ax, _az, _bx, _bz) <= 42.0) {
+                _inEngageZone = true;
+                break;
+              }
+            }
+          }
+          if (!_inEngageZone && _p.contains("sb_citadel_x") && _p.contains("sb_citadel_z")) {
+            if (Math.hypot(_ex - Number(_p.getInt("sb_citadel_x")), _ez - Number(_p.getInt("sb_citadel_z"))) <= 72.0) {
+              _inEngageZone = true;
+            }
+          }
+          if (!_inEngageZone && _p.getBoolean("sb_contract_active") && _p.contains("sb_contract_x") && _p.contains("sb_contract_z")) {
+            if (Math.hypot(_ex - Number(_p.getInt("sb_contract_x")), _ez - Number(_p.getInt("sb_contract_z"))) <= 48.0) {
+              _inEngageZone = true;
+            }
+          }
+          if (!_inEngageZone) {
+            for (let _pi2 = 0; _pi2 < _zones.pois.length; _pi2++) {
+              let _poi = _zones.pois[_pi2];
+              if (_poi && _poi.x !== undefined && _poi.z !== undefined && _poi.active !== false) {
+                if (Math.hypot(_ex - Number(_poi.x), _ez - Number(_poi.z)) <= 48.0) {
+                  _inEngageZone = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (!_inEngageZone) {
+            _sb_shouldCancel = true;
+          }
+        }
+      }
+    }
+
+    if (!_sb_shouldCancel) {
+      let _dayNum = Math.max(1, Math.floor(Number(_lvl.dayTime()) / 24000) + 1);
+      let _diffId = String(_p.getString("sb_difficulty") || "standard");
+      let _dCfg = (typeof _sb_getDiffConfig === "function") ? _sb_getDiffConfig(_diffId) : { mobHpMult: 1.0 };
+      let _mobHpMult = Number(_dCfg.mobHpMult || 1.0);
+      let _eid = String(_ent.type || "");
+      let _isElite = (_eid.indexOf("mutantmonsters:") === 0 || _eid.indexOf("undead_revamp2:") === 0 || (typeof _sb_isSpecialInfected === "function" && _sb_isSpecialInfected(_ent)));
+      let _HP = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+      _HP.applyDayMobCurve(_ent, _dayNum, _mobHpMult, _isElite);
+      if (_dayNum < 15) {
+        _srv.scheduleInTicks(2, () => {
+          try {
+            if (_ent && _ent.isAlive()) {
+              _HP.stripEarlyBurstGoals(_ent);
+            }
+          } catch (_eSt2) {}
+        });
+      }
     }
   } catch (_eSpCurve) {}
+  if (_sb_shouldCancel) {
+    try { if (_entRef && typeof _entRef.discard === "function") _entRef.discard(); } catch (_eDisc) {}
+    _sb_ev.cancel();
+  }
 });
 
 EntityEvents.beforeHurt(_sb_ev => {

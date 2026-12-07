@@ -110,7 +110,7 @@ public final class StarfallBastionControlScreen extends Screen {
     @Override
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
         int panelW = Math.min(496, this.width - 16);
-        int panelH = Math.min(392, this.height - 12);
+        int panelH = Math.min(392, this.height - 14);
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
@@ -124,13 +124,14 @@ public final class StarfallBastionControlScreen extends Screen {
 
         // Top CelesTech OS status header bar + [戰術控制] / [MVP 戰報] / [標記設定] tabs
         StarfallCelesTheme.drawHeaderBar(gg, left, top, panelW, 24, headerColor, bmAlert);
-        gg.drawString(this.font, trimToFit("§6§l[戰術手機 3.0] §f遙測・補給・標記篩選", panelW - 266), left + 10, top + 8, StarfallCelesTheme.TEXT_BRIGHT);
         hoveredTab = -1;
         String[] tabNames = new String[] { "戰術控制", "MVP 戰報", "標記設定" };
         int statusReserve = bmAlert ? 78 : 54;
-        int tabW = 54;
         int tabGap = 4;
+        int tabW = Math.min(54, Math.max(44, (panelW - statusReserve - 150) / 3));
         int tabBaseX = left + panelW - statusReserve - tabW * 3 - tabGap * 2 - 6;
+        int titleMaxW = Math.max(48, tabBaseX - (left + 10) - 8);
+        gg.drawString(this.font, trimToFit("§6§l[戰術手機 3.0] §f遙測・補給・標記篩選", titleMaxW), left + 10, top + 8, StarfallCelesTheme.TEXT_BRIGHT);
         for (int ti0 = 0; ti0 < 3; ti0++) {
             int tx0 = tabBaseX + ti0 * (tabW + tabGap);
             boolean hovTb = (mouseX >= tx0 && mouseX < tx0 + tabW && mouseY >= top + 4 && mouseY < top + 20);
@@ -138,7 +139,7 @@ public final class StarfallBastionControlScreen extends Screen {
             boolean actTb = (activeTab == ti0);
             gg.fill(tx0, top + 4, tx0 + tabW, top + 20, actTb ? StarfallCelesTheme.CARD_HOVER : (hovTb ? StarfallCelesTheme.CARD_BG : StarfallCelesTheme.SURFACE));
             drawOutline(gg, tx0, top + 4, tabW, 16, actTb ? StarfallCelesTheme.ACCENT : (hovTb ? StarfallCelesTheme.STEEL_BRIGHT : StarfallCelesTheme.STEEL_BORDER));
-            gg.drawCenteredString(this.font, tabNames[ti0], tx0 + tabW / 2, top + 8, actTb ? StarfallCelesTheme.ACCENT_2 : StarfallCelesTheme.TEXT);
+            gg.drawCenteredString(this.font, trimToFit(tabNames[ti0], tabW - 4), tx0 + tabW / 2, top + 8, actTb ? StarfallCelesTheme.ACCENT_2 : StarfallCelesTheme.TEXT);
         }
         if (bmAlert) {
             gg.drawString(this.font, "§c§l⚠ 血月警報", left + panelW - 76, top + 8, StarfallCelesTheme.RED);
@@ -164,7 +165,7 @@ public final class StarfallBastionControlScreen extends Screen {
                 hoveredMvpAction = -1;
                 renderWaypointPrefsPage(gg, left, top, panelW, panelH, mouseX, mouseY, headerColor);
             }
-            int footY = top + panelH - 27;
+            int footY = top + panelH - 26;
             int closeW = 84;
             int closeX = left + panelW - closeW - 10;
             hoveredClose = (mouseX >= closeX && mouseX < closeX + closeW && mouseY >= footY && mouseY < footY + 20);
@@ -184,8 +185,9 @@ public final class StarfallBastionControlScreen extends Screen {
         hoveredPurgeDeath = false;
 
         // Live Telemetry Banner (4 lines + CelesTech Segmented Core HP Gauge)
+        boolean compact = (panelH < 360);
         int teleY = top + 28;
-        int teleH = 58;
+        int teleH = compact ? 52 : 58;
         gg.fill(left + 10, teleY, left + panelW - 10, teleY + teleH, bmAlert ? 0xFF1E0B10 : StarfallCelesTheme.SURFACE);
         drawOutline(gg, left + 10, teleY, panelW - 20, teleH, bmAlert ? StarfallCelesTheme.RED : StarfallCelesTheme.STEEL_BORDER);
         StarfallCelesTheme.drawCornerBrackets(gg, left + 10, teleY, panelW - 20, teleH, 6, headerColor);
@@ -234,20 +236,28 @@ public final class StarfallBastionControlScreen extends Screen {
             tLine3 = "§7砲塔網路 Lv0 [均勻] | 累積擊殺 0 | 敵迫砲陣地 0";
             tLine4 = "§7合約: 待命中（白晝可接取） | 血月狀態: 平靜";
         }
-        gg.drawString(this.font, trimToFit(tLine1, panelW - gaugeW - 44), left + 16, teleY + 5, StarfallCelesTheme.TEXT_BRIGHT);
-        gg.drawString(this.font, trimToFit(tLine2, panelW - 32), left + 16, teleY + 18, StarfallCelesTheme.TEXT);
-        gg.drawString(this.font, trimToFit(tLine3, panelW - 32), left + 16, teleY + 31, StarfallCelesTheme.TEXT);
-        gg.drawString(this.font, trimToFit(tLine4, panelW - 32), left + 16, teleY + 44, StarfallCelesTheme.TEXT);
+        int lineStep = compact ? 12 : 13;
+        int lineTop = teleY + (compact ? 4 : 5);
+        gg.drawString(this.font, trimToFit(tLine1, panelW - gaugeW - 44), left + 16, lineTop, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawString(this.font, trimToFit(tLine2, panelW - 32), left + 16, lineTop + lineStep, StarfallCelesTheme.TEXT);
+        gg.drawString(this.font, trimToFit(tLine3, panelW - 32), left + 16, lineTop + lineStep * 2, StarfallCelesTheme.TEXT);
+        gg.drawString(this.font, trimToFit(tLine4, panelW - 32), left + 16, lineTop + lineStep * 3, StarfallCelesTheme.TEXT);
+
+        // Dynamic bottom-up row positions so cards never collide with lower rows at 640x360
+        int footY = top + panelH - 25;
+        int footDiffY = footY - 24;
+        int contractY = footDiffY - 23;
+        int turretY = contractY - 23;
+        int squadY = turretY - 23;
 
         // Core 6 cards grid
         hoveredCard = -1;
         int gapX = 8;
-        int gapY = 6;
+        int gapY = compact ? 4 : 6;
         int cardW = (panelW - 20 - gapX * 2) / 3;
         int startX = left + 10;
-        int startY = teleY + teleH + 6;
-        int squadY = top + panelH - 126;
-        int cardH = Math.max(46, Math.min(58, (squadY - 8 - startY - gapY) / 2));
+        int startY = teleY + teleH + (compact ? 4 : 6);
+        int cardH = Math.max(38, Math.min(58, (squadY - 7 - startY - gapY) / 2));
 
         for (int i = 0; i < CARDS.length; i++) {
             int col = i % 3;
@@ -267,10 +277,10 @@ public final class StarfallBastionControlScreen extends Screen {
             gg.fill(cx0, cy0, cx0 + cardW, cy0 + 2, accent);
             if (hov) StarfallCelesTheme.drawCornerBrackets(gg, cx0, cy0, cardW, cardH, 6, accent);
 
-            gg.drawString(this.font, trimToFit(c.keyLabel + " " + c.title, cardW - 12), cx0 + 6, cy0 + 6, StarfallCelesTheme.TEXT_BRIGHT);
-            gg.drawString(this.font, trimToFit(c.summary, cardW - 12), cx0 + 6, cy0 + 19, accent);
+            gg.drawString(this.font, trimToFit(c.keyLabel + " " + c.title, cardW - 12), cx0 + 6, cy0 + 5, StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawString(this.font, trimToFit(c.summary, cardW - 12), cx0 + 6, cy0 + 17, accent);
             if (cardH >= 54) {
-                gg.drawString(this.font, trimToFit(c.extra, cardW - 12), cx0 + 6, cy0 + 32, StarfallCelesTheme.TEXT);
+                gg.drawString(this.font, trimToFit(c.extra, cardW - 12), cx0 + 6, cy0 + 30, StarfallCelesTheme.TEXT);
             }
             gg.drawString(this.font, hov ? "▶ 點擊執行" : "戰術指令", cx0 + 6, cy0 + cardH - 11, hov ? StarfallCelesTheme.ACCENT_2 : StarfallCelesTheme.GRAY);
         }
@@ -281,8 +291,8 @@ public final class StarfallBastionControlScreen extends Screen {
         hoveredSquad = -1;
         String activeOrder = (tel != null && tel.squadOrder() != null) ? tel.squadOrder() : "hold";
         int sqX = left + 46;
-        int sqW = 48;
         int sqGap = 3;
+        int sqW = Math.min(48, Math.max(38, (panelW - 196) / 4));
         for (int i = 0; i < SQUAD_ORDERS.length; i++) {
             ActionPill p = SQUAD_ORDERS[i];
             int px0 = sqX + i * (sqW + sqGap);
@@ -296,8 +306,8 @@ public final class StarfallBastionControlScreen extends Screen {
         }
 
         hoveredRepair = -1;
-        int repX = sqX + SQUAD_ORDERS.length * (sqW + sqGap) + 8;
-        int repW = Math.max(68, (left + panelW - 10 - repX - 4) / 2);
+        int repX = sqX + SQUAD_ORDERS.length * (sqW + sqGap) + 6;
+        int repW = Math.max(58, (left + panelW - 10 - repX - 4) / 2);
         for (int i = 0; i < REPAIR_ACTIONS.length; i++) {
             ActionPill p = REPAIR_ACTIONS[i];
             int px0 = repX + i * (repW + 4);
@@ -309,12 +319,9 @@ public final class StarfallBastionControlScreen extends Screen {
             gg.drawCenteredString(this.font, trimToFit(p.label, repW - 6), px0 + repW / 2, squadY + 5, hov ? StarfallCelesTheme.TEXT_BRIGHT : ac);
         }
 
-        // Row 2: Turret Network controls (Idea A)
-        int turretY = top + panelH - 102;
+        // Row 2: Turret Network controls
         gg.drawString(this.font, "砲塔：", left + 10, turretY + 5, StarfallCelesTheme.TEXT);
         hoveredTurret = -1;
-        String tModeNow = (tel != null && tel.turretMode() != null) ? tel.turretMode() : "balanced";
-        String nextMode = "balanced".equals(tModeNow) ? "ap" : ("ap".equals(tModeNow) ? "aa" : "balanced");
         int tLvNow = (tel != null) ? tel.turretLv() : 0;
         String[] tLabels = new String[] {
                 tLvNow >= 3 ? "砲塔已滿階(Lv3)" : ("升級砲塔網路 (Lv" + tLvNow + "→" + (tLvNow + 1) + ")"),
@@ -323,7 +330,7 @@ public final class StarfallBastionControlScreen extends Screen {
         };
         int[] tColors = new int[] { StarfallCelesTheme.ACCENT, StarfallCelesTheme.ACCENT_2, StarfallCelesTheme.RED };
         int turGap = 6;
-        int turW = Math.max(84, (left + panelW - 10 - (left + 46) - turGap * 2) / 3);
+        int turW = Math.max(76, (left + panelW - 10 - (left + 46) - turGap * 2) / 3);
         for (int ti = 0; ti < 3; ti++) {
             int px0 = (left + 46) + ti * (turW + turGap);
             boolean hovT = (mouseX >= px0 && mouseX < px0 + turW && mouseY >= turretY && mouseY < turretY + 18);
@@ -334,8 +341,7 @@ public final class StarfallBastionControlScreen extends Screen {
             gg.drawCenteredString(this.font, trimToFit(tLabels[ti], turW - 8), px0 + turW / 2, turretY + 5, hovT ? StarfallCelesTheme.TEXT_BRIGHT : ac);
         }
 
-        // Row 3: Daytime Contracts (Idea F - Smartphone 2.0)
-        int contractY = top + panelH - 78;
+        // Row 3: Daytime Contracts
         gg.drawString(this.font, "合約：", left + 10, contractY + 5, StarfallCelesTheme.TEXT);
         hoveredContract = -1;
         boolean hasContract = (tel != null) && tel.contractActive();
@@ -346,7 +352,7 @@ public final class StarfallBastionControlScreen extends Screen {
         };
         int[] cColors = new int[] { StarfallCelesTheme.ACCENT, StarfallCelesTheme.GREEN, hasContract ? StarfallCelesTheme.RED : StarfallCelesTheme.ACCENT_2 };
         int conGap = 6;
-        int conW = Math.max(90, (left + panelW - 10 - (left + 46) - conGap * 2) / 3);
+        int conW = Math.max(76, (left + panelW - 10 - (left + 46) - conGap * 2) / 3);
         for (int ci = 0; ci < 3; ci++) {
             int px0 = (left + 46) + ci * (conW + conGap);
             boolean hovC = (mouseX >= px0 && mouseX < px0 + conW && mouseY >= contractY && mouseY < contractY + 18);
@@ -358,15 +364,14 @@ public final class StarfallBastionControlScreen extends Screen {
         }
 
         // Row 4: Difficulty switcher + Two-step Relocate-and-Restart button
-        int footDiffY = top + panelH - 53;
         gg.drawString(this.font, "難度：", left + 10, footDiffY + 5, StarfallCelesTheme.TEXT);
         hoveredDiff = -1;
         int pillStartX = left + 46;
-        int relocW = Math.min(138, Math.max(108, (left + panelW - 10 - pillStartX) / 3));
+        int relocW = Math.min(138, Math.max(96, (left + panelW - 10 - pillStartX) / 3));
         int relocX = left + panelW - 10 - relocW;
-        int diffAvailW = Math.max(160, relocX - pillStartX - 10);
+        int diffAvailW = Math.max(140, relocX - pillStartX - 8);
         int pillGap = 4;
-        int pillW = Math.min(68, Math.max(36, (diffAvailW - pillGap * 3) / 4));
+        int pillW = Math.min(68, Math.max(32, (diffAvailW - pillGap * 3) / 4));
         for (int di = 0; di < DIFFS.length; di++) {
             ActionPill d = DIFFS[di];
             int px0 = pillStartX + di * (pillW + pillGap);
@@ -392,7 +397,6 @@ public final class StarfallBastionControlScreen extends Screen {
         }
 
         // Footer bar
-        int footY = top + panelH - 27;
         int closeW = 84;
         int closeX = left + panelW - closeW - 10;
         hoveredClose = (mouseX >= closeX && mouseX < closeX + closeW && mouseY >= footY && mouseY < footY + 20);
@@ -420,57 +424,66 @@ public final class StarfallBastionControlScreen extends Screen {
             int headerColor
     ) {
         int bodyY = top + 30;
+        int footY = top + panelH - 26;
         int cardW = panelW - 20;
+        int availBodyH = Math.max(180, footY - 6 - bodyY - 26);
+
+        int gap = availBodyH < 210 ? 5 : 8;
+        int mvpH = Math.min(82, Math.max(58, (availBodyH * 36) / 100));
+        int shipH = Math.min(74, Math.max(52, (availBodyH * 32) / 100));
+        int dropH = Math.min(74, Math.max(52, availBodyH - mvpH - shipH - gap * 2));
 
         // Card 1: Team MVP Standings
-        int mvpH = 82;
         gg.fill(left + 10, bodyY, left + 10 + cardW, bodyY + mvpH, StarfallCelesTheme.SURFACE);
         drawOutline(gg, left + 10, bodyY, cardW, mvpH, StarfallCelesTheme.STEEL_BORDER);
         StarfallCelesTheme.drawCornerBrackets(gg, left + 10, bodyY, cardW, mvpH, 6, headerColor);
-        gg.drawString(this.font, "§6§l[黎明戰報・全隊 MVP 戰功總覽]", left + 18, bodyY + 8, StarfallCelesTheme.TEXT_BRIGHT);
+        int step1 = mvpH < 70 ? 13 : 16;
+        gg.drawString(this.font, "§6§l[黎明戰報・全隊 MVP 戰功總覽]", left + 18, bodyY + 6, StarfallCelesTheme.TEXT_BRIGHT);
         String mvpSum = (tel != null && tel.mvpSummary() != null && !tel.mvpSummary().isEmpty())
                 ? tel.mvpSummary()
                 : "待統計（擊殺 / 搶修 / 奪取據點空投將即時累計）";
-        gg.drawString(this.font, trimToFit("§f排行: §e" + mvpSum, cardW - 18), left + 18, bodyY + 24, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawString(this.font, trimToFit("§f排行: §e" + mvpSum, cardW - 18), left + 18, bodyY + 6 + step1, StarfallCelesTheme.TEXT_BRIGHT);
         int tKills = (tel != null) ? tel.turretKills() : 0;
         int guards = (tel != null) ? tel.guardCount() : 0;
         int outF = (tel != null) ? tel.outpostsFriendly() : 0;
         int outT = (tel != null) ? tel.outpostsTotal() : 23;
-        gg.drawString(this.font, trimToFit("§a砲塔擊殺: §f" + tKills + " §7| §b友軍衛隊: §f" + guards + " §7| §e前哨控制: §f" + outF + "/" + outT, cardW - 18), left + 18, bodyY + 42, StarfallCelesTheme.TEXT);
-        int pylons = (tel != null) ? tel.citadelPylons() : 4;
-        gg.drawString(this.font, trimToFit("§c敵方主堡剩餘護盾塔: §f" + pylons + " §7(可用戰術頁「恆星砲軌道打擊」遠程削弱)", cardW - 18), left + 18, bodyY + 58, StarfallCelesTheme.GRAY);
+        gg.drawString(this.font, trimToFit("§a砲塔擊殺: §f" + tKills + " §7| §b友軍衛隊: §f" + guards + " §7| §e前哨控制: §f" + outF + "/" + outT, cardW - 18), left + 18, bodyY + 6 + step1 * 2, StarfallCelesTheme.TEXT);
+        if (mvpH >= 66) {
+            int pylons = (tel != null) ? tel.citadelPylons() : 4;
+            gg.drawString(this.font, trimToFit("§c敵方主堡剩餘護盾塔: §f" + pylons + " §7(可用戰術頁「恆星砲軌道打擊」遠程削弱)", cardW - 18), left + 18, bodyY + 6 + step1 * 3, StarfallCelesTheme.GRAY);
+        }
 
         // Card 2: CelesTech Rocket Shipyard & Orbital Export
-        int shipY = bodyY + mvpH + 8;
-        int shipH = 74;
+        int shipY = bodyY + mvpH + gap;
         gg.fill(left + 10, shipY, left + 10 + cardW, shipY + shipH, StarfallCelesTheme.CARD_BG);
         drawOutline(gg, left + 10, shipY, cardW, shipH, StarfallCelesTheme.STEEL_BORDER);
-        gg.drawString(this.font, "§b§l[CelesTech 太空船塢・軌道礦運]", left + 18, shipY + 8, StarfallCelesTheme.TEXT_BRIGHT);
+        int step2 = shipH < 64 ? 14 : 18;
+        gg.drawString(this.font, "§b§l[CelesTech 太空船塢・軌道礦運]", left + 18, shipY + 6, StarfallCelesTheme.TEXT_BRIGHT);
         boolean shipBuilt = (tel != null) && tel.shipyardBuilt();
         int exports = (tel != null) ? tel.orbitalExports() : 0;
         String shipStatus = shipBuilt
                 ? ("§a已就緒 §7| 累計發射: §e" + exports + " 次 §7(每次耗 32 礦換 +120~180 銅＋偶數次贈火箭組件)")
                 : "§e尚未建成（請於核心擴建商店解鎖「CelesTech 太空船塢」）";
-        gg.drawString(this.font, trimToFit(shipStatus, cardW - 18), left + 18, shipY + 26, StarfallCelesTheme.TEXT);
-        gg.drawString(this.font, trimToFit("§7支援 B1 AE2 倉儲自動抽礦，AE2 滿階加成每次 +180 銅", cardW - 18), left + 18, shipY + 44, StarfallCelesTheme.GRAY);
+        gg.drawString(this.font, trimToFit(shipStatus, cardW - 18), left + 18, shipY + 6 + step2, StarfallCelesTheme.TEXT);
+        gg.drawString(this.font, trimToFit("§7支援 B1 AE2 倉儲自動抽礦，AE2 滿階加成每次 +180 銅", cardW - 18), left + 18, shipY + 6 + step2 * 2, StarfallCelesTheme.GRAY);
 
         // Card 3: Point M Supply Airdrop Telemetry
-        int dropY = shipY + shipH + 8;
-        int dropH = 74;
+        int dropY = shipY + shipH + gap;
         gg.fill(left + 10, dropY, left + 10 + cardW, dropY + dropH, StarfallCelesTheme.CARD_BG);
         drawOutline(gg, left + 10, dropY, cardW, dropH, StarfallCelesTheme.STEEL_BORDER);
-        gg.drawString(this.font, "§6§l[點子 M｜星殞戰術空投信標]", left + 18, dropY + 8, StarfallCelesTheme.TEXT_BRIGHT);
+        int step3 = dropH < 64 ? 14 : 18;
+        gg.drawString(this.font, "§6§l[點子 M｜星殞戰術空投信標]", left + 18, dropY + 6, StarfallCelesTheme.TEXT_BRIGHT);
         boolean adActive = (tel != null) && tel.airdropActive();
         String adPos = (tel != null && tel.airdropPos() != null) ? tel.airdropPos() : "";
         String adLine = adActive
                 ? ("§a⚠ 活躍補給艙座標: §e(" + adPos + ") §7— 靠近即可領取 +60 銅 / 9mm×96 / 防彈板×2")
                 : "§7目前無待領空投（白晝 2000–8500 tick 自動投放）";
-        gg.drawString(this.font, trimToFit(adLine, cardW - 18), left + 18, dropY + 26, StarfallCelesTheme.TEXT);
-        gg.drawString(this.font, trimToFit("§7若已開啟 B1 AE2 網路，空投精煉鐵錠將自動直入倉儲", cardW - 18), left + 18, dropY + 44, StarfallCelesTheme.GRAY);
+        gg.drawString(this.font, trimToFit(adLine, cardW - 18), left + 18, dropY + 6 + step3, StarfallCelesTheme.TEXT);
+        gg.drawString(this.font, trimToFit("§7若已開啟 B1 AE2 網路，空投精煉鐵錠將自動直入倉儲", cardW - 18), left + 18, dropY + 6 + step3 * 2, StarfallCelesTheme.GRAY);
 
         // Action row (5 buttons)
         hoveredMvpAction = -1;
-        int actY = dropY + dropH + 10;
+        int actY = Math.min(footY - 26, dropY + dropH + gap);
         String[] actLabels = new String[] { "發射軌道礦運", "軌道空降倉", "AE2 量子補給", "備用電池穩壓", "全隊 MVP 戰報" };
         int[] actColors = new int[] { StarfallCelesTheme.CYAN_INFO, StarfallCelesTheme.ACCENT_2, StarfallCelesTheme.AMBER, StarfallCelesTheme.ACCENT, StarfallCelesTheme.GREEN };
         int actGap = 5;
@@ -497,13 +510,15 @@ public final class StarfallBastionControlScreen extends Screen {
             int headerColor
     ) {
         int bodyY = top + 30;
+        int footY = top + panelH - 26;
         int cardW = panelW - 20;
+        boolean compact = (panelH < 360);
 
-        gg.fill(left + 10, bodyY, left + 10 + cardW, bodyY + 34, StarfallCelesTheme.SURFACE);
-        drawOutline(gg, left + 10, bodyY, cardW, 34, StarfallCelesTheme.STEEL_BORDER);
-        StarfallCelesTheme.drawCornerBrackets(gg, left + 10, bodyY, cardW, 34, 6, headerColor);
-        gg.drawString(this.font, "§b§l[呼叫機・地圖標記顯示與距離濾鏡設定]", left + 18, bodyY + 6, StarfallCelesTheme.TEXT_BRIGHT);
-        gg.drawString(this.font, "§7點擊切換顯示類別；超出設定範圍的路徑點將自動隱藏（基地座標常駐）", left + 18, bodyY + 20, StarfallCelesTheme.GRAY);
+        gg.fill(left + 10, bodyY, left + 10 + cardW, bodyY + 32, StarfallCelesTheme.SURFACE);
+        drawOutline(gg, left + 10, bodyY, cardW, 32, StarfallCelesTheme.STEEL_BORDER);
+        StarfallCelesTheme.drawCornerBrackets(gg, left + 10, bodyY, cardW, 32, 6, headerColor);
+        gg.drawString(this.font, "§b§l[呼叫機・地圖標記顯示與距離濾鏡設定]", left + 18, bodyY + 5, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawString(this.font, trimToFit("§7點擊切換顯示類別；超出設定範圍的路徑點將自動隱藏（基地座標常駐）", cardW - 24), left + 18, bodyY + 18, StarfallCelesTheme.GRAY);
 
         boolean[] states = new boolean[] {
                 StarfallWaypointPrefs.isShowBaseCitadel(),
@@ -531,11 +546,12 @@ public final class StarfallBastionControlScreen extends Screen {
         };
 
         hoveredPrefCat = -1;
-        int gridY = bodyY + 42;
+        int gridY = bodyY + 38;
         int gapX = 8;
-        int gapY = 8;
+        int gapY = compact ? 5 : 8;
+        int availGridH = Math.max(108, footY - 56 - gridY);
         int cW = (cardW - gapX) / 2;
-        int cH = 44;
+        int cH = Math.max(32, Math.min(44, (availGridH - gapY * 2) / 3));
         for (int i = 0; i < 6; i++) {
             int col = i % 2;
             int row = i / 2;
@@ -548,13 +564,15 @@ public final class StarfallBastionControlScreen extends Screen {
             gg.fill(cx0, cy0, cx0 + cW, cy0 + cH, hov ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
             drawOutline(gg, cx0, cy0, cW, cH, hov ? ac : StarfallCelesTheme.STEEL_BORDER);
             gg.fill(cx0, cy0, cx0 + 3, cy0 + cH, ac);
-            gg.drawString(this.font, trimToFit(titles[i], cW - 58), cx0 + 10, cy0 + 8, StarfallCelesTheme.TEXT_BRIGHT);
-            gg.drawString(this.font, on ? "§a[開啟]" : "§c[關閉]", cx0 + cW - 44, cy0 + 8, ac);
-            gg.drawString(this.font, trimToFit(descs[i], cW - 18), cx0 + 10, cy0 + 25, StarfallCelesTheme.GRAY);
+            int titleY = cy0 + (cH < 36 ? 5 : 8);
+            int descY = cy0 + cH - (cH < 36 ? 13 : 16);
+            gg.drawString(this.font, trimToFit(titles[i], cW - 58), cx0 + 10, titleY, StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawString(this.font, on ? "§a[開啟]" : "§c[關閉]", cx0 + cW - 44, titleY, ac);
+            gg.drawString(this.font, trimToFit(descs[i], cW - 18), cx0 + 10, descY, StarfallCelesTheme.GRAY);
         }
 
         // Display Range selector pills
-        int rangeY = gridY + 3 * (cH + gapY) + 8;
+        int rangeY = gridY + 3 * (cH + gapY) + (compact ? 4 : 8);
         gg.drawString(this.font, "§f標記顯示距離上限：", left + 12, rangeY + 6, StarfallCelesTheme.TEXT_BRIGHT);
         int curRange = StarfallWaypointPrefs.getMaxRangeBlocks();
         hoveredPrefRange = -1;
@@ -564,24 +582,23 @@ public final class StarfallBastionControlScreen extends Screen {
         for (int ri = 0; ri < StarfallWaypointPrefs.RANGE_PRESETS.length; ri++) {
             int val = StarfallWaypointPrefs.RANGE_PRESETS[ri];
             int px0 = pillStartX + ri * (pillW + pillGap);
-            boolean hovR = (mouseX >= px0 && mouseX < px0 + pillW && mouseY >= rangeY && mouseY < rangeY + 22);
+            boolean hovR = (mouseX >= px0 && mouseX < px0 + pillW && mouseY >= rangeY && mouseY < rangeY + 20);
             if (hovR) hoveredPrefRange = ri;
             boolean actR = (curRange == val);
-            int ac = actR ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.STEEL_BORDER;
-            gg.fill(px0, rangeY, px0 + pillW, rangeY + 22, actR ? StarfallCelesTheme.CARD_HOVER : (hovR ? StarfallCelesTheme.CARD_BG : StarfallCelesTheme.SURFACE));
-            drawOutline(gg, px0, rangeY, pillW, 22, (actR || hovR) ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.STEEL_BORDER);
+            gg.fill(px0, rangeY, px0 + pillW, rangeY + 20, actR ? StarfallCelesTheme.CARD_HOVER : (hovR ? StarfallCelesTheme.CARD_BG : StarfallCelesTheme.SURFACE));
+            drawOutline(gg, px0, rangeY, pillW, 20, (actR || hovR) ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.STEEL_BORDER);
             String lbl = (val <= 0) ? "無限" : (val + "m");
-            gg.drawCenteredString(this.font, lbl, px0 + pillW / 2, rangeY + 7, (actR || hovR) ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.TEXT);
+            gg.drawCenteredString(this.font, lbl, px0 + pillW / 2, rangeY + 6, (actR || hovR) ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.TEXT);
         }
 
         // Immediate purge death waypoints button
-        int purgeY = rangeY + 32;
+        int purgeY = Math.min(footY - 24, rangeY + 26);
         int purgeW = 190;
-        hoveredPurgeDeath = (mouseX >= left + 10 && mouseX < left + 10 + purgeW && mouseY >= purgeY && mouseY < purgeY + 22);
-        gg.fill(left + 10, purgeY, left + 10 + purgeW, purgeY + 22, hoveredPurgeDeath ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.SURFACE);
-        drawOutline(gg, left + 10, purgeY, purgeW, 22, hoveredPurgeDeath ? StarfallCelesTheme.RED : StarfallCelesTheme.STEEL_BORDER);
-        gg.drawCenteredString(this.font, "§c[立即關閉並清除所有死亡標記]", left + 10 + purgeW / 2, purgeY + 7, hoveredPurgeDeath ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.RED);
-        gg.drawString(this.font, "§7目前距離設定：" + (curRange <= 0 ? "§b全地圖顯示" : ("§a半徑 " + curRange + " 格內")), left + purgeW + 22, purgeY + 7, StarfallCelesTheme.TEXT);
+        hoveredPurgeDeath = (mouseX >= left + 10 && mouseX < left + 10 + purgeW && mouseY >= purgeY && mouseY < purgeY + 20);
+        gg.fill(left + 10, purgeY, left + 10 + purgeW, purgeY + 20, hoveredPurgeDeath ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.SURFACE);
+        drawOutline(gg, left + 10, purgeY, purgeW, 20, hoveredPurgeDeath ? StarfallCelesTheme.RED : StarfallCelesTheme.STEEL_BORDER);
+        gg.drawCenteredString(this.font, "§c[立即關閉並清除所有死亡標記]", left + 10 + purgeW / 2, purgeY + 6, hoveredPurgeDeath ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.RED);
+        gg.drawString(this.font, trimToFit("§7目前距離設定：" + (curRange <= 0 ? "§b全地圖顯示" : ("§a半徑 " + curRange + " 格內")), left + panelW - 10 - (left + purgeW + 22)), left + purgeW + 22, purgeY + 6, StarfallCelesTheme.TEXT);
     }
 
     private String trimToFit(String s, int maxW) {

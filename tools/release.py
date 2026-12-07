@@ -37,7 +37,7 @@ for _p in (str(TOOLS_DIR), str(E2E_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from config import GUI_CLIENT_ONLY_CASES  # noqa: E402
+from config import GUI_CLIENT_ONLY_CASES, VISUAL_QA_SHOTS  # noqa: E402
 from utils import compute_build_fingerprint_info  # noqa: E402
 
 ARTIFACTS_DIR = E2E_DIR / "artifacts"
@@ -45,7 +45,9 @@ VERIFIED_FP_PATH = ARTIFACTS_DIR / "verified_build_fingerprint.json"
 E2E_REPORT_PATH = ARTIFACTS_DIR / "e2e_report.json"
 VQA_REPORT_PATH = ARTIFACTS_DIR / "visual_qa_report.json"
 HOT_REPORT_PATH = ARTIFACTS_DIR / "hot_update_report.json"
-MIN_EXPECTED_FULL_CASES = 151
+MIN_EXPECTED_FULL_CASES = 159
+EXPECTED_VQA_SHOTS = len(VISUAL_QA_SHOTS)
+REQUIRED_GUI_CASES = frozenset({c.upper() for c in GUI_CLIENT_ONLY_CASES} | {"T1-J5", "T2-H5", "T2-H6", "T2-J6", "S5"})
 REPO = "leacender01/2026_Starfall_Bastion"
 EXPECTED_ASSETS = {
     "manifest.json",
@@ -143,8 +145,7 @@ def verify_release_reports(
         for r in results_list
         if isinstance(r, dict) and str(r.get("status")) == "PASS"
     }
-    required_gui = {c.upper() for c in GUI_CLIENT_ONLY_CASES} | {"T1-J5", "T2-H5", "S5"}
-    missing_gui = sorted(required_gui - passed_ids)
+    missing_gui = sorted(REQUIRED_GUI_CASES - passed_ids)
     if missing_gui:
         return False, f"missing/unpassed GUI/VQA cases in e2e_report.json: {missing_gui}"
 
@@ -152,6 +153,11 @@ def verify_release_reports(
         return False, "d_server_integrity not ok"
     if not vqa.get("ok"):
         return False, "visual_qa_report ok!=True"
+    if int(vqa.get("total_expected_shots") or 0) != EXPECTED_VQA_SHOTS or int(vqa.get("captured_shots") or 0) < EXPECTED_VQA_SHOTS:
+        return False, (
+            f"visual_qa_report shot count mismatch "
+            f"({vqa.get('captured_shots')}/{vqa.get('total_expected_shots')} != {EXPECTED_VQA_SHOTS})"
+        )
     if not hot.get("ok"):
         return False, "hot_update_report ok!=True"
     return True, "ok"
@@ -303,13 +309,17 @@ def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
         for r in rep.get("results", [])
         if isinstance(r, dict) and str(r.get("status")) == "PASS"
     }
-    missing_gui = sorted(({c.upper() for c in GUI_CLIENT_ONLY_CASES} | {"T1-J5", "T2-H5", "S5"}) - passed_ids)
+    missing_gui = sorted(REQUIRED_GUI_CASES - passed_ids)
     if missing_gui:
         problems.append(f"missing_gui_cases={missing_gui}")
     if int(counts.get("PASS", 0) or 0) < MIN_EXPECTED_FULL_CASES:
         problems.append(f"PASS={counts.get('PASS', 0)}<{MIN_EXPECTED_FULL_CASES}")
     if not vqa.get("ok"):
         problems.append("visual QA not ok")
+    elif int(vqa.get("total_expected_shots") or 0) != EXPECTED_VQA_SHOTS or int(vqa.get("captured_shots") or 0) < EXPECTED_VQA_SHOTS:
+        problems.append(
+            f"VQA shots={vqa.get('captured_shots')}/{vqa.get('total_expected_shots')} != {EXPECTED_VQA_SHOTS}"
+        )
     if not rep.get("d_server_integrity", {}).get("ok", True):
         problems.append("D:\\server integrity check failed")
     if problems:
@@ -449,14 +459,17 @@ def main(argv: list[str] | None = None) -> int:
                 f"[FAIL] --colab-verified rejected stale/incomplete reports: {reason_cv}\n"
                 "Re-run Colab + `run_e2e.py --mode full --remaining` + `scenario_hot_update.py` on current commit first."
             )
-        print(f"[OK] --colab-verified verified SHA-256={source_sha[:12]}, build_fp={build_fp[:12]}, and all 16 GUI + S5 cases PASS")
+        print(
+            f"[OK] --colab-verified verified SHA-256={source_sha[:12]}, build_fp={build_fp[:12]}, "
+            f"and all {len(REQUIRED_GUI_CASES)} GUI/VQA cases PASS"
+        )
     elif not args.force_e2e:
         ok_cache, reason_cache = has_valid_cached_e2e(build_fp, source_sha)
         if ok_cache:
             skip_cached_fp = build_fp
             print(
                 f"[OK] E2E sign-off cache hit ({reason_cache}): build_fp={build_fp[:12]} sha256={source_sha[:12]} "
-                "matches current clean main and all 3 reports + 16 GUI cases pass"
+                f"matches current clean main and all 3 reports + {len(REQUIRED_GUI_CASES)} GUI/VQA cases pass"
             )
 
     fast_domain_gate(colab_verified=args.colab_verified, skip_cached_fp=skip_cached_fp)

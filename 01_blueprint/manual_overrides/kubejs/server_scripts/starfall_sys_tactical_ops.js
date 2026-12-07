@@ -250,10 +250,31 @@ function _sb_cmdOverdrive(_srv, _lvl, _p, _pl, _force) {
     _sb_syncAllGateHolograms(_srv, _lvl, _p);
 
     let _AABB = _sb_v46Cls("net.minecraft.world.phys.AABB");
-    let _specs = _sb_getGateSpecs(_cx, _cy, _cz, _wlv);
+    let _specs = [];
+    if (_p.contains("sb_base_gates_json")) {
+      try {
+        let _gArr = JSON.parse(String(_p.getString("sb_base_gates_json") || "[]"));
+        if (Array.isArray(_gArr)) {
+          for (let _gi = 0; _gi < _gArr.length; _gi++) {
+            let _g = _gArr[_gi];
+            if (!_g) continue;
+            let _ggx = _g.gx !== undefined ? _g.gx : _g.x;
+            let _ggz = _g.gz !== undefined ? _g.gz : _g.z;
+            let _ggy = _g.gy !== undefined ? _g.gy : (_g.y !== undefined ? _g.y : _cy);
+            if (_ggx !== undefined && _ggz !== undefined) {
+              _specs.push({ gx: Number(_ggx), gy: Number(_ggy), gz: Number(_ggz) });
+            }
+          }
+        }
+      } catch (_eGg) {}
+    }
+    if (_specs.length === 0) {
+      _specs = _sb_getGateSpecs(_cx, _cy, _cz, _wlv);
+    }
     for (let _si = 0; _si < _specs.length; _si++) {
       let _sp = _specs[_si];
-      let _box = new _AABB(_sp.gx - 10, _cy - 4, _sp.gz - 10, _sp.gx + 10, _cy + 8, _sp.gz + 10);
+      let _spy = _sp.gy !== undefined ? _sp.gy : _cy;
+      let _box = new _AABB(_sp.gx - 10, _spy - 4, _sp.gz - 10, _sp.gx + 10, _spy + 8, _sp.gz + 10);
       let _ents = _lvl.getEntitiesWithin(_box);
       for (let _ei = 0; _ei < _ents.size(); _ei++) {
         let _e = _ents.get(_ei);
@@ -287,7 +308,10 @@ function _sb_tickOverdrive(_srv, _lvl, _p, _now) {
   let _cx = _p.getInt("sb_core_x");
   let _cy = _p.getInt("sb_core_y");
   let _cz = _p.getInt("sb_core_z");
-  let _r = Math.max(24, _sb_getWallRadius(_p.getInt("sb_wall_lv")) + 18);
+  let _baseR = (_p.contains("sb_base_outer_r") && _p.getInt("sb_base_outer_r") >= 24)
+    ? _p.getInt("sb_base_outer_r")
+    : _sb_getWallRadius(_p.getInt("sb_wall_lv"));
+  let _r = Math.max(24, _baseR + 18);
   let _AABB = _sb_v46Cls("net.minecraft.world.phys.AABB");
   let _MobEffects = _sb_v46Cls("net.minecraft.world.effect.MobEffects");
   let _MobEffInst = _sb_v46Cls("net.minecraft.world.effect.MobEffectInstance");

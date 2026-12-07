@@ -120,6 +120,14 @@ function _sb_syncAllPlacedTurretsPowerAndStats(_sb_srv, _sb_lvl, _sb_p, _sb_tick
   } catch (_eSyncTur) {}
 }
 
+function _sb_getTurretBaseOuterR(_sb_p) {
+  if (_sb_p && _sb_p.contains("sb_base_outer_r")) {
+    let _r = Number(_sb_p.getInt("sb_base_outer_r"));
+    if (_r >= 24) return Math.min(70, Math.max(24, _r));
+  }
+  return _sb_getWallRadius(Math.max(1, _sb_p ? _sb_p.getInt("sb_wall_lv") : 1));
+}
+
 function _sb_tickBaseTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return;
   if (_sb_p.getBoolean("sb_paused") || _sb_p.getBoolean("sb_empty_paused") || _sb_p.getBoolean("sb_victory")) return;
@@ -128,7 +136,7 @@ function _sb_tickBaseTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (_lv <= 0) return;
 
   let _cx = _sb_p.getInt("sb_core_x"), _cy = _sb_p.getInt("sb_core_y"), _cz = _sb_p.getInt("sb_core_z");
-  let _wallR = _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv")));
+  let _wallR = _sb_getTurretBaseOuterR(_sb_p);
   let _range = _wallR + 18 + _lv * 8;
   let _mode = String(_sb_p.getString("sb_turret_mode") || "balanced");
   let _powered = (_sb_p.getInt("sb_power_lv") > 0 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
@@ -269,7 +277,7 @@ function _sb_tickEnemyMortarBatteries(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_day
   if (_bats.length === 0) return;
   let _changed = false;
   let _cx = _sb_p.getInt("sb_core_x"), _cy = _sb_p.getInt("sb_core_y"), _cz = _sb_p.getInt("sb_core_z");
-  let _wallR = _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv")));
+  let _wallR = _sb_getTurretBaseOuterR(_sb_p);
 
   for (let _i = 0; _i < _bats.length; _i++) {
     let _b = _bats[_i];
@@ -359,7 +367,7 @@ function _sb_tickEnemyMortarBatteries(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_day
 function _sb_spawnBloodMoonSappers(_sb_srv, _sb_lvl, _sb_p) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _wallR = _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv")));
+  let _wallR = _sb_getTurretBaseOuterR(_sb_p);
   let _alive = 0;
   let _ents = _sb_lvl.getAllEntities();
   let _it = _ents.iterator();
@@ -436,9 +444,22 @@ function _sb_tickBloodMoonSappers(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum,
   let _isBm = (_sb_isNight && (_sb_dayNum % 5 === 0)) || _sb_p.getBoolean("sb_bloodmoon_force");
   let _cx = _sb_p.getInt("sb_core_x");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _wallR = _sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv")));
+  let _wallR = _sb_getTurretBaseOuterR(_sb_p);
   let _gx = _cx + _wallR;
   let _gz = _cz;
+  if (_sb_p.contains("sb_base_gates_json")) {
+    try {
+      let _gArr = JSON.parse(String(_sb_p.getString("sb_base_gates_json") || "[]"));
+      if (Array.isArray(_gArr) && _gArr.length > 0 && _gArr[0]) {
+        let _g0x = _gArr[0].gx !== undefined ? _gArr[0].gx : _gArr[0].x;
+        let _g0z = _gArr[0].gz !== undefined ? _gArr[0].gz : _gArr[0].z;
+        if (_g0x !== undefined && _g0z !== undefined) {
+          _gx = Number(_g0x);
+          _gz = Number(_g0z);
+        }
+      }
+    } catch (_eGateBm) {}
+  }
 
   let _alive = 0;
   let _atGate = 0;
@@ -762,12 +783,12 @@ function _sb_ensureBaseCbcTurrets(_sb_lvl, _sb_p) {
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
-  let _r = _sb_getWallRadius(_wlv);
+  let _r = _sb_getTurretBaseOuterR(_sb_p);
   let _poly = (typeof _sb_getBasePolyProfile === "function") ? _sb_getBasePolyProfile(_sb_p, _r) : null;
   let _anchors = (_poly && typeof _sb_getBasePolyCornerAnchors === "function")
     ? _sb_getBasePolyCornerAnchors(_poly)
     : [[-(_r - 2), -(_r - 2)], [-(_r - 2), (_r - 2)], [(_r - 2), -(_r - 2)], [(_r - 2), (_r - 2)]];
-  let _aaY = (_wlv <= 2) ? (_cy + 6) : ((_wlv === 3) ? (_cy + 7) : (_cy + 8));
+  let _aaOff = (_wlv <= 2) ? 6 : ((_wlv === 3) ? 7 : 8);
   let _prepTurretPad = function (_tx, _ty, _tz, _clearTop) {
     try {
       for (let _dxP = -1; _dxP <= 1; _dxP++) {
@@ -788,21 +809,44 @@ function _sb_ensureBaseCbcTurrets(_sb_lvl, _sb_p) {
     let _aaFace = (_ax < 0 && _az < 0) ? "north" : ((_ax < 0 && _az > 0) ? "west" : ((_ax > 0 && _az < 0) ? "east" : "south"));
     let _mx = _cx + _ax;
     let _mz = _cz + _az;
+    let _aaY = (typeof _sb_queryBaseTerraceY === "function" ? _sb_queryBaseTerraceY(_sb_p, _mx, _mz, _cy) : _cy) + _aaOff;
     _prepTurretPad(_mx, _aaY, _mz, 3);
     _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, "base_aa_" + _i, "friendly_aa", _mx, _aaY, _mz, _aaFace, "base");
   }
 
-  let _agY = (_wlv >= 3) ? (_cy + 5) : (_cy + 4);
-  let _agSpecs = [
-    { id: "base_ag_0", dx: 8, dz: -_r, facing: "north" },
-    { id: "base_ag_1", dx: -8, dz: _r, facing: "south" },
-    { id: "base_ag_2", dx: _r, dz: 8, facing: "east" },
-    { id: "base_ag_3", dx: -_r, dz: -8, facing: "west" }
-  ];
+  let _agOff = (_wlv >= 3) ? 5 : 4;
+  let _agSpecs = [];
+  if (_sb_p.contains("sb_base_gates_json")) {
+    try {
+      let _gList = JSON.parse(String(_sb_p.getString("sb_base_gates_json") || "[]"));
+      if (Array.isArray(_gList)) {
+        for (let _gi = 0; _gi < _gList.length && _gi < 4; _gi++) {
+          let _gt = _gList[_gi];
+          if (!_gt) continue;
+          let _gtx = _gt.gx !== undefined ? _gt.gx : _gt.x;
+          let _gtz = _gt.gz !== undefined ? _gt.gz : _gt.z;
+          if (_gtx === undefined || _gtz === undefined) continue;
+          let _gDir = String(_gt.dir || _gt.side || "north");
+          let _flankX = (_gDir === "north" || _gDir === "south") ? 8 : 0;
+          let _flankZ = (_gDir === "east" || _gDir === "west") ? 8 : 0;
+          _agSpecs.push({ id: "base_ag_" + _gi, x: Number(_gtx) + _flankX, z: Number(_gtz) + _flankZ, facing: _gDir });
+        }
+      }
+    } catch (_eAg) {}
+  }
+  if (_agSpecs.length === 0) {
+    _agSpecs = [
+      { id: "base_ag_0", x: _cx + 8, z: _cz - _r, facing: "north" },
+      { id: "base_ag_1", x: _cx - 8, z: _cz + _r, facing: "south" },
+      { id: "base_ag_2", x: _cx + _r, z: _cz + 8, facing: "east" },
+      { id: "base_ag_3", x: _cx - _r, z: _cz - 8, facing: "west" }
+    ];
+  }
   for (let _j = 0; _j < _agSpecs.length; _j++) {
     let _g = _agSpecs[_j];
-    let _gx = _cx + _g.dx;
-    let _gz = _cz + _g.dz;
+    let _gx = _g.x;
+    let _gz = _g.z;
+    let _agY = (typeof _sb_queryBaseTerraceY === "function" ? _sb_queryBaseTerraceY(_sb_p, _gx, _gz, _cy) : _cy) + _agOff;
     _prepTurretPad(_gx, _agY, _gz, 2);
     _sb_registerOrSpawnCbcTurret(_sb_lvl, _sb_p, _g.id, "friendly_ag", _gx, _agY, _gz, _g.facing, "base");
   }

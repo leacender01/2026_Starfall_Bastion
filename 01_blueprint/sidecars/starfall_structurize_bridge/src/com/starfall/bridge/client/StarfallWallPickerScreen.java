@@ -54,8 +54,8 @@ public final class StarfallWallPickerScreen extends Screen {
 
     @Override
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        int panelW = Math.min(368, this.width - 16);
-        int panelH = Math.min(266, this.height - 16);
+        int panelW = Math.min(380, this.width - 16);
+        int panelH = Math.min(270, this.height - 14);
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 

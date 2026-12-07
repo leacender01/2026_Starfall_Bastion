@@ -22,8 +22,11 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -1335,5 +1338,127 @@ public final class StarfallLogisticsBridge {
         double dx = pos.getX() - p.getInt("sb_core_x");
         double dz = pos.getZ() - p.getInt("sb_core_z");
         return (dx * dx + dz * dz) > (80.0 * 80.0);
+    }
+
+    // ---------------------------------------------------------------------
+    // Physical Escort Convoy Unit Management (armed_escort mode)
+    // ---------------------------------------------------------------------
+
+    public static Entity spawnOrSyncPhysicalConvoyUnit(
+            ServerLevel level,
+            String convoyId,
+            double x,
+            double y,
+            double z,
+            double targetX,
+            double targetZ,
+            double speed
+    ) {
+        if (level == null || level.isClientSide() || convoyId == null || convoyId.isEmpty()) return null;
+        String idTag = "sb_convoy_id_" + convoyId;
+        Entity existing = null;
+        for (Entity e : level.getAllEntities()) {
+            if (e != null && e.isAlive() && e.getTags().contains("sb_convoy_unit") && e.getTags().contains(idTag)) {
+                existing = e;
+                break;
+            }
+        }
+        if (existing != null) {
+            drivePhysicalConvoyUnit(level, convoyId, targetX, y, targetZ, speed);
+            return existing;
+        }
+        BlockPos spawnPos = BlockPos.containing(x, y, z);
+        if (!level.isLoaded(spawnPos)) {
+            return null;
+        }
+        int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawnPos.getX(), spawnPos.getZ());
+        if (sy > level.getMinBuildHeight() && sy < level.getMaxBuildHeight()) {
+            spawnPos = new BlockPos(spawnPos.getX(), sy, spawnPos.getZ());
+        }
+        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("easy_npc:humanoid"));
+        if (type == null || type == EntityType.PIG) {
+            type = EntityType.IRON_GOLEM;
+        }
+        Entity created = type.create(level, null, spawnPos, MobSpawnType.EVENT, true, false);
+        if (created == null) return null;
+        created.moveTo(spawnPos.getX() + 0.5, spawnPos.getY(), spawnPos.getZ() + 0.5, 0.0f, 0.0f);
+        created.addTag("sb_convoy_unit");
+        created.addTag(idTag);
+        created.addTag("sb_friendly_npc");
+        created.addTag("sb_tactical_ai");
+        created.addTag("sb_role_rifleman");
+        created.setCustomName(Component.literal("§b[武裝補給車隊 #" + convoyId + "]"));
+        created.setCustomNameVisible(true);
+        if (created instanceof Mob m) {
+            m.setPersistenceRequired();
+        }
+        if (created instanceof PathfinderMob pm) {
+            try {
+                StarfallCombatBridge.ensureTacticalLoadout(pm);
+            } catch (Throwable ignored) {
+            }
+        }
+        level.addFreshEntity(created);
+        drivePhysicalConvoyUnit(level, convoyId, targetX, spawnPos.getY(), targetZ, speed);
+        return created;
+    }
+
+    public static boolean drivePhysicalConvoyUnit(
+            ServerLevel level,
+            String convoyId,
+            double wx,
+            double wy,
+            double wz,
+            double speed
+    ) {
+        if (level == null || level.isClientSide() || convoyId == null || convoyId.isEmpty()) return false;
+        String idTag = "sb_convoy_id_" + convoyId;
+        boolean droveAny = false;
+        for (Entity e : level.getAllEntities()) {
+            if (e == null || !e.isAlive() || !e.getTags().contains("sb_convoy_unit") || !e.getTags().contains(idTag)) {
+                continue;
+            }
+            if (!level.isLoaded(e.blockPosition())) {
+                continue;
+            }
+            if (e instanceof Mob m) {
+                double dx = wx - m.getX();
+                double dz = wz - m.getZ();
+                double horiz = Math.hypot(dx, dz);
+                double segX = wx;
+                double segZ = wz;
+                if (horiz > 32.0) {
+                    double scale = 32.0 / horiz;
+                    segX = m.getX() + dx * scale;
+                    segZ = m.getZ() + dz * scale;
+                }
+                int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(segX), (int) Math.floor(segZ));
+                double segY = (sy > level.getMinBuildHeight() && sy < level.getMaxBuildHeight()) ? sy : wy;
+                m.getNavigation().moveTo(segX, segY, segZ, Math.max(0.95, Math.min(1.45, speed)));
+                if (m.horizontalCollision && m.onGround()) {
+                    m.getJumpControl().jump();
+                }
+                droveAny = true;
+            }
+        }
+        return droveAny;
+    }
+
+    public static int despawnPhysicalConvoyUnits(ServerLevel level, String convoyId) {
+        if (level == null || level.isClientSide()) return 0;
+        String idTag = (convoyId != null && !convoyId.isEmpty()) ? ("sb_convoy_id_" + convoyId) : null;
+        List<Entity> toRemove = new ArrayList<>();
+        for (Entity e : level.getAllEntities()) {
+            if (e != null && e.getTags().contains("sb_convoy_unit")) {
+                if (idTag == null || e.getTags().contains(idTag)) {
+                    toRemove.add(e);
+                }
+            }
+        }
+        for (Entity e : toRemove) {
+            e.ejectPassengers();
+            e.discard();
+        }
+        return toRemove.size();
     }
 }

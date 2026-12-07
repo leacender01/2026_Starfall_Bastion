@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 
@@ -248,12 +249,97 @@ public final class StarfallHordeSwarm {
             ms.lastMoveTick = tick;
             return false;
         }
-        if (Math.abs(tick - ms.lastMoveTick) >= 40L) {
-            ms.cooldownUntilTick = tick + 60L;
+        if (Math.abs(tick - ms.lastMoveTick) >= 20L) {
+            ms.cooldownUntilTick = tick + 10L;
             ms.lastMoveTick = tick;
+            // Active sidestep + jump recovery so followers escape 1-2 block corners immediately
+            try {
+                double yawRad = Math.toRadians(mob.getYRot());
+                double sideSign = ((mob.getId() & 1) == 0) ? 1.0 : -1.0;
+                double sideX = Math.cos(yawRad) * 2.0 * sideSign - Math.sin(yawRad) * 1.2;
+                double sideZ = Math.sin(yawRad) * 2.0 * sideSign + Math.cos(yawRad) * 1.2;
+                mob.getMoveControl().setWantedPosition(mx + sideX, my, mz + sideZ, 1.15);
+                if (mob.onGround()) {
+                    mob.getJumpControl().jump();
+                }
+            } catch (Throwable ignored) {
+            }
             return true;
         }
         return false;
+    }
+
+    private static BlockPos computeIntermediateTarget(ServerLevel level, BlockPos from, BlockPos goal, double maxSegmentDist) {
+        if (from == null || goal == null || level == null) return goal;
+        double dx = goal.getX() - from.getX();
+        double dz = goal.getZ() - from.getZ();
+        double horiz = Math.hypot(dx, dz);
+        if (horiz <= 40.0) {
+            return goal;
+        }
+        double scale = Math.min(maxSegmentDist, horiz) / Math.max(1.0, horiz);
+        int tx = (int) Math.round(from.getX() + dx * scale);
+        int tz = (int) Math.round(from.getZ() + dz * scale);
+        int ty = goal.getY();
+        try {
+            if (level.isLoaded(new BlockPos(tx, from.getY(), tz))) {
+                int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, tx, tz);
+                if (h > level.getMinBuildHeight() && h < level.getMaxBuildHeight()) {
+                    ty = h;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new BlockPos(tx, ty, tz);
+    }
+
+    private static void populateFallbackSubWaypoints(ServerLevel level, BlockPos from, BlockPos segTarget, List<BlockPos> out) {
+        out.add(from);
+        double dx = segTarget.getX() - from.getX();
+        double dz = segTarget.getZ() - from.getZ();
+        double dist = Math.hypot(dx, dz);
+        int steps = Math.max(1, Math.min(6, (int) Math.ceil(dist / 8.0)));
+        for (int s = 1; s <= steps; s++) {
+            double t = (double) s / (double) steps;
+            int sx = (int) Math.round(from.getX() + dx * t);
+            int sz = (int) Math.round(from.getZ() + dz * t);
+            int sy = (int) Math.round(from.getY() + (segTarget.getY() - from.getY()) * t);
+            try {
+                if (level != null && level.isLoaded(new BlockPos(sx, sy, sz))) {
+                    int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
+                    if (h > level.getMinBuildHeight() && h < level.getMaxBuildHeight()) sy = h;
+                }
+            } catch (Throwable ignored) {
+            }
+            out.add(new BlockPos(sx, sy, sz));
+        }
+    }
+
+    private static boolean hasClearGroundStep(ServerLevel level, Mob mob, BlockPos wp) {
+        if (level == null || mob == null || wp == null) return false;
+        if (!level.isLoaded(wp)) return false;
+        try {
+            if (level.getBlockState(wp).blocksMotion() && level.getBlockState(wp.above()).blocksMotion()) {
+                return false;
+            }
+            BlockPos cur = mob.blockPosition();
+            int dx = wp.getX() - cur.getX();
+            int dz = wp.getZ() - cur.getZ();
+            int steps = Math.max(1, Math.min(6, (int) Math.ceil(Math.hypot(dx, dz))));
+            for (int i = 1; i <= steps; i++) {
+                double t = (double) i / (double) steps;
+                int bx = (int) Math.round(cur.getX() + dx * t);
+                int bz = (int) Math.round(cur.getZ() + dz * t);
+                BlockPos check = new BlockPos(bx, cur.getY(), bz);
+                if (!level.isLoaded(check)) return false;
+                if (level.getBlockState(check).blocksMotion() && level.getBlockState(check.above()).blocksMotion()) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static BlockPos pickForwardWaypoint(Mob mob, List<BlockPos> waypoints) {
@@ -361,8 +447,9 @@ public final class StarfallHordeSwarm {
             if (state.waypoints.isEmpty() || Math.abs(tick - state.lastPathTick) >= 20L) {
                 state.lastPathTick = tick;
                 state.waypoints.clear();
+                BlockPos segTarget = computeIntermediateTarget(level, leader.blockPosition(), coreTarget, 36.0);
                 try {
-                    Path path = leader.getNavigation().createPath(coreTarget, 1);
+                    Path path = leader.getNavigation().createPath(segTarget, 1);
                     if (path != null && path.getNodeCount() > 0) {
                         int count = path.getNodeCount();
                         for (int ni = 0; ni < count; ni++) {
@@ -370,12 +457,11 @@ public final class StarfallHordeSwarm {
                         }
                         leader.getNavigation().moveTo(path, 1.15);
                     } else {
-                        state.waypoints.add(leader.blockPosition());
-                        state.waypoints.add(coreTarget);
+                        populateFallbackSubWaypoints(level, leader.blockPosition(), segTarget, state.waypoints);
+                        leader.getNavigation().moveTo(segTarget.getX() + 0.5, segTarget.getY(), segTarget.getZ() + 0.5, 1.15);
                     }
                 } catch (Throwable ignored) {
-                    state.waypoints.add(leader.blockPosition());
-                    state.waypoints.add(coreTarget);
+                    populateFallbackSubWaypoints(level, leader.blockPosition(), segTarget, state.waypoints);
                 }
             }
             steerAroundBarbedWire(level, leader, cx + 0.5, cy, cz + 0.5, 1.15);
@@ -398,6 +484,12 @@ public final class StarfallHordeSwarm {
 
                 BlockPos wp = pickForwardWaypoint(follower, state.waypoints);
                 if (wp == null) continue;
+
+                if (!hasClearGroundStep(level, follower, wp)) {
+                    follower.getNavigation().moveTo(wp.getX() + 0.5, wp.getY(), wp.getZ() + 0.5, 1.15);
+                    followersSteered++;
+                    continue;
+                }
 
                 try {
                     follower.getNavigation().stop();
@@ -545,11 +637,12 @@ public final class StarfallHordeSwarm {
         if (leader == null) return 0;
 
         BlockPos targetPos = BlockPos.containing(targetX, targetY, targetZ);
+        BlockPos segTarget = computeIntermediateTarget(level, leader.blockPosition(), targetPos, 36.0);
         if (state.waypoints.isEmpty() || Math.abs(tick - state.lastPathTick) >= 40L) {
             state.lastPathTick = tick;
             state.waypoints.clear();
             try {
-                Path path = leader.getNavigation().createPath(targetPos, 1);
+                Path path = leader.getNavigation().createPath(segTarget, 1);
                 if (path != null && path.getNodeCount() > 0) {
                     int cnt = path.getNodeCount();
                     for (int ni = 0; ni < cnt; ni++) {
@@ -557,20 +650,18 @@ public final class StarfallHordeSwarm {
                     }
                     leader.getNavigation().moveTo(path, speed);
                 } else {
-                    state.waypoints.add(leader.blockPosition());
-                    state.waypoints.add(targetPos);
-                    leader.getNavigation().moveTo(targetX, targetY, targetZ, speed);
+                    populateFallbackSubWaypoints(level, leader.blockPosition(), segTarget, state.waypoints);
+                    leader.getNavigation().moveTo(segTarget.getX() + 0.5, segTarget.getY(), segTarget.getZ() + 0.5, speed);
                 }
             } catch (Throwable ignored) {
-                state.waypoints.add(leader.blockPosition());
-                state.waypoints.add(targetPos);
+                populateFallbackSubWaypoints(level, leader.blockPosition(), segTarget, state.waypoints);
             }
         } else {
             if (!leader.getNavigation().isInProgress()) {
-                leader.getNavigation().moveTo(targetX, targetY, targetZ, speed);
+                leader.getNavigation().moveTo(segTarget.getX() + 0.5, segTarget.getY(), segTarget.getZ() + 0.5, speed);
             }
         }
-        steerAroundBarbedWire(level, leader, targetX, targetY, targetZ, speed);
+        steerAroundBarbedWire(level, leader, segTarget.getX() + 0.5, segTarget.getY(), segTarget.getZ() + 0.5, speed);
 
         UUID leaderId = leader.getUUID();
         int steered = 0;
@@ -579,12 +670,19 @@ public final class StarfallHordeSwarm {
             if (leaderId.equals(follower.getUUID())) continue;
 
             if (follower.isInWater() || checkStuckCooldown(follower, tick)) {
-                follower.getNavigation().moveTo(targetX, targetY, targetZ, speed);
+                BlockPos fSeg = computeIntermediateTarget(level, follower.blockPosition(), targetPos, 36.0);
+                follower.getNavigation().moveTo(fSeg.getX() + 0.5, fSeg.getY(), fSeg.getZ() + 0.5, speed);
                 continue;
             }
 
             BlockPos wp = pickForwardWaypoint(follower, state.waypoints);
             if (wp == null) continue;
+
+            if (!hasClearGroundStep(level, follower, wp)) {
+                follower.getNavigation().moveTo(wp.getX() + 0.5, wp.getY(), wp.getZ() + 0.5, speed);
+                steered++;
+                continue;
+            }
 
             try {
                 follower.getNavigation().stop();

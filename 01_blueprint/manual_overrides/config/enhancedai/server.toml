@@ -567,11 +567,11 @@
 		#How far away from any player monsters will instantly despawn? Vanilla is 128. Reducing this makes mobs more crowded around players.
 		# Default: 112
 		# Range: 0 ~ 128
-		"Monsters despawning distance" = 112
+		"Monsters despawning distance" = 128
 		#How far away from any player monsters will be able to randomly despawn? Vanilla is 32
 		# Default: 48
 		# Range: 0 ~ 128
-		"Min monsters despawning distance" = 48
+		"Min monsters despawning distance" = 64
 		#Spawn types in this list will not get AI changes. Valid values: NATURAL, CHUNK_GENERATION, SPAWNER, STRUCTURE, BREEDING, MOB_SUMMONED, JOCKEY, EVENT, CONVERSION, REINFORCEMENT, TRIGGERED, BUCKET, SPAWN_EGG, COMMAND, DISPENSER, PATROL.
 		"Blacklisted spawn types" = []
 
@@ -892,7 +892,7 @@
 		#Mobs will be able to find better and longer paths to the target the higher this value is. The higher the more performance heavy. Only entity types in the tag `enhancedai:mobs/targeting/visited_nodes_multiplier` tag will be affected by this. Vanilla is 1.0
 		# Default: 4.0
 		# Range: -1.7976931348623157E308 ~ 1.7976931348623157E308
-		"Max visited nodes multiplier" = 1.5
+		"Max visited nodes multiplier" = 3.0
 
 		#How far away can the mobs see targets. This overrides the vanilla value (16 for most mobs). Setting 'Max' to 0 will leave the follow range as vanilla. Use mods like Mobs Properties Randomness to have more control over the attribute. Only mobs in the entity type tag `enhancedai:mobs/targeting/follow_range_override` will be affected by this override
 		[Mobs.Targeting."Follow range override"]
@@ -959,7 +959,7 @@
 		#Chance for entity types in the enhancedai:mobs/teleport_anti_cheese/can_use tag to get the Teleport Anti-Cheese AI, teleporting the target near them after not being able to reach them. Entity types in the tag enhancedai:mobs/teleport_anti_cheese/cant_be_teleported can't be teleported
 		# Default: 1.0
 		# Range: 0.0 ~ 1.0
-		Chance = 1.0
+		Chance = 0.0
 
 	#Makes mobs teleport other mobs close to the target. Mobs in the `enhancedai:mobs/teleport_to_target/can_be_teleported` tag will be able to be picked up, while mobs in the `enhancedai:mobs/teleport_to_target/can_teleport` tag will be able to pick up other mobs.
 	[Mobs."Teleport to target"]

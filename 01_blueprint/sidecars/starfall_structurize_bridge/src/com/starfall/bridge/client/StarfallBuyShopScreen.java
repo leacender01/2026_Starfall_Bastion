@@ -127,7 +127,8 @@ public final class StarfallBuyShopScreen extends Screen {
         StarfallCelesTheme.drawHeaderBar(gg, left, top, panelW, 28, StarfallCelesTheme.ACCENT, false);
 
         // Close button, bag slots pill, and Point Q [F1] Auto-Buy button on header right
-        int closeW = 44;
+        boolean narrowHeader = (panelW < 460);
+        int closeW = narrowHeader ? 36 : 44;
         int closeX = left + panelW - closeW - 8;
         int closeY = top + 5;
         hoveredClose = (mouseX >= closeX && mouseX < closeX + closeW && mouseY >= closeY && mouseY < closeY + 18);
@@ -136,16 +137,16 @@ public final class StarfallBuyShopScreen extends Screen {
         gg.drawCenteredString(this.font, "關閉", closeX + closeW / 2, closeY + 5, StarfallCelesTheme.TEXT_BRIGHT);
 
         int freeSlots = catalog != null ? catalog.freeSlots() : 36;
-        String bagTxt = freeSlots <= 0 ? "背包已滿(0)" : ("空位:" + freeSlots);
+        String bagTxt = freeSlots <= 0 ? "滿(0)" : ("空位:" + freeSlots);
         int bagAccent = freeSlots <= 0 ? StarfallCelesTheme.RED : (freeSlots <= 3 ? StarfallCelesTheme.AMBER : StarfallCelesTheme.GREEN);
-        int bagW = Math.max(66, this.font.width(bagTxt) + 12);
+        int bagW = Math.max(narrowHeader ? 52 : 66, this.font.width(bagTxt) + 10);
         int bagX = closeX - bagW - 5;
         gg.fill(bagX, closeY, bagX + bagW, closeY + 18, StarfallCelesTheme.CARD_DIM);
         drawOutline(gg, bagX, closeY, bagW, 18, bagAccent);
         gg.drawCenteredString(this.font, bagTxt, bagX + bagW / 2, closeY + 5, bagAccent);
 
-        String autoTxt = "[F1] 一鍵補彈+板";
-        int autoW = Math.max(92, this.font.width(autoTxt) + 10);
+        String autoTxt = narrowHeader ? "[F1] 補彈" : "[F1] 一鍵補彈+板";
+        int autoW = Math.max(narrowHeader ? 62 : 92, this.font.width(autoTxt) + 10);
         int autoX = bagX - autoW - 5;
         hoveredAutoBuy = (mouseX >= autoX && mouseX < autoX + autoW && mouseY >= closeY && mouseY < closeY + 18);
         gg.fill(autoX, closeY, autoX + autoW, closeY + 18, hoveredAutoBuy ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
@@ -153,7 +154,7 @@ public final class StarfallBuyShopScreen extends Screen {
         gg.drawCenteredString(this.font, autoTxt, autoX + autoW / 2, closeY + 5, hoveredAutoBuy ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.ACCENT_2);
 
         String titleStr = (catalog != null && !catalog.title().isEmpty()) ? catalog.title() : "§6§l[CS 戰術採購選單]";
-        gg.drawString(this.font, trimToFit(titleStr, Math.max(80, autoX - left - 18)), left + 10, top + 9, StarfallCelesTheme.TEXT_BRIGHT);
+        gg.drawString(this.font, trimToFit(titleStr, Math.max(70, autoX - left - 16)), left + 10, top + 9, StarfallCelesTheme.TEXT_BRIGHT);
 
         // Balance summary bar
         int balY = top + 31;
@@ -209,20 +210,21 @@ public final class StarfallBuyShopScreen extends Screen {
 
         // Virtual Ammo or Public Shared Resource Strip at bottom of Shop
         boolean showAmmoStrip = "qm_ammo".equalsIgnoreCase(activeCat) || "ha_ammo".equalsIgnoreCase(activeCat);
-        int footerH = 50;
-        int gridTop = tabY + (tabs.isEmpty() ? 2 : tabH + 6);
-        int gridBottom = top + panelH - footerH - 4;
-        int gridH = Math.max(120, gridBottom - gridTop);
-
-        int gapX = 8;
-        int gapY = 6;
-        int cardW = (panelW - 16 - gapX) / COLS;
-        int cardH = Math.max(40, (gridH - gapY * (VISIBLE_ROWS - 1)) / VISIBLE_ROWS);
-
         List<ShopOfferEntry> offers = offerList();
         int totalRows = (offers.size() + COLS - 1) / COLS;
         int maxScroll = Math.max(0, totalRows - VISIBLE_ROWS);
         if (scrollRows > maxScroll) scrollRows = maxScroll;
+
+        int footerH = (maxScroll > 0) ? 58 : 48;
+        int gridTop = tabY + (tabs.isEmpty() ? 2 : tabH + 5);
+        int gridBottom = top + panelH - footerH - 4;
+        int gridH = Math.max(120, gridBottom - gridTop);
+
+        int gapX = 8;
+        int gapY = (gridH < 210) ? 4 : 6;
+        int cardW = (panelW - 16 - gapX) / COLS;
+        int cardH = Math.max(38, (gridH - gapY * (VISIBLE_ROWS - 1)) / VISIBLE_ROWS);
+
         int startIdx = scrollRows * COLS;
         int endIdx = Math.min(offers.size(), startIdx + COLS * VISIBLE_ROWS);
         ShopOfferEntry hoveredOffer = null;
@@ -328,13 +330,14 @@ public final class StarfallBuyShopScreen extends Screen {
             // Right-aligned status pill + trimmed title + price + guidance line + status line
             int tx = cx0 + 34;
             int maxTW = cardW - 40;
-            int badgeW = StarfallCelesTheme.drawPillBadge(gg, this.font, badgeTxt, cx0 + cardW - 5, cy0 + 4, accent, accent);
+            int nameRowY = (cardH < 48) ? (cy0 + 4) : (cy0 + 6);
+            int badgeW = StarfallCelesTheme.drawPillBadge(gg, this.font, badgeTxt, cx0 + cardW - 5, Math.max(cy0 + 3, nameRowY - 2), accent, accent);
             int maxNameW = Math.max(40, maxTW - badgeW - 6);
             String nameStr = o.displayName();
             if (o.sellStack() != null && o.sellStack().getCount() > 1 && !nameStr.contains("×")) {
                 nameStr = nameStr + " §7×" + o.sellStack().getCount();
             }
-            gg.drawString(this.font, trimToFit("§f" + nameStr, maxNameW), tx, cy0 + 6, buyable ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.GRAY);
+            gg.drawString(this.font, trimToFit("§f" + nameStr, maxNameW), tx, nameRowY, buyable ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.GRAY);
 
             StringBuilder priceSb = new StringBuilder();
             if (o.copperCost() > 0L) {
@@ -354,7 +357,8 @@ public final class StarfallBuyShopScreen extends Screen {
                         .append("×").append(o.buyMat2().getCount())
                         .append("§7(").append(o.ownedMat2()).append(")");
             }
-            gg.drawString(this.font, trimToFit(priceSb.toString(), maxTW), tx, cy0 + 19, StarfallCelesTheme.TEXT);
+            int priceRowY = (cardH < 48) ? (cy0 + 16) : (cy0 + 19);
+            gg.drawString(this.font, trimToFit(priceSb.toString(), maxTW), tx, priceRowY, StarfallCelesTheme.TEXT);
 
             String prereq = (o.prereqHint() != null) ? o.prereqHint().trim() : "";
             String desc = (o.description() != null) ? o.description().trim() : "";
@@ -370,8 +374,8 @@ public final class StarfallBuyShopScreen extends Screen {
                 gg.drawString(this.font, trimToFit(cueLine, maxTW), tx, cy0 + 31, cueColor);
             }
 
-            if (cardH >= 42) {
-                gg.drawString(this.font, trimToFit(statusText, maxTW), tx, cy0 + cardH - 11, StarfallCelesTheme.TEXT);
+            if (cardH >= 40) {
+                gg.drawString(this.font, trimToFit(statusText, maxTW), tx, cy0 + cardH - 10, StarfallCelesTheme.TEXT);
             }
         }
 

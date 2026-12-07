@@ -15,6 +15,7 @@ from PIL import Image
 from client_runner import PrismClientRunner
 from config import (
     ARTIFACTS_DIR,
+    BLUEPRINT_DIR,
     PRISM_MINECRAFT_DIR,
     PROTECTED_LIVE_SERVER_DIR,
     TEST_PLAYER_P1,
@@ -310,12 +311,13 @@ def run_tier2_suite(
 
         # ---- Area C: Gates & Walls (F3, F8) ----
         def t2_c1() -> tuple[bool, str]:
+            ginfo = run_probe(srv, "gate_info north")
+            gx, gy, gz = int(ginfo["gx"]), int(ginfo["gy"]), int(ginfo["gz"])
             srv.rcon_command("bastion gate_test north 3000")
             st = run_probe(srv, "state")
-            cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
-            blk = run_probe(srv, f"block_at {cx} {cy + 1} {cz - 60}")
+            blk = run_probe(srv, f"block_at {gx} {gy} {gz}")
             ok = st["sb_gate_hp_north"] == 0 and blk["id"] == "minecraft:air"
-            return ok, f"north_hp={st['sb_gate_hp_north']}, center_block={blk['id']}"
+            return ok, f"gate=({gx},{gy},{gz}), north_hp={st['sb_gate_hp_north']}, center_block={blk['id']}"
 
         def t2_c2() -> tuple[bool, str]:
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} repair_gates")
@@ -835,7 +837,7 @@ def run_tier2_suite(
             ]
             ok = (
                 opt_ok
-                and (10 <= expected_shots <= 15)
+                and (expected_shots == 14)
                 and vqa_vp_ok
                 and id_parity_ok
                 and (len(hud_shots) >= 1)
@@ -846,6 +848,50 @@ def run_tier2_suite(
                 f"vqa_vp_ok={vqa_vp_ok}, id_parity={id_parity_ok}, ui_overlap_count={len(overlap_shots)}, overlap_shots={overlap_shots}"
             )
 
+        def t2_h6() -> tuple[bool, str]:
+            _require_real_client()
+            assert client is not None
+            import zipfile
+            # 1. Server snapshot schema + improvedmobs TOPRIGHT + JAR client classes
+            ui_srv = run_probe(srv, f"v2_ui_bounds_overlap_verify {TEST_PLAYER_P1}", log_wait_sec=15.0)
+            im_cli_p = BLUEPRINT_DIR / "manual_overrides" / "config" / "improvedmobs" / "client.toml"
+            im_cli_txt = read_text_utf8(im_cli_p) if is_file(im_cli_p) else ""
+            im_topright = ("TOPRIGHT" in im_cli_txt)
+            jar_p = BLUEPRINT_DIR / "sidecars" / "starfall_structurize_bridge" / "dist" / "starfall_structurize_bridge-1.0.0.jar"
+            jar_ui_ok = False
+            miss_cls: list[str] = []
+            req_ui_cls = (
+                "com/starfall/bridge/client/StarfallHudClient.class",
+                "com/starfall/bridge/client/StarfallTickerClient.class",
+                "com/starfall/bridge/client/StarfallCarryRenderer.class",
+                "com/starfall/bridge/client/StarfallHoloBuilderClient.class",
+                "com/starfall/bridge/client/StarfallBastionControlScreen.class",
+                "com/starfall/bridge/client/StarfallOutpostTerminalScreen.class",
+                "com/starfall/bridge/client/StarfallSandTableScreen.class",
+                "com/starfall/bridge/client/StarfallQuartermasterScreen.class",
+                "com/starfall/bridge/client/StarfallGarageScreen.class",
+                "com/starfall/bridge/client/StarfallBuyShopScreen.class",
+                "com/starfall/bridge/client/StarfallArmoryClassScreen.class",
+                "com/starfall/bridge/client/StarfallTacticalPhoneScreen.class",
+                "com/starfall/bridge/client/StarfallTpMapScreen.class",
+                "com/starfall/bridge/client/StarfallWallPickerScreen.class",
+                "com/starfall/bridge/client/StarfallAirdropPickerScreen.class",
+                "com/starfall/bridge/client/StarfallEscSettingsScreen.class",
+                "com/starfall/bridge/mixin/XaeroMinimapRendererMixin.class",
+            )
+            if is_file(jar_p):
+                with zipfile.ZipFile(win_long_path(jar_p), "r") as zf:
+                    names = set(zf.namelist())
+                    miss_cls = [c for c in req_ui_cls if c not in names]
+                    jar_ui_ok = (len(miss_cls) == 0)
+            # 2. Live Prism Scale 2 (960x540) & Scale 3 (640x360) Screen widget bounds + HUD pairwise overlap check
+            run_probe(srv, f"client_signal {TEST_PLAYER_P1} 2")
+            done_line = client.wait_for_client_log_marker("UI_BOUNDS_DONE", timeout_sec=90.0)
+            run_probe(srv, f"client_signal {TEST_PLAYER_P1} 0")
+            bounds_ok = bool(done_line and "ui_bounds_done ok=true" in done_line.lower() and "hudok=true" in done_line.lower())
+            ok = bool(ui_srv.get("ok")) and im_topright and jar_ui_ok and bounds_ok
+            return ok, f"srv={ui_srv}, im_topright={im_topright}, miss_cls={miss_cls}, bounds_line={done_line!r}"
+
         _area_reset()
         for tid, desc, fn in [
             ("T2-H1", "Plain echo_shard without sb_communicator distinction", t2_h1),
@@ -853,6 +899,7 @@ def run_tier2_suite(
             ("T2-H3", "Repeated status broadcasts remain bounded", t2_h3),
             ("T2-H4", "Virtual ammo summary formats cleanly with 0 ammo", t2_h4),
             ("T2-H5", "HUD scaling stability check", t2_h5),
+            ("T2-H6", "Zero-overlap HUD & responsive Terminal GUI bounds across 1080p Scale 2 & Scale 3", t2_h6),
         ]:
             if tid == "T2-H5" and defer_t2_h5:
                 if deferred_out is not None:
@@ -1047,12 +1094,36 @@ def run_tier2_suite(
             ok = bool(g19["ok"]) and (pid_live_before == pid_live_after)
             return ok, f"guardrail19={g19}, protected_pids={sorted(PROTECTED_PIDS)}, pid_preserved={pid_live_after}"
 
+        def t2_j6() -> tuple[bool, str]:
+            _ensure_j_client()
+            assert client is not None
+            run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
+            prep = run_probe(srv, f"v2_downed_crawl_prep {TEST_PLAYER_P1}")
+            wait_server_ticks(srv, 6)
+            x0, z0 = float(prep["x"]), float(prep["z"])
+            run_probe(srv, f"client_signal {TEST_PLAYER_P1} 1")
+            done_line = client.wait_for_client_log_marker("DOWNED_CRAWL_DONE", timeout_sec=35.0)
+            wait_server_ticks(srv, 5)
+            end = run_probe(srv, f"v2_downed_crawl_cleanup {TEST_PLAYER_P1}")
+            run_probe(srv, f"client_signal {TEST_PLAYER_P1} 0")
+            srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
+            x1, z1 = float(end["x"]), float(end["z"])
+            disp = round(math.hypot(x1 - x0, z1 - z0), 3)
+            screen_null_ok = bool(done_line and "screenNull=true" in done_line)
+            swimming_ok = bool(
+                ("SWIMMING" in str(end.get("pose", "")).upper())
+                or (done_line and "sawSwimming=true" in done_line)
+            )
+            ok = bool(prep.get("isBleeding")) and screen_null_ok and swimming_ok and disp >= 2.5
+            return ok, f"bleeding={prep.get('isBleeding')}, disp_65t={disp}m, line={done_line!r}, end={end}"
+
         for tid, desc, fn in [
             ("T2-J1", "Bleedout timeout & medical fee / ransom handling", t2_j1),
             ("T2-J2", "Total party wipe settlement without soft-lock", t2_j2),
             ("T2-J3", "Disconnected/stale player query handled safely", t2_j3),
             ("T2-J4", "Synthetic magenta-black checkerboard triggers OpenCV defect detector", t2_j4),
             ("T2-J5", "Guardrail #19 kills only test Java + sleeps 5s while preserving live D:\\server", t2_j5),
+            ("T2-J6", "Player downed crawl physical displacement >= 2.5m with mc.screen==null & Pose.SWIMMING", t2_j6),
         ]:
             if tid == "T2-J5":
                 if owns_server or defer_t2_j5:

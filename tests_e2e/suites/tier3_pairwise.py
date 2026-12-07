@@ -342,8 +342,8 @@ def run_tier3_suite(
             dc = run_probe(srv, f"drop_coin {cx + 12} {cy + 1} {cz + 10} 1")
             wait_server_ticks(srv, 35)
             p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
-            # Also try breaking Base Vault block at (cx-14, cy, cz+5) in survival
-            br = run_probe(srv, f"player_break {TEST_PLAYER_P1} {cx - 14} {cy} {cz + 5}")
+            # Also try breaking protected Core Monument beacon at (cx, cy, cz) in survival
+            br = run_probe(srv, f"player_break {TEST_PLAYER_P1} {cx} {cy} {cz}")
             # And test skybridge anti-cheese outside active 180m v1.0.0 base/corridor
             sky = run_probe(srv, f"try_skybridge_place {TEST_PLAYER_P1} {cx + 195} {cz}")
             sky_ok = (sky["blockedAfter"] == sky["blockedBefore"] + 1) and (sky["blockAfter"] == "minecraft:air")
@@ -360,7 +360,7 @@ def run_tier3_suite(
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:instant_health 1 5 true")
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 2000")
-            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 76 ground 10 180 0")
+            run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 82 ground 10 180 0")
             res = run_probe(srv, f"wall_preset {TEST_PLAYER_P1} lv2_gate_7 6 6")
             ok = bool(res["ok"]) and bool(res["markedOrigin"])
             return ok, f"wall_preset_lv2={res}"

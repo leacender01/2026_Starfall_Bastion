@@ -289,6 +289,8 @@ class PrismClientRunner:
         create_common_cfg = PRISM_MINECRAFT_DIR / "config" / "create-common.toml"
         hordes_common_cfg = PRISM_MINECRAFT_DIR / "config" / "hordes-common.toml"
         improvedmobs_cfg = PRISM_MINECRAFT_DIR / "config" / "improvedmobs" / "common.toml"
+        improvedmobs_cli_cfg = PRISM_MINECRAFT_DIR / "config" / "improvedmobs" / "client.toml"
+        playerrevive_cfg = PRISM_MINECRAFT_DIR / "config" / "playerrevive.json"
         cli_scripts_dir = PRISM_MINECRAFT_DIR / "kubejs" / "client_scripts"
         srv_scripts_dir = PRISM_MINECRAFT_DIR / "kubejs" / "server_scripts"
         startup_scripts_dir = PRISM_MINECRAFT_DIR / "kubejs" / "startup_scripts"
@@ -315,6 +317,8 @@ class PrismClientRunner:
             "create_common_cfg": _read_bytes_long(create_common_cfg),
             "hordes_common_cfg": _read_bytes_long(hordes_common_cfg),
             "improvedmobs_cfg": _read_bytes_long(improvedmobs_cfg),
+            "improvedmobs_cli_cfg": _read_bytes_long(improvedmobs_cli_cfg),
+            "playerrevive_cfg": _read_bytes_long(playerrevive_cfg),
             "client_scripts": _snapshot_tree_bytes(cli_scripts_dir),
             "server_scripts": _snapshot_tree_bytes(srv_scripts_dir),
             "startup_scripts": _snapshot_tree_bytes(startup_scripts_dir),
@@ -575,6 +579,8 @@ class PrismClientRunner:
             ("create-common.toml",),
             ("hordes-common.toml",),
             ("improvedmobs", "common.toml"),
+            ("improvedmobs", "client.toml"),
+            ("playerrevive.json",),
         ):
             src_cfg = SOURCE_CLIENT_DIR.joinpath("config", *rel_cfg)
             dst_cfg = PRISM_MINECRAFT_DIR.joinpath("config", *rel_cfg)
@@ -648,6 +654,8 @@ class PrismClientRunner:
         create_common_cfg = PRISM_MINECRAFT_DIR / "config" / "create-common.toml"
         hordes_common_cfg = PRISM_MINECRAFT_DIR / "config" / "hordes-common.toml"
         improvedmobs_cfg = PRISM_MINECRAFT_DIR / "config" / "improvedmobs" / "common.toml"
+        improvedmobs_cli_cfg = PRISM_MINECRAFT_DIR / "config" / "improvedmobs" / "client.toml"
+        playerrevive_cfg = PRISM_MINECRAFT_DIR / "config" / "playerrevive.json"
 
         single_files = [
             ("instance.cfg", cfg_path),
@@ -663,6 +671,8 @@ class PrismClientRunner:
             ("create_common_cfg", create_common_cfg),
             ("hordes_common_cfg", hordes_common_cfg),
             ("improvedmobs_cfg", improvedmobs_cfg),
+            ("improvedmobs_cli_cfg", improvedmobs_cli_cfg),
+            ("playerrevive_cfg", playerrevive_cfg),
         ]
         for key, target in single_files:
             raw = self._backups.get(key)

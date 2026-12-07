@@ -135,8 +135,12 @@ public final class StarfallCombatBridge {
         PATROL("patrol"),
         SEEK_COVER("seek_cover"),
         CROUCH_DR("crouch_cover"),
-        STAND_BURST("stand_fire"),
-        CROUCH_RELOAD("reload"),
+        STAND_BURST("firing"),
+        CROUCH_RELOAD("reloading"),
+        AIMING("aiming"),
+        REVIVING("reviving"),
+        SALUTE("salute"),
+        WORKING("working"),
         RETREAT("retreat"),
         LOD_STATIONARY("crouch_cover");
 
@@ -536,7 +540,7 @@ public final class StarfallCombatBridge {
         for (int pi = 0; pi < players.size(); pi++) {
             ServerPlayer spPl = players.get(pi);
             if (spPl == null || spPl.isSpectator()) continue;
-            AABB box = spPl.getBoundingBox().inflate(96.0, 40.0, 96.0);
+            AABB box = spPl.getBoundingBox().inflate(160.0, 48.0, 160.0);
             List<PathfinderMob> near = level.getEntitiesOfClass(PathfinderMob.class, box, Entity::isAlive);
             for (int ni = 0; ni < near.size(); ni++) {
                 PathfinderMob mob = near.get(ni);
@@ -585,7 +589,7 @@ public final class StarfallCombatBridge {
             }
 
             double nearestPlDist = Math.sqrt(Math.max(0.0, nearestPlayerDistSq(npc, players)));
-            boolean useLowLod = highLoadLodActive || nearestPlDist > 64.0;
+            boolean useLowLod = highLoadLodActive || nearestPlDist > 128.0;
             boolean isEnemy = "enemy".equals(brain.faction);
 
             // Check squad >50% casualty retreat condition (never force HQ defenders to abandon base core)
@@ -626,6 +630,7 @@ public final class StarfallCombatBridge {
             // Friendly Sapper special priority: repair nearby damaged vehicles & roadblocks
             if (!isEnemy && brain.role == TacticalRole.SAPPER && tickNow >= brain.nextSapperTick) {
                 brain.nextSapperTick = tickNow + 40;
+                brain.state = CoverState.WORKING;
                 tickFriendlySapper(level, npc, sp);
             }
 
@@ -685,11 +690,13 @@ public final class StarfallCombatBridge {
 
         // Handle active marksman laser lock (1.5s = 30 ticks)
         if (brain.laserLockTicksLeft > 0) {
+            brain.state = CoverState.AIMING;
             brain.laserLockTicksLeft = Math.max(0, brain.laserLockTicksLeft - 2);
             brain.laserX = target.getX();
             brain.laserY = target.getY() + target.getEyeHeight() * 0.8;
             brain.laserZ = target.getZ();
             if (brain.laserLockTicksLeft == 0 && hasLos) {
+                brain.state = CoverState.STAND_BURST;
                 fireTaCZBurst(level, npc, brain, target, 1);
                 if ("enemy".equals(brain.faction) && !isIonStorm && tickNow >= brain.nextMortarTick) {
                     brain.nextMortarTick = tickNow + 240;
@@ -750,7 +757,7 @@ public final class StarfallCombatBridge {
                 brain.state = CoverState.SEEK_COVER;
                 brain.stateUntilTick = tickNow + 60;
                 setNpcCrouch(npc, false);
-                npc.getNavigation().moveTo(brain.coverPos.getX() + 0.5, brain.coverPos.getY(), brain.coverPos.getZ() + 0.5, 1.22);
+                npc.getNavigation().moveTo(brain.coverPos.getX() + 0.5, brain.coverPos.getY(), brain.coverPos.getZ() + 0.5, 1.25);
                 return;
             }
             brain.state = CoverState.CROUCH_DR;
@@ -935,6 +942,7 @@ public final class StarfallCombatBridge {
                 return true;
             }
             medic.getNavigation().stop();
+            brain.state = CoverState.REVIVING;
             setNpcCrouch(medic, true);
             Object bObj = null;
             try {
@@ -1153,10 +1161,11 @@ public final class StarfallCombatBridge {
         if (npc.blockPosition().distSqr(next) <= 9.0) {
             brain.wpIndex = (brain.wpIndex + 1) % route.size();
             next = route.get(brain.wpIndex);
-        } else if (npc.getNavigation().isInProgress() && (tickNow % 20 != 0)) {
+        } else if (npc.getNavigation().isInProgress() && (tickNow % 10 != 0)) {
             return;
         }
-        npc.getNavigation().moveTo(next.getX() + 0.5, next.getY(), next.getZ() + 0.5, 1.05);
+        brain.state = CoverState.PATROL;
+        npc.getNavigation().moveTo(next.getX() + 0.5, next.getY(), next.getZ() + 0.5, 1.28);
     }
 
     private static LivingEntity acquireTacticalTarget(ServerLevel level, PathfinderMob npc, NpcBrainState brain, boolean isFog) {
@@ -1215,6 +1224,7 @@ public final class StarfallCombatBridge {
     public static void ensureTacticalLoadout(PathfinderMob mob) {
         if (mob == null) return;
         TacticalRole role = resolveRole(mob);
+        mob.addTag("sb_role_" + role.id);
         ItemStack held = mob.getMainHandItem();
         if (IGun.getIGunOrNull(held) == null) {
             try {
@@ -1246,6 +1256,10 @@ public final class StarfallCombatBridge {
         AttributeInstance follow = mob.getAttribute(Attributes.FOLLOW_RANGE);
         if (follow != null && follow.getBaseValue() < 40.0) {
             follow.setBaseValue(42.0);
+        }
+        AttributeInstance spd = mob.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (spd != null && spd.getBaseValue() < 0.30) {
+            spd.setBaseValue(0.30);
         }
     }
 
@@ -1605,12 +1619,31 @@ public final class StarfallCombatBridge {
 
     private static List<BlockPos> computeGateCenters(CompoundTag sp) {
         List<BlockPos> list = new ArrayList<>();
-        int cx = sp.getInt("sb_core_x");
-        int cy = sp.getInt("sb_core_y");
-        int cz = sp.getInt("sb_core_z");
-        int wlv = Math.max(1, Math.min(5, sp.getInt("sb_wall_lv")));
-        // Exact _sb_getWallRadius lookup: [26, 26, 26, 36, 48, 60]
-        int r = (wlv <= 2) ? 26 : (wlv == 3 ? 36 : (wlv == 4 ? 48 : 60));
+        if (sp != null && sp.contains("sb_base_gates_json")) {
+            String rawGates = sp.getString("sb_base_gates_json");
+            if (rawGates != null && !rawGates.isEmpty() && rawGates.charAt(0) == '[') {
+                try {
+                    JsonElement el = JsonParser.parseString(rawGates);
+                    if (el.isJsonArray()) {
+                        readPosArray(el.getAsJsonArray(), list);
+                        if (!list.isEmpty()) {
+                            return list;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        int cx = sp != null ? sp.getInt("sb_core_x") : 0;
+        int cy = sp != null ? sp.getInt("sb_core_y") : 64;
+        int cz = sp != null ? sp.getInt("sb_core_z") : 0;
+        int r = (sp != null && sp.contains("sb_base_outer_r") && sp.getInt("sb_base_outer_r") >= 20)
+                ? sp.getInt("sb_base_outer_r")
+                : -1;
+        if (r < 0) {
+            int wlv = Math.max(1, Math.min(5, sp != null ? sp.getInt("sb_wall_lv") : 1));
+            r = (wlv <= 2) ? 26 : (wlv == 3 ? 36 : (wlv == 4 ? 48 : 60));
+        }
         list.add(new BlockPos(cx, cy, cz - r));
         list.add(new BlockPos(cx, cy, cz + r));
         list.add(new BlockPos(cx - r, cy, cz));
@@ -1623,7 +1656,10 @@ public final class StarfallCombatBridge {
             JsonElement el = arr.get(i);
             if (el.isJsonObject()) {
                 JsonObject obj = el.getAsJsonObject();
-                if (obj.has("x") && obj.has("z")) {
+                if (obj.has("gx") && obj.has("gz")) {
+                    int y = obj.has("gy") ? obj.get("gy").getAsInt() : (obj.has("y") ? obj.get("y").getAsInt() : 64);
+                    out.add(new BlockPos(obj.get("gx").getAsInt(), y, obj.get("gz").getAsInt()));
+                } else if (obj.has("x") && obj.has("z")) {
                     int y = obj.has("y") ? obj.get("y").getAsInt() : 64;
                     out.add(new BlockPos(obj.get("x").getAsInt(), y, obj.get("z").getAsInt()));
                 }

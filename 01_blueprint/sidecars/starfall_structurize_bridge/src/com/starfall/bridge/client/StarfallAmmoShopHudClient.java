@@ -175,64 +175,89 @@ public final class StarfallAmmoShopHudClient {
 
         boolean placeBelowFull = (topPos + 166 + 68 <= ms.height - 4);
         boolean placeBelowCompact = (!placeBelowFull && topPos + 166 + 34 <= ms.height - 2);
+        int rightWingSpace = ms.width - (leftPos + 276) - 10;
+        int leftWingSpace = leftPos - 10;
+        boolean sideWing = (!placeBelowFull && !placeBelowCompact);
 
-        int w = Math.min(276, ms.width - 12);
-        int x0 = Math.max(6, Math.min(ms.width - w - 6, leftPos));
+        int w;
+        int x0;
         int y0;
         int h;
         int cols;
         int maxItems;
         int rowStep;
         if (placeBelowFull) {
+            w = Math.min(276, ms.width - 12);
+            x0 = Math.max(6, Math.min(ms.width - w - 6, leftPos));
             y0 = topPos + 169;
             h = 66;
             cols = 3;
             maxItems = 12;
             rowStep = 12;
         } else if (placeBelowCompact) {
+            w = Math.min(276, ms.width - 12);
+            x0 = Math.max(6, Math.min(ms.width - w - 6, leftPos));
             y0 = topPos + 167;
             h = 33;
             cols = 4;
             maxItems = 8;
             rowStep = 9;
-        } else {
-            x0 = Math.max(4, Math.min(ms.width - 170, leftPos + 106));
-            y0 = topPos + 81;
-            w = 166;
-            h = 82;
-            cols = 2;
+        } else if (rightWingSpace >= 132) {
+            w = Math.min(168, rightWingSpace);
+            x0 = leftPos + 276 + 6;
+            y0 = Math.max(6, topPos);
+            h = Math.min(166, ms.height - y0 - 6);
+            cols = 1;
             maxItems = 10;
-            rowStep = 12;
+            rowStep = 13;
+        } else if (leftWingSpace >= 132) {
+            w = Math.min(168, leftWingSpace);
+            x0 = leftPos - w - 6;
+            y0 = Math.max(6, topPos);
+            h = Math.min(166, ms.height - y0 - 6);
+            cols = 1;
+            maxItems = 10;
+            rowStep = 13;
+        } else {
+            w = Math.min(276, ms.width - 12);
+            x0 = Math.max(6, Math.min(ms.width - w - 6, leftPos));
+            y0 = Math.max(2, ms.height - 28);
+            h = 26;
+            cols = 4;
+            maxItems = 4;
+            rowStep = 9;
         }
 
         gg.pose().pushPose();
         gg.pose().translate(0.0f, 0.0f, 350.0f);
 
-        int hdrH = placeBelowCompact ? 11 : 14;
+        int hdrH = (placeBelowCompact || (sideWing && h < 60)) ? 11 : 14;
         gg.fill(x0, y0, x0 + w, y0 + h, StarfallCelesTheme.CHASSIS_BG);
         gg.fill(x0, y0, x0 + w, y0 + hdrH, StarfallCelesTheme.SURFACE);
         gg.fill(x0, y0, x0 + 3, y0 + h, StarfallCelesTheme.ACCENT);
         StarfallCelesTheme.drawOutline(gg, x0, y0, w, h, StarfallCelesTheme.STEEL_BORDER);
         gg.fill(x0, y0, x0 + w, y0 + 1, StarfallCelesTheme.ACCENT);
         gg.fill(x0, y0 + hdrH - 1, x0 + w, y0 + hdrH, StarfallCelesTheme.ACCENT);
-        if (placeBelowCompact) {
+        String hdrTitle = sideWing ? "§b§l虛擬彈藥庫" : "§b§l虛擬彈藥庫總覽 §7(免佔格・點擊直充)";
+        if (placeBelowCompact || sideWing) {
             gg.pose().pushPose();
             float hs = 0.78f;
             gg.pose().scale(hs, hs, 1.0f);
-            gg.drawString(mc.font, "§b§l虛擬彈藥庫總覽 §7(免佔格・點擊直充)", Math.round((x0 + 5) / hs), Math.round((y0 + 2) / hs), 0xFFF8FAFC, true);
+            gg.drawString(mc.font, hdrTitle, Math.round((x0 + 5) / hs), Math.round((y0 + 2) / hs), 0xFFF8FAFC, true);
             gg.pose().popPose();
         } else {
-            gg.drawString(mc.font, "§b§l虛擬彈藥庫總覽 §7(免佔格・點擊直充)", x0 + 5, y0 + 3, 0xFFF8FAFC, true);
+            gg.drawString(mc.font, hdrTitle, x0 + 5, y0 + 3, 0xFFF8FAFC, true);
         }
 
         int colW = (w - 8) / cols;
         int startY = y0 + hdrH + 3;
-        float s = placeBelowCompact ? 0.72f : 0.78f;
+        float s = (placeBelowCompact || (sideWing && h < 60)) ? 0.72f : 0.78f;
         for (int i = 0; i < Math.min(maxItems, rows.size()); i++) {
             int col = i % cols;
             int row = i / cols;
             int rx = x0 + 5 + col * colW;
             int ry = startY + row * rowStep;
+            if (ry + 7 > y0 + h - 2) break;
             Map.Entry<String, Integer> entry = rows.get(i);
             int cnt = entry.getValue();
             String label = friendlyAmmoLabel(entry.getKey());

@@ -1225,9 +1225,12 @@ function _sb_cmdDroneRegroup(_srv, _lvl, _p, _pl, _mode) {
   let _cx = _p.getInt("sb_core_x");
   let _cy = _p.getInt("sb_core_y");
   let _cz = _p.getInt("sb_core_z");
-  let _hx = _cx - 12;
-  let _hy = _cy + 9;
-  let _hz = _cz - 14;
+  let _ctAnchor = (typeof _sb_getZoneAnchor === "function")
+    ? _sb_getZoneAnchor(_p, "ct_drone_hangar", -16, 6, 18)
+    : { x: _cx - 16, y: _cy + 6, z: _cz + 18 };
+  let _hx = _ctAnchor.x;
+  let _hy = _ctAnchor.y;
+  let _hz = _ctAnchor.z;
   let _targetY = _hy + 1.2;
 
   let _drones = [];
@@ -1939,93 +1942,88 @@ function _sb_m5_setBlock(_lvl, _x, _y, _z, _id) {
 }
 
 function _sb_m5_resolveHqManifestAnchors(_p, _cx, _cy, _cz, _wallLv) {
-  let _lv = Math.max(1, Math.min(5, Number(_wallLv || 1)));
-  let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST["base/hq_compound_t" + _lv] : null;
-  let _cRel = (_man && Array.isArray(_man.center_rel)) ? _man.center_rel : [43, 9, 35];
-  let _ox = Math.floor(_cx - Number(_cRel[0] || 0));
-  let _oy = Math.floor(_cy - Number(_cRel[1] || 0));
-  let _oz = Math.floor(_cz - Number(_cRel[2] || 0));
-  let _resolveAnchor = function (_key, _fbDx, _fbDy, _fbDz) {
-    if (_man && _man.bay_anchors && Array.isArray(_man.bay_anchors[_key])) {
-      let _a = _man.bay_anchors[_key];
-      return { x: _ox + Math.floor(Number(_a[0])), y: _oy + Math.floor(Number(_a[1])), z: _oz + Math.floor(Number(_a[2])) };
-    }
-    return { x: _cx + _fbDx, y: _cy + _fbDy, z: _cz + _fbDz };
+  let _lv = Math.max(0, Math.min(5, Number(_wallLv || 0)));
+  let _resolveZone = function (_key, _fbDx, _fbDy, _fbDz, _fbMinDx, _fbMaxDx, _fbMinDz, _fbMaxDz) {
+    let _z = (typeof _sb_getZoneAnchor === "function")
+      ? _sb_getZoneAnchor(_p, _key, _fbDx, _fbDy, _fbDz)
+      : { x: _cx + _fbDx, y: _cy + _fbDy, z: _cz + _fbDz };
+    return {
+      x: Math.floor(Number(_z.x)),
+      y: Math.floor(Number(_z.y)),
+      z: Math.floor(Number(_z.z)),
+      minX: (_z.minX !== undefined) ? Math.floor(Number(_z.minX)) : (_cx + _fbMinDx),
+      maxX: (_z.maxX !== undefined) ? Math.floor(Number(_z.maxX)) : (_cx + _fbMaxDx),
+      minZ: (_z.minZ !== undefined) ? Math.floor(Number(_z.minZ)) : (_cz + _fbMinDz),
+      maxZ: (_z.maxZ !== undefined) ? Math.floor(Number(_z.maxZ)) : (_cz + _fbMaxDz)
+    };
   };
   let _silos = [];
-  if (_man && Array.isArray(_man.silo_offsets) && _man.silo_offsets.length > 0) {
-    for (let _si = 0; _si < _man.silo_offsets.length; _si++) {
-      let _so = _man.silo_offsets[_si];
-      _silos.push({ x: _cx + Math.floor(Number(_so[0])), y: _cy + Math.floor(Number(_so[1])), z: _cz + Math.floor(Number(_so[2])) });
-    }
-  } else {
-    _silos.push({ x: _cx + 54, y: _cy, z: _cz + 16 });
-    _silos.push({ x: _cx - 54, y: _cy, z: _cz - 16 });
+  if (_p && _p.contains("sb_base_zones_json")) {
+    try {
+      let _zObj = JSON.parse(String(_p.getString("sb_base_zones_json") || "{}"));
+      if (_zObj && Array.isArray(_zObj.silos) && _zObj.silos.length > 0) {
+        for (let _si = 0; _si < _zObj.silos.length; _si++) {
+          let _so = _zObj.silos[_si];
+          if (_so && _so.x !== undefined && _so.z !== undefined) {
+            _silos.push({ x: Math.floor(Number(_so.x)), y: Math.floor(Number(_so.y !== undefined ? _so.y : _cy)), z: Math.floor(Number(_so.z)) });
+          }
+        }
+      }
+    } catch (_eSilo) {}
   }
+  if (_silos.length === 0) {
+    _silos.push({ x: _cx + 46, y: _cy, z: _cz + 18 });
+    _silos.push({ x: _cx - 46, y: _cy, z: _cz - 18 });
+  }
+  let _elev = (typeof _sb_getZoneAnchor === "function")
+    ? _sb_getZoneAnchor(_p, "b2_elevator", 10, 0, -2)
+    : { x: _cx + 10, y: _cy, z: _cz - 2 };
   return {
-    bay_command: _resolveAnchor("bay_command", -12, 0, -12),
-    bay_armory: _resolveAnchor("bay_armory", 4, 0, -12),
-    bay_medbay: _resolveAnchor("bay_medbay", -12, 0, 4),
-    bay_garage: _resolveAnchor("bay_garage", 4, 0, 4),
-    bay_teleport: _resolveAnchor("bay_teleport", -7, 0, -24),
+    bay_command: _resolveZone("bay_command", 4, 0, 4, -8, 8, -8, 8),
+    bay_armory: _resolveZone("bay_armory", -14, 0, -16, -23, -11, -19, -9),
+    bay_medbay: _resolveZone("bay_medbay", -19, 0, 13, -23, -11, 10, 20),
+    bay_garage: _resolveZone("bay_garage", _lv >= 4 ? 24 : 20, 0, _lv >= 4 ? 16 : 13, 10, 28, 9, 24),
+    bay_teleport: _resolveZone("bay_teleport", 16, 0, -11, 13, 23, -17, -9),
+    zone_d_hangar: _resolveZone("zone_d_hangar", _lv >= 4 ? 21 : 17, 0, _lv >= 4 ? 18 : 15, 10, 28, 9, 24),
+    b2_elevator: { x: Math.floor(Number(_elev.x)), y: Math.floor(Number(_elev.y)), z: Math.floor(Number(_elev.z)) },
     silos: _silos
   };
 }
 
-function _sb_m5_buildBayRoom(_lvl, _x0, _y0, _z0, _w, _d, _floorId, _trimId, _glassId) {
-  let _minX = Math.floor(_x0), _maxX = _minX + _w - 1;
-  let _minZ = Math.floor(_z0), _maxZ = _minZ + _d - 1;
-  let _aisleX = _minX + Math.floor(_w / 2);
-  // >=5-block headroom + >=3m unobstructed center aisle
-  for (let _x = _minX; _x <= _maxX; _x++) {
-    for (let _z = _minZ; _z <= _maxZ; _z++) {
-      let _isEdge = (_x === _minX || _x === _maxX || _z === _minZ || _z === _maxZ);
-      let _isAisle = (Math.abs(_x - _aisleX) <= 1);
-      _sb_m5_setBlock(_lvl, _x, _y0 - 1, _z, _isEdge ? _trimId : _floorId);
-      for (let _dy = 0; _dy <= 5; _dy++) {
-        if (_dy === 5) {
-          let _isLamp = (_x % 3 === 0 && _z % 3 === 0);
-          _sb_m5_setBlock(_lvl, _x, _y0 + _dy, _z, _isLamp ? "minecraft:sea_lantern" : "minecraft:polished_deepslate");
-        } else if (_isEdge && !_isAisle && _dy === 1) {
-          _sb_m5_setBlock(_lvl, _x, _y0 + _dy, _z, _glassId);
-        } else if (_isEdge && !_isAisle && (_dy === 0 || _dy >= 2)) {
-          _sb_m5_setBlock(_lvl, _x, _y0 + _dy, _z, _trimId);
-        } else {
-          _sb_m5_setBlock(_lvl, _x, _y0 + _dy, _z, "minecraft:air");
-        }
-      }
-    }
-  }
-  return _aisleX;
-}
-
-function _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wallR, _anchors) {
+function _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wallR, _anchors, _pOpt) {
   let _Ctrl = _sb_v621_cls("createCtrl", "com.starfall.bridge.StarfallCreateMechanismController");
   if (!_Ctrl || !_lvl) return;
   try {
-    let _r = Math.max(18, Number(_wallR || 20));
-    let _gates = [
-      { id: "b1_gate_north", gx: _cx, gz: _cz - _r, dx: 2, dz: 1 },
-      { id: "b1_gate_south", gx: _cx, gz: _cz + _r, dx: 2, dz: 1 },
-      { id: "b1_gate_east", gx: _cx + _r, gz: _cz, dx: 1, dz: 2 },
-      { id: "b1_gate_west", gx: _cx - _r, gz: _cz, dx: 1, dz: 2 }
-    ];
-    for (let _i = 0; _i < _gates.length; _i++) {
-      let _g = _gates[_i];
-      _Ctrl.registerMechanismBox(_lvl, _g.id, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx - _g.dx, _cy, _g.gz - _g.dz, _g.gx + _g.dx, _cy + 4, _g.gz + _g.dz);
-      _Ctrl.registerProximitySensor(_lvl, _g.id, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx, _cy + 1, _g.gz, 6.0, 20);
+    let _pRef = _pOpt || (_srv && _srv.persistentData ? _srv.persistentData : null);
+    let _gateSpecs = (typeof _sb_getGateSpecs === "function")
+      ? _sb_getGateSpecs(_cx, _cy, _cz, _wallLv, _pRef)
+      : [
+          { id: "gate_north", gx: _cx, gy: _cy, gz: _cz - Math.max(24, Number(_wallR || 24)), axis: "x" },
+          { id: "gate_south", gx: _cx, gy: _cy, gz: _cz + Math.max(24, Number(_wallR || 24)), axis: "x" },
+          { id: "gate_east", gx: _cx + Math.max(24, Number(_wallR || 24)), gy: _cy, gz: _cz, axis: "z" },
+          { id: "gate_west", gx: _cx - Math.max(24, Number(_wallR || 24)), gy: _cy, gz: _cz, axis: "z" }
+        ];
+    for (let _i = 0; _i < _gateSpecs.length; _i++) {
+      let _g = _gateSpecs[_i];
+      let _dx = (_g.axis === "x") ? 2 : 1;
+      let _dz = (_g.axis === "x") ? 1 : 2;
+      let _gy = (_g.gy !== undefined) ? Math.floor(Number(_g.gy)) : _cy;
+      let _mid = "b1_" + String(_g.id || ("gate_" + _i));
+      _Ctrl.registerMechanismBox(_lvl, _mid, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx - _dx, _gy, _g.gz - _dz, _g.gx + _dx, _gy + 4, _g.gz + _dz);
+      _Ctrl.registerProximitySensor(_lvl, _mid, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx, _gy + 1, _g.gz, 6.0, 20);
     }
-    let _gar = _anchors ? _anchors.bay_garage : { x: _cx + 4, y: _cy, z: _cz + 4 };
-    _Ctrl.registerMechanismBox(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _gar.x + 4, _gar.y, _gar.z + 11, _gar.x + 10, _gar.y + 3, _gar.z + 12);
-    _Ctrl.registerButtonTrigger(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _gar.x + 3, _gar.y + 1, _gar.z + 10);
-    _Ctrl.registerMechanismBox(_lvl, "b1_garage_gantry", _Ctrl.KIND_B1_GANTRY_CRANE, _gar.x + 4, _gar.y + 4, _gar.z + 3, _gar.x + 10, _gar.y + 5, _gar.z + 9);
+    let _zd = (_anchors && _anchors.zone_d_hangar) ? _anchors.zone_d_hangar : { x: _cx + 17, y: _cy, z: _cz + 15 };
+    _Ctrl.registerMechanismBox(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _zd.x - 3, _zd.y, _zd.z + 6, _zd.x + 3, _zd.y + 3, _zd.z + 6);
+    _Ctrl.registerButtonTrigger(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _zd.x - 4, _zd.y + 1, _zd.z + 5);
+    _Ctrl.registerMechanismBox(_lvl, "b1_garage_gantry", _Ctrl.KIND_B1_GANTRY_CRANE, _zd.x - 4, _zd.y + 3, _zd.z - 3, _zd.x + 4, _zd.y + 4, _zd.z + 3);
 
-    // B.2: Vertical Command Elevator offset clear of central HQ Beacon (cx+6, cy-6..cy+8, cz)
-    _Ctrl.registerMechanismBox(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _cx + 5, _cy - 6, _cz - 1, _cx + 7, _cy + 8, _cz + 1);
-    _Ctrl.registerButtonTrigger(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _cx + 4, _cy + 1, _cz);
+    // B.2: Vertical Command Elevator anchored cleanly beside Zone A east wall
+    let _el = (_anchors && _anchors.b2_elevator) ? _anchors.b2_elevator : { x: _cx + 10, y: _cy, z: _cz - 2 };
+    _Ctrl.registerMechanismBox(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _el.x - 1, _el.y - 6, _el.z - 1, _el.x + 1, _el.y + 8, _el.z + 1);
+    _Ctrl.registerButtonTrigger(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _el.x - 2, _el.y + 1, _el.z);
 
-    // B.3: Dual-axis Lv5 ICBM Silo Hatches from manifest silo_offsets
-    let _silos = (_anchors && _anchors.silos && _anchors.silos.length > 0) ? _anchors.silos : [{ x: _cx + 54, y: _cy, z: _cz + 16 }, { x: _cx - 54, y: _cy, z: _cz - 16 }];
+    // B.3: Lv5 ICBM Silo Hatches from sb_base_zones_json
+    let _silos = (_anchors && _anchors.silos && _anchors.silos.length > 0) ? _anchors.silos : [{ x: _cx + 46, y: _cy, z: _cz + 18 }, { x: _cx - 46, y: _cy, z: _cz - 18 }];
     for (let _si = 0; _si < _silos.length; _si++) {
       let _s = _silos[_si];
       _Ctrl.registerMechanismBox(_lvl, "b3_silo_hatch_" + _si, _Ctrl.KIND_B4_SILO_HATCH, _s.x - 2, _s.y, _s.z - 2, _s.x + 2, _s.y + 2, _s.z + 2);
@@ -2040,11 +2038,11 @@ function _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wa
 function _sb_m5_reseatBayStaff(_srv, _lvl, _p, _anchors) {
   if (!_lvl || !_anchors) return;
   let _desks = [
-    { role: "command", x: _anchors.bay_command.x + 7, y: _anchors.bay_command.y, z: _anchors.bay_command.z + 2, name: "§6[指揮參謀] §f中樞作戰官" },
-    { role: "armory", x: _anchors.bay_armory.x + 7, y: _anchors.bay_armory.y, z: _anchors.bay_armory.z + 2, name: "§a[戰術軍械官] §f職業配裝終端" },
-    { role: "quartermaster", x: _anchors.bay_medbay.x + 7, y: _anchors.bay_medbay.y, z: _anchors.bay_medbay.z + 2, name: "§c[醫療軍需官] §f補給醫護終端" },
-    { role: "garage", x: _anchors.bay_garage.x + 7, y: _anchors.bay_garage.y, z: _anchors.bay_garage.z + 2, name: "§e[裝甲技師長] §f機庫載具終端" },
-    { role: "tp_map", x: _anchors.bay_teleport.x + 7, y: _anchors.bay_teleport.y, z: _anchors.bay_teleport.z + 2, name: "§b[傳送調度官] §f戰術樞紐終端" }
+    { role: "command", x: _anchors.bay_command.x, y: _anchors.bay_command.y, z: _anchors.bay_command.z, name: "§6[指揮參謀] §f中樞作戰官" },
+    { role: "armory", x: _anchors.bay_armory.x, y: _anchors.bay_armory.y, z: _anchors.bay_armory.z, name: "§a[戰術軍械官] §f職業配裝終端" },
+    { role: "quartermaster", x: _anchors.bay_medbay.x, y: _anchors.bay_medbay.y, z: _anchors.bay_medbay.z, name: "§c[醫療軍需官] §f補給醫護終端" },
+    { role: "garage", x: _anchors.bay_garage.x, y: _anchors.bay_garage.y, z: _anchors.bay_garage.z, name: "§e[裝甲技師長] §f機庫載具終端" },
+    { role: "tp_map", x: _anchors.bay_teleport.x, y: _anchors.bay_teleport.y, z: _anchors.bay_teleport.z, name: "§b[傳送調度官] §f戰術樞紐終端" }
   ];
   try {
     let _allEnts = _lvl.getEntities();
@@ -2110,19 +2108,19 @@ function _sb_m5_syncAmbientCrew(_srv, _lvl, _p, _cx, _cy, _cz, _anchors) {
   }
 
   let _spots = _anchors ? [
-    [_anchors.bay_command.x + 7, _anchors.bay_command.y, _anchors.bay_command.z + 6],
-    [_anchors.bay_armory.x + 7, _anchors.bay_armory.y, _anchors.bay_armory.z + 6],
-    [_anchors.bay_medbay.x + 7, _anchors.bay_medbay.y, _anchors.bay_medbay.z + 6],
-    [_anchors.bay_garage.x + 7, _anchors.bay_garage.y, _anchors.bay_garage.z + 6],
-    [_anchors.bay_teleport.x + 7, _anchors.bay_teleport.y, _anchors.bay_teleport.z + 6],
-    [_anchors.bay_command.x + 4, _anchors.bay_command.y, _anchors.bay_command.z + 8],
-    [_anchors.bay_armory.x + 4, _anchors.bay_armory.y, _anchors.bay_armory.z + 8],
-    [_anchors.bay_medbay.x + 4, _anchors.bay_medbay.y, _anchors.bay_medbay.z + 8],
-    [_anchors.bay_garage.x + 4, _anchors.bay_garage.y, _anchors.bay_garage.z + 8],
-    [_anchors.bay_teleport.x + 4, _anchors.bay_teleport.y, _anchors.bay_teleport.z + 8],
-    [_cx + 4, _cy, _cz + 4],
-    [_cx - 4, _cy, _cz - 4]
-  ] : [[_cx - 4, _cy, _cz - 4], [_cx + 4, _cy, _cz + 4]];
+    [_anchors.bay_command.x - 1, _anchors.bay_command.y, _anchors.bay_command.z - 1],
+    [_anchors.bay_armory.x - 1, _anchors.bay_armory.y, _anchors.bay_armory.z + 1],
+    [_anchors.bay_medbay.x + 1, _anchors.bay_medbay.y, _anchors.bay_medbay.z + 1],
+    [_anchors.bay_garage.x - 1, _anchors.bay_garage.y, _anchors.bay_garage.z + 1],
+    [_anchors.bay_teleport.x + 1, _anchors.bay_teleport.y, _anchors.bay_teleport.z - 1],
+    [_anchors.bay_command.x - 2, _anchors.bay_command.y, _anchors.bay_command.z],
+    [_anchors.bay_armory.x, _anchors.bay_armory.y, _anchors.bay_armory.z + 2],
+    [_anchors.bay_medbay.x + 2, _anchors.bay_medbay.y, _anchors.bay_medbay.z],
+    [_anchors.bay_garage.x - 2, _anchors.bay_garage.y, _anchors.bay_garage.z],
+    [_anchors.bay_teleport.x, _anchors.bay_teleport.y, _anchors.bay_teleport.z - 2],
+    [_cx + 3, _cy, _cz + 3],
+    [_cx - 3, _cy, _cz - 3]
+  ] : [[_cx - 3, _cy, _cz - 3], [_cx + 3, _cy, _cz + 3]];
 
   while (_crewList.length < _cap) {
     let _sp = _spots[_crewList.length % _spots.length];
@@ -2144,7 +2142,7 @@ function _sb_m5_syncAmbientCrew(_srv, _lvl, _p, _cx, _cy, _cz, _anchors) {
   }
 }
 
-function _sb_m5_buildHqBays(_srv, _lvl, _p, _wallLv, _wallR) {
+function _sb_m5_syncHqMechanismsAndStaff(_srv, _lvl, _p, _wallLv, _wallR) {
   if (!_srv || !_lvl || !_p) return;
   _sb_m5_ensureKeys(_p);
   let _cx = Number(_p.getInt("sb_core_x"));
@@ -2152,65 +2150,17 @@ function _sb_m5_buildHqBays(_srv, _lvl, _p, _wallLv, _wallR) {
   let _cz = Number(_p.getInt("sb_core_z"));
   if (_cx === 0 && _cy === 0 && _cz === 0) return;
 
-  let _anchors = _sb_m5_resolveHqManifestAnchors(_p, _cx, _cy, _cz, _wallLv);
-  if (typeof _sb_relocateNpcsBeforeBuild === "function") {
-    try {
-      _sb_relocateNpcsBeforeBuild(_lvl, _cx - 48, _cy - 4, _cz - 48, _cx + 48, _cy + 20, _cz + 48, { x: _cx, y: _cy + 2, z: _cz });
-    } catch (_eReloc) {}
-  }
-
-  // 1. Amber Command Bay + 3x3 Sand Table placed in left alcove (x+2..x+4), preserving >=3m center aisle (x+6..x+8)
-  let _cmd = _anchors.bay_command;
-  _sb_m5_buildBayRoom(_lvl, _cmd.x, _cmd.y, _cmd.z, 15, 13, "minecraft:polished_deepslate", "minecraft:orange_concrete", "minecraft:orange_stained_glass");
-  for (let _sx = 2; _sx <= 4; _sx++) {
-    for (let _sz = 3; _sz <= 5; _sz++) {
-      _sb_m5_setBlock(_lvl, _cmd.x + _sx, _cmd.y, _cmd.z + _sz, (_sx === 3 && _sz === 4) ? "minecraft:beacon" : "minecraft:chiseled_deepslate");
-      _sb_m5_setBlock(_lvl, _cmd.x + _sx, _cmd.y + 1, _cmd.z + _sz, "minecraft:tinted_glass");
-    }
-  }
-  _sb_m5_setBlock(_lvl, _cmd.x + 11, _cmd.y, _cmd.z + 2, "minecraft:lectern");
-
-  // 2. Tactical-Green Armory Bay + anti-theft weapon benches in side bays
-  let _arm = _anchors.bay_armory;
-  _sb_m5_buildBayRoom(_lvl, _arm.x, _arm.y, _arm.z, 15, 13, "minecraft:deepslate_tiles", "minecraft:green_concrete", "minecraft:lime_stained_glass");
-  _sb_m5_setBlock(_lvl, _arm.x + 3, _arm.y, _arm.z + 3, "minecraft:smithing_table");
-  _sb_m5_setBlock(_lvl, _arm.x + 11, _arm.y, _arm.z + 3, "minecraft:anvil");
-  _sb_m5_setBlock(_lvl, _arm.x + 11, _arm.y, _arm.z + 6, "minecraft:lectern");
-
-  // 3. White-Red Medbay / Quartermaster Bay
-  let _med = _anchors.bay_medbay;
-  _sb_m5_buildBayRoom(_lvl, _med.x, _med.y, _med.z, 15, 13, "minecraft:white_concrete", "minecraft:red_concrete", "minecraft:red_stained_glass");
-  _sb_m5_setBlock(_lvl, _med.x + 3, _med.y - 1, _med.z + 4, "minecraft:red_concrete");
-  _sb_m5_setBlock(_lvl, _med.x + 3, _med.y, _med.z + 3, "minecraft:barrel");
-  _sb_m5_setBlock(_lvl, _med.x + 11, _med.y, _med.z + 3, "minecraft:lectern");
-
-  // 4. Yellow-Black Garage Bay + repair pit + gantry micro-upgrade
-  let _gar = _anchors.bay_garage;
-  _sb_m5_buildBayRoom(_lvl, _gar.x, _gar.y, _gar.z, 15, 13, "minecraft:black_concrete", "minecraft:yellow_concrete", "minecraft:orange_stained_glass");
-  for (let _px = _gar.x + 2; _px <= _gar.x + 4; _px++) {
-    for (let _pz = _gar.z + 4; _pz <= _gar.z + 7; _pz++) {
-      _sb_m5_setBlock(_lvl, _px, _gar.y - 1, _pz, "minecraft:polished_deepslate");
-    }
-  }
-  _sb_m5_setBlock(_lvl, _gar.x + 11, _gar.y, _gar.z + 3, "minecraft:lectern");
-  if (_wallLv >= 2) {
-    _sb_m5_setBlock(_lvl, _gar.x + 7, _gar.y + 4, _gar.z + 6, "minecraft:iron_bars");
-  }
-
-  // 5. Cyan Teleport Ring Bay
-  let _tp = _anchors.bay_teleport;
-  _sb_m5_buildBayRoom(_lvl, _tp.x, _tp.y, _tp.z, 15, 13, "minecraft:cyan_concrete", "minecraft:cyan_concrete", "minecraft:cyan_stained_glass");
-  _sb_m5_setBlock(_lvl, _tp.x + 7, _tp.y - 1, _tp.z + 6, "minecraft:sea_lantern");
-  _sb_m5_setBlock(_lvl, _tp.x + 11, _tp.y, _tp.z + 3, "minecraft:lectern");
+  let _lv = Math.max(0, Number(_wallLv !== undefined ? _wallLv : _p.getInt("sb_wall_lv")));
+  let _anchors = _sb_m5_resolveHqManifestAnchors(_p, _cx, _cy, _cz, _lv);
 
   // Preserve central HQ Beacon untouched at (cx, cy, cz)
   _sb_m5_setBlock(_lvl, _cx, _cy - 1, _cz, "minecraft:redstone_block");
   _sb_m5_setBlock(_lvl, _cx, _cy, _cz, "minecraft:beacon");
 
-  _p.putInt("sb_bays_built_lv", Math.max(1, Number(_wallLv || 1)));
-  _p.putInt("sb_hq_level", Math.max(1, Number(_wallLv || 1)));
+  _p.putInt("sb_bays_built_lv", Math.max(0, _lv));
+  _p.putInt("sb_hq_level", Math.max(0, _lv));
 
-  _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wallR, _anchors);
+  _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _lv, _wallR, _anchors, _p);
   _sb_m5_reseatBayStaff(_srv, _lvl, _p, _anchors);
   _sb_m5_syncAmbientCrew(_srv, _lvl, _p, _cx, _cy, _cz, _anchors);
 }
@@ -2256,9 +2206,10 @@ function _sb_m5_detectBayTerminalAt(_p, _bx, _by, _bz, _blkId) {
   let _cx = Number(_p.getInt("sb_core_x"));
   let _cy = Number(_p.getInt("sb_core_y"));
   let _cz = Number(_p.getInt("sb_core_z"));
-  let _anchors = _sb_m5_resolveHqManifestAnchors(_p, _cx, _cy, _cz, Math.max(1, _p.getInt("sb_wall_lv")));
+  let _anchors = _sb_m5_resolveHqManifestAnchors(_p, _cx, _cy, _cz, Math.max(0, _p.getInt("sb_wall_lv")));
   let _inBox = function (_a) {
-    return _bx >= _a.x && _bx <= _a.x + 15 && _bz >= _a.z && _bz <= _a.z + 13 && Math.abs(_by - _a.y) <= 5;
+    if (!_a) return false;
+    return _bx >= _a.minX && _bx <= _a.maxX && _bz >= _a.minZ && _bz <= _a.maxZ && Math.abs(_by - _a.y) <= 8;
   };
   if (_inBox(_anchors.bay_armory) || _blkId === "minecraft:smithing_table" || _blkId === "minecraft:anvil") return { type: "armory", opIdx: -1 };
   if (_inBox(_anchors.bay_medbay)) return { type: "quartermaster", opIdx: -1 };
@@ -2358,7 +2309,7 @@ function _sb_m5_handleTerminal(_player, _termType, _actionId, _payloadJson, _opI
       _p.putBoolean("sb_campaign_started", true);
       if (typeof _sb_cmdStart === "function") _sb_cmdStart(_srv, _p);
       let _cx = _p.getInt("sb_core_x"), _cy = _p.getInt("sb_core_y"), _cz = _p.getInt("sb_core_z");
-      _sb_m5_buildHqBays(_srv, _lvl, _p, Math.max(1, _p.getInt("sb_wall_lv")), 20);
+      _sb_m5_syncHqMechanismsAndStaff(_srv, _lvl, _p, Math.max(0, _p.getInt("sb_wall_lv")), typeof _sb_getWallRadius === "function" ? _sb_getWallRadius(_p.getInt("sb_wall_lv")) : 24);
       _sb_m5_actionMsg(_player, "§a[3×3 戰略沙盤] §f星殞戰役已正式啟動！(" + _cx + "," + _cy + "," + _cz + ")");
     } else if (_actionId === "upgrade_hq") {
       if (typeof _sb_executeUpgrade === "function") {
@@ -2381,7 +2332,7 @@ function _sb_m5_handleTerminal(_player, _termType, _actionId, _payloadJson, _opI
       }
       _p.putInt("sb_wall_lv", 5);
       _p.putInt("sb_hq_level", 5);
-      _sb_m5_buildHqBays(_srv, _lvl, _p, 5, 60);
+      _sb_m5_syncHqMechanismsAndStaff(_srv, _lvl, _p, 5, 70);
       _sb_m5_actionMsg(_player, "§6[戰略沙盤] §f已部署 Lv5 終局極限防衛要塞與發射井陣列！");
     } else if (_actionId === "next_zone_3600") {
       let _nextOffset = Number(_p.getInt("sb_zone_offset_m")) + 3600;
@@ -2568,7 +2519,7 @@ function _sb_m5_initHooksAndBindings() {
     _sb_m5HooksBound = true;
     if (Array.isArray(_SB_HOOKS.postHqBuild)) {
       _SB_HOOKS.postHqBuild.push(function (_srv, _lvl, _p, _wallLv, _wallR) {
-        _sb_m5_buildHqBays(_srv, _lvl, _p, _wallLv, _wallR);
+        _sb_m5_syncHqMechanismsAndStaff(_srv, _lvl, _p, _wallLv, _wallR);
       });
     }
     if (Array.isArray(_SB_HOOKS.postOutpostBuild)) {

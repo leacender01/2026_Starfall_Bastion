@@ -1332,7 +1332,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         elif args.mode == "visual_qa":
             wanted_shots = {s.strip() for s in args.shots.split(",") if s.strip()} or None
-            _write_live_status("visual_qa", 1, 2, "1080p 截圖與 4090 視覺審查中", "15 場景", started_ts)
+            _write_live_status("visual_qa", 1, 2, "1080p 截圖與 4090 視覺審查中", "14 場景 (VQA 2.0)", started_ts)
             vqa_report = run_visual_qa_pipeline(
                 analyze_only=args.analyze_only,
                 skip_vlm=args.skip_vlm,
@@ -1362,7 +1362,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             # Single-Server + Single-Prism One-Take Pipeline (Guardrail #19 Safe + Lazy Prism + Deferred T2-H5/T1-I5/T2-J5):
             # 1. Start ONE shared Server -> run T2-A4 while playerCount == 0.
-            # 2. Launch ONE Prism (only if S5 uncached or GUI cases selected): capture 15 VQA shots -> reset HQ/campaign -> run T1/T2/T3/S2 (RCON kick reconnect).
+            # 2. Launch ONE Prism (only if S5 uncached or GUI cases selected): capture 14 VQA 2.0 shots -> reset HQ/campaign -> run T1/T2/T3/S2 (RCON kick reconnect).
             # 3. Close single Prism + Guardrail #19 5.0s wait -> run 4090 VLM on GPU IN PARALLEL with CPU S1/S3/T1-I5/S4 -> settle S5, T2-H5, T2-J5.
             next_ver = get_next_patch_version()
             need_s5 = is_case_selected("S5", tier="T4")
@@ -1467,7 +1467,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         run_probe(shared_srv, f"give_starter {TEST_PLAYER_P1}")
 
                         if need_vqa_capture:
-                            _write_live_status("tier4", 2, 5, "單一 Prism 擷取 15 張 VQA 截圖", "1080p 實機擷取中", started_ts)
+                            _write_live_status("tier4", 2, 5, "單一 Prism 擷取 14 張 VQA 2.0 截圖", "1080p 實機擷取中", started_ts)
                             if is_dir(SCREENSHOTS_DIR):
                                 assert_not_protected_target(SCREENSHOTS_DIR)
                                 for fn in os.listdir(win_long_path(SCREENSHOTS_DIR)):
