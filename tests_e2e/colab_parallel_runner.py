@@ -60,7 +60,6 @@ DEFAULT_SESSION_NAME: str = "starfall-ultra-qa"
 DEFAULT_GPU_TIER: str = "A100"
 SUPPORTED_GPUS: tuple[str, ...] = ("A100", "H100", "G4", "L4", "T4")
 MAX_SINGLE_UPLOAD_BYTES: int = 9 * 1024 * 1024
-REMOTE_ROOT: str = "/content/sf_ws"
 COLAB_REPORT_PATH: Path = ARTIFACTS_DIR / "colab_parallel_report.json"
 
 _CREATE_NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)

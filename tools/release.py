@@ -280,7 +280,7 @@ def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
     proc = None
     skip_run = bool(colab_verified or skip_cached_fp)
     if not skip_run:
-        proc = run([PY, str(E2E_DIR / "run_e2e.py"), "--mode", "full", "--force-vqa"], check=False)
+        proc = run([PY, str(E2E_DIR / "run_e2e.py"), "--mode", "full-parallel"], check=False)
     for pth in (E2E_REPORT_PATH, VQA_REPORT_PATH):
         if not os.path.isfile(win_long_path(pth)) or (not skip_run and pth.stat().st_mtime < started):
             rc = proc.returncode if proc is not None else -1
@@ -337,11 +337,11 @@ def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
     print(f"[OK] Full E2E ({src_note}): {counts} VQA {vqa.get('captured_shots')}/{vqa.get('total_expected_shots')}")
 
 
-def hot_update_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
+def hot_update_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "", already_ran_in_parallel: bool = False) -> None:
     """In-game hot update success + rollback on an isolated server (tests_e2e/scenario_hot_update.py)."""
     started = time.time()
     proc = None
-    skip_run = bool(colab_verified or skip_cached_fp)
+    skip_run = bool(colab_verified or skip_cached_fp or already_ran_in_parallel)
     if not skip_run:
         proc = run([PY, str(E2E_DIR / "scenario_hot_update.py")], check=False)
     if not os.path.isfile(win_long_path(HOT_REPORT_PATH)) or (not skip_run and HOT_REPORT_PATH.stat().st_mtime < started):
@@ -465,7 +465,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[DRY-RUN] {mode_note}, archive VQA, tag {args.tag}, push and verify the GitHub release")
         return 0
     full_e2e(colab_verified=args.colab_verified, skip_cached_fp=skip_cached_fp)
-    hot_update_e2e(colab_verified=args.colab_verified, skip_cached_fp=skip_cached_fp)
+    hot_update_e2e(
+        colab_verified=args.colab_verified,
+        skip_cached_fp=skip_cached_fp,
+        already_ran_in_parallel=not bool(args.colab_verified or skip_cached_fp),
+    )
     stamp_verified_build_fingerprint(args.tag, fp_info)
     archive_vqa(args.tag)
     publish(args.tag, args.message or f"release {args.tag}")

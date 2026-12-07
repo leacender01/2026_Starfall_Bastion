@@ -23,7 +23,6 @@ def build_server_probe_js() -> str:
 
 def build_client_probe_js(
     *,
-    target_server: str = "127.0.0.1:25577",
     capture_visual_qa: bool = False,
     shot_ids: list[str] | set[str] | None = None,
 ) -> str:
@@ -39,7 +38,6 @@ def build_client_probe_js(
         )
     return (
         "// Ephemeral E2E client probe (auto-restored in finally)\n"
-        f"let _e2e_targetAddr = {json.dumps(target_server)};\n"
         f"let _e2e_captureEnabled = {cap_flag};\n"
         + body
     )

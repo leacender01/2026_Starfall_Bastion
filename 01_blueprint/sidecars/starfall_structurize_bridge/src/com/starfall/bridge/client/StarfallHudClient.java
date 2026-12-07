@@ -8,6 +8,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.toasts.ToastComponent;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -67,6 +73,10 @@ public final class StarfallHudClient {
     private static final List<ActivePing> ACTIVE_PINGS = new CopyOnWriteArrayList<>();
 
     private static boolean initialized = false;
+    private static final String E2E_AUTO_RECONNECT_ADDR = System.getProperty("starfall.e2e.autoReconnectAddr", "").trim();
+    private static int e2eReconnectWaitTicks = 0;
+    private static int e2eTitleConnectTicks = 0;
+    private static boolean e2eBootConnected = false;
     private static Field toastVisibleField = null;
     private static Field toastQueuedField = null;
     private static Field toastInstanceToastField = null;
@@ -282,7 +292,34 @@ public final class StarfallHudClient {
         ACTIVE_PINGS.removeIf(p -> p.expiresAtMs() <= now);
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) {
+        if (mc != null && !E2E_AUTO_RECONNECT_ADDR.isEmpty()
+                && (E2E_AUTO_RECONNECT_ADDR.startsWith("127.0.0.1:") || E2E_AUTO_RECONNECT_ADDR.startsWith("localhost:"))) {
+            if (mc.level != null) {
+                e2eReconnectWaitTicks = 0;
+                e2eTitleConnectTicks = 0;
+                e2eBootConnected = true;
+            } else if (mc.screen instanceof DisconnectedScreen) {
+                e2eReconnectWaitTicks++;
+                if (e2eReconnectWaitTicks >= 45) {
+                    e2eReconnectWaitTicks = 0;
+                    ServerAddress addr = ServerAddress.parseString(E2E_AUTO_RECONNECT_ADDR);
+                    ServerData sdata = new ServerData("StarfallE2E", E2E_AUTO_RECONNECT_ADDR, ServerData.Type.OTHER);
+                    ConnectScreen.startConnecting(new TitleScreen(), mc, addr, sdata, false, null);
+                }
+            } else if (!e2eBootConnected && (mc.screen instanceof TitleScreen || mc.screen instanceof JoinMultiplayerScreen)) {
+                e2eTitleConnectTicks++;
+                if (e2eTitleConnectTicks >= 40) {
+                    e2eTitleConnectTicks = 0;
+                    e2eBootConnected = true;
+                    ServerAddress addr = ServerAddress.parseString(E2E_AUTO_RECONNECT_ADDR);
+                    ServerData sdata = new ServerData("StarfallE2E", E2E_AUTO_RECONNECT_ADDR, ServerData.Type.OTHER);
+                    ConnectScreen.startConnecting(mc.screen, mc, addr, sdata, false, null);
+                }
+            } else {
+                e2eReconnectWaitTicks = 0;
+            }
+        }
+        if (mc != null && mc.player != null) {
             int pounce = ((IEntityExtension) (Object) mc.player).getPersistentData().getInt("sb_grab_ticks");
             if (pounce <= 0) {
                 pounce = ((IEntityExtension) (Object) mc.player).getPersistentData().getInt("sb_pounce_ticks");

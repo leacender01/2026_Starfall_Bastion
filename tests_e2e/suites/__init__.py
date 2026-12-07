@@ -145,7 +145,7 @@ def reset_shared_server_state(
     wait_until_update_idle(server, timeout_sec=12.0)
     if mock_update_srv is not None:
         try:
-            mock_update_srv.configure(version="0.22.0", status_code=200)
+            mock_update_srv.configure(version="0.22.0", status_code=200, clear_raw_body=True)
             mock_update_srv.requests.clear()
         except Exception:
             pass

@@ -53,7 +53,6 @@ PRESERVE_USER_RELPATHS: set[str] = {
     "config/defaultoptions/options.txt",
 }
 
-BUILD_META_REL = "config/starfall_build_meta.json"
 NEOFORGE_VERSION = "21.1.268"
 CLASSES = ("hot", "cold", "client", "ignore")
 
@@ -193,15 +192,3 @@ def compute_server_update_info(
         "server_mod_filenames": server_mod_filenames(pack_dir),
         "counts": counts,
     }
-
-
-def diff_update_class(old_files: dict[str, Any], new_files: dict[str, Any]) -> dict[str, Any]:
-    """Classify a release delta: 'hot' when only hot/client files changed, else 'cold'."""
-    changed: dict[str, list[str]] = {c: [] for c in CLASSES}
-    for rel in sorted(set(old_files) | set(new_files)):
-        o, n = old_files.get(rel), new_files.get(rel)
-        if o and n and o.get("sha256") == n.get("sha256"):
-            continue
-        cls = (n or o or {}).get("class", "cold")
-        changed[cls].append(rel)
-    return {"update_class": "cold" if changed["cold"] else "hot", "changed": changed}

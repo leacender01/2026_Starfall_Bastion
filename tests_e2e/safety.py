@@ -8,7 +8,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import py_compile
 import re
 import shutil
 import signal
@@ -883,9 +882,9 @@ def run_static_gate(root_dir: Path | None = None) -> dict[str, Any]:
             bad_ctrl = [(m.start() + 1, ord(m.group(0))) for m in _CTRL_CHAR_RE.finditer(src)]
             errors.append(f"{rel}: control chars {bad_ctrl[:5]}")
         try:
-            py_compile.compile(win_long_path(pf), doraise=True)
-        except py_compile.PyCompileError as exc:
-            errors.append(f"{rel}: py_compile error: {exc}")
+            compile(src, str(pf), "exec")
+        except SyntaxError as exc:
+            errors.append(f"{rel}: syntax compile error: {exc}")
             continue
         tree = ast.parse(src, filename=str(pf))
         undef = scan_undefined_symbols(tree)

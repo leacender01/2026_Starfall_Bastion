@@ -886,6 +886,7 @@ def run_tier2_suite(
             wait_server_ticks(srv, 45)
             wait_until_update_idle(srv)
             ust = run_probe(srv, "update_state")
+            mock_update_srv.configure(version="0.22.0", status_code=200, clear_raw_body=True)
             recent = "\n".join(srv.get_logs_since(cursor))
             ok = (len(mock_update_srv.requests) >= 1) and (not bool(ust["checking"])) and (not bool(ust["hasUpdate"]))
             return ok, f"http500_state={ust}, mock_hits={len(mock_update_srv.requests)}, log_has_err={'失敗' in recent or '500' in recent}"

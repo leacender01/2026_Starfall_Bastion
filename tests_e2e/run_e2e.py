@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -946,7 +947,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Starfall Bastion Isolated E2E & 4090 Visual QA Runner")
     parser.add_argument(
         "--mode",
-        choices=("static", "fast", "smoke", "tier1", "tier2", "tier3", "tier4", "visual_qa", "full"),
+        choices=("static", "fast", "smoke", "tier1", "tier2", "tier3", "tier4", "visual_qa", "full", "full-parallel"),
         default="smoke",
         help="Execution mode",
     )
@@ -988,7 +989,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         report_path = Path(args.report_path)
         if not report_path.is_absolute():
             report_path = TESTS_ROOT / report_path
-    elif args.mode == "full":
+    elif args.mode in ("full", "full-parallel"):
         report_path = E2E_REPORT_PATH
     else:
         report_path = ARTIFACTS_DIR / f"e2e_{args.mode}_report.json"
@@ -1062,7 +1063,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # 1b. Zero-second Ollama pre-flight (auto-starts idle daemon or aborts immediately before booting any Minecraft JVM)
     need_ollama_preflight = (not args.skip_vlm) and (
-        args.mode in ("visual_qa", "tier4")
+        args.mode in ("visual_qa", "tier4", "full-parallel")
         or (args.mode == "tier1" and is_case_selected("T1-J5", tier="T1"))
         or (
             args.mode == "full"
@@ -1088,6 +1089,179 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"[D:\\server SNAPSHOT] exists={d_before['exists']} immutable_files={len(d_before['immutable'])} "
         f"pid_2068_alive={d_before['pid_2068_alive']} isolated_port={args.port}/{args.rcon_port}"
     )
+
+    if args.mode == "full-parallel":
+        if str(TOOLS_DIR) not in sys.path:
+            sys.path.insert(0, str(TOOLS_DIR))
+        from suites import get_cached_ci_check_result
+        from utils import compute_build_fingerprint_info, compute_source_tree_sha256  # type: ignore[import-not-found]
+
+        par_t0 = time.time()
+        _stop_fast_daemon()
+        ci_ok, ci_detail = get_cached_ci_check_result()
+        if not ci_ok:
+            print(f"[FULL-PARALLEL] Static CI gate failed: {ci_detail}", file=sys.stderr)
+            return 1
+        os.environ["STARFALL_PREVERIFIED_CI_HASH"] = compute_source_tree_sha256(PACK_DIR)
+
+        if args.seed_layer0:
+            ensure_layer0_terrain_snapshot(tmp_dir=tmp_dir_arg, server_port=args.port, rcon_port=args.rcon_port)
+        ensure_clean_world_snapshot(tmp_dir=tmp_dir_arg, server_port=args.port, rcon_port=args.rcon_port)
+
+        sh_t1_path = ARTIFACTS_DIR / "_shard_t1_headless.json"
+        sh_t234_path = ARTIFACTS_DIR / "_shard_t234_headless.json"
+        for sp in (sh_t1_path, sh_t234_path):
+            if is_file(sp):
+                os.remove(win_long_path(sp))
+
+        self_py = str(Path(__file__).resolve())
+        hot_py = str(TESTS_ROOT / "scenario_hot_update.py")
+        shard_jobs: list[tuple[str, list[str]]] = [
+            (
+                "headless_t1",
+                [
+                    sys.executable,
+                    self_py,
+                    "--mode",
+                    "tier1",
+                    "--no-real-client",
+                    "--exclude-gui-cases",
+                    "--port",
+                    "25597",
+                    "--rcon-port",
+                    "25607",
+                    "--tmp-dir",
+                    str(TESTS_ROOT / "_tmp_w0"),
+                    "--clean-tmp",
+                    "--report-path",
+                    str(sh_t1_path),
+                    "--baseline-policy",
+                    args.baseline_policy,
+                ],
+            ),
+            (
+                "headless_t234",
+                [
+                    sys.executable,
+                    self_py,
+                    "--mode",
+                    "full",
+                    "--no-real-client",
+                    "--exclude-gui-cases",
+                    "--exclude-tiers",
+                    "T1,V1",
+                    "--port",
+                    "25617",
+                    "--rcon-port",
+                    "25627",
+                    "--tmp-dir",
+                    str(TESTS_ROOT / "_tmp_w1"),
+                    "--clean-tmp",
+                    "--report-path",
+                    str(sh_t234_path),
+                    "--baseline-policy",
+                    args.baseline_policy,
+                ],
+            ),
+            ("hot_update", [sys.executable, hot_py]),
+        ]
+
+        print("[FULL-PARALLEL] Wave 1: launching 3 parallel headless workers (headless_t1, headless_t234, hot_update)...", flush=True)
+        child_env = os.environ.copy()
+        wave1_rc: dict[str, int] = {}
+
+        def _run_shard_job(name_cmd: tuple[str, list[str]]) -> tuple[str, int, float, str]:
+            jname, jcmd = name_cmd
+            jt0 = time.monotonic()
+            proc = subprocess.run(
+                jcmd,
+                cwd=str(PACK_DIR),
+                env=child_env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            tail = "\n".join((proc.stdout + "\n" + proc.stderr).strip().splitlines()[-8:])
+            return jname, proc.returncode, round(time.monotonic() - jt0, 2), tail
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futs = [pool.submit(_run_shard_job, item) for item in shard_jobs]
+            for fut in as_completed(futs):
+                jname, jrc, jelapsed, jtail = fut.result()
+                wave1_rc[jname] = jrc
+                print(f"[FULL-PARALLEL] Wave 1 '{jname}' finished in {jelapsed}s (rc={jrc})", flush=True)
+                if jrc != 0:
+                    print(f"  [{jname} tail]\n{jtail}", file=sys.stderr, flush=True)
+
+        seeded_results: list[dict[str, Any]] = []
+        for sp in (sh_t1_path, sh_t234_path):
+            if is_file(sp):
+                obj = read_json_utf8(sp)
+                if isinstance(obj, dict) and isinstance(obj.get("results"), list):
+                    seeded_results.extend(r for r in obj["results"] if isinstance(r, dict) and r.get("test_id"))
+                os.remove(win_long_path(sp))
+
+        write_json_utf8(report_path, {"mode": "full-parallel-seed", "results": seeded_results})
+        print(
+            f"[FULL-PARALLEL] Wave 2: seeded {len(seeded_results)} headless results -> launching Single-Prism --remaining GUI/VQA pass...",
+            flush=True,
+        )
+        rem_cmd = [
+            sys.executable,
+            self_py,
+            "--mode",
+            "full",
+            "--remaining",
+            "--port",
+            str(args.port),
+            "--rcon-port",
+            str(args.rcon_port),
+            "--tmp-dir",
+            str(tmp_dir_arg),
+            "--report-path",
+            str(report_path),
+            "--baseline-policy",
+            args.baseline_policy,
+        ]
+        if args.force_vqa:
+            rem_cmd.append("--force-vqa")
+        if args.skip_vlm:
+            rem_cmd.append("--skip-vlm")
+        if args.no_real_client:
+            rem_cmd.append("--no-real-client")
+        if args.clean_tmp:
+            rem_cmd.append("--clean-tmp")
+        rem_proc = subprocess.run(rem_cmd, cwd=str(PACK_DIR), env=child_env)
+
+        d_after_par = verify_d_server_untouched(d_before)
+        wall_sec = round(time.time() - par_t0, 2)
+        fp_stamps_par = compute_build_fingerprint_info(PACK_DIR)
+        if is_file(report_path):
+            final_rep = read_json_utf8(report_path)
+            if isinstance(final_rep, dict):
+                final_rep["mode"] = "full-parallel"
+                final_rep["total_elapsed_sec"] = wall_sec
+                final_rep["d_server_integrity"] = d_after_par
+                final_rep["build_fingerprint"] = fp_stamps_par["build_fingerprint"]
+                final_rep["source_tree_sha256"] = fp_stamps_par["source_tree_sha256"]
+                write_json_utf8(report_path, final_rep)
+
+        hot_rep_path = ARTIFACTS_DIR / "hot_update_report.json"
+        if wave1_rc.get("hot_update") == 0 and is_file(hot_rep_path):
+            hot_obj = read_json_utf8(hot_rep_path)
+            if isinstance(hot_obj, dict) and hot_obj.get("ok"):
+                hot_obj["build_fingerprint"] = fp_stamps_par["build_fingerprint"]
+                hot_obj["source_tree_sha256"] = fp_stamps_par["source_tree_sha256"]
+                write_json_utf8(hot_rep_path, hot_obj)
+
+        all_ok = (rem_proc.returncode == 0) and (wave1_rc.get("hot_update") == 0) and bool(d_after_par["ok"])
+        print(
+            f"\n[FULL-PARALLEL SUMMARY] ok={all_ok} rem_rc={rem_proc.returncode} "
+            f"wave1_rc={wave1_rc} total_wall={wall_sec}s d_server_ok={d_after_par['ok']}",
+            flush=True,
+        )
+        return 0 if all_ok else 1
 
     all_results: list[dict[str, Any]] = []
     vqa_report: dict[str, Any] | None = None
@@ -1626,7 +1800,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     fp_stamps = compute_build_fingerprint_info(PACK_DIR)
     # If cached VQA report is valid (via S5 cache hit or --only-failed/--remaining with intact capture_manifest), refresh its stamps cleanly
     vqa_eff = vqa_report if vqa_report is not None else (load_cached_visual_qa_report() if (args.mode == "full" and summary["ok"]) else None)
-    if args.mode == "full" and vqa_eff is not None and bool(vqa_eff.get("ok")) and is_file(VISUAL_QA_REPORT_PATH):
+    if (
+        args.mode == "full"
+        and report_path.resolve() == E2E_REPORT_PATH.resolve()
+        and vqa_eff is not None
+        and bool(vqa_eff.get("ok"))
+        and is_file(VISUAL_QA_REPORT_PATH)
+    ):
         try:
             vqa_disk = read_json_utf8(VISUAL_QA_REPORT_PATH)
             if isinstance(vqa_disk, dict) and bool(vqa_disk.get("ok")):

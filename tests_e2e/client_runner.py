@@ -115,6 +115,7 @@ def _sanitize_instance_cfg_bytes(raw: Optional[bytes]) -> Optional[bytes]:
     is_dirty = (
         "-Dstarfall.tests_e2e=1" in text
         or "-Dstarfall.e2e.run_id=" in text
+        or "-Dstarfall.e2e.autoReconnectAddr=" in text
         or "OverrideCommands=false" in text
         or "PreLaunchCommand=" not in text
     )
@@ -458,7 +459,10 @@ class PrismClientRunner:
                 new_lines.append("OverrideCommands=false")
                 seen_override = True
             if not seen_jvm:
-                new_lines.append(f'JvmArgs="-XX:+UseG1GC -Dstarfall.tests_e2e=1 -Dstarfall.e2e.run_id={self.run_id}"')
+                new_lines.append(
+                    f'JvmArgs="-XX:+UseG1GC -Dstarfall.tests_e2e=1 -Dstarfall.e2e.run_id={self.run_id} '
+                    f'-Dstarfall.e2e.autoReconnectAddr={self.server_addr}"'
+                )
                 seen_jvm = True
             if not seen_owin:
                 new_lines.append("OverrideWindow=true")
@@ -489,7 +493,10 @@ class PrismClientRunner:
                     seen_override = True
                     continue
                 if ln.startswith("JvmArgs="):
-                    new_lines.append(f'JvmArgs="-XX:+UseG1GC -Dstarfall.tests_e2e=1 -Dstarfall.e2e.run_id={self.run_id}"')
+                    new_lines.append(
+                        f'JvmArgs="-XX:+UseG1GC -Dstarfall.tests_e2e=1 -Dstarfall.e2e.run_id={self.run_id} '
+                        f'-Dstarfall.e2e.autoReconnectAddr={self.server_addr}"'
+                    )
                     seen_jvm = True
                     continue
                 if ln.startswith("OverrideWindow="):
@@ -620,7 +627,6 @@ class PrismClientRunner:
             write_text_utf8(
                 probe_path,
                 build_client_probe_js(
-                    target_server=self.server_addr,
                     capture_visual_qa=capture_visual_qa,
                     shot_ids=shot_ids,
                 ),

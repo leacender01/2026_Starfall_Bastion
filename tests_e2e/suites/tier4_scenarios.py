@@ -206,7 +206,7 @@ def run_s4_on_server(
     def s4_r3_update() -> tuple[bool, str]:
         d_before = snapshot_d_server()
         wait_until_update_idle(srv)
-        mock_update_srv.configure(version=next_ver, status_code=200)
+        mock_update_srv.configure(version=next_ver, status_code=200, clear_raw_body=True)
         r = run_probe(srv, f"update_url_test {mock_update_srv.manifest_url}")
         if not r["started"]:
             d_after = verify_d_server_untouched(d_before)
@@ -216,11 +216,17 @@ def run_s4_on_server(
         wait_until_update_idle(srv)
         run_probe(srv, f"set_update_meta_url {mock_update_srv.manifest_url} reset")
         cursor_upd = srv.log_cursor()
-        upd_resp = srv.rcon_command("bastion update check")
-        time.sleep(1.5)
-        wait_server_ticks(srv, 45)
-        wait_until_update_idle(srv)
-        ust = run_probe(srv, "update_state")
+        upd_resp = ""
+        ust: dict[str, Any] = {}
+        for _ in range(4):
+            wait_until_update_idle(srv)
+            upd_resp = srv.rcon_command("bastion update check")
+            time.sleep(1.0)
+            wait_server_ticks(srv, 45)
+            wait_until_update_idle(srv)
+            ust = run_probe(srv, "update_state")
+            if bool(ust.get("hasUpdate")) and ust.get("announcedVersion") == next_ver:
+                break
         banner_line = srv.wait_for_log(r"星殞雲端更新|" + next_ver.replace(".", r"\."), timeout=2.0, since_cursor=cursor_upd)
         detected_update = (
             bool(ust["hasUpdate"])

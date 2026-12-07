@@ -1,5 +1,4 @@
 let _e2e_tick = 0;
-let _e2e_connectTriggered = false;
 let _e2e_joinedOnce = false;
 let _e2e_shotIdx = -1;
 let _e2e_shotStage = 0;
@@ -9,7 +8,6 @@ let _e2e_joinTick = 0;
 let _e2e_allShotsDone = false;
 let _e2e_deathWait = 0;
 let _e2e_finishWait = 0;
-let _e2e_reconnectWait = 0;
 let _e2e_prevX = 0;
 let _e2e_prevZ = 0;
 
@@ -242,39 +240,6 @@ ClientEvents.tick(_ev => {
       }
     } else {
       _e2e_deathWait = 0;
-    }
-
-    // Fallback direct connect from TitleScreen/JoinMultiplayer, OR auto-reconnect from DisconnectedScreen
-    if (!_mc.level && _mc.screen != null) {
-      let _sCls = String(_mc.screen);
-      if (!_e2e_connectTriggered && _e2e_tick > 80 && (_sCls.indexOf("TitleScreen") !== -1 || _sCls.indexOf("JoinMultiplayerScreen") !== -1)) {
-        _e2e_connectTriggered = true;
-        console.info("[E2E_CLI] Auto-connecting to " + _e2e_targetAddr);
-        let _ConnectScreen = Java.loadClass("net.minecraft.client.gui.screens.ConnectScreen");
-        let _ServerAddress = Java.loadClass("net.minecraft.client.multiplayer.resolver.ServerAddress");
-        let _ServerData = Java.loadClass("net.minecraft.client.multiplayer.ServerData");
-        let _ServerType = Java.loadClass("net.minecraft.client.multiplayer.ServerData$Type");
-        let _addr = _ServerAddress.parseString(_e2e_targetAddr);
-        let _sdata = new _ServerData("StarfallE2E", _e2e_targetAddr, _ServerType.OTHER);
-        _ConnectScreen.startConnecting(_mc.screen, _mc, _addr, _sdata, false, null);
-      } else if ((_e2e_joinedOnce || _e2e_connectTriggered || _e2e_tick > 80) && _sCls.indexOf("DisconnectedScreen") !== -1) {
-        _e2e_reconnectWait++;
-        if (_e2e_reconnectWait >= 120) {
-          _e2e_reconnectWait = 0;
-          console.info("[E2E_CLI] Reconnecting from DisconnectedScreen to " + _e2e_targetAddr);
-          let _ConnectScreen2 = Java.loadClass("net.minecraft.client.gui.screens.ConnectScreen");
-          let _ServerAddress2 = Java.loadClass("net.minecraft.client.multiplayer.resolver.ServerAddress");
-          let _ServerData2 = Java.loadClass("net.minecraft.client.multiplayer.ServerData");
-          let _ServerType2 = Java.loadClass("net.minecraft.client.multiplayer.ServerData$Type");
-          let _addr2 = _ServerAddress2.parseString(_e2e_targetAddr);
-          let _sdata2 = new _ServerData2("StarfallE2E", _e2e_targetAddr, _ServerType2.OTHER);
-          _ConnectScreen2.startConnecting(_mc.screen, _mc, _addr2, _sdata2, false, null);
-        }
-      } else {
-        _e2e_reconnectWait = 0;
-      }
-    } else {
-      _e2e_reconnectWait = 0;
     }
 
     if (_mc.level && _mc.player) {
