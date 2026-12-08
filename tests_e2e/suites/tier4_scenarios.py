@@ -93,7 +93,7 @@ def run_s1_s3_on_server(shared_srv: IsolatedServerManager) -> list[dict[str, Any
         ):
             run_probe(shared_srv, f"upgrade {TEST_PLAYER_P1} {kind}")
 
-        run_probe(shared_srv, f"miner_call {TEST_PLAYER_P1} R1_N true")
+        run_probe(shared_srv, f"mining_op_upgrade {TEST_PLAYER_P1} starter true")
         st_pre = run_probe(shared_srv, "state")
         shared_srv.rcon_command(
             f"forceload add {st_pre['sb_core_x'] - 96} {st_pre['sb_core_z'] - 96} "

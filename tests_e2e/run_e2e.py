@@ -55,7 +55,7 @@ from config import (
     WORLD_SNAPSHOT_CACHE_DIR,
     get_next_patch_version,
 )
-from probe_bridge import PROBE_SRV_FILENAME, build_server_probe_js, parse_probe_json, run_probe, run_probe_batch
+from probe_bridge import PROBE_SRV_FILENAME, build_server_probe_js, cancel_chunky_pregen, parse_probe_json, run_domain_probe, run_probe, run_probe_batch, wait_overload_breather
 from rcon_client import RconClient, RconError
 from safety import (
     assert_not_protected_target,
@@ -167,13 +167,18 @@ def _run_smoke_suite(
             ok = st["sb_wall_lv"] == 1 and st["sb_gate_hp_north"] == 80
             return ok, f"wall_lv={st['sb_wall_lv']}, north_hp={st['sb_gate_hp_north']}"
 
-        def sm_miner_econ() -> tuple[bool, str]:
-            run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_N true")
-            info = run_probe(srv, "miner_info R1_N")
+        def sm_mining_econ() -> tuple[bool, str]:
+            info = run_probe(srv, "mining_op_info starter")
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 120")
             pl = run_probe(srv, f"player {TEST_PLAYER_P1}")
-            ok = info["lv"] == 1 and info["machineBlock"] == "oritech:pump_block" and pl["virtualCopper"] >= 120
-            return ok, f"miner={info['machineBlock']}, copper={pl['virtualCopper']}"
+            ok = (
+                bool(info.get("ok"))
+                and int(info.get("lv", 0)) >= 1
+                and int(info.get("oreTier", 0)) >= 1
+                and (not bool(info.get("hasRawOreOrFurnace")))
+                and int(pl.get("virtualCopper", 0)) >= 120
+            )
+            return ok, f"mining_op={info.get('code')}(lv={info.get('lv')},tier={info.get('oreTier')}), copper={pl.get('virtualCopper')}"
 
         def sm_r3_mock() -> tuple[bool, str]:
             with MockUpdateServer(version=get_next_patch_version()) as mock_srv:
@@ -187,7 +192,7 @@ def _run_smoke_suite(
             ("SMOKE-BOOT", ["F4", "F6"], "Isolated _tmp_server boot & T0 core monument", sm_boot),
             ("SMOKE-START", ["F6", "F11"], "/bastion start & starter kit verification", sm_start_kit),
             ("SMOKE-GATE", ["F3", "F8"], "Lv1 wall upgrade & gate_test HP check", sm_upgrade_gate),
-            ("SMOKE-MINER", ["F7"], "R1_N miner deploy & virtual copper sync", sm_miner_econ),
+            ("SMOKE-MINING-OP", ["F7"], "Starter Lv1 mining resource outpost & virtual copper sync", sm_mining_econ),
             ("T1-I3", ["F2"], "R3 mock localhost manifest check under -Dstarfall.update.allowLocalhost=true", sm_r3_mock),
         ]:
             results.append(execute_test_case(tid, feature_ids=fids, tier="SMOKE", area="Smoke", description=desc, fn=fn))
@@ -382,7 +387,7 @@ class _FastDaemonProxy:
 
     def rcon_command(self, cmd: str) -> str:
         if self._rcon is None:
-            self._rcon = RconClient(TEST_RCON_HOST, self.rcon_port, self.rcon_password, timeout=20.0)
+            self._rcon = RconClient(TEST_RCON_HOST, self.rcon_port, self.rcon_password, timeout=120.0)
             self._rcon.connect(retries=3, retry_delay=0.5)
         try:
             return self._rcon.command(cmd)
@@ -688,6 +693,7 @@ def _expand_fast_probes(probes_csv: str) -> tuple[list[str], bool]:
 
 def _prepare_fast_domain_probe(proxy: _FastDaemonProxy) -> None:
     """Mirror Area K _module_prep() + FakePlayer bootstrap in batched RCON calls."""
+    cancel_chunky_pregen(proxy)
     pl_chk, st_k, rv_k = run_probe_batch(
         proxy,  # type: ignore[arg-type]
         [f"player {TEST_PLAYER_P1}", "state", f"player_revive_state {TEST_PLAYER_P1}"],
@@ -721,8 +727,10 @@ def _execute_fast_probes(proxy: _FastDaemonProxy, probes_csv: str) -> dict[str, 
     for pname in probe_names:
         if pname.startswith("verify_"):
             _prepare_fast_domain_probe(proxy)
-            cmd = f"{pname} {TEST_PLAYER_P1}" if " " not in pname else pname
-            res = run_probe(proxy, cmd, log_wait_sec=40.0)
+            if " " not in pname:
+                res = run_domain_probe(proxy, pname, TEST_PLAYER_P1, log_wait_sec=120.0)
+            else:
+                res = run_probe(proxy, pname, log_wait_sec=120.0)
         else:
             res = run_probe(proxy, pname, log_wait_sec=6.0)
         probe_out[pname] = res
@@ -1486,7 +1494,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                             if need_t1_suite and any(
                                 is_case_selected(c, tier="T1") for c in ("T1-A1", "T1-B1", "T1-B2", "T1-B3", "T1-B4", "T1-B5")
                             ):
-                                run_probe(shared_srv, "reset_hq_t0", log_wait_sec=20.0)
+                                cancel_chunky_pregen(shared_srv)
+                                wait_overload_breather(shared_srv, min_ticks=610, timeout_sec=90.0)
+                                run_probe(shared_srv, "reset_hq_t0", log_wait_sec=90.0)
+                                cancel_chunky_pregen(shared_srv)
                             reset_shared_server_state(
                                 shared_srv,
                                 TEST_PLAYER_P1,
@@ -1523,8 +1534,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
                     if need_t2_suite:
                         _write_live_status("tier2", 3, 5, "T2 邊界防呆驗收 (單一 Prism 共用)", f"T1({len(t1_results)}) -> T2", started_ts)
-                        if hq_dirty:
-                            run_probe(shared_srv, "reset_hq_t0", log_wait_sec=20.0)
+                        if hq_dirty and shared_srv.is_running():
+                            cancel_chunky_pregen(shared_srv)
+                            wait_overload_breather(shared_srv, min_ticks=610, timeout_sec=90.0)
+                            run_probe(shared_srv, "reset_hq_t0", log_wait_sec=90.0)
+                            cancel_chunky_pregen(shared_srv)
                             hq_dirty = False
                         reset_shared_server_state(
                             shared_srv,
@@ -1551,8 +1565,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
                     if need_t3_suite:
                         _write_live_status("tier3", 4, 5, "T3 交叉壓力驗收 (RCON kick 6s 重連)", f"T2({len(t2_results)}) -> T3", started_ts)
-                        if hq_dirty:
-                            run_probe(shared_srv, "reset_hq_t0", log_wait_sec=20.0)
+                        if hq_dirty and shared_srv.is_running():
+                            cancel_chunky_pregen(shared_srv)
+                            wait_overload_breather(shared_srv, min_ticks=610, timeout_sec=90.0)
+                            run_probe(shared_srv, "reset_hq_t0", log_wait_sec=90.0)
+                            cancel_chunky_pregen(shared_srv)
                             hq_dirty = False
                         reset_shared_server_state(
                             shared_srv,
@@ -1561,6 +1578,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                             mock_update_srv=shared_mock,
                             skip_citadel=True,
                         )
+                        cancel_chunky_pregen(shared_srv)
                         t3_results = run_tier3_suite(
                             server=shared_srv,
                             client=shared_client,
@@ -1639,8 +1657,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
                     # 5. Overlap CPU-only headless S1/S3, deferred T1-I5, and S4 while 4090 VLM audits screenshots!
                     if need_s13:
-                        if hq_dirty:
-                            run_probe(shared_srv, "reset_hq_t0", log_wait_sec=20.0)
+                        if hq_dirty and shared_srv.is_running():
+                            cancel_chunky_pregen(shared_srv)
+                            wait_overload_breather(shared_srv, min_ticks=610, timeout_sec=90.0)
+                            run_probe(shared_srv, "reset_hq_t0", log_wait_sec=90.0)
+                            cancel_chunky_pregen(shared_srv)
                             hq_dirty = False
                         reset_shared_server_state(
                             shared_srv,

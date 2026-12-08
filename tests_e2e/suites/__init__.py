@@ -140,7 +140,7 @@ def reset_shared_server_state(
     skip_citadel: bool = True,
 ) -> None:
     """Cleanly isolate shared server state between merged T1 -> T2 -> T3 -> S2 suites."""
-    from probe_bridge import run_probe, run_probe_batch, wait_until_update_idle
+    from probe_bridge import cancel_chunky_pregen, run_probe, run_probe_batch, wait_until_update_idle
 
     wait_until_update_idle(server, timeout_sec=12.0)
     if mock_update_srv is not None:
@@ -160,6 +160,7 @@ def reset_shared_server_state(
     except Exception:
         pass
     wait_server_ticks(server, 6)
+    cancel_chunky_pregen(server)
     try:
         server.rcon_command(f"effect clear {player_name}")
         server.rcon_command(f"effect give {player_name} minecraft:resistance 1200 4 true")

@@ -67,6 +67,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
@@ -189,6 +190,7 @@ public class StarfallStructurizeBridge {
         NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onPlayerRespawn);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onBreakSpeed);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarfallStructurizeBridge::onServerStoppingFlush);
         StarfallVirtualAmmo.init();
         StarfallVirtualEconomy.init();
         StarfallHordeSwarm.init();
@@ -1616,6 +1618,12 @@ public class StarfallStructurizeBridge {
         if (event.getLevel() == null || event.getLevel().isClientSide()) return;
         if (event.getEntity() instanceof Mob mob) {
             sanitizeRecruitGoals(mob);
+        }
+    }
+
+    private static void onServerStoppingFlush(ServerStoppingEvent event) {
+        if (event != null && event.getServer() != null) {
+            StarfallWarfrontStore.saveNow(event.getServer());
         }
     }
 

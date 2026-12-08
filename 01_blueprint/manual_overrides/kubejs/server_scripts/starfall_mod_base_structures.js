@@ -233,6 +233,7 @@ function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
             if (_vp.getX() === _bx && _vp.getY() === _by && _vp.getZ() === _bz) continue;
             let _vst = _sb_lvl.getBlockState(_vp);
             if (_vst && !_vst.isAir()) {
+              if (_vst.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _vp);
               _sb_lvl.setBlock(_vp, _Blocks.AIR.defaultBlockState(), 50);
             }
           }
@@ -1006,6 +1007,8 @@ function _sb_buildB1BunkerV2(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz) {
           _sb_safeSetBlock(_sb_lvl, _wx, _sb_cy + _dy, _wz, _isCol ? "oritech:carbon_plating_block" : "ae2:sky_stone_brick", "minecraft:deepslate_bricks");
         } else {
           _mp.set(_wx, _sb_cy + _dy, _wz);
+          let _stB1 = _sb_lvl.getBlockState(_mp);
+          if (_stB1.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _mp);
           _sb_lvl.setBlock(_mp, _n.AIR, 50);
         }
       }
@@ -1026,6 +1029,8 @@ function _sb_buildB1BunkerV2(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz) {
           _sb_safeSetBlock(_sb_lvl, _wxA, _sb_cy + _dyA, _wzA, "ae2:sky_stone_brick", "minecraft:deepslate_bricks");
         } else {
           _mp.set(_wxA, _sb_cy + _dyA, _wzA);
+          let _stA1 = _sb_lvl.getBlockState(_mp);
+          if (_stA1.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _mp);
           _sb_lvl.setBlock(_mp, _n.AIR, 50);
         }
       }
@@ -1038,6 +1043,8 @@ function _sb_buildB1BunkerV2(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz) {
     let _clrTop = (_step <= 4) ? (_sb_cy + 2) : (_sb_cy - 2);
     for (let _clr = _sy + 1; _clr <= _clrTop; _clr++) {
       _mp.set(_sb_cx + 10, _clr, _sz);
+      let _stSt = _sb_lvl.getBlockState(_mp);
+      if (_stSt.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _mp);
       _sb_lvl.setBlock(_mp, _n.AIR, 50);
     }
     _sb_srv.runCommandSilent("setblock " + (_sb_cx + 10) + " " + _sy + " " + _sz + " minecraft:polished_deepslate_stairs[facing=north]");
@@ -1099,6 +1106,8 @@ function _sb_buildB1AE2Room(_sb_srv, _sb_lvl, _sb_p) {
       _sb_safeSetBlock(_sb_lvl, _dx + _ax, _by - 1, _bz + _az, "ae2:sky_stone_block", "minecraft:polished_deepslate");
       for (let _ay = 0; _ay <= 3; _ay++) {
         _mp.set(_dx + _ax, _by + _ay, _bz + _az);
+        let _stAe = _sb_lvl.getBlockState(_mp);
+        if (_stAe.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _mp);
         _sb_lvl.setBlock(_mp, _n.AIR, 50);
       }
     }
@@ -1139,6 +1148,9 @@ function _sb_buildB1AE2Room(_sb_srv, _sb_lvl, _sb_p) {
   } catch (_eAe) {
     console.warn("[StarfallBastion] AE2 setup warning: " + _eAe);
     return false;
+  }
+  if (typeof _sb_sweepStrayBuildDrops === "function") {
+    _sb_sweepStrayBuildDrops(_sb_lvl, _dx, _by, _bz, 16, true);
   }
   _sb_p.putBoolean("sb_ae2_unlocked", true);
   return true;
@@ -1190,21 +1202,431 @@ function _sb_ensureAe2DriveCells(_sb_lvl, _dx, _dy, _dz, _cellId, _minCells) {
   }
 }
 
-function _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p) {
-  if (!_sb_lvl || !_sb_p || typeof _sb_getAllOreNodes !== "function" || typeof _sb_buildMiningRigStructure !== "function") return;
-  try {
-    let _nodes = _sb_getAllOreNodes(_sb_p);
-    for (let _i = 0; _i < _nodes.length; _i++) {
-      let _nd = _nodes[_i];
-      if (!_nd || _nd.tier !== "inner") continue;
-      let _lv = _sb_p.getInt("sb_rig_lv_" + _nd.id);
-      if (_lv <= 0) continue;
-      let _rx = _sb_p.getInt("sb_rig_x_" + _nd.id);
-      let _ry = _sb_p.getInt("sb_rig_y_" + _nd.id);
-      let _rz = _sb_p.getInt("sb_rig_z_" + _nd.id);
-      _sb_buildMiningRigStructure(_sb_srv, _sb_lvl, _nd, _rx, _ry, _rz, _lv, true);
+function _sb_selectHqSite3Mode(_sb_lvl, _originX, _originZ, _preferredMode) {
+  let _ox = Math.floor(Number(_originX || 0));
+  let _oz = Math.floor(Number(_originZ || 0));
+  let _pref = String(_preferredMode || "auto").toLowerCase();
+  let _Scanner = null;
+  try { _Scanner = _sb_cls("com.starfall.bridge.StarfallNoiseScanner"); } catch (_eSc) {}
+
+  let _fallbackY = 64;
+  if (_Scanner && _sb_lvl) {
+    try {
+      let _colRaw = String(_Scanner.sampleColumnJson(_sb_lvl, _ox, _oz) || "");
+      let _col0 = _colRaw ? JSON.parse(_colRaw) : null;
+      if (_col0 && _col0.surfaceKind === 0) _fallbackY = Math.max(63, Math.min(180, Number(_col0.worldSurfaceY || 64)));
+    } catch (_eC0) {}
+  }
+
+  let _cands = [];
+  if (_Scanner && _sb_lvl) {
+    try {
+      let _rawC = String(_Scanner.findCandidateSitesJson(_sb_lvl, _ox, _oz, 0, 220, 24, _pref) || "[]");
+      let _parsedC = JSON.parse(_rawC);
+      if (Array.isArray(_parsedC)) _cands = _parsedC;
+    } catch (_eCands) {}
+  }
+
+  // Fallback direct single-best query if candidate list empty
+  if (_cands.length === 0 && _Scanner && _sb_lvl) {
+    try {
+      let _bestRaw = String(_Scanner.findBestSiteJson(_sb_lvl, _ox, _oz, 0, 220, 24, _pref) || "");
+      let _bestObj = _bestRaw ? JSON.parse(_bestRaw) : null;
+      if (_bestObj && _bestObj.x !== undefined) _cands.push(_bestObj);
+    } catch (_eBest) {}
+  }
+
+  let _pick = null;
+  if (_cands.length > 0) {
+    if (_pref === "sea") {
+      let _seaList = _cands.filter(function (c) { return c && (Number(c.surfaceKind) === 1 || Number(c.waterRatio || 0) >= 0.65); });
+      if (_seaList.length > 0) {
+        _seaList.sort(function (a, b) { return Number(b.waterRatio || 0) - Number(a.waterRatio || 0); });
+        _pick = _seaList[0];
+        _pick.mode = "sea";
+      }
+    } else if (_pref === "mountain") {
+      let _mntList = _cands.filter(function (c) { return c && Number(c.surfaceKind) === 0 && Number(c.waterRatio || 0) < 0.25; });
+      if (_mntList.length > 0) {
+        _mntList.sort(function (a, b) { return Number(b.y || 64) - Number(a.y || 64); });
+        _pick = _mntList[0];
+        _pick.mode = "mountain";
+      }
     }
-  } catch (_eRir) {}
+
+    if (!_pick) {
+      // Plains priority: flattest site (lowest variance) within same radius ring
+      let _dryList = _cands.filter(function (c) { return c && Number(c.surfaceKind) === 0 && Number(c.waterRatio || 0) < 0.25; });
+      if (_dryList.length > 0) {
+        _dryList.sort(function (a, b) {
+          let _ringA = Math.floor(Number(a.dist || 0) / 64);
+          let _ringB = Math.floor(Number(b.dist || 0) / 64);
+          if (_ringA !== _ringB) return _ringA - _ringB;
+          let _va = Number(a.variance !== undefined ? a.variance : 99);
+          let _vb = Number(b.variance !== undefined ? b.variance : 99);
+          if (Math.abs(_va - _vb) > 0.25) return _va - _vb;
+          return Number(a.dist || 0) - Number(b.dist || 0);
+        });
+        _pick = _dryList[0];
+        if (!_pick.mode) _pick.mode = (Number(_pick.variance || 0) >= 4.5 || Number(_pick.y || 64) >= 92) ? "mountain" : "plains";
+      } else if (_pref === "auto" || _pref === "sea") {
+        let _seaAny = _cands.filter(function (c) { return c && (Number(c.surfaceKind) === 1 || Number(c.waterRatio || 0) >= 0.65); });
+        if (_seaAny.length > 0) {
+          _pick = _seaAny[0];
+          _pick.mode = "sea";
+        }
+      }
+      if (!_pick) _pick = _cands[0];
+    }
+  }
+
+  if (!_pick) {
+    return {
+      x: _ox, y: _fallbackY, z: _oz,
+      mode: (_pref === "sea" || _pref === "mountain") ? _pref : "plains",
+      variance: 0, waterRatio: 0, seaLevel: 63
+    };
+  }
+
+  let _mode = String(_pick.mode || "plains").toLowerCase();
+  if (_mode !== "plains" && _mode !== "mountain" && _mode !== "sea") _mode = "plains";
+  let _seaLv = Number(_pick.seaLevel || 63);
+  let _y = (_mode === "sea")
+    ? Math.max(_seaLv + 2, 65)
+    : Math.max(_seaLv, Math.min(180, Math.round(Number(_pick.y || _fallbackY))));
+
+  return {
+    x: Math.round(Number(_pick.x || _ox)),
+    y: _y,
+    z: Math.round(Number(_pick.z || _oz)),
+    mode: _mode,
+    variance: Number(_pick.variance || 0),
+    waterRatio: Number(_pick.waterRatio || 0),
+    seaLevel: _seaLv
+  };
+}
+
+function _sb_buildMountainRetainingTerraces(_sb_lvl, _cx, _cy, _cz, _r) {
+  if (!_sb_lvl) return;
+  let _Scanner = null;
+  try { _Scanner = _sb_cls("com.starfall.bridge.StarfallNoiseScanner"); } catch (_eSc) {}
+  let _outer = Math.max(24, Number(_r || 24)) + 4;
+  for (let _dx = -_outer; _dx <= _outer; _dx++) {
+    for (let _dz = -_outer; _dz <= _outer; _dz++) {
+      let _d = Math.hypot(_dx, _dz);
+      if (_d < _outer - 5 || _d > _outer) continue;
+      let _wx = _cx + _dx;
+      let _wz = _cz + _dz;
+      let _surfY = _cy - 4;
+      if (_Scanner) {
+        try {
+          let _col = JSON.parse(String(_Scanner.sampleColumnJson(_sb_lvl, _wx, _wz) || "{}"));
+          if (_col && _col.worldSurfaceY !== undefined) _surfY = Math.round(Number(_col.worldSurfaceY));
+        } catch (_eC) {}
+      }
+      if (_surfY < _cy - 2) {
+        let _top = _cy - 1;
+        let _bot = Math.max(_surfY - 2, _cy - 24);
+        for (let _ry = _bot; _ry <= _top; _ry++) {
+          let _isCap = (_ry === _top);
+          _sb_safeSetBlock(_sb_lvl, _wx, _ry, _wz, _isCap ? "minecraft:polished_deepslate" : "minecraft:deepslate_bricks", "minecraft:deepslate");
+        }
+      }
+    }
+  }
+}
+
+function _sb_placeSeaCarrierFoundation(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return;
+  let _Scanner = null;
+  try { _Scanner = _sb_cls("com.starfall.bridge.StarfallNoiseScanner"); } catch (_eSc) {}
+  let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST["parts/hq_sea_carrier"] : null;
+  let _crel = (_man && Array.isArray(_man.center_rel)) ? _man.center_rel : [14, 4, 14];
+  let _ox = _cx - Number(_crel[0] || 14);
+  let _oy = _cy - Number(_crel[1] || 4);
+  let _oz = _cz - Number(_crel[2] || 14);
+
+  _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "parts/hq_sea_carrier", _ox, _oy, _oz, "none", "hq_sea_carrier", true);
+
+  // Extend submerged braced caisson legs down to OCEAN_FLOOR_WG
+  let _legOffsets = [-12, 0, 12];
+  for (let _li = 0; _li < _legOffsets.length; _li++) {
+    for (let _lj = 0; _lj < _legOffsets.length; _lj++) {
+      if (_legOffsets[_li] === 0 && _legOffsets[_lj] === 0) continue;
+      let _lx = _cx + _legOffsets[_li];
+      let _lz = _cz + _legOffsets[_lj];
+      let _floorY = _cy - 14;
+      if (_Scanner) {
+        try {
+          let _colL = JSON.parse(String(_Scanner.sampleColumnJson(_sb_lvl, _lx, _lz) || "{}"));
+          if (_colL && _colL.oceanFloorY !== undefined) _floorY = Math.max(30, Math.round(Number(_colL.oceanFloorY)) - 1);
+        } catch (_eCl) {}
+      }
+      for (let _ly = _floorY; _ly <= _oy + 1; _ly++) {
+        let _blkLeg = ((_ly - _floorY) % 4 === 0) ? "oritech:steel_block" : "minecraft:deepslate_bricks";
+        _sb_safeSetBlock(_sb_lvl, _lx, _ly, _lz, _blkLeg, "minecraft:deepslate_bricks");
+      }
+    }
+  }
+
+  // Connect a shore causeway toward the nearest dry shore within 64m
+  let _shoreAngle = 0;
+  let _shoreDist = -1;
+  if (_Scanner) {
+    for (let _ai = 0; _ai < 8; _ai++) {
+      let _ang = (_ai / 8) * Math.PI * 2;
+      for (let _dist = 18; _dist <= 64; _dist += 6) {
+        let _sx = Math.round(_cx + Math.cos(_ang) * _dist);
+        let _sz = Math.round(_cz + Math.sin(_ang) * _dist);
+        try {
+          let _colS = JSON.parse(String(_Scanner.sampleColumnJson(_sb_lvl, _sx, _sz) || "{}"));
+          if (_colS && Number(_colS.surfaceKind) === 0 && (_shoreDist < 0 || _dist < _shoreDist)) {
+            _shoreDist = _dist;
+            _shoreAngle = _ang;
+            break;
+          }
+        } catch (_eSh) {}
+      }
+    }
+  }
+  if (_shoreDist > 16) {
+    let _ux = Math.cos(_shoreAngle), _uz = Math.sin(_shoreAngle);
+    let _px = -_uz, _pz = _ux;
+    for (let _d = 15; _d <= _shoreDist + 4; _d++) {
+      let _mx = _cx + _ux * _d, _mz = _cz + _uz * _d;
+      for (let _w = -2; _w <= 2; _w++) {
+        let _bx = Math.round(_mx + _px * _w), _bz = Math.round(_mz + _pz * _w);
+        let _deckBlk = (Math.abs(_w) === 2) ? "minecraft:polished_deepslate" : "minecraft:gray_concrete";
+        _sb_safeSetBlock(_sb_lvl, _bx, _cy - 1, _bz, _deckBlk, "minecraft:polished_deepslate");
+        _sb_clearColumnAir(_sb_lvl, _bx, _bz, _cy, _cy + 4);
+      }
+      if (_d % 12 === 0 && _Scanner) {
+        let _px0 = Math.round(_mx), _pz0 = Math.round(_mz);
+        let _fY = _cy - 12;
+        try {
+          let _colP = JSON.parse(String(_Scanner.sampleColumnJson(_sb_lvl, _px0, _pz0) || "{}"));
+          if (_colP && _colP.oceanFloorY !== undefined) _fY = Math.max(30, Math.round(Number(_colP.oceanFloorY)) - 1);
+        } catch (_eCp) {}
+        for (let _py = _fY; _py <= _cy - 2; _py++) {
+          _sb_safeSetBlock(_sb_lvl, _px0, _py, _pz0, "minecraft:deepslate_bricks", "minecraft:deepslate");
+        }
+      }
+    }
+  }
+}
+
+function _sb_placeSeaRescueLadders(_sb_lvl, _cx, _cy, _cz) {
+  if (!_sb_lvl) return;
+  let _seaLv = 63;
+  let _ladSpots = [
+    { x: _cx + 2, z: _cz - 15, face: "north" },
+    { x: _cx - 2, z: _cz + 15, face: "south" },
+    { x: _cx + 15, z: _cz + 2, face: "east" },
+    { x: _cx - 15, z: _cz - 2, face: "west" }
+  ];
+  for (let _lsi = 0; _lsi < _ladSpots.length; _lsi++) {
+    let _ls = _ladSpots[_lsi];
+    let _bx = _ls.x - (_ls.face === "east" ? 1 : (_ls.face === "west" ? -1 : 0));
+    let _bz = _ls.z - (_ls.face === "south" ? 1 : (_ls.face === "north" ? -1 : 0));
+    _sb_safeSetBlock(_sb_lvl, _ls.x, _cy, _ls.z, "minecraft:air", "minecraft:air");
+    for (let _ly = _seaLv - 1; _ly < _cy; _ly++) {
+      _sb_safeSetBlock(_sb_lvl, _bx, _ly, _bz, "minecraft:deepslate_bricks", "minecraft:deepslate");
+      _sb_setCreateProp(_sb_lvl, _ls.x, _ly, _ls.z, "minecraft:ladder", { facing: _ls.face, waterlogged: (_ly <= _seaLv) });
+    }
+  }
+}
+
+function _sb_buildHqSeaCarrier(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _tier) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
+  let _effTier = Math.max(0, Math.min(5, Number(_tier !== undefined ? _tier : _sb_p.getInt("sb_wall_lv"))));
+  if (_effTier >= 1) {
+    return _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _effTier);
+  }
+  let _rSea = _sb_getWallRadius(0);
+  _sb_srv.runCommandSilent("forceload add " + (_cx - _rSea - 16) + " " + (_cz - _rSea - 16) + " " + (_cx + _rSea + 16) + " " + (_cz + _rSea + 16));
+  _sb_ensureBaseLayoutJson(_sb_p, _cx, _cy, _cz);
+  _sb_placeSeaCarrierFoundation(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz);
+
+  // Starter Sand Table + Quartermaster terminal on carrier deck
+  _sb_safeSetBlock(_sb_lvl, _cx, _cy, _cz - 3, "starfall_bastion:sand_table", "minecraft:lectern");
+  _sb_setCreateProp(_sb_lvl, _cx + 4, _cy, _cz - 4, "minecraft:lectern", { facing: "west" });
+
+  let _yA = _cy, _yB = _cy, _yC = _cy, _yD = _cy, _yE = _cy, _yV = _cy, _yHp = _cy;
+  let _bx = _cx - 17, _bz = _cz - 14;
+  let _rx = _cx + 18, _rz = _cz - 13;
+  let _hx = _cx + 17, _hz = _cz + 15;
+  let _mx = _cx - 17, _mz = _cz + 15;
+  let _vx = _cx - 13, _vz = _cz + 1;
+  let _hpx = _cx - 26, _hpz = _cz + 33;
+
+  let _zoneA = {
+    slot: "zone_a_core", x: _cx, y: _yA, z: _cz,
+    minX: _cx - 8, maxX: _cx + 8, minZ: _cz - 8, maxZ: _cz + 8,
+    doorX: _cx, doorY: _yA, doorZ: _cz + 8, face: "south",
+    doors: [
+      { x: _cx, z: _cz - 8, face: "north" },
+      { x: _cx, z: _cz + 8, face: "south" },
+      { x: _cx - 8, z: _cz, face: "west" },
+      { x: _cx + 8, z: _cz, face: "east" }
+    ]
+  };
+  let _zoneB = {
+    slot: "zone_b_armory", x: _bx, y: _yB, z: _bz,
+    minX: _bx - 6, maxX: _bx + 6, minZ: _bz - 5, maxZ: _bz + 5,
+    doorX: _bx + 3, doorY: _yB, doorZ: _bz + 5, face: "south",
+    doors: [{ x: _bx + 3, z: _bz + 5, face: "south" }]
+  };
+  let _zoneC = {
+    slot: "zone_c_reactor", x: _rx, y: _yC, z: _rz,
+    minX: _rx - 5, maxX: _rx + 5, minZ: _rz - 4, maxZ: _rz + 4,
+    doorX: _rx - 5, doorY: _yC, doorZ: _rz, face: "west",
+    doors: [{ x: _rx - 5, z: _rz, face: "west" }, { x: _rx, z: _rz + 4, face: "south" }]
+  };
+  let _zoneD = {
+    slot: "zone_d_hangar", x: _hx, y: _yD, z: _hz,
+    minX: _hx - 7, maxX: _hx + 7, minZ: _hz - 6, maxZ: _hz + 6,
+    doorX: _hx - 7, doorY: _yD, doorZ: _hz, face: "west",
+    doors: [{ x: _hx - 7, z: _hz, face: "west" }, { x: _hx, z: _hz + 6, face: "south" }]
+  };
+  let _zoneE = {
+    slot: "zone_e_medbay_comms", x: _mx, y: _yE, z: _mz,
+    minX: _mx - 6, maxX: _mx + 6, minZ: _mz - 5, maxZ: _mz + 5,
+    doorX: _mx + 3, doorY: _yE, doorZ: _mz - 5, face: "north",
+    doors: [{ x: _mx + 3, z: _mz - 5, face: "north" }]
+  };
+
+  let _zonesSea = {
+    zone_a_core: _zoneA,
+    zone_b_armory: _zoneB,
+    zone_c_reactor: _zoneC,
+    zone_d_hangar: _zoneD,
+    zone_e_medbay_comms: _zoneE,
+    vault: { x: _vx, y: _yV, z: _vz, minX: _vx - 2, maxX: _vx + 2, minZ: _vz - 2, maxZ: _vz + 2 },
+    b1_ae2: { x: _cx - 1, y: _cy - 6, z: _cz - 6, minX: _cx - 5, maxX: _cx + 2, minZ: _cz - 7, maxZ: _cz - 4 },
+    b2_elevator: { x: _cx + 10, y: _cy, z: _cz - 2 },
+    mffs_projector: { x: _rx + 3, y: _yC, z: _rz - 2 },
+    helipad: { x: _hpx, y: _yHp, z: _hpz, minX: _hpx - 6, maxX: _hpx + 6, minZ: _hpz - 6, maxZ: _hpz + 6 },
+    bay_command: { x: _cx, y: _cy, z: _cz - 3, minX: _cx - 14, maxX: _cx + 14, minZ: _cz - 14, maxZ: _cz + 14 },
+    bay_armory: { x: _bx + 3, y: _yB, z: _bz - 2, minX: _zoneB.minX, maxX: _zoneB.maxX, minZ: _zoneB.minZ, maxZ: _zoneB.maxZ },
+    bay_medbay: { x: _mx - 2, y: _yE, z: _mz - 2, minX: _zoneE.minX, maxX: _zoneE.maxX, minZ: _zoneE.minZ, maxZ: _zoneE.maxZ },
+    bay_garage: { x: _hx + 3, y: _yD, z: _hz - 2, minX: _zoneD.minX, maxX: _zoneD.maxX, minZ: _zoneD.minZ, maxZ: _zoneD.maxZ },
+    bay_teleport: { x: _rx - 2, y: _yC, z: _rz + 2, minX: _zoneC.minX, maxX: _zoneC.maxX, minZ: _zoneC.minZ, maxZ: _zoneC.maxZ },
+    npc_core_terminal: { x: _cx, y: _cy, z: _cz - 3, face: "south" },
+    npc_quartermaster: { x: _cx + 4, y: _cy, z: _cz - 4, face: "west" },
+    npc_gunsmith: { x: _bx + 2, y: _yB, z: _bz + 2, face: "south" },
+    npc_armorer: { x: _bx - 2, y: _yB, z: _bz + 2, face: "east" },
+    npc_heavy_arms: { x: _bx - 3, y: _yB, z: _bz - 1, face: "east" },
+    npc_engineer: { x: _hx + 1, y: _yD, z: _hz - 3, face: "west" },
+    npc_vehicle_dealer: { x: _hx - 3, y: _yD, z: _hz + 2, face: "east" },
+    npc_tech_trader: { x: _rx - 2, y: _yC, z: _rz - 2, face: "south" },
+    npc_medic_trader: { x: _mx - 2, y: _yE, z: _mz + 1, face: "east" },
+    ct_drone_hangar: { x: _mx, y: _yE + 5, z: _mz },
+    ct_weather_shield: { x: _cx, y: _yA + 5, z: _cz - 4 },
+    ct_stellar_cannon: { x: _bx, y: _yB + 5, z: _bz },
+    ct_shipyard: { x: _cx - 32, y: _yHp, z: _cz + 18 },
+    silos: []
+  };
+  _sb_p.putString("sb_base_zones_json", JSON.stringify(_zonesSea));
+  _sb_p.putInt("sb_base_outer_r", _rSea);
+  _sb_p.putInt("sb_wall_lv", 0);
+
+  _sb_p.putInt("sb_power_x", _rx);
+  _sb_p.putInt("sb_power_y", _yC);
+  _sb_p.putInt("sb_power_z", _rz);
+  if (_sb_p.getInt("sb_power_lv") >= 1) {
+    _sb_buildPowerSubstationV2(_sb_srv, _sb_lvl, _sb_p, _sb_p.getInt("sb_power_lv"));
+    _sb_buildSlopedWalkway(_sb_lvl, _cx + 14, _cy, _cz - 4, _rx - 5, _yC, _rz, 1.45, "minecraft:polished_deepslate");
+  }
+
+  let _polySea = _sb_getBasePolyProfile(_sb_p, _rSea);
+  let _worldPolySea = [];
+  for (let _vi = 0; _vi < _polySea.verts.length; _vi++) {
+    _worldPolySea.push([_cx + _polySea.verts[_vi][0], _cz + _polySea.verts[_vi][1]]);
+  }
+  _sb_p.putString("sb_base_polygon_json", JSON.stringify(_worldPolySea));
+
+  let _gateBearingsSea = [
+    { dir: "north", zh: "北棧道", angle: -1.65, face: "north", axis: "x" },
+    { dir: "east",  zh: "東棧道", angle:  0.14, face: "east",  axis: "z" },
+    { dir: "south", zh: "南棧道", angle:  1.42, face: "south", axis: "x" },
+    { dir: "west",  zh: "西棧道", angle: -3.00, face: "west",  axis: "z" }
+  ];
+  let _gatesSea = [];
+  for (let _gi = 0; _gi < _gateBearingsSea.length; _gi++) {
+    let _gb = _gateBearingsSea[_gi];
+    let _ux = Math.cos(_gb.angle), _uz = Math.sin(_gb.angle);
+    let _bestR = _rSea;
+    for (let _stepR = 18; _stepR <= _polySea.maxExtent; _stepR++) {
+      if (!_sb_isInsideBasePoly(Math.round(_ux * _stepR), Math.round(_uz * _stepR), _polySea)) {
+        _bestR = _stepR - 1;
+        break;
+      }
+    }
+    let _gx = _cx + Math.round(_ux * _bestR);
+    let _gz = _cz + Math.round(_uz * _bestR);
+    _gatesSea.push({
+      id: "gate_" + _gb.dir,
+      dir: _gb.dir,
+      zh: _gb.zh,
+      axis: _gb.axis,
+      face: _gb.face,
+      facing: _gb.face,
+      gx: _gx,
+      gy: _cy,
+      gz: _gz,
+      width: 5,
+      ux: _ux,
+      uz: _uz
+    });
+    _sb_buildSlopedWalkway(_sb_lvl, _cx + Math.round(_ux * 14), _cy, _cz + Math.round(_uz * 14), _gx, _cy, _gz, 1.85, "minecraft:polished_deepslate");
+  }
+  _sb_p.putString("sb_base_gates_json", JSON.stringify(_gatesSea));
+
+  let _terracesSea = [
+    { slot: "zone_a_core", terrace_y: _cy, minX: _cx - 14, maxX: _cx + 14, minZ: _cz - 14, maxZ: _cz + 14 },
+    { slot: "zone_c_reactor", terrace_y: _yC, minX: _zoneC.minX, maxX: _zoneC.maxX, minZ: _zoneC.minZ, maxZ: _zoneC.maxZ }
+  ];
+  for (let _giT = 0; _giT < _gatesSea.length; _giT++) {
+    let _gtT = _gatesSea[_giT];
+    _terracesSea.push({
+      slot: "gate_" + _gtT.dir,
+      terrace_y: _cy,
+      minX: _gtT.gx - 4,
+      maxX: _gtT.gx + 4,
+      minZ: _gtT.gz - 4,
+      maxZ: _gtT.gz + 4
+    });
+  }
+  _sb_p.putString("sb_base_terraces_json", JSON.stringify(_terracesSea));
+  _sb_p.putString("sb_sally_ports_json", "[]");
+  _sb_p.putString("sb_patrol_waypoints_json", JSON.stringify({
+    hq: [[_cx, _cy + 1, _cz + 3], [_cx - 8, _cy + 1, _cz - 8], [_cx + 8, _cy + 1, _cz + 8]]
+  }));
+
+  if (typeof _sb_buildBaseVault === "function") {
+    _sb_buildBaseVault(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz);
+  }
+  _sb_placeSeaRescueLadders(_sb_lvl, _cx, _cy, _cz);
+  if (typeof _sb_registerArchDecoBoxes === "function") {
+    _sb_registerArchDecoBoxes(_sb_p, "base_hq", [[-14, -4, -14, 14, 9, 14]], _cx, _cy, _cz, "none");
+  }
+
+  try {
+    let _BridgeS = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_BridgeS) {
+      _BridgeS.setHqProtectionBounds(_cx - _rSea - 16, _cy - 24, _cz - _rSea - 16, _cx + _rSea + 16, _cy + 128, _cz + _rSea + 16);
+    }
+  } catch (_eHbS) {}
+
+  if (typeof _SB_HOOKS === "object" && Array.isArray(_SB_HOOKS.postHqBuild)) {
+    for (let _hi = 0; _hi < _SB_HOOKS.postHqBuild.length; _hi++) {
+      try {
+        _SB_HOOKS.postHqBuild[_hi](_sb_srv, _sb_lvl, _sb_p, 0, _rSea);
+      } catch (_ePhbS) {}
+    }
+  }
+  _sb_sweepStrayBuildDrops(_sb_lvl, _cx, _cy, _cz, Math.max(_rSea + 28, 72), true);
+  return true;
 }
 
 function _sb_buildHelipadV2(_sb_lvl, _hx, _hy, _hz, _sb_p) {
@@ -1341,7 +1763,7 @@ function _sb_sampleZonePadY(_sb_lvl, _zx, _zz, _cy, _bias) {
 function _sb_gradeZonePadAndSkirt(_sb_lvl, _minX, _maxX, _minZ, _maxZ, _padY, _clearH) {
   if (!_sb_lvl) return;
   let _n = _sb_nat();
-  let _mp = new _n.MBP();
+  let _mp = _n.SHARED_MP || new _n.MBP();
   let _h = Math.max(8, Number(_clearH || 14));
   // 1. Clear overhang/foliage inside footprint + 3m apron
   for (let _wx = _minX - 3; _wx <= _maxX + 3; _wx++) {
@@ -1350,7 +1772,7 @@ function _sb_gradeZonePadAndSkirt(_sb_lvl, _minX, _maxX, _minZ, _maxZ, _padY, _c
       let _distOut = _inFoot ? 0 : Math.max(0, Math.max(_minX - _wx, _wx - _maxX, _minZ - _wz, _wz - _maxZ));
       let _gradeTop = _padY + Math.floor(_distOut / 2);
       if (_inFoot) {
-        _sb_fillFoundationSkirt(_sb_lvl, _wx, _padY, _wz, _wx === _minX || _wx === _maxX || _wz === _minZ || _wz === _maxZ);
+        _sb_fillFoundationSkirt(_sb_lvl, _wx, _padY, _wz, _wx === _minX || _wx === _maxX || _wz === _minZ || _wz === _maxZ, null, _mp);
         _sb_safeSetBlock(_sb_lvl, _wx, _padY - 1, _wz, "minecraft:polished_deepslate", "minecraft:cobbled_deepslate");
         _sb_clearColumnAir(_sb_lvl, _wx, _wz, _padY, _padY + _h, _mp);
       } else {
@@ -1360,7 +1782,7 @@ function _sb_gradeZonePadAndSkirt(_sb_lvl, _minX, _maxX, _minZ, _maxZ, _padY, _c
         let _gy = (_prof && isFinite(Number(_prof.groundY))) ? Number(_prof.groundY) : _padY;
         if (_gy < _padY - _distOut) {
           let _fillTo = _padY - Math.ceil(_distOut / 2);
-          _sb_fillFoundationSkirt(_sb_lvl, _wx, _fillTo + 1, _wz, false);
+          _sb_fillFoundationSkirt(_sb_lvl, _wx, _fillTo + 1, _wz, false, null, _mp);
           _sb_safeSetBlock(_sb_lvl, _wx, _fillTo, _wz, _distOut === 1 ? "minecraft:polished_deepslate" : "minecraft:grass_block", "minecraft:dirt");
         }
       }
@@ -1371,13 +1793,14 @@ function _sb_gradeZonePadAndSkirt(_sb_lvl, _minX, _maxX, _minZ, _maxZ, _padY, _c
 function _sb_buildSlopedWalkway(_sb_lvl, _x0, _y0, _z0, _x1, _y1, _z1, _halfW, _trimBlk, _guardFn) {
   if (!_sb_lvl) return;
   let _n = _sb_nat();
-  let _mp = new _n.MBP();
+  let _mp = _n.SHARED_MP || new _n.MBP();
   let _dx = _x1 - _x0;
   let _dz = _z1 - _z0;
   let _len = Math.max(1, Math.ceil(Math.hypot(_dx, _dz)));
   let _hw = Number(_halfW || 1.35);
   let _curb = _trimBlk || "minecraft:polished_deepslate";
   let _prevY = Math.round(_y0);
+  let _gradedCols = {};
   for (let _s = 0; _s <= _len; _s++) {
     let _t = _s / _len;
     let _fx = _x0 + _dx * _t;
@@ -1398,12 +1821,17 @@ function _sb_buildSlopedWalkway(_sb_lvl, _x0, _y0, _z0, _x1, _y1, _z1, _halfW, _
         if (_d > _hw) continue;
         if (_guardFn && _guardFn(_wx, _wz)) continue;
         let _isEdge = (_d >= (_hw - 0.55));
-        _sb_fillFoundationSkirt(_sb_lvl, _wx, _deckY, _wz, _isEdge);
-        _sb_safeSetBlock(_sb_lvl, _wx, _deckY - 1, _wz, _isEdge ? _curb : "minecraft:gray_concrete", "minecraft:polished_deepslate");
+        let _ck = _wx + "," + _wz;
+        let _prevCol = _gradedCols[_ck];
+        if (!_prevCol || _prevCol.y !== _deckY || (!_isEdge && _prevCol.edge)) {
+          _sb_fillFoundationSkirt(_sb_lvl, _wx, _deckY, _wz, _isEdge, null, _mp);
+          _sb_safeSetBlock(_sb_lvl, _wx, _deckY - 1, _wz, _isEdge ? _curb : "minecraft:gray_concrete", "minecraft:polished_deepslate");
+          _gradedCols[_ck] = { y: _deckY, edge: _isEdge };
+        }
         if (_stepDn) {
           try { _sb_lvl.getBlock(_wx, _deckY, _wz).set("minecraft:deepslate_tile_slab", { type: "bottom" }); } catch (_eSlb) {}
           _sb_clearColumnAir(_sb_lvl, _wx, _wz, _deckY + 1, _deckY + 5, _mp);
-        } else {
+        } else if (!_prevCol || _prevCol.y !== _deckY) {
           _sb_clearColumnAir(_sb_lvl, _wx, _wz, _deckY, _deckY + 5, _mp);
         }
       }
@@ -1474,6 +1902,7 @@ function _sb_clearAndVerify1FInterior(_sb_lvl, _zoneSpecs) {
           if (_st.isAir()) continue;
           let _bid = String(_n.Reg.BLOCK.getKey(_st.getBlock()).toString());
           if (!_sb_isAllowed1FInteriorBlock(_bid)) {
+            if (_st.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _mp);
             _sb_lvl.setBlock(_mp, _n.AIR, 50);
             _cleared++;
           }
@@ -1496,6 +1925,7 @@ function _sb_clearAndVerify1FInterior(_sb_lvl, _zoneSpecs) {
                 if (!_dst.isAir()) {
                   let _dbid = String(_n.Reg.BLOCK.getKey(_dst.getBlock()).toString());
                   if (_dbid !== "minecraft:iron_door" && _dbid !== "minecraft:sea_lantern") {
+                    if (_dst.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _mp);
                     _sb_lvl.setBlock(_mp, _n.AIR, 50);
                     _cleared++;
                   }
@@ -1512,20 +1942,27 @@ function _sb_clearAndVerify1FInterior(_sb_lvl, _zoneSpecs) {
 
 function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return false;
+  let _tV2Start = Date.now();
   let _tier = Math.max(0, Math.min(5, Number(_targetTier !== undefined ? _targetTier : _sb_p.getInt("sb_wall_lv"))));
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
+  let _hqMode = _sb_p.contains("sb_hq_mode") ? String(_sb_p.getString("sb_hq_mode") || "plains").toLowerCase() : "plains";
+  if (_hqMode === "sea" && _tier === 0) {
+    return _sb_buildHqSeaCarrier(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, 0);
+  }
   let _r = _sb_getWallRadius(_tier);
   let _prevR = _sb_p.contains("sb_base_outer_r") ? Math.max(24, _sb_p.getInt("sb_base_outer_r")) : 24;
   let _glv = Math.max(1, _sb_p.getInt("sb_gate_lv"));
   let _n = _sb_nat();
-  let _mp = new _n.MBP();
+  let _mp = _n.SHARED_MP || new _n.MBP();
 
   _sb_srv.runCommandSilent("forceload add " + (_cx - _r - 16) + " " + (_cz - _r - 16) + " " + (_cx + _r + 16) + " " + (_cz + _r + 16));
   _sb_ensureBaseLayoutJson(_sb_p, _cx, _cy, _cz);
+  let _msPrep = Date.now() - _tV2Start;
 
   // 1. Disassemble Create mechanisms & safely relocate friendly entities
+  let _tDis = Date.now();
   try {
     let _Mech = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
     let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
@@ -1535,33 +1972,48 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     }
   } catch (_eDisHq) {}
   _sb_relocateFriendlyBeforeHqBuild(_sb_lvl, _cx, _cy, _cz, Math.max(_prevR, _r) + 10);
+  if (_hqMode === "sea") {
+    _sb_placeSeaCarrierFoundation(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz);
+  }
+  let _msDis = Date.now() - _tDis;
 
   // 2. Clean demolition of old perimeter walls/spikes/gatehouses inside max(prevR, r) using flag 50 (0 drops)
+  let _tClr = Date.now();
   let _clrLim = Math.max(_prevR, _r) + 6;
   if (_tier >= 1) {
     let _oldPoly = _sb_getBasePolyProfile(_sb_p, _prevR);
     let _oldExt = _oldPoly.maxExtent + 4;
     for (let _dx = -_oldExt; _dx <= _oldExt; _dx++) {
       for (let _dz = -_oldExt; _dz <= _oldExt; _dz++) {
-        if (typeof _sb_isInnerOrePad === "function" && _sb_isInnerOrePad(_dx, _dz)) continue;
         let _wx = _cx + _dx;
         let _wz = _cz + _dz;
-        if (typeof _sb_isProtectedMinerRigCoord === "function" && _sb_isProtectedMinerRigCoord(_sb_p, _wx, _wz)) continue;
         let _onOldWall = _sb_isOnBasePolyWall(_dx, _dz, _oldPoly);
         let _onOldSpike = _sb_isOnBasePolySpikeRing(_dx, _dz, _oldPoly);
         if (_onOldWall || _onOldSpike) {
           _sb_clearColumnAir(_sb_lvl, _wx, _wz, _cy - 2, _cy + 14, _mp);
-          _sb_fillFoundationSkirt(_sb_lvl, _wx, _cy, _wz, false);
-          _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, "minecraft:grass_block", "minecraft:dirt");
+          if (_hqMode === "sea") {
+            _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, "minecraft:air", "minecraft:air");
+          } else {
+            _sb_fillFoundationSkirt(_sb_lvl, _wx, _cy, _wz, false, null, _mp);
+            _sb_safeSetBlock(_sb_lvl, _wx, _cy - 1, _wz, "minecraft:grass_block", "minecraft:dirt");
+          }
         }
       }
     }
+    if (_hqMode !== "sea") {
+      _sb_clearFoliageApron(_sb_lvl, _cx, _cy, _cz, Math.max(20, _prevR - 2), _r + 4, _cy + 28);
+    }
   } else {
-    _sb_clearFoliageApron(_sb_lvl, _cx, _cy, _cz, 0, _r + 4, _cy + 26);
+    _sb_clearFoliageApron(_sb_lvl, _cx, _cy, _cz, 0, _r + 4, _cy + 28);
   }
+  if (_hqMode === "mountain") {
+    _sb_buildMountainRetainingTerraces(_sb_lvl, _cx, _cy, _cz, _r);
+  }
+  let _msClr = Date.now() - _tClr;
 
   // 3. Compute Zone A-E Specs with per-building local surface grading
   let _reuseZoneY = function (_key, _zx, _zz, _bias) {
+    if (_hqMode === "sea") return _cy;
     if (_sb_p.contains("sb_base_zones_json")) {
       try {
         let _prevZ = JSON.parse(String(_sb_p.getString("sb_base_zones_json") || "{}"));
@@ -1624,15 +2076,28 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     doorX: _mx + 3, doorY: _yE, doorZ: _mz - 5, face: "north",
     doors: [{ x: _mx + 3, z: _mz - 5, face: "north" }]
   };
+  // Pre-seed zone anchors before Step 7 (_sb_buildPowerSubstationV2) so _sb_getZoneAnchor resolves exact current coordinates
+  _sb_p.putString("sb_base_zones_json", JSON.stringify({
+    zone_a_core: _zoneA,
+    zone_b_armory: _zoneB,
+    zone_c_reactor: _zoneC,
+    zone_d_hangar: _zoneD,
+    zone_e_medbay_comms: _zoneE,
+    vault: { x: _vx, y: _yV, z: _vz, minX: _vx - 2, maxX: _vx + 2, minZ: _vz - 2, maxZ: _vz + 2 },
+    helipad: { x: _hpx, y: _yHp, z: _hpz, minX: _hpx - 6, maxX: _hpx + 6, minZ: _hpz - 6, maxZ: _hpz + 6 }
+  }));
 
   // 4. Grade pads & retaining skirts for all 5 Zones + Vault
+  let _tGrade = Date.now();
   _sb_gradeZonePadAndSkirt(_sb_lvl, _zoneA.minX, _zoneA.maxX, _zoneA.minZ, _zoneA.maxZ, _yA, 16);
   _sb_gradeZonePadAndSkirt(_sb_lvl, _zoneB.minX, _zoneB.maxX, _zoneB.minZ, _zoneB.maxZ, _yB, 14);
   _sb_gradeZonePadAndSkirt(_sb_lvl, _zoneC.minX, _zoneC.maxX, _zoneC.minZ, _zoneC.maxZ, _yC, 14);
   _sb_gradeZonePadAndSkirt(_sb_lvl, _zoneD.minX, _zoneD.maxX, _zoneD.minZ, _zoneD.maxZ, _yD, 14);
   _sb_gradeZonePadAndSkirt(_sb_lvl, _zoneE.minX, _zoneE.maxX, _zoneE.minZ, _zoneE.maxZ, _yE, 14);
+  let _msGrade = Date.now() - _tGrade;
 
   // 5. Build Zone A — Central Command Citadel (T0 open deck -> T1 armored bunker -> T2+ 2F War-Room & Balcony)
+  let _tZones = Date.now();
   for (let _dx = -8; _dx <= 8; _dx++) {
     for (let _dz = -8; _dz <= 8; _dz++) {
       if ((Math.abs(_dx) + Math.abs(_dz)) > 13) continue;
@@ -1906,8 +2371,10 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   if (_tier >= 3 || _sb_p.getBoolean("sb_vehicle_unlocked")) {
     _sb_buildHelipadV2(_sb_lvl, _hpx, _yHp, _hpz, _sb_p);
   }
+  let _msZones = Date.now() - _tZones;
 
   // 10. Build Irregular 8-Vertex Chamfered Polygonal Perimeter & Road-Aligned Gates
+  let _tPerim = Date.now();
   let _poly = _sb_getBasePolyProfile(_sb_p, _r);
   let _worldPoly = [];
   for (let _vi = 0; _vi < _poly.verts.length; _vi++) {
@@ -1939,7 +2406,7 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     }
     let _gx = _cx + Math.round(_ux * _bestR);
     let _gz = _cz + Math.round(_uz * _bestR);
-    let _gy = _sb_sampleZonePadY(_sb_lvl, _gx, _gz, _cy, 0);
+    let _gy = (_hqMode === "sea") ? _cy : _sb_sampleZonePadY(_sb_lvl, _gx, _gz, _cy, 0);
     _gateSpecs.push({
       id: "gate_" + _gb.dir,
       dir: _gb.dir,
@@ -1984,7 +2451,7 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     for (let _vi = 0; _vi < _worldPoly.length; _vi++) {
       let _vxP = _worldPoly[_vi][0];
       let _vzP = _worldPoly[_vi][1];
-      let _vyP = _sb_sampleZonePadY(_sb_lvl, _vxP, _vzP, _cy, 0);
+      let _vyP = (_hqMode === "sea") ? _cy : _sb_sampleZonePadY(_sb_lvl, _vxP, _vzP, _cy, 0);
       if (!_wallElevRows[_vzP]) _wallElevRows[_vzP] = [];
       _wallElevRows[_vzP].push({ x: _vxP, y: _vyP });
       _sb_fillFoundationSkirt(_sb_lvl, _vxP, _vyP, _vzP, true);
@@ -2008,7 +2475,7 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
         let _wz = _cz + _dz;
         let _hitG = _isGateCol(_wx, _wz);
         if (_hitG) continue;
-        let _wy = _sb_sampleZonePadY(_sb_lvl, _wx, _wz, _cy, 0);
+        let _wy = (_hqMode === "sea") ? _cy : _sb_sampleZonePadY(_sb_lvl, _wx, _wz, _cy, 0);
         if (!_wallElevRows[_wz]) _wallElevRows[_wz] = [];
         _wallElevRows[_wz].push({ x: _wx, y: _wy });
         _sb_fillFoundationSkirt(_sb_lvl, _wx, _wy, _wz, true);
@@ -2035,9 +2502,7 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
             if (Math.hypot(_wx - _gateSpecs[_gi].gx, _wz - _gateSpecs[_gi].gz) <= 5.5) { _nearGate = true; break; }
           }
           if (_nearGate) continue;
-          if (typeof _sb_isInnerOrePad === "function" && _sb_isInnerOrePad(_dx, _dz)) continue;
-          if (typeof _sb_isProtectedMinerRigCoord === "function" && _sb_isProtectedMinerRigCoord(_sb_p, _wx, _wz)) continue;
-          let _sy = _sb_sampleZonePadY(_sb_lvl, _wx, _wz, _cy, 0);
+          let _sy = (_hqMode === "sea") ? _cy : _sb_sampleZonePadY(_sb_lvl, _wx, _wz, _cy, 0);
           _sb_fillFoundationSkirt(_sb_lvl, _wx, _sy, _wz, false);
           if (_sb_isReplaceable(String(_sb_lvl.getBlock(_wx, _sy - 1, _wz).id))) {
             _sb_safeSetBlock(_sb_lvl, _wx, _sy - 1, _wz, "minecraft:polished_deepslate", "minecraft:polished_deepslate");
@@ -2053,7 +2518,7 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     for (let _vi = 0; _vi < _worldPoly.length; _vi++) {
       let _vxP = _worldPoly[_vi][0];
       let _vzP = _worldPoly[_vi][1];
-      let _vyP = _sb_sampleZonePadY(_sb_lvl, _vxP, _vzP, _cy, 0);
+      let _vyP = (_hqMode === "sea") ? _cy : _sb_sampleZonePadY(_sb_lvl, _vxP, _vzP, _cy, 0);
       for (let _ox = -1; _ox <= 1; _ox++) {
         for (let _oz = -1; _oz <= 1; _oz++) {
           _sb_fillFoundationSkirt(_sb_lvl, _vxP + _ox, _vyP, _vzP + _oz, true);
@@ -2081,12 +2546,15 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
       let _extStartZ = Math.round(_gs.gz + _gs.uz * 2);
       let _outX = Math.round(_gs.gx + _gs.ux * 7);
       let _outZ = Math.round(_gs.gz + _gs.uz * 7);
-      let _outY = _sb_sampleZonePadY(_sb_lvl, _outX, _outZ, _gs.gy, 0);
+      let _outY = (_hqMode === "sea") ? _cy : _sb_sampleZonePadY(_sb_lvl, _outX, _outZ, _gs.gy, 0);
       _sb_buildSlopedWalkway(_sb_lvl, _extStartX, _gs.gy, _extStartZ, _outX, _outY, _outZ, 2.35, "minecraft:polished_deepslate", _isGatePortalGuard);
     }
   }
 
+  let _msPerim = Date.now() - _tPerim;
+
   // 11. Non-Grid Staggered Walkway & 1:2 Sloped Ramp Network Connecting Zones A-E & Gates (never touching gate portals!)
+  let _tWalk = Date.now();
   _sb_buildSlopedWalkway(_sb_lvl, _cx - 9, _yA, _cz, _vx + 3, _yV, _vz, 1.35, "minecraft:polished_deepslate");
   _sb_buildSlopedWalkway(_sb_lvl, _cx, _yA, _cz - 9, _bx + 3, _yB, _bz + 6, 1.45, "minecraft:polished_deepslate");
   _sb_buildSlopedWalkway(_sb_lvl, _cx, _yA, _cz - 9, _cx, _yA, _cz - 17, 1.45, "minecraft:polished_deepslate");
@@ -2107,8 +2575,10 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   if (_tier >= 3 || _sb_p.getBoolean("sb_vehicle_unlocked")) {
     _sb_buildSlopedWalkway(_sb_lvl, _mx, _yE, _mz + 5, _hpx + 4, _yHp, _hpz - 5, 1.55, "minecraft:polished_deepslate");
   }
+  let _msWalk = Date.now() - _tWalk;
 
   // 12. Build B1 Bunker at T2+ (or preserve if already built)
+  let _tVault = Date.now();
   if (_tier >= 2 || _sb_p.getBoolean("sb_b1_built")) {
     _sb_buildB1BunkerV2(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz);
     _sb_p.putBoolean("sb_b1_built", true);
@@ -2121,7 +2591,7 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     for (let _si = 0; _si < _siloOffs.length; _si++) {
       let _sx = _cx + _siloOffs[_si][0];
       let _sz = _cz + _siloOffs[_si][1];
-      let _sy = _sb_sampleZonePadY(_sb_lvl, _sx, _sz, _cy, 0);
+      let _sy = (_hqMode === "sea") ? _cy : _sb_sampleZonePadY(_sb_lvl, _sx, _sz, _cy, 0);
       _sb_gradeZonePadAndSkirt(_sb_lvl, _sx - 3, _sx + 3, _sz - 3, _sz + 3, _sy, 8);
       for (let _px = -3; _px <= 3; _px++) {
         for (let _pz = -3; _pz <= 3; _pz++) {
@@ -2222,7 +2692,7 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   for (let _si = 0; _si < _worldPoly.length; _si += 2) {
     let _vxS = _worldPoly[_si][0];
     let _vzS = _worldPoly[_si][1];
-    let _syS = _sb_sampleZonePadY(_sb_lvl, _vxS, _vzS, _cy, 0);
+    let _syS = (_hqMode === "sea") ? _cy : _sb_sampleZonePadY(_sb_lvl, _vxS, _vzS, _cy, 0);
     let _odx = (_vxS >= _cx) ? 3 : -3;
     let _odz = (_vzS >= _cz) ? 3 : -3;
     _sallyNodes.push({
@@ -2257,11 +2727,17 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   if (_sb_p.getBoolean("sb_ae2_unlocked")) {
     _sb_buildB1AE2Room(_sb_srv, _sb_lvl, _sb_p);
   }
+  if (_hqMode === "sea") {
+    _sb_placeSeaRescueLadders(_sb_lvl, _cx, _cy, _cz);
+  }
+  let _msVault = Date.now() - _tVault;
 
   // 15. Mandatory Post-Build 1F Interior Clearance Verification (100% passable 1F & doorways)
+  let _tInt = Date.now();
   _sb_clearAndVerify1FInterior(_sb_lvl, [_zoneA, _zoneB, _zoneC, _zoneD, _zoneE]);
-  _sb_restoreProtectedInnerRigs(_sb_srv, _sb_lvl, _sb_p);
-  _sb_sweepStrayBuildDrops(_sb_lvl, _cx, _cy, _cz, _r + 16);
+  let _sweepRad = Math.max(Math.max(_prevR || 0, _r) + 28, 72);
+  _sb_sweepStrayBuildDrops(_sb_lvl, _cx, _cy, _cz, _sweepRad, true);
+  let _msInt = Date.now() - _tInt;
 
   try {
     let _Bridge = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
@@ -2285,9 +2761,13 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     }
   }
   _sb_gateOpenMap = {};
-  if (typeof _sb_resyncRoadsForEndpoint === "function") {
+  let _tRoads = Date.now();
+  let _wfPhaseNow = Number(_sb_p.getInt("sb_wf_phase") || 0);
+  if (typeof _sb_resyncRoadsForEndpoint === "function" && _wfPhaseNow >= 1 && _sb_p.getBoolean("sb_wf_initial_built")) {
     _sb_resyncRoadsForEndpoint(_sb_lvl, _sb_p, "base", _r, 3, _cy, _sb_srv);
   }
+  let _msRoads = Date.now() - _tRoads;
+  let _tPost = Date.now();
   if (typeof _SB_HOOKS === "object" && Array.isArray(_SB_HOOKS.postHqBuild)) {
     for (let _hi = 0; _hi < _SB_HOOKS.postHqBuild.length; _hi++) {
       try {
@@ -2295,6 +2775,9 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
       } catch (_ePhb) {}
     }
   }
+  let _msPost = Date.now() - _tPost;
+  _sb_sweepStrayBuildDrops(_sb_lvl, _cx, _cy, _cz, _sweepRad, true);
+  console.info("[StarfallBastion] hq_v2_ms tier=" + _tier + " mode=" + _hqMode + " prep=" + _msPrep + " dis=" + _msDis + " clear=" + _msClr + " grade=" + _msGrade + " zones=" + _msZones + " perim=" + _msPerim + " walk=" + _msWalk + " vault=" + _msVault + " int=" + _msInt + " roads=" + _msRoads + " post=" + _msPost + " total=" + (Date.now() - _tV2Start));
   return true;
 }
 

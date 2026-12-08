@@ -12,16 +12,16 @@ from typing import Any
 import zipfile
 
 from config import BLUEPRINT_DIR, PACK_DIR, TEST_PLAYER_P1
-from probe_bridge import read_playerrevive_config, run_probe
+from probe_bridge import read_playerrevive_config, run_probe, run_wf5_phase0_stepped, wait_overload_breather
 from safety import is_dir, is_file, read_json_utf8, read_text_utf8, win_long_path
-from suites import execute_test_case
+from suites import execute_test_case, wait_server_ticks
 
 
 _SIDECAR_JAR_NAME = "starfall_structurize_bridge-1.0.0.jar"
 
 
 def _probe_ok(srv: Any, probe_name: str, key: str | None = None) -> tuple[bool, str]:
-    res = run_probe(srv, f"{probe_name} {TEST_PLAYER_P1}", log_wait_sec=20.0)
+    res = run_probe(srv, f"{probe_name} {TEST_PLAYER_P1}", log_wait_sec=60.0)
     ok = bool(res.get("ok")) if key is None else bool(res.get(key))
     return ok, f"{probe_name}={json.dumps(res, ensure_ascii=False)[:500]}"
 
@@ -131,10 +131,14 @@ def run_v1_acceptance_suite(srv: Any) -> list[dict[str, Any]]:
     def m3_fleet_tow_and_vtol() -> tuple[bool, str]:
         wreck_ok, wreck_missing = _jar_class_contains_tokens(
             "com/starfall/bridge/StarfallLogisticsBridge.class",
-            (b"isWreck", b"HAS_CARGO", b"canRemoteTowVehicle"),
+            (b"isWreck", b"canRemoteTowVehicle", b"extractCargoToRelicChest", b"towEmptyVehicleAcrossChunks"),
+        )
+        has_legacy_cargo, _ = _jar_class_contains_tokens(
+            "com/starfall/bridge/StarfallLogisticsBridge.class",
+            (b"HAS_CARGO",),
         )
         ok_p, msg_p = _probe_ok(srv, "m3_logistics_upkeep_verify", "fleetTowOk")
-        return bool(wreck_ok and ok_p), f"wreck_missing={wreck_missing}, {msg_p}"
+        return bool(wreck_ok and (not has_legacy_cargo) and ok_p), f"wreck_missing={wreck_missing}, legacy_has_cargo={has_legacy_cargo}, {msg_p}"
 
     def m3_empty_pause_freeze() -> tuple[bool, str]:
         st = run_probe(srv, "state")
@@ -144,7 +148,7 @@ def run_v1_acceptance_suite(srv: Any) -> list[dict[str, Any]]:
         ("M3-A1", "Two-arm 3D carry roundtrip, VehicleContainerHandler drop, bleeding drop & maxStackSize(1) crates", m3_heavy_crate_carry),
         ("M3-A2", "Open-Pit Gantry Mine, triggerGantryCrane & hq_craft_crate/hq_forge_deposit handlers", m3_gantry_mine_rig),
         ("M3-A3", "Dual-mode convoy BFS (base_*->op_*), Lv4 upkeep & Teleport Hub heavy crate rejection", m3_dual_mode_convoy_and_tp_gate),
-        ("M3-A4", "Independent !isWreck() fleet cap, HAS_CARGO tow rejection & VTOL combat drones", m3_fleet_tow_and_vtol),
+        ("M3-A4", "Independent !isWreck() fleet cap, empty-vehicle towing (relic chest cargo drop, OCCUPIED reject) & VTOL drones", m3_fleet_tow_and_vtol),
         ("M3-A5", "0-player/AFK pause freeze telemetry keys present", m3_empty_pause_freeze),
     ]:
         results.append(execute_test_case(tid, feature_ids=["M3"], tier="V1", area="M3", description=desc, fn=fn))
@@ -309,5 +313,68 @@ def run_v1_acceptance_suite(srv: Any) -> list[dict[str, Any]]:
         ("M5-A5", "All 9 POI/crater/wilderness loot tables free of beacons and legacy clutter", m5_poi_zero_beacons_gate),
     ]:
         results.append(execute_test_case(tid, feature_ids=["M5"], tier="V1", area="M5", description=desc, fn=fn))
+
+    # ---- Warfront v5 Acceptance Suite (WF5-A1 .. WF5-A6) ----
+    def wf5_schema_and_contour() -> tuple[bool, str]:
+        cls_ok, missing = _jar_has_classes(
+            (
+                "com/starfall/bridge/StarfallWarfrontStore.class",
+                "com/starfall/bridge/StarfallNoiseScanner.class",
+                "com/starfall/bridge/StarfallHoloNetwork$SyncContourGridPayload.class",
+                "com/starfall/bridge/StarfallHoloNetwork$SyncSandTableStatePayload.class",
+                "com/starfall/bridge/StarfallHoloNetwork$SandTableActionPayload.class",
+                "com/starfall/bridge/StarfallHoloNetwork$HoloSpurActionPayload.class",
+                "com/starfall/bridge/StarfallHoloNetwork$SyncHoloSpursPayload.class",
+            )
+        )
+        res = run_probe(srv, f"wf5_schema_and_contour_verify {TEST_PLAYER_P1}", log_wait_sec=20.0)
+        ok = bool(cls_ok and res.get("ok"))
+        return ok, f"missing={missing}, res={res}"
+
+    def wf5_phase0_rerolls_relocate() -> tuple[bool, str]:
+        res = run_wf5_phase0_stepped(srv, TEST_PLAYER_P1, log_wait_sec=60.0)
+        return bool(res.get("ok")), f"phase0={res}"
+
+    def wf5_mining_ruins_pois() -> tuple[bool, str]:
+        wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+        res = run_probe(srv, f"wf5_mining_ruins_pois_verify {TEST_PLAYER_P1}", log_wait_sec=120.0)
+        return bool(res.get("ok")), f"mining_ruins_pois={res}"
+
+    def wf5_3d_roads_clearance() -> tuple[bool, str]:
+        wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+        run_probe(srv, f"wf5_3d_roads_clearance_verify {TEST_PLAYER_P1} prep", log_wait_sec=90.0)
+        wait_server_ticks(srv, 2)
+        res = run_probe(srv, f"wf5_3d_roads_clearance_verify {TEST_PLAYER_P1}", log_wait_sec=90.0)
+        return bool(res.get("ok")), f"roads_3d={res}"
+
+    def wf5_convoys_towing_damaged() -> tuple[bool, str]:
+        wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+        res = run_probe(srv, f"wf5_convoys_towing_damaged_verify {TEST_PLAYER_P1}", log_wait_sec=120.0)
+        return bool(res.get("ok")), f"convoys_tow_damaged={res}"
+
+    def wf5_holo_spur() -> tuple[bool, str]:
+        jar_p = BLUEPRINT_DIR / "sidecars" / "starfall_structurize_bridge" / "dist" / _SIDECAR_JAR_NAME
+        radial_ok = False
+        legacy_radial_present = True
+        if is_file(jar_p):
+            with zipfile.ZipFile(win_long_path(jar_p), "r") as zf:
+                cname = "com/starfall/bridge/client/StarfallRadialScreen.class"
+                if cname in zf.namelist():
+                    raw = zf.read(cname)
+                    radial_ok = ("戰術支線".encode("utf-8") in raw) and (b"TOGGLE_HOLO_SPUR" in raw)
+                    legacy_radial_present = ("礦點挖機".encode("utf-8") in raw)
+        res = run_probe(srv, f"wf5_holo_spur_verify {TEST_PLAYER_P1}", log_wait_sec=25.0)
+        ok = bool(radial_ok and (not legacy_radial_present) and res.get("ok"))
+        return ok, f"radial_ok={radial_ok}, legacy_radial_present={legacy_radial_present}, spur={res}"
+
+    for tid, desc, fn in [
+        ("WF5-A1", "warfront_3d.json schema v5, zero legacy NBT keys, 80x80 OCEAN_FLOOR_WG GZIP < 4096B & HoloNetwork payloads", wf5_schema_and_contour),
+        ("WF5-A2", "Phase 0 120m pull-back & build ban, coop 10s CAS lock/CD, dual scale (14-18/20-26) & T1-T3 free rerolls/hot-relocate", wf5_phase0_rerolls_relocate),
+        ("WF5-A3", "25-30% mining outposts + >=1 starter Lv1, 4 crate tiers, Flank POIs, ruin_lv0 restore, T1-T5 Citadel shield & Lv0->Lv3 clean widen", wf5_mining_ruins_pois),
+        ("WF5-A4", "3D roads/bridges/tunnels (queryRoadDeckAt, >=6 headroom, light>=8, bedrock+3/sea+1, AC4 vault/retaining, piers, sea ladders, ice/lava)", wf5_3d_roads_clearance),
+        ("WF5-A5", "Convoy 4-state FSM + 112m/128m hysteresis, empty towing across unloaded chunks (relic chest, OCCUPIED reject) & DAMAGED dawn survival + coop repair", wf5_convoys_towing_damaged),
+        ("WF5-A6", "Hammer radial holo spur (zero legacy miner slice), Create-style spline constraints, 0->100% build, 100% refund & AI exclusion", wf5_holo_spur),
+    ]:
+        results.append(execute_test_case(tid, feature_ids=["WF5"], tier="V1", area="WF5", description=desc, fn=fn))
 
     return results

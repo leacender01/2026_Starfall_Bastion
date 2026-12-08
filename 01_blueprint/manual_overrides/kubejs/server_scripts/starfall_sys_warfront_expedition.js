@@ -763,8 +763,8 @@ function _sb_cmdBalanceHub(_srv, _lvl, _p, _pl, _mode) {
 }
 
 // ==== from starfall_mod_v067_3_road_polish.js ====
-// Starfall Bastion v0.67.3 Systems (Playtest Fixes Patch #3/3):
-// 1. Road Smoothness (1:3 grade + bidirectional bottom slab transitions) + Outpost Road Gap Polish (/bastion road_status)
+// Starfall Bastion 3D Road Status & Strict Built-Deck Clearance Audit (M4)
+// Validates strictly against StarfallWarfrontStore.queryRoadDeckAt(x, z) — zero natural-ground fallback.
 
 function _sb_v673_msg(_pl, _txt) {
   if (_pl != null) {
@@ -772,658 +772,102 @@ function _sb_v673_msg(_pl, _txt) {
   }
 }
 
+function _sb_wfExpStore() {
+  try {
+    return Java.loadClass("com.starfall.bridge.StarfallWarfrontStore");
+  } catch (_eSt) {
+    return null;
+  }
+}
+
 function _sb_cmdRoadStatus(_srv, _p, _pl) {
   let _views = Number(_p.getInt("sb_road_status_views")) + 1;
-  let _prev = String(_p.getString("sb_road_status_last") || "");
-  let _lanes = ["center", "east", "south", "north", "west"];
+  let _store = _sb_wfExpStore();
+  let _edges = [];
   let _segsDone = 0;
   let _segsTotal = 0;
-  try {
-    if (typeof _sb_wfSegmentCache === "object" && _sb_wfSegmentCache && _sb_wfSegmentCache.segs) {
-      let _keys = Object.keys(_sb_wfSegmentCache.segs);
-      _segsTotal = _keys.length;
-      for (let _ki = 0; _ki < _keys.length; _ki++) {
-        let _sg = _sb_wfSegmentCache.segs[_keys[_ki]];
-        if (_sg && Number(_sg.cursor) > 0) _segsDone++;
+  let _damagedCnt = 0;
+  let _waypoints = 0;
+  let _deckHits = 0;
+  let _lvl = _srv ? _srv.overworld() : null;
+  let _Pos = null;
+  try { _Pos = Java.loadClass("net.minecraft.core.BlockPos"); } catch (_ePos) {}
+
+  if (_store) {
+    try {
+      let _topo = JSON.parse(String(_store.getTopologyJson() || "{}"));
+      if (_topo && Array.isArray(_topo.edges) && _topo.edges.length > 0) _edges = _topo.edges;
+    } catch (_eTp) {}
+    if (_edges.length === 0) {
+      try {
+        let _parsed = JSON.parse(String(_store.getEdgesSnapshot() || "[]"));
+        if (Array.isArray(_parsed)) _edges = _parsed;
+      } catch (_ePe) {}
+    }
+    try { _damagedCnt = Number(_store.getDamagedCount() || 0); } catch (_eDc) {}
+  }
+
+  _segsTotal = _edges.length;
+  for (let _ei = 0; _ei < _edges.length; _ei++) {
+    let _ed = _edges[_ei];
+    if (!_ed || !Array.isArray(_ed.samples) || _ed.samples.length === 0) continue;
+    let _mid = _ed.samples[Math.floor(_ed.samples.length / 2)];
+    if (_mid && _store) {
+      let _cx = Math.floor(Number(_mid.x)) >> 4;
+      let _cz = Math.floor(Number(_mid.z)) >> 4;
+      let _mask = Number(_store.getChunkPassMask(_cx, _cz) || 0);
+      if ((_mask & 1) !== 0) _segsDone++;
+    }
+    if (_lvl && _Pos && _store) {
+      let _stride = Math.max(1, Math.floor(_ed.samples.length / 8));
+      for (let _si = 0; _si < _ed.samples.length; _si += _stride) {
+        let _sm = _ed.samples[_si];
+        if (!_sm) continue;
+        let _sx = Math.round(Number(_sm.x));
+        let _sz = Math.round(Number(_sm.z));
+        if (!_lvl.isLoaded(new _Pos(_sx, 64, _sz))) continue;
+        _waypoints++;
+        try {
+          let _hit = JSON.parse(String(_store.queryRoadDeckAt(_sx, _sz) || "{}"));
+          if (_hit && _hit.valid) _deckHits++;
+        } catch (_eHit) {}
       }
     }
-  } catch (_eSg) {}
-  let _gapCard = (typeof _sb_isOutpostRoadGap === "function") ? _sb_isOutpostRoadGap(0, -11, "east") : false;
-  let _gapDiag = (typeof _sb_isOutpostRoadGap === "function") ? _sb_isOutpostRoadGap(-11, -11, "center") : false;
-  let _circOk = false;
-  try {
-    let _opsRs = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
-    if (_opsRs && _opsRs.length > 0 && typeof _sb_getOutpostGateBearings === "function") {
-      let _b0 = _sb_getOutpostGateBearings(_p, _opsRs[0]);
-      if (_b0 && _b0.length >= 2 && typeof _sb_isCircularOutpostRoadAngle === "function") {
-        let _gx0 = Math.round(Math.cos(_b0[0]) * 12);
-        let _gz0 = Math.round(Math.sin(_b0[0]) * 12);
-        _circOk = Boolean(_sb_isCircularOutpostRoadAngle(_p, _opsRs[0], _gx0, _gz0));
-      }
-    }
-  } catch (_eCircRs) {}
-  let _snap = "grade=1:3|slab=bidirectional|circular_gate=" + _circOk + "|gap_card=" + _gapCard + "|gap_diag=" + _gapDiag + "|edges=" + _segsTotal;
-  let _aud = null;
-  try {
-    if (typeof _sb_auditRoadClearance === "function") _aud = _sb_auditRoadClearance(_srv, _srv.overworld(), _p, false, 0);
-  } catch (_eAud) {}
-  if (_aud) _snap += "|wp=" + _aud.waypoints + "|blocked=" + _aud.blocked;
+  }
+  let _gapCard = (typeof _sb_isOutpostRoadGap === "function") ? _sb_isOutpostRoadGap(0, -11, "east") : true;
+  let _gapDiag = (typeof _sb_isOutpostRoadGap === "function") ? _sb_isOutpostRoadGap(-11, -11, "center") : true;
+  let _deckMiss = Math.max(0, _waypoints - _deckHits);
+  let _snap = "grade=1:3|slab=bidirectional|edges=" + _segsDone + "/" + _segsTotal + "|damaged=" + _damagedCnt + "|wp=" + _waypoints + "|hits=" + _deckHits;
   _p.putInt("sb_road_status_views", _views);
   _p.putString("sb_road_status_last", _snap);
 
   let _audTxt = "";
-  if (_aud) {
-    if (_aud.waypoints === 0) {
-      _audTxt = "§f｜5×4 全線車道檢查=§7附近尚無已載入路段";
-    } else if (_aud.blocked === 0) {
-      _audTxt = "§f｜5×4 全線車道檢查=§a" + _aud.waypoints + " 處斷面全部暢通";
-    } else {
-      let _s0 = _aud.samples[0];
-      _audTxt = "§f｜5×4 車道阻擋=§c" + _aud.blocked + " 格§f（例如 §e" + _s0.x + ", " + _s0.y + ", " + _s0.z + "§f）→ 可於修復鐵槌工程輪盤清理路障";
-    }
+  if (_waypoints === 0) {
+    _audTxt = "§f｜3D 路網查詢=§7附近尚無已載入路段";
+  } else if (_deckMiss === 0) {
+    _audTxt = "§f｜3D 路網查詢=§a" + _deckHits + "/" + _waypoints + " 處斷面已對齊 M4 藍圖";
+  } else {
+    _audTxt = "§f｜3D 路網缺口=§c" + _deckMiss + "/" + _waypoints + "§f → 可輸入 /bastion road fix 重建路段";
   }
 
   _sb_v673_msg(
     _pl,
-    "§b[戰線道路與哨站缺口檢核 #" + _views + "] §f坡度=§a1:3 雙向半磚緩坡§f｜哨站四向5格缺口=§a" + (_gapCard ? "已開啟" : "異常") +
-    "§f｜中路對角缺口=§a" + (_gapDiag ? "已開啟" : "異常") +
-    "§f｜活躍路段=§e" + _segsDone + "/" + _segsTotal + _audTxt
+    "§b[戰線 3D 道路檢核 #" + _views + "] §f坡度=§a1:3 雙向半磚緩坡§f｜已施工路段=§e" + _segsDone + "/" + _segsTotal +
+    "§f｜破損藍圖=§e" + _damagedCnt + _audTxt
   );
   return {
-    ok: Boolean(_gapCard && _gapDiag),
+    ok: Boolean(_gapCard && _gapDiag && _deckMiss === 0),
     views: _views,
     snap: _snap,
     gapCard: _gapCard,
     gapDiag: _gapDiag,
     segsDone: _segsDone,
     segsTotal: _segsTotal,
-    audit: _aud
+    damaged: _damagedCnt,
+    waypoints: _waypoints,
+    deckHits: _deckHits,
+    deckMiss: _deckMiss
   };
-}
-
-// ==== from starfall_mod_v071_5_road_audit.js ====
-// Starfall Bastion v0.71.5 UX Polish (M2 expanded): full 5x4 road clearance audit & cleanup
-// Extends /bastion road_status with a real in-world 5-wide x 4-tall scan of every 1-block column
-// along warfront lanes PLUS cardinal base avenues & gate causeways (dist = 4 .. wallR + 10).
-
-const _SB_NATURAL_ROAD_EXACT = {
-  "minecraft:dirt": true,
-  "minecraft:grass_block": true,
-  "minecraft:coarse_dirt": true,
-  "minecraft:rooted_dirt": true,
-  "minecraft:podzol": true,
-  "minecraft:mycelium": true,
-  "minecraft:mud": true,
-  "minecraft:muddy_mangrove_roots": true,
-  "minecraft:mangrove_roots": true,
-  "minecraft:sand": true,
-  "minecraft:red_sand": true,
-  "minecraft:gravel": true,
-  "minecraft:clay": true,
-  "minecraft:dirt_path": true,
-  "minecraft:farmland": true,
-  "minecraft:stone": true,
-  "minecraft:cobblestone": true,
-  "minecraft:mossy_cobblestone": true,
-  "minecraft:deepslate": true,
-  "minecraft:cobbled_deepslate": true,
-  "minecraft:tuff": true,
-  "minecraft:andesite": true,
-  "minecraft:diorite": true,
-  "minecraft:granite": true,
-  "minecraft:calcite": true,
-  "minecraft:dripstone_block": true,
-  "minecraft:pointed_dripstone": true,
-  "minecraft:netherrack": true,
-  "minecraft:basalt": true,
-  "minecraft:smooth_basalt": true,
-  "minecraft:blackstone": true,
-  "minecraft:soul_sand": true,
-  "minecraft:soul_soil": true,
-  "minecraft:snow": true,
-  "minecraft:snow_block": true,
-  "minecraft:powder_snow": true,
-  "minecraft:ice": true,
-  "minecraft:packed_ice": true,
-  "minecraft:blue_ice": true,
-  "minecraft:moss_block": true,
-  "minecraft:moss_carpet": true,
-  "minecraft:bamboo": true,
-  "minecraft:cactus": true,
-  "minecraft:sugar_cane": true,
-  "minecraft:vine": true,
-  "minecraft:glow_lichen": true,
-  "minecraft:short_grass": true,
-  "minecraft:tall_grass": true,
-  "minecraft:fern": true,
-  "minecraft:large_fern": true,
-  "minecraft:dead_bush": true,
-  "minecraft:azalea": true,
-  "minecraft:flowering_azalea": true,
-  "minecraft:azalea_leaves": true,
-  "minecraft:flowering_azalea_leaves": true,
-  "minecraft:sweet_berry_bush": true,
-  "minecraft:brown_mushroom": true,
-  "minecraft:red_mushroom": true,
-  "minecraft:brown_mushroom_block": true,
-  "minecraft:red_mushroom_block": true,
-  "minecraft:mushroom_stem": true,
-  "minecraft:crimson_stem": true,
-  "minecraft:warped_stem": true,
-  "minecraft:crimson_hyphae": true,
-  "minecraft:warped_hyphae": true,
-  "minecraft:dandelion": true,
-  "minecraft:poppy": true,
-  "minecraft:blue_orchid": true,
-  "minecraft:allium": true,
-  "minecraft:azure_bluet": true,
-  "minecraft:red_tulip": true,
-  "minecraft:orange_tulip": true,
-  "minecraft:white_tulip": true,
-  "minecraft:pink_tulip": true,
-  "minecraft:oxeye_daisy": true,
-  "minecraft:cornflower": true,
-  "minecraft:lily_of_the_valley": true,
-  "minecraft:wither_rose": true,
-  "minecraft:sunflower": true,
-  "minecraft:lilac": true,
-  "minecraft:rose_bush": true,
-  "minecraft:peony": true,
-  "minecraft:pink_petals": true,
-  "minecraft:pitcher_plant": true,
-  "minecraft:torchflower": true,
-  "minecraft:spore_blossom": true,
-  "minecraft:seagrass": true,
-  "minecraft:tall_seagrass": true,
-  "minecraft:kelp": true,
-  "minecraft:kelp_plant": true,
-  "minecraft:lily_pad": true,
-  "minecraft:hanging_roots": true,
-  "minecraft:small_dripleaf": true,
-  "minecraft:big_dripleaf": true,
-  "minecraft:big_dripleaf_stem": true,
-  "minecraft:weeping_vines": true,
-  "minecraft:weeping_vines_plant": true,
-  "minecraft:twisting_vines": true,
-  "minecraft:twisting_vines_plant": true,
-  "minecraft:cave_vines": true,
-  "minecraft:cave_vines_plant": true,
-  "minecraft:pumpkin": true,
-  "minecraft:melon": true,
-  "minecraft:cocoa": true,
-  "minecraft:bee_nest": true,
-  "minecraft:cobweb": true
-};
-
-const _SB_ROAD_PASSABLE_HINTS = ["air", "torch", "rail", "pressure_plate", "button", "sign", "banner"];
-
-function _sb_isRoadPassableHint(_id) {
-  let _s = String(_id || "");
-  for (let _i = 0; _i < _SB_ROAD_PASSABLE_HINTS.length; _i++) {
-    if (_s.indexOf(_SB_ROAD_PASSABLE_HINTS[_i]) >= 0) return true;
-  }
-  return false;
-}
-
-function _sb_isNaturalRoadClutter(_id) {
-  let _s = String(_id || "");
-  if (!_s || _s === "minecraft:air" || _s === "minecraft:cave_air" || _s === "minecraft:void_air") {
-    return false;
-  }
-  if (_s === "superbwarfare:barbed_wire" || _s === "spikyspikes:iron_spike") {
-    return true;
-  }
-  if (_SB_NATURAL_ROAD_EXACT[_s] === true) {
-    return true;
-  }
-  if (_s.indexOf("minecraft:") === 0) {
-    let _path = _s.slice(10);
-    if (_path.indexOf("stripped_") === 0) return false;
-    if (_path.slice(-4) === "_log" || _path.slice(-5) === "_wood" ||
-        _path.slice(-7) === "_leaves" || _path.slice(-8) === "_sapling" ||
-        _path.slice(-9) === "_mushroom" || _path.slice(-7) === "_flower" ||
-        _path.slice(-6) === "_tulip") {
-      return true;
-    }
-  }
-  return false;
-}
-
-function _sb_roadBlocksMotion(_lvl, _x, _y, _z) {
-  let _blk = _lvl.getBlock(_x, _y, _z);
-  let _id = String(_blk.id || "");
-  if (_id === "minecraft:air" || _id === "minecraft:cave_air" || _id === "minecraft:void_air") {
-    return { blocked: false, natural: false, id: _id };
-  }
-  if (_sb_isNaturalRoadClutter(_id)) {
-    return { blocked: true, natural: true, id: _id };
-  }
-  if (_sb_isRoadPassableHint(_id)) {
-    return { blocked: false, natural: false, id: _id };
-  }
-  try {
-    return { blocked: Boolean(_blk.blockState.blocksMotion()), natural: false, id: _id };
-  } catch (_eBm) {
-    return { blocked: false, natural: false, id: _id };
-  }
-}
-
-function _sb_isProtectedRoadBlock(_p, _bx, _by, _bz, _id, _perp, _dy, _isBridge, _ops) {
-  let _s = String(_id || "");
-  if (_dy === 0 && _s.indexOf("_slab") >= 0) return true;
-  if (_s === "minecraft:iron_door" || _s === "oritech:tech_door" || _s === "oritech:tech_door_hinge" ||
-      _s === "oritech:hangar_door" || _s === "oritech:hangar_door_helper" || _s.indexOf("mcwdoors:") === 0) {
-    return true;
-  }
-  if (_s.indexOf("securitycraft:") === 0) {
-    return true;
-  }
-  if (_isBridge && Math.abs(_perp) >= 1 && (_s === "minecraft:deepslate_brick_wall" || _s === "minecraft:cobblestone_wall" ||
-      _s === "minecraft:sea_lantern" || _s === "mcwlights:square_wall_lamp" || _s === "minecraft:polished_deepslate")) {
-    return true;
-  }
-  if (Math.abs(_perp) === 2 && _dy === 0 && (_s === "minecraft:sea_lantern" || _s === "minecraft:glowstone")) {
-    return true;
-  }
-  let _cx = _p.getInt("sb_core_x");
-  let _cy = _p.getInt("sb_core_y");
-  let _cz = _p.getInt("sb_core_z");
-  let _wlv = Math.max(0, Number(_p.getInt("sb_wall_lv") || 0));
-  let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_wlv) : 24;
-  if (_s === "minecraft:sea_lantern" || _s === "minecraft:glowstone") {
-    if (typeof _sb_getGateSpecs === "function") {
-      let _gsP = _sb_getGateSpecs(_cx, _cy, _cz, _wlv, _p);
-      for (let _gi = 0; _gi < _gsP.length; _gi++) {
-        let _gP = _gsP[_gi];
-        let _gyP = (_gP && _gP.gy !== undefined) ? Number(_gP.gy) : _cy;
-        if (_gP && Math.hypot(_bx - _gP.gx, _bz - _gP.gz) <= 3.5 && Math.abs(_by - _gyP) <= 6) return true;
-      }
-    }
-  }
-  if (Math.abs(_bx - _cx) <= 2 && Math.abs(_bz - _cz) <= 2) return true;
-  if (typeof _sb_getZoneAnchor === "function") {
-    let _zKeys = ["zone_a_core", "zone_b_armory", "zone_c_reactor", "zone_d_hangar", "zone_e_medbay_comms"];
-    for (let _zi = 0; _zi < _zKeys.length; _zi++) {
-      let _za = _sb_getZoneAnchor(_p, _zKeys[_zi], 0, 0, 0);
-      if (_za && _za.minX !== undefined && _bx >= _za.minX && _bx <= _za.maxX && _bz >= _za.minZ && _bz <= _za.maxZ && _by >= (_za.y - 2) && _by <= (_za.y + 8)) {
-        return true;
-      }
-    }
-  }
-  if (typeof _sb_isVaultProtectedBlock === "function" && _sb_isVaultProtectedBlock(_p, _bx, _by, _bz)) return true;
-  if (_p.getInt("sb_power_lv") > 0 && _p.getInt("sb_power_built_lv") > 0) {
-    let _prx = (_p.getInt("sb_power_lv") >= 4) ? 5 : 3;
-    if (Math.abs(_bx - _p.getInt("sb_power_x")) <= _prx && Math.abs(_bz - _p.getInt("sb_power_z")) <= 4) return true;
-  }
-  if (typeof _sb_isProtectedMinerRigCoord === "function" && _sb_isProtectedMinerRigCoord(_p, _bx, _bz)) return true;
-  if (typeof _sb_isInnerOrePad === "function" && _sb_isInnerOrePad(_bx - _cx, _bz - _cz)) return true;
-  if (_s === "superbwarfare:barbed_wire" || _s === "spikyspikes:iron_spike") {
-    if (typeof _sb_getBasePolyProfile === "function" && typeof _sb_isOnBasePolySpikeRing === "function") {
-      let _polyR = _sb_getBasePolyProfile(_p, _wallR);
-      if (_sb_isOnBasePolySpikeRing(_bx - _cx, _bz - _cz, _polyR)) return true;
-    } else if (Math.abs(_bx - _cx) > 2 && Math.abs(_bz - _cz) > 2) {
-      if (Math.abs(Math.abs(_bx - _cx) - _wallR) <= 4 || Math.abs(Math.abs(_bz - _cz) - _wallR) <= 4) {
-        return true;
-      }
-    }
-    if (_ops) {
-      for (let _oiS = 0; _oiS < _ops.length; _oiS++) {
-        let _opS = _ops[_oiS];
-        let _dxS = _bx - _opS.x;
-        let _dzS = _bz - _opS.z;
-        let _dS = Math.hypot(_dxS, _dzS);
-        if (_dS >= 11.2 && _dS <= 13.8) {
-          if (typeof _sb_isCircularOutpostRoadAngle === "function") {
-            if (!_sb_isCircularOutpostRoadAngle(_p, _opS, _dxS, _dzS)) return true;
-          } else if (typeof _sb_isOutpostRoadGap === "function" && !_sb_isOutpostRoadGap(_dxS, _dzS, _opS.lane)) {
-            return true;
-          }
-        }
-      }
-    }
-  }
-  if (_ops) {
-    for (let _oi = 0; _oi < _ops.length; _oi++) {
-      let _op = _ops[_oi];
-      let _dxO = _bx - _op.x;
-      let _dzO = _bz - _op.z;
-      if (Math.abs(_dxO) <= 1 && Math.abs(_dzO) <= 1) return true;
-      if (_dxO === 4 && _dzO === -4) return true;
-      if (_dxO >= -6 && _dxO <= -5 && _dzO >= -6 && _dzO <= -5) return true;
-      if (_dxO >= 4 && _dxO <= 6 && _dzO >= -6 && _dzO <= -4) return true;
-      if (_dxO >= 3 && _dxO <= 6 && _dzO >= 3 && _dzO <= 6) return true;
-      if (_dxO >= -7 && _dxO <= -2 && _dzO >= 2 && _dzO <= 7) return true;
-    }
-  }
-  return false;
-}
-
-const _SB_ROAD_PERP_ORDER = [-2, 2, -1, 1, 0];
-
-function _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, _fix, _limit, _wx, _wy, _wz, _nx, _nz, _isBridge) {
-  _res.waypoints++;
-  for (let _pi = 0; _pi < _SB_ROAD_PERP_ORDER.length; _pi++) {
-    let _perp = _SB_ROAD_PERP_ORDER[_pi];
-    let _bx = Math.round(_wx + _nx * _perp);
-    let _bz = Math.round(_wz + _nz * _perp);
-    for (let _dy = 0; _dy <= 4; _dy++) {
-      let _by = Math.round(_wy) + _dy;
-      let _k = _bx + "," + _by + "," + _bz;
-      if (_seen[_k]) continue;
-      _seen[_k] = true;
-      let _chk = _sb_roadBlocksMotion(_lvl, _bx, _by, _bz);
-      if (!_chk.blocked) continue;
-      if (_sb_isProtectedRoadBlock(_p, _bx, _by, _bz, _chk.id, _perp, _dy, _isBridge, _ops)) continue;
-      _res.blocked++;
-      if (_res.samples.length < 5) _res.samples.push({ x: _bx, y: _by, z: _bz, id: _chk.id });
-      if (!_fix || _res.fixed >= _limit) continue;
-      if (typeof _sb_isPlayerPlacedBlock === "function" && _sb_isPlayerPlacedBlock(_p, _bx, _by, _bz, _srv)) {
-        _res.skippedPlayer++;
-        continue;
-      }
-      if (!_chk.natural) continue;
-      try {
-        _lvl.getBlock(_bx, _by, _bz).set("minecraft:air");
-        _res.fixed++;
-      } catch (_eFix) {}
-    }
-  }
-}
-
-function _sb_resolveCardinalColumnY(_lvl, _ax, _cy, _az, _dist, _wallR) {
-  let _ay = _cy;
-  if (_dist > _wallR) {
-    for (let _cyTry = _cy + 5; _cyTry >= _cy - 5; _cyTry--) {
-      let _cid = String(_lvl.getBlock(_ax, _cyTry, _az).id || "");
-      if (_cid === "minecraft:deepslate_tile_slab") { _ay = _cyTry; break; }
-      if (_cid === "minecraft:gray_concrete" || _cid === "minecraft:deepslate_tiles") { _ay = _cyTry + 1; break; }
-    }
-  }
-  return _ay;
-}
-
-/**
- * Scan every 1-block column along warfront lanes (5x4) PLUS cardinal base avenues & gate causeways
- * (dist = 4 .. wallR + 10). When _fix is true, clear natural clutter, foliage, and stray road wire/spikes.
- */
-function _sb_auditRoadClearance(_srv, _lvl, _p, _fix, _maxFix) {
-  let _res = { ok: true, lanes: 0, waypoints: 0, blocked: 0, fixed: 0, skippedPlayer: 0, samples: [] };
-  if (!_lvl || !_p) return _res;
-  let _cx = _p.getInt("sb_core_x");
-  let _cy = _p.getInt("sb_core_y");
-  let _cz = _p.getInt("sb_core_z");
-  let _wlv = Math.max(0, Number(_p.getInt("sb_wall_lv") || 0));
-  let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(Math.max(1, _wlv)) : 22;
-  let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
-  let _limit = Math.max(0, Number(_maxFix !== undefined && _maxFix !== null ? _maxFix : 1200));
-  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
-  let _seen = {};
-
-  // 1. Road-aligned gate portals & exterior causeways (from sb_base_gates_json)
-  if (_p.getBoolean("sb_core_built") || _wlv >= 1) {
-    let _gateSpecsA = (typeof _sb_getGateSpecs === "function")
-      ? _sb_getGateSpecs(_cx, _cy, _cz, _wlv, _p)
-      : [
-          { gx: _cx, gy: _cy, gz: _cz - _wallR, ux: 0, uz: -1 },
-          { gx: _cx, gy: _cy, gz: _cz + _wallR, ux: 0, uz: 1 },
-          { gx: _cx - _wallR, gy: _cy, gz: _cz, ux: -1, uz: 0 },
-          { gx: _cx + _wallR, gy: _cy, gz: _cz, ux: 1, uz: 0 }
-        ];
-    for (let _di = 0; _di < _gateSpecsA.length; _di++) {
-      let _gsA = _gateSpecsA[_di];
-      let _uxA = (_gsA.ux !== undefined) ? Number(_gsA.ux) : 0;
-      let _uzA = (_gsA.uz !== undefined) ? Number(_gsA.uz) : 1;
-      let _pxA = -_uzA, _pzA = _uxA;
-      let _gyA = (_gsA.gy !== undefined) ? Math.floor(Number(_gsA.gy)) : _cy;
-      for (let _dist = -2; _dist <= 12; _dist++) {
-        if (_wlv >= 1 && _dist === 0) continue; // perimeter gate doorway
-        let _ax = Math.round(Number(_gsA.gx) + _uxA * _dist);
-        let _az = Math.round(Number(_gsA.gz) + _uzA * _dist);
-        if (!_lvl.isLoaded(new _Pos(_ax, 64, _az))) continue;
-        let _ay = _sb_resolveCardinalColumnY(_lvl, _ax, _gyA, _az, _wallR + Math.max(1, _dist), _wallR);
-        _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, _fix, _limit, _ax, _ay, _az, _pxA, _pzA, false);
-      }
-    }
-  }
-
-  // 2. Every 1-block column along warfront lanes (prefer colsByLane per-lane, fallback to waypointsByLane)
-  if (typeof _sb_wfSegmentCache === "object" && _sb_wfSegmentCache) {
-    let _colsObj = _sb_wfSegmentCache.colsByLane || {};
-    let _wpsObj = _sb_wfSegmentCache.waypointsByLane || {};
-    let _laneKeys = Object.keys(_wpsObj);
-    if (_laneKeys.length === 0) _laneKeys = Object.keys(_colsObj);
-    for (let _li = 0; _li < _laneKeys.length; _li++) {
-      let _lnKey = _laneKeys[_li];
-      let _wps = (_colsObj[_lnKey] && _colsObj[_lnKey].length > 0) ? _colsObj[_lnKey] : (_wpsObj[_lnKey] || []);
-      if (_wps.length === 0) continue;
-      _res.lanes++;
-      for (let _wi = 0; _wi < _wps.length; _wi++) {
-        let _w = _wps[_wi];
-        if (!_w || _w.y === null || _w.y === undefined || isNaN(Number(_w.y))) continue;
-        if (!_lvl.isLoaded(new _Pos(Math.round(_w.x), 64, Math.round(_w.z)))) continue;
-        let _nx = _w.nx;
-        let _nz = _w.nz;
-        if (_nx === undefined || _nz === undefined) {
-          let _o = _wps[_wi + 1] || _wps[_wi - 1];
-          if (!_o) continue;
-          let _dx = _o.x - _w.x;
-          let _dz = _o.z - _w.z;
-          if (_wi + 1 >= _wps.length) { _dx = -_dx; _dz = -_dz; }
-          let _len = Math.max(1.0, Math.hypot(_dx, _dz));
-          _nx = -_dz / _len;
-          _nz = _dx / _len;
-        }
-        _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, _fix, _limit, _w.x, _w.y, _w.z, _nx, _nz, Boolean(_w.bridge));
-      }
-    }
-  }
-  return _res;
-}
-
-var _sb_roadCleanState = null;
-
-function _sb_stepRoadCleanV1(_srv, _lvl, _p) {
-  if (!_lvl || !_p) return false;
-  if (_p.getBoolean("sb_road_clean_v1")) return true;
-  let _cx = _p.getInt("sb_core_x");
-  let _cy = _p.getInt("sb_core_y");
-  let _cz = _p.getInt("sb_core_z");
-  let _wKey = _cx + "," + _cy + "," + _cz;
-  if (!_sb_roadCleanState || _sb_roadCleanState.worldKey !== _wKey) {
-    _sb_roadCleanState = {
-      worldKey: _wKey,
-      cardDirIdx: 0,
-      cardDist: 4,
-      cardDone: false,
-      wfIdxByLane: {},
-      totalFixed: 0
-    };
-  }
-  let _st = _sb_roadCleanState;
-  let _wlv = Math.max(0, Number(_p.getInt("sb_wall_lv") || 0));
-  let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(Math.max(1, _wlv)) : 22;
-  let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
-  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
-  let _res = { waypoints: 0, blocked: 0, fixed: 0, skippedPlayer: 0, samples: [] };
-  let _seen = {};
-  let _maxFixTick = 64;
-  let _maxColsTick = 32;
-
-  if (!_st.cardDone && (_p.getBoolean("sb_core_built") || _wlv >= 1)) {
-    let _gateSpecsS = (typeof _sb_getGateSpecs === "function")
-      ? _sb_getGateSpecs(_cx, _cy, _cz, _wlv, _p)
-      : [
-          { gx: _cx, gy: _cy, gz: _cz - _wallR, ux: 0, uz: -1 },
-          { gx: _cx, gy: _cy, gz: _cz + _wallR, ux: 0, uz: 1 },
-          { gx: _cx - _wallR, gy: _cy, gz: _cz, ux: -1, uz: 0 },
-          { gx: _cx + _wallR, gy: _cy, gz: _cz, ux: 1, uz: 0 }
-        ];
-    if (_st.cardDist < 0 || _st.cardDist > 12) _st.cardDist = -2;
-    while (_st.cardDirIdx < _gateSpecsS.length && _res.waypoints < _maxColsTick && _res.fixed < _maxFixTick) {
-      let _gsS = _gateSpecsS[_st.cardDirIdx];
-      let _uxS = (_gsS.ux !== undefined) ? Number(_gsS.ux) : 0;
-      let _uzS = (_gsS.uz !== undefined) ? Number(_gsS.uz) : 1;
-      let _pxS = -_uzS, _pzS = _uxS;
-      let _gyS = (_gsS.gy !== undefined) ? Math.floor(Number(_gsS.gy)) : _cy;
-      let _dist = _st.cardDist;
-      if (_dist > 12) {
-        _st.cardDirIdx++;
-        _st.cardDist = -2;
-        continue;
-      }
-      if (!(_wlv >= 1 && _dist === 0)) {
-        let _ax = Math.round(Number(_gsS.gx) + _uxS * _dist);
-        let _az = Math.round(Number(_gsS.gz) + _uzS * _dist);
-        if (_lvl.isLoaded(new _Pos(_ax, 64, _az))) {
-          let _ay = _sb_resolveCardinalColumnY(_lvl, _ax, _gyS, _az, _wallR + Math.max(1, _dist), _wallR);
-          _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, true, _maxFixTick, _ax, _ay, _az, _pxS, _pzS, false);
-          if (_res.fixed >= _maxFixTick) {
-            break;
-          }
-        }
-      }
-      _st.cardDist++;
-    }
-    if (_st.cardDirIdx >= _gateSpecsS.length && _res.fixed < _maxFixTick) {
-      _st.cardDone = true;
-    }
-  } else if (!_p.getBoolean("sb_core_built") && _wlv < 1) {
-    _st.cardDone = true;
-  }
-
-  let _colsObj = (typeof _sb_wfSegmentCache === "object" && _sb_wfSegmentCache && _sb_wfSegmentCache.colsByLane)
-    ? _sb_wfSegmentCache.colsByLane
-    : null;
-  let _populatedLanes = 0;
-  let _allPresentLanesDone = true;
-  let _waitingUnbuiltLoadedLane = false;
-
-  if (_colsObj) {
-    let _laneKeys = Object.keys(_colsObj);
-    for (let _li = 0; _li < _laneKeys.length; _li++) {
-      let _ln = _laneKeys[_li];
-      let _arr = _colsObj[_ln];
-      if (!_arr || _arr.length === 0) continue;
-      _populatedLanes++;
-      let _wi = Number(_st.wfIdxByLane[_ln] || 0);
-      while (_wi < _arr.length && _res.waypoints < _maxColsTick && _res.fixed < _maxFixTick) {
-        let _w = _arr[_wi];
-        if (!_w || _w.y === null || _w.y === undefined || isNaN(Number(_w.y))) {
-          _wi++;
-          continue;
-        }
-        if (!_lvl.isLoaded(new _Pos(Math.round(_w.x), 64, Math.round(_w.z)))) {
-          _wi++;
-          continue;
-        }
-        let _nx = _w.nx;
-        let _nz = _w.nz;
-        if (_nx === undefined || _nz === undefined) {
-          let _o = _arr[_wi + 1] || _arr[_wi - 1];
-          if (!_o) {
-            _wi++;
-            continue;
-          }
-          let _dx = _o.x - _w.x;
-          let _dz = _o.z - _w.z;
-          if (_wi + 1 >= _arr.length) { _dx = -_dx; _dz = -_dz; }
-          let _len = Math.max(1.0, Math.hypot(_dx, _dz));
-          _nx = -_dz / _len;
-          _nz = _dx / _len;
-        }
-        _sb_scanColumn5x4Helper(_srv, _lvl, _p, _ops, _seen, _res, true, _maxFixTick, _w.x, _w.y, _w.z, _nx, _nz, Boolean(_w.bridge));
-        if (_res.fixed >= _maxFixTick) {
-          break;
-        }
-        _wi++;
-      }
-      _st.wfIdxByLane[_ln] = _wi;
-      if (_wi < _arr.length) {
-        _allPresentLanesDone = false;
-      }
-    }
-
-    if (_populatedLanes > 0 && _ops && _ops.length > 0) {
-      let _expectedLaneSet = {};
-      for (let _oiE = 0; _oiE < _ops.length; _oiE++) {
-        let _eln = String(_ops[_oiE].lane || "center");
-        if (_expectedLaneSet[_eln]) continue;
-        let _earr = _colsObj[_eln];
-        if (_earr && _earr.length > 0) {
-          _expectedLaneSet[_eln] = true;
-          continue;
-        }
-        if (Math.hypot(_ops[_oiE].x - _cx, _ops[_oiE].z - _cz) <= 265.0) {
-          if (_lvl.isLoaded(new _Pos(_ops[_oiE].x, 64, _ops[_oiE].z))) {
-            _waitingUnbuiltLoadedLane = true;
-            break;
-          }
-        }
-      }
-    }
-
-    if (!_waitingUnbuiltLoadedLane && typeof _sb_wfSegmentCache === "object" && _sb_wfSegmentCache && _sb_wfSegmentCache.segs) {
-      let _segsObj = _sb_wfSegmentCache.segs;
-      let _segKeys = Object.keys(_segsObj);
-      if (_segKeys.length > 0) {
-        let _pls = _srv ? _srv.players : null;
-        let _isPointNearActive = function (_px0, _pz0) {
-          if (Math.hypot(_px0 - _cx, _pz0 - _cz) <= 360.0) return true;
-          if (_pls) {
-            for (let _pi = 0; _pi < _pls.size(); _pi++) {
-              let _pl = _pls.get(_pi);
-              if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
-              let _d2 = Math.pow(Number(_pl.x) - _px0, 2) + Math.pow(Number(_pl.z) - _pz0, 2);
-              if (_d2 <= (360 * 360)) return true;
-            }
-          }
-          return false;
-        };
-        let _edgeMap = {};
-        if (typeof _sb_getWarfrontLaneRoutes === "function") {
-          let _rx = _p.getInt("sb_citadel_x");
-          let _rz = _p.getInt("sb_citadel_z");
-          let _routes = _sb_getWarfrontLaneRoutes(_p, _ops, _cx, _cy, _cz, _rx, _rz, _lvl);
-          let _edArr = (_routes && Array.isArray(_routes.edges)) ? _routes.edges : [];
-          for (let _edi = 0; _edi < _edArr.length; _edi++) {
-            _edgeMap[_edArr[_edi].key] = _edArr[_edi];
-          }
-        }
-        for (let _ski = 0; _ski < _segKeys.length; _ski++) {
-          let _sk = _segKeys[_ski];
-          let _seg = _segsObj[_sk];
-          if (!_seg || _seg.done === true) continue;
-          let _steps = (typeof _seg.steps === "number") ? Math.max(1, Number(_seg.steps)) : 0;
-          let _cur = Number(_seg.cursor || 0);
-          if (_steps > 0 && _cur > _steps) continue;
-          let _edGeom = _edgeMap[_sk] || null;
-          if (_edGeom) {
-            if (!_isPointNearActive(_edGeom.A.x, _edGeom.A.z) && !_isPointNearActive(_edGeom.B.x, _edGeom.B.z)) continue;
-            let _sm = _edGeom.samples[Math.min(_edGeom.steps, _cur)];
-            if (_sm && _lvl.isLoaded(new _Pos(_sm.rx, 64, _sm.rz)) &&
-                _lvl.isLoaded(new _Pos(_sm.rx + 4, 64, _sm.rz + 4)) &&
-                _lvl.isLoaded(new _Pos(_sm.rx - 4, 64, _sm.rz - 4))) {
-              _waitingUnbuiltLoadedLane = true;
-              break;
-            }
-          } else {
-            if (_seg.x !== undefined && _seg.z !== undefined) {
-              if (!_lvl.isLoaded(new _Pos(Math.round(_seg.x), 64, Math.round(_seg.z)))) continue;
-            }
-            _waitingUnbuiltLoadedLane = true;
-            break;
-          }
-        }
-      }
-    }
-  }
-
-  _st.totalFixed += _res.fixed;
-  if (_st.cardDone && _populatedLanes > 0 && _allPresentLanesDone && !_waitingUnbuiltLoadedLane && _res.fixed < _maxFixTick) {
-    _p.putBoolean("sb_road_clean_v1", true);
-    return true;
-  }
-  return false;
 }
 
 function _sb_cmdRoadClearanceFix(_srv, _lvl, _p, _pl) {
@@ -1435,11 +879,48 @@ function _sb_cmdRoadClearanceFix(_srv, _lvl, _p, _pl) {
     return { ok: false, cooldown: _sec };
   }
   _p.putInt(_cdKey, _nowTick + 200);
-  let _r = _sb_auditRoadClearance(_srv, _lvl, _p, true, 1200);
-  _p.putInt("sb_road_fix_total", _p.getInt("sb_road_fix_total") + _r.fixed);
-  if (_pl) {
-    _pl.tell("§a[道路清障] §f已完成 5×4 全線車道掃描（§e" + _r.waypoints + "§f 處斷面），清除 §a" + _r.fixed + "§f 個自然阻擋／雜草／違規拒馬" +
-      (_r.skippedPlayer > 0 ? "§f；§e" + _r.skippedPlayer + "§f 個玩家方塊已保留不動" : "") + "。");
+  let _store = _sb_wfExpStore();
+  let _topo = null;
+  if (_store) {
+    try { _topo = JSON.parse(String(_store.getTopologyJson() || "{}")); } catch (_eTp) {}
   }
-  return _r;
+  let _edges = (_topo && Array.isArray(_topo.edges)) ? _topo.edges : [];
+  let _Pos = null;
+  try { _Pos = Java.loadClass("net.minecraft.core.BlockPos"); } catch (_ePos) {}
+  let _rebuiltEdges = 0;
+  let _rebuiltChunks = 0;
+  let _waypoints = 0;
+
+  for (let _ei = 0; _ei < _edges.length; _ei++) {
+    let _ed = _edges[_ei];
+    if (!_ed || !Array.isArray(_ed.samples) || _ed.samples.length === 0) continue;
+    let _hasLoaded = false;
+    let _stride = Math.max(1, Math.floor(_ed.samples.length / 8));
+    for (let _si = 0; _si < _ed.samples.length; _si += _stride) {
+      let _sm = _ed.samples[_si];
+      if (!_sm) continue;
+      let _sx = Math.round(Number(_sm.x));
+      let _sz = Math.round(Number(_sm.z));
+      if (_lvl && _Pos && _lvl.isLoaded(new _Pos(_sx, 64, _sz))) {
+        _hasLoaded = true;
+        _waypoints++;
+        if (_store) {
+          try { _store.queryRoadDeckAt(_sx, _sz); } catch (_eQ) {}
+        }
+      }
+    }
+    if (_hasLoaded && _lvl && typeof _sb_wfRebuildEdgePass === "function") {
+      let _c = Number(_sb_wfRebuildEdgePass(_srv, _lvl, _ed, _topo) || 0);
+      _rebuiltEdges++;
+      _rebuiltChunks += _c;
+    }
+  }
+  if (_rebuiltEdges === 0 && _lvl && typeof _sb_wfBuildAllRoads === "function") {
+    _sb_wfBuildAllRoads(_srv, _lvl);
+  }
+  _p.putInt("sb_road_fix_total", _p.getInt("sb_road_fix_total") + _rebuiltEdges);
+  if (_pl) {
+    _pl.tell("§a[3D 道路清障] §f已透過 M4 Pass10-13 重建 §e" + _rebuiltEdges + "§f 條已載入路段（§e" + _waypoints + "§f 處檢核點，§a" + _rebuiltChunks + "§f 區塊）。");
+  }
+  return { ok: true, waypoints: _waypoints, rebuiltEdges: _rebuiltEdges, rebuiltChunks: _rebuiltChunks };
 }

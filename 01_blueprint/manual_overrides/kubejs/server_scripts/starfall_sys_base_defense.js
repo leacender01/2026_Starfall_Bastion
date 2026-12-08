@@ -1340,10 +1340,476 @@ function _sb_repairVehicleOrTurretEntity(_ent) {
   return { repaired: _did, hpGain: _hpGain, feGain: _feGain };
 }
 
-function _sb_recordRepairHammerSuccess(_srv, _p, _pl, _fx, _fy, _fz, _tickNow, _msg) {
+var _sb_m5ActiveHammerTicks = {};
+
+function _sb_m5CountCoopHammerers(_srv, _fx, _fy, _fz, _tickNow) {
+  let _cnt = 0;
+  try {
+    if (_srv && _srv.players) {
+      for (let _i = 0; _i < _srv.players.size(); _i++) {
+        let _pl = _srv.players.get(_i);
+        if (!_pl || !_pl.isAlive() || _pl.isSpectator()) continue;
+        if (String(_pl.level.dimension) !== "minecraft:overworld") continue;
+        let _main = _pl.mainHandItem;
+        if (!_main || _main.isEmpty() || String(_main.id) !== "starfall_bastion:repair_hammer") continue;
+        let _uid = String(_pl.uuid);
+        let _rec = _sb_m5ActiveHammerTicks[_uid];
+        if (!_rec || (_tickNow - Number(_rec.tick || 0)) > 35) continue;
+        let _dx = Number(_pl.x) - Number(_fx);
+        let _dy = Number(_pl.y) - Number(_fy);
+        let _dz = Number(_pl.z) - Number(_fz);
+        if (Math.hypot(_dx, _dz) <= 14.0 && Math.abs(_dy) <= 8.0) {
+          _cnt++;
+        }
+      }
+    }
+  } catch (_eCoop) {}
+  return Math.max(1, _cnt);
+}
+
+function _sb_m5ParseBlockIdAndSet(_lvl, _x, _y, _z, _blockId, _propsObj, _flags) {
+  if (!_lvl || !_blockId || String(_blockId) === "minecraft:air") return false;
+  let _bx = Math.floor(Number(_x));
+  let _by = Math.floor(Number(_y));
+  let _bz = Math.floor(Number(_z));
+  let _fl = (_flags !== undefined && _flags !== null) ? Number(_flags) : 50;
+  try {
+    let _Registries = _sb_cls("net.minecraft.core.registries.BuiltInRegistries");
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+    let _PosCls = _sb_cls("net.minecraft.core.BlockPos");
+    if (_Registries && _RL && _PosCls) {
+      let _rl = _RL.tryParse(String(_blockId));
+      if (_rl && _Registries.BLOCK.containsKey(_rl)) {
+        let _blk = _Registries.BLOCK.get(_rl);
+        let _st = _blk.defaultBlockState();
+        if (_propsObj && typeof _propsObj === "object") {
+          let _pKeys = Object.keys(_propsObj);
+          if (_pKeys.length > 0) {
+            try {
+              let _propsIter = _st.getProperties().iterator();
+              while (_propsIter.hasNext()) {
+                let _prop = _propsIter.next();
+                let _pname = String(_prop.getName());
+                if (_propsObj[_pname] !== undefined && _propsObj[_pname] !== null) {
+                  let _opt = _prop.getValue(String(_propsObj[_pname]));
+                  if (_opt && _opt.isPresent && _opt.isPresent()) {
+                    _st = _st.setValue(_prop, _opt.get());
+                  }
+                }
+              }
+            } catch (_eProps) {}
+          }
+        }
+        let _pos = new _PosCls(_bx, _by, _bz);
+        _lvl.setBlock(_pos, _st, _fl);
+        return String(_lvl.getBlock(_bx, _by, _bz).id) !== "minecraft:air";
+      }
+    }
+  } catch (_eSetFl) {}
+  try {
+    _lvl.getBlock(_bx, _by, _bz).set(String(_blockId));
+    return String(_lvl.getBlock(_bx, _by, _bz).id) !== "minecraft:air";
+  } catch (_eSetFb) {}
+  return false;
+}
+
+function _sb_m5NormalizeSiteKey(_sk) {
+  let _s = String(_sk || "");
+  return (_s.indexOf("edge:") === 0) ? _s.substring(5) : _s;
+}
+
+function _sb_m5ClearEdgeSeveredIfRestored(_p, _siteKeys) {
+  if (!_siteKeys || _siteKeys.length === 0) return;
+  try {
+    let _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+    if (!_Store) return;
+    let _rawDmg = String(_Store.getDamagedBlocksJson() || "");
+    let _dmgList = (_rawDmg && _rawDmg.charAt(0) === "[") ? JSON.parse(_rawDmg) : [];
+    let _remainingBySite = {};
+    for (let _di = 0; _di < _dmgList.length; _di++) {
+      let _d = _dmgList[_di];
+      if (_d && _d.site) {
+        let _normSite = _sb_m5NormalizeSiteKey(_d.site);
+        _remainingBySite[_normSite] = (_remainingBySite[_normSite] || 0) + 1;
+      }
+    }
+    let _rawTopo = String(_Store.getTopologyJson() || "");
+    let _topo = (_rawTopo && _rawTopo.charAt(0) === "{") ? JSON.parse(_rawTopo) : null;
+    let _topoChanged = false;
+    for (let _si = 0; _si < _siteKeys.length; _si++) {
+      let _normKey = _sb_m5NormalizeSiteKey(_siteKeys[_si]);
+      if (!_normKey) continue;
+      if ((_remainingBySite[_normKey] || 0) > 0) continue;
+      if (_p) _p.putBoolean("sb_wf_road_severed_" + _normKey, false);
+      if (typeof _sb_m2RoadHeavyBlocked === "object" && _sb_m2RoadHeavyBlocked) {
+        _sb_m2RoadHeavyBlocked[_normKey] = false;
+      }
+      if (_topo && Array.isArray(_topo.edges)) {
+        for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+          let _ed = _topo.edges[_ei];
+          if (!_ed) continue;
+          let _ek = _sb_m5NormalizeSiteKey(_ed.key || _ed.id || (_ed.a + "_" + _ed.b));
+          if (_ek === _normKey && _ed.severed) {
+            _ed.severed = false;
+            _topoChanged = true;
+          }
+        }
+      }
+    }
+    if (_topoChanged && _topo && typeof _Store.setTopologyJson === "function") {
+      _Store.setTopologyJson(JSON.stringify(_topo));
+    }
+  } catch (_eClrSev) {}
+}
+
+function _sb_m5CompactSpursJson(_Store) {
+  try {
+    let _raw = _Store ? String(_Store.getSpursJson() || "[]") : "[]";
+    if (!_raw || _raw.charAt(0) !== "[") return "[]";
+    let _arr = JSON.parse(_raw);
+    let _compact = [];
+    for (let _i = 0; _i < _arr.length; _i++) {
+      let _sp = _arr[_i];
+      if (!_sp) continue;
+      let _prog = Number(_sp.progress || 0);
+      let _item = {
+        id: String(_sp.id || ""),
+        owner: String(_sp.owner || ""),
+        status: String(_sp.status || (_prog >= 100 ? "COMPLETE" : "BUILDING")),
+        progress: _prog,
+        alloy_paid: Math.max(0, Math.round(Number(_sp.alloy_paid || 0))),
+        length: Number(_sp.length || 0),
+        start: _sp.start || null,
+        end: _sp.end || null,
+        control_pts: Array.isArray(_sp.control_pts) ? _sp.control_pts : [],
+        samples: Array.isArray(_sp.samples) ? _sp.samples : []
+      };
+      if (_prog < 100 && Array.isArray(_sp.blocks)) {
+        let _lite = [];
+        for (let _bi = 0; _bi < _sp.blocks.length && _lite.length < 256; _bi++) {
+          let _b = _sp.blocks[_bi];
+          if (_b && (_b.kind === "road" || _b.kind === "pier" || (_bi % 2 === 0))) {
+            _lite.push({ x: Math.floor(Number(_b.x)), y: Math.floor(Number(_b.y)), z: Math.floor(Number(_b.z)) });
+          }
+        }
+        _item.blocks = _lite;
+      }
+      _compact.push(_item);
+    }
+    return JSON.stringify(_compact);
+  } catch (_eCmp) {}
+  return "[]";
+}
+
+function _sb_m5SalvageSpurAtomic(_srv, _lvl, _pl, _Store, _spur) {
+  if (!_srv || !_lvl || !_Store || !_spur) return false;
+  let _spurId = String(_spur.id || "");
+  if (!_spurId) return false;
+  // Remove from store first so double-click / race can never double-refund alloy
+  let _removed = false;
+  try { _removed = Boolean(_Store.removeSpur(_spurId)); } catch (_eRmSp) { _removed = false; }
+  if (!_removed) return false;
+
+  let _blocks = Array.isArray(_spur.blocks) ? _spur.blocks : [];
+  if (_blocks.length > 0) {
+    try {
+      let _PosCls = _sb_cls("net.minecraft.core.BlockPos");
+      let _BlocksCls = _sb_cls("net.minecraft.world.level.block.Blocks");
+      let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+      let _ItemEntCls = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
+      let _airState = _BlocksCls ? _BlocksCls.AIR.defaultBlockState() : null;
+
+      // 3-Step Atomic Teardown STRICTLY on _spur.blocks coordinates (zero terrain/road AABB wipe):
+      // Step 1: Clear any container contents at spur coordinates
+      for (let _bi = 0; _bi < _blocks.length; _bi++) {
+        let _b = _blocks[_bi];
+        if (!_b) continue;
+        let _bx = Math.floor(Number(_b.x));
+        let _by = Math.floor(Number(_b.y));
+        let _bz = Math.floor(Number(_b.z));
+        try {
+          let _be = _lvl.getBlock(_bx, _by, _bz).entity;
+          if (_be && typeof _be.clearContent === "function") _be.clearContent();
+        } catch (_eClrC) {}
+      }
+      // Step 2: Remove attached blocks first (ladders, lanterns, walls, slabs, frames) with flag=50 (0 drops)
+      for (let _bi2 = 0; _bi2 < _blocks.length; _bi2++) {
+        let _b2 = _blocks[_bi2];
+        if (!_b2) continue;
+        let _k2 = String(_b2.kind || "");
+        let _id2 = String(_b2.id || "");
+        if (_k2 === "ladder" || _k2 === "lamp" || _k2 === "trim" || _id2 === "starfall_bastion:fort_frame") {
+          let _bx2 = Math.floor(Number(_b2.x)), _by2 = Math.floor(Number(_b2.y)), _bz2 = Math.floor(Number(_b2.z));
+          if (_PosCls && _airState) _lvl.setBlock(new _PosCls(_bx2, _by2, _bz2), _airState, 50);
+          else _lvl.getBlock(_bx2, _by2, _bz2).set("minecraft:air");
+        }
+      }
+      // Step 3: Remove remaining spur body blocks with flag=50 & sweep any dropped ItemEntities
+      for (let _bi3 = 0; _bi3 < _blocks.length; _bi3++) {
+        let _b3 = _blocks[_bi3];
+        if (!_b3) continue;
+        let _bx3 = Math.floor(Number(_b3.x)), _by3 = Math.floor(Number(_b3.y)), _bz3 = Math.floor(Number(_b3.z));
+        if (_PosCls && _airState) _lvl.setBlock(new _PosCls(_bx3, _by3, _bz3), _airState, 50);
+        else _lvl.getBlock(_bx3, _by3, _bz3).set("minecraft:air");
+        if (_AABB && _ItemEntCls) {
+          let _box = new _AABB(_bx3 - 1.5, _by3 - 1.5, _bz3 - 1.5, _bx3 + 2.5, _by3 + 2.5, _bz3 + 2.5);
+          let _items = _lvl.getEntitiesOfClass(_ItemEntCls, _box);
+          for (let _ii = 0; _ii < _items.size(); _ii++) {
+            try { _items.get(_ii).discard(); } catch (_eDis) {}
+          }
+        }
+      }
+    } catch (_eTdSp) {}
+  }
+
+  // Refund 100% of alloy_paid (Creative commits have alloy_paid === 0 -> refund 0)
+  let _refund = (_spur.alloy_paid !== undefined && _spur.alloy_paid !== null)
+    ? Math.max(0, Math.round(Number(_spur.alloy_paid)))
+    : 0;
+  if (_pl && _refund > 0) {
+    try {
+      let _CB = _sb_cls("com.starfall.bridge.StarfallCorridorBridge");
+      if (_CB) {
+        _CB.refundPlayerAlloy(_pl, _refund);
+      } else if (_pl.give) {
+        _pl.give(Item.of("starfall_bastion:refined_alloy_ingot", _refund));
+      }
+    } catch (_eRef) {
+      try { _pl.give(Item.of("starfall_bastion:refined_alloy_ingot", _refund)); } catch (_eRef2) {}
+    }
+  }
+  try {
+    let _HoloNet = _sb_cls("com.starfall.bridge.StarfallHoloNetwork");
+    if (_HoloNet && _pl) {
+      _HoloNet.sendHoloSpursEncoded(_pl, "NONE", "", 0.0, 0, "", _sb_m5CompactSpursJson(_Store));
+    }
+  } catch (_eSyncSp) {}
+  try { _Store.broadcastSandTableState(_lvl); } catch (_eBstS) {}
+  return true;
+}
+
+function _sb_m5TryHammerSpurAt(_srv, _lvl, _p, _pl, _bx, _by, _bz, _isShift, _tickNow) {
+  let _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+  if (!_Store) return false;
+  let _raw = "";
+  try { _raw = String(_Store.getSpursJson() || ""); } catch (_eSpR) { return false; }
+  if (!_raw || _raw.charAt(0) !== "[") return false;
+  let _spurs = [];
+  try { _spurs = JSON.parse(_raw); } catch (_eSpP) { return false; }
+  let _matched = null;
+  let _bestDist = 999999.0;
+  for (let _si = 0; _si < _spurs.length; _si++) {
+    let _sp = _spurs[_si];
+    if (!_sp || !Array.isArray(_sp.blocks)) continue;
+    for (let _bi = 0; _bi < _sp.blocks.length; _bi++) {
+      let _blk = _sp.blocks[_bi];
+      if (!_blk) continue;
+      let _dx = Number(_blk.x) - _bx;
+      let _dy = Number(_blk.y) - _by;
+      let _dz = Number(_blk.z) - _bz;
+      let _d = Math.sqrt(_dx * _dx + _dy * _dy + _dz * _dz);
+      if (_d <= 2.5 && _d < _bestDist) {
+        _bestDist = _d;
+        _matched = _sp;
+      }
+    }
+  }
+  if (!_matched) return false;
+  let _prog = Number(_matched.progress || 0);
+  if (_isShift) {
+    let _refAmt = (_matched.alloy_paid !== undefined && _matched.alloy_paid !== null)
+      ? Math.max(0, Math.round(Number(_matched.alloy_paid)))
+      : 0;
+    if (_sb_m5SalvageSpurAtomic(_srv, _lvl, _pl, _Store, _matched)) {
+      _sb_recordRepairHammerSuccess(
+        _srv, _p, _pl, _bx + 0.5, _by + 0.5, _bz + 0.5, _tickNow,
+        "§a[全息支線拆除] §f已無損拆除支線 §e" + String(_matched.id || "") + "§f，100% 退還 §b" + _refAmt + " 精煉合金錠§f！",
+        10
+      );
+      return true;
+    }
+    return false;
+  }
+  if (_prog >= 100) return false;
+  let _coop = _sb_m5CountCoopHammerers(_srv, _bx, _by, _bz, _tickNow);
+  let _nextProg = Math.min(100, _prog + (25 * _coop));
+  _matched.progress = _nextProg;
+  _matched.status = (_nextProg >= 100) ? "COMPLETE" : "BUILDING";
+  let _blocks = Array.isArray(_matched.blocks) ? _matched.blocks : [];
+  let _placeLimit = Math.ceil(_blocks.length * (_nextProg / 100.0));
+  for (let _pi = 0; _pi < _blocks.length; _pi++) {
+    let _pb = _blocks[_pi];
+    if (!_pb) continue;
+    if (_pi < _placeLimit) {
+      let _targetId = String(_pb.id || "minecraft:polished_deepslate");
+      let _kind = String(_pb.kind || "");
+      if (_nextProg >= 100 && _kind === "trim" && _targetId.indexOf("slab") < 0) {
+        _targetId = "minecraft:deepslate_tile_slab";
+      }
+      _sb_m5ParseBlockIdAndSet(_lvl, _pb.x, _pb.y, _pb.z, _targetId, _pb.props || null, 50);
+    } else if (_nextProg < 100) {
+      _sb_m5ParseBlockIdAndSet(_lvl, _pb.x, _pb.y, _pb.z, "starfall_bastion:fort_frame", null, 50);
+    }
+  }
+  _Store.upsertSpur(JSON.stringify(_matched));
+  try {
+    let _HoloNet = _sb_cls("com.starfall.bridge.StarfallHoloNetwork");
+    if (_HoloNet && _pl) {
+      _HoloNet.sendHoloSpursEncoded(_pl, "NONE", "", 0.0, 0, "", _sb_m5CompactSpursJson(_Store));
+    }
+  } catch (_eSyncUp) {}
+  if (_nextProg >= 100) {
+    try { _Store.broadcastSandTableState(_lvl); } catch (_eBstFin) {}
+  }
+  _sb_recordRepairHammerSuccess(
+    _srv, _p, _pl, _bx + 0.5, _by + 0.5, _bz + 0.5, _tickNow,
+    (_nextProg >= 100)
+      ? ("§a[全息支線完工] §f戰術支線 §e" + String(_matched.id || "") + "§f 建造進度 §b100%§f 完工！" + (_coop > 1 ? (" §7(多人協同 x" + _coop + ")") : ""))
+      : ("§e[全息支線施工] §f支線建造進度 §b" + _nextProg + "%§f" + (_coop > 1 ? (" §a(多人協同加速 x" + _coop + ")") : "")),
+    Math.max(4, Math.floor(12 / _coop))
+  );
+  return true;
+}
+
+function _sb_m5TryRestoreRuinWithHammer(_srv, _lvl, _p, _pl, _bx, _by, _bz, _tickNow) {
+  if (typeof _sb_restoreOutpostFromRuin !== "function") return false;
+  try {
+    let _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+    if (!_Store) return false;
+    let _raw = String(_Store.getTopologyJson() || "");
+    if (!_raw || _raw.charAt(0) !== "{") return false;
+    let _topo = JSON.parse(_raw);
+    if (!_topo || !Array.isArray(_topo.nodes)) return false;
+    for (let _ni = 0; _ni < _topo.nodes.length; _ni++) {
+      let _nd = _topo.nodes[_ni];
+      if (!_nd) continue;
+      let _idx = (_nd.idx !== undefined && _nd.idx !== null) ? Number(_nd.idx) : _ni;
+      let _isRuin = Boolean(_nd.ruin_lv0)
+        || String(_nd.status || "") === "ruin_lv0"
+        || (Number(_nd.main_lv !== undefined ? _nd.main_lv : -1) === 0 && Number(_nd.max_hist_lv || 0) > 0)
+        || Boolean(_p && Number(_p.getInt("sb_wf_main_lv_" + _idx)) === 0 && Number(_p.getInt("sb_wf_max_lv_" + _idx)) > 0)
+        || Boolean(_p && _p.getBoolean("sb_wf_ruin_0_" + _idx));
+      if (!_isRuin) continue;
+      let _ox = (_p && _p.contains("sb_wf_x_" + _idx)) ? _p.getInt("sb_wf_x_" + _idx) : Number(_nd.x || 0);
+      let _oz = (_p && _p.contains("sb_wf_z_" + _idx)) ? _p.getInt("sb_wf_z_" + _idx) : Number(_nd.z || 0);
+      if (Math.hypot(_bx - _ox, _bz - _oz) <= 18.0) {
+        let _maxHist = Math.max(1, Number(_nd.max_hist_lv || (_p ? _p.getInt("sb_wf_max_lv_" + _idx) : 1) || 1));
+        let _res = _sb_restoreOutpostFromRuin(_srv, _lvl, _p, _pl, _idx);
+        if (_res && _res.ok) {
+          let _restoredLv = Number(_res.restored_lv || _res.level || _maxHist);
+          _sb_recordRepairHammerSuccess(
+            _srv, _p, _pl, _bx + 0.5, _by + 0.5, _bz + 0.5, _tickNow,
+            "§a[廢墟搶修重建] §f前哨 §eop_" + _idx + " §f已由毀滅廢墟恢復為 Lv" + _restoredLv + "！",
+            16
+          );
+          return true;
+        }
+        return false;
+      }
+    }
+  } catch (_eRnHm) {}
+  return false;
+}
+
+function _sb_m5RepairDamagedBlueprintsNear(_srv, _lvl, _p, _pl, _rx, _ry, _rz, _tickNow) {
+  let _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+  if (!_Store) return false;
+  let _raw = "";
+  try { _raw = String(_Store.peekDamagedNear(Math.floor(_rx), Math.floor(_ry), Math.floor(_rz), 10, 48) || ""); } catch (_ePk) { return false; }
+  if (!_raw || _raw.charAt(0) !== "[") return false;
+  let _arr = [];
+  try { _arr = JSON.parse(_raw); } catch (_ePa) { return false; }
+  if (!Array.isArray(_arr) || _arr.length === 0) return false;
+
+  let _isCreative = Boolean(_pl && typeof _pl.isCreative === "function" && _pl.isCreative());
+  let _CB = _sb_cls("com.starfall.bridge.StarfallCorridorBridge");
+  if (!_isCreative) {
+    let _heldAlloy = _CB ? Number(_CB.countPlayerAlloy(_pl)) : 0;
+    if (!_CB && _pl && _pl.inventory) {
+      for (let _sl = 0; _sl < _pl.inventory.containerSize; _sl++) {
+        let _st = _pl.inventory.getItem(_sl);
+        if (_st && !_st.isEmpty() && String(_st.id) === "starfall_bastion:refined_alloy_ingot") {
+          _heldAlloy += Number(_st.count);
+        }
+      }
+    }
+    if (_heldAlloy < 1) {
+      try {
+        _pl.displayClientMessage(Component.literal("§c[戰損維修] §f需要至少 §e1 個精煉合金錠 §f才能搶修受損藍圖！"), true);
+      } catch (_eNoAl) {}
+      return false;
+    }
+  }
+
+  let _coop = _sb_m5CountCoopHammerers(_srv, _rx, _ry, _rz, _tickNow);
+  if (_coop > 1 && _p) {
+    _p.putInt("sb_coop_repair_hits", Number(_p.getInt("sb_coop_repair_hits") || 0) + 1);
+  }
+  let _batchLimit = Math.min(_arr.length, 2 + (_coop - 1) * 3);
+  let _repaired = 0;
+  let _touchedSites = {};
+  for (let _i = 0; _i < _batchLimit; _i++) {
+    let _entry = _arr[_i];
+    if (!_entry || _entry.x === undefined || _entry.y === undefined || _entry.z === undefined) continue;
+    let _ex = Math.floor(Number(_entry.x));
+    let _ey = Math.floor(Number(_entry.y));
+    let _ez = Math.floor(Number(_entry.z));
+    let _bid = String(_entry.id || "minecraft:polished_deepslate");
+    let _kind = String(_entry.kind || "road");
+    let _placed = _sb_m5ParseBlockIdAndSet(_lvl, _ex, _ey, _ez, _bid, _entry.props || null, 50);
+    if (!_placed && (_kind === "road" || _kind === "pier") && typeof _sb_wfBuildExpectedRoadDeckBlock === "function") {
+      try {
+        _sb_wfBuildExpectedRoadDeckBlock(_srv, _lvl, _ex, _ey, _ez, _entry.site || null);
+        _placed = String(_lvl.getBlock(_ex, _ey, _ez).id) !== "minecraft:air";
+      } catch (_eFbDeck) {}
+    }
+    if (_placed) {
+      _Store.removeDamagedBlock(_ex, _ey, _ez);
+      _repaired++;
+      if (_entry.site) _touchedSites[String(_entry.site)] = true;
+    }
+  }
+  if (_repaired <= 0) return false;
+
+  if (!_isCreative) {
+    if (_CB) {
+      _CB.consumePlayerAlloy(_pl, 1);
+    } else if (_pl && _pl.inventory) {
+      for (let _sl2 = 0; _sl2 < _pl.inventory.containerSize; _sl2++) {
+        let _st2 = _pl.inventory.getItem(_sl2);
+        if (_st2 && !_st2.isEmpty() && String(_st2.id) === "starfall_bastion:refined_alloy_ingot") {
+          _st2.shrink(1);
+          break;
+        }
+      }
+    }
+  }
+
+  let _siteList = Object.keys(_touchedSites);
+  _sb_m5ClearEdgeSeveredIfRestored(_p, _siteList);
+  try { _Store.syncDamagedGhostsToClients(_lvl); } catch (_eSg) {}
+  try { _Store.broadcastSandTableState(_lvl); } catch (_eSb) {}
+
+  let _remCount = 0;
+  try { _remCount = Number(_Store.getDamagedCount() || 0); } catch (_eRc) {}
+  let _cdTicks = Math.max(4, Math.floor(14 / _coop));
+  _sb_recordRepairHammerSuccess(
+    _srv, _p, _pl, _rx + 0.5, _ry + 0.5, _rz + 0.5, _tickNow,
+    "§a[戰損藍圖搶修] §f已恢復 §e" + _repaired + " 格§f受損結構（全圖尚餘 §e" + _remCount + " 格§f）" + (_coop > 1 ? (" §b[多人協同 x" + _coop + "]") : ""),
+    _cdTicks
+  );
+  return true;
+}
+
+function _sb_recordRepairHammerSuccess(_srv, _p, _pl, _fx, _fy, _fz, _tickNow, _msg, _cdOverride) {
+  let _cd = (_cdOverride !== undefined && _cdOverride !== null) ? Math.max(2, Math.floor(Number(_cdOverride))) : 16;
   if (_pl && _pl.persistentData) {
-    _pl.persistentData.putInt("sb_rh_cd_tick", _tickNow + 20);
+    _pl.persistentData.putInt("sb_rh_cd_tick", _tickNow + _cd);
     _pl.persistentData.putInt("sb_repair_hammer_uses", Number(_pl.persistentData.getInt("sb_repair_hammer_uses")) + 1);
+  }
+  if (_pl) {
+    _sb_m5ActiveHammerTicks[String(_pl.uuid)] = { tick: _tickNow, x: Number(_fx), y: Number(_fy), z: Number(_fz) };
+    try { if (typeof _pl.swing === "function") _pl.swing(); } catch (_eSw) {}
   }
   _p.putInt("sb_repair_hammer_uses", Number(_p.getInt("sb_repair_hammer_uses")) + 1);
   _srv.runCommandSilent("playsound minecraft:block.anvil.use block @a " + Number(_fx).toFixed(1) + " " + Number(_fy).toFixed(1) + " " + Number(_fz).toFixed(1) + " 0.85 1.25");
@@ -1385,13 +1851,53 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
     _targetPosOrEntity.y !== undefined &&
     _targetPosOrEntity.z !== undefined
   );
+  let _rxCenter = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.x)) : Math.floor(Number(_pl.x));
+  let _ryCenter = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.y)) : Math.floor(Number(_pl.y));
+  let _rzCenter = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.z)) : Math.floor(Number(_pl.z));
+  _sb_m5ActiveHammerTicks[String(_pl.uuid)] = { tick: _tickNow, x: _rxCenter, y: _ryCenter, z: _rzCenter };
+
+  // -0.5 Holo Spur Construction (non-shift) or Lossless 3-Step Atomic Salvage (Shift+Hammer)
+  if (_sb_m5TryHammerSpurAt(_srv, _lvl, _p, _pl, _rxCenter, _ryCenter, _rzCenter, Boolean(_pl.isShiftKeyDown && _pl.isShiftKeyDown()), _tickNow)) {
+    return true;
+  }
+
+  // -0.4 Ruin Outpost Hammer Restore
+  if (_sb_m5TryRestoreRuinWithHammer(_srv, _lvl, _p, _pl, _rxCenter, _ryCenter, _rzCenter, _tickNow)) {
+    return true;
+  }
+
+  // -0.25 M5 DAMAGED Blueprint Coop Hold Repair (defer to HQ wall/gate repair if directly targeting HQ perimeter with no local damaged block within 2m)
+  let _directHqWallTarget = false;
+  if (_hasBlockTarget && _p.getInt("sb_wall_lv") > 0) {
+    let _cxQ = _p.getInt("sb_core_x");
+    let _czQ = _p.getInt("sb_core_z");
+    let _rQ = _sb_getWallRadius(_p.getInt("sb_wall_lv"));
+    let _polyQ = (typeof _sb_getBasePolyProfile === "function") ? _sb_getBasePolyProfile(_p, _rQ) : null;
+    if (_polyQ) {
+      if (_sb_isOnBasePolyWall(_rxCenter - _cxQ, _rzCenter - _czQ, _polyQ) || Math.abs(Math.hypot(_rxCenter - _cxQ, _rzCenter - _czQ) - _rQ) <= 6.0) {
+        _directHqWallTarget = true;
+      }
+    } else if (Math.abs(Math.max(Math.abs(_rxCenter - _cxQ), Math.abs(_rzCenter - _czQ)) - _rQ) <= 4) {
+      _directHqWallTarget = true;
+    }
+  }
+  let _hasImmediateDmg = false;
+  if (_directHqWallTarget) {
+    try {
+      let _StQ = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+      if (_StQ) {
+        let _pkQ = String(_StQ.peekDamagedNear(_rxCenter, _ryCenter, _rzCenter, 2, 1) || "");
+        _hasImmediateDmg = (_pkQ.length > 4 && _pkQ !== "[]");
+      }
+    } catch (_ePkQ) {}
+  }
+  if ((!_directHqWallTarget || _hasImmediateDmg) && _sb_m5RepairDamagedBlueprintsNear(_srv, _lvl, _p, _pl, _rxCenter, _ryCenter, _rzCenter, _tickNow)) {
+    return true;
+  }
 
   // 0. Destroyed / Damaged Player CBC MG Emplacement Repair
   if (typeof _sb_repairMgWithHammer === "function") {
-    let _rxMg = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.x)) : Math.floor(Number(_pl.x));
-    let _ryMg = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.y)) : Math.floor(Number(_pl.y));
-    let _rzMg = _hasBlockTarget ? Math.floor(Number(_targetPosOrEntity.z)) : Math.floor(Number(_pl.z));
-    if (_sb_repairMgWithHammer(_srv, _lvl, _p, _pl, _rxMg, _ryMg, _rzMg, _tickNow)) {
+    if (_sb_repairMgWithHammer(_srv, _lvl, _p, _pl, _rxCenter, _ryCenter, _rzCenter, _tickNow)) {
       return true;
     }
   }
@@ -1446,9 +1952,9 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
         let _wallBlk = (_wlv >= 4)
           ? ((_wlv >= 5) ? "securitycraft:reinforced_polished_blackstone_bricks" : "securitycraft:reinforced_deepslate_bricks")
           : ((_wlv === 1) ? "minecraft:polished_deepslate" : ((_wlv === 3) ? "minecraft:deepslate_tiles" : "minecraft:deepslate_bricks"));
-        let _topDy = (_wlv >= 4) ? 4 : (_wlv >= 2 ? 3 : 2);
+        let _topDy = (_wlv >= 4) ? 4 : 3;
         let _capBlk = (_wlv >= 4) ? "oritech:carbon_plating_block" : null;
-        let _wallMaxY = (_wlv >= 4) ? (_cy + 4) : (_wlv >= 2 ? (_cy + 3) : (_cy + 2));
+        let _wallMaxY = (_wlv >= 4) ? (_cy + 4) : (_cy + 3);
 
         let _gateRepaired = false;
         let _gateRebuilt = false;
@@ -1495,7 +2001,7 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
             if (_wlv >= 4 && _dzC === _r && _dxC >= 12 && _dxC <= 16) continue;
             let _localWallBaseY = (typeof _sb_queryBaseTerraceY === "function") ? _sb_queryBaseTerraceY(_p, _wx, _wz, _cy) : _cy;
             let _wallMinY = Math.max(48, Math.min(_cy, _localWallBaseY, _by) - 6);
-            let _wallMaxYLocal = Math.max(_wallMaxY, _localWallBaseY + _topDy);
+            let _wallMaxYLocal = Math.min(_cy + 14, Math.max(_wallMaxY, _localWallBaseY + _topDy, _by, _nearGate ? (Number(_nearGate.gy || _cy) + _topDy) : _wallMaxY));
             for (let _oy = -2; _oy <= 2 && _wallFixed < 12; _oy++) {
               let _wy = _by + _oy;
               if (_wy < _wallMinY || _wy > _wallMaxYLocal) continue;
@@ -1523,6 +2029,10 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
           );
           return true;
         }
+      }
+
+      if (_directHqWallTarget && _sb_m5RepairDamagedBlueprintsNear(_srv, _lvl, _p, _pl, _bx, _by, _bz, _tickNow)) {
+        return true;
       }
 
       // M2: Check Repair Hammer rearm on smart minefield or road repair/upgrade after gate & wall repair
@@ -1623,6 +2133,29 @@ function _sb_useRepairHammer(_srv, _lvl, _p, _pl, _targetPosOrEntity) {
   return false;
 }
 
+BlockEvents.leftClicked(_sb_ev => {
+  try {
+    if (_sb_ev.level && !_sb_ev.level.isClientSide() && _sb_ev.server && _sb_ev.player && _sb_ev.block) {
+      let _pl = _sb_ev.player;
+      let _item = _pl.mainHandItem;
+      if (_item && !_item.isEmpty() && String(_item.id) === "starfall_bastion:repair_hammer") {
+        let _bx = Number(_sb_ev.block.x);
+        let _by = Number(_sb_ev.block.y);
+        let _bz = Number(_sb_ev.block.z);
+        let _srv = _sb_ev.server;
+        let _tickNow = Number(_srv.tickCount);
+        let _cdTick = _pl.persistentData ? Number(_pl.persistentData.getInt("sb_rh_cd_tick")) : 0;
+        if (_cdTick > (_tickNow + 200)) { _cdTick = 0; if (_pl.persistentData) _pl.persistentData.putInt("sb_rh_cd_tick", 0); }
+        if (_cdTick > _tickNow) return;
+        _sb_m5ActiveHammerTicks[String(_pl.uuid)] = { tick: _tickNow, x: _bx, y: _by, z: _bz };
+        if (_sb_m5TryHammerSpurAt(_srv, _sb_ev.level, _srv.persistentData, _pl, _bx, _by, _bz, Boolean(_pl.isShiftKeyDown && _pl.isShiftKeyDown()), _tickNow)) {
+          _sb_ev.cancel();
+        }
+      }
+    }
+  } catch (_eLcHm) {}
+});
+
 BlockEvents.rightClicked(_sb_ev => {
   let _shouldCancel = false;
   try {
@@ -1641,6 +2174,14 @@ BlockEvents.rightClicked(_sb_ev => {
           let _bx = Number(_sb_ev.block.x);
           let _by = Number(_sb_ev.block.y);
           let _bz = Number(_sb_ev.block.z);
+          let _tickNow = Number(_srv.tickCount);
+          let _cdTick = _pl.persistentData ? Number(_pl.persistentData.getInt("sb_rh_cd_tick")) : 0;
+          if (_cdTick > (_tickNow + 200)) { _cdTick = 0; if (_pl.persistentData) _pl.persistentData.putInt("sb_rh_cd_tick", 0); }
+          if (_cdTick > _tickNow) {
+            if (_sb_isRepairHammerWallOrDoorBlock(String(_sb_ev.block.id))) _sb_ev.cancel();
+            return;
+          }
+          _sb_m5ActiveHammerTicks[String(_pl.uuid)] = { tick: _tickNow, x: _bx, y: _by, z: _bz };
           let _handledFort = false;
           // Allow non-Shift right-click on incomplete/completed FortSite for construction strikes (+25%) or 3s lossless salvage
           try {
@@ -1650,7 +2191,7 @@ BlockEvents.rightClicked(_sb_ev => {
               let _bPos = new _PosCls(_bx, _by, _bz);
               if (_CB.isPosInFortSite(_sb_ev.level, _bPos)) {
                 if (_CB.tryHammerInteract(_sb_ev.level, _pl, _bPos, Boolean(_pl.isShiftKeyDown()))) {
-                  _sb_rhLastBlockClickTick[String(_pl.uuid)] = Number(_srv.tickCount);
+                  _sb_rhLastBlockClickTick[String(_pl.uuid)] = _tickNow;
                   _shouldCancel = true;
                   _handledFort = true;
                 }
@@ -1658,8 +2199,20 @@ BlockEvents.rightClicked(_sb_ev => {
             }
           } catch (_eCbRc) {}
 
+          if (!_handledFort && _sb_m5TryHammerSpurAt(_srv, _sb_ev.level, _srv.persistentData, _pl, _bx, _by, _bz, Boolean(_pl.isShiftKeyDown()), _tickNow)) {
+            _sb_rhLastBlockClickTick[String(_pl.uuid)] = _tickNow;
+            _shouldCancel = true;
+            _handledFort = true;
+          }
+
+          if (!_handledFort && _sb_m5TryRestoreRuinWithHammer(_srv, _sb_ev.level, _srv.persistentData, _pl, _bx, _by, _bz, _tickNow)) {
+            _sb_rhLastBlockClickTick[String(_pl.uuid)] = _tickNow;
+            _shouldCancel = true;
+            _handledFort = true;
+          }
+
           if (!_handledFort && _pl.isShiftKeyDown()) {
-            _sb_rhLastBlockClickTick[String(_pl.uuid)] = Number(_srv.tickCount);
+            _sb_rhLastBlockClickTick[String(_pl.uuid)] = _tickNow;
             let _ok = _sb_useRepairHammer(_srv, _sb_ev.level, _srv.persistentData, _pl, {
               x: _bx,
               y: _by,
@@ -1667,6 +2220,22 @@ BlockEvents.rightClicked(_sb_ev => {
             });
             if (_ok || _sb_isRepairHammerWallOrDoorBlock(String(_sb_ev.block.id))) {
               _shouldCancel = true;
+            }
+          } else if (!_handledFort) {
+            // Also support holding non-shift right-click when directly aiming at a damaged blueprint block/ghost
+            let _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+            let _hasNearDmg = false;
+            try {
+              if (_Store) {
+                let _pk = String(_Store.peekDamagedNear(_bx, _by, _bz, 6, 1) || "");
+                _hasNearDmg = (_pk.length > 4 && _pk !== "[]");
+              }
+            } catch (_ePkRc) {}
+            if (_hasNearDmg) {
+              _sb_rhLastBlockClickTick[String(_pl.uuid)] = _tickNow;
+              if (_sb_m5RepairDamagedBlueprintsNear(_srv, _sb_ev.level, _srv.persistentData, _pl, _bx, _by, _bz, _tickNow)) {
+                _shouldCancel = true;
+              }
             }
           }
         }
@@ -1683,10 +2252,25 @@ ItemEvents.rightClicked("starfall_bastion:repair_hammer", _sb_ev => {
     if (!_sb_ev.level || _sb_ev.level.isClientSide() || !_sb_ev.server || !_sb_ev.player) return;
     if (String(_sb_ev.hand) !== "MAIN_HAND") return;
     let _pl = _sb_ev.player;
-    if (!_pl.isShiftKeyDown()) return;
     let _srv = _sb_ev.server;
     let _uuidKey = String(_pl.uuid);
-    if (_sb_rhLastBlockClickTick[_uuidKey] === Number(_srv.tickCount)) return;
+    let _tickNow = Number(_srv.tickCount);
+    if (_sb_rhLastBlockClickTick[_uuidKey] === _tickNow) return;
+    let _cdTick = _pl.persistentData ? Number(_pl.persistentData.getInt("sb_rh_cd_tick")) : 0;
+    if (_cdTick > (_tickNow + 200)) { _cdTick = 0; if (_pl.persistentData) _pl.persistentData.putInt("sb_rh_cd_tick", 0); }
+    if (_cdTick > _tickNow) return;
+    _sb_m5ActiveHammerTicks[_uuidKey] = { tick: _tickNow, x: Number(_pl.x), y: Number(_pl.y), z: Number(_pl.z) };
+    if (!_pl.isShiftKeyDown()) {
+      // Non-shift hold near damaged blueprint repairs smoothly even when hovering air/ghost
+      let _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+      if (_Store) {
+        let _pk = String(_Store.peekDamagedNear(Math.floor(Number(_pl.x)), Math.floor(Number(_pl.y)), Math.floor(Number(_pl.z)), 8, 1) || "");
+        if (_pk.length > 4 && _pk !== "[]") {
+          _sb_m5RepairDamagedBlueprintsNear(_srv, _sb_ev.level, _srv.persistentData, _pl, Math.floor(Number(_pl.x)), Math.floor(Number(_pl.y)), Math.floor(Number(_pl.z)), _tickNow);
+        }
+      }
+      return;
+    }
     _sb_useRepairHammer(_srv, _sb_ev.level, _srv.persistentData, _pl, null);
   } catch (_eRhItm) {}
 });
@@ -2262,76 +2846,79 @@ function _sb_isInsideSubterraneanRadarLabPoi(_p, _bx, _bz) {
   return false;
 }
 
+function _sb_m5GetWarfrontStore() {
+  return _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+}
+
+function _sb_m5ReadStoreTopology() {
+  try {
+    let _Store = _sb_m5GetWarfrontStore();
+    if (!_Store) return null;
+    let _raw = String(_Store.getTopologyJson() || "");
+    if (_raw && _raw.charAt(0) === "{") {
+      return JSON.parse(_raw);
+    }
+  } catch (_eStTopo) {}
+  return null;
+}
+
 function _sb_m2IsFriendlyEndpointToken(_p, _topo, _tok) {
   let _t = String(_tok || "");
   if (!_t) return false;
-  if (_t.indexOf("base_") === 0) return true;
-  if (_t.indexOf("citadel_") === 0) return false;
+  if (_t === "hq" || _t.indexOf("base_") === 0 || _t.indexOf("hq") === 0) return true;
+  if (_t.indexOf("citadel") === 0) return false;
   if (_t.indexOf("op_") === 0) {
     let _idx = parseInt(_t.substring(3), 10);
-    if (!isNaN(_idx) && _topo && Array.isArray(_topo.nodes) && _topo.nodes[_idx]) {
-      return _sb_m2IsFriendlyOutpostNode(_p, _topo.nodes[_idx]);
+    if (!isNaN(_idx) && _topo && Array.isArray(_topo.nodes)) {
+      for (let _ni = 0; _ni < _topo.nodes.length; _ni++) {
+        let _nd = _topo.nodes[_ni];
+        if (!_nd) continue;
+        let _nIdx = (_nd.idx !== undefined && _nd.idx !== null) ? Number(_nd.idx) : _ni;
+        if (_nIdx === _idx) return _sb_m2IsFriendlyOutpostNode(_p, _nd);
+      }
     }
-    return false;
-  }
-  if (_t.indexOf("mine_") === 0) {
-    let _mid = _t.substring(5);
-    return Boolean(_p && _p.getInt("sb_rig_lv_" + _mid) > 0);
+    return Boolean(_p && (_p.getString("sb_wf_owner_" + _idx) === "friendly" || _p.getString("sb_wf_owner_" + _idx) === "player"));
   }
   return false;
 }
 
-function _sb_m2GetFriendlySegmentFilter(_p) {
+function _sb_m2GetFriendlySegmentFilter(_p, _topoOpt) {
+  let _topo = _topoOpt || _sb_m5ReadStoreTopology();
   let _edgeAllowed = {};
   let _hasTopoEdges = false;
   let _friendlyPts = [];
   let _enemyPts = [];
   if (_p) {
     _friendlyPts.push([_p.getInt("sb_core_x"), _p.getInt("sb_core_z")]);
-    try {
-      let _pKeys = _p.allKeys;
-      if (_pKeys) {
-        let _it = _pKeys.iterator();
-        while (_it.hasNext()) {
-          let _mk = String(_it.next());
-          if (_mk.indexOf("sb_rig_lv_") === 0 && _p.getInt(_mk) > 0) {
-            let _mid = _mk.substring("sb_rig_lv_".length);
-            if (_p.contains("sb_rig_x_" + _mid) && _p.contains("sb_rig_z_" + _mid)) {
-              _friendlyPts.push([_p.getInt("sb_rig_x_" + _mid), _p.getInt("sb_rig_z_" + _mid)]);
-            }
-          }
-        }
+  }
+  if (_topo && _topo.hq && _topo.hq.x !== undefined && _topo.hq.z !== undefined) {
+    _friendlyPts.push([Number(_topo.hq.x), Number(_topo.hq.z)]);
+  }
+  if (_topo && Array.isArray(_topo.nodes)) {
+    for (let _ni = 0; _ni < _topo.nodes.length; _ni++) {
+      let _nd = _topo.nodes[_ni];
+      if (!_nd) continue;
+      let _idx = (_nd.idx !== undefined && _nd.idx !== null) ? Number(_nd.idx) : _ni;
+      let _ox = (_p && _idx >= 0 && _p.contains("sb_wf_x_" + _idx)) ? _p.getInt("sb_wf_x_" + _idx) : Number(_nd.x || 0);
+      let _oz = (_p && _idx >= 0 && _p.contains("sb_wf_z_" + _idx)) ? _p.getInt("sb_wf_z_" + _idx) : Number(_nd.z || 0);
+      if (_sb_m2IsFriendlyOutpostNode(_p, _nd)) {
+        _friendlyPts.push([_ox, _oz]);
+      } else {
+        _enemyPts.push([_ox, _oz]);
       }
-    } catch (_eMf) {}
-    try {
-      let _rawTopo = String(_p.getString("sb_wf_topology_json") || "");
-      if (_rawTopo && _rawTopo.charAt(0) === "{") {
-        let _topo = JSON.parse(_rawTopo);
-        if (_topo && Array.isArray(_topo.nodes)) {
-          for (let _ni = 0; _ni < _topo.nodes.length; _ni++) {
-            let _nd = _topo.nodes[_ni];
-            if (!_nd) continue;
-            let _idx = (_nd.idx !== undefined && _nd.idx !== null) ? Number(_nd.idx) : -1;
-            let _ox = (_idx >= 0 && _p.contains("sb_wf_x_" + _idx)) ? _p.getInt("sb_wf_x_" + _idx) : Number(_nd.x || 0);
-            let _oz = (_idx >= 0 && _p.contains("sb_wf_z_" + _idx)) ? _p.getInt("sb_wf_z_" + _idx) : Number(_nd.z || 0);
-            if (_sb_m2IsFriendlyOutpostNode(_p, _nd)) {
-              _friendlyPts.push([_ox, _oz]);
-            } else {
-              _enemyPts.push([_ox, _oz]);
-            }
-          }
-        }
-        if (_topo && Array.isArray(_topo.edges)) {
-          _hasTopoEdges = true;
-          for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
-            let _ed = _topo.edges[_ei];
-            if (!_ed || !_ed.key) continue;
-            _edgeAllowed[String(_ed.key)] = _sb_m2IsFriendlyEndpointToken(_p, _topo, _ed.a)
-              && _sb_m2IsFriendlyEndpointToken(_p, _topo, _ed.b);
-          }
-        }
-      }
-    } catch (_eTf) {}
+    }
+  }
+  if (_topo && Array.isArray(_topo.edges)) {
+    _hasTopoEdges = true;
+    for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+      let _ed = _topo.edges[_ei];
+      if (!_ed) continue;
+      let _ek = String(_ed.key || _ed.id || (_ed.a + "_" + _ed.b));
+      let _notSevered = !Boolean(_ed.severed) && !(_p && _p.getBoolean("sb_wf_road_severed_" + _ek));
+      _edgeAllowed[_ek] = _notSevered
+        && _sb_m2IsFriendlyEndpointToken(_p, _topo, _ed.a)
+        && _sb_m2IsFriendlyEndpointToken(_p, _topo, _ed.b);
+    }
   }
   let _nearList = function (_x, _z, _pts, _rad) {
     for (let _i = 0; _i < _pts.length; _i++) {
@@ -2341,8 +2928,7 @@ function _sb_m2GetFriendlySegmentFilter(_p) {
   };
   return function (_sk, _seg) {
     if (_edgeAllowed[_sk] !== undefined) return Boolean(_edgeAllowed[_sk]);
-    if (_hasTopoEdges) {
-      // Unknown edge not in friendly topology -> reject unless both ends clearly match friendly anchors and not enemy outposts
+    if (_hasTopoEdges && _seg) {
       let _pts = (Array.isArray(_seg.cols) && _seg.cols.length > 0) ? _seg.cols : (Array.isArray(_seg.wps) ? _seg.wps : []);
       if (_pts.length < 2) return false;
       let _p0 = _pts[0];
@@ -2359,7 +2945,6 @@ function _sb_m2GetFriendlySegmentFilter(_p) {
 }
 
 function _sb_m2SyncCorridorAnchors(_p) {
-  if (!_p) return [];
   let _anchors = [];
   let _seen = {};
   let _pushPt = function (_x, _z) {
@@ -2370,140 +2955,92 @@ function _sb_m2SyncCorridorAnchors(_p) {
     _seen[_k] = true;
     _anchors.push([_rx, _rz]);
   };
-  _pushPt(_p.getInt("sb_core_x"), _p.getInt("sb_core_z"));
-
-  // 1. Friendly outposts only (strictly exclude uncaptured enemy outposts)
-  try {
-    let _rawTopo = String(_p.getString("sb_wf_topology_json") || "");
-    if (_rawTopo && _rawTopo.charAt(0) === "{") {
-      let _topo = JSON.parse(_rawTopo);
-      if (_topo && Array.isArray(_topo.nodes)) {
-        for (let _i = 0; _i < _topo.nodes.length; _i++) {
-          let _nd = _topo.nodes[_i];
-          if (!_sb_m2IsFriendlyOutpostNode(_p, _nd)) continue;
-          let _idx = (_nd.idx !== undefined && _nd.idx !== null) ? Number(_nd.idx) : -1;
-          let _ox = (_idx >= 0 && _p.contains("sb_wf_x_" + _idx)) ? _p.getInt("sb_wf_x_" + _idx) : Number(_nd.x || 0);
-          let _oz = (_idx >= 0 && _p.contains("sb_wf_z_" + _idx)) ? _p.getInt("sb_wf_z_" + _idx) : Number(_nd.z || 0);
-          _pushPt(_ox, _oz);
+  if (_p) {
+    _pushPt(_p.getInt("sb_core_x"), _p.getInt("sb_core_z"));
+  }
+  let _topo = _sb_m5ReadStoreTopology();
+  if (_topo) {
+    if (_topo.hq && _topo.hq.x !== undefined && _topo.hq.z !== undefined) {
+      _pushPt(_topo.hq.x, _topo.hq.z);
+    }
+    if (Array.isArray(_topo.nodes)) {
+      for (let _i = 0; _i < _topo.nodes.length; _i++) {
+        let _nd = _topo.nodes[_i];
+        if (!_sb_m2IsFriendlyOutpostNode(_p, _nd)) continue;
+        let _idx = (_nd.idx !== undefined && _nd.idx !== null) ? Number(_nd.idx) : _i;
+        let _ox = (_p && _idx >= 0 && _p.contains("sb_wf_x_" + _idx)) ? _p.getInt("sb_wf_x_" + _idx) : Number(_nd.x || 0);
+        let _oz = (_p && _idx >= 0 && _p.contains("sb_wf_z_" + _idx)) ? _p.getInt("sb_wf_z_" + _idx) : Number(_nd.z || 0);
+        _pushPt(_ox, _oz);
+      }
+    }
+    if (Array.isArray(_topo.edges)) {
+      let _isEdgeFriendly = _sb_m2GetFriendlySegmentFilter(_p, _topo);
+      for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+        let _ed = _topo.edges[_ei];
+        if (!_ed) continue;
+        let _ek = String(_ed.key || _ed.id || (_ed.a + "_" + _ed.b));
+        if (!_isEdgeFriendly(_ek, null)) continue;
+        let _pts = Array.isArray(_ed.samples) ? _ed.samples : (Array.isArray(_ed.wps) ? _ed.wps : []);
+        for (let _pi = 0; _pi < _pts.length; _pi++) {
+          if (_pts[_pi]) _pushPt(_pts[_pi].x, _pts[_pi].z);
         }
       }
     }
-  } catch (_eTopoC) {}
-
-  // 2. Connected _sb_wfSegmentCache road waypoints ONLY when BOTH endpoints are friendly/captured
-  try {
-    if (typeof _sb_wfSegmentCache === "object" && _sb_wfSegmentCache && _sb_wfSegmentCache.segs) {
-      let _isSegFriendly = _sb_m2GetFriendlySegmentFilter(_p);
-      let _keys = Object.keys(_sb_wfSegmentCache.segs);
-      for (let _ki = 0; _ki < _keys.length; _ki++) {
-        let _sk = _keys[_ki];
-        let _seg = _sb_wfSegmentCache.segs[_sk];
-        if (!_seg || Number(_seg.cursor || 0) <= 0) continue;
-        if (_p.getBoolean("sb_wf_road_severed_" + _sk)) continue;
-        if (!_isSegFriendly(_sk, _seg)) continue;
-        let _wps = Array.isArray(_seg.wps) ? _seg.wps : [];
-        for (let _wi = 0; _wi < _wps.length; _wi++) {
-          if (_wps[_wi]) _pushPt(_wps[_wi].x, _wps[_wi].z);
-        }
-        let _cols = Array.isArray(_seg.cols) ? _seg.cols : [];
-        for (let _ci = 0; _ci < _cols.length; _ci++) {
-          if (_cols[_ci]) _pushPt(_cols[_ci].x, _cols[_ci].z);
+    if (Array.isArray(_topo.spurs)) {
+      for (let _si = 0; _si < _topo.spurs.length; _si++) {
+        let _sp = _topo.spurs[_si];
+        if (!_sp || Number(_sp.progress || 0) < 100) continue;
+        let _sPts = Array.isArray(_sp.samples) ? _sp.samples : (Array.isArray(_sp.blocks) ? _sp.blocks : []);
+        for (let _bi = 0; _bi < _sPts.length; _bi += 4) {
+          if (_sPts[_bi]) _pushPt(_sPts[_bi].x, _sPts[_bi].z);
         }
       }
     }
-  } catch (_eSegC) {}
-
-  // 3. Connected / active resource mines (sb_rig_lv_<i> > 0)
-  try {
-    let _pKeys = _p.allKeys;
-    if (_pKeys) {
-      let _it = _pKeys.iterator();
-      while (_it.hasNext()) {
-        let _mk = String(_it.next());
-        if (_mk.indexOf("sb_rig_lv_") === 0 && _p.getInt(_mk) > 0) {
-          let _mid = _mk.substring("sb_rig_lv_".length);
-          if (_p.contains("sb_rig_x_" + _mid) && _p.contains("sb_rig_z_" + _mid)) {
-            _pushPt(_p.getInt("sb_rig_x_" + _mid), _p.getInt("sb_rig_z_" + _mid));
-          }
-        }
-      }
-    }
-  } catch (_eMineC) {}
-
-  try {
-    _p.putString("sb_corridor_anchors_json", JSON.stringify(_anchors));
-  } catch (_ePutA) {}
+  }
   return _anchors;
 }
 
 function _sb_m2GetFrontlineCorridorDistance(_lvl, _p, _x, _z) {
-  if (!_p) return 0.0;
   let _px = Number(_x);
   let _pz = Number(_z);
-  let _cx = _p.getInt("sb_core_x");
-  let _cz = _p.getInt("sb_core_z");
-  let _best = Math.hypot(_px - _cx, _pz - _cz);
-
-  // Connected _sb_wfSegmentCache road columns & waypoints ONLY where BOTH endpoints are friendly/captured
+  let _best = 999999.0;
   try {
-    if (typeof _sb_wfSegmentCache === "object" && _sb_wfSegmentCache && _sb_wfSegmentCache.segs) {
-      let _isSegFriendly = _sb_m2GetFriendlySegmentFilter(_p);
-      let _keys = Object.keys(_sb_wfSegmentCache.segs);
-      for (let _ki = 0; _ki < _keys.length; _ki++) {
-        let _sk = _keys[_ki];
-        let _seg = _sb_wfSegmentCache.segs[_sk];
-        if (!_seg || Number(_seg.cursor || 0) <= 0) continue;
-        if (_p.getBoolean("sb_wf_road_severed_" + _sk)) continue;
-        if (!_isSegFriendly(_sk, _seg)) continue;
-        let _cols = Array.isArray(_seg.cols) ? _seg.cols : [];
-        for (let _ci = 0; _ci < _cols.length; _ci++) {
-          let _c = _cols[_ci];
-          if (_c) _best = Math.min(_best, Math.hypot(_px - Number(_c.x), _pz - Number(_c.z)));
-        }
-        let _wps = Array.isArray(_seg.wps) ? _seg.wps : [];
-        for (let _wi = 0; _wi < _wps.length; _wi++) {
-          let _w = _wps[_wi];
-          if (_w) _best = Math.min(_best, Math.hypot(_px - Number(_w.x), _pz - Number(_w.z)));
-        }
-      }
+    let _CB = _sb_cls("com.starfall.bridge.StarfallCorridorBridge");
+    if (_CB && _lvl) {
+      let _dJava = Number(_CB.getCorridorDistance(_lvl, _px, _pz));
+      if (!isNaN(_dJava)) _best = Math.min(_best, _dJava);
     }
-  } catch (_eScDist) {}
-
-  // Friendly outposts only
+  } catch (_eCbDist) {}
   try {
-    let _rawTopo = String(_p.getString("sb_wf_topology_json") || "");
-    if (_rawTopo && _rawTopo.charAt(0) === "{") {
-      let _topo = JSON.parse(_rawTopo);
-      if (_topo && Array.isArray(_topo.nodes)) {
-        for (let _ni = 0; _ni < _topo.nodes.length; _ni++) {
-          let _nd = _topo.nodes[_ni];
-          if (!_sb_m2IsFriendlyOutpostNode(_p, _nd)) continue;
-          let _idx = (_nd.idx !== undefined && _nd.idx !== null) ? Number(_nd.idx) : -1;
-          let _ox = (_idx >= 0 && _p.contains("sb_wf_x_" + _idx)) ? _p.getInt("sb_wf_x_" + _idx) : Number(_nd.x || 0);
-          let _oz = (_idx >= 0 && _p.contains("sb_wf_z_" + _idx)) ? _p.getInt("sb_wf_z_" + _idx) : Number(_nd.z || 0);
-          _best = Math.min(_best, Math.hypot(_px - _ox, _pz - _oz));
-        }
-      }
+    let _Store = _sb_m5GetWarfrontStore();
+    if (_Store) {
+      let _dStore = Number(_Store.getCorridorDistance(_px, _pz));
+      if (!isNaN(_dStore)) _best = Math.min(_best, _dStore);
     }
-  } catch (_eOpDist) {}
-
-  // Connected mines (sb_rig_lv_<i> > 0)
+  } catch (_eStDist) {}
   try {
-    let _pKeys = _p.allKeys;
-    if (_pKeys) {
-      let _it = _pKeys.iterator();
-      while (_it.hasNext()) {
-        let _mk = String(_it.next());
-        if (_mk.indexOf("sb_rig_lv_") === 0 && _p.getInt(_mk) > 0) {
-          let _mid = _mk.substring("sb_rig_lv_".length);
-          if (_p.contains("sb_rig_x_" + _mid) && _p.contains("sb_rig_z_" + _mid)) {
-            _best = Math.min(_best, Math.hypot(_px - _p.getInt("sb_rig_x_" + _mid), _pz - _p.getInt("sb_rig_z_" + _mid)));
+    let _Store = _sb_m5GetWarfrontStore();
+    if (_Store) {
+      let _spRaw = String(_Store.getSpursJson() || "");
+      if (_spRaw && _spRaw.charAt(0) === "[") {
+        let _spurs = JSON.parse(_spRaw);
+        for (let _si = 0; _si < _spurs.length; _si++) {
+          let _sp = _spurs[_si];
+          if (!_sp || Number(_sp.progress || 0) < 100) continue;
+          let _sPts = Array.isArray(_sp.samples) ? _sp.samples : (Array.isArray(_sp.blocks) ? _sp.blocks : []);
+          for (let _bi = 0; _bi < _sPts.length; _bi++) {
+            let _pt = _sPts[_bi];
+            if (_pt && _pt.x !== undefined && _pt.z !== undefined) {
+              _best = Math.min(_best, Math.hypot(_px - Number(_pt.x), _pz - Number(_pt.z)));
+            }
           }
         }
       }
     }
-  } catch (_eMnDist) {}
-
+  } catch (_eSpDist) {}
+  if (_best >= 900000.0 && _p) {
+    _best = Math.hypot(_px - _p.getInt("sb_core_x"), _pz - _p.getInt("sb_core_z"));
+  }
   return _best;
 }
 
@@ -2952,6 +3489,8 @@ function _sb_migrateSecurityMinefield(_srv, _lvl, _p) {
   return _newNodes.length;
 }
 
+var _sb_m5LastSeenDamagedCount = -1;
+
 function _sb_m2TickCorridorAndTelemetry(_ev) {
   let _srv = _ev ? _ev.server : null;
   if (!_srv) return;
@@ -2963,6 +3502,37 @@ function _sb_m2TickCorridorAndTelemetry(_ev) {
 
   let _lvl = _srv.overworld();
   if (!_lvl) return;
+
+  // Sync any Java-recorded damaged blueprints (e.g. StarfallCorridorBridge pre-explosion intercept)
+  try {
+    let _Store = _sb_m5GetWarfrontStore();
+    if (_Store) {
+      let _dmgCnt = Number(_Store.getDamagedCount() || 0);
+      if (_dmgCnt !== _sb_m5LastSeenDamagedCount) {
+        _sb_m5LastSeenDamagedCount = _dmgCnt;
+        let _rawDmg = String(_Store.getDamagedBlocksJson() || "[]");
+        if (_rawDmg && _rawDmg.charAt(0) === "[") {
+          let _arrD = JSON.parse(_rawDmg);
+          let _sites = {};
+          for (let _di = 0; _di < _arrD.length; _di++) {
+            let _d = _arrD[_di];
+            if (_d && _d.site && (_d.kind === "road" || _d.kind === "pier")) {
+              _sites[_sb_m5NormalizeSiteKey(_d.site)] = true;
+            }
+          }
+          let _sKeys = Object.keys(_sites);
+          if (_sKeys.length > 0) {
+            for (let _si = 0; _si < _sKeys.length; _si++) {
+              _p.putBoolean("sb_wf_road_severed_" + _sKeys[_si], true);
+              _sb_m2RoadHeavyBlocked[_sKeys[_si]] = true;
+            }
+          }
+        }
+        _Store.syncDamagedGhostsToClients(_lvl);
+        _Store.broadcastSandTableState(_lvl);
+      }
+    }
+  } catch (_eDmgSync) {}
   let _halted = Math.max(0, Number(_p.getInt("sb_convoy_halted_count") || 0));
   try {
     let _kList = Object.keys(_sb_m2RoadHeavyBlocked);
@@ -3024,7 +3594,692 @@ function _sb_m2TickCorridorAndTelemetry(_ev) {
   }
 }
 
+function _sb_m5ExtractBlockPropsObj(_blk) {
+  let _out = {};
+  if (!_blk || !_blk.properties) return _out;
+  try {
+    let _p = _blk.properties;
+    let _ks = ["facing", "half", "type", "shape", "axis", "waterlogged", "hanging"];
+    for (let _i = 0; _i < _ks.length; _i++) {
+      let _k = _ks[_i];
+      if (_p[_k] !== undefined && _p[_k] !== null) {
+        _out[_k] = String(_p[_k]);
+      }
+    }
+  } catch (_ePr) {}
+  return _out;
+}
+
+function _sb_m5TrackDamagedBlock(_srv, _lvl, _p, _x, _y, _z, _blockId, _propsObj) {
+  let _bid = String(_blockId || "");
+  if (!_bid || _bid === "minecraft:air" || _bid === "minecraft:water" || _bid === "minecraft:lava") return false;
+  let _Store = _sb_m5GetWarfrontStore();
+  if (!_Store) return false;
+  let _bx = Math.floor(Number(_x));
+  let _by = Math.floor(Number(_y));
+  let _bz = Math.floor(Number(_z));
+  try {
+    if (_Store.isVaultOrRetainingProtected(_bx, _by, _bz)) return false;
+  } catch (_eVp) {}
+
+  let _deck = null;
+  try {
+    let _rawDeck = String(_Store.queryRoadDeckAt(_bx, _bz) || "");
+    if (_rawDeck && _rawDeck.charAt(0) === "{") _deck = JSON.parse(_rawDeck);
+  } catch (_eQd) {}
+
+  if (_deck && _deck.valid && Math.abs(_by - Number(_deck.y || 64)) <= 14) {
+    let _dy = Number(_deck.y || 64);
+    let _kind = "road";
+    if (_bid.indexOf("ladder") >= 0) _kind = "ladder";
+    else if (_bid.indexOf("lantern") >= 0 || _bid.indexOf("lamp") >= 0 || _by >= (_dy + 2)) _kind = "lamp";
+    else if (_by < (_dy - 1)) _kind = "pier";
+    let _sk = String(_deck.segKey || "");
+    _Store.recordDamagedBlock(_bx, _by, _bz, _bid, JSON.stringify(_propsObj || {}), _sk, _kind);
+    if (_sk && (_kind === "road" || _kind === "pier")) {
+      if (_p) _p.putBoolean("sb_wf_road_severed_" + _sk, true);
+      _sb_m2RoadHeavyBlocked[_sk] = true;
+      try {
+        let _topo = _sb_m5ReadStoreTopology();
+        if (_topo && Array.isArray(_topo.edges)) {
+          let _changed = false;
+          for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+            let _ed = _topo.edges[_ei];
+            if (!_ed) continue;
+            let _ek = String(_ed.key || _ed.id || (_ed.a + "_" + _ed.b));
+            if (_ek === _sk && !_ed.severed) {
+              _ed.severed = true;
+              _changed = true;
+            }
+          }
+          if (_changed && typeof _Store.setTopologyJson === "function") {
+            _Store.setTopologyJson(JSON.stringify(_topo));
+          }
+        }
+      } catch (_eSetSev) {}
+    }
+    return true;
+  }
+
+  let _isFortMat = (_bid === "starfall_bastion:fort_frame"
+    || _bid.indexOf("polished_deepslate") >= 0
+    || _bid.indexOf("deepslate_bricks") >= 0
+    || _bid.indexOf("deepslate_tile") >= 0
+    || _bid.indexOf("securitycraft:reinforced_") === 0);
+  if (_isFortMat) {
+    let _inFort = false;
+    if (_p && typeof _sb_isInsideFriendlyOutpostBounds === "function" && _sb_isInsideFriendlyOutpostBounds(_p, _bx, _bz)) {
+      _inFort = true;
+    }
+    if (!_inFort && _p) {
+      let _cx = _p.getInt("sb_core_x");
+      let _cz = _p.getInt("sb_core_z");
+      let _r = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_p.getInt("sb_wall_lv")) : 26;
+      if (Math.hypot(_bx - _cx, _bz - _cz) <= (_r + 8)) _inFort = true;
+    }
+    if (_inFort) {
+      _Store.recordDamagedBlock(_bx, _by, _bz, _bid, JSON.stringify(_propsObj || {}), "", "fort");
+      return true;
+    }
+  }
+  return false;
+}
+
+function _sb_m5SendSpurStatus(_sp, _status, _errZh, _len, _cost, _encoded, _Store) {
+  try {
+    let _HoloNet = _sb_cls("com.starfall.bridge.StarfallHoloNetwork");
+    if (_HoloNet && _sp) {
+      let _spursJson = _Store ? _sb_m5CompactSpursJson(_Store) : "[]";
+      _HoloNet.sendHoloSpursEncoded(
+        _sp,
+        String(_status || "NONE"),
+        String(_errZh || ""),
+        Number(_len || 0.0),
+        Math.max(0, Math.round(Number(_cost || 0))),
+        String(_encoded || ""),
+        _spursJson
+      );
+    }
+  } catch (_eSnd) {}
+}
+
+function _sb_m5CheckSpurStructureCollision(_srv, _lvl, _p, _Store, _topo, _x, _y, _z) {
+  let _bx = Math.round(Number(_x));
+  let _by = Math.round(Number(_y));
+  let _bz = Math.round(Number(_z));
+  try {
+    if (_Store && _Store.isVaultOrRetainingProtected(_bx, _by, _bz)) return true;
+  } catch (_eVp2) {}
+  if (_p) {
+    let _cx = _p.getInt("sb_core_x");
+    let _cz = _p.getInt("sb_core_z");
+    let _wallR = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_p.getInt("sb_wall_lv")) : 26;
+    if (Math.hypot(_x - _cx, _z - _cz) < Math.max(18.0, _wallR - 1.0)) return true;
+  }
+  if (_topo) {
+    if (_topo.citadel && _topo.citadel.x !== undefined && _topo.citadel.z !== undefined) {
+      if (Math.hypot(_x - Number(_topo.citadel.x), _z - Number(_topo.citadel.z)) < 36.0) return true;
+    }
+    if (Array.isArray(_topo.nodes)) {
+      for (let _ni = 0; _ni < _topo.nodes.length; _ni++) {
+        let _nd = _topo.nodes[_ni];
+        if (!_nd) continue;
+        let _nIdx = (_nd.idx !== undefined && _nd.idx !== null) ? Number(_nd.idx) : _ni;
+        let _tier = Math.max(1, Number(_nd.tier || (_p ? _p.getInt("sb_wf_tier_" + _nIdx) : 1) || 1));
+        let _opRad = 8.0 + _tier * 4.5;
+        let _ox = (_p && _p.contains("sb_wf_x_" + _nIdx)) ? _p.getInt("sb_wf_x_" + _nIdx) : Number(_nd.x || 0);
+        let _oz = (_p && _p.contains("sb_wf_z_" + _nIdx)) ? _p.getInt("sb_wf_z_" + _nIdx) : Number(_nd.z || 0);
+        if (Math.hypot(_x - _ox, _z - _oz) < _opRad) return true;
+      }
+    }
+  }
+  try {
+    let _deckRaw = _Store ? String(_Store.queryRoadDeckAt(_bx, _bz) || "") : "";
+    if (_deckRaw && _deckRaw.charAt(0) === "{") {
+      let _dk = JSON.parse(_deckRaw);
+      if (_dk && _dk.valid && _dk.isTunnel && Math.abs(_by - Number(_dk.y || 64)) <= 4) {
+        return true;
+      }
+    }
+  } catch (_eTun) {}
+  return false;
+}
+
+function _sb_m5ComputeSystemRoadTangent(_Store, _topo, _segKey, _rx, _rz) {
+  // 1. Query matching edge samples from WarfrontStore topology
+  if (_topo && Array.isArray(_topo.edges) && _segKey) {
+    for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+      let _ed = _topo.edges[_ei];
+      if (!_ed) continue;
+      let _ek = String(_ed.key || _ed.id || (_ed.a + "_" + _ed.b));
+      if (_ek !== _segKey) continue;
+      let _pts = Array.isArray(_ed.samples) ? _ed.samples : (Array.isArray(_ed.wps) ? _ed.wps : []);
+      if (_pts.length >= 2) {
+        let _bestI = 0, _bestD = 999999.0;
+        for (let _pi = 0; _pi < _pts.length; _pi++) {
+          let _pt = _pts[_pi];
+          if (!_pt) continue;
+          let _d = Math.hypot(Number(_pt.x) - _rx, Number(_pt.z) - _rz);
+          if (_d < _bestD) { _bestD = _d; _bestI = _pi; }
+        }
+        let _pA = _pts[Math.max(0, _bestI - 1)];
+        let _pB = _pts[Math.min(_pts.length - 1, _bestI + 1)];
+        if (_pA && _pB) {
+          let _vx = Number(_pB.x) - Number(_pA.x);
+          let _vz = Number(_pB.z) - Number(_pA.z);
+          let _vl = Math.hypot(_vx, _vz);
+          if (_vl > 0.1) return { x: _vx / _vl, z: _vz / _vl };
+        }
+      }
+    }
+  }
+  // 2. Fallback: sample adjacent road deck hits at radius 4
+  if (_Store) {
+    let _hits = [];
+    for (let _dx = -4; _dx <= 4; _dx += 2) {
+      for (let _dz = -4; _dz <= 4; _dz += 2) {
+        if (_dx === 0 && _dz === 0) continue;
+        try {
+          let _qRaw = String(_Store.queryRoadDeckAt(Math.round(_rx + _dx), Math.round(_rz + _dz)) || "");
+          if (_qRaw && _qRaw.charAt(0) === "{") {
+            let _qd = JSON.parse(_qRaw);
+            if (_qd && _qd.valid && (!_segKey || String(_qd.segKey || "") === _segKey)) {
+              _hits.push({ x: _rx + _dx, z: _rz + _dz });
+            }
+          }
+        } catch (_eQr) {}
+      }
+    }
+    if (_hits.length >= 2) {
+      let _bestA = _hits[0], _bestB = _hits[1], _maxDist = -1.0;
+      for (let _i = 0; _i < _hits.length; _i++) {
+        for (let _j = _i + 1; _j < _hits.length; _j++) {
+          let _d = Math.hypot(_hits[_j].x - _hits[_i].x, _hits[_j].z - _hits[_i].z);
+          if (_d > _maxDist) { _maxDist = _d; _bestA = _hits[_i]; _bestB = _hits[_j]; }
+        }
+      }
+      if (_maxDist > 0.5) {
+        return { x: (_bestB.x - _bestA.x) / _maxDist, z: (_bestB.z - _bestA.z) / _maxDist };
+      }
+    }
+  }
+  return null;
+}
+
+// KubeTerminalCallback 8-arg signature: (ServerPlayer, terminalType, actionId, payloadJson, outpostIdx, bx, by, bz)
+// Also supports direct 2-arg (_sp, jsonStr) callers cleanly.
+function _sb_m5HandleHoloSpur(_sp, _termTypeOrJson, _actionId, _payloadJson, _outpostIdx, _bxArg, _byArg, _bzArg) {
+  if (!_sp) return;
+  let _srv = _sp.server;
+  let _lvl = _sp.level;
+  if (!_srv || !_lvl || _lvl.isClientSide()) return;
+  if (String(_lvl.dimension) !== "minecraft:overworld") return;
+  let _p = _srv.persistentData;
+  let _Store = _sb_m5GetWarfrontStore();
+  if (!_Store) return;
+
+  let _req = {};
+  try {
+    if (typeof _payloadJson === "string" && _payloadJson.charAt(0) === "{") {
+      _req = JSON.parse(_payloadJson);
+    } else if (typeof _termTypeOrJson === "string" && _termTypeOrJson.charAt(0) === "{") {
+      _req = JSON.parse(_termTypeOrJson);
+    } else if (_termTypeOrJson && typeof _termTypeOrJson === "object") {
+      _req = _termTypeOrJson;
+    }
+  } catch (_eReq) {
+    _sb_m5SendSpurStatus(_sp, "ERROR", "全息支線請求封包格式錯誤", 0.0, 0, "", _Store);
+    return;
+  }
+
+  let _action = String(_req.action || (_actionId ? _actionId : "validate_preview"));
+  let _sx = (_req.startX !== undefined && _req.startX !== null) ? Number(_req.startX) : 0;
+  let _sy = (_req.startY !== undefined && _req.startY !== null) ? Number(_req.startY) : 0;
+  let _sz = (_req.startZ !== undefined && _req.startZ !== null) ? Number(_req.startZ) : 0;
+  let _ex = (_req.endX !== undefined && _req.endX !== null) ? Number(_req.endX) : 0;
+  let _ey = (_req.endY !== undefined && _req.endY !== null) ? Number(_req.endY) : 0;
+  let _ez = (_req.endZ !== undefined && _req.endZ !== null) ? Number(_req.endZ) : 0;
+  let _startYaw = (_req.startYaw !== undefined && _req.startYaw !== null) ? Number(_req.startYaw) : 0;
+
+  if (_action === "cancel_spur" || _action === "salvage_spur") {
+    let _nonZero = (Math.abs(_sx) > 0.01 || Math.abs(_sy) > 0.01 || Math.abs(_sz) > 0.01 || Math.abs(_ex) > 0.01 || Math.abs(_ey) > 0.01 || Math.abs(_ez) > 0.01);
+    if (_action === "salvage_spur" || _nonZero) {
+      try {
+        let _spRaw = String(_Store.getSpursJson() || "[]");
+        let _spArr = (_spRaw.charAt(0) === "[") ? JSON.parse(_spRaw) : [];
+        let _targetSpur = null;
+        for (let _i = 0; _i < _spArr.length; _i++) {
+          let _cand = _spArr[_i];
+          if (!_cand) continue;
+          if (_req.spurId && String(_cand.id || "") === String(_req.spurId)) {
+            _targetSpur = _cand;
+            break;
+          }
+          if (Number(_cand.progress || 0) >= 100) continue;
+          let _dStart = _cand.start ? Math.hypot(_sx - Number(_cand.start.x || 0), _sz - Number(_cand.start.z || 0)) : 9999;
+          let _dEnd = _cand.end ? Math.hypot(_ex - Number(_cand.end.x || 0), _ez - Number(_cand.end.z || 0)) : 9999;
+          if (_dStart <= 6.0 || _dEnd <= 6.0) {
+            _targetSpur = _cand;
+            break;
+          }
+        }
+        if (_targetSpur) {
+          _sb_m5SalvageSpurAtomic(_srv, _lvl, _sp, _Store, _targetSpur);
+          return;
+        }
+      } catch (_eCan) {}
+    }
+    _sb_m5SendSpurStatus(_sp, "NONE", "", 0.0, 0, "", _Store);
+    return;
+  }
+
+  // Validate Phase 0 120m radius restriction
+  let _phase = 0;
+  try { _phase = Number(_Store.getPhase()); } catch (_ePh) {}
+  if (_phase <= 0 && _p) {
+    let _cx = _p.getInt("sb_core_x");
+    let _cz = _p.getInt("sb_core_z");
+    if (Math.hypot(_sx - _cx, _sz - _cz) > 120.0 || Math.hypot(_ex - _cx, _ez - _cz) > 120.0) {
+      _sb_m5SendSpurStatus(_sp, "PHASE_LOCKED", "Phase 0 未開放前哨，支線起終點須位於主基地 120m 內！", 0.0, 0, "", _Store);
+      return;
+    }
+  }
+
+  let _topo = _sb_m5ReadStoreTopology();
+
+  // Snap start tangent if <= 6m of system road or existing spur endpoint
+  let _snapped = false;
+  let _snapX = _sx, _snapY = _sy, _snapZ = _sz;
+  let _snapSegKey = "";
+  let _snapDirX = null, _snapDirZ = null;
+  let _bestSnapDist = 6.01;
+  try {
+    for (let _dx = -6; _dx <= 6; _dx++) {
+      for (let _dz = -6; _dz <= 6; _dz++) {
+        let _d = Math.hypot(_dx, _dz);
+        if (_d > 6.0 || _d >= _bestSnapDist) continue;
+        let _qRaw = String(_Store.queryRoadDeckAt(Math.round(_sx + _dx), Math.round(_sz + _dz)) || "");
+        if (_qRaw && _qRaw.charAt(0) === "{") {
+          let _qd = JSON.parse(_qRaw);
+          if (_qd && _qd.valid) {
+            _bestSnapDist = _d;
+            _snapX = Math.round(_sx + _dx);
+            _snapY = Number(_qd.y || _sy);
+            _snapZ = Math.round(_sz + _dz);
+            _snapSegKey = String(_qd.segKey || "");
+            _snapped = true;
+          }
+        }
+      }
+    }
+    if (_snapped) {
+      let _rTan = _sb_m5ComputeSystemRoadTangent(_Store, _topo, _snapSegKey, _snapX, _snapZ);
+      if (_rTan) {
+        _snapDirX = _rTan.x;
+        _snapDirZ = _rTan.z;
+      }
+    }
+  } catch (_eSnapR) {}
+
+  try {
+    let _spRaw2 = String(_Store.getSpursJson() || "[]");
+    let _spArr2 = (_spRaw2.charAt(0) === "[") ? JSON.parse(_spRaw2) : [];
+    for (let _si = 0; _si < _spArr2.length; _si++) {
+      let _spItem = _spArr2[_si];
+      if (!_spItem) continue;
+      let _pts = [];
+      if (_spItem.start) _pts.push({ p: _spItem.start, tan: _spItem.end });
+      if (_spItem.end) _pts.push({ p: _spItem.end, tan: _spItem.start });
+      for (let _pi = 0; _pi < _pts.length; _pi++) {
+        let _ep = _pts[_pi].p;
+        let _tp = _pts[_pi].tan;
+        if (!_ep) continue;
+        let _d = Math.hypot(_sx - Number(_ep.x), _sz - Number(_ep.z));
+        if (_d <= 6.0 && _d < _bestSnapDist) {
+          _bestSnapDist = _d;
+          _snapX = Number(_ep.x);
+          _snapY = Number(_ep.y);
+          _snapZ = Number(_ep.z);
+          _snapped = true;
+          if (_tp) {
+            let _vx = _snapX - Number(_tp.x);
+            let _vz = _snapZ - Number(_tp.z);
+            let _vl = Math.hypot(_vx, _vz);
+            if (_vl > 0.1) {
+              _snapDirX = _vx / _vl;
+              _snapDirZ = _vz / _vl;
+            }
+          }
+        }
+      }
+    }
+  } catch (_eSnapSp) {}
+
+  if (_snapped) {
+    _sx = _snapX;
+    _sy = _snapY;
+    _sz = _snapZ;
+  }
+
+  let _dxSE = _ex - _sx;
+  let _dzSE = _ez - _sz;
+  let _chordDist = Math.hypot(_dxSE, _dzSE);
+  if (_chordDist < 4.0) {
+    _sb_m5SendSpurStatus(_sp, "TOO_SHORT", "起終點距離過短（至少 4m）！", _chordDist, 0, "", _Store);
+    return;
+  }
+  if (_chordDist > 80.0) {
+    _sb_m5SendSpurStatus(_sp, "TOO_LONG", "支線單段長度 " + _chordDist.toFixed(1) + "m 超過 80.0m 上限！", _chordDist, 0, "", _Store);
+    return;
+  }
+
+  let _t0x = _dxSE / _chordDist;
+  let _t0z = _dzSE / _chordDist;
+  if (_snapDirX !== null && _snapDirZ !== null) {
+    if ((_snapDirX * _t0x + _snapDirZ * _t0z) < 0.0) {
+      _t0x = -_snapDirX;
+      _t0z = -_snapDirZ;
+    } else {
+      _t0x = _snapDirX;
+      _t0z = _snapDirZ;
+    }
+  } else if (Math.abs(_startYaw) > 0.001) {
+    let _yawRad = _startYaw * Math.PI / 180.0;
+    _t0x = -Math.sin(_yawRad);
+    _t0z = Math.cos(_yawRad);
+  }
+  let _t1x = _dxSE / _chordDist;
+  let _t1z = _dzSE / _chordDist;
+  let _ctrl = Math.min(_chordDist * 0.35, 22.0);
+  let _p0 = { x: _sx, y: _sy, z: _sz };
+  let _p1 = { x: _sx + _t0x * _ctrl, y: _sy + (_ey - _sy) * 0.33, z: _sz + _t0z * _ctrl };
+  let _p2 = { x: _ex - _t1x * _ctrl, y: _sy + (_ey - _sy) * 0.67, z: _ez - _t1z * _ctrl };
+  let _p3 = { x: _ex, y: _ey, z: _ez };
+
+  let _steps = Math.max(10, Math.ceil(_chordDist / 0.75));
+  let _samples = [];
+  let _arcLen = 0.0;
+  for (let _i = 0; _i <= _steps; _i++) {
+    let _t = _i / _steps;
+    let _u = 1.0 - _t;
+    let _bx = _u*_u*_u*_p0.x + 3*_u*_u*_t*_p1.x + 3*_u*_t*_t*_p2.x + _t*_t*_t*_p3.x;
+    let _by = _u*_u*_u*_p0.y + 3*_u*_u*_t*_p1.y + 3*_u*_t*_t*_p2.y + _t*_t*_t*_p3.y;
+    let _bz = _u*_u*_u*_p0.z + 3*_u*_u*_t*_p1.z + 3*_u*_t*_t*_p2.z + _t*_t*_t*_p3.z;
+    if (_i > 0) {
+      let _prev = _samples[_i - 1];
+      _arcLen += Math.sqrt((_bx - _prev.x) * (_bx - _prev.x) + (_by - _prev.y) * (_by - _prev.y) + (_bz - _prev.z) * (_bz - _prev.z));
+    }
+    _samples.push({ x: _bx, y: _by, z: _bz });
+  }
+
+  let _alloyCost = Math.max(2, Math.ceil(_arcLen * 0.25));
+  if (_arcLen > 80.0) {
+    _sb_m5SendSpurStatus(_sp, "TOO_LONG", "支線曲線長度 " + _arcLen.toFixed(1) + "m 超過 80.0m 上限！", _arcLen, _alloyCost, "", _Store);
+    return;
+  }
+
+  // Validate slope <= 1:3 (0.334), 180m corridor, structure collision, mountain cut <= 9
+  let _Noise = _sb_cls("com.starfall.bridge.StarfallNoiseScanner");
+  let _previewCoords = [];
+  for (let _si = 0; _si < _samples.length; _si++) {
+    let _pt = _samples[_si];
+    let _ix = Math.round(_pt.x);
+    let _iy = Math.round(_pt.y);
+    let _iz = Math.round(_pt.z);
+    _previewCoords.push(_ix + "," + _iy + "," + _iz);
+
+    if (_sb_m2GetFrontlineCorridorDistance(_lvl, _p, _pt.x, _pt.z) > 180.0) {
+      _sb_m5SendSpurStatus(_sp, "OUTSIDE_CORRIDOR", "支線路徑超出補給走廊 180m 邊界！", _arcLen, _alloyCost, _previewCoords.join(";"), _Store);
+      return;
+    }
+    if (_sb_m5CheckSpurStructureCollision(_srv, _lvl, _p, _Store, _topo, _pt.x, _pt.y, _pt.z)) {
+      _sb_m5SendSpurStatus(_sp, "COLLIDES_STRUCTURE", "支線與主基地／前哨／地下金庫／隧道重疊碰撞！", _arcLen, _alloyCost, _previewCoords.join(";"), _Store);
+      return;
+    }
+    if (_si > 0) {
+      let _pr = _samples[_si - 1];
+      let _dh = Math.hypot(_pt.x - _pr.x, _pt.z - _pr.z);
+      let _dy = Math.abs(_pt.y - _pr.y);
+      if ((_dh > 0.05 && (_dy / _dh) > 0.334) || (_dh <= 0.05 && _dy > 0.2)) {
+        _sb_m5SendSpurStatus(_sp, "SLOPE_EXCEEDED", "支線坡度超過 1:3 上限（" + (_dh > 0.05 ? (_dy / _dh).toFixed(2) : "垂直") + "）！", _arcLen, _alloyCost, _previewCoords.join(";"), _Store);
+        return;
+      }
+    }
+    if (_Noise) {
+      try {
+        let _cs = _Noise.sampleColumn(_lvl, _ix, _iz);
+        if (_cs) {
+          let _sKind = Number(_cs.surfaceKind());
+          let _wSurf = Number(_cs.worldSurfaceY());
+          if (_sKind !== 1 && (_wSurf - _iy) > 9) {
+            _sb_m5SendSpurStatus(_sp, "MOUNTAIN_BLOCKED", "禁止鑿穿高山（山體覆蓋深 " + Math.round(_wSurf - _iy) + " > 9 格上限）！", _arcLen, _alloyCost, _previewCoords.join(";"), _Store);
+            return;
+          }
+        }
+      } catch (_eNs) {}
+    } else {
+      let _locSurf = _sb_m2LocalSurfY(_lvl, _ix, _iy, _iz);
+      if ((_locSurf - _iy) > 9) {
+        _sb_m5SendSpurStatus(_sp, "MOUNTAIN_BLOCKED", "禁止鑿穿高山（山體覆蓋深 " + Math.round(_locSurf - _iy) + " > 9 格上限）！", _arcLen, _alloyCost, _previewCoords.join(";"), _Store);
+        return;
+      }
+    }
+  }
+
+  // Validate minimum turn radius >= 12.0m along coarse 5m chords
+  let _chords = [_samples[0]];
+  let _acc = 0.0;
+  for (let _ci = 1; _ci < _samples.length; _ci++) {
+    _acc += Math.hypot(_samples[_ci].x - _samples[_ci - 1].x, _samples[_ci].z - _samples[_ci - 1].z);
+    if (_acc >= 5.0 || _ci === _samples.length - 1) {
+      _chords.push(_samples[_ci]);
+      _acc = 0.0;
+    }
+  }
+  for (let _ki = 1; _ki < _chords.length - 1; _ki++) {
+    let _a = _chords[_ki - 1], _b = _chords[_ki], _c = _chords[_ki + 1];
+    let _ab = Math.hypot(_b.x - _a.x, _b.z - _a.z);
+    let _bc = Math.hypot(_c.x - _b.x, _c.z - _b.z);
+    let _ac = Math.hypot(_c.x - _a.x, _c.z - _a.z);
+    let _area2 = Math.abs((_b.x - _a.x) * (_c.z - _a.z) - (_b.z - _a.z) * (_c.x - _a.x));
+    if (_area2 > 0.05) {
+      let _radius = (_ab * _bc * _ac) / (2.0 * _area2);
+      if (_radius < 12.0) {
+        _sb_m5SendSpurStatus(_sp, "TURN_RADIUS", "支線轉彎半徑過急（" + _radius.toFixed(1) + "m < 12.0m 下限）！", _arcLen, _alloyCost, _previewCoords.join(";"), _Store);
+        return;
+      }
+    }
+  }
+
+  // Build deck, shallow hill cut air clearance (<= 9), water bridge piers + zero-overhang normal-oriented ladders, and lamps
+  let _blocksMap = {};
+  let _blocksList = [];
+  let _pushBlk = function (_bx, _by, _bz, _id, _kind, _props) {
+    let _k = _bx + "," + _by + "," + _bz;
+    if (_blocksMap[_k]) return;
+    _blocksMap[_k] = true;
+    _blocksList.push({ x: _bx, y: _by, z: _bz, id: _id, kind: _kind, props: _props || {} });
+  };
+  let _facingFromVec = function (_vx, _vz) {
+    if (Math.abs(_vx) >= Math.abs(_vz)) return (_vx >= 0) ? "east" : "west";
+    return (_vz >= 0) ? "south" : "north";
+  };
+  for (let _bi = 0; _bi < _samples.length; _bi++) {
+    let _pt = _samples[_bi];
+    let _prev = _samples[Math.max(0, _bi - 1)];
+    let _next = _samples[Math.min(_samples.length - 1, _bi + 1)];
+    let _tx = _next.x - _prev.x;
+    let _tz = _next.z - _prev.z;
+    let _tl = Math.max(0.01, Math.hypot(_tx, _tz));
+    let _nx = -_tz / _tl;
+    let _nz = _tx / _tl;
+    let _cy = Math.round(_pt.y);
+    for (let _w = -1; _w <= 1; _w++) {
+      let _wx = Math.round(_pt.x + _nx * _w);
+      let _wz = Math.round(_pt.z + _nz * _w);
+      let _kind = (Math.abs(_w) === 1 && (_bi % 2 === 1)) ? "trim" : "road";
+      let _bid = (_kind === "trim") ? "minecraft:deepslate_tile_slab" : "minecraft:polished_deepslate";
+      _pushBlk(_wx, _cy, _wz, _bid, _kind, null);
+    }
+    // Bridge piers & zero-overhang water ladders oriented along road normal (seaLevel/waterTopY - 1 up to deckY)
+    if ((_bi % 8) === 0 && _Noise) {
+      try {
+        let _cx = Math.round(_pt.x);
+        let _cz = Math.round(_pt.z);
+        let _cs = _Noise.sampleColumn(_lvl, _cx, _cz);
+        if (_cs && (Number(_cs.surfaceKind()) === 1 || (_cy - Number(_cs.oceanFloorY())) > 2)) {
+          let _floorY = Math.max(-58, Number(_cs.oceanFloorY()));
+          let _waterBot = Math.max(_floorY, Number(_cs.waterTopY()) - 1);
+          let _lFace = _facingFromVec(_nx, _nz);
+          let _stepX = (_lFace === "east") ? 1 : ((_lFace === "west") ? -1 : 0);
+          let _stepZ = (_lFace === "south") ? 1 : ((_lFace === "north") ? -1 : 0);
+          for (let _py = _cy - 1; _py >= _floorY && _py >= (_cy - 16); _py--) {
+            _pushBlk(_cx, _py, _cz, "minecraft:deepslate_bricks", "pier", null);
+            if (_py <= _cy - 1 && _py >= _waterBot) {
+              _pushBlk(_cx + _stepX, _py, _cz + _stepZ, "minecraft:ladder", "ladder", { facing: _lFace });
+            }
+          }
+        }
+      } catch (_eBr) {}
+    }
+    if ((_bi % 14) === 7) {
+      let _lx = Math.round(_pt.x + _nx * 2);
+      let _lz = Math.round(_pt.z + _nz * 2);
+      _pushBlk(_lx, _cy + 1, _lz, "minecraft:deepslate_brick_wall", "lamp", null);
+      _pushBlk(_lx, _cy + 2, _lz, "minecraft:lantern", "lamp", null);
+    }
+  }
+
+  let _encoded = _previewCoords.slice(0, 512).join(";");
+  if (_action === "validate_preview") {
+    _sb_m5SendSpurStatus(_sp, "OK", "", _arcLen, _alloyCost, _encoded, _Store);
+    return;
+  }
+
+  if (_action === "commit_spur") {
+    let _isCreative = Boolean(typeof _sp.isCreative === "function" && _sp.isCreative());
+    let _CB = _sb_cls("com.starfall.bridge.StarfallCorridorBridge");
+    if (!_isCreative) {
+      let _held = _CB ? Number(_CB.countPlayerAlloy(_sp)) : 0;
+      if (_held < _alloyCost) {
+        _sb_m5SendSpurStatus(_sp, "NO_ALLOY", "精煉合金錠不足（需要 " + _alloyCost + " 個，目前 " + _held + " 個）！", _arcLen, _alloyCost, _encoded, _Store);
+        return;
+      }
+      if (_CB && !_CB.consumePlayerAlloy(_sp, _alloyCost)) {
+        _sb_m5SendSpurStatus(_sp, "NO_ALLOY", "扣除精煉合金錠失敗！", _arcLen, _alloyCost, _encoded, _Store);
+        return;
+      }
+    }
+
+    // Clear shallow hill cut up to 9 blocks above road deck (vault/retaining walls protected)
+    for (let _ci = 0; _ci < _samples.length; _ci++) {
+      let _pt = _samples[_ci];
+      let _cx = Math.round(_pt.x);
+      let _cy = Math.round(_pt.y);
+      let _cz = Math.round(_pt.z);
+      for (let _ox = -1; _ox <= 1; _ox++) {
+        for (let _oz = -1; _oz <= 1; _oz++) {
+          for (let _oy = 1; _oy <= 9; _oy++) {
+            try {
+              if (!_Store.isVaultOrRetainingProtected(_cx + _ox, _cy + _oy, _cz + _oz)) {
+                let _curId = String(_lvl.getBlock(_cx + _ox, _cy + _oy, _cz + _oz).id);
+                if (_curId !== "minecraft:air" && _curId !== "minecraft:water") {
+                  _lvl.getBlock(_cx + _ox, _cy + _oy, _cz + _oz).set("minecraft:air");
+                }
+              }
+            } catch (_eCut) {}
+          }
+        }
+      }
+    }
+
+    // Place 0% fort_frame skeleton (flag=50)
+    for (let _bi = 0; _bi < _blocksList.length; _bi++) {
+      let _pb = _blocksList[_bi];
+      _sb_m5ParseBlockIdAndSet(_lvl, _pb.x, _pb.y, _pb.z, "starfall_bastion:fort_frame", null, 50);
+    }
+
+    let _spurId = "spur_" + String(Number(_srv.tickCount)) + "_" + Math.floor(Math.random() * 1000);
+    let _spurObj = {
+      id: _spurId,
+      owner: String(_sp.uuid),
+      status: "BUILDING",
+      progress: 0,
+      alloy_paid: _isCreative ? 0 : _alloyCost,
+      alloyCost: _alloyCost,
+      length: Math.round(_arcLen * 10) / 10,
+      start: { x: Math.round(_sx), y: Math.round(_sy), z: Math.round(_sz) },
+      end: { x: Math.round(_ex), y: Math.round(_ey), z: Math.round(_ez) },
+      control_pts: [
+        [Math.round(_p0.x), Math.round(_p0.y), Math.round(_p0.z)],
+        [Math.round(_p1.x), Math.round(_p1.y), Math.round(_p1.z)],
+        [Math.round(_p2.x), Math.round(_p2.y), Math.round(_p2.z)],
+        [Math.round(_p3.x), Math.round(_p3.y), Math.round(_p3.z)]
+      ],
+      samples: _samples.filter(function (_v, _idx) { return (_idx % 2 === 0) || _idx === _samples.length - 1; }),
+      blocks: _blocksList
+    };
+    _Store.upsertSpur(JSON.stringify(_spurObj));
+    try { _Store.broadcastSandTableState(_lvl); } catch (_eBst) {}
+    _sb_m5SendSpurStatus(_sp, "OK", "", _arcLen, _alloyCost, "", _Store);
+    try {
+      _sp.displayClientMessage(Component.literal("§b[全息戰術支線] §f已放置 0% 骨架（長 " + _arcLen.toFixed(1) + "m，扣 §e" + (_isCreative ? 0 : _alloyCost) + " 精煉合金§f），請持維修槌敲擊完成或 Shift+右鍵全額回收！"), true);
+    } catch (_eCmtMsg) {}
+  }
+}
+
+function _sb_m5RegisterTerminalHandlers() {
+  try {
+    if (typeof _SB_TERMINAL_HANDLERS === "object" && _SB_TERMINAL_HANDLERS) {
+      _SB_TERMINAL_HANDLERS["holo_spur"] = _sb_m5HandleHoloSpur;
+    }
+  } catch (_eTh) {}
+  try {
+    let _Router = _sb_cls("com.starfall.bridge.StarfallTerminalRouter");
+    if (_Router) {
+      _Router.registerKubeHandler("holo_spur", _sb_m5HandleHoloSpur);
+    }
+  } catch (_eTr) {}
+}
+
+LevelEvents.afterExplosion("minecraft:overworld", _sb_ev => {
+  try {
+    if (!_sb_ev || !_sb_ev.level || _sb_ev.level.isClientSide()) return;
+    let _srv = _sb_ev.level.server;
+    if (!_srv || !_srv.persistentData) return;
+    let _p = _srv.persistentData;
+    let _Store = _sb_m5GetWarfrontStore();
+    if (!_Store) return;
+    let _blocks = _sb_ev.getAffectedBlocks();
+    if (!_blocks || _blocks.size() === 0) return;
+    let _copy = [];
+    for (let _i = 0; _i < _blocks.size(); _i++) {
+      _copy.push(_blocks.get(_i));
+    }
+    let _recorded = 0;
+    for (let _j = 0; _j < _copy.length; _j++) {
+      let _blk = _copy[_j];
+      if (!_blk) continue;
+      let _bx = Math.floor(Number(_blk.x));
+      let _by = Math.floor(Number(_blk.y));
+      let _bz = Math.floor(Number(_blk.z));
+      if (_Store.isVaultOrRetainingProtected(_bx, _by, _bz)) {
+        _sb_ev.removeAffectedBlock(_blk);
+        continue;
+      }
+      if (_sb_m5TrackDamagedBlock(_srv, _sb_ev.level, _p, _bx, _by, _bz, String(_blk.id || ""), _sb_m5ExtractBlockPropsObj(_blk))) {
+        _recorded++;
+      }
+    }
+    if (_recorded > 0) {
+      try { _Store.syncDamagedGhostsToClients(_sb_ev.level); } catch (_eSgExp) {}
+      try { _Store.broadcastSandTableState(_sb_ev.level); } catch (_eSbExp) {}
+    }
+  } catch (_eM5Exp) {}
+});
+
 function _sb_registerM2Hooks() {
+  _sb_m5RegisterTerminalHandlers();
   if (_sb_m2HooksRegistered) return;
   if (typeof _SB_HOOKS !== "object" || !_SB_HOOKS) return;
   _sb_m2HooksRegistered = true;
@@ -3085,13 +4340,27 @@ function _sb_registerM2Hooks() {
     _SB_HOOKS.blockBroken.push(function (_ev) {
       if (!_ev || !_ev.level || _ev.level.isClientSide() || !_ev.block) return true;
       let _pl = _ev.player;
-      if (!_pl || (typeof _pl.isCreative === "function" && _pl.isCreative())) return true;
       let _srv = _ev.server || _ev.level.server;
       let _p = _srv ? _srv.persistentData : null;
+      let _bx = Math.floor(Number(_ev.block.x));
+      let _by = Math.floor(Number(_ev.block.y));
+      let _bz = Math.floor(Number(_ev.block.z));
+      let _Store = _sb_m5GetWarfrontStore();
+      if (_Store && _Store.isVaultOrRetainingProtected(_bx, _by, _bz)) {
+        if (!_pl || !(typeof _pl.isCreative === "function" && _pl.isCreative())) {
+          if (_pl && typeof _pl.displayClientMessage === "function") {
+            _pl.displayClientMessage(Component.literal("§c[核心建築保護] §f此擋土牆／金庫為受保護核心結構，禁止破壞！"), true);
+          }
+          return false;
+        }
+      }
+      if (!_pl || (typeof _pl.isCreative === "function" && _pl.isCreative())) {
+        if (_p && _sb_m5TrackDamagedBlock(_srv, _ev.level, _p, _bx, _by, _bz, String(_ev.block.id || ""), _sb_m5ExtractBlockPropsObj(_ev.block))) {
+          if (_Store) try { _Store.syncDamagedGhostsToClients(_ev.level); } catch (_eSgb) {}
+        }
+        return true;
+      }
       if (!_p) return true;
-      let _bx = Number(_ev.block.x);
-      let _by = Number(_ev.block.y);
-      let _bz = Number(_ev.block.z);
       let _inBase = false;
       let _cx = _p.getInt("sb_core_x");
       let _cz = _p.getInt("sb_core_z");
@@ -3115,6 +4384,9 @@ function _sb_registerM2Hooks() {
           }
           return false;
         }
+      }
+      if (_sb_m5TrackDamagedBlock(_srv, _ev.level, _p, _bx, _by, _bz, String(_ev.block.id || ""), _sb_m5ExtractBlockPropsObj(_ev.block))) {
+        if (_Store) try { _Store.syncDamagedGhostsToClients(_ev.level); } catch (_eSgb2) {}
       }
       return true;
     });
@@ -3147,11 +4419,12 @@ function _sb_registerM2Hooks() {
 }
 
 var _sb_m2ReloadAnchorsSynced = false;
-try { _sb_registerM2Hooks(); } catch (_eTopM2) {}
+try { _sb_registerM2Hooks(); _sb_m5RegisterTerminalHandlers(); } catch (_eTopM2) {}
 
 ServerEvents.loaded(_sb_ev => {
   try {
     _sb_registerM2Hooks();
+    _sb_m5RegisterTerminalHandlers();
     if (_sb_ev && _sb_ev.server && _sb_ev.server.persistentData) {
       _sb_m2ReloadAnchorsSynced = true;
       _sb_m2SyncCorridorAnchors(_sb_ev.server.persistentData);
@@ -3163,6 +4436,7 @@ ServerEvents.tick(_sb_ev => {
   if (!_sb_m2HooksRegistered || !_sb_m2ReloadAnchorsSynced) {
     try {
       _sb_registerM2Hooks();
+      _sb_m5RegisterTerminalHandlers();
       if (_sb_ev && _sb_ev.server && _sb_ev.server.persistentData) {
         _sb_m2ReloadAnchorsSynced = true;
         _sb_m2SyncCorridorAnchors(_sb_ev.server.persistentData);
@@ -3177,10 +4451,12 @@ function verify_base_defense(_srv, _lvl, _p) {
   let _roadHookReady = (typeof _SB_HOOKS === "object" && _SB_HOOKS && Array.isArray(_SB_HOOKS.buildRoadSegment) && _SB_HOOKS.buildRoadSegment.length > 0);
   let _hqAssembleReady = (typeof _sb_buildBaseCompoundV2 === "function") && (typeof _sb_queryBaseTerraceY === "function");
   let _javaCorridorReady = false;
+  let _holoSpurReady = (typeof _sb_m5HandleHoloSpur === "function") && (typeof _SB_TERMINAL_HANDLERS === "object" && _SB_TERMINAL_HANDLERS && typeof _SB_TERMINAL_HANDLERS["holo_spur"] === "function");
+  let _damagedRepairReady = (typeof _sb_m5RepairDamagedBlueprintsNear === "function") && (typeof _sb_m5TryHammerSpurAt === "function");
   try {
-    _javaCorridorReady = Boolean(_sb_cls("com.starfall.bridge.StarfallCorridorBridge"));
+    _javaCorridorReady = Boolean(_sb_cls("com.starfall.bridge.StarfallCorridorBridge")) && Boolean(_sb_m5GetWarfrontStore());
   } catch (_eVc) {}
-  let _ok = Boolean(_sb_m2HooksRegistered && _corridorReady && _roadHookReady && _hqAssembleReady && _javaCorridorReady);
+  let _ok = Boolean(_sb_m2HooksRegistered && _corridorReady && _roadHookReady && _hqAssembleReady && _javaCorridorReady && _holoSpurReady && _damagedRepairReady);
   return {
     ok: _ok,
     hooksRegistered: Boolean(_sb_m2HooksRegistered),
@@ -3188,6 +4464,8 @@ function verify_base_defense(_srv, _lvl, _p) {
     roadHookReady: _roadHookReady,
     hqAssembleReady: _hqAssembleReady,
     baseV2Ready: _hqAssembleReady,
-    javaCorridorReady: _javaCorridorReady
+    javaCorridorReady: _javaCorridorReady,
+    holoSpurReady: _holoSpurReady,
+    damagedRepairReady: _damagedRepairReady
   };
 }

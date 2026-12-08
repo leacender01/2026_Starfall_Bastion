@@ -8,6 +8,8 @@ function _sb_cwCls(_n) {
 }
 
 let _sb_cwState = {};
+let _sb_cwKnownIds = {};
+let _sb_cwPendingPurge = false;
 let _sb_cwHasWorldSync = false;
 let _sb_cwDirty = false;
 let _sb_cwTick = 0;
@@ -134,7 +136,7 @@ function _sb_cwUpsertEntry(_raw) {
 
 function _sb_applyWorldWaypoints() {
   let _originKeys = Object.keys(_sb_cwState);
-  if (_originKeys.length === 0) return false;
+  if (_originKeys.length === 0 && !_sb_cwPendingPurge) return false;
   try {
     let _Minecraft = _sb_cwCls("net.minecraft.client.Minecraft");
     let _mc = _Minecraft.getInstance();
@@ -200,18 +202,38 @@ function _sb_applyWorldWaypoints() {
       } catch (_eDeathW) {}
     }
 
-    for (let _oi = 0; _oi < _originKeys.length; _oi++) {
-      let _origin = _originKeys[_oi];
-      let _entries = _sb_cwState[_origin];
-      if (!_entries) continue;
-
+    let _allOrigins = Object.keys(_SB_CW_ALLOWED_ORIGINS);
+    for (let _oi = 0; _oi < _allOrigins.length; _oi++) {
+      let _origin = _allOrigins[_oi];
+      let _entries = _sb_cwState[_origin] || {};
       let _originLoc = _ResourceLocation.fromNamespaceAndPath("starfall_bastion", _origin);
       let _tpWps = _tpManager.get(_originLoc);
       if (!_tpWps) continue;
 
+      if (_sb_cwPendingPurge) {
+        try {
+          if (typeof _tpWps.clear === "function") {
+            _tpWps.clear();
+            _changed = true;
+          }
+        } catch (_eClrTp) {}
+        if (_sb_cwKnownIds[_origin]) {
+          let _oldIds = Object.keys(_sb_cwKnownIds[_origin]);
+          for (let _oki = 0; _oki < _oldIds.length; _oki++) {
+            let _oldId = _oldIds[_oki];
+            if (!_entries[_oldId] && _tpWps.get(_oldId) != null) {
+              _tpWps.remove(_oldId);
+              _changed = true;
+            }
+          }
+        }
+      }
+
+      if (!_sb_cwKnownIds[_origin]) _sb_cwKnownIds[_origin] = {};
       let _ids = Object.keys(_entries);
       for (let _ii = 0; _ii < _ids.length; _ii++) {
         let _id = _ids[_ii];
+        _sb_cwKnownIds[_origin][_id] = true;
         let _entry = _entries[_id];
         if (!_entry) continue;
 
@@ -265,6 +287,19 @@ function _sb_applyWorldWaypoints() {
         }
       }
     }
+    if (_sb_cwPendingPurge) {
+      _sb_cwKnownIds = {};
+      for (let _ki2 = 0; _ki2 < _allOrigins.length; _ki2++) {
+        let _ok2 = _allOrigins[_ki2];
+        let _ent2 = _sb_cwState[_ok2];
+        if (_ent2) {
+          _sb_cwKnownIds[_ok2] = {};
+          let _id2s = Object.keys(_ent2);
+          for (let _ii2 = 0; _ii2 < _id2s.length; _ii2++) _sb_cwKnownIds[_ok2][_id2s[_ii2]] = true;
+        }
+      }
+      _sb_cwPendingPurge = false;
+    }
 
     if (_changed) {
       try {
@@ -286,25 +321,34 @@ NetworkEvents.dataReceived("sb_world_waypoints", _ev => {
     let _data = _ev.data;
     if (!_data) return;
 
+    let _replaceAll = _sb_cwReadBool(_data, "replace", false);
+    if (_replaceAll) {
+      _sb_cwState = {};
+      _sb_cwPendingPurge = true;
+      _sb_cwHasWorldSync = false;
+    }
+
     let _list = null;
     if (typeof _data.getList === "function" && typeof _data.contains === "function" && _data.contains("waypoints")) {
       _list = _data.getList("waypoints", 10);
     } else if (_data.waypoints !== undefined && _data.waypoints !== null) {
       _list = _data.waypoints;
     }
-    if (!_list) return;
+    if (!_list && !_replaceAll) return;
 
-    try {
-      let _PrefsW = _sb_cwCls("com.starfall.bridge.client.StarfallWaypointPrefs");
-      if (_PrefsW) _PrefsW.clearWaypoints();
-    } catch (_eClrWp) {}
+    if (_replaceAll) {
+      try {
+        let _PrefsW = _sb_cwCls("com.starfall.bridge.client.StarfallWaypointPrefs");
+        if (_PrefsW) _PrefsW.clearWaypoints();
+      } catch (_eClrWp) {}
+    }
 
-    if (typeof _list.size === "function" && typeof _list.getCompound === "function") {
+    if (_list && typeof _list.size === "function" && typeof _list.getCompound === "function") {
       let _n = Number(_list.size());
       for (let _i = 0; _i < _n; _i++) {
         _sb_cwUpsertEntry(_list.getCompound(_i));
       }
-    } else if (typeof _list.length === "number") {
+    } else if (_list && typeof _list.length === "number") {
       for (let _j = 0; _j < _list.length; _j++) {
         _sb_cwUpsertEntry(_list[_j]);
       }
@@ -387,7 +431,7 @@ ClientEvents.tick(_ev => {
       let _PrefsT = _sb_cwCls("com.starfall.bridge.client.StarfallWaypointPrefs");
       if (_PrefsT) _prefVer = Number(_PrefsT.getVersion());
     } catch (_ePV) {}
-    if (Object.keys(_sb_cwState).length > 0 && (_sb_cwDirty || (_prefVer !== _sb_cwLastPrefVer) || (_sb_cwTick % 200 === 0))) {
+    if ((Object.keys(_sb_cwState).length > 0 || _sb_cwPendingPurge) && (_sb_cwDirty || (_prefVer !== _sb_cwLastPrefVer) || (_sb_cwTick % 200 === 0))) {
       if (_sb_applyWorldWaypoints()) {
         _sb_cwDirty = false;
         _sb_cwLastPrefVer = _prefVer;

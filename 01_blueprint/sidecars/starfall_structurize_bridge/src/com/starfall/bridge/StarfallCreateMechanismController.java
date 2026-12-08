@@ -361,9 +361,19 @@ public final class StarfallCreateMechanismController {
     public static void clearAllInDimension(Level level) {
         if (level == null) return;
         String dk = dimKey(level);
+        Map<String, MechanismRegion> existing = REGIONS_BY_DIM.get(dk);
+        if (existing != null && level instanceof ServerLevel sl) {
+            for (MechanismRegion r : new ArrayList<>(existing.values())) {
+                try {
+                    disassembleAllInBounds(sl, r.bounds);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
         REGIONS_BY_DIM.remove(dk);
         PROXIMITY_BY_DIM.remove(dk);
         BUTTONS_BY_DIM.remove(dk);
+        LOCKDOWN_BY_DIM.remove(dk);
         markDirty(level);
     }
 

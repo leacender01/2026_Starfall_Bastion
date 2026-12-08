@@ -17,8 +17,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerScoreboard;
 import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.server.bossevents.CustomBossEvents;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
@@ -48,6 +50,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -70,6 +73,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -77,6 +81,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * Compiled Java implementations of high-frequency KubeJS tick loops to minimize
@@ -205,6 +210,10 @@ public final class StarfallServerHotpaths {
 
     private static final Map<MinecraftServer, Map<String, Map<String, String>>> SIDEBAR_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<ServerLevel, Set<Long>> ACTIVE_WAVE_CHUNKS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final int MAX_ACTIVE_WAVE_CHUNKS = 48;
+    private static int waveSpawnDepth = 0;
     private static final Map<MinecraftServer, String[]> ELITE_BAR_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<LivingEntity, String> ELITE_BASE_TITLE_CACHE =
@@ -428,10 +437,126 @@ public final class StarfallServerHotpaths {
         return pulled;
     }
 
+    private static boolean promoteChunkEntityTicking(ServerLevel level, int chunkX, int chunkZ) {
+        if (level == null || !level.getServer().isSameThread()) return false;
+        ChunkPos cp = new ChunkPos(chunkX, chunkZ);
+        BlockPos ticketKey = new BlockPos(cp.getMinBlockX(), 0, cp.getMinBlockZ());
+        ServerChunkCache chunkSource = level.getChunkSource();
+        chunkSource.addRegionTicket(TicketType.PORTAL, cp, 3, ticketKey);
+        level.resetEmptyTime();
+        if (level.isPositionEntityTicking(ticketKey)) return true;
+        chunkSource.pollTask();
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                level.getChunk(cp.x + dx, cp.z + dz);
+            }
+        }
+        long deadlineNanos = System.nanoTime() + 250_000_000L;
+        while (!level.isPositionEntityTicking(ticketKey) && System.nanoTime() < deadlineNanos) {
+            if (!chunkSource.pollTask()) {
+                Thread.onSpinWait();
+                LockSupport.parkNanos(100_000L);
+            }
+        }
+        return level.isPositionEntityTicking(ticketKey);
+    }
+
+    private static void trackActiveWaveChunk(ServerLevel level, long cpKey) {
+        if (level == null) return;
+        Set<Long> set = ACTIVE_WAVE_CHUNKS.computeIfAbsent(
+                level, k -> Collections.synchronizedSet(new LinkedHashSet<>())
+        );
+        synchronized (set) {
+            if (!set.contains(cpKey) && set.size() >= MAX_ACTIVE_WAVE_CHUNKS) {
+                Long first = set.iterator().next();
+                set.remove(first);
+            }
+            set.add(cpKey);
+        }
+    }
+
+    public static void clearActiveWaveChunks(ServerLevel level) {
+        if (level != null) {
+            ACTIVE_WAVE_CHUNKS.remove(level);
+        }
+    }
+
+    public static void beginWaveSpawn() {
+        waveSpawnDepth++;
+    }
+
+    public static void endWaveSpawn() {
+        if (waveSpawnDepth > 0) {
+            waveSpawnDepth--;
+        }
+    }
+
+    public static void trackSpawnedWaveEntity(ServerLevel level, Entity ent) {
+        if (level == null || ent == null || !ent.isAlive() || ent.isRemoved()) return;
+        trackActiveWaveChunk(level, ChunkPos.asLong(ent.blockPosition()));
+    }
+
+    private static void refreshActiveWaveChunksNear(ServerLevel level, int cx, int cz) {
+        if (level == null || !level.getServer().isSameThread() || waveSpawnDepth > 0) return;
+        Set<Long> set = ACTIVE_WAVE_CHUNKS.get(level);
+        if (set == null || set.isEmpty()) return;
+        List<Long> snap;
+        synchronized (set) {
+            snap = new ArrayList<>(set);
+        }
+        for (int i = 0; i < snap.size(); i++) {
+            long ck = snap.get(i);
+            int chX = ChunkPos.getX(ck);
+            int chZ = ChunkPos.getZ(ck);
+            int midX = (chX << 4) + 8;
+            int midZ = (chZ << 4) + 8;
+            if (Math.abs(midX - cx) > 176 || Math.abs(midZ - cz) > 176) {
+                set.remove(ck);
+                continue;
+            }
+            promoteChunkEntityTicking(level, chX, chZ);
+        }
+    }
+
+    private static void reconcileActiveWaveChunks(ServerLevel level, List<LivingEntity> ents) {
+        if (level == null || waveSpawnDepth > 0) return;
+        Set<Long> set = ACTIVE_WAVE_CHUNKS.get(level);
+        Set<Long> occupied = new HashSet<>();
+        for (int i = 0; i < ents.size(); i++) {
+            LivingEntity ent = ents.get(i);
+            if (ent == null || !ent.isAlive() || ent.isRemoved()) continue;
+            Set<String> tags = ent.getTags();
+            boolean forcedTri = tags != null && tags.contains("sb_forced_tri_wave");
+            boolean isTri = tags != null && tags.contains("sb_tri_mob");
+            if (!forcedTri && hasAnyTag(ent, CAP_EXCLUDED_TAGS)) continue;
+            long ek = ChunkPos.asLong(ent.blockPosition());
+            occupied.add(ek);
+            if (isTri || forcedTri) {
+                trackActiveWaveChunk(level, ek);
+            }
+        }
+        set = ACTIVE_WAVE_CHUNKS.get(level);
+        if (set != null) {
+            synchronized (set) {
+                set.retainAll(occupied);
+            }
+        }
+    }
+
+    public static boolean ensureWaveChunkAccessible(ServerLevel level, int x, int y, int z) {
+        if (level == null || !level.getServer().isSameThread()) return false;
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        trackActiveWaveChunk(level, ChunkPos.asLong(chunkX, chunkZ));
+        return promoteChunkEntityTicking(level, chunkX, chunkZ);
+    }
+
     public static int countNearHostiles(ServerLevel level, int cx, int cy, int cz) {
         if (level == null) return 0;
-        AABB box = new AABB(cx - 144.0, cy - 24.0, cz - 144.0, cx + 144.0, cy + 64.0, cz + 144.0);
+        refreshActiveWaveChunksNear(level, cx, cz);
+        AABB box = new AABB(cx - 144.0, cy - 24.0, cz - 144.0, cx + 144.0, cy + 96.0, cz + 144.0);
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, StarfallServerHotpaths::isHostileEnemy);
+        reconcileActiveWaveChunks(level, ents);
         int cnt = 0;
         for (int i = 0; i < ents.size(); i++) {
             if (!hasAnyTag(ents.get(i), CAP_EXCLUDED_TAGS)) {
@@ -459,7 +584,8 @@ public final class StarfallServerHotpaths {
             boolean allowHeavyUndead
     ) {
         if (level == null) return 0;
-        AABB box = new AABB(cx - 144.0, cy - 24.0, cz - 144.0, cx + 144.0, cy + 64.0, cz + 144.0);
+        refreshActiveWaveChunksNear(level, cx, cz);
+        AABB box = new AABB(cx - 144.0, cy - 24.0, cz - 144.0, cx + 144.0, cy + 96.0, cz + 144.0);
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, StarfallServerHotpaths::isHostileEnemy);
         List<ServerPlayer> players = new ArrayList<>();
         for (ServerPlayer sp : level.players()) {
@@ -509,8 +635,10 @@ public final class StarfallServerHotpaths {
                 } catch (Throwable ignored) {
                 }
             }
+            reconcileActiveWaveChunks(level, ents);
             return cap;
         }
+        reconcileActiveWaveChunks(level, ents);
         return kept.size();
     }
 
@@ -899,7 +1027,8 @@ public final class StarfallServerHotpaths {
 
     public static int retreatDaytimeSurfaceMobs(ServerLevel level, int cx, int cy, int cz) {
         if (level == null) return 0;
-        AABB box = new AABB(cx - 96.0, cy - 12.0, cz - 96.0, cx + 96.0, cy + 56.0, cz + 96.0);
+        refreshActiveWaveChunksNear(level, cx, cz);
+        AABB box = new AABB(cx - 144.0, cy - 12.0, cz - 144.0, cx + 144.0, cy + 96.0, cz + 144.0);
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, StarfallServerHotpaths::isHostileEnemy);
         int retreated = 0;
         for (int i = 0; i < ents.size(); i++) {
@@ -920,6 +1049,7 @@ public final class StarfallServerHotpaths {
                 retreated++;
             }
         }
+        reconcileActiveWaveChunks(level, ents);
         return retreated;
     }
 

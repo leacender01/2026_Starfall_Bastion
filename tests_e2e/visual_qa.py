@@ -406,11 +406,26 @@ def audit_screenshot_vlm(
             " Check that the player is visibly prone in a SWIMMING crawl pose on the ground AND a non-blocking downed "
             "tactical HUD prompt is shown without a full-screen modal dialog locking movement."
         )
-    if shot_name in ("vqa2_10_gui_bastion_control", "vqa2_11_gui_outpost_terminal", "vqa2_12_gui_sand_table", "vqa2_13_gui_buy_shop") or "StarfallBuyShopScreen" in subject_req:
+    if shot_name in ("vqa2_10_gui_bastion_control", "vqa2_11_gui_outpost_terminal", "vqa2_12_gui_sand_table", "vqa2_13_gui_buy_shop", "vqa2_15_sandtable_phase0_contour", "vqa2_16_sandtable_phase1_radar") or "StarfallBuyShopScreen" in subject_req:
         extra_rules += (
             " GUI TERMINAL AUDIT: The centered CelesTech OS GUI window MUST be open and legible with ZERO clipped cards, "
             "zero text overflowing button borders, and zero overlapping panels/labels. If no GUI window is open and only "
             "a 3D world/hand appears, set \"subject_visible\": false and \"pass\": false."
+        )
+    if shot_name == "vqa2_17_switchback_and_tunnel_portal":
+        extra_rules += (
+            " TUNNEL PORTAL AUDIT: The 9x6 armored tunnel portal opening MUST be visibly illuminated inside and clear of "
+            "terrain blockage. If dirt/stone completely plugs the tunnel mouth, set \"subject_visible\": false and \"pass\": false."
+        )
+    if shot_name == "vqa2_18_overpass_roundabout_bunker":
+        extra_rules += (
+            " OVERPASS & ROUNDABOUT AUDIT: An elevated bridge overpass must visibly span cleanly above a lower road (no "
+            "piers blocking the lower roadway) next to an octagonal bunker."
+        )
+    if shot_name == "vqa2_19_offshore_sea_base_and_ladders":
+        extra_rules += (
+            " SEA BASE AUDIT: The maritime deck must sit cleanly on submerged caisson pillars over water with rescue ladders "
+            "reaching the waterline cleanly without a top railing overhanging the ladder exit."
         )
 
     subject_clause = (

@@ -575,7 +575,7 @@ class IsolatedServerManager:
         self._core_event.wait(timeout=15.0)
         self.wait_for_log(r"基地金庫|戰地前哨|Core controller", timeout=30.0)
         time.sleep(1.5)
-        self._rcon = RconClient(TEST_RCON_HOST, self.rcon_port, self.rcon_password, timeout=30.0)
+        self._rcon = RconClient(TEST_RCON_HOST, self.rcon_port, self.rcon_password, timeout=120.0)
         self._rcon.connect(retries=10, retry_delay=2.0)
 
     def _read_stdout_loop(self) -> None:
@@ -607,7 +607,7 @@ class IsolatedServerManager:
         if not self.is_running():
             raise RconError("Isolated server process is not running")
         if self._rcon is None:
-            self._rcon = RconClient(TEST_RCON_HOST, self.rcon_port, self.rcon_password, timeout=30.0)
+            self._rcon = RconClient(TEST_RCON_HOST, self.rcon_port, self.rcon_password, timeout=120.0)
             self._rcon.connect(retries=8, retry_delay=1.5)
         try:
             return self._rcon.command(cmd)

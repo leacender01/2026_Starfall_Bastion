@@ -69,6 +69,8 @@ public final class StarfallTerminalRouter {
         if (registered) return;
         registered = true;
         StarfallHoloNetwork.registerTerminalActionHandler(StarfallTerminalRouter::handleTerminalAction);
+        StarfallHoloNetwork.registerSandTableActionHandler(StarfallTerminalRouter::handleSandTableAction);
+        StarfallHoloNetwork.registerHoloSpurActionHandler(StarfallTerminalRouter::handleHoloSpurAction);
         StarfallHoloNetwork.registerPing3DHandler(StarfallTerminalRouter::handlePing3D);
         StarfallStructurizeBridge.registerTerminalNpcHandler(StarfallTerminalRouter::handleNpcInteract);
     }
@@ -155,6 +157,10 @@ public final class StarfallTerminalRouter {
 
     public static void openTerminalWithState(ServerPlayer sp, String terminalType, BlockPos pos, int outpostIdx, String extraJson) {
         if (sp == null || terminalType == null) return;
+        if ("sand_table".equals(terminalType)) {
+            StarfallWarfrontStore.syncContourToPlayer(sp);
+            StarfallWarfrontStore.syncSandTableToPlayer(sp);
+        }
         String payload = (extraJson == null || extraJson.isEmpty() || "{}".equals(extraJson))
                 ? buildLiveSnapshotJson(sp, terminalType, outpostIdx)
                 : extraJson;
@@ -207,6 +213,141 @@ public final class StarfallTerminalRouter {
 
     public static void handlePing3D(ServerPlayer sp, StarfallHoloNetwork.Ping3DPayload payload) {
         // Broadcast already performed by StarfallHoloNetwork.handlePing3D; StarfallCombatBridge handles nearby spotting.
+    }
+
+    public static void handleSandTableAction(ServerPlayer sp, StarfallHoloNetwork.SandTableActionPayload payload) {
+        if (sp == null || payload == null) return;
+        String action = payload.action() == null ? "" : payload.action();
+        String arg0 = payload.arg0() == null ? "" : payload.arg0();
+        String arg1 = payload.arg1() == null ? "" : payload.arg1();
+
+        boolean phase0Only = switch (action) {
+            case "set_scale", "reroll_t1", "reroll_t2", "reroll_t3", "confirm_phase1" -> true;
+            default -> false;
+        };
+        boolean phase1Only = switch (action) {
+            case "widen_edge", "widen_lane" -> true;
+            default -> false;
+        };
+
+        int curPhase = StarfallWarfrontStore.getPhase();
+        if (phase0Only && curPhase != 0) {
+            sp.displayClientMessage(Component.literal("§e[指揮官沙盤] §f戰役已進入 Phase 1，該佈局指令僅限開戰前使用。"), true);
+            StarfallWarfrontStore.syncSandTableToPlayer(sp);
+            return;
+        }
+        if (phase1Only && curPhase < 1) {
+            sp.displayClientMessage(Component.literal("§e[指揮官沙盤] §f請先確認開戰進入 Phase 1 後再進行道路拓寬。"), true);
+            StarfallWarfrontStore.syncSandTableToPlayer(sp);
+            return;
+        }
+
+        boolean mutating = phase0Only || phase1Only || "set_diff".equals(action);
+        if (mutating) {
+            if (!StarfallWarfrontStore.tryBeginSandTableAction(sp)) {
+                StarfallWarfrontStore.syncSandTableToPlayer(sp);
+                return;
+            }
+        }
+
+        if ("inspect_damaged".equals(action)) {
+            String coordsJson = StarfallWarfrontStore.getDamagedCoordsForEdge(arg0, 32);
+            JsonObject msgObj = new JsonObject();
+            msgObj.addProperty("edge", arg0);
+            msgObj.addProperty("coords", coordsJson);
+            sp.displayClientMessage(Component.literal(
+                    "§e[沙盤報修座標] §f路段 §b" + arg0 + " §f待修位置: §7" + coordsJson), false);
+        }
+
+        JsonObject req = new JsonObject();
+        req.addProperty("arg0", arg0);
+        req.addProperty("arg1", arg1);
+        String jsonStr = req.toString();
+        BlockPos pos = sp.blockPosition();
+
+        boolean handledKube = false;
+        KubeTerminalCallback cb = KUBE_HANDLERS.get("sand_table");
+        if (cb != null) {
+            try {
+                cb.handle(sp, "sand_table", action, jsonStr, -1, pos.getX(), pos.getY(), pos.getZ());
+                handledKube = true;
+            } catch (Throwable t) {
+                LOGGER.warn("KubeJS sand_table handler error action={}", action, t);
+            }
+        }
+        KubeTerminalCallback wildcard = KUBE_HANDLERS.get("*");
+        if (wildcard != null) {
+            try {
+                wildcard.handle(sp, "sand_table", action, jsonStr, -1, pos.getX(), pos.getY(), pos.getZ());
+                handledKube = true;
+            } catch (Throwable t) {
+                LOGGER.warn("KubeJS wildcard sand_table handler error action={}", action, t);
+            }
+        }
+
+        // Fallback only if no KubeJS sand_table handler is registered
+        if (!handledKube) {
+            if ("set_scale".equals(action)) {
+                StarfallWarfrontStore.setScale(arg0);
+            } else if ("set_diff".equals(action)) {
+                StarfallWarfrontStore.setDifficulty(arg0);
+                CompoundTag pdata = getServerPdata(sp.getServer());
+                pdata.putString("sb_difficulty", StarfallWarfrontStore.getDifficulty());
+            } else if ("confirm_phase1".equals(action)) {
+                StarfallWarfrontStore.setPhase(1);
+            }
+        }
+
+        if (sp.level() instanceof ServerLevel sl) {
+            StarfallWarfrontStore.broadcastSandTableState(sl);
+        }
+    }
+
+    public static void handleHoloSpurAction(ServerPlayer sp, StarfallHoloNetwork.HoloSpurActionPayload payload) {
+        if (sp == null || payload == null) return;
+        String action = payload.action() == null ? "validate_preview" : payload.action();
+        JsonObject req = new JsonObject();
+        req.addProperty("action", action);
+        req.addProperty("startX", payload.startX());
+        req.addProperty("startY", payload.startY());
+        req.addProperty("startZ", payload.startZ());
+        req.addProperty("endX", payload.endX());
+        req.addProperty("endY", payload.endY());
+        req.addProperty("endZ", payload.endZ());
+        req.addProperty("startYaw", payload.startYaw());
+        String jsonStr = req.toString();
+
+        KubeTerminalCallback cb = KUBE_HANDLERS.get("holo_spur");
+        if (cb != null) {
+            try {
+                cb.handle(sp, "holo_spur", action, jsonStr, -1, payload.endX(), payload.endY(), payload.endZ());
+                return;
+            } catch (Throwable t) {
+                LOGGER.warn("KubeJS holo_spur handler error action={}", action, t);
+            }
+        }
+
+        // Built-in fallback validation if KubeJS M5 handler is not yet registered
+        double dx = payload.endX() - payload.startX();
+        double dy = payload.endY() - payload.startY();
+        double dz = payload.endZ() - payload.startZ();
+        double horiz = Math.hypot(dx, dz);
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        String status = "OK";
+        String errZh = "";
+        if (horiz > 80.0) {
+            status = "TOO_LONG";
+            errZh = "支線長度超過 80m 上限";
+        } else if (horiz > 1.0 && Math.abs(dy) / horiz > 0.34) {
+            status = "SLOPE_EXCEEDED";
+            errZh = "坡度過陡（超過 1:3 上限）";
+        } else if (sp.level() instanceof ServerLevel sl
+                && !StarfallCorridorBridge.isInsideCorridor(sl, payload.endX() + 0.5, payload.endZ() + 0.5)) {
+            status = "OUTSIDE_CORRIDOR";
+            errZh = "終點超出 180m 戰術走廊範圍";
+        }
+        int alloyCost = Math.max(2, (int) Math.ceil(len / 8.0));
+        StarfallHoloNetwork.sendHoloSpurs(sp, status, errZh, (float) len, alloyCost, java.util.List.of(), StarfallWarfrontStore.getSpursSummaryJson());
     }
 
     public static void handleTerminalAction(ServerPlayer sp, StarfallHoloNetwork.TerminalActionPayload payload) {
@@ -478,12 +619,9 @@ public final class StarfallTerminalRouter {
         long personalCopper = StarfallStructurizeBridge.queryPlayerCopper(sp);
         long teamCopper = pdata.contains("sb_team_copper") ? pdata.getLong("sb_team_copper") : personalCopper;
 
-        // Warfront topology + Sand-Table schema
-        JsonObject topoObj = safeParseJson(pdata.getString("sb_wf_topology_json"));
-        JsonArray wfNodes = (topoObj.has("nodes") && topoObj.get("nodes").isJsonArray())
-                ? topoObj.getAsJsonArray("nodes") : new JsonArray();
-        JsonArray wfEdges = (topoObj.has("edges") && topoObj.get("edges").isJsonArray())
-                ? topoObj.getAsJsonArray("edges") : new JsonArray();
+        // Warfront topology + Sand-Table schema (backed by StarfallWarfrontStore)
+        JsonArray wfNodes = StarfallWarfrontStore.getNodesSnapshot();
+        JsonArray wfEdges = StarfallWarfrontStore.getEdgesSnapshot();
 
         JsonArray unlockedTechs = new JsonArray();
         for (String key : pdata.getAllKeys()) {
@@ -733,27 +871,11 @@ public final class StarfallTerminalRouter {
     }
 
     private static int countFriendlyOutposts(CompoundTag pdata) {
-        if (pdata == null) return 0;
-        String rawTopo = pdata.getString("sb_wf_topology_json");
-        if (rawTopo != null && !rawTopo.isEmpty() && rawTopo.charAt(0) == '{') {
-            try {
-                JsonObject topo = JsonParser.parseString(rawTopo).getAsJsonObject();
-                if (topo.has("nodes") && topo.get("nodes").isJsonArray()) {
-                    int count = 0;
-                    for (JsonElement item : topo.getAsJsonArray("nodes")) {
-                        if (!item.isJsonObject()) continue;
-                        JsonObject nd = item.getAsJsonObject();
-                        String own = nd.has("owner") && !nd.get("owner").isJsonNull() ? nd.get("owner").getAsString() : "";
-                        if ("friendly".equals(own) || "player".equals(own)) {
-                            count++;
-                        }
-                    }
-                    return count;
-                }
-            } catch (Throwable ignored) {
-            }
+        int storeFriendly = StarfallWarfrontStore.getFriendlyOutpostCount();
+        if (storeFriendly > 0 || StarfallWarfrontStore.getTotalOutpostCount() > 0) {
+            return storeFriendly;
         }
-        return pdata.getInt("sb_outpost_count");
+        return pdata == null ? 0 : pdata.getInt("sb_outpost_count");
     }
 
     private static int[] queryFleetUsage(ServerPlayer sp, MinecraftServer srv) {

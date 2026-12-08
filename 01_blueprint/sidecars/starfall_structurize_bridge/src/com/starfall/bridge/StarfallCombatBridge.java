@@ -532,24 +532,34 @@ public final class StarfallCombatBridge {
             List<BlockPos> gateCenters
     ) {
         List<ServerPlayer> players = level.players();
-        if (players.isEmpty()) return;
 
-        // Gather tactical NPCs in loaded world around players
+        // Gather tactical NPCs in loaded world around players, or across loaded chunks when unpaused without players
         Set<UUID> seenIds = new HashSet<>();
         List<PathfinderMob> activeNpcs = new ArrayList<>();
-        for (int pi = 0; pi < players.size(); pi++) {
-            ServerPlayer spPl = players.get(pi);
-            if (spPl == null || spPl.isSpectator()) continue;
-            AABB box = spPl.getBoundingBox().inflate(160.0, 48.0, 160.0);
-            List<PathfinderMob> near = level.getEntitiesOfClass(PathfinderMob.class, box, Entity::isAlive);
-            for (int ni = 0; ni < near.size(); ni++) {
-                PathfinderMob mob = near.get(ni);
-                if (!isTacticalCandidate(mob)) continue;
-                if (seenIds.add(mob.getUUID())) {
-                    activeNpcs.add(mob);
+        if (!players.isEmpty()) {
+            for (int pi = 0; pi < players.size(); pi++) {
+                ServerPlayer spPl = players.get(pi);
+                if (spPl == null || spPl.isSpectator()) continue;
+                AABB box = spPl.getBoundingBox().inflate(160.0, 48.0, 160.0);
+                List<PathfinderMob> near = level.getEntitiesOfClass(PathfinderMob.class, box, Entity::isAlive);
+                for (int ni = 0; ni < near.size(); ni++) {
+                    PathfinderMob mob = near.get(ni);
+                    if (!isTacticalCandidate(mob)) continue;
+                    if (seenIds.add(mob.getUUID())) {
+                        activeNpcs.add(mob);
+                    }
+                }
+            }
+        } else {
+            for (Entity ent : level.getAllEntities()) {
+                if (ent instanceof PathfinderMob mob && mob.isAlive() && isTacticalCandidate(mob)) {
+                    if (seenIds.add(mob.getUUID())) {
+                        activeNpcs.add(mob);
+                    }
                 }
             }
         }
+        if (activeNpcs.isEmpty()) return;
 
         // Update squad live counts for >50% casualty retreat check
         SQUAD_MAP.values().forEach(sq -> sq.aliveCount = 0);
@@ -570,7 +580,7 @@ public final class StarfallCombatBridge {
                 PathfinderMob npc = activeNpcs.get(i);
                 if (npc.getTags().contains("sb_base_guard") || npc.getTags().contains("sb_hired_guard")) continue;
                 NpcBrainState brain = BRAIN_MAP.get(npc.getUUID());
-                if (brain != null && (tickNow - brain.lastCombatTick) > IDLE_GC_TICKS && nearestPlayerDistSq(npc, players) > (56.0 * 56.0)) {
+                if (!players.isEmpty() && brain != null && (tickNow - brain.lastCombatTick) > IDLE_GC_TICKS && nearestPlayerDistSq(npc, players) > (56.0 * 56.0)) {
                     npc.discard();
                     BRAIN_MAP.remove(npc.getUUID());
                     activeNpcs.remove(i);
@@ -588,8 +598,8 @@ public final class StarfallCombatBridge {
                 brain.initializedGun = true;
             }
 
-            double nearestPlDist = Math.sqrt(Math.max(0.0, nearestPlayerDistSq(npc, players)));
-            boolean useLowLod = highLoadLodActive || nearestPlDist > 128.0;
+            double nearestPlDist = players.isEmpty() ? 0.0 : Math.sqrt(Math.max(0.0, nearestPlayerDistSq(npc, players)));
+            boolean useLowLod = highLoadLodActive || (!players.isEmpty() && nearestPlDist > 128.0);
             boolean isEnemy = "enemy".equals(brain.faction);
 
             // Check squad >50% casualty retreat condition (never force HQ defenders to abandon base core)

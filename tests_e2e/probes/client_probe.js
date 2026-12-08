@@ -38,7 +38,13 @@ let _E2E_SHOTS = [
   { id: "vqa2_11_gui_outpost_terminal", hideGui: false, prep: "vqa2_gui_outpost", screenToken: "StarfallOutpostTerminalScreen" },
   { id: "vqa2_12_gui_sand_table", hideGui: false, prep: "vqa2_gui_sandtable", screenToken: "StarfallSandTableScreen" },
   { id: "vqa2_13_gui_buy_shop", hideGui: false, prep: "vqa2_gui_buyshop", screenToken: "StarfallBuyShopScreen" },
-  { id: "vqa2_14_combat_wave_perimeter", hideGui: true, prep: "vqa2_combat_perimeter", dualAngle: true }
+  { id: "vqa2_14_combat_wave_perimeter", hideGui: true, prep: "vqa2_combat_perimeter", dualAngle: true },
+  { id: "vqa2_15_sandtable_phase0_contour", hideGui: false, prep: "vqa2_gui_sandtable_phase0", screenToken: "StarfallSandTableScreen" },
+  { id: "vqa2_16_sandtable_phase1_radar", hideGui: false, prep: "vqa2_gui_sandtable_phase1", screenToken: "StarfallSandTableScreen" },
+  { id: "vqa2_17_switchback_and_tunnel_portal", hideGui: true, prep: "vqa2_tunnel_portal", dualAngle: true },
+  { id: "vqa2_18_overpass_roundabout_bunker", hideGui: true, prep: "vqa2_overpass_roundabout", dualAngle: true },
+  { id: "vqa2_19_offshore_sea_base_and_ladders", hideGui: true, prep: "vqa2_sea_base", dualAngle: true },
+  { id: "vqa2_20_holo_spur_and_damaged_ghosts", hideGui: true, prep: "vqa2_holo_spur_ghosts", dualAngle: true }
 ];
 
 function _e2e_sendCmd(_mc, _cmd) {
@@ -330,6 +336,28 @@ function _e2e_prepareShot(_mc, _shot) {
     _e2e_sendCmd(_mc, "gamemode spectator");
     _e2e_sendCmd(_mc, "e2e_probe vqa_ensure_lv leacender 5");
     _e2e_sendCmd(_mc, "e2e_probe vqa2_setup_combat_perimeter leacender");
+  } else if (_p === "vqa2_gui_sandtable_phase0") {
+    _e2e_sendCmd(_mc, "gamemode survival");
+    _e2e_sendCmd(_mc, "e2e_probe vqa2_setup_sandtable_phase leacender 0");
+    _e2e_sendCmd(_mc, "e2e_probe open_terminal leacender sand_table");
+  } else if (_p === "vqa2_gui_sandtable_phase1") {
+    _e2e_sendCmd(_mc, "gamemode survival");
+    _e2e_sendCmd(_mc, "e2e_probe vqa2_setup_sandtable_phase leacender 1");
+    _e2e_sendCmd(_mc, "e2e_probe open_terminal leacender sand_table");
+  } else if (_p === "vqa2_tunnel_portal") {
+    _e2e_sendCmd(_mc, "gamemode spectator");
+    _e2e_sendCmd(_mc, "e2e_probe set_daytime 6000");
+    _e2e_sendCmd(_mc, "e2e_probe vqa2_setup_tunnel_portal leacender");
+  } else if (_p === "vqa2_overpass_roundabout") {
+    _e2e_sendCmd(_mc, "gamemode spectator");
+    _e2e_sendCmd(_mc, "e2e_probe set_daytime 6000");
+    _e2e_sendCmd(_mc, "e2e_probe vqa2_setup_overpass_roundabout leacender");
+  } else if (_p === "vqa2_sea_base") {
+    _e2e_sendCmd(_mc, "gamemode spectator");
+    _e2e_sendCmd(_mc, "e2e_probe vqa2_setup_sea_base leacender");
+  } else if (_p === "vqa2_holo_spur_ghosts") {
+    _e2e_sendCmd(_mc, "gamemode spectator");
+    _e2e_sendCmd(_mc, "e2e_probe vqa2_setup_holo_spur_ghosts leacender");
   }
   _e2e_sendCmd(_mc, "e2e_probe vqa_sync leacender " + (_e2e_shotIdx + 1));
 }
@@ -584,7 +612,9 @@ ClientEvents.tick(_ev => {
           _shot.prep === "vqa2_road_terrain" ||
           _shot.prep === "vqa2_turret_seat" ||
           _shot.prep === "vqa2_squad_skins" ||
-          _shot.prep === "vqa2_combat_perimeter"
+          _shot.prep === "vqa2_combat_perimeter" ||
+          _shot.prep === "vqa2_overpass_roundabout" ||
+          _shot.prep === "vqa2_tunnel_portal"
         );
         let _movedFar = _mc.player ? (Math.hypot(Number(_mc.player.x) - _e2e_prevX, Number(_mc.player.z) - _e2e_prevZ) > 8.0) : false;
         let _ready = _isTpShot ? ((_e2e_shotWait >= 30 && _movedFar) || _e2e_shotWait >= 50) : (_e2e_shotWait >= 24);

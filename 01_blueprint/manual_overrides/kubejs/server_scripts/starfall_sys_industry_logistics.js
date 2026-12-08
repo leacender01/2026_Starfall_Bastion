@@ -2588,7 +2588,7 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
 
   let _Pos = _sb_cls("net.minecraft.core.BlockPos");
   try {
-    if (!_lvl.isLoaded(new _Pos(_bx - 4, _by, _bz)) || !_lvl.isLoaded(new _Pos(_bx, _by, _bz))) {
+    if (!_lvl.isLoaded(new _Pos(_bx - 3, _by, _bz)) || !_lvl.isLoaded(new _Pos(_bx + 1, _by, _bz))) {
       return { ok: false, reason: "unloaded" };
     }
   } catch (_eLd) {
@@ -2602,8 +2602,8 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
     ? (_blackout ? "ae2:energy_cell" : "ae2:creative_energy_cell")
     : "ae2:crystal_resonance_generator";
 
-  let _srcBlk = _lvl.getBlock(_bx - 4, _by, _bz);
-  let _cellBlk = _lvl.getBlock(_bx, _by, _bz);
+  let _srcBlk = _lvl.getBlock(_bx - 3, _by, _bz);
+  let _cellBlk = _lvl.getBlock(_bx + 1, _by, _bz);
   let _curSrcId = String(_srcBlk.id || "");
   let _curCellId = String(_cellBlk.id || "");
   let _changed = false;
@@ -2618,9 +2618,9 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
   }
 
   let _driveCells = 0;
-  let _driveBlkId = String(_lvl.getBlock(_bx - 1, _by, _bz).id || "");
+  let _driveBlkId = String(_lvl.getBlock(_bx, _by, _bz).id || "");
   if (_driveBlkId === "ae2:drive" && typeof _sb_ensureAe2DriveCells === "function") {
-    _driveCells = _sb_ensureAe2DriveCells(_lvl, _bx - 1, _by, _bz, "ae2:item_storage_cell_64k", 4);
+    _driveCells = _sb_ensureAe2DriveCells(_lvl, _bx, _by, _bz, "ae2:item_storage_cell_64k", 4);
   }
 
   let _prevSyncLv = Number(_p.getInt("sb_ae2_power_synced_lv"));
@@ -2633,8 +2633,8 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
     ok: true,
     powerLv: _plv,
     blackout: _blackout,
-    sourceBlock: String(_lvl.getBlock(_bx - 4, _by, _bz).id || ""),
-    cellBlock: String(_lvl.getBlock(_bx, _by, _bz).id || ""),
+    sourceBlock: String(_lvl.getBlock(_bx - 3, _by, _bz).id || ""),
+    cellBlock: String(_lvl.getBlock(_bx + 1, _by, _bz).id || ""),
     driveCells: _driveCells,
     changed: _changed,
     syncs: Number(_p.getInt("sb_ae2_power_syncs")),
@@ -3356,23 +3356,527 @@ function _sb_m3PlayerHasHeavyCrate(_pl) {
   return false;
 }
 
-function _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _crateCount) {
-  let _cnt = Math.max(0, Math.floor(Number(_crateCount || 0)));
-  if (_cnt <= 0 || !_p) return 0;
-  let _ingots = _cnt * 16;
+function _sb_m3YieldSpecForTier(_tier, _count) {
+  let _t = Math.max(1, Math.floor(Number(_tier || 1)));
+  let _c = Math.max(1, Math.floor(Number(_count || 1)));
+  let _ingPer = (_t >= 4) ? 48 : ((_t >= 2) ? 32 : 16);
+  let _extraItem = (_t >= 4) ? "mutantmonsters:creeper_shard" : ((_t === 3) ? "oritech:basic_battery" : "");
+  let _extras = _extraItem ? [{ id: _extraItem, count: _c }] : [];
+  return { tier: _t, crates: _c, ingots: _c * _ingPer, extras: _extras, extraItem: _extraItem, extraCnt: _extraItem ? _c : 0 };
+}
+
+function _sb_m3ExtractCrateYieldFromTag(_tagOrJson, _cntOpt) {
+  let _cnt = Math.max(1, Math.floor(Number(_cntOpt || 1)));
+  let _tier = 1;
+  let _ingPer = 16;
+  let _extraItem = "";
+  let _extraPer = 1;
+  try {
+    let _src = _tagOrJson;
+    if (typeof _src === "string") {
+      let _s = _src.trim();
+      _src = (_s && _s.charAt(0) === "{") ? JSON.parse(_s) : null;
+    }
+    if (_src && typeof _src.contains === "function") {
+      if (_src.contains("sb_crate_tier")) _tier = Number(_src.getInt("sb_crate_tier"));
+      if (_src.contains("sb_alloy_ingots")) {
+        _ingPer = Math.max(0, Number(_src.getInt("sb_alloy_ingots")));
+      } else if (_tier >= 4) {
+        _ingPer = 48;
+      } else if (_tier >= 2) {
+        _ingPer = 32;
+      }
+      if (_src.contains("sb_extra_item")) {
+        _extraItem = String(_src.getString("sb_extra_item") || "");
+      } else if (_tier >= 4) {
+        _extraItem = "mutantmonsters:creeper_shard";
+      } else if (_tier === 3) {
+        _extraItem = "oritech:basic_battery";
+      }
+      if (_src.contains("sb_extra_count")) {
+        _extraPer = Math.max(1, Number(_src.getInt("sb_extra_count")));
+      }
+    } else if (_src && typeof _src === "object") {
+      let _inner = _src.data;
+      if (typeof _inner === "string" && _inner.trim().charAt(0) === "{") {
+        try { _inner = JSON.parse(_inner); } catch (_eIn) { _inner = null; }
+      }
+      let _obj = (_inner && typeof _inner === "object") ? _inner : _src;
+      _tier = Number(_obj.tier || _obj.sb_crate_tier || _src.tier || _src.sb_crate_tier || 1);
+      let _hasExplicit = (_obj.alloy !== undefined && _obj.alloy !== null)
+        || (_obj.sb_alloy_ingots !== undefined && _obj.sb_alloy_ingots !== null);
+      _ingPer = _hasExplicit
+        ? Math.max(0, Number(_obj.alloy !== undefined ? _obj.alloy : _obj.sb_alloy_ingots))
+        : ((_tier >= 4) ? 48 : ((_tier >= 2) ? 32 : 16));
+      _extraItem = String(_obj.extra_item || _obj.sb_extra_item || ((_tier >= 4) ? "mutantmonsters:creeper_shard" : ((_tier === 3) ? "oritech:basic_battery" : "")));
+      _extraPer = Math.max(1, Math.floor(Number(_obj.extra_count || _obj.sb_extra_count || 1)));
+    }
+  } catch (_eTagEx) {}
+  let _extraCnt = _extraItem ? (_cnt * _extraPer) : 0;
+  return { tier: Math.max(1, Math.floor(_tier)), crates: _cnt, ingots: _cnt * _ingPer, extraItem: _extraItem, extraCnt: _extraCnt, extras: _extraItem ? [{ id: _extraItem, count: _extraCnt }] : [] };
+}
+
+function _sb_m3AggregateJsonCrateList(_arr) {
+  let _crates = 0;
+  let _ingots = 0;
+  let _extrasMap = {};
+  if (!Array.isArray(_arr)) return { crates: 0, ingots: 0, extras: [] };
+  for (let _i = 0; _i < _arr.length; _i++) {
+    let _o = _arr[_i];
+    if (!_o) continue;
+    let _cnt = Math.max(1, Math.floor(Number(_o.count || 1)));
+    let _y = _sb_m3ExtractCrateYieldFromTag(_o, _cnt);
+    _crates += _y.crates;
+    _ingots += _y.ingots;
+    if (_y.extraItem && _y.extraCnt > 0) {
+      _extrasMap[_y.extraItem] = (_extrasMap[_y.extraItem] || 0) + _y.extraCnt;
+    }
+  }
+  let _extras = Object.keys(_extrasMap).map(function (_k) { return { id: _k, count: _extrasMap[_k] }; });
+  return { crates: _crates, ingots: _ingots, extras: _extras };
+}
+
+function _sb_m3ExtractCrateYieldFromStack(_st) {
+  let _cnt = (_st && !_st.isEmpty()) ? Math.max(1, Number(_st.count || 1)) : 1;
+  try {
+    let _DC = _sb_v070_2_cls("net.minecraft.core.component.DataComponents");
+    let _CD = _sb_v070_2_cls("net.minecraft.world.item.component.CustomData");
+    if (_st && _DC && _CD) {
+      let _cd = _st.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
+      let _tag = _cd ? _cd.copyTag() : null;
+      return _sb_m3ExtractCrateYieldFromTag(_tag, _cnt);
+    }
+  } catch (_eCdEx) {}
+  return _sb_m3YieldSpecForTier(1, _cnt);
+}
+
+function _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _crateOrSpec) {
+  if (!_p) return 0;
+  let _cnt = 0;
+  let _ingots = 0;
+  let _extrasMap = {};
+  if (_crateOrSpec && typeof _crateOrSpec === "object") {
+    _cnt = Math.max(0, Math.floor(Number(_crateOrSpec.crates || 0)));
+    _ingots = Math.max(0, Math.floor(Number(_crateOrSpec.ingots !== undefined ? _crateOrSpec.ingots : (_cnt * 16))));
+    if (Array.isArray(_crateOrSpec.extras)) {
+      for (let _ei = 0; _ei < _crateOrSpec.extras.length; _ei++) {
+        let _ex = _crateOrSpec.extras[_ei];
+        if (_ex && _ex.id && Number(_ex.count || 0) > 0) {
+          _extrasMap[String(_ex.id)] = (_extrasMap[String(_ex.id)] || 0) + Math.floor(Number(_ex.count));
+        }
+      }
+    }
+  } else {
+    _cnt = Math.max(0, Math.floor(Number(_crateOrSpec || 0)));
+    _ingots = _cnt * 16;
+  }
+  if (_cnt <= 0 && _ingots <= 0) return 0;
+
   let _prevAlloy = _p.getInt("sb_team_alloy");
   _p.putInt("sb_team_alloy", _prevAlloy + _ingots);
-  _p.putInt("sb_hq_alloy_crates_deposited", _p.getInt("sb_hq_alloy_crates_deposited") + _cnt);
-  if (_lvl && typeof _sb_ae2InsertItem === "function") {
+  _p.putInt("sb_hq_alloy_crates_deposited", _p.getInt("sb_hq_alloy_crates_deposited") + Math.max(1, _cnt));
+  if (_lvl && typeof _sb_ae2InsertItem === "function" && _ingots > 0) {
     try {
       _sb_ae2InsertItem(_lvl, _p, "starfall_bastion:refined_alloy_ingot", _ingots);
     } catch (_eAe) {}
   }
+  let _extraMsgParts = [];
+  let _eKeys = Object.keys(_extrasMap);
+  for (let _ki = 0; _ki < _eKeys.length; _ki++) {
+    let _ek = _eKeys[_ki];
+    let _ec = _extrasMap[_ek];
+    if (_ec <= 0) continue;
+    if (_lvl && typeof _sb_ae2InsertItem === "function") {
+      try { _sb_ae2InsertItem(_lvl, _p, _ek, _ec); } catch (_eAeEx) {}
+    }
+    if (_pl && typeof _pl.give === "function") {
+      try { _pl.give(Item.of(_ek, _ec)); } catch (_eGvEx) {}
+    }
+    _extraMsgParts.push(_ek + " ×" + _ec);
+  }
   if (_srv && _pl) {
     _srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + Math.floor(_pl.x) + " " + Math.floor(_pl.y) + " " + Math.floor(_pl.z) + " 0.8 1.1");
-    _pl.tell("§6[主堡熔爐鍛造] §f投入精煉合金箱 ×" + _cnt + " -> 入庫 §e" + _ingots + " 個精煉合金錠§f（團隊合金儲備: §a" + (_prevAlloy + _ingots) + "§f）");
+    _pl.tell("§6[主堡熔爐鍛造] §f投入精煉合金箱 ×" + _cnt + " -> 入庫 §e" + _ingots + " 個精煉合金錠§f" + (_extraMsgParts.length > 0 ? (" + §b" + _extraMsgParts.join("、") + "§f") : "") + "（團隊合金儲備: §a" + (_prevAlloy + _ingots) + "§f）");
   }
   return _ingots;
+}
+
+function _sb_m5StoreCls() {
+  return _sb_v070_2_cls("com.starfall.bridge.StarfallWarfrontStore");
+}
+
+function _sb_m5CorridorCls() {
+  return _sb_v070_2_cls("com.starfall.bridge.StarfallCorridorBridge");
+}
+
+function _sb_m5ReadTopologyFromStore(_p) {
+  let _Store = _sb_m5StoreCls();
+  if (_Store && typeof _Store.getTopologyJson === "function") {
+    try {
+      let _raw = String(_Store.getTopologyJson() || "");
+      if (_raw && _raw.charAt(0) === "{") {
+        let _parsed = JSON.parse(_raw);
+        if (_parsed && Array.isArray(_parsed.nodes) && Array.isArray(_parsed.edges) && (_parsed.nodes.length > 0 || _parsed.edges.length > 0)) {
+          return _parsed;
+        }
+      }
+    } catch (_eStTopo) {}
+  }
+  if (typeof _sb_loadWarfrontTopology === "function") {
+    try {
+      let _fb = _sb_loadWarfrontTopology(_p, null);
+      if (_fb) return _fb;
+    } catch (_eFbTopo) {}
+  }
+  return { hq: {}, citadel: {}, nodes: [], edges: [], damaged_blueprints: [], spurs: [] };
+}
+
+function _sb_m5IsTokenFriendly(_p, _topo, _tok) {
+  let _t = String(_tok || "");
+  if (!_t) return false;
+  if (_t === "hq" || _t.indexOf("base_") === 0) return true;
+  if (_t.indexOf("citadel") === 0) {
+    return Boolean(_p && _p.contains("sb_citadel_alive") && !_p.getBoolean("sb_citadel_alive"));
+  }
+  if (_t.indexOf("op_") === 0) {
+    let _idx = parseInt(_t.substring(3), 10);
+    if (isNaN(_idx)) return false;
+    if (_p && _p.contains("sb_wf_owner_" + _idx)) {
+      let _po = String(_p.getString("sb_wf_owner_" + _idx) || "");
+      return (_po === "friendly" || _po === "player");
+    }
+    if (_topo && Array.isArray(_topo.nodes)) {
+      for (let _ni = 0; _ni < _topo.nodes.length; _ni++) {
+        let _nd = _topo.nodes[_ni];
+        if (_nd && Number(_nd.idx) === _idx) {
+          let _o = String(_nd.owner || _nd.defOwner || "");
+          return (_o === "friendly" || _o === "player");
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function _sb_m5IndexDamagedBlueprintsByEdge(_topo) {
+  let _byEdge = {};
+  let _all = [];
+  let _seen = {};
+  let _Store = _sb_m5StoreCls();
+  let _pushEntry = function (_d) {
+    if (!_d) return;
+    let _dx = Math.floor(Number(_d.x || 0));
+    let _dy = Math.floor(Number(_d.y || 0));
+    let _dz = Math.floor(Number(_d.z || 0));
+    let _dk = _dx + "," + _dy + "," + _dz + "|" + String(_d.site || "");
+    if (_seen[_dk]) return;
+    _seen[_dk] = true;
+    _all.push(_d);
+  };
+  if (_topo && Array.isArray(_topo.damaged_blueprints)) {
+    for (let _ti = 0; _ti < _topo.damaged_blueprints.length; _ti++) {
+      _pushEntry(_topo.damaged_blueprints[_ti]);
+    }
+  }
+  if (_Store && typeof _Store.getDamagedBlocksJson === "function") {
+    try {
+      let _rawD = String(_Store.getDamagedBlocksJson() || "[]");
+      let _arrD = JSON.parse(_rawD);
+      if (Array.isArray(_arrD)) {
+        for (let _si = 0; _si < _arrD.length; _si++) {
+          _pushEntry(_arrD[_si]);
+        }
+      }
+    } catch (_eDmgL) {}
+  }
+  for (let _i = 0; _i < _all.length; _i++) {
+    let _d = _all[_i];
+    if (!_d) continue;
+    let _site = String(_d.site || "");
+    let _eKey = "";
+    if (_site.indexOf("edge:") === 0) {
+      _eKey = _site.substring(5);
+    } else if (_site) {
+      _eKey = _site;
+    } else if (_Store && typeof _Store.queryRoadDeckAt === "function") {
+      try {
+        let _hit = JSON.parse(String(_Store.queryRoadDeckAt(Math.floor(Number(_d.x || 0)), Math.floor(Number(_d.z || 0))) || "{}"));
+        if (_hit && _hit.valid && _hit.segKey) _eKey = String(_hit.segKey);
+      } catch (_eQrd) {}
+    }
+    if (_eKey) {
+      if (!_byEdge[_eKey]) _byEdge[_eKey] = [];
+      _byEdge[_eKey].push(_d);
+    }
+  }
+  return { byEdge: _byEdge, all: _all };
+}
+
+function _sb_m5ComputeEdgeLength(_topo, _edge, _p) {
+  if (_edge && Array.isArray(_edge.samples) && _edge.samples.length >= 2) {
+    let _len = 0.0;
+    for (let _i = 1; _i < _edge.samples.length; _i++) {
+      let _a = _edge.samples[_i - 1], _b = _edge.samples[_i];
+      if (_a && _b) _len += Math.hypot(Number(_b.x) - Number(_a.x), Number(_b.z) - Number(_a.z));
+    }
+    if (_len > 1.0) return _len;
+  }
+  return 120.0;
+}
+
+function _sb_m5FindConvoyDijkstraPath(_p, _topo, _dmgByEdge, _targetTok, _allowDamaged) {
+  if (!_topo || !Array.isArray(_topo.edges) || _topo.edges.length === 0) return null;
+  let _adj = {};
+  let _edgeByKey = {};
+  for (let _i = 0; _i < _topo.edges.length; _i++) {
+    let _e = _topo.edges[_i];
+    if (!_e || !_e.key || !_e.a || !_e.b) continue;
+    if (!_sb_m5IsTokenFriendly(_p, _topo, _e.a) || !_sb_m5IsTokenFriendly(_p, _topo, _e.b)) continue;
+    let _lv = (_e.lv !== undefined) ? Number(_e.lv) : ((_p && _p.contains("sb_wf_road_lv_" + _e.key)) ? _p.getInt("sb_wf_road_lv_" + _e.key) : 1);
+    if (_lv < 1) continue;
+    let _isSev = Boolean(_e.severed) || Boolean(_p && _p.getBoolean("sb_wf_road_severed_" + _e.key));
+    let _hasDmg = Boolean(_dmgByEdge[_e.key] && _dmgByEdge[_e.key].length > 0);
+    let _isBlocked = (_isSev || _hasDmg);
+    if (!_allowDamaged && _isBlocked) continue;
+    let _w = _sb_m5ComputeEdgeLength(_topo, _e, _p) + (_isBlocked ? 2000.0 : 0.0);
+    _edgeByKey[_e.key] = _e;
+    if (!_adj[_e.a]) _adj[_e.a] = [];
+    if (!_adj[_e.b]) _adj[_e.b] = [];
+    _adj[_e.a].push({ to: _e.b, edgeKey: _e.key, w: _w, blocked: _isBlocked });
+    _adj[_e.b].push({ to: _e.a, edgeKey: _e.key, w: _w, blocked: _isBlocked });
+  }
+
+  let _seeds = ["hq", "base_north", "base_south", "base_east", "base_west", "base_se", "base_center"];
+  let _dist = {};
+  let _prev = {};
+  let _visited = {};
+  let _nodes = [];
+  for (let _si = 0; _si < _seeds.length; _si++) {
+    let _s = _seeds[_si];
+    if (_adj[_s] || _s === _targetTok) {
+      _dist[_s] = 0.0;
+      _nodes.push(_s);
+    }
+  }
+
+  while (_nodes.length > 0) {
+    let _bestIdx = -1;
+    let _bestD = 1e18;
+    for (let _ni = 0; _ni < _nodes.length; _ni++) {
+      let _u = _nodes[_ni];
+      if (!_visited[_u] && _dist[_u] < _bestD) {
+        _bestD = _dist[_u];
+        _bestIdx = _ni;
+      }
+    }
+    if (_bestIdx < 0) break;
+    let _cur = _nodes.splice(_bestIdx, 1)[0];
+    if (_visited[_cur]) continue;
+    _visited[_cur] = true;
+    if (_cur === _targetTok) break;
+    let _nbrs = _adj[_cur] || [];
+    for (let _ei = 0; _ei < _nbrs.length; _ei++) {
+      let _nb = _nbrs[_ei];
+      if (_visited[_nb.to]) continue;
+      let _nd = _bestD + _nb.w;
+      if (_dist[_nb.to] === undefined || _nd < _dist[_nb.to]) {
+        _dist[_nb.to] = _nd;
+        _prev[_nb.to] = { from: _cur, edgeKey: _nb.edgeKey, blocked: _nb.blocked };
+        _nodes.push(_nb.to);
+      }
+    }
+  }
+
+  if (_dist[_targetTok] === undefined) return null;
+  let _edgePath = [];
+  let _nodePath = [_targetTok];
+  let _blockedEdges = [];
+  let _walk = _targetTok;
+  let _guard = 0;
+  while (_prev[_walk] && _guard < 64) {
+    _guard++;
+    let _step = _prev[_walk];
+    _edgePath.unshift({ key: _step.edgeKey, from: _step.from, to: _walk, blocked: _step.blocked });
+    if (_step.blocked) _blockedEdges.unshift(_step.edgeKey);
+    _nodePath.unshift(_step.from);
+    _walk = _step.from;
+  }
+  return {
+    found: true,
+    edges: _edgePath,
+    nodePath: _nodePath,
+    blockedEdgeKey: _blockedEdges.length > 0 ? _blockedEdges[0] : "",
+    totalDist: _dist[_targetTok]
+  };
+}
+
+function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq, _fallbackOp) {
+  let _pts = [];
+  let _edgeMap = {};
+  if (_topo && Array.isArray(_topo.edges)) {
+    for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+      let _ed = _topo.edges[_ei];
+      if (_ed && _ed.key) _edgeMap[String(_ed.key)] = _ed;
+    }
+  }
+  let _resolveTokenPos = function (_tok) {
+    let _t = String(_tok || "");
+    if (_t === "hq" || _t.indexOf("base_") === 0) {
+      return { x: _fallbackHq.x, y: _fallbackHq.y, z: _fallbackHq.z };
+    }
+    if (_t.indexOf("op_") === 0 && _topo && Array.isArray(_topo.nodes)) {
+      let _idx = parseInt(_t.substring(3), 10);
+      for (let _ni = 0; _ni < _topo.nodes.length; _ni++) {
+        if (Number(_topo.nodes[_ni].idx) === _idx) {
+          return { x: Number(_topo.nodes[_ni].x), y: Number(_topo.nodes[_ni].y || 64), z: Number(_topo.nodes[_ni].z) };
+        }
+      }
+    }
+    return { x: _fallbackOp.x, y: _fallbackOp.y, z: _fallbackOp.z };
+  };
+
+  if (_pathRes && Array.isArray(_pathRes.edges) && _pathRes.edges.length > 0) {
+    for (let _pi = 0; _pi < _pathRes.edges.length; _pi++) {
+      let _pe = _pathRes.edges[_pi];
+      let _ed = _edgeMap[_pe.key];
+      if (_ed && Array.isArray(_ed.samples) && _ed.samples.length >= 2) {
+        let _s0 = _ed.samples[0], _sN = _ed.samples[_ed.samples.length - 1];
+        let _fromPos = _resolveTokenPos(_pe.from);
+        let _dStart = Math.hypot(Number(_s0.x) - _fromPos.x, Number(_s0.z) - _fromPos.z);
+        let _dEnd = Math.hypot(Number(_sN.x) - _fromPos.x, Number(_sN.z) - _fromPos.z);
+        let _rev = (_dEnd < _dStart);
+        for (let _si = 0; _si < _ed.samples.length; _si++) {
+          let _sm = _ed.samples[_rev ? (_ed.samples.length - 1 - _si) : _si];
+          if (_sm) _pts.push({ x: Number(_sm.x), y: Number(_sm.y || 64) + 1.0, z: Number(_sm.z) });
+        }
+      } else {
+        let _pa = _resolveTokenPos(_pe.from);
+        let _pb = _resolveTokenPos(_pe.to);
+        _pts.push(_pa);
+        _pts.push(_pb);
+      }
+    }
+  }
+  if (_pts.length < 2) {
+    _pts = [
+      { x: _fallbackHq.x, y: _fallbackHq.y + 1.0, z: _fallbackHq.z },
+      { x: _fallbackOp.x, y: _fallbackOp.y + 1.0, z: _fallbackOp.z }
+    ];
+  }
+  let _cum = [0.0];
+  let _tot = 0.0;
+  for (let _i = 1; _i < _pts.length; _i++) {
+    _tot += Math.hypot(_pts[_i].x - _pts[_i - 1].x, _pts[_i].z - _pts[_i - 1].z);
+    _cum.push(_tot);
+  }
+  let _f = Math.max(0.0, Math.min(1.0, Number(_frac || 0.0)));
+  if (_tot < 0.01) {
+    return { x: _pts[0].x, y: _pts[0].y, z: _pts[0].z, yaw: 0.0, tx: _pts[_pts.length - 1].x, tz: _pts[_pts.length - 1].z };
+  }
+  let _targetDist = _tot * _f;
+  let _seg = 0;
+  while (_seg < _cum.length - 2 && _cum[_seg + 1] < _targetDist) _seg++;
+  let _segLen = Math.max(0.001, _cum[_seg + 1] - _cum[_seg]);
+  let _t = Math.max(0.0, Math.min(1.0, (_targetDist - _cum[_seg]) / _segLen));
+  let _pA = _pts[_seg], _pB = _pts[_seg + 1];
+  let _x = _pA.x + (_pB.x - _pA.x) * _t;
+  let _y = _pA.y + (_pB.y - _pA.y) * _t;
+  let _z = _pA.z + (_pB.z - _pA.z) * _t;
+  let _yaw = Math.atan2(_pA.x - _pB.x, _pB.z - _pA.z) * 180.0 / Math.PI;
+  let _lookIdx = Math.min(_pts.length - 1, _seg + 3);
+  return { x: _x, y: _y, z: _z, yaw: _yaw, tx: _pts[_lookIdx].x, tz: _pts[_lookIdx].z };
+}
+
+function _sb_m5SetBlockWithProps(_lvl, _x, _y, _z, _blockId, _propsObj) {
+  if (!_lvl) return false;
+  try {
+    let _blk = _lvl.getBlock(Math.floor(_x), Math.floor(_y), Math.floor(_z));
+    let _bid = String(_blockId || "minecraft:polished_deepslate");
+    if (_propsObj && typeof _propsObj === "object" && Object.keys(_propsObj).length > 0) {
+      try {
+        _blk.set(_bid, _propsObj);
+        return true;
+      } catch (_ePrSet) {}
+    }
+    return _sb_setBlockNoDrop(_lvl, _x, _y, _z, _bid, "minecraft:polished_deepslate");
+  } catch (_eBlkSet) {
+    return false;
+  }
+}
+
+function _sb_m5RestoreDamagedEntryForConvoy(_srv, _lvl, _topo, _entry) {
+  if (!_lvl || !_entry) return false;
+  let _bx = Math.floor(Number(_entry.x));
+  let _by = Math.floor(Number(_entry.y));
+  let _bz = Math.floor(Number(_entry.z));
+  let _cx = _bx >> 4;
+  let _cz = _bz >> 4;
+  let _Pos = _sb_v070_2_cls("net.minecraft.core.BlockPos");
+  let _pos = new _Pos(_bx, _by, _bz);
+  let _wasLoaded = false;
+  try { _wasLoaded = Boolean(_lvl.isLoaded(_pos)); } catch (_eLd) {}
+  let _didForce = false;
+  try {
+    if (!_wasLoaded && typeof _lvl.setChunkForced === "function") {
+      _lvl.setChunkForced(_cx, _cz, true);
+      _lvl.getChunk(_cx, _cz);
+      _didForce = true;
+    }
+    let _site = String(_entry.site || "");
+    let _segKey = _site.indexOf("edge:") === 0 ? _site.substring(5) : _site;
+    let _edgeObj = null;
+    if (_segKey && _topo && Array.isArray(_topo.edges)) {
+      for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
+        if (String(_topo.edges[_ei].key || "") === _segKey) { _edgeObj = _topo.edges[_ei]; break; }
+      }
+    }
+    let _restored = false;
+    if (typeof _sb_wfBuildExpectedRoadDeckBlock === "function") {
+      try {
+        _restored = Boolean(_sb_wfBuildExpectedRoadDeckBlock(_srv, _lvl, _bx, _by, _bz, _edgeObj || _segKey));
+      } catch (_eM4Exp) {
+        _restored = false;
+      }
+    }
+    if (!_restored || String(_lvl.getBlock(_bx, _by, _bz).id) === "minecraft:air") {
+      let _props = (_entry.props && typeof _entry.props === "object") ? _entry.props : {};
+      _restored = _sb_m5SetBlockWithProps(_lvl, _bx, _by, _bz, String(_entry.id || "minecraft:polished_deepslate"), _props);
+    }
+    return _restored && String(_lvl.getBlock(_bx, _by, _bz).id) !== "minecraft:air";
+  } catch (_eRstC) {
+    return false;
+  } finally {
+    if (_didForce) {
+      try { _lvl.setChunkForced(_cx, _cz, false); } catch (_eUnf) {}
+    }
+  }
+}
+
+function _sb_m5ClearEdgeSeveredInStore(_p, _edgeKey) {
+  if (!_edgeKey) return;
+  if (_p) {
+    _p.putBoolean("sb_wf_road_severed_" + _edgeKey, false);
+    _p.putInt("sb_wf_road_hp_" + _edgeKey, 100);
+  }
+  let _Store = _sb_m5StoreCls();
+  if (_Store && typeof _Store.getTopologyJson === "function" && typeof _Store.setTopologyJson === "function") {
+    try {
+      let _topo = JSON.parse(String(_Store.getTopologyJson() || "{}"));
+      if (_topo && Array.isArray(_topo.edges)) {
+        let _changed = false;
+        for (let _i = 0; _i < _topo.edges.length; _i++) {
+          if (String(_topo.edges[_i].key || "") === _edgeKey && _topo.edges[_i].severed) {
+            _topo.edges[_i].severed = false;
+            _topo.edges[_i].hp = 100;
+            _changed = true;
+          }
+        }
+        if (_changed) {
+          _Store.setTopologyJson(JSON.stringify({ edges: _topo.edges }));
+        }
+      }
+    } catch (_eClS) {}
+  }
 }
 
 function _sb_m3InitOutpostUpkeepDefaults(_p, _ops) {
@@ -3382,6 +3886,8 @@ function _sb_m3InitOutpostUpkeepDefaults(_p, _ops) {
   if (!_p.contains("sb_hq_ammo_crate_stock")) _p.putInt("sb_hq_ammo_crate_stock", 2);
   if (!_p.contains("sb_hq_med_crate_stock")) _p.putInt("sb_hq_med_crate_stock", 2);
   if (!_p.contains("sb_convoy_mode")) _p.putString("sb_convoy_mode", "armed_escort");
+  if (!_p.contains("sb_convoy_engineer_unlocked")) _p.putBoolean("sb_convoy_engineer_unlocked", false);
+  if (!_p.contains("sb_convoy_respawn_cd")) _p.putInt("sb_convoy_respawn_cd", 600);
   if (!_p.contains("sb_convoy_halted_count")) _p.putInt("sb_convoy_halted_count", 0);
   if (!_p.contains("sb_lv4_rocket_shipments")) _p.putInt("sb_lv4_rocket_shipments", 0);
   if (!_p.contains("sb_hq_remote_sim_waves")) _p.putInt("sb_hq_remote_sim_waves", 0);
@@ -3455,16 +3961,20 @@ function _sb_m3GetConvoyState(_p) {
   return _def;
 }
 
-function _sb_m3SaveConvoyState(_p, _st) {
+function _sb_m3SaveConvoyState(_p, _st, _radarConvoys) {
   if (!_p || !_st) return;
   try {
+    if (Array.isArray(_radarConvoys)) {
+      _st.convoys = _radarConvoys;
+      _p.putString("sb_convoys_json", JSON.stringify(_radarConvoys));
+    }
     _p.putString("sb_convoy_state_json", JSON.stringify(_st));
   } catch (_eSv) {}
 }
 
 function _sb_m3IsRouteConnected(_p, _topo, _seedOrList, _nodeB) {
   if (!_topo || !Array.isArray(_topo.edges) || _topo.edges.length === 0) return true;
-  // BFS from any HQ base anchor token (["base_north","base_south","base_east","base_west","base_se","base_center"]) to _nodeB
+  let _dmgInfo = _sb_m5IndexDamagedBlueprintsByEdge(_topo);
   let _visited = {};
   let _q = [];
   if (Array.isArray(_seedOrList)) {
@@ -3486,7 +3996,10 @@ function _sb_m3IsRouteConnected(_p, _topo, _seedOrList, _nodeB) {
     for (let _i = 0; _i < _topo.edges.length; _i++) {
       let _e = _topo.edges[_i];
       if (!_e) continue;
-      if (_p.getBoolean("sb_wf_road_severed_" + _e.key)) continue;
+      if (_e.severed || (_p && _p.getBoolean("sb_wf_road_severed_" + _e.key))) continue;
+      if (_dmgInfo.byEdge[_e.key] && _dmgInfo.byEdge[_e.key].length > 0) continue;
+      let _lv = (_e.lv !== undefined) ? Number(_e.lv) : ((_p && _p.contains("sb_wf_road_lv_" + _e.key)) ? _p.getInt("sb_wf_road_lv_" + _e.key) : 1);
+      if (_lv < 1) continue;
       if (_e.a === _cur && !_visited[_e.b]) {
         _visited[_e.b] = true;
         _q.push(_e.b);
@@ -3505,7 +4018,7 @@ function _sb_m3BindHooksAndHandlers() {
   if (typeof _SB_HOOKS !== "object" || !_SB_HOOKS) return;
   _sb_m3IndustryBound = true;
 
-  // 1. Convoy Mode Terminal Handler (armed_escort vs background_direct)
+  // 1. Convoy Mode & Engineer Upgrade Terminal Handlers
   let _convoyModeHandler = function (_srv, _lvl, _p, _pl, _payload) {
     let _req = "";
     try {
@@ -3516,24 +4029,68 @@ function _sb_m3BindHooksAndHandlers() {
     let _next = _cur;
     if (_req === "armed_escort" || _req === "mode1" || _req === "escort") _next = "armed_escort";
     else if (_req === "background_direct" || _req === "mode3" || _req === "direct") _next = "background_direct";
-    else _next = (_cur === "armed_escort") ? "background_direct" : "armed_escort";
+    else if (_req === "engineer" || _req === "engineer_repair") {
+      _p.putBoolean("sb_convoy_engineer_unlocked", true);
+      _next = "armed_escort";
+    } else {
+      _next = (_cur === "armed_escort") ? "background_direct" : "armed_escort";
+    }
     _p.putString("sb_convoy_mode", _next);
-    let _zh = (_next === "armed_escort") ? "§6武裝護航車隊（路況實景巡航＋防禦求援）" : "§b後勤直達排程（公路暢通時無伏擊自動計時輸送）";
+    let _eng = Boolean(_p.getBoolean("sb_convoy_engineer_unlocked"));
+    let _zh = (_next === "armed_escort")
+      ? ("§6武裝護航車隊（<=112m 實景巡航＋改道求援" + (_eng ? "＋工程搶修" : "") + "）")
+      : "§b後勤直達排程（離線計時輸送）";
     if (_pl) _pl.tell("§e[車隊運輸模式已切換] §f目前模式：" + _zh);
-    return { ok: true, mode: _next };
+    return { ok: true, mode: _next, engineerUnlocked: _eng };
   };
   _SB_TERMINAL_HANDLERS["sb_convoy_mode"] = _convoyModeHandler;
   _SB_TERMINAL_HANDLERS["convoy_mode"] = _convoyModeHandler;
+
+  let _convoyEngHandler = function (_srv, _lvl, _p, _pl, _payload) {
+    if (!_p) return { ok: false };
+    if (_p.getBoolean("sb_convoy_engineer_unlocked")) {
+      if (_pl) _pl.tell("§a[工程搶修車隊] §f我方所有補給車隊已升級工程搶修編制，遇阻自動耗材修路！");
+      return { ok: true, alreadyUnlocked: true, engineerUnlocked: true };
+    }
+    let _force = Boolean(_payload && _payload.force);
+    let _cost = 120;
+    if (!_force && _pl && !(typeof _pl.isCreative === "function" && _pl.isCreative())) {
+      let _BrSt = _sb_m3BridgeStructCls();
+      let _VE = _sb_v070_2_cls("com.starfall.bridge.StarfallVirtualEconomy");
+      if (!_BrSt || !_BrSt.chargePlayerCopper(_pl, _cost)) {
+        _pl.tell("§c[信用幣不足] §f解鎖「工程搶修車隊」需 §6" + _cost + " 信用幣（銅幣）§f！");
+        return { ok: false, reason: "INSUFFICIENT_CREDITS", cost: _cost };
+      }
+      if (_VE) try { _VE.sendHudSync(_pl); } catch (_eVeE) {}
+    }
+    _p.putBoolean("sb_convoy_engineer_unlocked", true);
+    if (_srv) {
+      _srv.tell("§a§l[工程搶修車隊解鎖！] §f後勤車隊現已配備隨車工兵與精煉修補料件，遇受損斷橋將自動實施戰地搶通！");
+    }
+    return { ok: true, engineerUnlocked: true };
+  };
+  _SB_TERMINAL_HANDLERS["convoy_upgrade_engineer"] = _convoyEngHandler;
+  _SB_TERMINAL_HANDLERS["sb_convoy_upgrade_engineer"] = _convoyEngHandler;
 
   // 2. HQ Forge Crate Deposit Terminal Handler
   _SB_TERMINAL_HANDLERS["hq_forge_deposit"] = function (_srv, _lvl, _p, _pl, _payload) {
     if (!_pl) return { ok: false, reason: "NO_PLAYER" };
     let _Br = _sb_m3BridgeCls();
     let _deposited = 0;
+    let _totalIngots = 0;
+    let _extrasAgg = {};
     try {
       if (_Br && _Br.isCarryingCrate(_pl) && _Br.getCarriedCrateId(_pl) === "starfall_bastion:refined_alloy_crate") {
+        let _carryData = (typeof _Br.getCarriedCrateDataJson === "function")
+          ? String(_Br.getCarriedCrateDataJson(_pl) || "{}")
+          : ((typeof _Br.getCarriedCrateData === "function") ? _Br.getCarriedCrateData(_pl) : null);
         _Br.clearCarryCrateState(_pl);
-        _deposited += 1;
+        let _cy = _sb_m3ExtractCrateYieldFromTag(_carryData, 1);
+        _deposited += _cy.crates;
+        _totalIngots += _cy.ingots;
+        if (_cy.extraItem && _cy.extraCnt > 0) {
+          _extrasAgg[_cy.extraItem] = (_extrasAgg[_cy.extraItem] || 0) + _cy.extraCnt;
+        }
       }
     } catch (_eClr) {}
     let _inv = _pl.inventory;
@@ -3541,7 +4098,12 @@ function _sb_m3BindHooksAndHandlers() {
       for (let _s = 0; _s < _inv.getContainerSize(); _s++) {
         let _st = _inv.getItem(_s);
         if (_st && !_st.isEmpty() && String(_st.id) === "starfall_bastion:refined_alloy_crate") {
-          _deposited += Number(_st.count);
+          let _y = _sb_m3ExtractCrateYieldFromStack(_st);
+          _deposited += _y.crates;
+          _totalIngots += _y.ingots;
+          if (_y.extraItem && _y.extraCnt > 0) {
+            _extrasAgg[_y.extraItem] = (_extrasAgg[_y.extraItem] || 0) + _y.extraCnt;
+          }
           _inv.setItem(_s, Item.empty);
         }
       }
@@ -3551,8 +4113,9 @@ function _sb_m3BindHooksAndHandlers() {
       _pl.tell("§c[主堡熔爐] §f你身上未搬運或持有任何「精煉合金箱」。");
       return { ok: false, crates: 0 };
     }
-    let _ingots = _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _deposited);
-    return { ok: true, crates: _deposited, ingots: _ingots };
+    let _extrasList = Object.keys(_extrasAgg).map(function (_k) { return { id: _k, count: _extrasAgg[_k] }; });
+    let _ingots = _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, { crates: _deposited, ingots: _totalIngots, extras: _extrasList });
+    return { ok: true, crates: _deposited, ingots: _ingots, extras: _extrasList };
   };
 
   // 3. HQ Supply Crate Fabrication Handler (ammo_supply_crate / medical_supply_crate)
@@ -3581,10 +4144,13 @@ function _sb_m3BindHooksAndHandlers() {
     return { ok: true, crate: _kind };
   };
 
-  // 4. Garage Remote Tow Terminal Handler (0 cargo, >=60s out of combat, 30-45s tow, 3-5m cooldown)
+  // 4. Garage Remote Tow Terminal Handler (allows cargo -> extracts to 戰地遺物箱, rejects OCCUPIED, unloaded-chunk forceload, distance Credits fee + CD)
   _SB_TERMINAL_HANDLERS["garage_tow"] = function (_srv, _lvl, _p, _pl, _payload) {
     if (!_pl || !_lvl) return { ok: false };
     let _Br = _sb_m3BridgeCls();
+    let _Store = _sb_m5StoreCls();
+    let _BrSt = _sb_m3BridgeStructCls();
+    let _VE = _sb_v070_2_cls("com.starfall.bridge.StarfallVirtualEconomy");
     if (!_Br) return { ok: false, reason: "NO_BRIDGE" };
     let _now = _p.contains("sb_m3_active_ticks") ? Number(_p.getLong("sb_m3_active_ticks")) : Number(_srv ? _srv.tickCount : 0);
     let _cdKey = "sb_tow_cd_" + String(_pl.uuid);
@@ -3594,53 +4160,116 @@ function _sb_m3BindHooksAndHandlers() {
       _pl.tell("§c[車庫遠端拖吊冷卻中] §f剩餘冷卻時間：§e" + _remSec + " 秒§f（每次拖吊冷卻 4 分鐘）");
       return { ok: false, reason: "COOLDOWN", remainingSec: _remSec };
     }
+
     let _reqUuid = (_payload && _payload.vehicleUuid) ? String(_payload.vehicleUuid) : "";
-    let _list = _Br.getActivePlayerVehicles(_lvl);
-    let _target = null;
+    let _loadedMap = {};
+    let _loadedList = _Br.getActivePlayerVehicles(_lvl);
+    for (let _li = 0; _li < _loadedList.size(); _li++) {
+      let _lv = _loadedList.get(_li);
+      if (!_lv) continue;
+      let _lu = _sb_m3EntityUuid(_lv);
+      if (_lu) _loadedMap[_lu] = _lv;
+    }
+
+    let _trackedArr = [];
+    if (_Store && typeof _Store.getTrackedVehiclesJson === "function") {
+      try {
+        let _parsedT = JSON.parse(String(_Store.getTrackedVehiclesJson() || "[]"));
+        if (Array.isArray(_parsedT)) _trackedArr = _parsedT;
+      } catch (_eTr) {}
+    }
+
+    let _candidates = [];
+    let _seenUuid = {};
+    for (let _k in _loadedMap) {
+      let _ev = _loadedMap[_k];
+      _seenUuid[_k] = true;
+      _candidates.push({ uuid: _k, entity: _ev, x: Number(_ev.x), y: Number(_ev.y), z: Number(_ev.z), loaded: true });
+    }
+    for (let _ti = 0; _ti < _trackedArr.length; _ti++) {
+      let _tv = _trackedArr[_ti];
+      if (!_tv || !_tv.uuid || _seenUuid[_tv.uuid]) continue;
+      if (_tv.dim && String(_tv.dim) !== "minecraft:overworld") continue;
+      _seenUuid[_tv.uuid] = true;
+      _candidates.push({ uuid: String(_tv.uuid), entity: null, x: Number(_tv.x || 0), y: Number(_tv.y || 64), z: Number(_tv.z || 0), loaded: false });
+    }
+
+    let _chosen = null;
     let _bestReason = "NONE";
     let _bestDist2 = 1e18;
-    for (let _i = 0; _i < _list.size(); _i++) {
-      let _v = _list.get(_i);
-      if (!_v) continue;
-      let _vu = _sb_m3EntityUuid(_v);
-      if (_reqUuid && _vu !== _reqUuid) continue;
-      let _st = String(_Br.canRemoteTowVehicle(_lvl, _v, _now));
-      if (_st !== "OK") {
-        _bestReason = _st;
-        if (_reqUuid) break;
-        continue;
+    for (let _ci = 0; _ci < _candidates.length; _ci++) {
+      let _c = _candidates[_ci];
+      if (_reqUuid && _c.uuid !== _reqUuid) continue;
+      if (_c.loaded && _c.entity) {
+        let _st = String(_Br.canRemoteTowVehicle(_lvl, _c.entity, _now));
+        if (_st !== "OK") {
+          _bestReason = _st;
+          if (_reqUuid) break;
+          continue;
+        }
       }
-      let _dx = Number(_v.x) - Number(_pl.x);
-      let _dz = Number(_v.z) - Number(_pl.z);
+      let _dx = _c.x - Number(_pl.x);
+      let _dz = _c.z - Number(_pl.z);
       let _d2 = _dx * _dx + _dz * _dz;
       if (_d2 < _bestDist2) {
         _bestDist2 = _d2;
-        _target = _v;
+        _chosen = _c;
       }
     }
-    if (!_target) {
+
+    if (!_chosen) {
       let _reasonMap = {
-        "OCCUPIED": "載具上仍有乘員，無法遠端拖吊",
-        "HAS_CARGO": "載具貨斗尚有物資箱，必須清空後方可拖吊",
+        "OCCUPIED": "請先下車再拖吊",
         "IN_COMBAT": "載具剛交戰未滿 60 秒，脫戰後方可申請拖吊",
         "NONE": "找不到符合條件的友軍空載具"
       };
-      _pl.tell("§c[車庫遠端拖吊拒絕] §f" + (_reasonMap[_bestReason] || "找不到符合條件的友軍空載具"));
+      _pl.tell("§c[車庫遠端拖吊拒絕] §f" + (_reasonMap[_bestReason] || "找不到符合條件的友軍載具"));
       return { ok: false, reason: _bestReason };
     }
-    let _queue = [];
-    try {
-      let _rawQ = String(_p.getString("sb_tow_queue_json") || "");
-      if (_rawQ && _rawQ.charAt(0) === "[") _queue = JSON.parse(_rawQ);
-    } catch (_eQ) { _queue = []; }
-    if (!Array.isArray(_queue)) _queue = [];
-    let _completeTick = _now + 700; // 35s tow duration (30-45s spec)
-    let _tUuid = _sb_m3EntityUuid(_target);
-    _queue.push({ uuid: _tUuid, playerUuid: String(_pl.uuid), completeAt: _completeTick });
-    _p.putString("sb_tow_queue_json", JSON.stringify(_queue));
-    _p.putLong(_cdKey, _now + 4800); // 4 minutes cooldown (3-5m spec)
-    _pl.tell("§b[車庫遠端拖吊啟動] §f拖吊作業進行中，預計 §e35 秒§f後將空載具送回主堡車場！");
-    return { ok: true, etaSec: 35, vehicleUuid: _tUuid };
+
+    let _hqX = _p.getInt("sb_core_x");
+    let _hqY = _p.getInt("sb_core_y");
+    let _hqZ = _p.getInt("sb_core_z");
+    let _destX = _hqX + 16.5;
+    let _destY = _hqY + 1.0;
+    let _destZ = _hqZ + 16.5;
+    let _towDist = Math.hypot(_chosen.x - _destX, _chosen.z - _destZ);
+    let _fee = Math.max(10, Math.min(200, Math.round(10 + _towDist * 0.08)));
+
+    let _charged = false;
+    if (!(typeof _pl.isCreative === "function" && _pl.isCreative())) {
+      if (!_BrSt || !_BrSt.chargePlayerCopper(_pl, _fee)) {
+        _pl.tell("§c[信用幣不足] §f遠端拖吊距離 §e" + Math.round(_towDist) + "m§f 需 §6" + _fee + " 信用幣（銅幣）§f！");
+        return { ok: false, reason: "INSUFFICIENT_CREDITS", cost: _fee, distance: Math.round(_towDist) };
+      }
+      _charged = true;
+    }
+
+    let _towRes = String(_Br.towEmptyVehicleAcrossChunks(_lvl, _chosen.uuid, _destX, _destY, _destZ, _now));
+    if (_towRes !== "OK") {
+      if (_charged && _BrSt) {
+        try { _BrSt.rewardPlayerCopper(_pl, _fee); } catch (_eRfdT) {}
+      }
+      if (_VE) try { _VE.sendHudSync(_pl); } catch (_eVeR) {}
+      let _errMap = {
+        "OCCUPIED": "請先下車再拖吊",
+        "IN_COMBAT": "載具剛交戰未滿 60 秒，脫戰後方可申請拖吊",
+        "NOT_FOUND": "找不到指定載具（可能已被摧毀）"
+      };
+      _pl.tell("§c[車庫遠端拖吊拒絕] §f" + (_errMap[_towRes] || ("拖吊失敗 (" + _towRes + ")")));
+      return { ok: false, reason: _towRes };
+    }
+
+    _p.putLong(_cdKey, _now + 4800); // 4 minutes cooldown
+    if (_VE) try { _VE.sendHudSync(_pl); } catch (_eVeOk) {}
+    _pl.tell("§a[車庫遠端拖吊完成] §f已支付 §6" + _fee + " 信用幣§f（距離 " + Math.round(_towDist) + "m），空載具已拖回主堡車場（貨物已妥善留存於原地「戰地遺物箱」）！");
+    return {
+      ok: true,
+      vehicleUuid: _chosen.uuid,
+      cost: _fee,
+      distance: Math.round(_towDist),
+      cooldownTicks: 4800
+    };
   };
 
   // 5. Garage Vehicle Spawn Handler (Independent Player Fleet Cap)
@@ -3663,13 +4292,18 @@ function _sb_m3BindHooksAndHandlers() {
     return { ok: true, vehicleId: _vehId };
   };
 
-  // 6. Charter Row 7 Airlift Ban (KubeJS mount hook backup to Java Event)
+  // 6. Charter Row 7 Airlift Ban + Track Player Vehicle Position in StarfallWarfrontStore
   _SB_HOOKS.entityMount.push(function (_arg1, _arg2, _arg3) {
     try {
       let _rider = _arg2 ? _arg1 : (_arg1 ? _arg1.entity : null);
       let _mount = _arg2 ? _arg2 : (_arg1 ? _arg1.entityBeingMounted : null);
       if (!_rider || !_rider.isPlayer() || !_mount) return;
       let _Br = _sb_m3BridgeCls();
+      let _Store = _sb_m5StoreCls();
+      if (_Store && _Br && _Br.isTrackedPlayerVehicle(_mount) && typeof _Store.registerPlayerVehicle === "function") {
+        let _dim = _mount.level ? String(_mount.level.dimension || "minecraft:overworld") : "minecraft:overworld";
+        _Store.registerPlayerVehicle(_sb_m3EntityUuid(_mount), Number(_mount.x), Number(_mount.y), Number(_mount.z), String(_mount.type || ""), _dim);
+      }
       if (_Br && _Br.isAircraftEntity(_mount) && _sb_m3PlayerHasHeavyCrate(_rider)) {
         _rider.tell("§c[禁運攔截] §fCharter Row 7：禁止攜帶戰略物資箱、防禦箱或重型砲座搭乘航空器！");
         try { _rider.stopRiding(); } catch (_eSrA) {}
@@ -3677,6 +4311,41 @@ function _sb_m3BindHooksAndHandlers() {
       }
     } catch (_eMnt) {}
   });
+
+  // 6b. Dismount / Tick Player Vehicle Tracking Backup
+  if (Array.isArray(_SB_HOOKS.playerTick)) {
+    _SB_HOOKS.playerTick.push(function (_pl, _ev) {
+      try {
+        if (!_pl || !_pl.persistentData) return;
+        let _vh = null;
+        try { _vh = _pl.getVehicle(); } catch (_eGv) {}
+        let _curU = _vh ? _sb_m3EntityUuid(_vh) : "";
+        let _prevU = String(_pl.persistentData.getString("sb_m5_last_veh_uuid") || "");
+        let _Store = _sb_m5StoreCls();
+        let _Br = _sb_m3BridgeCls();
+        if (_curU) {
+          if (_vh && _Br && _Br.isTrackedPlayerVehicle(_vh) && _Store && typeof _Store.registerPlayerVehicle === "function") {
+            let _dim = _vh.level ? String(_vh.level.dimension || "minecraft:overworld") : "minecraft:overworld";
+            _Store.registerPlayerVehicle(_curU, Number(_vh.x), Number(_vh.y), Number(_vh.z), String(_vh.type || ""), _dim);
+            _pl.persistentData.putString("sb_m5_last_veh_uuid", _curU);
+            _pl.persistentData.putDouble("sb_m5_last_veh_x", Number(_vh.x));
+            _pl.persistentData.putDouble("sb_m5_last_veh_y", Number(_vh.y));
+            _pl.persistentData.putDouble("sb_m5_last_veh_z", Number(_vh.z));
+            _pl.persistentData.putString("sb_m5_last_veh_type", String(_vh.type || ""));
+          }
+        } else if (_prevU) {
+          if (_Store && typeof _Store.registerPlayerVehicle === "function") {
+            let _lx = Number(_pl.persistentData.getDouble("sb_m5_last_veh_x") || _pl.x);
+            let _ly = Number(_pl.persistentData.getDouble("sb_m5_last_veh_y") || _pl.y);
+            let _lz = Number(_pl.persistentData.getDouble("sb_m5_last_veh_z") || _pl.z);
+            let _lt = String(_pl.persistentData.getString("sb_m5_last_veh_type") || "");
+            _Store.registerPlayerVehicle(_prevU, _lx, _ly, _lz, _lt, "minecraft:overworld");
+          }
+          _pl.persistentData.putString("sb_m5_last_veh_uuid", "");
+        }
+      } catch (_ePtV) {}
+    });
+  }
 
   // 7. Outpost / FOB Respawn Upkeep Cost (1-2%) + Lock on 0% or Contested + 5s Spawn Protection
   _SB_HOOKS.playerRespawn.push(function (_ev) {
@@ -3721,24 +4390,70 @@ function _sb_m3TickForgeAndTruckUnloads(_srv, _lvl, _p, _ops) {
   for (let _pi = 0; _pi < _players.size(); _pi++) {
     let _pl = _players.get(_pi);
     if (!_pl) continue;
-    let _depCnt = 0;
-    try { _depCnt = Number(_Br.pollPendingForgeDeposits(_pl)); } catch (_eFd) {}
-    if (_depCnt > 0) {
-      _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _depCnt);
+    let _handledForgeJson = false;
+    if (typeof _Br.pollPendingForgeDepositJson === "function") {
+      try {
+        let _rawFd = String(_Br.pollPendingForgeDepositJson(_pl) || "[]");
+        if (_rawFd && _rawFd.charAt(0) === "[") {
+          let _arrFd = JSON.parse(_rawFd);
+          if (Array.isArray(_arrFd) && _arrFd.length > 0) {
+            let _specFd = _sb_m3AggregateJsonCrateList(_arrFd);
+            _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _specFd);
+            _handledForgeJson = true;
+          }
+        }
+      } catch (_eFdj) {}
+    }
+    if (!_handledForgeJson) {
+      let _depCnt = 0;
+      try { _depCnt = Number(_Br.pollPendingForgeDeposits(_pl)); } catch (_eFd) {}
+      if (_depCnt > 0) {
+        _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _depCnt);
+      }
+    } else {
+      try { _Br.pollPendingForgeDeposits(_pl); } catch (_eFdClr) {}
     }
     try {
-      let _unloads = _Br.pollPendingOutpostUnloads(_pl);
-      for (let _ui = 0; _ui < _unloads.size(); _ui++) {
-        let _parts = String(_unloads.get(_ui)).split(",");
-        if (_parts.length < 3) continue;
-        let _ux = Number(_parts[0]);
-        let _uz = Number(_parts[1]);
-        let _cid = String(_parts[2]);
-        let _opNear = _sb_m3FindNearestBuiltOutpost(_ops, _p, _ux, _uz, 60);
-        if (_opNear && (_cid === "starfall_bastion:ammo_supply_crate" || _cid === "starfall_bastion:medical_supply_crate")) {
-          _sb_m3RefillOutpostUpkeep(_srv, _p, _opNear, 100, "人力搬運卸貨");
-        } else if ((_ux - _hqX) * (_ux - _hqX) + (_uz - _hqZ) * (_uz - _hqZ) <= (32 * 32) && _cid === "starfall_bastion:refined_alloy_crate") {
-          _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, 1);
+      let _handledUnloadJson = false;
+      if (typeof _Br.pollPendingOutpostUnloadsJson === "function") {
+        let _rawOu = String(_Br.pollPendingOutpostUnloadsJson(_pl) || "[]");
+        if (_rawOu && _rawOu.charAt(0) === "[") {
+          let _arrOu = JSON.parse(_rawOu);
+          _handledUnloadJson = true;
+          for (let _ui = 0; _ui < _arrOu.length; _ui++) {
+            let _ou = _arrOu[_ui];
+            if (!_ou) continue;
+            let _ux = Number(_ou.x || 0);
+            let _uz = Number(_ou.z || 0);
+            let _cid = String(_ou.id || "");
+            let _yOu = _sb_m3ExtractCrateYieldFromTag(_ou.data || _ou, 1);
+            let _opNear = _sb_m3FindNearestBuiltOutpost(_ops, _p, _ux, _uz, 60);
+            if (_opNear && (_cid === "starfall_bastion:ammo_supply_crate" || _cid === "starfall_bastion:medical_supply_crate")) {
+              _sb_m3RefillOutpostUpkeep(_srv, _p, _opNear, 100, "人力搬運卸貨 (Lv" + _yOu.tier + ")");
+            } else if ((_ux - _hqX) * (_ux - _hqX) + (_uz - _hqZ) * (_uz - _hqZ) <= (32 * 32) && _cid === "starfall_bastion:refined_alloy_crate") {
+              _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _yOu);
+            }
+          }
+        }
+      }
+      if (!_handledUnloadJson) {
+        let _unloads = _Br.pollPendingOutpostUnloads(_pl);
+        for (let _ui = 0; _ui < _unloads.size(); _ui++) {
+          let _parts = String(_unloads.get(_ui)).split(",");
+          if (_parts.length < 3) continue;
+          let _ux = Number(_parts[0]);
+          let _uz = Number(_parts[1]);
+          let _cid = String(_parts[2]);
+          let _tail = (_parts.length >= 4) ? _parts.slice(3).join(",").trim() : "";
+          let _yFb = (_tail && _tail.charAt(0) === "{")
+            ? _sb_m3ExtractCrateYieldFromTag(_tail, 1)
+            : _sb_m3YieldSpecForTier((!isNaN(Number(_tail)) && _tail !== "") ? Math.max(1, Number(_tail)) : 1, 1);
+          let _opNear = _sb_m3FindNearestBuiltOutpost(_ops, _p, _ux, _uz, 60);
+          if (_opNear && (_cid === "starfall_bastion:ammo_supply_crate" || _cid === "starfall_bastion:medical_supply_crate")) {
+            _sb_m3RefillOutpostUpkeep(_srv, _p, _opNear, 100, "人力搬運卸貨 (Lv" + _yFb.tier + ")");
+          } else if ((_ux - _hqX) * (_ux - _hqX) + (_uz - _hqZ) * (_uz - _hqZ) <= (32 * 32) && _cid === "starfall_bastion:refined_alloy_crate") {
+            _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, _pl, _yFb);
+          }
         }
       }
     } catch (_eOu) {}
@@ -3755,12 +4470,62 @@ function _sb_m3TickForgeAndTruckUnloads(_srv, _lvl, _p, _ops) {
     let _vx = Number(_v.x);
     let _vz = Number(_v.z);
     if (((_vx - _hqX) * (_vx - _hqX) + (_vz - _hqZ) * (_vz - _hqZ)) <= (24 * 24)) {
-      let _setAlloy = new _HashSet();
-      _setAlloy.add("starfall_bastion:refined_alloy_crate");
-      let _unloadedAlloy = Number(_Br.unloadAllCratesOfType(_v, _setAlloy));
-      if (_unloadedAlloy > 0) {
-        _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, null, _unloadedAlloy);
-        _srv.tell("§6[卡車自動卸貨 @ 主堡熔爐] §f卸載精煉合金箱 ×" + _unloadedAlloy + " -> 轉入團隊共享儲備 §e+" + (_unloadedAlloy * 16) + " 錠§f！");
+      let _truckSpec = null;
+      if (typeof _Br.unloadAllCratesWithDataJson === "function") {
+        try {
+          let _rawTr = String(_Br.unloadAllCratesWithDataJson(_v, "starfall_bastion:refined_alloy_crate") || "[]");
+          if (_rawTr && _rawTr.charAt(0) === "[") {
+            let _arrTr = JSON.parse(_rawTr);
+            if (Array.isArray(_arrTr) && _arrTr.length > 0) {
+              _truckSpec = _sb_m3AggregateJsonCrateList(_arrTr);
+            }
+          }
+        } catch (_eUwd) {}
+      } else {
+        // Fallback when unloadAllCratesWithDataJson is not present on bridge
+        let _fbCrates = 0, _fbIngots = 0, _fbExtras = {};
+        try {
+          let _pdV = _v.persistentData;
+          if (_pdV && _pdV.contains("sb_truck_crates", 9) && _pdV.contains("sb_truck_crate_data", 9)) {
+            let _cList = _pdV.getList("sb_truck_crates", 8);
+            let _dList = _pdV.getList("sb_truck_crate_data", 10);
+            for (let _ci = 0; _ci < _cList.size(); _ci++) {
+              if (String(_cList.getString(_ci)) === "starfall_bastion:refined_alloy_crate") {
+                let _dt = (_ci < _dList.size()) ? _dList.getCompound(_ci) : null;
+                let _ty = _sb_m3ExtractCrateYieldFromTag(_dt, 1);
+                _fbCrates += _ty.crates;
+                _fbIngots += _ty.ingots;
+                if (_ty.extraItem) _fbExtras[_ty.extraItem] = (_fbExtras[_ty.extraItem] || 0) + _ty.extraCnt;
+              }
+            }
+          }
+          if (typeof _v.getContainerSize === "function") {
+            for (let _si = 0; _si < _v.getContainerSize(); _si++) {
+              let _stV = _v.getItem(_si);
+              if (_stV && !_stV.isEmpty() && String(_stV.id) === "starfall_bastion:refined_alloy_crate") {
+                let _sy = _sb_m3ExtractCrateYieldFromStack(_stV);
+                _fbCrates += _sy.crates;
+                _fbIngots += _sy.ingots;
+                if (_sy.extraItem) _fbExtras[_sy.extraItem] = (_fbExtras[_sy.extraItem] || 0) + _sy.extraCnt;
+              }
+            }
+          }
+        } catch (_eFbTd) {}
+        let _setAlloy = new _HashSet();
+        _setAlloy.add("starfall_bastion:refined_alloy_crate");
+        let _unloadedAlloy = Number(_Br.unloadAllCratesOfType(_v, _setAlloy));
+        if (_unloadedAlloy > 0) {
+          _truckSpec = (_fbCrates > 0)
+            ? { crates: _fbCrates, ingots: _fbIngots, extras: Object.keys(_fbExtras).map(function (_k) { return { id: _k, count: _fbExtras[_k] }; }) }
+            : { crates: _unloadedAlloy, ingots: _unloadedAlloy * 16, extras: [] };
+        }
+      }
+      if (_truckSpec && _truckSpec.crates > 0) {
+        let _gotIngots = _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, null, _truckSpec);
+        let _exStr = (_truckSpec.extras && _truckSpec.extras.length > 0)
+          ? (" + §b" + _truckSpec.extras.map(function (_e) { return _e.id + "×" + _e.count; }).join("、") + "§f")
+          : "";
+        _srv.tell("§6[卡車自動卸貨 @ 主堡熔爐] §f卸載精煉合金箱 ×" + _truckSpec.crates + " -> 轉入團隊共享儲備 §e+" + _gotIngots + " 錠§f" + _exStr + "！");
       }
     } else {
       let _opT = _sb_m3FindNearestBuiltOutpost(_ops, _p, _vx, _vz, 28);
@@ -3888,15 +4653,19 @@ function _sb_m3TickLv4SpaceMiningRockets(_srv, _lvl, _p, _now) {
 
 function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
   let _mode = String(_p.getString("sb_convoy_mode") || "armed_escort");
-  let _topo = (typeof _sb_loadWarfrontTopology === "function") ? _sb_loadWarfrontTopology(_p, null) : { edges: [] };
+  let _engUnlocked = Boolean(_p.getBoolean("sb_convoy_engineer_unlocked"));
+  let _respawnCd = Math.max(600, Number(_p.contains("sb_convoy_respawn_cd") ? _p.getInt("sb_convoy_respawn_cd") : 600));
+  let _topo = _sb_m5ReadTopologyFromStore(_p);
+  let _dmgInfo = _sb_m5IndexDamagedBlueprintsByEdge(_topo);
   let _st = _sb_m3GetConvoyState(_p);
   let _Pos = _sb_v070_2_cls("net.minecraft.core.BlockPos");
   let _AABB = _sb_v070_2_cls("net.minecraft.world.phys.AABB");
   let _Living = _sb_v070_2_cls("net.minecraft.world.entity.LivingEntity");
   let _Hot = _sb_m3HotpathsCls();
   let _Br = _sb_m3BridgeCls();
+  let _Store = _sb_m5StoreCls();
 
-  // Ensure active route descriptors exist for built friendly outposts needing upkeep
+  // Ensure active route descriptors exist for built friendly outposts
   let _routeByOp = {};
   for (let _ri = 0; _ri < _st.routes.length; _ri++) {
     let _r0 = _st.routes[_ri];
@@ -3909,10 +4678,17 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
     if (!_routeByOp[_k]) {
       let _nr = {
         opIdx: _op.idx,
+        fsmState: "TRANSIT_REROUTE",
         prog: 0,
         halted: false,
         sosUntil: 0,
+        respawnAt: 0,
         lastSimTick: _now,
+        repairSupplies: 32,
+        blockedEdgeKey: "",
+        lastPathKey: "",
+        materialized: false,
+        spawnTick: 0,
         crates: 2
       };
       _st.routes.push(_nr);
@@ -3923,118 +4699,386 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
   let _hqX = _p.getInt("sb_core_x");
   let _hqY = _p.getInt("sb_core_y");
   let _hqZ = _p.getInt("sb_core_z");
+  if (_topo && _topo.hq && _topo.hq.x !== undefined) {
+    _hqX = Number(_topo.hq.x);
+    _hqY = Number(_topo.hq.y || _hqY);
+    _hqZ = Number(_topo.hq.z);
+  }
   let _haltedCount = 0;
   let _Holo = _sb_m3HoloNetCls();
+  let _radarConvoys = [];
+
+  // Index currently alive physical convoy entities by convoyId
+  let _alivePhysicalById = {};
+  let _indexConvoyEnt = function (_ent) {
+    if (!_ent || !_ent.isAlive() || !_ent.tags || !_ent.tags.contains("sb_convoy_unit")) return;
+    let _itT = _ent.tags.iterator();
+    while (_itT.hasNext()) {
+      let _tg = String(_itT.next());
+      if (_tg.indexOf("sb_convoy_id_") === 0) {
+        _alivePhysicalById[_tg.substring("sb_convoy_id_".length)] = _ent;
+      }
+    }
+  };
+  try {
+    let _allEnts = _lvl.getAllEntities();
+    if (_allEnts && typeof _allEnts.iterator === "function") {
+      let _itE = _allEnts.iterator();
+      while (_itE.hasNext()) {
+        _indexConvoyEnt(_itE.next());
+      }
+    } else if (Array.isArray(_allEnts)) {
+      for (let _ei = 0; _ei < _allEnts.length; _ei++) {
+        _indexConvoyEnt(_allEnts[_ei]);
+      }
+    } else if (_allEnts) {
+      for (let _ent2 of _allEnts) {
+        _indexConvoyEnt(_ent2);
+      }
+    }
+  } catch (_eAllE) {}
+
+  let _minPlayerDistTo = function (_x, _z) {
+    let _bestD = 1e9;
+    let _pls = _srv.players;
+    if (!_pls) return _bestD;
+    for (let _pi = 0; _pi < _pls.size(); _pi++) {
+      let _pl = _pls.get(_pi);
+      if (!_pl || !_pl.isAlive() || _pl.isSpectator()) continue;
+      if (String(_pl.level.dimension) !== "minecraft:overworld") continue;
+      let _d = Math.hypot(Number(_pl.x) - _x, Number(_pl.z) - _z);
+      if (_d < _bestD) _bestD = _d;
+    }
+    return _bestD;
+  };
+
+  let _enterDestroyedRespawn = function (_rt, _op, _wx, _wy, _wz, _reasonZh) {
+    if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+      try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcD) {}
+    }
+    _rt.materialized = false;
+    _rt.halted = false;
+    _rt.sosUntil = 0;
+    _rt.fsmState = "DESTROYED_RESPAWN";
+    _rt.respawnAt = _now + _respawnCd;
+    if (_Br && typeof _Br.spawnProtectedCrateItem === "function") {
+      try {
+        _Br.spawnProtectedCrateItem(_lvl, _wx + 0.5, _wy + 0.5, _wz + 0.5, "starfall_bastion:ammo_supply_crate");
+        _Br.spawnProtectedCrateItem(_lvl, _wx + 1.2, _wy + 0.5, _wz + 0.5, "starfall_bastion:medical_supply_crate");
+        if (_op.is_mining || _op.isMining) {
+          _Br.spawnProtectedCrateItem(_lvl, _wx - 0.5, _wy + 0.5, _wz + 0.5, "starfall_bastion:refined_alloy_crate");
+        }
+      } catch (_eCrDr) {}
+    }
+    _rt.prog = 0;
+    _srv.tell("§4[補給車隊遭摧毀] §f前哨「§e" + (_op.code || _op.idx) + "§f」車隊" + (_reasonZh || "遇襲擊毀") + "，物資箱已散落於（§e" + Math.floor(_wx) + ", " + Math.floor(_wz) + "§f），預計 §e" + Math.round(_respawnCd / 20) + " 秒§f後由主堡重建發車！");
+  };
 
   for (let _i = 0; _i < _st.routes.length; _i++) {
     let _rt = _st.routes[_i];
     if (!_rt) continue;
+    if (!_rt.fsmState) _rt.fsmState = _rt.halted ? "HALTED_SOS" : "TRANSIT_REROUTE";
+    if (_rt.repairSupplies === undefined) _rt.repairSupplies = 32;
+
     let _op = null;
     for (let _j = 0; _j < _ops.length; _j++) {
       if (Number(_ops[_j].idx) === Number(_rt.opIdx)) { _op = _ops[_j]; break; }
     }
-    if (!_op || _op.owner !== "friendly" || !_p.getBoolean("sb_wf_built_" + _op.idx)) continue;
+    if (!_op) continue;
 
     let _ox = _p.contains("sb_wf_x_" + _op.idx) ? _p.getInt("sb_wf_x_" + _op.idx) : Number(_op.x || 0);
-    let _oy = _p.contains("sb_wf_y_" + _op.idx) ? _p.getInt("sb_wf_y_" + _op.idx) : 64;
+    let _oy = _p.contains("sb_wf_y_" + _op.idx) ? _p.getInt("sb_wf_y_" + _op.idx) : Number(_op.y || 64);
     let _oz = _p.contains("sb_wf_z_" + _op.idx) ? _p.getInt("sb_wf_z_" + _op.idx) : Number(_op.z || 0);
+    let _opToken = "op_" + _op.idx;
+    let _opFriendlyAndBuilt = (_op.owner === "friendly" && _p.getBoolean("sb_wf_built_" + _op.idx));
 
-    let _connected = _sb_m3IsRouteConnected(_p, _topo, ["base_north", "base_south", "base_east", "base_west", "base_se", "base_center"], "op_" + _op.idx);
-    let _frac = Math.max(0.0, Math.min(1.0, Number(_rt.prog || 0) / 100.0));
-    let _cx = Math.floor(_hqX + (_ox - _hqX) * _frac);
-    let _cz = Math.floor(_hqZ + (_oz - _hqZ) * _frac);
-    let _cy = Math.floor(_hqY + (_oy - _hqY) * _frac) + 1;
-
-    if (!_connected) {
-      _rt.halted = true;
-      _haltedCount++;
-      if (_rt.sosUntil <= _now) {
-        _rt.sosUntil = _now + 2400; // 120s SOS countdown
-        _srv.tell("§c§l[車隊受阻求援] §f通往前哨「§e" + (_op.code || _op.idx) + "§f」公路中斷，武裝車隊已原地煞停部署護盾（120 秒倒數）！");
+    // State 4: DESTROYED_RESPAWN
+    if (_rt.fsmState === "DESTROYED_RESPAWN") {
+      if (_Br && _rt.materialized && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+        try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcR) {}
       }
+      _rt.materialized = false;
+      if (_now >= Number(_rt.respawnAt || 0) && _opFriendlyAndBuilt) {
+        _rt.fsmState = "TRANSIT_REROUTE";
+        _rt.prog = 0;
+        _rt.repairSupplies = 32;
+        _rt.halted = false;
+        _rt.sosUntil = 0;
+        _rt.x = _hqX;
+        _rt.y = _hqY + 1;
+        _rt.z = _hqZ;
+        _srv.tell("§b[後勤車隊重建出發] §f前往前哨「§e" + (_op.code || _op.idx) + "§f」的新編制車隊已自基地發車！");
+      } else {
+        _radarConvoys.push({ id: String(_op.idx), opIdx: _op.idx, state: "DESTROYED_RESPAWN", fsmState: "DESTROYED_RESPAWN", x: Math.round(_rt.x || _hqX), z: Math.round(_rt.z || _hqZ), prog: 0 });
+        continue;
+      }
+    }
+
+    // If destination fell to enemy -> safe HALTED_SOS
+    if (!_opFriendlyAndBuilt) {
+      if (_rt.fsmState !== "HALTED_SOS") {
+        _rt.fsmState = "HALTED_SOS";
+        _rt.halted = true;
+        _srv.tell("§c[車隊緊急煞停 SOS] §f目的地前哨「§e" + (_op.code || _op.idx) + "§f」已失守，車隊就地待命！");
+      }
+      if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+        try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcF) {}
+        _rt.materialized = false;
+      }
+      _haltedCount++;
+      _radarConvoys.push({ id: String(_op.idx), opIdx: _op.idx, state: "HALTED_SOS", fsmState: "HALTED_SOS", x: Math.round(_rt.x || _hqX), z: Math.round(_rt.z || _hqZ), prog: Number(_rt.prog || 0) });
       continue;
     }
 
-    if (_mode === "background_direct") {
-      // Mode 3: timer delivery with zero mid-road ambush spawns
-      if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
-        try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc) {}
-      }
-      _rt.halted = false;
-      _rt.sosUntil = 0;
-      _rt.prog = Number(_rt.prog || 0) + 10;
-    } else {
-      // Mode 1: armed_escort (spawns & drives physical sb_convoy_unit when loaded; clean virtual fallback when unloaded)
-      let _chunkLoaded = false;
-      try { _chunkLoaded = _lvl.isLoaded(new _Pos(_cx, _cy, _cz)); } catch (_eCl) {}
-      if (_chunkLoaded && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
-        try {
-          _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _cx + 0.5, _cy, _cz + 0.5, _ox + 0.5, _oz + 0.5, 1.18);
-        } catch (_eScv) {}
-      }
-      if (_chunkLoaded && _Hot && _AABB && _Living) {
-        let _nearHostiles = [];
-        try {
-          let _ents = _lvl.getEntitiesOfClass(_Living, new _AABB(_cx - 22, _cy - 10, _cz - 22, _cx + 22, _cy + 14, _cz + 22));
-          for (let _ei = 0; _ei < _ents.size(); _ei++) {
-            let _e = _ents.get(_ei);
-            if (_Hot.isHostileEnemy(_e)) _nearHostiles.push(_e);
-          }
-        } catch (_eH) {}
+    // Compute intact Dijkstra route (and repairable route if engineer convoy unlocked)
+    let _intactPath = _sb_m5FindConvoyDijkstraPath(_p, _topo, _dmgInfo.byEdge, _opToken, false);
+    let _repairPath = (!_intactPath && _engUnlocked)
+      ? _sb_m5FindConvoyDijkstraPath(_p, _topo, _dmgInfo.byEdge, _opToken, true)
+      : null;
+    let _activePath = _intactPath || _repairPath;
+    let _sample = _sb_m5SampleConvoyRoutePosition(
+      _p, _topo, _activePath,
+      Number(_rt.prog || 0) / 100.0,
+      { x: _hqX, y: _hqY, z: _hqZ },
+      { x: _ox, y: _oy, z: _oz }
+    );
+    _rt.x = _sample.x;
+    _rt.y = _sample.y;
+    _rt.z = _sample.z;
+    let _cx = Math.floor(_rt.x);
+    let _cy = Math.floor(_rt.y);
+    let _cz = Math.floor(_rt.z);
+    let _minPlDist = _minPlayerDistTo(_rt.x, _rt.z);
 
-        if (_nearHostiles.length >= 3) {
-          // Real ambush squad: brake + deploy shield + 120s SOS
-          if (!_rt.halted) {
-            _rt.halted = true;
-            _rt.sosUntil = _now + 2400;
-            _srv.runCommandSilent("particle minecraft:enchanted_hit " + _cx + " " + (_cy + 1) + " " + _cz + " 3 1.5 3 0.05 25 normal");
-            _srv.tell("§c§l[武裝車隊遇襲 SOS] §f前哨「§e" + (_op.code || _op.idx) + "§f」補給車隊遭敵伏擊隊攔截！已部署防禦護盾，請於 §e120 秒§f內馳援！");
+    // Check if materialized physical unit died in combat while near players
+    if (_rt.materialized && _minPlDist <= 112.0 && (_now - Number(_rt.spawnTick || 0)) >= 40) {
+      let _posChk = new _Pos(_cx, _cy, _cz);
+      let _loadedChk = false;
+      try { _loadedChk = _lvl.isLoaded(_posChk); } catch (_eLc) {}
+      if (_loadedChk && !_alivePhysicalById[String(_op.idx)]) {
+        _enterDestroyedRespawn(_rt, _op, _rt.x, _rt.y, _rt.z, "於交火中陣亡");
+        _radarConvoys.push({ id: String(_op.idx), opIdx: _op.idx, state: "DESTROYED_RESPAWN", fsmState: "DESTROYED_RESPAWN", x: _cx, z: _cz, prog: 0 });
+        continue;
+      }
+    }
+
+    // Graph connectivity transitions:
+    if (_intactPath) {
+      let _newKey = _intactPath.edges.map(function (_pe) { return _pe.key; }).join(">");
+      if (_rt.lastPathKey && _rt.lastPathKey !== _newKey && _rt.fsmState === "TRANSIT_REROUTE") {
+        _srv.tell("§e[車隊自動改道] §f偵測前方路段受損，前哨「§e" + (_op.code || _op.idx) + "§f」車隊已繞行完好公路前進！");
+      }
+      _rt.lastPathKey = _newKey;
+      _rt.blockedEdgeKey = "";
+      if (_rt.fsmState === "ENGINEER_REPAIR") {
+        _rt.fsmState = "TRANSIT_REROUTE";
+      } else if (_rt.fsmState === "HALTED_SOS" && !_rt.ambushHalted) {
+        _rt.fsmState = "TRANSIT_REROUTE";
+        _rt.halted = false;
+        _rt.sosUntil = 0;
+      }
+    } else if (_engUnlocked && _repairPath && _repairPath.blockedEdgeKey && Number(_rt.repairSupplies || 0) > 0) {
+      if (_rt.fsmState !== "ENGINEER_REPAIR") {
+        _rt.fsmState = "ENGINEER_REPAIR";
+        _rt.blockedEdgeKey = _repairPath.blockedEdgeKey;
+        _rt.halted = false;
+        _rt.sosUntil = 0;
+        _rt.ambushHalted = false;
+        _srv.tell("§b[工程車隊搶修啟動] §f前哨「§e" + (_op.code || _op.idx) + "§f」車隊偵測斷路 §e" + _rt.blockedEdgeKey + "§f，已耗材就地搶通！");
+      }
+    } else {
+      // No intact path (and either not engineer or no repairable path / out of supplies) -> HALTED_SOS
+      _rt.fsmState = "HALTED_SOS";
+      _rt.halted = true;
+      _haltedCount++;
+      if (Number(_rt.sosUntil || 0) <= _now) {
+        _rt.sosUntil = _now + 2400;
+        _srv.tell("§c§l[車隊受阻求援 HALTED_SOS] §f通往前哨「§e" + (_op.code || _op.idx) + "§f」所有公路皆已中斷受損，車隊已煞停部署護盾（等待搶修或工程車隊）！");
+      }
+    }
+
+    // State 3: ENGINEER_REPAIR execution
+    if (_rt.fsmState === "ENGINEER_REPAIR") {
+      let _blkEdge = _rt.blockedEdgeKey || (_repairPath ? _repairPath.blockedEdgeKey : "");
+      let _edgeDmgList = (_blkEdge && _dmgInfo.byEdge[_blkEdge]) ? _dmgInfo.byEdge[_blkEdge] : [];
+      if (_edgeDmgList.length > 0 && Number(_rt.repairSupplies || 0) > 0) {
+        let _batchMax = Math.min(4, _edgeDmgList.length);
+        let _fixedHere = 0;
+        for (let _di = 0; _di < _batchMax; _di++) {
+          let _dEntry = _edgeDmgList[_di];
+          if (_sb_m5RestoreDamagedEntryForConvoy(_srv, _lvl, _topo, _dEntry)) {
+            if (_Store && typeof _Store.removeDamagedBlock === "function") {
+              _Store.removeDamagedBlock(Math.floor(Number(_dEntry.x)), Math.floor(Number(_dEntry.y)), Math.floor(Number(_dEntry.z)));
+            }
+            _fixedHere++;
           }
+        }
+        if (_fixedHere > 0) {
+          _rt.repairSupplies = Math.max(0, Number(_rt.repairSupplies || 0) - 1);
+          if (_Store && typeof _Store.syncDamagedGhostsToClients === "function") {
+            try { _Store.syncDamagedGhostsToClients(_lvl); } catch (_eSdg) {}
+          }
+        }
+        // Re-check if all damaged blocks on _blkEdge are cleared
+        let _remEdgeDmg = 0;
+        if (_Store && typeof _Store.getDamagedCoordsForEdge === "function") {
+          try {
+            let _remArr = JSON.parse(String(_Store.getDamagedCoordsForEdge(_blkEdge, 4) || "[]"));
+            _remEdgeDmg = Array.isArray(_remArr) ? _remArr.length : 0;
+          } catch (_eRemE) {}
+        }
+        if (_remEdgeDmg === 0) {
+          _sb_m5ClearEdgeSeveredInStore(_p, _blkEdge);
+          _rt.fsmState = "TRANSIT_REROUTE";
+          _rt.blockedEdgeKey = "";
+          _srv.tell("§a[工程車隊搶通完成] §f路段 §e" + _blkEdge + "§f 已全部修復，車隊恢復前往「" + (_op.code || _op.idx) + "」！");
+        } else if (Number(_rt.repairSupplies || 0) <= 0) {
+          _rt.fsmState = "HALTED_SOS";
+          _rt.halted = true;
           _haltedCount++;
-          if (_rt.sosUntil > 0 && _now >= _rt.sosUntil) {
-            if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
-              try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc2) {}
+          _srv.tell("§e[工程車隊補給耗盡] §f隨車修復料件耗盡，車隊轉入原地待援！");
+        }
+      } else {
+        // Edge marked severed without remaining damaged_blueprints
+        if (_blkEdge) _sb_m5ClearEdgeSeveredInStore(_p, _blkEdge);
+        _rt.fsmState = "TRANSIT_REROUTE";
+        _rt.blockedEdgeKey = "";
+      }
+    }
+
+    // Hybrid <=112m Materialization & >128m Hysteresis Devirtualization
+    if (_mode === "background_direct") {
+      if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+        try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcBg) {}
+        _rt.materialized = false;
+      }
+    } else {
+      if (!_rt.materialized && _minPlDist <= 112.0) {
+        let _chunkLoaded = false;
+        try { _chunkLoaded = _lvl.isLoaded(new _Pos(_cx, _cy, _cz)); } catch (_eClM) {}
+        if (_chunkLoaded && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
+          try {
+            let _entSp = _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.18);
+            if (_entSp) {
+              _rt.materialized = true;
+              _rt.spawnTick = _now;
             }
-            // Convoy overrun: drop intact physical crates on road
-            if (_Br) {
-              _Br.spawnProtectedCrateItem(_lvl, _cx + 0.5, _cy + 0.5, _cz + 0.5, "starfall_bastion:ammo_supply_crate");
-              _Br.spawnProtectedCrateItem(_lvl, _cx + 1.2, _cy + 0.5, _cz + 0.5, "starfall_bastion:medical_supply_crate");
-            }
-            _rt.prog = 0;
+          } catch (_eScvM) {}
+        }
+      } else if (_rt.materialized && _minPlDist > 128.0) {
+        if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+          try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcHy) {}
+        }
+        _rt.materialized = false;
+      } else if (_rt.materialized && _rt.fsmState !== "HALTED_SOS") {
+        let _chunkLoaded2 = false;
+        try { _chunkLoaded2 = _lvl.isLoaded(new _Pos(_cx, _cy, _cz)); } catch (_eCl2) {}
+        if (_chunkLoaded2 && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
+          try {
+            _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.18);
+          } catch (_eScv2) {}
+        }
+      }
+    }
+
+    // Devirtualized (>128m) ambush timeout / recovery handling
+    if (!_rt.materialized && _rt.ambushHalted) {
+      if (Number(_rt.sosUntil || 0) > 0 && _now >= Number(_rt.sosUntil || 0)) {
+        _enterDestroyedRespawn(_rt, _op, _rt.x, _rt.y, _rt.z, "遇伏失聯超時被擊毀");
+        _radarConvoys.push({ id: String(_op.idx), opIdx: _op.idx, state: "DESTROYED_RESPAWN", fsmState: "DESTROYED_RESPAWN", x: _cx, z: _cz, prog: 0 });
+        continue;
+      } else if (Number(_rt.sosUntil || 0) <= 0) {
+        _rt.ambushHalted = false;
+        if (_intactPath) {
+          _rt.fsmState = "TRANSIT_REROUTE";
+          _rt.halted = false;
+        }
+      }
+    }
+
+    // Physical ambush combat check when materialized
+    if (_rt.materialized && _Hot && _AABB && _Living) {
+      let _nearHostiles = [];
+      try {
+        let _ents = _lvl.getEntitiesOfClass(_Living, new _AABB(_cx - 22, _cy - 10, _cz - 22, _cx + 22, _cy + 14, _cz + 22));
+        for (let _ei = 0; _ei < _ents.size(); _ei++) {
+          let _e = _ents.get(_ei);
+          if (_Hot.isHostileEnemy(_e)) _nearHostiles.push(_e);
+        }
+      } catch (_eH) {}
+
+      if (_nearHostiles.length >= 3) {
+        if (!_rt.ambushHalted) {
+          _rt.ambushHalted = true;
+          _rt.fsmState = "HALTED_SOS";
+          _rt.halted = true;
+          _rt.sosUntil = _now + 2400;
+          _srv.runCommandSilent("particle minecraft:enchanted_hit " + _cx + " " + (_cy + 1) + " " + _cz + " 3 1.5 3 0.05 25 normal");
+          _srv.tell("§c§l[武裝車隊遇襲 SOS] §f前哨「§e" + (_op.code || _op.idx) + "§f」補給車隊遭敵伏擊隊攔截！已部署防禦護盾，請於 §e120 秒§f內馳援！");
+        }
+        _haltedCount++;
+        if (_rt.sosUntil > 0 && _now >= _rt.sosUntil) {
+          _enterDestroyedRespawn(_rt, _op, _rt.x, _rt.y, _rt.z, "遇伏超時未解圍被擊毀");
+          _radarConvoys.push({ id: String(_op.idx), opIdx: _op.idx, state: "DESTROYED_RESPAWN", fsmState: "DESTROYED_RESPAWN", x: _cx, z: _cz, prog: 0 });
+          continue;
+        }
+        _radarConvoys.push({ id: String(_op.idx), opIdx: _op.idx, state: "HALTED_SOS", fsmState: "HALTED_SOS", x: _cx, z: _cz, prog: Number(_rt.prog || 0) });
+        continue;
+      } else {
+        if (_rt.ambushHalted) {
+          _rt.ambushHalted = false;
+          if (_intactPath) {
+            _rt.fsmState = "TRANSIT_REROUTE";
             _rt.halted = false;
             _rt.sosUntil = 0;
-            _srv.tell("§4[補給車隊遭摧毀] §f護航車隊被擊毀，完好物資箱已散落於路旁（§e" + _cx + ", " + _cz + "§f）等待搶救回收！");
           }
-          continue;
-        } else if (_nearHostiles.length > 0) {
-          // Roof MG clears stray minor mobs without stopping!
+        }
+        if (_nearHostiles.length > 0) {
           for (let _si = 0; _si < _nearHostiles.length; _si++) {
             try { _nearHostiles[_si].hurt(_lvl.damageSources().generic(), 12.0); } catch (_eMg) {}
           }
           _srv.runCommandSilent("playsound minecraft:entity.iron_golem.attack master @a " + _cx + " " + _cy + " " + _cz + " 0.7 1.1");
         }
       }
-      _rt.halted = false;
-      _rt.sosUntil = 0;
-      _rt.prog = Number(_rt.prog || 0) + 8;
     }
 
-    if (_rt.prog >= 100) {
-      if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
-        try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc3) {}
-      }
-      _rt.prog = 0;
-      let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
-      if (_curUp < 95) {
-        _sb_m3RefillOutpostUpkeep(_srv, _p, _op, Math.min(100, _curUp + 35), "AI 後勤車隊運補");
+    // Advance virtual transit only in TRANSIT_REROUTE
+    if (_rt.fsmState === "TRANSIT_REROUTE") {
+      _rt.halted = false;
+      _rt.sosUntil = 0;
+      let _stepProg = (_mode === "background_direct") ? 10 : 8;
+      _rt.prog = Number(_rt.prog || 0) + _stepProg;
+      if (_rt.prog >= 100) {
+        if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+          try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc3) {}
+          _rt.materialized = false;
+        }
+        _rt.prog = 0;
+        _rt.repairSupplies = 32;
+        let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
+        if (_curUp < 95) {
+          _sb_m3RefillOutpostUpkeep(_srv, _p, _op, Math.min(100, _curUp + 35), "AI 後勤車隊運補");
+        }
       }
     }
+
+    _radarConvoys.push({
+      id: String(_op.idx),
+      opIdx: _op.idx,
+      state: _rt.fsmState,
+      fsmState: _rt.fsmState,
+      x: Math.round(_rt.x),
+      y: Math.round(_rt.y),
+      z: Math.round(_rt.z),
+      prog: Number(_rt.prog || 0),
+      halted: Boolean(_rt.halted),
+      materialized: Boolean(_rt.materialized)
+    });
   }
 
   _p.putInt("sb_convoy_halted_count", _haltedCount);
-  _sb_m3SaveConvoyState(_p, _st);
+  _sb_m3SaveConvoyState(_p, _st, _radarConvoys);
 
-  // Sync top-HUD corridor/SOS telemetry to online players (fallback if M2 corridor tick is unavailable)
   if (_Holo && typeof _sb_m2GetFrontlineCorridorDistance !== "function") {
     let _pls = _srv.players;
     for (let _pi = 0; _pi < _pls.size(); _pi++) {
@@ -4120,7 +5164,7 @@ function _sb_m3TickAutoRefuelAndTow(_srv, _lvl, _p, _ops, _now) {
     }
   }
 
-  // 3. Complete active remote tow requests (35s timer)
+  // 3. Complete active legacy remote tow requests via StarfallLogisticsBridge.towEmptyVehicleAcrossChunks
   let _rawQ = String(_p.getString("sb_tow_queue_json") || "");
   if (_rawQ && _rawQ.charAt(0) === "[") {
     try {
@@ -4134,18 +5178,11 @@ function _sb_m3TickAutoRefuelAndTow(_srv, _lvl, _p, _ops, _now) {
             _keep.push(_job);
             continue;
           }
-          let _matched = null;
-          for (let _vi = 0; _vi < _vehs.size(); _vi++) {
-            if (_sb_m3EntityUuid(_vehs.get(_vi)) === String(_job.uuid)) {
-              _matched = _vehs.get(_vi);
-              break;
-            }
-          }
-          if (_matched && String(_Br.canRemoteTowVehicle(_lvl, _matched, _now)) === "OK") {
-            _matched.teleportTo(_lvl, _hqX + 16.5, _hqY + 1.0, _hqZ + 16.5, _matched.yRot, 0);
+          let _towRes = String(_Br.towEmptyVehicleAcrossChunks(_lvl, String(_job.uuid || ""), _hqX + 16.5, _hqY + 1.0, _hqZ + 16.5, _now));
+          if (_towRes === "OK") {
             _srv.tell("§a[車庫遠端拖吊完成] §f空載具已安全運抵主堡車場！");
           } else {
-            _srv.tell("§e[車庫拖吊中止] §f目標載具狀態已變更（上車／裝載／交戰或消失），已取消拖吊。");
+            _srv.tell("§e[車庫拖吊中止] §f目標載具狀態已變更（" + _towRes + "），已取消拖吊。");
           }
         }
         _p.putString("sb_tow_queue_json", JSON.stringify(_keep));
@@ -4283,3 +5320,18 @@ ServerEvents.tick(_ev => {
     _sb_m3TickLv4SpaceMiningRockets(_srv, _lvl, _p, _now);
   }
 });
+
+function verify_industry_logistics(_srv, _lvl, _p) {
+  let _storeReady = Boolean(_sb_m5StoreCls());
+  let _bridgeReady = Boolean(_sb_m3BridgeCls());
+  let _towReady = (typeof _SB_TERMINAL_HANDLERS === "object" && typeof _SB_TERMINAL_HANDLERS["garage_tow"] === "function");
+  let _convoyReady = (typeof _sb_m3TickDualModeConvoys === "function") && (typeof _sb_m5FindConvoyDijkstraPath === "function");
+  return {
+    ok: Boolean(_sb_m3IndustryBound && _storeReady && _bridgeReady && _towReady && _convoyReady),
+    industryBound: Boolean(_sb_m3IndustryBound),
+    storeReady: _storeReady,
+    bridgeReady: _bridgeReady,
+    towReady: _towReady,
+    convoyReady: _convoyReady
+  };
+}

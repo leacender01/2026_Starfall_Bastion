@@ -31,10 +31,12 @@ from mock_update_server import MockUpdateServer
 from probe_bridge import (
     PROBE_SRV_FILENAME,
     build_server_probe_js,
+    cancel_chunky_pregen,
     check_rules_file_exists,
     get_local_build_version,
     read_playerrevive_config,
     run_probe,
+    wait_overload_breather,
     wait_until_update_idle,
 )
 from safety import enforce_guardrail_19, is_file, read_json_utf8, read_text_utf8, win_long_path
@@ -119,6 +121,13 @@ def run_tier2_suite(
 
     def _require_real_client() -> None:
         st_chk = run_probe(srv, "state")
+        if use_real_client and int(st_chk.get("playerCount", 0)) < 1:
+            deadline_pl = time.monotonic() + 25.0
+            while time.monotonic() < deadline_pl:
+                time.sleep(0.5)
+                st_chk = run_probe(srv, "state")
+                if int(st_chk.get("playerCount", 0)) >= 1:
+                    break
         if int(st_chk.get("playerCount", 0)) < 1:
             raise RuntimeError("Requires real PrismClientRunner connection (omit --no-real-client)")
 
@@ -278,8 +287,11 @@ def run_tier2_suite(
             return ok, f"rejected={not res['ok']}, coins_unchanged={p1['virtualCopper'] == p0['virtualCopper']}"
 
         def t2_b5() -> tuple[bool, str]:
-            # Skybridge boundary outside active 180m v1.0.0 base/corridor: attempt horizontal placement at surfY + 20
-            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            # Skybridge boundary outside active 180m v1.0.0 base/corridor: confirm Phase 1 first so StarfallCorridorBridge enforces corridor bounds rather than Phase 0 120m ban
+            cancel_chunky_pregen(srv)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+            run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
+            cancel_chunky_pregen(srv)
             st0 = run_probe(srv, "state")
             cx, cz = st0["sb_core_x"], st0["sb_core_z"]
             res = run_probe(srv, f"try_skybridge_place {TEST_PLAYER_P1} {cx + 195} {cz}")
@@ -362,21 +374,23 @@ def run_tier2_suite(
         ]:
             results.append(execute_test_case(tid, feature_ids=["F3", "F8"], tier="T2", area="C", description=desc, fn=fn))
 
-        # ---- Area D: Miners & Economy (F7) ----
+        # ---- Area D: Mining Resource Outposts & Economy (F7) ----
         def t2_d1() -> tuple[bool, str]:
-            # R1_N is ~70m north of core; stand at core (+20m) so distance >30m and call miner without forcedNode
+            # Stand at HQ (+20m) far from any outer mining outpost (>28m) and request non-forced upgrade -> rejected
             run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 20 0 0")
-            res = run_probe(srv, f"miner_call {TEST_PLAYER_P1} \"\" false")
+            res = run_probe(srv, f"mining_op_upgrade {TEST_PLAYER_P1} \"\" false")
             ok = not bool(res["ok"])
-            return ok, f"out_of_range_miner_rejected={ok}"
+            return ok, f"out_of_range_mining_op_rejected={ok}"
 
         def t2_d2() -> tuple[bool, str]:
-            # Upgrade miner R1_E with 0 iron ingots in bag & verify coins are NOT deducted
-            run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_E true")
+            # Attempt paid upgrade on mining outpost with insufficient virtual copper & verify balance atomicity
             run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
-            run_probe(srv, f"add_coins {TEST_PLAYER_P1} 500")
+            p_cur = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            if int(p_cur.get("virtualCopper", 0)) > 0:
+                run_probe(srv, f"charge_coins {TEST_PLAYER_P1} {p_cur['virtualCopper']}")
+            run_probe(srv, f"add_coins {TEST_PLAYER_P1} 5")
             p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
-            res = run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_E false")
+            res = run_probe(srv, f"mining_op_upgrade {TEST_PLAYER_P1} starter false")
             p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             ok = (not bool(res["ok"])) and p1["virtualCopper"] == p0["virtualCopper"]
             return ok, f"rejected={not res['ok']}, coins={p0['virtualCopper']}->{p1['virtualCopper']}"
@@ -434,8 +448,8 @@ def run_tier2_suite(
 
         _area_reset()
         for tid, desc, fn in [
-            ("T2-D1", "Call miner beyond 28m rejects cleanly", t2_d1),
-            ("T2-D2", "Upgrade miner missing materials does not deduct coins (atomicity)", t2_d2),
+            ("T2-D1", "Upgrade mining outpost beyond 28m rejects cleanly", t2_d1),
+            ("T2-D2", "Upgrade mining outpost insufficient copper does not deduct coins (atomicity)", t2_d2),
             ("T2-D3", "chargePlayerCopper over-debit rejects atomically", t2_d3),
             ("T2-D4", "Exact virtual balance debit to 0 succeeds", t2_d4),
             ("T2-D5", "CS Buy Shop blocks physical item at 0 free slots & allows virtual ammo", t2_d5),
@@ -491,12 +505,14 @@ def run_tier2_suite(
             op4_u1 = run_probe(srv, "outpost_info 4")
             uncontested_delta = op4_u1["cap_fp"] - op4_u0["cap_fp"]
             _clear_op4_hostiles()
-            # Outer contested ring (11..14m from outpost core: inside 18m contested ring, safely outside [-8..+8] inner-room lock)
+            # Outer contested ring (14..16m from outpost core: inside 18m contested ring, safely outside [-8..+8] inner-room lock)
             for i in range(6):
                 run_probe(
                     srv,
-                    f"spawn_mob minecraft:husk {op4_0['x'] + 11 + (i % 3)} {op4_0['y'] + 1} {op4_0['z'] + 1 + (i // 3)} sb_cap_defender",
+                    f"spawn_mob minecraft:husk {op4_0['x'] + 14 + (i % 2)} {op4_0['y'] + 1} {op4_0['z'] + 1 + (i // 2)} sb_cap_defender",
                 )
+            srv.rcon_command("execute as @e[tag=sb_cap_defender] run data merge entity @s {NoAI:1b}")
+            srv.rcon_command("effect give @e[tag=sb_cap_defender] minecraft:slowness 30 10 true")
             wait_server_ticks(srv, 1)
             op4_c0 = run_probe(srv, "outpost_info 4")
             run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 2")
@@ -837,7 +853,7 @@ def run_tier2_suite(
             ]
             ok = (
                 opt_ok
-                and (expected_shots == 14)
+                and (expected_shots >= 20)
                 and vqa_vp_ok
                 and id_parity_ok
                 and (len(hud_shots) >= 1)
@@ -1004,6 +1020,7 @@ def run_tier2_suite(
 
         def t2_j1() -> tuple[bool, str]:
             _ensure_j_client()
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
             srv.rcon_command("bastion campaign reset skip_citadel")
             wait_server_ticks(srv, 5)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
@@ -1032,6 +1049,7 @@ def run_tier2_suite(
         def t2_j2() -> tuple[bool, str]:
             # v1.0.0 R4: while HQ core is alive, wipe/death deducts fee & respawns player at core WITHOUT dawn rollback or pause.
             _ensure_j_client()
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
             srv.rcon_command("bastion campaign reset skip_citadel")
             wait_server_ticks(srv, 5)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")

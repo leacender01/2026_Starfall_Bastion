@@ -1,12 +1,18 @@
 package com.starfall.bridge.client;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.starfall.bridge.StarfallHoloNetwork.GhostEntry;
+import com.starfall.bridge.StarfallHoloNetwork.HoloSpurActionPayload;
 import com.starfall.bridge.StarfallHoloNetwork.PlaceHoloWallPayload;
 import com.starfall.bridge.StarfallHoloNetwork.SyncCorridorTelemetryPayload;
 import com.starfall.bridge.StarfallHoloNetwork.SyncDamagedGhostsPayload;
+import com.starfall.bridge.StarfallHoloNetwork.SyncHoloSpursPayload;
 import com.starfall.bridge.StarfallHoloNetwork;
 import com.starfall.bridge.StarfallWallPresets;
 import com.starfall.bridge.StarfallWallPresets.BlockPlacement;
@@ -167,6 +173,19 @@ public final class StarfallHoloBuilderClient {
     private static volatile int activeConvoyHalted = 0;
     private static volatile int aaThreatDist = -1;
 
+    // Create-style Holo Spur Mode state
+    private static boolean holoSpurMode = false;
+    private static BlockPos spurStartPos = null;
+    private static float spurStartYaw = 0.0f;
+    private static BlockPos spurLastEndPos = null;
+    private static long lastSpurValidateMs = 0L;
+    private static volatile String spurPreviewStatus = "NONE";
+    private static volatile String spurErrorZh = "";
+    private static volatile float spurLengthMeters = 0.0f;
+    private static volatile int spurAlloyCost = 0;
+    private static volatile List<BlockPos> spurServerGhosts = List.of();
+    private static volatile List<BlockPos> spurUnfinishedGhosts = List.of();
+
     private StarfallHoloBuilderClient() {
     }
 
@@ -180,6 +199,7 @@ public final class StarfallHoloBuilderClient {
         initialized = true;
         StarfallHoloNetwork.setClientDamagedConsumer(StarfallHoloBuilderClient::applyDamagedGhosts);
         StarfallHoloNetwork.registerCorridorTelemetryConsumer(StarfallHoloBuilderClient::applyCorridorTelemetry);
+        StarfallHoloNetwork.registerHoloSpursConsumer(StarfallHoloBuilderClient::applyHoloSpursSync);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderLevel);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderGui);
         NeoForge.EVENT_BUS.addListener(StarfallHoloBuilderClient::onRenderGuiLayer);
@@ -221,7 +241,91 @@ public final class StarfallHoloBuilderClient {
     }
 
     public static boolean isActive() {
-        return activePreset != null;
+        return activePreset != null || holoSpurMode;
+    }
+
+    public static boolean isHoloSpurMode() {
+        return holoSpurMode;
+    }
+
+    public static void toggleHoloSpurMode() {
+        if (holoSpurMode) {
+            deactivateHoloSpurMode();
+        } else {
+            activateHoloSpurMode();
+        }
+    }
+
+    public static void activateHoloSpurMode() {
+        activePreset = null;
+        holoSpurMode = true;
+        spurStartPos = null;
+        spurLastEndPos = null;
+        spurPreviewStatus = "NONE";
+        spurErrorZh = "";
+        spurLengthMeters = 0.0f;
+        spurAlloyCost = 0;
+        spurServerGhosts = List.of();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            mc.player.displayClientMessage(Component.literal(
+                    "§b[全息戰術支線] §f請瞄準系統道路或支線端點 (6m 內自動切線吸附) §e[右鍵]鎖定起點 → 拖曳終點 → [右鍵]鋪設 0% 骨架"), true);
+        }
+    }
+
+    public static void deactivateHoloSpurMode() {
+        if (holoSpurMode || spurStartPos != null) {
+            holoSpurMode = false;
+            spurStartPos = null;
+            spurLastEndPos = null;
+            spurPreviewStatus = "NONE";
+            spurErrorZh = "";
+            spurLengthMeters = 0.0f;
+            spurAlloyCost = 0;
+            spurServerGhosts = List.of();
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null) {
+                if (mc.getConnection() != null) {
+                    PacketDistributor.sendToServer(new HoloSpurActionPayload("cancel_spur", 0, 0, 0, 0, 0, 0, 0.0f));
+                }
+                mc.player.displayClientMessage(Component.literal("§7[全息戰術支線] 已退出支線設計模式。"), true);
+            }
+        }
+    }
+
+    public static void applyHoloSpursSync(SyncHoloSpursPayload payload) {
+        if (payload == null) return;
+        spurPreviewStatus = payload.previewStatus() == null ? "NONE" : payload.previewStatus();
+        spurErrorZh = payload.errorZh() == null ? "" : payload.errorZh();
+        spurLengthMeters = payload.lengthMeters();
+        spurAlloyCost = Math.max(0, payload.alloyCost());
+        spurServerGhosts = payload.ghostPositions() == null ? List.of() : List.copyOf(payload.ghostPositions());
+
+        List<BlockPos> unfinished = new ArrayList<>();
+        String sJson = payload.spursJson();
+        if (sJson != null && !sJson.isEmpty() && sJson.startsWith("[")) {
+            try {
+                JsonArray arr = JsonParser.parseString(sJson).getAsJsonArray();
+                for (JsonElement el : arr) {
+                    if (el == null || !el.isJsonObject()) continue;
+                    JsonObject sp = el.getAsJsonObject();
+                    int prog = sp.has("progress") ? sp.get("progress").getAsInt() : 100;
+                    if (prog >= 100) continue;
+                    if (sp.has("blocks") && sp.get("blocks").isJsonArray()) {
+                        for (JsonElement bel : sp.getAsJsonArray("blocks")) {
+                            if (bel != null && bel.isJsonObject()) {
+                                JsonObject b = bel.getAsJsonObject();
+                                if (b.has("x") && b.has("y") && b.has("z")) {
+                                    unfinished.add(new BlockPos(b.get("x").getAsInt(), b.get("y").getAsInt(), b.get("z").getAsInt()));
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        spurUnfinishedGhosts = List.copyOf(unfinished);
     }
 
     public static boolean hasDamagedGhosts() {
@@ -272,7 +376,68 @@ public final class StarfallHoloBuilderClient {
         return st;
     }
 
+    private static BlockPos computeSpurAimPos(Minecraft mc) {
+        if (mc == null || mc.player == null || mc.level == null) return null;
+        HitResult hr = mc.player.pick(64.0, 0.0F, false);
+        if (hr != null && hr.getType() == HitResult.Type.BLOCK) {
+            BlockHitResult bhr = (BlockHitResult) hr;
+            return (bhr.getDirection() == Direction.UP) ? bhr.getBlockPos() : bhr.getBlockPos().relative(bhr.getDirection());
+        }
+        Vec3 eye = mc.player.getEyePosition();
+        Vec3 look = mc.player.getLookAngle();
+        Vec3 pt = eye.add(look.scale(24.0));
+        return BlockPos.containing(pt.x, mc.player.getY(), pt.z);
+    }
+
+    private static List<BlockPos> computeLocalSplinePreview(BlockPos start, float startYawDeg, BlockPos end) {
+        if (start == null || end == null) return List.of();
+        double dx = end.getX() - start.getX();
+        double dz = end.getZ() - start.getZ();
+        double dist = Math.hypot(dx, dz);
+        if (dist < 1.0) return List.of(start);
+        double rad = Math.toRadians(startYawDeg);
+        double tx = -Math.sin(rad);
+        double tz = Math.cos(rad);
+        double handle = Math.min(24.0, dist * 0.38);
+        double p0x = start.getX(), p0y = start.getY(), p0z = start.getZ();
+        double p1x = p0x + tx * handle, p1y = p0y, p1z = p0z + tz * handle;
+        double p3x = end.getX(), p3y = end.getY(), p3z = end.getZ();
+        double p2x = p3x - (dx / dist) * handle, p2y = p3y, p2z = p3z - (dz / dist) * handle;
+
+        int steps = Math.max(8, Math.min(180, (int) Math.ceil(dist * 1.4)));
+        List<BlockPos> out = new ArrayList<>(steps * 3);
+        java.util.HashSet<Long> seen = new java.util.HashSet<>();
+        for (int i = 0; i <= steps; i++) {
+            double t = (double) i / (double) steps;
+            double u = 1.0 - t;
+            double b0 = u * u * u;
+            double b1 = 3 * u * u * t;
+            double b2 = 3 * u * t * t;
+            double b3 = t * t * t;
+            double cx = b0 * p0x + b1 * p1x + b2 * p2x + b3 * p3x;
+            double cy = b0 * p0y + b1 * p1y + b2 * p2y + b3 * p3y;
+            double cz = b0 * p0z + b1 * p1z + b2 * p2z + b3 * p3z;
+            double dxdt = 3 * u * u * (p1x - p0x) + 6 * u * t * (p2x - p1x) + 3 * t * t * (p3x - p2x);
+            double dzdt = 3 * u * u * (p1z - p0z) + 6 * u * t * (p2z - p1z) + 3 * t * t * (p3z - p2z);
+            double dLen = Math.hypot(dxdt, dzdt);
+            double nx = dLen > 0.001 ? (-dzdt / dLen) : 0.0;
+            double nz = dLen > 0.001 ? (dxdt / dLen) : 1.0;
+            int iy = (int) Math.round(cy);
+            for (int w = -1; w <= 1; w++) {
+                int bx = (int) Math.round(cx + nx * w);
+                int bz = (int) Math.round(cz + nz * w);
+                BlockPos bp = new BlockPos(bx, iy, bz);
+                if (seen.add(bp.asLong())) {
+                    out.add(bp);
+                }
+            }
+        }
+        return out;
+    }
+
     public static void activate(WallPreset preset) {
+        holoSpurMode = false;
+        spurStartPos = null;
         activePreset = preset;
         yOffset = 0;
         airAimDist = 8;
@@ -352,6 +517,11 @@ public final class StarfallHoloBuilderClient {
 
     private static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         activePreset = null;
+        holoSpurMode = false;
+        spurStartPos = null;
+        spurLastEndPos = null;
+        spurServerGhosts = List.of();
+        spurUnfinishedGhosts = List.of();
         damagedGhosts = List.of();
         damagedEstimatedCost = 0L;
         damagedExpiresAtMs = 0L;
@@ -363,6 +533,26 @@ public final class StarfallHoloBuilderClient {
         if (!damagedGhosts.isEmpty() && damagedExpiresAtMs > 0L && System.currentTimeMillis() > damagedExpiresAtMs) {
             damagedGhosts = List.of();
             damagedEstimatedCost = 0L;
+        }
+        if (holoSpurMode) {
+            if (mc.player == null || mc.level == null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) {
+                holoSpurMode = false;
+                spurStartPos = null;
+            } else if (spurStartPos != null && mc.screen == null) {
+                BlockPos aim = computeSpurAimPos(mc);
+                long nowMs = System.currentTimeMillis();
+                if (aim != null && (!aim.equals(spurLastEndPos) || (nowMs - lastSpurValidateMs) >= 400L)
+                        && (nowMs - lastSpurValidateMs) >= 140L) {
+                    spurLastEndPos = aim;
+                    lastSpurValidateMs = nowMs;
+                    PacketDistributor.sendToServer(new HoloSpurActionPayload(
+                            "validate_preview",
+                            spurStartPos.getX(), spurStartPos.getY(), spurStartPos.getZ(),
+                            aim.getX(), aim.getY(), aim.getZ(),
+                            spurStartYaw
+                    ));
+                }
+            }
         }
         if (activePreset == null) return;
         if (mc.options != null && mc.options.keyPlayerList != null) {
@@ -406,9 +596,12 @@ public final class StarfallHoloBuilderClient {
         if (mc.player == null || mc.level == null) return;
 
         boolean hasWall = (activePreset != null && StarfallRadialClient.isHoldingRepairHammer(mc.player));
+        boolean hasSpur = (holoSpurMode && StarfallRadialClient.isHoldingRepairHammer(mc.player));
+        List<BlockPos> unfinishedSpurs = spurUnfinishedGhosts;
+        boolean hasUnfinishedSpur = (unfinishedSpurs != null && !unfinishedSpurs.isEmpty());
         List<DamagedGhost> dmgList = damagedGhosts;
         boolean hasDamaged = (dmgList != null && !dmgList.isEmpty());
-        if (!hasWall && !hasDamaged) return;
+        if (!hasWall && !hasSpur && !hasUnfinishedSpur && !hasDamaged) return;
 
         Vec3 cam = event.getCamera().getPosition();
         PoseStack ps = event.getPoseStack();
@@ -464,7 +657,54 @@ public final class StarfallHoloBuilderClient {
             }
         }
 
-        // 2. Render actual translucent 3D block models for damaged perimeter/bridge blocks
+        // 2. Render Create-style Holo Spur spline preview & unfinished spurs
+        if (hasSpur) {
+            BlockPos aim = computeSpurAimPos(mc);
+            List<BlockPos> previewList;
+            if (spurStartPos == null) {
+                previewList = aim != null ? List.of(aim) : List.of();
+            } else if (!spurServerGhosts.isEmpty()) {
+                previewList = spurServerGhosts;
+            } else if (aim != null) {
+                previewList = computeLocalSplinePreview(spurStartPos, spurStartYaw, aim);
+            } else {
+                previewList = List.of();
+            }
+
+            boolean invalid = spurStartPos != null && !"NONE".equals(spurPreviewStatus) && !"OK".equals(spurPreviewStatus);
+            VertexConsumer rawTrans = buf.getBuffer(RenderType.translucent());
+            VertexConsumer spurVc = invalid
+                    ? new GhostAlphaVertexConsumer(rawTrans, 1.00F, 0.28F, 0.28F, 0.62F)
+                    : new GhostAlphaVertexConsumer(rawTrans, 0.25F, 0.94F, 0.88F, 0.58F);
+            BlockState slabSt = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
+            for (int i = 0; i < previewList.size(); i++) {
+                renderBlockModelGhost(ps, brd, spurVc, previewList.get(i), slabSt, 1.0F, 1.0F, 1.0F);
+            }
+            buf.endBatch(RenderType.translucent());
+
+            if (invalid && !previewList.isEmpty()) {
+                VertexConsumer lineVc = buf.getBuffer(RenderType.lines());
+                int step = Math.max(1, previewList.size() / 48);
+                for (int i = 0; i < previewList.size(); i += step) {
+                    BlockPos bp = previewList.get(i);
+                    LevelRenderer.renderLineBox(ps, lineVc, bp.getX() + 0.02, bp.getY() + 0.02, bp.getZ() + 0.02,
+                            bp.getX() + 0.98, bp.getY() + 0.98, bp.getZ() + 0.98, 1.0F, 0.2F, 0.2F, 0.95F);
+                }
+                buf.endBatch(RenderType.lines());
+            }
+        }
+
+        if (hasUnfinishedSpur) {
+            VertexConsumer rawTrans = buf.getBuffer(RenderType.translucent());
+            VertexConsumer unfVc = new GhostAlphaVertexConsumer(rawTrans, 1.00F, 0.68F, 0.24F, 0.48F);
+            BlockState frameSt = Blocks.SCAFFOLDING.defaultBlockState();
+            for (int i = 0; i < unfinishedSpurs.size() && i < 256; i++) {
+                renderBlockModelGhost(ps, brd, unfVc, unfinishedSpurs.get(i), frameSt, 1.0F, 1.0F, 1.0F);
+            }
+            buf.endBatch(RenderType.translucent());
+        }
+
+        // 3. Render actual translucent 3D block models for damaged perimeter/bridge blocks
         if (hasDamaged) {
             float pulse = 0.50F + 0.16F * (float) Math.sin((System.currentTimeMillis() % 2000L) / 2000.0 * Math.PI * 2.0);
             VertexConsumer rawTrans = buf.getBuffer(RenderType.translucent());
@@ -498,6 +738,11 @@ public final class StarfallHoloBuilderClient {
             int dw = dBounds[1];
             StarfallCelesTheme.drawHudBox(gg, dx, dy, dw, 16, StarfallCelesTheme.ACCENT);
             gg.drawCenteredString(mc.font, StarfallHudClient.trimToWidth(mc.font, dText, dw - 12), dx + dw / 2, dy + 4, StarfallCelesTheme.TEXT_BRIGHT);
+        }
+
+        if (holoSpurMode && StarfallRadialClient.isHoldingRepairHammer(mc.player)) {
+            renderHoloSpurHud(mc, gg, sw, sh);
+            return;
         }
 
         if (activePreset == null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) return;
@@ -545,12 +790,73 @@ public final class StarfallHoloBuilderClient {
         }
     }
 
+    private static void renderHoloSpurHud(Minecraft mc, GuiGraphics gg, int sw, int sh) {
+        BlockPos aim = computeSpurAimPos(mc);
+        double localLen = (spurStartPos != null && aim != null)
+                ? Math.sqrt(spurStartPos.distSqr(aim))
+                : 0.0;
+        double dispLen = spurLengthMeters > 0.1f ? spurLengthMeters : localLen;
+        int dispCost = spurAlloyCost > 0 ? spurAlloyCost : Math.max(2, (int) Math.ceil(dispLen / 8.0));
+
+        boolean isErr = spurStartPos != null && !"NONE".equals(spurPreviewStatus) && !"OK".equals(spurPreviewStatus);
+        String statusStr;
+        if (spurStartPos == null) {
+            statusStr = "§e請瞄準道路/支線端點 (6m 切線吸附)";
+        } else if (isErr) {
+            statusStr = "§c✖ " + (spurErrorZh.isEmpty() ? spurPreviewStatus : spurErrorZh);
+        } else {
+            statusStr = "§a✔ 路徑有效";
+        }
+        String line1 = String.format("§b§l[全息戰術支線] §f長度 %.1fm §7| §e預估 %d 精煉合金 §7| %s",
+                dispLen, dispCost, statusStr);
+        String line2 = (spurStartPos == null)
+                ? "§a[右鍵] §f鎖定支線起點   §c[左鍵 / ESC] §f退出支線模式"
+                : "§a[右鍵] §f確認鋪設 0% 支線骨架   §e[Shift+右鍵] §f重選起點   §c[左鍵 / ESC] §f取消";
+
+        int holoBottomY = StarfallHudClient.getHoloBuilderBottomY(mc, sh);
+        int prelimTopY = holoBottomY - 32;
+        int maxAllowedW = StarfallHudClient.computeBottomCenterBounds(sw, prelimTopY, sw)[1];
+        int rawTextW = Math.max(mc.font.width(line1), mc.font.width(line2));
+        float ts = (sw < 700) ? 0.78F : 1.0F;
+        if (Math.round(rawTextW * ts) + 20 > maxAllowedW) {
+            ts = Math.max(0.56F, (float) (maxAllowedW - 20) / (float) Math.max(1, rawTextW));
+        }
+        int desiredW = Math.min(maxAllowedW, Math.round(rawTextW * ts) + 20);
+        int h = (ts < 0.90F) ? 28 : 32;
+        int y = holoBottomY - h;
+        int[] hBounds = StarfallHudClient.computeBottomCenterBounds(sw, y, desiredW);
+        int x = hBounds[0];
+        int w = hBounds[1];
+        float centerX = x + w * 0.5F;
+        int maxScaledW = Math.max(40, Math.round((w - 12) / ts));
+        String dLine1 = StarfallHudClient.trimToWidth(mc.font, line1, maxScaledW);
+        String dLine2 = StarfallHudClient.trimToWidth(mc.font, line2, maxScaledW);
+
+        StarfallCelesTheme.drawHudBox(gg, x, y, w, h, isErr ? StarfallCelesTheme.RED : StarfallCelesTheme.CYAN_INFO);
+        if (ts < 0.99F) {
+            gg.pose().pushPose();
+            gg.pose().scale(ts, ts, 1.0F);
+            gg.drawCenteredString(mc.font, dLine1, Math.round(centerX / ts), Math.round((y + 5) / ts), StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawCenteredString(mc.font, dLine2, Math.round(centerX / ts), Math.round((y + 15) / ts), StarfallCelesTheme.TEXT);
+            gg.pose().popPose();
+        } else {
+            gg.drawCenteredString(mc.font, dLine1, Math.round(centerX), y + 6, StarfallCelesTheme.TEXT_BRIGHT);
+            gg.drawCenteredString(mc.font, dLine2, Math.round(centerX), y + 18, StarfallCelesTheme.TEXT);
+        }
+    }
+
     private static void onKeyInput(InputEvent.Key event) {
-        if (activePreset == null || event.getAction() != GLFW.GLFW_PRESS) return;
+        if (event.getAction() != GLFW.GLFW_PRESS) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) return;
-
         int key = event.getKey();
+        if (holoSpurMode) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
+                deactivateHoloSpurMode();
+            }
+            return;
+        }
+        if (activePreset == null) return;
         if (key == GLFW.GLFW_KEY_R) {
             rotSteps = (rotSteps + 1) & 3;
             playClick(mc);
@@ -599,9 +905,57 @@ public final class StarfallHoloBuilderClient {
     }
 
     private static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
-        if (activePreset == null) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null || !StarfallRadialClient.isHoldingRepairHammer(mc.player)) return;
+
+        if (holoSpurMode) {
+            if (event.isUseItem()) {
+                event.setCanceled(true);
+                event.setSwingHand(true);
+                BlockPos aim = computeSpurAimPos(mc);
+                if (aim == null) return;
+                if (mc.player.isShiftKeyDown() && spurStartPos != null) {
+                    spurStartPos = null;
+                    spurLastEndPos = null;
+                    spurPreviewStatus = "NONE";
+                    spurErrorZh = "";
+                    spurServerGhosts = List.of();
+                    playClick(mc);
+                    return;
+                }
+                if (spurStartPos == null) {
+                    spurStartPos = aim;
+                    spurStartYaw = mc.player.getYRot();
+                    spurLastEndPos = aim;
+                    spurPreviewStatus = "OK";
+                    spurErrorZh = "";
+                    playClick(mc);
+                    PacketDistributor.sendToServer(new HoloSpurActionPayload(
+                            "validate_preview",
+                            aim.getX(), aim.getY(), aim.getZ(),
+                            aim.getX(), aim.getY(), aim.getZ(),
+                            spurStartYaw
+                    ));
+                } else {
+                    PacketDistributor.sendToServer(new HoloSpurActionPayload(
+                            "commit_spur",
+                            spurStartPos.getX(), spurStartPos.getY(), spurStartPos.getZ(),
+                            aim.getX(), aim.getY(), aim.getZ(),
+                            spurStartYaw
+                    ));
+                    playClick(mc);
+                    spurStartPos = null;
+                    spurLastEndPos = null;
+                }
+            } else if (event.isAttack()) {
+                event.setCanceled(true);
+                event.setSwingHand(false);
+                deactivateHoloSpurMode();
+            }
+            return;
+        }
+
+        if (activePreset == null) return;
 
         if (event.isUseItem()) {
             event.setCanceled(true);

@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "pack": "starfall_architect",
-  "template_count": 104,
+  "template_count": 108,
   "templates": {
     "base/command_hub_t1": {
       "size": [
@@ -14182,6 +14182,374 @@
           "size": [
             1,
             1
+          ],
+          "socket_type": "defense",
+          "tags": []
+        }
+      ]
+    },
+    "parts/hq_sea_carrier": {
+      "size": [
+        29,
+        14,
+        29
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:parts/hq_sea_carrier",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            29,
+            14,
+            29
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        14,
+        4,
+        14
+      ],
+      "surface_y_offset": 4,
+      "sockets": [
+        {
+          "name": "gangway_north",
+          "face": "north",
+          "pos": [
+            14,
+            4,
+            0
+          ],
+          "size": [
+            5,
+            4
+          ],
+          "socket_type": "road",
+          "tags": []
+        },
+        {
+          "name": "gangway_south",
+          "face": "south",
+          "pos": [
+            14,
+            4,
+            28
+          ],
+          "size": [
+            5,
+            4
+          ],
+          "socket_type": "road",
+          "tags": []
+        },
+        {
+          "name": "gangway_west",
+          "face": "west",
+          "pos": [
+            0,
+            4,
+            14
+          ],
+          "size": [
+            5,
+            4
+          ],
+          "socket_type": "road",
+          "tags": []
+        },
+        {
+          "name": "gangway_east",
+          "face": "east",
+          "pos": [
+            28,
+            4,
+            14
+          ],
+          "size": [
+            5,
+            4
+          ],
+          "socket_type": "road",
+          "tags": []
+        },
+        {
+          "name": "hq_deck_center",
+          "face": "top",
+          "pos": [
+            14,
+            4,
+            14
+          ],
+          "size": [
+            11,
+            11
+          ],
+          "socket_type": "interior_anchor",
+          "tags": []
+        }
+      ]
+    },
+    "parts/outpost_sea_platform": {
+      "size": [
+        25,
+        11,
+        25
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:parts/outpost_sea_platform",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            25,
+            11,
+            25
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        12,
+        3,
+        12
+      ],
+      "surface_y_offset": 3,
+      "sockets": [
+        {
+          "name": "approach_north",
+          "face": "north",
+          "pos": [
+            12,
+            3,
+            0
+          ],
+          "size": [
+            5,
+            4
+          ],
+          "socket_type": "road",
+          "tags": []
+        },
+        {
+          "name": "approach_south",
+          "face": "south",
+          "pos": [
+            12,
+            3,
+            24
+          ],
+          "size": [
+            5,
+            4
+          ],
+          "socket_type": "road",
+          "tags": []
+        },
+        {
+          "name": "approach_west",
+          "face": "west",
+          "pos": [
+            0,
+            3,
+            12
+          ],
+          "size": [
+            5,
+            4
+          ],
+          "socket_type": "road",
+          "tags": []
+        },
+        {
+          "name": "approach_east",
+          "face": "east",
+          "pos": [
+            24,
+            3,
+            12
+          ],
+          "size": [
+            5,
+            4
+          ],
+          "socket_type": "road",
+          "tags": []
+        },
+        {
+          "name": "outpost_center",
+          "face": "top",
+          "pos": [
+            12,
+            3,
+            12
+          ],
+          "size": [
+            9,
+            9
+          ],
+          "socket_type": "interior_anchor",
+          "tags": []
+        }
+      ]
+    },
+    "parts/road_tunnel_portal": {
+      "size": [
+        13,
+        9,
+        7
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:parts/road_tunnel_portal",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            13,
+            9,
+            7
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        6,
+        0,
+        0
+      ],
+      "gate_clear_width": 9,
+      "headroom": 6,
+      "sockets": [
+        {
+          "name": "portal_front",
+          "face": "north",
+          "pos": [
+            6,
+            0,
+            0
+          ],
+          "size": [
+            9,
+            6
+          ],
+          "socket_type": "road",
+          "tags": []
+        },
+        {
+          "name": "portal_rear",
+          "face": "south",
+          "pos": [
+            6,
+            0,
+            6
+          ],
+          "size": [
+            9,
+            6
+          ],
+          "socket_type": "road",
+          "tags": []
+        }
+      ]
+    },
+    "parts/road_roundabout_bunker": {
+      "size": [
+        11,
+        7,
+        11
+      ],
+      "multi_tile": false,
+      "tiles": [
+        {
+          "template": "starfall_architect:parts/road_roundabout_bunker",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            11,
+            7,
+            11
+          ]
+        }
+      ],
+      "deco_boxes": [],
+      "center_rel": [
+        5,
+        0,
+        5
+      ],
+      "sockets": [
+        {
+          "name": "road_north",
+          "face": "north",
+          "pos": [
+            5,
+            0,
+            0
+          ],
+          "size": [
+            3,
+            3
+          ],
+          "socket_type": "defense",
+          "tags": []
+        },
+        {
+          "name": "road_south",
+          "face": "south",
+          "pos": [
+            5,
+            0,
+            10
+          ],
+          "size": [
+            3,
+            3
+          ],
+          "socket_type": "defense",
+          "tags": []
+        },
+        {
+          "name": "road_west",
+          "face": "west",
+          "pos": [
+            0,
+            0,
+            5
+          ],
+          "size": [
+            3,
+            3
+          ],
+          "socket_type": "defense",
+          "tags": []
+        },
+        {
+          "name": "road_east",
+          "face": "east",
+          "pos": [
+            10,
+            0,
+            5
+          ],
+          "size": [
+            3,
+            3
           ],
           "socket_type": "defense",
           "tags": []

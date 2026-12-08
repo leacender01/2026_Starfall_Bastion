@@ -40,8 +40,13 @@ public final class StarfallHoloNetwork {
     private static volatile Consumer<SyncCarryStatePayload> clientCarryStateConsumer = null;
     private static volatile Consumer<SyncSpottedEntitiesPayload> clientSpottedEntitiesConsumer = null;
     private static volatile Consumer<Ping3DPayload> clientPing3DConsumer = null;
+    private static volatile Consumer<SyncContourGridPayload> clientContourGridConsumer = null;
+    private static volatile Consumer<SyncSandTableStatePayload> clientSandTableStateConsumer = null;
+    private static volatile Consumer<SyncHoloSpursPayload> clientHoloSpursConsumer = null;
     private static volatile TerminalActionHandler serverTerminalActionHandler = null;
     private static volatile HoloWallHandler serverHoloWallHandler = null;
+    private static volatile SandTableActionHandler serverSandTableActionHandler = null;
+    private static volatile HoloSpurActionHandler serverHoloSpurActionHandler = null;
     private static final List<Ping3DHandler> serverPing3DHandlers = new CopyOnWriteArrayList<>();
     private static final Set<Integer> CLIENT_SPOTTED_IDS = ConcurrentHashMap.newKeySet();
 
@@ -58,6 +63,16 @@ public final class StarfallHoloNetwork {
     @FunctionalInterface
     public interface Ping3DHandler {
         void handle(ServerPlayer player, Ping3DPayload payload);
+    }
+
+    @FunctionalInterface
+    public interface SandTableActionHandler {
+        void handle(ServerPlayer player, SandTableActionPayload payload);
+    }
+
+    @FunctionalInterface
+    public interface HoloSpurActionHandler {
+        void handle(ServerPlayer player, HoloSpurActionPayload payload);
     }
 
     private StarfallHoloNetwork() {
@@ -139,6 +154,271 @@ public final class StarfallHoloNetwork {
 
     public static void registerHoloWallHandler(HoloWallHandler handler) {
         serverHoloWallHandler = handler;
+    }
+
+    public static void registerContourGridConsumer(Consumer<SyncContourGridPayload> consumer) {
+        clientContourGridConsumer = consumer;
+    }
+
+    public static void registerSandTableStateConsumer(Consumer<SyncSandTableStatePayload> consumer) {
+        clientSandTableStateConsumer = consumer;
+    }
+
+    public static void registerHoloSpursConsumer(Consumer<SyncHoloSpursPayload> consumer) {
+        clientHoloSpursConsumer = consumer;
+    }
+
+    public static void registerSandTableActionHandler(SandTableActionHandler handler) {
+        serverSandTableActionHandler = handler;
+    }
+
+    public static void registerHoloSpurActionHandler(HoloSpurActionHandler handler) {
+        serverHoloSpurActionHandler = handler;
+    }
+
+    public record SyncContourGridPayload(
+            int campaignEpoch,
+            int x0,
+            int z0,
+            int step,
+            int width,
+            int height,
+            int yMin,
+            int yMax,
+            int seaLevel,
+            byte[] gzipPayload
+    ) implements CustomPacketPayload {
+        public static final Type<SyncContourGridPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_contour_grid")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncContourGridPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public SyncContourGridPayload decode(RegistryFriendlyByteBuf buf) {
+                int epoch = buf.readVarInt();
+                int x0 = buf.readInt();
+                int z0 = buf.readInt();
+                int step = buf.readVarInt();
+                int w = buf.readVarInt();
+                int h = buf.readVarInt();
+                int yMin = buf.readVarInt();
+                int yMax = buf.readVarInt();
+                int seaLevel = buf.readVarInt();
+                byte[] gz = buf.readByteArray(4096);
+                return new SyncContourGridPayload(epoch, x0, z0, step, w, h, yMin, yMax, seaLevel, gz);
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, SyncContourGridPayload val) {
+                buf.writeVarInt(val.campaignEpoch());
+                buf.writeInt(val.x0());
+                buf.writeInt(val.z0());
+                buf.writeVarInt(Math.max(1, val.step()));
+                buf.writeVarInt(Math.max(1, val.width()));
+                buf.writeVarInt(Math.max(1, val.height()));
+                buf.writeVarInt(val.yMin());
+                buf.writeVarInt(val.yMax());
+                buf.writeVarInt(val.seaLevel());
+                byte[] gz = val.gzipPayload() == null ? new byte[0] : val.gzipPayload();
+                if (gz.length >= 4096) {
+                    byte[] trimmed = new byte[4095];
+                    System.arraycopy(gz, 0, trimmed, 0, 4095);
+                    gz = trimmed;
+                }
+                buf.writeByteArray(gz);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SyncSandTableStatePayload(
+            int phase,
+            String scale,
+            String difficulty,
+            String hqMode,
+            int hqX,
+            int hqY,
+            int hqZ,
+            int citX,
+            int citZ,
+            String lockHolderName,
+            int cooldownTicksLeft,
+            String radarJson
+    ) implements CustomPacketPayload {
+        public static final Type<SyncSandTableStatePayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_sand_table_state")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncSandTableStatePayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public SyncSandTableStatePayload decode(RegistryFriendlyByteBuf buf) {
+                return new SyncSandTableStatePayload(
+                        buf.readVarInt(),
+                        buf.readUtf(32),
+                        buf.readUtf(32),
+                        buf.readUtf(32),
+                        buf.readInt(),
+                        buf.readInt(),
+                        buf.readInt(),
+                        buf.readInt(),
+                        buf.readInt(),
+                        buf.readUtf(64),
+                        buf.readVarInt(),
+                        buf.readUtf(65536)
+                );
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, SyncSandTableStatePayload val) {
+                buf.writeVarInt(Math.max(0, val.phase()));
+                buf.writeUtf(clampUtf(val.scale() == null ? "standard" : val.scale(), 32), 32);
+                buf.writeUtf(clampUtf(val.difficulty() == null ? "standard" : val.difficulty(), 32), 32);
+                buf.writeUtf(clampUtf(val.hqMode() == null ? "plains" : val.hqMode(), 32), 32);
+                buf.writeInt(val.hqX());
+                buf.writeInt(val.hqY());
+                buf.writeInt(val.hqZ());
+                buf.writeInt(val.citX());
+                buf.writeInt(val.citZ());
+                buf.writeUtf(clampUtf(val.lockHolderName() == null ? "" : val.lockHolderName(), 64), 64);
+                buf.writeVarInt(Math.max(0, val.cooldownTicksLeft()));
+                buf.writeUtf(clampUtf(val.radarJson() == null ? "{}" : val.radarJson(), 65536), 65536);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SandTableActionPayload(String action, String arg0, String arg1) implements CustomPacketPayload {
+        public static final Type<SandTableActionPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sand_table_action")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SandTableActionPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public SandTableActionPayload decode(RegistryFriendlyByteBuf buf) {
+                return new SandTableActionPayload(buf.readUtf(64), buf.readUtf(256), buf.readUtf(256));
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, SandTableActionPayload val) {
+                buf.writeUtf(clampUtf(val.action(), 64), 64);
+                buf.writeUtf(clampUtf(val.arg0(), 256), 256);
+                buf.writeUtf(clampUtf(val.arg1(), 256), 256);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record HoloSpurActionPayload(
+            String action,
+            int startX,
+            int startY,
+            int startZ,
+            int endX,
+            int endY,
+            int endZ,
+            float startYaw
+    ) implements CustomPacketPayload {
+        public static final Type<HoloSpurActionPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "holo_spur_action")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, HoloSpurActionPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public HoloSpurActionPayload decode(RegistryFriendlyByteBuf buf) {
+                return new HoloSpurActionPayload(
+                        buf.readUtf(64),
+                        buf.readInt(),
+                        buf.readInt(),
+                        buf.readInt(),
+                        buf.readInt(),
+                        buf.readInt(),
+                        buf.readInt(),
+                        buf.readFloat()
+                );
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, HoloSpurActionPayload val) {
+                buf.writeUtf(clampUtf(val.action(), 64), 64);
+                buf.writeInt(val.startX());
+                buf.writeInt(val.startY());
+                buf.writeInt(val.startZ());
+                buf.writeInt(val.endX());
+                buf.writeInt(val.endY());
+                buf.writeInt(val.endZ());
+                buf.writeFloat(Float.isFinite(val.startYaw()) ? val.startYaw() : 0.0f);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SyncHoloSpursPayload(
+            String previewStatus,
+            String errorZh,
+            float lengthMeters,
+            int alloyCost,
+            List<BlockPos> ghostPositions,
+            String spursJson
+    ) implements CustomPacketPayload {
+        public static final Type<SyncHoloSpursPayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_holo_spurs")
+        );
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncHoloSpursPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public SyncHoloSpursPayload decode(RegistryFriendlyByteBuf buf) {
+                String status = buf.readUtf(64);
+                String err = buf.readUtf(256);
+                float len = buf.readFloat();
+                int cost = buf.readVarInt();
+                int cnt = Math.max(0, Math.min(512, buf.readVarInt()));
+                List<BlockPos> ghosts = new ArrayList<>(cnt);
+                for (int i = 0; i < cnt; i++) {
+                    ghosts.add(BlockPos.STREAM_CODEC.decode(buf));
+                }
+                String spurs = buf.readUtf(65536);
+                return new SyncHoloSpursPayload(status, err, len, cost, ghosts, spurs);
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, SyncHoloSpursPayload val) {
+                buf.writeUtf(clampUtf(val.previewStatus() == null ? "NONE" : val.previewStatus(), 64), 64);
+                buf.writeUtf(clampUtf(val.errorZh() == null ? "" : val.errorZh(), 256), 256);
+                buf.writeFloat(Float.isFinite(val.lengthMeters()) ? val.lengthMeters() : 0.0f);
+                buf.writeVarInt(Math.max(0, val.alloyCost()));
+                List<BlockPos> ghosts = val.ghostPositions();
+                int cnt = ghosts == null ? 0 : Math.min(512, ghosts.size());
+                buf.writeVarInt(cnt);
+                if (ghosts != null) {
+                    for (int i = 0; i < cnt; i++) {
+                        BlockPos bp = ghosts.get(i);
+                        BlockPos.STREAM_CODEC.encode(buf, bp == null ? BlockPos.ZERO : bp);
+                    }
+                }
+                buf.writeUtf(clampUtf(val.spursJson() == null ? "[]" : val.spursJson(), 65536), 65536);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
     }
 
     public record OpenTerminalPayload(String terminalType, BlockPos pos, int outpostIdx, String payloadJson) implements CustomPacketPayload {
@@ -961,7 +1241,7 @@ public final class StarfallHoloNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("starfall_structurize_bridge").versioned("7");
+        PayloadRegistrar registrar = event.registrar("starfall_structurize_bridge").versioned("8");
         registrar.playToServer(
                 PlaceHoloWallPayload.TYPE,
                 PlaceHoloWallPayload.STREAM_CODEC,
@@ -1032,6 +1312,127 @@ public final class StarfallHoloNetwork {
                 Ping3DPayload.STREAM_CODEC,
                 StarfallHoloNetwork::handlePing3D
         );
+        registrar.playToClient(
+                SyncContourGridPayload.TYPE,
+                SyncContourGridPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleClientContourGrid
+        );
+        registrar.playToClient(
+                SyncSandTableStatePayload.TYPE,
+                SyncSandTableStatePayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleClientSandTableState
+        );
+        registrar.playToServer(
+                SandTableActionPayload.TYPE,
+                SandTableActionPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleSandTableAction
+        );
+        registrar.playToServer(
+                HoloSpurActionPayload.TYPE,
+                HoloSpurActionPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleHoloSpurAction
+        );
+        registrar.playToClient(
+                SyncHoloSpursPayload.TYPE,
+                SyncHoloSpursPayload.STREAM_CODEC,
+                StarfallHoloNetwork::handleClientHoloSpurs
+        );
+    }
+
+    public static void sendContourGrid(
+            ServerPlayer sp,
+            int campaignEpoch,
+            int x0,
+            int z0,
+            int step,
+            int width,
+            int height,
+            int yMin,
+            int yMax,
+            int seaLevel,
+            byte[] gzipPayload
+    ) {
+        if (sp == null || sp.isRemoved()) return;
+        try {
+            PacketDistributor.sendToPlayer(sp, new SyncContourGridPayload(
+                    campaignEpoch, x0, z0, step, width, height, yMin, yMax, seaLevel, gzipPayload
+            ));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void sendSandTableState(
+            ServerPlayer sp,
+            int phase,
+            String scale,
+            String difficulty,
+            String hqMode,
+            int hqX,
+            int hqY,
+            int hqZ,
+            int citX,
+            int citZ,
+            String lockHolderName,
+            int cooldownTicksLeft,
+            String radarJson
+    ) {
+        if (sp == null || sp.isRemoved()) return;
+        try {
+            PacketDistributor.sendToPlayer(sp, new SyncSandTableStatePayload(
+                    phase, scale, difficulty, hqMode, hqX, hqY, hqZ, citX, citZ, lockHolderName, cooldownTicksLeft, radarJson
+            ));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void sendHoloSpurs(
+            ServerPlayer sp,
+            String previewStatus,
+            String errorZh,
+            float lengthMeters,
+            int alloyCost,
+            List<BlockPos> ghostPositions,
+            String spursJson
+    ) {
+        if (sp == null || sp.isRemoved()) return;
+        try {
+            PacketDistributor.sendToPlayer(sp, new SyncHoloSpursPayload(
+                    previewStatus, errorZh, lengthMeters, alloyCost,
+                    ghostPositions == null ? List.of() : ghostPositions,
+                    spursJson == null ? "[]" : spursJson
+            ));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void sendHoloSpursEncoded(
+            ServerPlayer sp,
+            String previewStatus,
+            String errorZh,
+            double lengthMeters,
+            int alloyCost,
+            String encodedCoords,
+            String spursJson
+    ) {
+        List<BlockPos> list = new ArrayList<>();
+        if (encodedCoords != null && !encodedCoords.isEmpty()) {
+            String[] lines = encodedCoords.split("[;\n]");
+            for (int i = 0; i < lines.length && list.size() < 512; i++) {
+                String ln = lines[i].trim();
+                if (ln.isEmpty()) continue;
+                String[] parts = ln.split(",");
+                if (parts.length < 3) continue;
+                try {
+                    list.add(new BlockPos(
+                            Integer.parseInt(parts[0].trim()),
+                            Integer.parseInt(parts[1].trim()),
+                            Integer.parseInt(parts[2].trim())
+                    ));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        sendHoloSpurs(sp, previewStatus, errorZh, (float) lengthMeters, alloyCost, list, spursJson);
     }
 
     public static void sendCarryState(ServerPlayer sp, int carrierEntityId, int carriedEntityId, String carryKind, String crateItemId) {
@@ -1650,6 +2051,46 @@ public final class StarfallHoloNetwork {
                 }
             } else if (FMLEnvironment.dist == Dist.CLIENT && clientPing3DConsumer != null) {
                 clientPing3DConsumer.accept(payload);
+            }
+        });
+    }
+
+    private static void handleClientContourGrid(SyncContourGridPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist == Dist.CLIENT && clientContourGridConsumer != null) {
+                clientContourGridConsumer.accept(payload);
+            }
+        });
+    }
+
+    private static void handleClientSandTableState(SyncSandTableStatePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist == Dist.CLIENT && clientSandTableStateConsumer != null) {
+                clientSandTableStateConsumer.accept(payload);
+            }
+        });
+    }
+
+    private static void handleSandTableAction(SandTableActionPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp && serverSandTableActionHandler != null) {
+                serverSandTableActionHandler.handle(sp, payload);
+            }
+        });
+    }
+
+    private static void handleHoloSpurAction(HoloSpurActionPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp && serverHoloSpurActionHandler != null) {
+                serverHoloSpurActionHandler.handle(sp, payload);
+            }
+        });
+    }
+
+    private static void handleClientHoloSpurs(SyncHoloSpursPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist == Dist.CLIENT && clientHoloSpursConsumer != null) {
+                clientHoloSpursConsumer.accept(payload);
             }
         });
     }

@@ -704,45 +704,11 @@ public final class StarfallWallPresets {
     }
 
     public static List<int[]> readOutpostCenters(CompoundTag pdata) {
-        List<int[]> out = new ArrayList<>();
-        if (pdata == null) return out;
-        String rawTopo = pdata.getString("sb_wf_topology_json");
-        if (rawTopo != null && !rawTopo.isEmpty()) {
-            try {
-                com.google.gson.JsonObject topo = com.google.gson.JsonParser.parseString(rawTopo).getAsJsonObject();
-                if (topo != null && topo.has("nodes") && topo.get("nodes").isJsonArray()) {
-                    for (com.google.gson.JsonElement el : topo.getAsJsonArray("nodes")) {
-                        if (el == null || !el.isJsonObject()) continue;
-                        com.google.gson.JsonObject nd = el.getAsJsonObject();
-                        int idx = nd.has("idx") ? nd.get("idx").getAsInt() : -1;
-                        String owner = "";
-                        if (idx >= 0 && pdata.contains("sb_wf_owner_" + idx)) {
-                            owner = pdata.getString("sb_wf_owner_" + idx);
-                        } else if (nd.has("owner")) {
-                            owner = nd.get("owner").getAsString();
-                        } else if (nd.has("defOwner")) {
-                            owner = nd.get("defOwner").getAsString();
-                        }
-                        if (!"friendly".equalsIgnoreCase(owner) && !"player".equalsIgnoreCase(owner)) {
-                            continue;
-                        }
-                        int ox = (idx >= 0 && pdata.contains("sb_wf_x_" + idx)) ? pdata.getInt("sb_wf_x_" + idx)
-                                : (nd.has("x") ? nd.get("x").getAsInt() : 0);
-                        int oy = (idx >= 0 && pdata.contains("sb_wf_y_" + idx)) ? pdata.getInt("sb_wf_y_" + idx)
-                                : (nd.has("y") ? nd.get("y").getAsInt() : 64);
-                        int oz = (idx >= 0 && pdata.contains("sb_wf_z_" + idx)) ? pdata.getInt("sb_wf_z_" + idx)
-                                : (nd.has("z") ? nd.get("z").getAsInt() : 0);
-                        out.add(new int[] { ox, oy, oz });
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        return out;
+        return StarfallWarfrontStore.readOutpostCenters(true);
     }
 
     public static List<int[]> readMineCenters(CompoundTag pdata) {
-        return collectMiningRigCenters(pdata);
+        return StarfallWarfrontStore.readMiningOutpostCenters();
     }
 
     public static boolean isInsideSubterraneanRadarPoi(CompoundTag pdata, int bx, int bz) {
@@ -789,29 +755,10 @@ public final class StarfallWallPresets {
         return false;
     }
 
-    private static List<int[]> collectMiningRigCenters(CompoundTag pdata) {
-        List<int[]> rigs = new ArrayList<>();
-        if (pdata == null) return rigs;
-        for (String key : pdata.getAllKeys()) {
-            if (!key.startsWith("sb_rig_lv_")) continue;
-            if (pdata.getInt(key) <= 0) continue;
-            String id = key.substring("sb_rig_lv_".length());
-            if (!pdata.contains("sb_rig_x_" + id) || !pdata.contains("sb_rig_y_" + id) || !pdata.contains("sb_rig_z_" + id)) {
-                continue;
-            }
-            rigs.add(new int[] {
-                    pdata.getInt("sb_rig_x_" + id),
-                    pdata.getInt("sb_rig_y_" + id),
-                    pdata.getInt("sb_rig_z_" + id)
-            });
-        }
-        return rigs;
-    }
-
     private static List<int[]> collectOutpostCores(CompoundTag pdata) {
-        List<int[]> out = new ArrayList<>();
-        if (pdata == null) return out;
-        if (pdata.contains("sb_wf_coords_json")) {
+        List<int[]> out = StarfallWarfrontStore.readOutpostCenters(false);
+        if (!out.isEmpty()) return out;
+        if (pdata != null && pdata.contains("sb_wf_coords_json")) {
             try {
                 String raw = pdata.getString("sb_wf_coords_json");
                 if (raw != null && !raw.isEmpty()) {
@@ -950,7 +897,7 @@ public final class StarfallWallPresets {
         int citX = hasCitadel ? pdata.getInt("sb_citadel_x") : 0;
         int citY = hasCitadel ? pdata.getInt("sb_citadel_y") : 0;
         int citZ = hasCitadel ? pdata.getInt("sb_citadel_z") : 0;
-        List<int[]> rigs = collectMiningRigCenters(pdata);
+        List<int[]> rigs = StarfallWarfrontStore.readMiningOutpostCenters();
         List<int[]> outposts = collectOutpostCores(pdata);
         List<int[]> cbcTurrets = collectCbcTurretMounts(pdata);
         for (int i = 0; i < rotBlocks.size(); i++) {
@@ -989,7 +936,7 @@ public final class StarfallWallPresets {
         int citX = hasCitadel ? pdata.getInt("sb_citadel_x") : 0;
         int citY = hasCitadel ? pdata.getInt("sb_citadel_y") : 0;
         int citZ = hasCitadel ? pdata.getInt("sb_citadel_z") : 0;
-        List<int[]> rigs = collectMiningRigCenters(pdata);
+        List<int[]> rigs = StarfallWarfrontStore.readMiningOutpostCenters();
         List<int[]> outposts = collectOutpostCores(pdata);
         List<int[]> cbcTurrets = collectCbcTurretMounts(pdata);
         for (int i = 0; i < worldPositions.size(); i++) {
@@ -1186,6 +1133,14 @@ public final class StarfallWallPresets {
         if (preset == null) {
             player.displayClientMessage(Component.literal("§c[全息建牆] 找不到藍圖預設：" + presetId), true);
             return false;
+        }
+        if (!player.isCreative() && StarfallWarfrontStore.getPhase() == 0) {
+            int[] hq = StarfallWarfrontStore.getHqPos();
+            if (hq != null && Math.hypot(origin.getX() + 0.5 - hq[0], origin.getZ() + 0.5 - hq[2]) > 120.0) {
+                player.displayClientMessage(Component.literal(
+                        "§c戰役尚未啟動：請返回指揮官沙盤確認戰線佈局（Phase 0 活動半徑與建造限制 120m）"), true);
+                return false;
+            }
         }
         double distSq = player.blockPosition().distSqr(origin);
         if (distSq > (36.0 * 36.0)) {

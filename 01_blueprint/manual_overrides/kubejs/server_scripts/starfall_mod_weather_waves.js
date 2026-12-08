@@ -589,8 +589,8 @@ function _sb_spawnTriMob(_sb_lvl, _sb_entityId, _sb_x, _sb_y, _sb_z, _sb_tags, _
   try {
     let _sb_attrClass = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
     let _sb_fr = _sb_mob.getAttribute(_sb_attrClass.FOLLOW_RANGE);
-    if (_sb_fr && _sb_fr.getBaseValue() < 64.0) {
-      _sb_fr.setBaseValue(64.0);
+    if (_sb_fr && _sb_fr.getBaseValue() < 128.0) {
+      _sb_fr.setBaseValue(128.0);
     }
     let _srvMob = _sb_lvl.server;
     let _pMob = _srvMob ? _srvMob.persistentData : null;
@@ -617,8 +617,34 @@ function _sb_spawnTriMob(_sb_lvl, _sb_entityId, _sb_x, _sb_y, _sb_z, _sb_tags, _
       }
     }
   } catch (_sb_attrErr) {}
-  let _sb_spRes = _sb_mob.spawn();
-  if (_sb_spRes === false || (_sb_mob.isRemoved && _sb_mob.isRemoved())) return null;
+  let _waveChunkOk = false;
+  let _HPw = null;
+  try {
+    _HPw = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+    let _mbp = _sb_mob.blockPosition();
+    _waveChunkOk = Boolean(_HPw.ensureWaveChunkAccessible(
+      _sb_lvl, Number(_mbp.getX()), Number(_mbp.getY()), Number(_mbp.getZ())
+    ));
+  } catch (_eWaveTkt) {
+    _waveChunkOk = false;
+  }
+  if (!_waveChunkOk) {
+    try { _sb_mob.discard(); } catch (_eDiscPre) {}
+    return null;
+  }
+  try {
+    if (_HPw) _HPw.beginWaveSpawn();
+    _sb_mob.spawn();
+  } finally {
+    try { if (_HPw) _HPw.endWaveSpawn(); } catch (_eEndWs) {}
+  }
+  _sb_hostileCacheTick = -1;
+  let _addedOk = (typeof _sb_mob.isAddedToLevel === "function") ? Boolean(_sb_mob.isAddedToLevel()) : true;
+  if (!_addedOk || !_sb_mob.isAlive() || (_sb_mob.isRemoved && _sb_mob.isRemoved())) {
+    try { _sb_mob.discard(); } catch (_eDiscPost) {}
+    return null;
+  }
+  try { if (_HPw) _HPw.trackSpawnedWaveEntity(_sb_lvl, _sb_mob); } catch (_eTrkWs) {}
   try {
     _sb_mob.getNavigation().moveTo(_sb_cx + 1.5, _sb_cy, _sb_cz + 0.5, 1.15);
   } catch (_sb_navErr) {}
@@ -873,7 +899,7 @@ function _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick) {
   if (!_javaOk) {
     try {
       let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
-      let _sb_scanBox = new _sb_boxClass(_sb_cx - 144, _sb_cy - 24, _sb_cz - 144, _sb_cx + 144, _sb_cy + 64, _sb_cz + 144);
+      let _sb_scanBox = new _sb_boxClass(_sb_cx - 144, _sb_cy - 24, _sb_cz - 144, _sb_cx + 144, _sb_cy + 96, _sb_cz + 144);
       let _sb_list = _sb_lvl.getEntitiesWithin(_sb_scanBox);
       for (let _i = 0; _i < _sb_list.size(); _i++) {
         let _ent = _sb_list.get(_i);
@@ -914,7 +940,7 @@ function _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p) {
     let _sb_kept = [];
     try {
       let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
-      let _sb_box = new _sb_AABB(_sb_cx - 144, _sb_cy - 24, _sb_cz - 144, _sb_cx + 144, _sb_cy + 64, _sb_cz + 144);
+      let _sb_box = new _sb_AABB(_sb_cx - 144, _sb_cy - 24, _sb_cz - 144, _sb_cx + 144, _sb_cy + 96, _sb_cz + 144);
       let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
       let _sb_players = _sb_srv ? _sb_srv.players : null;
       for (let _i = 0; _i < _sb_list.size(); _i++) {
@@ -1031,8 +1057,7 @@ function _sb_retreatDaytimeSurfaceMobs(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_retreated = 0;
   try {
     let _sb_AABB = _sb_cls("net.minecraft.world.phys.AABB");
-    let _sb_box = new _sb_AABB(_sb_cx - 96, _sb_cy - 12, _sb_cx - 96, _sb_cx + 96, _sb_cy + 56, _sb_cz + 96);
-    _sb_box = new _sb_AABB(_sb_cx - 96, _sb_cy - 12, _sb_cz - 96, _sb_cx + 96, _sb_cy + 56, _sb_cz + 96);
+    let _sb_box = new _sb_AABB(_sb_cx - 144, _sb_cy - 12, _sb_cz - 144, _sb_cx + 144, _sb_cy + 96, _sb_cz + 144);
     let _sb_list = _sb_overworld.getEntitiesWithin(_sb_box);
     for (let _i = 0; _i < _sb_list.size(); _i++) {
       let _ent = _sb_list.get(_i);
@@ -1072,11 +1097,20 @@ function _sb_getSpawnPerimeterZones(_sb_p, _tickNow) {
   let _edges = [];
   let _pois = [];
   try {
-    let _rawTopo = String(_sb_p.getString("sb_wf_topology_json") || "");
+    let _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+    let _rawTopo = _Store ? String(_Store.getTopologyJson() || "") : "";
     if (_rawTopo && _rawTopo.charAt(0) === "{") {
       let _topo = JSON.parse(_rawTopo);
       if (Array.isArray(_topo.nodes)) _nodes = _topo.nodes;
       if (Array.isArray(_topo.edges)) _edges = _topo.edges;
+      if (Array.isArray(_topo.pois)) {
+        for (let _pi = 0; _pi < _topo.pois.length; _pi++) {
+          let _poi = _topo.pois[_pi];
+          if (_poi && _poi.x !== undefined && _poi.z !== undefined && !_poi.cleared) {
+            _pois.push({ x: Number(_poi.x), z: Number(_poi.z), active: true });
+          }
+        }
+      }
     }
   } catch (_eTp) {}
   try {
@@ -1088,26 +1122,78 @@ function _sb_getSpawnPerimeterZones(_sb_p, _tickNow) {
         if (_k.indexOf("sb_flank_poi_x_") === 0) {
           let _suf = _k.substring("sb_flank_poi_x_".length);
           let _zk = "sb_flank_poi_z_" + _suf;
-          if (_sb_p.contains(_zk)) {
+          if (_sb_p.contains(_zk) && !_sb_p.getBoolean("sb_poi_cleared_" + _suf)) {
             _pois.push({ x: Number(_sb_p.getInt(_k)), z: Number(_sb_p.getInt(_zk)), active: true });
           }
-        }
-      }
-    }
-    if (typeof _SB_WORLD_FEATURES !== "undefined" && Array.isArray(_SB_WORLD_FEATURES)) {
-      let _cxF = Number(_sb_p.getInt("sb_core_x"));
-      let _czF = Number(_sb_p.getInt("sb_core_z"));
-      for (let _fi = 0; _fi < _SB_WORLD_FEATURES.length; _fi++) {
-        let _f = _SB_WORLD_FEATURES[_fi];
-        if (!_f || _f.kind !== "pois") continue;
-        if (!_sb_p.getBoolean("sb_poi_cleared_" + _f.id)) {
-          _pois.push({ x: _cxF + Number(_f.dx || 0), z: _czF + Number(_f.dz || 0), active: true });
         }
       }
     }
   } catch (_ePoi) {}
   _sb_spawnPerimeterCache = { tick: _tickNow, nodes: _nodes, edges: _edges, pois: _pois };
   return _sb_spawnPerimeterCache;
+}
+
+function _sb_spawnSeaBaseMixedAssault(_sb_srv, _sb_lvl, _sb_p, _targetTok, _tx, _ty, _tz, _dayNum) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return 0;
+  let _Store = null;
+  try { _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore"); } catch (_eSt) {}
+  let _bridgeSpot = null;
+  let _bridgeIntact = false;
+  if (_Store) {
+    try {
+      let _rawT = String(_Store.getTopologyJson() || "");
+      if (_rawT && _rawT.charAt(0) === "{") {
+        let _topo = JSON.parse(_rawT);
+        let _edges = Array.isArray(_topo.edges) ? _topo.edges : [];
+        for (let _ei = 0; _ei < _edges.length; _ei++) {
+          let _ed = _edges[_ei];
+          if (!_ed) continue;
+          let _matchTok = (_ed.a === _targetTok || _ed.b === _targetTok || (!_targetTok && (_ed.a === "hq" || _ed.b === "hq")));
+          if (!_matchTok || _ed.severed) continue;
+          let _samps = Array.isArray(_ed.samples) ? _ed.samples : [];
+          for (let _si = 0; _si < _samps.length; _si++) {
+            let _sp = _samps[_si];
+            if (_sp && (_sp.bridge || _sp.kind === "bridge")) {
+              let _qOk = true;
+              try {
+                let _q = JSON.parse(String(_Store.queryRoadDeckAt(Math.round(Number(_sp.x)), Math.round(Number(_sp.z))) || "{}"));
+                if (_q && _q.valid === false) _qOk = false;
+              } catch (_eQ) {}
+              if (_qOk) {
+                _bridgeIntact = true;
+                _bridgeSpot = { x: Math.round(Number(_sp.x)), y: Math.round(Number(_sp.y || _ty)), z: Math.round(Number(_sp.z)) };
+                break;
+              }
+            }
+          }
+          if (_bridgeIntact) break;
+        }
+      }
+    } catch (_eBr) {}
+  }
+
+  let _spawned = 0;
+  // 1. Bridgehead land assault if sea bridge intact
+  if (_bridgeIntact && _bridgeSpot) {
+    let _landMob = (_dayNum >= 8) ? "undead_revamp2:theheavy" : "minecraft:zombie";
+    for (let _bi = 0; _bi < 2; _bi++) {
+      if (_sb_spawnTriMob(_sb_lvl, _landMob, _bridgeSpot.x + _bi, _bridgeSpot.y + 1, _bridgeSpot.z, ["sb_sea_bridge_assault", "sb_tri_mob"], _tx, _ty, _tz, null)) {
+        _spawned++;
+      }
+    }
+  }
+  // 2. Amphibious + Air assault (always in mixed assault, primary fallback when bridge severed)
+  let _ang = Math.random() * Math.PI * 2;
+  let _sx = Math.round(_tx + Math.cos(_ang) * 26);
+  let _sz = Math.round(_tz + Math.sin(_ang) * 26);
+  let _sy = Math.max(63, _sb_findSurfaceY(_sb_lvl, _sx, _sz));
+  if (_sb_spawnTriMob(_sb_lvl, "minecraft:drowned", _sx, _sy, _sz, ["sb_sea_raider", "sb_tri_mob"], _tx, _ty, _tz, "minecraft:trident")) {
+    _spawned++;
+  }
+  if (_sb_spawnTriMob(_sb_lvl, "minecraft:phantom", _sx + 2, _ty + 12, _sz + 2, ["sb_air_raider", "sb_tri_mob"], _tx, _ty, _tz, null)) {
+    _spawned++;
+  }
+  return _spawned;
 }
 
 function _sb_distPointToSeg2D(_px, _pz, _ax, _az, _bx, _bz) {
@@ -1213,18 +1299,23 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     }
   }
 
-  // 2. Sea / Amphibious Domain (Day 11+ only unless forced)
-  if ((_sb_stage.allowSea || _sb_force) && _sb_spawned < _sb_budget) {
-    let _sb_waterSpot = _sb_findPerimeterWater(_sb_lvl, _sb_cx, _sb_cy, _sb_cz);
-    let _sb_wc = _sb_clampCoordToRing(_sb_cx, _sb_cz, _sb_waterSpot.x, _sb_waterSpot.z, _sb_ringMin, _sb_ringMax);
-    let _sb_wy = _sb_findSurfaceY(_sb_lvl, _sb_wc.x, _sb_wc.z);
-    if (_sb_spawnTriMob(_sb_lvl, "minecraft:drowned", _sb_wc.x, _sb_wy, _sb_wc.z, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, "minecraft:trident")) {
-      _sb_spawned++;
-    }
-    let _sb_wc2 = _sb_clampCoordToRing(_sb_cx, _sb_cz, _sb_wc.x + 1, _sb_wc.z + 1, _sb_ringMin, _sb_ringMax);
-    let _sb_wy2 = _sb_findSurfaceY(_sb_lvl, _sb_wc2.x, _sb_wc2.z);
-    if (_sb_spawned < _sb_budget && _sb_spawnTriMob(_sb_lvl, "minecraft:guardian", _sb_wc2.x, _sb_wy2, _sb_wc2.z, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
-      _sb_spawned++;
+  // 2. Sea / Amphibious & Offshore Mixed Assault (Day 11+, or always when HQ/outpost is Sea mode)
+  let _hqSeaMode = (_sb_p.contains("sb_hq_mode") && String(_sb_p.getString("sb_hq_mode")) === "sea");
+  if ((_sb_stage.allowSea || _sb_force || _hqSeaMode) && _sb_spawned < _sb_budget) {
+    if (_hqSeaMode) {
+      _sb_spawned += _sb_spawnSeaBaseMixedAssault(_sb_srv, _sb_lvl, _sb_p, "hq", _sb_cx, _sb_cy, _sb_cz, _sb_dayNum);
+    } else {
+      let _sb_waterSpot = _sb_findPerimeterWater(_sb_lvl, _sb_cx, _sb_cy, _sb_cz);
+      let _sb_wc = _sb_clampCoordToRing(_sb_cx, _sb_cz, _sb_waterSpot.x, _sb_waterSpot.z, _sb_ringMin, _sb_ringMax);
+      let _sb_wy = _sb_findSurfaceY(_sb_lvl, _sb_wc.x, _sb_wc.z);
+      if (_sb_spawnTriMob(_sb_lvl, "minecraft:drowned", _sb_wc.x, _sb_wy, _sb_wc.z, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, "minecraft:trident")) {
+        _sb_spawned++;
+      }
+      let _sb_wc2 = _sb_clampCoordToRing(_sb_cx, _sb_cz, _sb_wc.x + 1, _sb_wc.z + 1, _sb_ringMin, _sb_ringMax);
+      let _sb_wy2 = _sb_findSurfaceY(_sb_lvl, _sb_wc2.x, _sb_wc2.z);
+      if (_sb_spawned < _sb_budget && _sb_spawnTriMob(_sb_lvl, "minecraft:guardian", _sb_wc2.x, _sb_wy2, _sb_wc2.z, _sb_tagWithForced(["sb_sea_raider", "sb_tri_mob"]), _sb_cx, _sb_cy, _sb_cz, null)) {
+        _sb_spawned++;
+      }
     }
   }
 

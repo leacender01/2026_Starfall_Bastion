@@ -26,9 +26,11 @@ from mock_update_server import MockUpdateServer
 from probe_bridge import (
     PROBE_SRV_FILENAME,
     build_server_probe_js,
+    cancel_chunky_pregen,
     check_rules_file_exists,
     read_playerrevive_config,
     run_probe,
+    wait_overload_breather,
     wait_until_update_idle,
 )
 from safety import is_file, run_static_gate, snapshot_d_server, verify_d_server_untouched
@@ -75,8 +77,30 @@ def run_tier3_suite(
         )
         srv.start(extra_jvm_flags=["-Dstarfall.update.allowLocalhost=true"])
 
-    def _require_real_client() -> None:
+    def _ensure_client_online(timeout_sec: float = 45.0) -> dict[str, Any]:
         st_chk = run_probe(srv, "state")
+        if use_real_client and (int(st_chk.get("playerCount", 0)) < 1 or bool(st_chk.get("sb_empty_paused"))):
+            deadline_pl = time.monotonic() + max(5.0, float(timeout_sec))
+            while time.monotonic() < deadline_pl:
+                time.sleep(0.5)
+                st_chk = run_probe(srv, "state")
+                if int(st_chk.get("playerCount", 0)) >= 1 and not bool(st_chk.get("sb_empty_paused")):
+                    break
+            if (int(st_chk.get("playerCount", 0)) < 1) and client is not None and (not owns_client or client is not None):
+                try:
+                    client.stop_client(wait_seconds=2.5)
+                    cursor_re = srv.log_cursor()
+                    client.launch()
+                    client.wait_for_server_join(srv, since_cursor=cursor_re, timeout_sec=150.0)
+                    srv.rcon_command(f"op {TEST_PLAYER_P1}")
+                    srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
+                    st_chk = run_probe(srv, "state")
+                except Exception:
+                    pass
+        return st_chk
+
+    def _require_real_client() -> None:
+        st_chk = _ensure_client_online(45.0)
         if int(st_chk.get("playerCount", 0)) < 1:
             raise RuntimeError("Requires real PrismClientRunner connection (omit --no-real-client)")
 
@@ -103,15 +127,23 @@ def run_tier3_suite(
             wait_ticks(8)
 
         # Ensure base is Lv4 with gates & power grid so pairwise tests have full features
-        for kind in ("wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade", "wall_gate", "power_grid", "power_grid"):
-            run_probe(srv, f"upgrade {TEST_PLAYER_P1} {kind}")
-        wait_ticks(8)
+        cancel_chunky_pregen(srv)
+        wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
+        for kind in ("wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade"):
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} {kind}", log_wait_sec=90.0)
+        cancel_chunky_pregen(srv)
+        wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
+        for kind in ("wall_gate", "core_hp", "gate_upgrade", "wall_gate", "power_grid", "power_grid"):
+            run_probe(srv, f"upgrade {TEST_PLAYER_P1} {kind}", log_wait_sec=90.0)
+        cancel_chunky_pregen(srv)
+        wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
 
         # T3-P1: Friendly Guards (F8) x Auto-Gates (F8) x Warfront Bridges (F10)
         def t3_p1() -> tuple[bool, str]:
             st = run_probe(srv, "state")
             if not bool(st.get("sb_started")) or bool(st.get("sb_paused")):
                 run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+                cancel_chunky_pregen(srv)
             cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
             srv.rcon_command(f"forceload add {cx - 56} {cz - 56} {cx + 56} {cz + 56}")
             try:
@@ -123,6 +155,9 @@ def run_tier3_suite(
                 door = run_probe(srv, f"get_door_state {mv['gateX']} {mv['gateY']} {mv['gateZ']}")
                 run_probe(srv, "move_guard_away")
                 br = run_probe(srv, "check_bridge_along_lane center")
+                cancel_chunky_pregen(srv)
+                if use_real_client:
+                    _ensure_client_online(45.0)
                 bridge_ok = br["bridgeBlocks"] >= 10
                 ok = (door["open"] is True) and bridge_ok
                 return ok, f"guard_gate_open={door}, bridge_ok={bridge_ok}, bridge={br}"
@@ -163,6 +198,7 @@ def run_tier3_suite(
             rules_ok = check_rules_file_exists(srv)
             rt = run_probe(srv, "rules_runtime")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            cancel_chunky_pregen(srv)
             st_empty, rejoined = kick_and_wait_auto_reconnect(srv, client, TEST_PLAYER_P1)
             assert rejoined, "Real Prism client failed to reconnect in T3-P3"
             srv.rcon_command(f"op {TEST_PLAYER_P1}")
@@ -188,18 +224,27 @@ def run_tier3_suite(
                 f"empty_paused={st_empty['sb_empty_paused']}, rejoined={rejoined}, pause_ok={tether_ok}"
             )
 
-        # T3-P4: Power Grid (F3/F7) x Miner Rigs (F7) x Night Raid (F6)
+        # T3-P4: Power Grid (F3/F7) x Mining Outposts (F7) x Night Raid (F6)
         def t3_p4() -> tuple[bool, str]:
-            run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_N true")
-            run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_N true")
-            run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_N true")
+            cancel_chunky_pregen(srv)
+            st_p4 = run_probe(srv, "state")
+            if int(st_p4.get("sb_wf_phase") or 0) == 0 or (not bool(st_p4.get("sb_started"))) or bool(st_p4.get("sb_paused")):
+                wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+                run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
+                cancel_chunky_pregen(srv)
+            if use_real_client:
+                _ensure_client_online(45.0)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+            run_probe(srv, f"mining_op_upgrade {TEST_PLAYER_P1} starter true", log_wait_sec=90.0)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+            run_probe(srv, f"mining_op_upgrade {TEST_PLAYER_P1} starter true", log_wait_sec=90.0)
             srv.rcon_command("bastion power raid")
             wait_ticks(6)
             st_raid = run_probe(srv, "state")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~power~repair")
-            info = run_probe(srv, "miner_info R1_N")
-            ok = bool(st_raid["sb_power_raid_active"]) and info["lv"] >= 3
-            return ok, f"raid_active={st_raid['sb_power_raid_active']}, miner_lv={info['lv']}"
+            info = run_probe(srv, "mining_op_info starter")
+            ok = bool(st_raid["sb_power_raid_active"]) and int(info.get("lv", 0)) >= 3
+            return ok, f"raid_active={st_raid['sb_power_raid_active']}, mining_op_lv={info.get('lv')}"
 
         # T3-P5: PlayerRevive Bleedout (F5) x Virtual Economy (F7) x KeepInventory (F5)
         def t3_p5() -> tuple[bool, str]:
@@ -210,6 +255,7 @@ def run_tier3_suite(
                 run_probe(srv, "set_daytime 4000")
                 run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            cancel_chunky_pregen(srv)
             srv.rcon_command(f"effect clear {TEST_PLAYER_P1}")
             run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
             run_probe(srv, f"give_starter {TEST_PLAYER_P1}")
@@ -254,6 +300,7 @@ def run_tier3_suite(
         # T3-P6: Gate Breach (F4/F8) x Core=0 Fail State (F4) x Repair/Replay (F4)
         def t3_p6() -> tuple[bool, str]:
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            cancel_chunky_pregen(srv)
             cursor = srv.log_cursor()
             srv.rcon_command("bastion gate_test north 3000")
             st0 = run_probe(srv, "state")
@@ -273,7 +320,9 @@ def run_tier3_suite(
 
         # T3-P7: Outpost Capture (F10) x Xaero Waypoints x Tri-Domain Wave (F6)
         def t3_p7() -> tuple[bool, str]:
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            cancel_chunky_pregen(srv)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive")
             run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
@@ -324,11 +373,16 @@ def run_tier3_suite(
         # T3-P9: Base Vault 3D (F3/F7) x Coin Magnet (F7) x Skybridge Anti-Cheese (F3)
         def t3_p9() -> tuple[bool, str]:
             _require_real_client()
+            cancel_chunky_pregen(srv)
             st_p9 = run_probe(srv, "state")
             if bool(st_p9.get("sb_paused")):
                 run_probe(srv, "set_daytime 4000")
                 run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
-            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            if int(st_p9.get("sb_wf_phase") or 0) == 0 or (not bool(st_p9.get("sb_started"))):
+                wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+                run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
+            cancel_chunky_pregen(srv)
+            _require_real_client()
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive")
             srv.rcon_command("kill @e[type=!player,tag=sb_tri_mob]")
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
@@ -355,6 +409,7 @@ def run_tier3_suite(
         def t3_p10() -> tuple[bool, str]:
             run_probe(srv, f"reset_player_cds {TEST_PLAYER_P1}")
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            cancel_chunky_pregen(srv)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive")
             run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
             srv.rcon_command(f"effect give {TEST_PLAYER_P1} minecraft:resistance 1200 4 true")
@@ -369,6 +424,7 @@ def run_tier3_suite(
         def t3_p11() -> tuple[bool, str]:
             _require_real_client()
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
+            cancel_chunky_pregen(srv)
             run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} hire_crossbowman")
             wait_ticks(5)

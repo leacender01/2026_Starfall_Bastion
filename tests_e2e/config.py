@@ -369,4 +369,69 @@ VISUAL_QA_SHOTS: list[dict[str, Any]] = [
             "floodlights without spawning inside walls or wall-stalling"
         ),
     },
+    {
+        "id": "vqa2_15_sandtable_phase0_contour",
+        "category": "terminal_guis",
+        "hide_gui": False,
+        "desc": "StarfallSandTableScreen Phase 0 80x80 Contour Map & Deployment Controls",
+        "expected_subject": (
+            "Centered 3x3 Strategic Sand Table GUI (StarfallSandTableScreen) in Phase 0 showing a color-coded "
+            "80x80 OCEAN_FLOOR_WG terrain & sea-level contour map, HQ land/sea placement mode, scale/difficulty "
+            "selectors, T1/T2/T3 free reroll buttons, and confirm deployment controls with zero clipped text or overlap"
+        ),
+    },
+    {
+        "id": "vqa2_16_sandtable_phase1_radar",
+        "category": "terminal_guis",
+        "hide_gui": False,
+        "desc": "StarfallSandTableScreen Phase 1 Live Warfront Radar",
+        "expected_subject": (
+            "Centered 3x3 Strategic Sand Table GUI (StarfallSandTableScreen) in Phase 1 showing the live tactical "
+            "warfront radar with HQ, Citadel, outposts (including mining/ruin markers), road edges, damaged/severed "
+            "route alerts, roundabouts, and convoy/spur markers with zero clipped labels or panel overlap"
+        ),
+    },
+    {
+        "id": "vqa2_17_switchback_and_tunnel_portal",
+        "category": "roads_and_tunnels",
+        "hide_gui": True,
+        "desc": "S-Curve Switchback Road & Illuminated 9x6 Armored Tunnel Portal",
+        "expected_subject": (
+            "Elevated third-person view of a brutalist warfront road climbing smoothly via S-curve switchbacks into "
+            "an illuminated 9-wide x 6-high reinforced deepslate road_tunnel_portal with ceiling/arch lights, clear "
+            "unobstructed bore, and adjacent flank defense pad"
+        ),
+    },
+    {
+        "id": "vqa2_18_overpass_roundabout_bunker",
+        "category": "roads_and_tunnels",
+        "hide_gui": True,
+        "desc": "Grade-Separated Road Overpass (dY >= 8m) & Roundabout Bunker",
+        "expected_subject": (
+            "Exterior shot showing a grade-separated elevated bridge overpass crossing cleanly above a lower wide "
+            "warfront avenue (vertical clearance >= 8m, bridge piers clear of lower road deck) next to an octagonal "
+            "road_roundabout_bunker with sea lantern beacon and sandbag firing slits"
+        ),
+    },
+    {
+        "id": "vqa2_19_offshore_sea_base_and_ladders",
+        "category": "sea_bases",
+        "hide_gui": True,
+        "desc": "Offshore Steel Carrier/Platform & Sea-Bridge Rescue Ladders",
+        "expected_subject": (
+            "Offshore steel maritime military deck (hq_sea_carrier or outpost_sea_platform) anchored into the ocean "
+            "by submerged deepslate/iron caisson pillars with a sea bridge and rescue ladders extending from waterline "
+            "to deck with zero top guardrail overhang blocking boarding"
+        ),
+    },
+    {
+        "id": "vqa2_20_holo_spur_and_damaged_ghosts",
+        "category": "tactical_spurs_and_repair",
+        "hide_gui": True,
+        "desc": "Create-Style Tactical Holo Spur Spline & DAMAGED Road Ghosts",
+        "expected_subject": (
+            "Warfront road junction showing a glowing cyan tactical holo spur spline smoothly branching from a main "
+            "corridor alongside translucent amber/orange DAMAGED road-deck repair ghost markers on the surface"
+        ),
+    },
 ]

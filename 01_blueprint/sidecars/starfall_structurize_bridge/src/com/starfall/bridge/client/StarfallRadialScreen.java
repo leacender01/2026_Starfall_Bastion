@@ -27,7 +27,8 @@ public final class StarfallRadialScreen extends Screen {
         OPEN_COMMAND_MENU,
         OPEN_TP_MAP,
         OPEN_TACTICAL_PHONE,
-        OPEN_ESC_SETTINGS
+        OPEN_ESC_SETTINGS,
+        TOGGLE_HOLO_SPUR
     }
 
     private static final class Slice {
@@ -65,7 +66,7 @@ public final class StarfallRadialScreen extends Screen {
             new Slice("機槍陣地", "部署 / 補給 CBC 機槍", 0x4ADE80, "bastion mg", SliceAction.COMMAND),
             new Slice("回收陣地", "安全拆除保留路面", 0xF87171, "bastion mg reclaim", SliceAction.COMMAND),
             new Slice("搶修防線", "總修復城牆機槍電網", 0xFBBF24, "bastion repair all", SliceAction.COMMAND),
-            new Slice("礦點挖機", "呼叫建設 / 升級礦機", 0xFB923C, "bastion radial miner", SliceAction.COMMAND)
+            new Slice("戰術支線 (全息)", "拖曳預覽平滑支線道路", 0x22D3EE, "", SliceAction.TOGGLE_HOLO_SPUR)
     };
 
     private final TriggerMode mode;
@@ -280,6 +281,9 @@ public final class StarfallRadialScreen extends Screen {
             return;
         } else if (s.action == SliceAction.OPEN_ESC_SETTINGS) {
             mc.setScreen(new StarfallEscSettingsScreen(null, "{}"));
+            return;
+        } else if (s.action == SliceAction.TOGGLE_HOLO_SPUR) {
+            StarfallHoloBuilderClient.toggleHoloSpurMode();
             return;
         }
         if (s.command != null && !s.command.isEmpty()) {

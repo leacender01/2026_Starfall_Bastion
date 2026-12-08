@@ -140,6 +140,9 @@ public final class StarfallHudClient {
         StarfallHoloNetwork.registerCorridorTelemetryConsumer(StarfallHudClient::applyCorridorTelemetry);
         StarfallHoloNetwork.registerPing3DConsumer(StarfallHudClient::applyPing3D);
         StarfallHoloNetwork.registerOpenTerminalConsumer(StarfallHudClient::handleOpenTerminal);
+        StarfallHoloNetwork.registerContourGridConsumer(StarfallSandTableScreen::applyContourGrid);
+        StarfallHoloNetwork.registerSandTableStateConsumer(StarfallSandTableScreen::applySandTableState);
+        StarfallHoloNetwork.registerHoloSpursConsumer(StarfallHoloBuilderClient::applyHoloSpursSync);
 
         IEventBus bus = NeoForge.EVENT_BUS;
         bus.addListener(StarfallHudClient::onLogout);
@@ -406,6 +409,7 @@ public final class StarfallHudClient {
         downedMedicCalled = false;
         downedMedicKeyWasDown = false;
         ACTIVE_PINGS.clear();
+        StarfallSandTableScreen.clearClientCaches();
     }
 
     private static void onRenderGuiLayerPre(RenderGuiLayerEvent.Pre event) {

@@ -600,6 +600,20 @@ function _sb_spawnCitadelAirdropWave(_sb_srv, _sb_lvl, _sb_rx, _sb_ry, _sb_rz, _
   return _dropped;
 }
 
+function _sb_computeSmoothOutpostTier(_dNorm, _dayNum, _difficulty) {
+  let _d = Math.max(0.0, Math.min(1.0, Number(_dNorm || 0)));
+  let _day = Math.max(1, Number(_dayNum || 1));
+  let _diff = String(_difficulty || "standard").toLowerCase();
+  let _diffBias = ({ relaxed: -0.06, standard: 0.0, nightmare: 0.08, apocalypse: 0.14 })[_diff] || 0.0;
+  let _dayBias = Math.min(0.18, (_day - 1) * 0.004);
+  let _score = _d + _diffBias + _dayBias;
+  if (_score < 0.24) return 1;
+  if (_score < 0.44) return 2;
+  if (_score < 0.66) return 3;
+  if (_score < 0.84) return 4;
+  return 5;
+}
+
 function _sb_syncCitadelDualShields(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return;
   let _rx = _sb_p.getInt("sb_citadel_x");
@@ -610,12 +624,16 @@ function _sb_syncCitadelDualShields(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     if (!_sb_lvl.isLoaded(new _PosC(_rx, _ry, _rz))) return;
   } catch (_eLc) {}
 
-  let _linkOk = (typeof _sb_hasFriendlyCitadelLink === "function") ? _sb_hasFriendlyCitadelLink(_sb_p) : true;
+  let _linkOk = (typeof _sb_hasFriendlyCitadelLink === "function") ? _sb_hasFriendlyCitadelLink(_sb_p) : false;
   let _pylonsLeft = _sb_countIntactShieldPylons(_sb_p, _sb_lvl);
   let _wantOuter = !_linkOk;
   let _wantInner = (_pylonsLeft > 0);
   let _wasOuter = Boolean(_sb_p.getBoolean("sb_citadel_outer_shield_on"));
   let _wasInner = Boolean(_sb_p.getBoolean("sb_citadel_inner_shield_on"));
+  try {
+    let _BrCit = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_BrCit) _BrCit.setCitadelLinkUnlocked(Boolean(_linkOk));
+  } catch (_eBrLink) {}
 
   let _setFieldRing = function (_rad, _minDy, _maxDy, _enable, _withRoofCap) {
     let _n = _sb_nat();
@@ -1149,7 +1167,7 @@ function _sb_cmdNuke(_sb_srv, _sb_p, _sb_target) {
 function _sb_m5_ensureCitadelKeys(_sb_p) {
   if (!_sb_p) return;
   if (!_sb_p.contains("sb_citadel_barrier_down")) _sb_p.putBoolean("sb_citadel_barrier_down", false);
-  if (!_sb_p.contains("sb_citadel_road_connected")) _sb_p.putBoolean("sb_citadel_road_connected", false);
+  if (!_sb_p.contains("sb_citadel_link_unlocked")) _sb_p.putBoolean("sb_citadel_link_unlocked", false);
   if (!_sb_p.contains("sb_citadel_shields_alive")) _sb_p.putInt("sb_citadel_shields_alive", 4);
   if (!_sb_p.contains("sb_path_a_holdout_active")) _sb_p.putBoolean("sb_path_a_holdout_active", false);
   if (!_sb_p.contains("sb_path_a_holdout_complete")) _sb_p.putBoolean("sb_path_a_holdout_complete", false);
@@ -1279,7 +1297,10 @@ function _sb_m5_initCitadelAsymmetric(_srvLoad) {
         if (_p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_afk_paused")) return;
 
         let _rx = _p.getInt("sb_citadel_x"), _ry = _p.getInt("sb_citadel_y"), _rz = _p.getInt("sb_citadel_z");
-        if (_p.getBoolean("sb_citadel_built")) {
+        let _pylonsAlive = _sb_countIntactShieldPylons(_p, _lvl);
+        _p.putInt("sb_citadel_shields_alive", _pylonsAlive);
+        let _shieldsOrBarrierUp = (_pylonsAlive > 0 || !_p.getBoolean("sb_citadel_barrier_down"));
+        if (_p.getBoolean("sb_citadel_built") && _shieldsOrBarrierUp) {
           try {
             let _PosS = _sb_cls("net.minecraft.core.BlockPos");
             if (_PosS && _lvl.isLoaded(new _PosS(_rx, _ry, _rz))) {
@@ -1292,13 +1313,25 @@ function _sb_m5_initCitadelAsymmetric(_srvLoad) {
           } catch (_eSelfH) {}
         }
 
-        let _pylonsAlive = _sb_countIntactShieldPylons(_p, _lvl);
-        _p.putInt("sb_citadel_shields_alive", _pylonsAlive);
-
-        // Connected tactical road or citadel link unlocked drops outer barrier
-        if ((_p.getBoolean("sb_citadel_road_connected") || _p.getBoolean("sb_citadel_link_unlocked")) && !_p.getBoolean("sb_citadel_barrier_down")) {
+        // Connected friendly outpost link drops outer barrier & physically clears outer MFFS force-field ring
+        if ((_p.getBoolean("sb_citadel_link_unlocked") || (typeof _sb_hasFriendlyCitadelLink === "function" && _sb_hasFriendlyCitadelLink(_p))) && !_p.getBoolean("sb_citadel_barrier_down")) {
           _p.putBoolean("sb_citadel_barrier_down", true);
           _p.putBoolean("sb_citadel_link_unlocked", true);
+          _sb_syncCitadelDualShields(_srv, _lvl, _p, Number(_srv.tickCount || 0));
+          // Ensure physical outer force-field blocks (r=34) are cleared even if shield flag transitioned earlier
+          let _nCit = _sb_nat();
+          let _mpCit = new _nCit.MBP();
+          for (let _dxC = -34; _dxC <= 34; _dxC++) {
+            for (let _dzC = -34; _dzC <= 34; _dzC++) {
+              if (Math.max(Math.abs(_dxC), Math.abs(_dzC)) !== 34) continue;
+              for (let _dyC = 0; _dyC <= 5; _dyC++) {
+                _mpCit.set(_rx + _dxC, _ry + _dyC, _rz + _dzC);
+                if (_lvl.isLoaded(_mpCit) && String(_lvl.getBlock(_rx + _dxC, _ry + _dyC, _rz + _dzC).id || "") === "mffs:force_field") {
+                  _lvl.getBlock(_rx + _dxC, _ry + _dyC, _rz + _dzC).set("minecraft:air");
+                }
+              }
+            }
+          }
           _p.putBoolean("sb_citadel_outer_shield_on", false);
         }
 

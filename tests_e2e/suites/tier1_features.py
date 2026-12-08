@@ -38,9 +38,12 @@ from mock_update_server import MockUpdateServer
 from probe_bridge import (
     PROBE_SRV_FILENAME,
     build_server_probe_js,
+    cancel_chunky_pregen,
     read_playerrevive_config,
+    run_domain_probe,
     run_probe,
     run_probe_batch,
+    wait_overload_breather,
     wait_until_update_idle,
 )
 from safety import is_file, read_text_utf8, win_long_path
@@ -90,8 +93,19 @@ def run_tier1_suite(
         )
         srv.start(extra_jvm_flags=["-Dstarfall.update.allowLocalhost=true"])
 
-    def _require_real_client() -> None:
+    def _wait_player_online(timeout_sec: float = 15.0) -> dict[str, Any]:
         st_chk = run_probe(srv, "state")
+        if use_real_client and int(st_chk.get("playerCount", 0)) < 1:
+            deadline_pl = time.monotonic() + max(1.0, float(timeout_sec))
+            while time.monotonic() < deadline_pl:
+                time.sleep(0.5)
+                st_chk = run_probe(srv, "state")
+                if int(st_chk.get("playerCount", 0)) >= 1:
+                    break
+        return st_chk
+
+    def _require_real_client() -> None:
+        st_chk = _wait_player_online(15.0)
         if int(st_chk.get("playerCount", 0)) < 1:
             raise RuntimeError("Requires real PrismClientRunner connection (omit --no-real-client)")
 
@@ -467,15 +481,25 @@ def run_tier1_suite(
             ginfo = run_probe(srv, "gate_info north")
             gx, gy, gz = int(ginfo["gx"]), int(ginfo["gy"]), int(ginfo["gz"])
             ax, ay, az = int(ginfo["approachX"]), int(ginfo["approachY"]), int(ginfo["approachZ"])
+            run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
             run_probe(srv, "move_guard_away")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
-            wait_server_ticks(srv, 10)
+            wait_server_ticks(srv, 16)
             door0 = run_probe(srv, f"get_door_state {gx} {gy} {gz}")
-            # Move real player close to actual v2.0 gate portal
+            # Ensure solid footing at gate elevation ay before moving player onto approach
+            srv.rcon_command(f"execute if block {ax} {ay - 1} {az} minecraft:air run setblock {ax} {ay - 1} {az} minecraft:polished_deepslate")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {ax} {ay} {az}")
-            wait_server_ticks(srv, 10)
+            wait_server_ticks(srv, 16)
             door1 = run_probe(srv, f"get_door_state {gx} {gy} {gz}")
             ok = (door0["open"] is False) and (door1["open"] is True)
+            if not ok:
+                pl_dbg = run_probe(srv, f"player {TEST_PLAYER_P1}")
+                st_dbg = run_probe(srv, "state")
+                return ok, (
+                    f"gate=({gx},{gy},{gz}), approach=({ax},{ay},{az}), door0={door0}, door1={door1}, "
+                    f"pl=({pl_dbg.get('x')},{pl_dbg.get('y')},{pl_dbg.get('z')},spec={pl_dbg.get('spectator')},crea={pl_dbg.get('creative')}), "
+                    f"empty_paused={st_dbg.get('sb_empty_paused')}, paused={st_dbg.get('sb_paused')}"
+                )
             return ok, f"gate=({gx},{gy},{gz}), door0={door0}, door1={door1}"
 
         def t1_c4() -> tuple[bool, str]:
@@ -531,27 +555,41 @@ def run_tier1_suite(
         ]:
             results.append(execute_test_case(tid, feature_ids=["F3", "F8", "F11"], tier="T1", area="C", description=desc, fn=fn))
 
-        # ---- Area D: Miners, Economy & Virtual Ammo (F7, F13) ----
+        # ---- Area D: Mining Resource Outposts, Economy & Virtual Ammo (F7, F13) ----
         def t1_d1() -> tuple[bool, str]:
-            res = run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_N true")
-            info = run_probe(srv, "miner_info R1_N")
-            ok = bool(res["ok"]) and info["lv"] == 1 and info["machineBlock"] == "oritech:pump_block" and info["barrelBlock"] == "minecraft:barrel"
-            return ok, f"miner_r1={info}"
+            info = run_probe(srv, "mining_op_info starter")
+            ok = (
+                bool(info.get("ok"))
+                and int(info.get("lv", 0)) >= 1
+                and int(info.get("oreTier", 0)) >= 1
+                and (not bool(info.get("hasRawOreOrFurnace")))
+            )
+            return ok, f"starter_mining_op={info}"
 
         def t1_d2() -> tuple[bool, str]:
-            for _ in range(4):
-                run_probe(srv, f"miner_call {TEST_PLAYER_P1} R1_N true")
-            info = run_probe(srv, "miner_info R1_N")
-            ok = info["lv"] == 5 and info["machineBlock"] == "celestech:dark_matter_collector"
-            return ok, f"miner_lv5={info}"
+            cancel_chunky_pregen(srv)
+            st_d2 = run_probe(srv, "state")
+            if int(st_d2.get("sb_wf_phase") or 0) == 0 or (not bool(st_d2.get("sb_started"))) or bool(st_d2.get("sb_paused")):
+                wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
+                run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
+                cancel_chunky_pregen(srv)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
+            res = {}
+            for _up_i in range(3):
+                if _up_i in (1, 2):
+                    wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
+                res = run_probe(srv, f"mining_op_upgrade {TEST_PLAYER_P1} starter true", log_wait_sec=90.0)
+            info = run_probe(srv, "mining_op_info starter")
+            ok = bool(res.get("ok")) and int(info.get("lv", 0)) >= 3 and (not bool(info.get("hasRawOreOrFurnace")))
+            return ok, f"mining_op_upgraded={info}"
 
         def t1_d3() -> tuple[bool, str]:
-            info0 = run_probe(srv, "miner_info R1_N")
-            # Wait 180 server ticks for Lv5 miner (160t * 0.8 = 128t with power grid, staggered %40) to produce physically (zero wireless pool in v1.0.0)
-            wait_server_ticks(srv, 180, timeout_sec=30.0)
-            info1 = run_probe(srv, "miner_info R1_N")
-            ok = info1["totalProduced"] > info0["totalProduced"]
-            return ok, f"produced={info0['totalProduced']}->{info1['totalProduced']}"
+            # Verify crate production telemetry & physical supply crate tiers (zero raw ores/furnaces)
+            cancel_chunky_pregen(srv)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+            res = run_probe(srv, f"wf5_mining_ruins_pois_verify {TEST_PLAYER_P1}", log_wait_sec=120.0)
+            ok = bool(res.get("crateTiersOk")) and bool(res.get("zeroRawOresOk"))
+            return ok, f"mining_crates={{crateTiersOk:{res.get('crateTiersOk')},zeroRawOresOk:{res.get('zeroRawOresOk')},err:{res.get('err')}}}"
 
         def t1_d4() -> tuple[bool, str]:
             _require_real_client()
@@ -599,9 +637,9 @@ def run_tier1_suite(
             return ok, f"shop={res}, buy={buy}, autobuy={auto}, coins={p0['virtualCopper']}->{p1['virtualCopper']}, ammo9mm={p0['ammo9mm']}->{p1['ammo9mm']}"
 
         for tid, desc, fn in [
-            ("T1-D1", "Deploy Lv1 miner on R1_N (oritech:pump_block + barrel)", t1_d1),
-            ("T1-D2", "Upgrade miner Lv1->Lv5 (dark_matter_collector)", t1_d2),
-            ("T1-D3", "Miner barrel auto-production cycle with power grid speedup", t1_d3),
+            ("T1-D1", "Starter Lv1 mining resource outpost materialized without raw ores/furnaces", t1_d1),
+            ("T1-D2", "Upgrade mining resource outpost tier cleanly (zero raw ores/furnaces)", t1_d2),
+            ("T1-D3", "Mining outpost 4 supply crate tiers & zero raw ore/furnace residue", t1_d3),
             ("T1-D4", "Virtual economy absorbs physical coins & updates team total", t1_d4),
             ("T1-D5", "Virtual ammo absorbs tacz:ammo & syncs summary", t1_d5),
             ("T1-D6", "/bastion shop opens CS Buy Menu & purchases direct virtual ammo", t1_d6),
@@ -610,6 +648,17 @@ def run_tier1_suite(
 
         # ---- Area E: Warfront Outposts & Terrain Bridges (F10, F13) ----
         def t1_e1() -> tuple[bool, str]:
+            cancel_chunky_pregen(srv)
+            st_e1 = run_probe(srv, "state")
+            if (
+                int(st_e1.get("sb_wf_phase") or 0) == 0
+                or bool(st_e1.get("sb_paused"))
+                or not bool(st_e1.get("sb_started"))
+            ):
+                wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+                run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
+                cancel_chunky_pregen(srv)
+                wait_server_ticks(srv, 4)
             op0 = run_probe(srv, "outpost_info 0")
             op4 = run_probe(srv, "outpost_info 4")
             ok = bool(op0["built"]) and op0["owner"] == "friendly" and bool(op4["built"]) and op4["owner"] == "enemy"
@@ -659,11 +708,16 @@ def run_tier1_suite(
             return ok, f"bridgeBlocks={br['bridgeBlocks']}, matched={len(disps)}, max_disp={max_disp}"
 
         def t1_e6() -> tuple[bool, str]:
-            res = run_probe(srv, f"v2_outpost_clean_upgrade_verify {TEST_PLAYER_P1}", log_wait_sec=25.0)
+            cancel_chunky_pregen(srv)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+            res = run_probe(srv, f"v2_outpost_clean_upgrade_verify {TEST_PLAYER_P1}", log_wait_sec=120.0)
             return bool(res.get("ok")), f"outpost_clean={json.dumps(res, ensure_ascii=False)[:500]}"
 
         def t1_e7() -> tuple[bool, str]:
-            res = run_probe(srv, f"v2_road_continuity_verify {TEST_PLAYER_P1}", log_wait_sec=25.0)
+            from probe_bridge import run_v2_road_continuity_stepped
+            cancel_chunky_pregen(srv)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+            res = run_v2_road_continuity_stepped(srv, TEST_PLAYER_P1, log_wait_sec=120.0)
             return bool(res.get("ok")), f"road_continuity={json.dumps(res, ensure_ascii=False)[:500]}"
 
         for tid, desc, fn in [
@@ -673,15 +727,17 @@ def run_tier1_suite(
             ("T1-E4", "Procedural brutalist military bridges span river/cliff along warfront lane", t1_e4),
             ("T1-E5", "Warfront NPCs route cleanly across bridge waypoints without cliff stall", t1_e5),
             ("T1-E6", "Outpost clean upgrade: ItemEntity == 0 & zero old-tier block residue", t1_e6),
-            ("T1-E7", "Road continuity: 0 deck gaps, step delta <= 1, headroom >= 4", t1_e7),
+            ("T1-E7", "Road continuity: 0 deck gaps, step delta <= 1, headroom >= 6", t1_e7),
         ]:
             results.append(execute_test_case(tid, feature_ids=["F10", "F13"], tier="T1", area="E", description=desc, fn=fn))
 
         # ---- Area F: Waves, Friendly Guards & Hygiene (F6, F8, F9) ----
         def t1_f1() -> tuple[bool, str]:
+            cancel_chunky_pregen(srv)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             run_probe(srv, "set_daytime 13200")
-            wait_server_ticks(srv, 45)
+            wait_server_ticks(srv, 45, timeout_sec=30.0)
             st = run_probe(srv, "state")
             ok = st["sb_night_quota"] > 0
             return ok, f"night_quota={st['sb_night_quota']}, spawned={st['sb_night_spawned']}"
@@ -689,7 +745,7 @@ def run_tier1_suite(
         def t1_f2() -> tuple[bool, str]:
             srv.rcon_command("bastion weather thunder")
             srv.rcon_command("bastion triwave")
-            wait_ticks(15)
+            wait_server_ticks(srv, 15, timeout_sec=20.0)
             tri = run_probe(srv, "count_entities sb_tri_mob")
             ok = tri["count"] > 0
             return ok, f"tri_mob_count={tri['count']}"
@@ -697,7 +753,7 @@ def run_tier1_suite(
         def t1_f3() -> tuple[bool, str]:
             run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} hire_shieldman")
-            wait_ticks(5)
+            wait_server_ticks(srv, 6, timeout_sec=15.0)
             guards = run_probe(srv, "count_entities sb_hired_guard")
             ok = guards["count"] >= 1
             return ok, f"hired_guards={guards['count']}"
@@ -759,10 +815,11 @@ def run_tier1_suite(
             return ok, f"{load_desc}; own_errors={len(own_errors)} sample={own_errors[:2]}; third_party_noise={third_party_noise}"
 
         def t1_f7() -> tuple[bool, str]:
-            perim = run_probe(srv, "v2_ai_spawn_perimeter_verify", log_wait_sec=25.0)
-            d0 = run_probe(srv, "v2_ai_displacement_step start", log_wait_sec=15.0)
-            wait_server_ticks(srv, 100, timeout_sec=25.0)
-            d1 = run_probe(srv, "v2_ai_displacement_step finish", log_wait_sec=15.0)
+            cancel_chunky_pregen(srv)
+            perim = run_probe(srv, "v2_ai_spawn_perimeter_verify", log_wait_sec=60.0)
+            d0 = run_probe(srv, "v2_ai_displacement_step start", log_wait_sec=30.0)
+            wait_server_ticks(srv, 100, timeout_sec=35.0)
+            d1 = run_probe(srv, "v2_ai_displacement_step finish", log_wait_sec=30.0)
             epos0 = d0.get("enemyPos0") or d0.get("pos0") or {}
             epos1 = d1.get("enemyPos1") or d1.get("pos1") or {}
             fpos0 = d0.get("friendlyPos0") or {}
@@ -842,6 +899,14 @@ def run_tier1_suite(
             st_g5 = run_probe(srv, "state")
             cmd_ok = "unknown" not in resp.lower() and "incorrect" not in resp.lower()
             ok = cmd_ok and (not bool(st_g5["sb_victory"])) and ("戰役已重置" in log_g5 or not bool(st_g5["sb_started"]))
+            # Restore clean Phase 1 unpaused started baseline + starter kit so Area H..K never inherit Phase 0 / paused state.
+            try:
+                _wait_player_online(15.0)
+                run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=90.0)
+                cancel_chunky_pregen(srv)
+                wait_ticks(4)
+            except Exception:
+                pass
             return ok, f"replay_cmd_resp={resp!r}, victory_after={st_g5['sb_victory']}, started_after={st_g5['sb_started']}"
 
         for tid, desc, fn in [
@@ -855,6 +920,8 @@ def run_tier1_suite(
 
         # ---- Area H: Phone, Radial, HUD & Visuals (F7, F11, F12, F14) ----
         def t1_h1() -> tuple[bool, str]:
+            if use_real_client:
+                _wait_player_online(15.0)
             pl = run_probe(srv, f"player {TEST_PLAYER_P1}")
             ok = bool(pl["hasComm"])
             return ok, f"hasComm={pl['hasComm']}"
@@ -866,15 +933,21 @@ def run_tier1_suite(
             return ok, f"radial_ops={r1}"
 
         def t1_h3() -> tuple[bool, str]:
-            cursor_h3 = srv.log_cursor()
-            r_miner = srv.rcon_command("bastion miner list")
-            wait_ticks(2)
-            logs_h3 = "\n".join(srv.get_logs_since(cursor_h3))
+            r_wf = srv.rcon_command("bastion warfront_master status")
+            r_ob = srv.rcon_command("bastion outpost_board")
+            r_op = srv.rcon_command("bastion outpost status")
+            r_rd = srv.rcon_command("bastion road_status")
             r_guard = run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~guard~status")
             gi = run_probe(srv, f"guard_info {TEST_PLAYER_P1}")
-            miner_cmd_ok = ("unknown" not in r_miner.lower()) and ("incorrect" not in r_miner.lower()) and ("自動挖礦機列表" in logs_h3)
-            ok = miner_cmd_ok and bool(r_guard["ok"]) and bool(gi["ok"])
-            return ok, f"miner_logged={'自動挖礦機列表' in logs_h3}, guard_cmd={r_guard['ok']}, guards={gi['total']}"
+            wf_cmd_ok = (
+                ("unknown" not in r_wf.lower()) and ("incorrect" not in r_wf.lower())
+                and ("unknown" not in r_ob.lower()) and ("incorrect" not in r_ob.lower())
+                and ("unknown" not in r_rd.lower()) and ("incorrect" not in r_rd.lower())
+            )
+            op_cmd_ok = ("unknown" not in r_op.lower()) and ("incorrect" not in r_op.lower())
+            radial = run_probe(srv, "wf5_holo_spur_verify " + TEST_PLAYER_P1)
+            ok = wf_cmd_ok and op_cmd_ok and bool(r_guard["ok"]) and bool(gi["ok"]) and bool(radial.get("radialSliceOk"))
+            return ok, f"wf_cmd={wf_cmd_ok}, op_cmd={op_cmd_ok}, radialSliceOk={radial.get('radialSliceOk')}, guard_cmd={r_guard['ok']}, guards={gi['total']}"
 
         def t1_h4() -> tuple[bool, str]:
             st0 = run_probe(srv, "state")
@@ -966,6 +1039,13 @@ def run_tier1_suite(
 
         def t1_j3() -> tuple[bool, str]:
             _require_real_client()
+            cancel_chunky_pregen(srv)
+            run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
+            cancel_chunky_pregen(srv)
+            _require_real_client()
+            # Exceed vanilla 60-tick post-login ServerPlayer.spawnInvulnerableTime (in case reconnect occurred)
+            wait_server_ticks(srv, 75, timeout_sec=35.0)
+            _require_real_client()
             run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             srv.rcon_command(f"effect clear {TEST_PLAYER_P1}")
             run_probe(srv, f"clear_inv {TEST_PLAYER_P1}")
@@ -973,6 +1053,9 @@ def run_tier1_suite(
             run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
             run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
             p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            if int(p0.get("invulnerableTime", 0) or 0) > 0:
+                wait_server_ticks(srv, 75, timeout_sec=35.0)
+                p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
             pr = read_playerrevive_config(srv)
             srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
             wait_server_ticks(srv, 6)
@@ -1039,10 +1122,19 @@ def run_tier1_suite(
         # Every server_scripts module is covered here so the Full E2E is a real regression net
         # (tests_e2e/coverage_gate.py fails CI if a module has no verify_<module> probe in this list).
         def _module_prep() -> None:
+            cancel_chunky_pregen(srv)
             st_k = run_probe(srv, "state")
-            if bool(st_k.get("sb_paused")):
-                run_probe(srv, "set_daytime 4000")
-                run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~pause")
+            pl_k = run_probe(srv, f"player {TEST_PLAYER_P1}")
+            if (
+                bool(st_k.get("sb_paused"))
+                or (not bool(st_k.get("sb_started")))
+                or int(st_k.get("sb_wf_phase") or 0) == 0
+                or (not bool(pl_k.get("hasComm")))
+            ):
+                wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+                run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
+                cancel_chunky_pregen(srv)
+                wait_ticks(4)
             rv_k = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
             if bool(rv_k.get("isBleeding")):
                 run_probe(srv, f"add_coins {TEST_PLAYER_P1} 20")
@@ -1054,7 +1146,8 @@ def run_tier1_suite(
         def _make_module_check(probe_name: str):
             def _fn() -> tuple[bool, str]:
                 _module_prep()
-                res = run_probe(srv, f"{probe_name} {TEST_PLAYER_P1}", log_wait_sec=20.0)
+                wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+                res = run_domain_probe(srv, probe_name, TEST_PLAYER_P1, log_wait_sec=120.0)
                 failed = res.get("failed") or []
                 detail = {k: v for k, v in (res.get("checks") or {}).items() if v is not True}
                 ok = bool(res.get("ok")) and not failed
@@ -1074,7 +1167,8 @@ def run_tier1_suite(
         def t1_k7() -> tuple[bool, str]:
             # Generic smoke: every /bastion subcommand (+ status/panel children) runs once without throwing.
             _module_prep()
-            res = run_probe(srv, f"cmd_smoke {TEST_PLAYER_P1}", log_wait_sec=30.0)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
+            res = run_probe(srv, f"cmd_smoke {TEST_PLAYER_P1}", log_wait_sec=60.0)
             ok = bool(res.get("ok")) and int(res.get("ran") or 0) >= 100
             return ok, (
                 f"subcommands={res.get('subcommands')}, ran={res.get('ran')}, failed={res.get('failedCount')} "

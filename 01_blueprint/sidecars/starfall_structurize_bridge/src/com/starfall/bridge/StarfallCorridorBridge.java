@@ -1,9 +1,5 @@
 package com.starfall.bridge;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.starfall.bridge.StarfallHoloNetwork.PlaceHoloWallPayload;
 import com.starfall.bridge.StarfallWallPresets.BlockPlacement;
 import com.starfall.bridge.StarfallWallPresets.WallPreset;
@@ -28,6 +24,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.Clearable;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -43,10 +41,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BambooSaplingBlock;
+import net.minecraft.world.level.block.BambooStalkBlock;
+import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.CarpetBlock;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.SugarCaneBlock;
+import net.minecraft.world.level.block.TorchBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -311,46 +320,12 @@ public final class StarfallCorridorBridge {
 
     public static double getCorridorDistance(ServerLevel level, double x, double z) {
         if (level == null || level.getServer() == null) return 0.0;
+        double best = StarfallWarfrontStore.getCorridorDistance(x, z);
         CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(level.getServer());
-        if (pdata == null) return 0.0;
-        double best = 999999.0;
-        if (pdata.contains("sb_core_x") && pdata.contains("sb_core_z")) {
+        if (pdata != null && pdata.contains("sb_core_x") && pdata.contains("sb_core_z")) {
             double dx = x - pdata.getInt("sb_core_x");
             double dz = z - pdata.getInt("sb_core_z");
             best = Math.min(best, Math.hypot(dx, dz));
-        }
-        String anchorsRaw = pdata.getString("sb_corridor_anchors_json");
-        if (anchorsRaw != null && !anchorsRaw.isEmpty()) {
-            try {
-                JsonArray arr = JsonParser.parseString(anchorsRaw).getAsJsonArray();
-                for (JsonElement el : arr) {
-                    if (el == null) continue;
-                    if (el.isJsonArray()) {
-                        JsonArray pt = el.getAsJsonArray();
-                        if (pt.size() >= 2) {
-                            double ax = pt.get(0).getAsDouble();
-                            double az = pt.get(1).getAsDouble();
-                            best = Math.min(best, Math.hypot(x - ax, z - az));
-                        }
-                    } else if (el.isJsonObject()) {
-                        JsonObject o = el.getAsJsonObject();
-                        if (o.has("x") && o.has("z")) {
-                            double ax = o.get("x").getAsDouble();
-                            double az = o.get("z").getAsDouble();
-                            best = Math.min(best, Math.hypot(x - ax, z - az));
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        List<int[]> outposts = StarfallWallPresets.readOutpostCenters(pdata);
-        for (int[] oc : outposts) {
-            best = Math.min(best, Math.hypot(x - oc[0], z - oc[2]));
-        }
-        List<int[]> mines = StarfallWallPresets.readMineCenters(pdata);
-        for (int[] mc : mines) {
-            best = Math.min(best, Math.hypot(x - mc[0], z - mc[2]));
         }
         return best > 900000.0 ? 0.0 : best;
     }
@@ -437,6 +412,16 @@ public final class StarfallCorridorBridge {
         BlockPos origin = payload.origin();
         int rotSteps = payload.rotSteps() & 3;
         List<BlockPlacement> rotBlocks = preset.getRotatedBlocks(rotSteps);
+
+        // 0. Phase 0 120m HQ outer-zone build ban
+        if (!player.isCreative() && StarfallWarfrontStore.getPhase() == 0) {
+            int[] hq = StarfallWarfrontStore.getHqPos();
+            if (hq != null && Math.hypot(origin.getX() + 0.5 - hq[0], origin.getZ() + 0.5 - hq[2]) > 120.0) {
+                player.displayClientMessage(Component.literal(
+                        "§c戰役尚未啟動：請返回指揮官沙盤確認戰線佈局（Phase 0 活動半徑與建造限制 120m）"), true);
+                return true;
+            }
+        }
 
         // 1. Dynamic 180m frontline corridor enforcement
         if (!player.isCreative()) {
@@ -957,17 +942,32 @@ public final class StarfallCorridorBridge {
             return;
         }
 
+        if (!player.isCreative() && StarfallWarfrontStore.getPhase() == 0) {
+            int[] hq = StarfallWarfrontStore.getHqPos();
+            if (hq != null && Math.hypot(pos.getX() + 0.5 - hq[0], pos.getZ() + 0.5 - hq[2]) > 120.0) {
+                event.setCanceled(true);
+                notifyRateLimited(player, "§c戰役尚未啟動：請返回指揮官沙盤確認戰線佈局（Phase 0 活動半徑與建造限制 120m）");
+                return;
+            }
+        }
+
+        CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(level.getServer());
         if (!isInsideCorridor(level, pos.getX() + 0.5, pos.getZ() + 0.5)) {
+            if (pdata != null) {
+                pdata.putInt("sb_skybridge_blocked_count", pdata.getInt("sb_skybridge_blocked_count") + 1);
+            }
             event.setCanceled(true);
             notifyRateLimited(player, "§c[180m 戰線走廊封鎖] 超出 180m 安全走廊，僅允許投放戰術信標／散兵坑箱／C4！");
             return;
         }
 
-        CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(level.getServer());
         if (!StarfallWallPresets.isInsideBaseOrOutpost(pdata, pos.getX(), pos.getZ())) {
             int surfY = StarfallWallPresets.findSurfaceY(level, pos.getX(), pos.getZ());
             int maxHeight = FORT_FRAME_ID.equals(blockId) ? 8 : 4;
             if (pos.getY() >= surfY + maxHeight) {
+                if (pdata != null) {
+                    pdata.putInt("sb_skybridge_blocked_count", pdata.getInt("sb_skybridge_blocked_count") + 1);
+                }
                 event.setCanceled(true);
                 notifyRateLimited(player, "§c[防空天橋鎖] 當地地表上方超過 " + maxHeight + " 格禁止堆疊架設！");
             }
@@ -1046,6 +1046,17 @@ public final class StarfallCorridorBridge {
         if (state == null || state.isAir()) return 0;
         ResourceLocation rl = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         String id = rl != null ? rl.toString() : "";
+
+        // Roadbed driving deck blocks remain destructible (AC3) into DAMAGED blueprints BEFORE vault checks
+        if (pos != null && !"minecraft:bedrock".equals(id) && !"minecraft:reinforced_deepslate".equals(id)) {
+            StarfallWarfrontStore.RoadDeckHit roadHit = StarfallWarfrontStore.queryRoadDeckSample(pos.getX(), pos.getZ());
+            if (roadHit.valid() && (pos.getY() == (roadHit.y() - 1) || pos.getY() == roadHit.y())) {
+                return 3;
+            }
+        }
+        if (pos != null && StarfallWarfrontStore.isVaultOrRetainingProtected(pos)) {
+            return 4;
+        }
 
         // AC4: Indestructible load-bearing pillars, floors, terminals, core, iron-table cover
         if ("minecraft:bedrock".equals(id)
@@ -1180,6 +1191,7 @@ public final class StarfallCorridorBridge {
 
         FortSitesSavedData data = FortSitesSavedData.get(level);
         Set<String> damagedSites = new HashSet<>();
+        boolean anyBlueprintDamaged = false;
 
         Iterator<BlockPos> it = blocks.iterator();
         while (it.hasNext()) {
@@ -1200,7 +1212,9 @@ public final class StarfallCorridorBridge {
             }
             if (armorTier > 0) {
                 if (forceTier >= armorTier) {
-                    recordAndDestroyTacticalBlock(level, pos, st);
+                    if (recordAndDestroyTacticalBlock(level, pos, st)) {
+                        anyBlueprintDamaged = true;
+                    }
                     if (data != null) {
                         FortSite fs = data.findSiteAt(pos);
                         if (fs != null) {
@@ -1222,6 +1236,10 @@ public final class StarfallCorridorBridge {
                 }
             }
             data.setDirty();
+        }
+        if (anyBlueprintDamaged) {
+            StarfallWarfrontStore.syncDamagedGhostsToClients(level);
+            StarfallWarfrontStore.broadcastSandTableState(level);
         }
     }
 
@@ -1273,6 +1291,7 @@ public final class StarfallCorridorBridge {
             level.setBlock(center, Blocks.AIR.defaultBlockState(), 3);
         }
         int r = 3;
+        boolean anyBlueprintDamaged = false;
         BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
         for (int dx = -r; dx <= r; dx++) {
             for (int dy = -2; dy <= 3; dy++) {
@@ -1283,11 +1302,17 @@ public final class StarfallCorridorBridge {
                     if (st.isAir()) continue;
                     int tier = getArmorTier(level, mpos, st);
                     if (tier >= 1 && tier <= 3) {
-                        recordAndDestroyTacticalBlock(level, mpos.immutable(), st);
+                        if (recordAndDestroyTacticalBlock(level, mpos.immutable(), st)) {
+                            anyBlueprintDamaged = true;
+                        }
                         breached++;
                     }
                 }
             }
+        }
+        if (anyBlueprintDamaged) {
+            StarfallWarfrontStore.syncDamagedGhostsToClients(level);
+            StarfallWarfrontStore.broadcastSandTableState(level);
         }
         level.playSound(null, center, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.4F, 0.9F);
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5,
@@ -1301,12 +1326,28 @@ public final class StarfallCorridorBridge {
         return breached;
     }
 
-    private static void recordAndDestroyTacticalBlock(ServerLevel level, BlockPos pos, BlockState state) {
-        if (level == null || pos == null || state == null || state.isAir()) return;
+    @SuppressWarnings("unchecked")
+    private static <T extends Comparable<T>> String propertyValueName(Property<T> prop, Comparable<?> val) {
+        return prop.getName((T) val);
+    }
+
+    private static String stateToPropsJson(BlockState state) {
+        if (state == null || state.getValues().isEmpty()) return "{}";
+        com.google.gson.JsonObject props = new com.google.gson.JsonObject();
+        for (Map.Entry<Property<?>, Comparable<?>> entry : state.getValues().entrySet()) {
+            Property<?> prop = entry.getKey();
+            props.addProperty(prop.getName(), propertyValueName(prop, entry.getValue()));
+        }
+        return props.toString();
+    }
+
+    private static boolean recordAndDestroyTacticalBlock(ServerLevel level, BlockPos pos, BlockState state) {
+        if (level == null || pos == null || state == null || state.isAir()) return false;
         MinecraftServer srv = level.getServer();
         boolean isPlayerPlaced = srv != null && StarfallPlayerBlocksSavedData.isPlayerPlaced(srv, pos.getX(), pos.getY(), pos.getZ());
+        FortSitesSavedData data = FortSitesSavedData.get(level);
+        FortSite fortSite = data != null ? data.findSiteAt(pos) : null;
         if (!isPlayerPlaced) {
-            FortSitesSavedData data = FortSitesSavedData.get(level);
             if (data != null && data.destroyedTacticalBlocks.size() < 32768) {
                 data.destroyedTacticalBlocks.putIfAbsent(pos.asLong(), NbtUtils.writeBlockState(state));
                 data.setDirty();
@@ -1314,7 +1355,38 @@ public final class StarfallCorridorBridge {
         } else {
             StarfallPlayerBlocksSavedData.unmarkPlaced(level, pos);
         }
+
+        ResourceLocation bk = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        String bid = bk != null ? bk.toString() : "minecraft:polished_deepslate";
+        String propsJson = stateToPropsJson(state);
+
+        StarfallWarfrontStore.RoadDeckHit roadHit = StarfallWarfrontStore.queryRoadDeckSample(pos.getX(), pos.getZ());
+        boolean recordedInStore = false;
+        if (roadHit.valid()) {
+            String kind = roadHit.isBridge() ? "bridge" : (roadHit.isTunnel() ? "tunnel" : "road");
+            if (bid.contains("ladder")) kind = "ladder";
+            else if (bid.contains("lamp") || bid.contains("lantern") || bid.contains("light")) kind = "lamp";
+            else if (pos.getY() < roadHit.y() - 1) kind = "pier";
+            StarfallWarfrontStore.recordDamagedBlock(
+                    pos.getX(), pos.getY(), pos.getZ(), bid, propsJson, "edge:" + roadHit.segKey(), kind
+            );
+            if (pos.getY() >= (roadHit.y() - 1) && pos.getY() <= roadHit.y() && !roadHit.segKey().isEmpty()) {
+                StarfallWarfrontStore.markEdgeSevered(roadHit.segKey(), true);
+            }
+            recordedInStore = true;
+        } else if (fortSite != null) {
+            StarfallWarfrontStore.recordDamagedBlock(
+                    pos.getX(), pos.getY(), pos.getZ(), bid, propsJson, "fort:" + fortSite.siteId, "fort"
+            );
+            recordedInStore = true;
+        } else if (!isPlayerPlaced || getArmorTier(level, pos, state) > 0) {
+            StarfallWarfrontStore.recordDamagedBlock(
+                    pos.getX(), pos.getY(), pos.getZ(), bid, propsJson, isPlayerPlaced ? "player" : "tactical", "tactical"
+            );
+            recordedInStore = true;
+        }
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+        return recordedInStore;
     }
 
     /** Auto-restore all AC1-AC3 tactical blocks destroyed inside an outpost / zone upon friendly capture. */
@@ -1352,6 +1424,173 @@ public final class StarfallCorridorBridge {
             data.setDirty();
         }
         return restored;
+    }
+
+    private static void clearBlockEntityInventory(ServerLevel level, BlockPos pos) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be != null) {
+            Clearable.tryClear(be);
+            if (be instanceof Container c) {
+                c.clearContent();
+            }
+        }
+    }
+
+    private static boolean isRoadSkirtOverwritable(BlockState st) {
+        if (st == null || st.isAir()) return true;
+        if (!st.getFluidState().isEmpty()) return true;
+        if (st.canBeReplaced()) return true;
+        if (st.is(Blocks.ICE) || st.is(Blocks.PACKED_ICE) || st.is(Blocks.BLUE_ICE) || st.is(Blocks.FROSTED_ICE)) {
+            return true;
+        }
+        if (st.is(BlockTags.LEAVES) || st.is(BlockTags.FLOWERS) || st.is(BlockTags.SAPLINGS) || st.is(BlockTags.CROPS)) {
+            return true;
+        }
+        return st.is(Blocks.VINE) || st.is(Blocks.GLOW_LICHEN) || st.is(Blocks.MOSS_CARPET)
+                || st.is(Blocks.SNOW) || st.is(Blocks.SUGAR_CANE) || st.is(Blocks.BAMBOO)
+                || st.is(Blocks.KELP) || st.is(Blocks.KELP_PLANT)
+                || st.is(Blocks.SEAGRASS) || st.is(Blocks.TALL_SEAGRASS);
+    }
+
+    private static boolean isAttachedAboveEnvelope(BlockState st) {
+        if (st == null || st.isAir()) return false;
+        if (st.is(BlockTags.FLOWERS) || st.is(BlockTags.REPLACEABLE_BY_TREES)
+                || st.is(BlockTags.SNOW) || st.is(BlockTags.RAILS)
+                || st.is(BlockTags.CANDLES) || st.is(BlockTags.WOOL_CARPETS)
+                || st.is(BlockTags.SAPLINGS) || st.is(BlockTags.CROPS)) {
+            return true;
+        }
+        Block b = st.getBlock();
+        return (b instanceof BushBlock)
+                || (b instanceof SnowLayerBlock)
+                || (b instanceof VineBlock)
+                || (b instanceof BaseRailBlock)
+                || (b instanceof TorchBlock)
+                || (b instanceof CarpetBlock)
+                || (b instanceof SugarCaneBlock)
+                || (b instanceof BambooStalkBlock)
+                || (b instanceof BambooSaplingBlock)
+                || st.is(Blocks.MOSS_CARPET)
+                || st.is(Blocks.GLOW_LICHEN);
+    }
+
+    public static void applyRoadColumnFast(
+            ServerLevel level,
+            int wx, int wz,
+            int airStartY, int airEndY,
+            int deckY,
+            BlockState deckState,
+            BlockState subState,
+            boolean isBridge,
+            boolean isCurb,
+            boolean stepDown,
+            BlockState slabState,
+            int skirtBottomY
+    ) {
+        if (level == null) return;
+        final int flag = 50; // Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        BlockState airState = Blocks.AIR.defaultBlockState();
+
+        // 1. Pre-clear fragile attached blocks at airEndY + 1 (+2 for tall plants/bamboo/cane), then clear [airEndY..airStartY] TOP-DOWN
+        if (airEndY >= airStartY) {
+            mp.set(wx, airEndY + 1, wz);
+            BlockState above1 = level.getBlockState(mp);
+            if (!above1.isAir() && isAttachedAboveEnvelope(above1)) {
+                mp.set(wx, airEndY + 2, wz);
+                BlockState above2 = level.getBlockState(mp);
+                if (!above2.isAir() && isAttachedAboveEnvelope(above2)) {
+                    if (above2.hasBlockEntity()) {
+                        clearBlockEntityInventory(level, mp);
+                    }
+                    level.setBlock(mp, airState, flag);
+                }
+                mp.set(wx, airEndY + 1, wz);
+                if (above1.hasBlockEntity()) {
+                    clearBlockEntityInventory(level, mp);
+                }
+                level.setBlock(mp, airState, flag);
+            }
+
+            for (int y = airEndY; y >= airStartY; y--) {
+                mp.set(wx, y, wz);
+                BlockState curSt = level.getBlockState(mp);
+                if (stepDown && slabState != null && y == deckY && curSt.equals(slabState)) {
+                    continue;
+                }
+                if (!curSt.isAir()) {
+                    if (curSt.hasBlockEntity()) {
+                        clearBlockEntityInventory(level, mp);
+                    }
+                    level.setBlock(mp, airState, flag);
+                }
+            }
+        }
+
+        // 2. Place road deck at deckY - 1
+        if (deckState != null) {
+            mp.set(wx, deckY - 1, wz);
+            BlockState curDeck = level.getBlockState(mp);
+            if (!curDeck.equals(deckState)) {
+                if (curDeck.hasBlockEntity()) {
+                    clearBlockEntityInventory(level, mp);
+                }
+                level.setBlock(mp, deckState, flag);
+            }
+        }
+
+        // 3. Place bridge sub-deck at deckY - 2 if provided
+        if (subState != null) {
+            mp.set(wx, deckY - 2, wz);
+            BlockState curSub = level.getBlockState(mp);
+            if (!curSub.equals(subState)) {
+                if (curSub.hasBlockEntity()) {
+                    clearBlockEntityInventory(level, mp);
+                }
+                level.setBlock(mp, subState, flag);
+            }
+        }
+
+        // 4. Fill foundation skirt for non-bridge columns from deckY - 2 down to max(-56, skirtBottomY)
+        if (!isBridge && deckState != null) {
+            int bottomY = Math.max(-56, skirtBottomY);
+            BlockState skirtState = isCurb ? Blocks.POLISHED_DEEPSLATE.defaultBlockState() : Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+            int solid = 0;
+            for (int py = deckY - 2; py >= bottomY; py--) {
+                if (py == deckY - 2 && subState != null) {
+                    solid++;
+                    continue;
+                }
+                mp.set(wx, py, wz);
+                BlockState curSt = level.getBlockState(mp);
+                if (isRoadSkirtOverwritable(curSt)) {
+                    if (!curSt.equals(skirtState)) {
+                        if (curSt.hasBlockEntity()) {
+                            clearBlockEntityInventory(level, mp);
+                        }
+                        level.setBlock(mp, skirtState, flag);
+                    }
+                    solid = 0;
+                } else {
+                    solid++;
+                    if (solid >= 2 && (deckY - py) >= 3) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 5. Place step-down slab at deckY
+        if (stepDown && slabState != null) {
+            mp.set(wx, deckY, wz);
+            BlockState curSlab = level.getBlockState(mp);
+            if (!curSlab.equals(slabState)) {
+                if (curSlab.hasBlockEntity()) {
+                    clearBlockEntityInventory(level, mp);
+                }
+                level.setBlock(mp, slabState, flag);
+            }
+        }
     }
 
     private static void notifyRateLimited(Player player, String msg) {

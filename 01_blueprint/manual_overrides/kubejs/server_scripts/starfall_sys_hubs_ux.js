@@ -1143,23 +1143,20 @@ function _sb_v068_2_collectTpTargets(_p) {
   }
 
   let _miners = [];
-  if (typeof _sb_getAllOreNodes === "function") {
+  if (typeof _sb_buildWarfrontOutpostList === "function") {
     try {
-      let _nodes = _sb_getAllOreNodes(_p);
-      for (let _mi = 0; _mi < _nodes.length; _mi++) {
-        let _nd = _nodes[_mi];
-        let _lv = _p.getInt("sb_rig_lv_" + _nd.id);
-        if (_lv > 0) {
-          let _rx = _p.getInt("sb_rig_x_" + _nd.id);
-          let _ry = _p.getInt("sb_rig_y_" + _nd.id);
-          let _rz = _p.getInt("sb_rig_z_" + _nd.id);
+      let _allM = _sb_buildWarfrontOutpostList(_p);
+      for (let _mi = 0; _mi < _allM.length; _mi++) {
+        let _om = _allM[_mi];
+        if (_om && _om.owner === "friendly" && _om.is_mining) {
+          let _oy = _p.contains("sb_wf_y_" + _om.idx) ? _p.getInt("sb_wf_y_" + _om.idx) : 64;
           _miners.push({
-            id: String(_nd.id),
-            lv: _lv,
-            x: _rx,
-            y: _ry,
-            z: _rz,
-            dirLabel: _sb_v068_2_dirLabel(_p, _rx, _rz, "")
+            id: String(_om.code || ("OP" + (_om.idx + 1))),
+            lv: Math.max(1, Number(_om.mainLv || 1)),
+            x: Math.round(Number(_om.x)),
+            y: _oy,
+            z: Math.round(Number(_om.z)),
+            dirLabel: _sb_v068_2_dirLabel(_p, Number(_om.x), Number(_om.z), String(_om.lane || ""))
           });
         }
       }
@@ -2292,6 +2289,14 @@ function _sb_m5_handleTerminal(_player, _termType, _actionId, _payloadJson, _opI
   }
 
   if (_termType === "sand_table") {
+    if (
+      _actionId === "set_scale" || _actionId === "set_diff" ||
+      _actionId === "reroll_t1" || _actionId === "reroll_t2" || _actionId === "reroll_t3" ||
+      _actionId === "confirm_phase1" || _actionId === "widen_edge" || _actionId === "widen_lane" ||
+      _actionId === "inspect_damaged" || _actionId === "ping_node"
+    ) {
+      return;
+    }
     if (_actionId === "set_difficulty") {
       let _dRaw = String(_req.difficulty || "standard");
       let _diffMap = { recruit: "relaxed", veteran: "standard", expert: "nightmare", hell: "apocalypse" };
@@ -2335,19 +2340,23 @@ function _sb_m5_handleTerminal(_player, _termType, _actionId, _payloadJson, _opI
       _sb_m5_syncHqMechanismsAndStaff(_srv, _lvl, _p, 5, 70);
       _sb_m5_actionMsg(_player, "§6[戰略沙盤] §f已部署 Lv5 終局極限防衛要塞與發射井陣列！");
     } else if (_actionId === "next_zone_3600") {
-      let _nextOffset = Number(_p.getInt("sb_zone_offset_m")) + 3600;
-      _p.putInt("sb_zone_offset_m", _nextOffset);
-      let _newCitX = Number(_p.getInt("sb_core_x")) + _nextOffset + 960;
-      let _newCitZ = Number(_p.getInt("sb_core_z")) + _nextOffset + 960;
-      _p.putInt("sb_citadel_x", _newCitX);
-      _p.putInt("sb_citadel_z", _newCitZ);
-      _p.putBoolean("sb_citadel_alive", true);
-      _p.putBoolean("sb_citadel_built", false);
-      _p.putBoolean("sb_victory", false);
-      _p.putBoolean("sb_victory_achieved", false);
-      _p.putBoolean("sb_citadel_barrier_down", false);
-      if (typeof _sb_ensureCitadel === "function") _sb_ensureCitadel(_srv, _lvl, _p);
-      _sb_m5_actionMsg(_player, "§b[遠征下一戰區] §f已開闢戰區 +" + _nextOffset + "m，新終極要塞座標 (" + _newCitX + ", " + _newCitZ + ")！");
+      if (typeof _sb_relocateCampaign === "function") {
+        _sb_relocateCampaign(_srv, _lvl, _p, _player, 0);
+      } else {
+        let _nextOffset = Number(_p.getInt("sb_zone_offset_m")) + 4400;
+        _p.putInt("sb_zone_offset_m", _nextOffset);
+        let _newCitX = Number(_p.getInt("sb_core_x")) + _nextOffset + 1080;
+        let _newCitZ = Number(_p.getInt("sb_core_z")) + _nextOffset + 420;
+        _p.putInt("sb_citadel_x", _newCitX);
+        _p.putInt("sb_citadel_z", _newCitZ);
+        _p.putBoolean("sb_citadel_alive", true);
+        _p.putBoolean("sb_citadel_built", false);
+        _p.putBoolean("sb_victory", false);
+        _p.putBoolean("sb_victory_achieved", false);
+        _p.putBoolean("sb_citadel_barrier_down", false);
+        if (typeof _sb_ensureCitadel === "function") _sb_ensureCitadel(_srv, _lvl, _p);
+        _sb_m5_actionMsg(_player, "§b[遠征下一戰區] §f已開闢戰區 +" + _nextOffset + "m，新終極要塞座標 (" + _newCitX + ", " + _newCitZ + ")！");
+      }
     } else if (_actionId === "unlock_tech") {
       let _tid = String(_req.techId || "");
       let _paidTech = false;
@@ -2430,11 +2439,38 @@ function _sb_m5_handleTerminal(_player, _termType, _actionId, _payloadJson, _opI
       }
     }
   } else if (_termType === "outpost") {
-    if (_actionId === "upgrade_outpost") {
-      if (typeof _sb_upgradeOutpostMain === "function") {
-        _sb_upgradeOutpostMain(_srv, _lvl, _p, _player, _opIdx >= 0 ? _opIdx : null, null, false);
-      } else if (typeof _sb_executeUpgrade === "function") {
-        _sb_executeUpgrade(_srv, _lvl, _p, _player, "outpost_upgrade");
+    let _resolveTargetOp = function () {
+      if (_opIdx >= 0) return _opIdx;
+      if (typeof _sb_findNearestFriendlyOutpost === "function") {
+        let _near = _sb_findNearestFriendlyOutpost(_p, _player, 28);
+        if (_near) return Number(_near.idx);
+      }
+      return -1;
+    };
+    if (_actionId === "outpost_restore_ruin") {
+      let _rIdx = _resolveTargetOp();
+      if (_rIdx >= 0 && typeof _sb_restoreOutpostFromRuin === "function") {
+        _sb_restoreOutpostFromRuin(_srv, _lvl, _p, _player, _rIdx);
+      } else {
+        _sb_m5_actionMsg(_player, "§e[廢墟修復] §f請靠近已奪取的 Lv0 前哨廢墟（28m 內）後再執行一鍵修復！");
+      }
+    } else if (_actionId === "upgrade_outpost" || _actionId === "outpost_upgrade") {
+      let _uIdx = _resolveTargetOp();
+      let _handledRuin = false;
+      if (_uIdx >= 0 && typeof _sb_restoreOutpostFromRuin === "function") {
+        let _curLvO = _p.contains("sb_wf_main_lv_" + _uIdx) ? _p.getInt("sb_wf_main_lv_" + _uIdx) : 0;
+        let _maxHistO = _p.contains("sb_wf_max_lv_" + _uIdx) ? _p.getInt("sb_wf_max_lv_" + _uIdx) : 0;
+        if (_curLvO === 0 && _maxHistO > 0) {
+          _sb_restoreOutpostFromRuin(_srv, _lvl, _p, _player, _uIdx);
+          _handledRuin = true;
+        }
+      }
+      if (!_handledRuin) {
+        if (typeof _sb_upgradeOutpostMain === "function") {
+          _sb_upgradeOutpostMain(_srv, _lvl, _p, _player, _uIdx >= 0 ? _uIdx : null, null, false);
+        } else if (typeof _sb_executeUpgrade === "function") {
+          _sb_executeUpgrade(_srv, _lvl, _p, _player, "outpost_upgrade");
+        }
       }
     } else if (_actionId === "repair_garrison") {
       let _repaired = 0;

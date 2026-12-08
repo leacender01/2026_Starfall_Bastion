@@ -4,10 +4,22 @@ import com.atsuishio.superbwarfare.data.vehicle.subdata.VehicleType;
 import com.atsuishio.superbwarfare.entity.vehicle.base.VehicleEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.LongArrayTag;
+import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -17,6 +29,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -34,10 +47,14 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.entity.PersistentEntitySectionManager;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -47,6 +64,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -108,7 +126,9 @@ public final class StarfallLogisticsBridge {
     );
 
     public static final String NBT_CARRYING_CRATE = "sb_carrying_crate";
+    public static final String NBT_CARRYING_CRATE_DATA = "sb_carrying_crate_data";
     public static final String NBT_TRUCK_CRATES = "sb_truck_crates";
+    public static final String NBT_TRUCK_CRATE_DATA = "sb_truck_crate_data";
     public static final String NBT_LAST_COMBAT_TICK = "sb_last_combat_tick";
     public static final String NBT_ROAD_IDLE_TICKS = "sb_road_idle_ticks";
     public static final String NBT_FLEET_OWNER = "sb_fleet_owner";
@@ -117,10 +137,19 @@ public final class StarfallLogisticsBridge {
     public static final int TRUCK_DEFAULT_CAPACITY = 8;
     public static final int TRUCK_MAX_CAPACITY = 12;
 
-    private static final Map<UUID, String> CARRIED_CRATE_BY_PLAYER = new ConcurrentHashMap<>();
+    private record CarriedCrateInfo(String crateId, CompoundTag customData) {
+    }
+
+    private record OutpostUnloadInfo(int x, int z, String crateId, CompoundTag customData) {
+    }
+
+    private static final Map<UUID, CarriedCrateInfo> CARRIED_CRATE_BY_PLAYER = new ConcurrentHashMap<>();
     private static final Map<UUID, FlipProgress> FLIP_PROGRESS = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> PENDING_FORGE_DEPOSITS = new ConcurrentHashMap<>();
-    private static final Map<UUID, List<String>> PENDING_OUTPOST_UNLOADS = new ConcurrentHashMap<>();
+    private static final Map<UUID, List<CarriedCrateInfo>> PENDING_FORGE_DEPOSIT_DETAILS = new ConcurrentHashMap<>();
+    private static final Map<UUID, List<OutpostUnloadInfo>> PENDING_OUTPOST_UNLOADS = new ConcurrentHashMap<>();
+    private static volatile Field fServerLevelEntityManager = null;
+    private static volatile boolean entityManagerChecked = false;
 
     private static volatile boolean fleetCallbackRegistered = false;
     private static volatile Class<?> dronCombateClass = null;
@@ -171,13 +200,16 @@ public final class StarfallLogisticsBridge {
 
     public static boolean isCarryingCrate(Player player) {
         if (player == null) return false;
-        String c = CARRIED_CRATE_BY_PLAYER.get(player.getUUID());
-        if (c != null && !c.isEmpty()) return true;
+        CarriedCrateInfo info = CARRIED_CRATE_BY_PLAYER.get(player.getUUID());
+        if (info != null && info.crateId() != null && !info.crateId().isEmpty()) return true;
         try {
             CompoundTag pd = ((IEntityExtension) player).getPersistentData();
             String nbtCrate = pd.getString(NBT_CARRYING_CRATE);
             if (!nbtCrate.isEmpty() && isCarryableCrateId(nbtCrate)) {
-                CARRIED_CRATE_BY_PLAYER.put(player.getUUID(), nbtCrate);
+                CompoundTag data = pd.contains(NBT_CARRYING_CRATE_DATA, Tag.TAG_COMPOUND)
+                        ? pd.getCompound(NBT_CARRYING_CRATE_DATA).copy()
+                        : new CompoundTag();
+                CARRIED_CRATE_BY_PLAYER.put(player.getUUID(), new CarriedCrateInfo(nbtCrate, data));
                 return true;
             }
         } catch (Throwable ignored) {
@@ -187,17 +219,98 @@ public final class StarfallLogisticsBridge {
 
     public static String getCarriedCrateId(Player player) {
         if (player == null) return "";
-        String c = CARRIED_CRATE_BY_PLAYER.get(player.getUUID());
-        if (c != null && !c.isEmpty()) return c;
+        CarriedCrateInfo info = CARRIED_CRATE_BY_PLAYER.get(player.getUUID());
+        if (info != null && info.crateId() != null && !info.crateId().isEmpty()) return info.crateId();
         try {
-            String nbtCrate = ((IEntityExtension) player).getPersistentData().getString(NBT_CARRYING_CRATE);
+            CompoundTag pd = ((IEntityExtension) player).getPersistentData();
+            String nbtCrate = pd.getString(NBT_CARRYING_CRATE);
             if (!nbtCrate.isEmpty() && isCarryableCrateId(nbtCrate)) {
-                CARRIED_CRATE_BY_PLAYER.put(player.getUUID(), nbtCrate);
+                CompoundTag data = pd.contains(NBT_CARRYING_CRATE_DATA, Tag.TAG_COMPOUND)
+                        ? pd.getCompound(NBT_CARRYING_CRATE_DATA).copy()
+                        : new CompoundTag();
+                CARRIED_CRATE_BY_PLAYER.put(player.getUUID(), new CarriedCrateInfo(nbtCrate, data));
                 return nbtCrate;
             }
         } catch (Throwable ignored) {
         }
         return "";
+    }
+
+    public static CompoundTag getCarriedCrateData(Player player) {
+        if (player == null) return new CompoundTag();
+        CarriedCrateInfo info = CARRIED_CRATE_BY_PLAYER.get(player.getUUID());
+        if (info != null && info.customData() != null && !info.customData().isEmpty()) {
+            return info.customData().copy();
+        }
+        try {
+            CompoundTag pd = ((IEntityExtension) player).getPersistentData();
+            if (pd.contains(NBT_CARRYING_CRATE_DATA, Tag.TAG_COMPOUND)) {
+                return pd.getCompound(NBT_CARRYING_CRATE_DATA).copy();
+            }
+        } catch (Throwable ignored) {
+        }
+        return new CompoundTag();
+    }
+
+    public static String getCarriedCrateDataJson(Player player) {
+        return compoundTagToJsonString(getCarriedCrateData(player));
+    }
+
+    private static JsonElement nbtTagToJson(Tag tag) {
+        if (tag == null) return null;
+        if (tag instanceof CompoundTag ct) {
+            return compoundTagToJsonObject(ct);
+        }
+        if (tag instanceof ListTag lt) {
+            JsonArray arr = new JsonArray();
+            for (Tag el : lt) {
+                JsonElement je = nbtTagToJson(el);
+                if (je != null) arr.add(je);
+            }
+            return arr;
+        }
+        if (tag instanceof FloatTag || tag instanceof DoubleTag) {
+            return new JsonPrimitive(((NumericTag) tag).getAsDouble());
+        }
+        if (tag instanceof NumericTag nt) {
+            return new JsonPrimitive(nt.getAsLong());
+        }
+        if (tag instanceof StringTag st) {
+            return new JsonPrimitive(st.getAsString());
+        }
+        if (tag instanceof ByteArrayTag bat) {
+            JsonArray arr = new JsonArray();
+            for (byte b : bat.getAsByteArray()) arr.add(b);
+            return arr;
+        }
+        if (tag instanceof IntArrayTag iat) {
+            JsonArray arr = new JsonArray();
+            for (int v : iat.getAsIntArray()) arr.add(v);
+            return arr;
+        }
+        if (tag instanceof LongArrayTag lat) {
+            JsonArray arr = new JsonArray();
+            for (long v : lat.getAsLongArray()) arr.add(v);
+            return arr;
+        }
+        return new JsonPrimitive(tag.getAsString());
+    }
+
+    public static JsonObject compoundTagToJsonObject(CompoundTag tag) {
+        JsonObject obj = new JsonObject();
+        if (tag == null || tag.isEmpty()) return obj;
+        for (String key : tag.getAllKeys()) {
+            Tag val = tag.get(key);
+            JsonElement je = nbtTagToJson(val);
+            if (je != null) {
+                obj.add(key, je);
+            }
+        }
+        return obj;
+    }
+
+    public static String compoundTagToJsonString(CompoundTag tag) {
+        return compoundTagToJsonObject(tag).toString();
     }
 
     public static boolean hasHeavyCratePayload(Player player) {
@@ -238,16 +351,37 @@ public final class StarfallLogisticsBridge {
     }
 
     public static boolean setCarriedCrate(ServerPlayer sp, String crateId) {
-        return startCarryCrate(sp, crateId);
+        return startCarryCrate(sp, crateId, null);
     }
 
     public static boolean startCarryCrate(ServerPlayer sp, String crateId) {
+        return startCarryCrate(sp, crateId, null);
+    }
+
+    public static boolean startCarryCrateFromStack(ServerPlayer sp, ItemStack stack) {
+        if (sp == null || stack == null || stack.isEmpty()) return false;
+        ResourceLocation rl = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (rl == null) return false;
+        String crateId = rl.toString();
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        CompoundTag customTag = (cd != null && !cd.isEmpty()) ? cd.copyTag() : null;
+        return startCarryCrate(sp, crateId, customTag);
+    }
+
+    public static boolean startCarryCrate(ServerPlayer sp, String crateId, CompoundTag customData) {
         if (sp == null || !isCarryableCrateId(crateId)) return false;
         if (isCarryingCrate(sp) || StarfallCarryState.isCarryingWounded(sp)) return false;
         if (sp.isPassenger() || sp.isSpectator()) return false;
 
-        CARRIED_CRATE_BY_PLAYER.put(sp.getUUID(), crateId);
-        ((IEntityExtension) sp).getPersistentData().putString(NBT_CARRYING_CRATE, crateId);
+        CompoundTag safeData = (customData != null && !customData.isEmpty()) ? customData.copy() : new CompoundTag();
+        CARRIED_CRATE_BY_PLAYER.put(sp.getUUID(), new CarriedCrateInfo(crateId, safeData));
+        CompoundTag pd = ((IEntityExtension) sp).getPersistentData();
+        pd.putString(NBT_CARRYING_CRATE, crateId);
+        if (!safeData.isEmpty()) {
+            pd.put(NBT_CARRYING_CRATE_DATA, safeData.copy());
+        } else {
+            pd.remove(NBT_CARRYING_CRATE_DATA);
+        }
         if (sp.level() instanceof ServerLevel sl) {
             StarfallHoloNetwork.broadcastCarryState(sl, sp.getId(), -1, "crate", crateId);
             sl.playSound(null, sp.blockPosition(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.PLAYERS, 0.75f, 0.9f);
@@ -266,7 +400,9 @@ public final class StarfallLogisticsBridge {
     public static void clearCarryCrateState(ServerPlayer sp) {
         if (sp == null) return;
         CARRIED_CRATE_BY_PLAYER.remove(sp.getUUID());
-        ((IEntityExtension) sp).getPersistentData().remove(NBT_CARRYING_CRATE);
+        CompoundTag pd = ((IEntityExtension) sp).getPersistentData();
+        pd.remove(NBT_CARRYING_CRATE);
+        pd.remove(NBT_CARRYING_CRATE_DATA);
         if (sp.level() instanceof ServerLevel sl) {
             StarfallHoloNetwork.broadcastCarryState(sl, sp.getId(), -1, "", "");
         }
@@ -276,11 +412,12 @@ public final class StarfallLogisticsBridge {
         if (sp == null) return false;
         String crateId = getCarriedCrateId(sp);
         if (crateId.isEmpty()) return false;
+        CompoundTag customData = getCarriedCrateData(sp);
         clearCarryCrateState(sp);
 
         if (sp.level() instanceof ServerLevel sl) {
             BlockPos feet = sp.blockPosition();
-            if (tryPlaceBlock) {
+            if (tryPlaceBlock && (customData == null || customData.isEmpty())) {
                 BlockPos target = findSafeCratePlacePos(sl, feet, sp.getDirection());
                 if (target != null && placeCrateBlock(sl, target, crateId)) {
                     sl.playSound(null, target, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.85f, 0.95f);
@@ -288,7 +425,7 @@ public final class StarfallLogisticsBridge {
                     return true;
                 }
             }
-            spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.2, sp.getZ(), crateId);
+            spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.2, sp.getZ(), crateId, customData);
             sl.playSound(null, feet, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.85f);
         }
         return true;
@@ -327,11 +464,19 @@ public final class StarfallLogisticsBridge {
     }
 
     public static ItemEntity spawnProtectedCrateItem(ServerLevel sl, double x, double y, double z, String crateId) {
+        return spawnProtectedCrateItem(sl, x, y, z, crateId, null);
+    }
+
+    public static ItemEntity spawnProtectedCrateItem(ServerLevel sl, double x, double y, double z, String crateId, CompoundTag customData) {
         if (sl == null || !isHeavyCrateId(crateId)) return null;
         ResourceLocation rl = ResourceLocation.tryParse(crateId);
         Item item = rl != null ? BuiltInRegistries.ITEM.get(rl) : Items.AIR;
         if (item == Items.AIR) return null;
-        ItemEntity ie = new ItemEntity(sl, x, y, z, new ItemStack(item, 1));
+        ItemStack stack = new ItemStack(item, 1);
+        if (customData != null && !customData.isEmpty()) {
+            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(customData.copy()));
+        }
+        ItemEntity ie = new ItemEntity(sl, x, y, z, stack);
         ie.setDefaultPickUpDelay();
         protectCrateItemEntity(ie);
         sl.addFreshEntity(ie);
@@ -351,18 +496,63 @@ public final class StarfallLogisticsBridge {
         ie.addTag("sb_strategic_crate");
     }
 
-    /** Consumed by KubeJS M3 loop to credit 16 refined alloy ingots per deposited crate into HQ shared pool. */
+    /** Consumed by KubeJS M3 loop to credit 16+ refined alloy ingots per deposited crate into HQ shared pool. */
     public static int pollPendingForgeDeposits(Player player) {
         if (player == null) return 0;
         Integer val = PENDING_FORGE_DEPOSITS.remove(player.getUUID());
         return val == null ? 0 : val;
     }
 
-    /** Consumed by KubeJS M3 loop to fill friendly outpost upkeep to 100%. */
+    /** Consumed by KubeJS M3/M5 loop to inspect tiered crate CUSTOM_DATA (sb_crate_tier, sb_alloy_ingots, sb_extra_item). */
+    public static String pollPendingForgeDepositJson(Player player) {
+        if (player == null) return "[]";
+        List<CarriedCrateInfo> list = PENDING_FORGE_DEPOSIT_DETAILS.remove(player.getUUID());
+        if (list == null || list.isEmpty()) return "[]";
+        JsonArray arr = new JsonArray();
+        for (CarriedCrateInfo info : list) {
+            JsonObject o = new JsonObject();
+            o.addProperty("id", info.crateId());
+            CompoundTag tag = info.customData();
+            o.addProperty("data", compoundTagToJsonString(tag));
+            if (tag != null && !tag.isEmpty()) {
+                if (tag.contains("sb_crate_tier")) o.addProperty("tier", tag.getInt("sb_crate_tier"));
+                if (tag.contains("sb_alloy_ingots")) o.addProperty("alloy", tag.getInt("sb_alloy_ingots"));
+                if (tag.contains("sb_extra_item")) o.addProperty("extra_item", tag.getString("sb_extra_item"));
+                if (tag.contains("sb_extra_count")) o.addProperty("extra_count", tag.getInt("sb_extra_count"));
+                if (tag.contains("sb_crate_kind")) o.addProperty("kind", tag.getString("sb_crate_kind"));
+            }
+            arr.add(o);
+        }
+        return arr.toString();
+    }
+
+    /** Consumed by KubeJS M3 loop to fill friendly outpost upkeep to 100%; element index >= 3 carries full CUSTOM_DATA JSON. */
     public static List<String> pollPendingOutpostUnloads(Player player) {
         if (player == null) return Collections.emptyList();
-        List<String> list = PENDING_OUTPOST_UNLOADS.remove(player.getUUID());
-        return list == null ? Collections.emptyList() : list;
+        List<OutpostUnloadInfo> list = PENDING_OUTPOST_UNLOADS.remove(player.getUUID());
+        if (list == null || list.isEmpty()) return Collections.emptyList();
+        List<String> out = new ArrayList<>(list.size());
+        for (OutpostUnloadInfo info : list) {
+            out.add(info.x() + "," + info.z() + "," + info.crateId() + "," + compoundTagToJsonString(info.customData()));
+        }
+        return out;
+    }
+
+    /** JSON variant of pollPendingOutpostUnloads returning [{"x":...,"z":...,"id":"...","data":"{...}"}]. */
+    public static String pollPendingOutpostUnloadsJson(Player player) {
+        if (player == null) return "[]";
+        List<OutpostUnloadInfo> list = PENDING_OUTPOST_UNLOADS.remove(player.getUUID());
+        if (list == null || list.isEmpty()) return "[]";
+        JsonArray arr = new JsonArray();
+        for (OutpostUnloadInfo info : list) {
+            JsonObject o = new JsonObject();
+            o.addProperty("x", info.x());
+            o.addProperty("z", info.z());
+            o.addProperty("id", info.crateId());
+            o.addProperty("data", compoundTagToJsonString(info.customData()));
+            arr.add(o);
+        }
+        return arr.toString();
     }
 
     // ---------------------------------------------------------------------
@@ -438,6 +628,31 @@ public final class StarfallLogisticsBridge {
         pd.put(NBT_TRUCK_CRATES, list);
     }
 
+    private static List<CompoundTag> getVehicleCrateDataList(Entity vehicle, int expectedSize) {
+        List<CompoundTag> out = new ArrayList<>(Math.max(0, expectedSize));
+        if (vehicle != null) {
+            CompoundTag pd = ((IEntityExtension) vehicle).getPersistentData();
+            ListTag list = pd.getList(NBT_TRUCK_CRATE_DATA, Tag.TAG_COMPOUND);
+            for (int i = 0; i < list.size(); i++) {
+                out.add(list.getCompound(i).copy());
+            }
+        }
+        while (out.size() < expectedSize) {
+            out.add(new CompoundTag());
+        }
+        return out;
+    }
+
+    private static void saveVehicleCrateDataList(Entity vehicle, List<CompoundTag> dataList) {
+        if (vehicle == null) return;
+        CompoundTag pd = ((IEntityExtension) vehicle).getPersistentData();
+        ListTag list = new ListTag();
+        for (CompoundTag t : dataList) {
+            list.add(t == null ? new CompoundTag() : t.copy());
+        }
+        pd.put(NBT_TRUCK_CRATE_DATA, list);
+    }
+
     public static int getVehicleCrateCount(Entity vehicle) {
         int count = getVehicleCrateList(vehicle).size();
         if (vehicle instanceof VehicleEntity ve) {
@@ -463,13 +678,16 @@ public final class StarfallLogisticsBridge {
         }
         int cap = getTruckCapacity(vehicle);
         List<String> crates = getVehicleCrateList(vehicle);
+        List<CompoundTag> crateData = getVehicleCrateDataList(vehicle, crates.size());
         int curTotal = getVehicleCrateCount(vehicle);
         if (curTotal >= cap) {
             sp.displayClientMessage(Component.literal("§c[貨斗已滿] §f該車輛貨斗容量已達上限 §e(" + curTotal + "/" + cap + " 箱)§f！"), true);
             return false;
         }
         crates.add(crateId);
+        crateData.add(getCarriedCrateData(sp));
         saveVehicleCrateList(vehicle, crates);
+        saveVehicleCrateDataList(vehicle, crateData);
         clearCarryCrateState(sp);
         if (vehicle.level() instanceof ServerLevel sl) {
             sl.playSound(null, vehicle.blockPosition(), SoundEvents.IRON_DOOR_CLOSE, SoundSource.PLAYERS, 0.8f, 1.1f);
@@ -479,13 +697,17 @@ public final class StarfallLogisticsBridge {
         return true;
     }
 
-    public static String unloadOneCrateFromVehicle(Entity vehicle) {
-        if (vehicle == null) return "";
+    private static CarriedCrateInfo unloadOneCrateInfoFromVehicle(Entity vehicle) {
+        if (vehicle == null) return null;
         List<String> crates = getVehicleCrateList(vehicle);
         if (!crates.isEmpty()) {
-            String popped = crates.remove(crates.size() - 1);
+            List<CompoundTag> crateData = getVehicleCrateDataList(vehicle, crates.size());
+            int lastIdx = crates.size() - 1;
+            String popped = crates.remove(lastIdx);
+            CompoundTag poppedTag = (lastIdx < crateData.size()) ? crateData.remove(lastIdx) : new CompoundTag();
             saveVehicleCrateList(vehicle, crates);
-            return popped;
+            saveVehicleCrateDataList(vehicle, crateData);
+            return new CarriedCrateInfo(popped, poppedTag);
         }
         if (vehicle instanceof VehicleEntity ve) {
             try {
@@ -495,36 +717,48 @@ public final class StarfallLogisticsBridge {
                     if (isHeavyCrateStack(st)) {
                         ResourceLocation rl = BuiltInRegistries.ITEM.getKey(st.getItem());
                         String id = rl == null ? "" : rl.toString();
+                        CustomData cd = st.get(DataComponents.CUSTOM_DATA);
+                        CompoundTag tag = (cd != null && !cd.isEmpty()) ? cd.copyTag() : new CompoundTag();
                         st.shrink(1);
                         ve.setItem(i, st.isEmpty() ? ItemStack.EMPTY : st);
-                        return id;
+                        return new CarriedCrateInfo(id, tag);
                     }
                 }
             } catch (Throwable ignored) {
             }
         }
-        return "";
+        return null;
     }
 
-    public static int unloadAllCratesOfType(Entity vehicle, Set<String> wantedTypes) {
-        return unloadAllCrateIdsOfType(vehicle, wantedTypes).size();
+    public static String unloadOneCrateFromVehicle(Entity vehicle) {
+        CarriedCrateInfo info = unloadOneCrateInfoFromVehicle(vehicle);
+        return info == null ? "" : info.crateId();
     }
 
-    public static List<String> unloadAllCrateIdsOfType(Entity vehicle, Set<String> wantedTypes) {
+    private static List<CarriedCrateInfo> unloadAllCrateInfosOfType(Entity vehicle, Set<String> wantedTypes) {
         if (vehicle == null || wantedTypes == null || wantedTypes.isEmpty()) return Collections.emptyList();
-        List<String> purgedIds = new ArrayList<>();
+        List<CarriedCrateInfo> purgedInfos = new ArrayList<>();
         List<String> crates = getVehicleCrateList(vehicle);
+        List<CompoundTag> crateData = getVehicleCrateDataList(vehicle, crates.size());
+        List<String> keptCrates = new ArrayList<>(crates.size());
+        List<CompoundTag> keptData = new ArrayList<>(crates.size());
         boolean listModified = false;
-        Iterator<String> it = crates.iterator();
-        while (it.hasNext()) {
-            String cid = it.next();
+
+        for (int i = 0; i < crates.size(); i++) {
+            String cid = crates.get(i);
+            CompoundTag tag = (i < crateData.size()) ? crateData.get(i) : new CompoundTag();
             if (wantedTypes.contains(cid)) {
-                it.remove();
-                purgedIds.add(cid);
+                purgedInfos.add(new CarriedCrateInfo(cid, tag == null ? new CompoundTag() : tag.copy()));
                 listModified = true;
+            } else {
+                keptCrates.add(cid);
+                keptData.add(tag == null ? new CompoundTag() : tag.copy());
             }
         }
-        if (listModified) saveVehicleCrateList(vehicle, crates);
+        if (listModified) {
+            saveVehicleCrateList(vehicle, keptCrates);
+            saveVehicleCrateDataList(vehicle, keptData);
+        }
 
         if (vehicle instanceof VehicleEntity ve) {
             try {
@@ -535,9 +769,11 @@ public final class StarfallLogisticsBridge {
                     ResourceLocation rl = BuiltInRegistries.ITEM.getKey(st.getItem());
                     if (rl != null && wantedTypes.contains(rl.toString())) {
                         String id = rl.toString();
+                        CustomData cd = st.get(DataComponents.CUSTOM_DATA);
+                        CompoundTag tag = (cd != null && !cd.isEmpty()) ? cd.copyTag() : new CompoundTag();
                         int cnt = Math.max(1, st.getCount());
                         for (int c = 0; c < cnt; c++) {
-                            purgedIds.add(id);
+                            purgedInfos.add(new CarriedCrateInfo(id, tag.copy()));
                         }
                         ve.setItem(i, ItemStack.EMPTY);
                     }
@@ -545,40 +781,63 @@ public final class StarfallLogisticsBridge {
             } catch (Throwable ignored) {
             }
         }
-        return purgedIds;
+        return purgedInfos;
+    }
+
+    public static int unloadAllCratesOfType(Entity vehicle, Set<String> wantedTypes) {
+        return unloadAllCrateInfosOfType(vehicle, wantedTypes).size();
+    }
+
+    public static List<String> unloadAllCrateIdsOfType(Entity vehicle, Set<String> wantedTypes) {
+        List<CarriedCrateInfo> infos = unloadAllCrateInfosOfType(vehicle, wantedTypes);
+        if (infos.isEmpty()) return Collections.emptyList();
+        List<String> out = new ArrayList<>(infos.size());
+        for (CarriedCrateInfo info : infos) {
+            out.add(info.crateId());
+        }
+        return out;
+    }
+
+    public static String unloadAllCratesWithDataJson(Entity truck, String targetCrateId) {
+        if (truck == null) return "[]";
+        Set<String> wanted;
+        if (targetCrateId == null || targetCrateId.trim().isEmpty() || "*".equals(targetCrateId.trim())) {
+            wanted = HEAVY_CRATES;
+        } else if (targetCrateId.indexOf(',') >= 0) {
+            Set<String> set = new java.util.HashSet<>();
+            for (String part : targetCrateId.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) set.add(trimmed);
+            }
+            wanted = set;
+        } else {
+            wanted = Set.of(targetCrateId.trim());
+        }
+        return unloadAllCratesWithDataJson(truck, wanted);
+    }
+
+    public static String unloadAllCratesWithDataJson(Entity truck, Set<String> wantedTypes) {
+        List<CarriedCrateInfo> infos = unloadAllCrateInfosOfType(truck, wantedTypes);
+        if (infos.isEmpty()) return "[]";
+        JsonArray arr = new JsonArray();
+        for (CarriedCrateInfo info : infos) {
+            JsonObject o = new JsonObject();
+            o.addProperty("id", info.crateId());
+            o.addProperty("data", compoundTagToJsonString(info.customData()));
+            arr.add(o);
+        }
+        return arr.toString();
     }
 
     private static void handleVehicleCombatDestroy(Entity vehicle) {
         if (vehicle == null || !(vehicle.level() instanceof ServerLevel sl)) return;
-        List<String> allDrops = new ArrayList<>();
-        List<String> crates = getVehicleCrateList(vehicle);
-        if (!crates.isEmpty()) {
-            allDrops.addAll(crates);
-            saveVehicleCrateList(vehicle, Collections.emptyList());
-        }
-        if (vehicle instanceof VehicleEntity ve) {
-            try {
-                int csize = ve.getContainerSize();
-                for (int i = 0; i < csize; i++) {
-                    ItemStack st = ve.getItem(i);
-                    if (st.isEmpty() || !isHeavyCrateStack(st)) continue;
-                    ResourceLocation rl = BuiltInRegistries.ITEM.getKey(st.getItem());
-                    if (rl != null) {
-                        String id = rl.toString();
-                        int cnt = Math.max(1, st.getCount());
-                        for (int c = 0; c < cnt; c++) {
-                            allDrops.add(id);
-                        }
-                    }
-                    ve.setItem(i, ItemStack.EMPTY);
-                }
-            } catch (Throwable ignored) {
-            }
-        }
+        StarfallWarfrontStore.unregisterPlayerVehicle(vehicle.getUUID().toString());
+        List<CarriedCrateInfo> allDrops = unloadAllCrateInfosOfType(vehicle, HEAVY_CRATES);
         for (int i = 0; i < allDrops.size(); i++) {
             double ox = ((i % 3) - 1) * 0.65;
             double oz = ((i / 3) - 1) * 0.65;
-            spawnProtectedCrateItem(sl, vehicle.getX() + ox, vehicle.getY() + 0.4, vehicle.getZ() + oz, allDrops.get(i));
+            CarriedCrateInfo info = allDrops.get(i);
+            spawnProtectedCrateItem(sl, vehicle.getX() + ox, vehicle.getY() + 0.4, vehicle.getZ() + oz, info.crateId(), info.customData());
         }
     }
 
@@ -595,20 +854,34 @@ public final class StarfallLogisticsBridge {
         return Math.max(2, Math.min(8, garageLv + 1));
     }
 
+    public static boolean isTrackedPlayerVehicle(Entity e) {
+        if (e == null || !e.isAlive()) return false;
+        if (e.getTags().contains("sb_ai_convoy") || e.getTags().contains("sb_enemy_vehicle")) return false;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
+        if (key == null) return false;
+        String eid = key.toString();
+        if (!StarfallServerHotpaths.isSupportedVehicleId(eid) && !eid.startsWith("automobility:")) return false;
+        if (e instanceof VehicleEntity ve) {
+            return !ve.isWreck() && ve.getVehicleType() != VehicleType.DEFENSE;
+        }
+        return true;
+    }
+
+    private static void syncVehicleToStore(Entity e) {
+        if (e == null || e.level() == null) return;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
+        String eid = key == null ? "" : key.toString();
+        String dim = e.level().dimension().location().toString();
+        StarfallWarfrontStore.registerPlayerVehicle(e.getUUID().toString(), e.getX(), e.getY(), e.getZ(), eid, dim);
+    }
+
     public static List<Entity> getActivePlayerVehicles(ServerLevel sl) {
         List<Entity> out = new ArrayList<>();
         if (sl == null) return out;
         for (Entity e : sl.getAllEntities()) {
-            if (e == null || !e.isAlive()) continue;
-            if (e.getTags().contains("sb_ai_convoy") || e.getTags().contains("sb_enemy_vehicle")) continue;
-            ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
-            if (key == null) continue;
-            String eid = key.toString();
-            if (!StarfallServerHotpaths.isSupportedVehicleId(eid) && !eid.startsWith("automobility:")) continue;
-            if (e instanceof VehicleEntity ve) {
-                if (ve.isWreck() || ve.getVehicleType() == VehicleType.DEFENSE) continue;
+            if (isTrackedPlayerVehicle(e)) {
+                out.add(e);
             }
-            out.add(e);
         }
         return out;
     }
@@ -626,13 +899,172 @@ public final class StarfallLogisticsBridge {
         if (sl == null || vehicle == null || !vehicle.isAlive()) return "INVALID_VEHICLE";
         if (vehicle instanceof VehicleEntity ve && ve.isWreck()) return "INVALID_VEHICLE";
         if (!vehicle.getPassengers().isEmpty()) return "OCCUPIED";
-        if (getVehicleCrateCount(vehicle) > 0) return "HAS_CARGO";
         CompoundTag pd = ((IEntityExtension) vehicle).getPersistentData();
         long lastCombat = pd.getLong(NBT_LAST_COMBAT_TICK);
         if (lastCombat > 0L && (nowTick - lastCombat) < 1200L) {
             return "IN_COMBAT";
         }
         return "OK";
+    }
+
+    /**
+     * Extracts NBT_TRUCK_CRATES + VehicleEntity container items into a placed minecraft:chest
+     * ("戰地遺物箱") at chestPos, returning number of item stacks archived.
+     */
+    public static int extractCargoToRelicChest(ServerLevel sl, Entity vehicle, BlockPos chestPos) {
+        if (sl == null || vehicle == null || chestPos == null) return 0;
+        List<ItemStack> items = new ArrayList<>();
+        List<String> crates = getVehicleCrateList(vehicle);
+        List<CompoundTag> crateData = getVehicleCrateDataList(vehicle, crates.size());
+        if (!crates.isEmpty()) {
+            for (int i = 0; i < crates.size(); i++) {
+                String cid = crates.get(i);
+                ResourceLocation rl = ResourceLocation.tryParse(cid);
+                Item item = rl != null ? BuiltInRegistries.ITEM.get(rl) : Items.AIR;
+                if (item != Items.AIR) {
+                    ItemStack st = new ItemStack(item, 1);
+                    CompoundTag tag = (i < crateData.size()) ? crateData.get(i) : null;
+                    if (tag != null && !tag.isEmpty()) {
+                        st.set(DataComponents.CUSTOM_DATA, CustomData.of(tag.copy()));
+                    }
+                    items.add(st);
+                }
+            }
+            saveVehicleCrateList(vehicle, Collections.emptyList());
+            saveVehicleCrateDataList(vehicle, Collections.emptyList());
+        }
+        if (vehicle instanceof VehicleEntity ve) {
+            try {
+                int csize = ve.getContainerSize();
+                for (int i = 0; i < csize; i++) {
+                    ItemStack st = ve.getItem(i);
+                    if (st != null && !st.isEmpty()) {
+                        items.add(st.copy());
+                        ve.setItem(i, ItemStack.EMPTY);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (items.isEmpty()) return 0;
+
+        BlockPos targetPos = chestPos;
+        if (!sl.getBlockState(targetPos).isAir() && !sl.getBlockState(targetPos).canBeReplaced()) {
+            BlockPos above = targetPos.above();
+            if (sl.getBlockState(above).isAir() || sl.getBlockState(above).canBeReplaced()) {
+                targetPos = above;
+            }
+        }
+        sl.setBlock(targetPos, Blocks.CHEST.defaultBlockState(), Block.UPDATE_ALL);
+        BlockEntity be = sl.getBlockEntity(targetPos);
+        if (be instanceof Container cont) {
+            DataComponentMap updated = DataComponentMap.builder()
+                    .addAll(be.components())
+                    .set(DataComponents.CUSTOM_NAME, Component.literal("§6[戰地遺物箱]"))
+                    .build();
+            be.setComponents(updated);
+            int slot = 0;
+            for (ItemStack st : items) {
+                if (slot >= cont.getContainerSize()) {
+                    ItemEntity ie = new ItemEntity(sl, targetPos.getX() + 0.5, targetPos.getY() + 1.1, targetPos.getZ() + 0.5, st);
+                    ie.setUnlimitedLifetime();
+                    ie.setInvulnerable(true);
+                    sl.addFreshEntity(ie);
+                } else {
+                    cont.setItem(slot++, st);
+                }
+            }
+            be.setChanged();
+        }
+        return items.size();
+    }
+
+    private static PersistentEntitySectionManager<?> getServerLevelEntityManager(ServerLevel sl) {
+        if (!entityManagerChecked) {
+            entityManagerChecked = true;
+            try {
+                for (Field f : ServerLevel.class.getDeclaredFields()) {
+                    if (PersistentEntitySectionManager.class.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        fServerLevelEntityManager = f;
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (fServerLevelEntityManager != null && sl != null) {
+            try {
+                return (PersistentEntitySectionManager<?>) fServerLevelEntityManager.get(sl);
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Tows an empty player vehicle across unloaded chunks via transient 1-chunk setChunkForced,
+     * draining pending chunk entity loads and extracting any cargo into a Field Relic Chest ("戰地遺物箱").
+     */
+    public static String towEmptyVehicleAcrossChunks(ServerLevel ow, String uuidStr, double destX, double destY, double destZ, long activeTick) {
+        if (ow == null || uuidStr == null || uuidStr.isEmpty()) return "INVALID_VEHICLE";
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(uuidStr);
+        } catch (IllegalArgumentException ex) {
+            return "INVALID_VEHICLE";
+        }
+
+        Entity vehicle = ow.getEntity(uuid);
+        ChunkPos forcedChunk = null;
+        try {
+            if (vehicle == null) {
+                String trackedJson = StarfallWarfrontStore.getTrackedVehicle(uuidStr);
+                if (trackedJson == null || trackedJson.isEmpty()) return "NOT_FOUND";
+                com.google.gson.JsonObject obj = com.google.gson.JsonParser.parseString(trackedJson).getAsJsonObject();
+                double vx = obj.has("x") ? obj.get("x").getAsDouble() : 0.0;
+                double vz = obj.has("z") ? obj.get("z").getAsDouble() : 0.0;
+                forcedChunk = new ChunkPos(((int) Math.floor(vx)) >> 4, ((int) Math.floor(vz)) >> 4);
+                ow.setChunkForced(forcedChunk.x, forcedChunk.z, true);
+                ow.getChunk(forcedChunk.x, forcedChunk.z);
+                PersistentEntitySectionManager<?> em = getServerLevelEntityManager(ow);
+                long chunkLong = forcedChunk.toLong();
+                for (int step = 0; step < 50; step++) {
+                    ow.getChunkSource().pollTask();
+                    if (em != null) {
+                        em.tick();
+                    }
+                    vehicle = ow.getEntity(uuid);
+                    if (vehicle != null || ow.areEntitiesLoaded(chunkLong)) {
+                        break;
+                    }
+                }
+                if (vehicle == null) {
+                    vehicle = ow.getEntity(uuid);
+                }
+            }
+            if (vehicle == null) return "NOT_FOUND";
+
+            String check = canRemoteTowVehicle(ow, vehicle, activeTick);
+            if (!"OK".equals(check)) return check;
+
+            BlockPos strandedPos = vehicle.blockPosition();
+            extractCargoToRelicChest(ow, vehicle, strandedPos);
+            vehicle.teleportTo(ow, destX, destY, destZ, Collections.emptySet(), vehicle.getYRot(), 0.0f);
+            ((IEntityExtension) vehicle).getPersistentData().putInt(NBT_ROAD_IDLE_TICKS, 0);
+            syncVehicleToStore(vehicle);
+            return "OK";
+        } catch (Throwable t) {
+            LOGGER.warn("[StarfallLogisticsBridge] towEmptyVehicleAcrossChunks failed for {}", uuidStr, t);
+            return "ERROR";
+        } finally {
+            if (forcedChunk != null) {
+                try {
+                    ow.setChunkForced(forcedChunk.x, forcedChunk.z, false);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
     }
 
     public static boolean isVehicleOutOfCombat(Entity vehicle, long nowTick) {
@@ -648,12 +1080,32 @@ public final class StarfallLogisticsBridge {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide()) return;
-        if (event.getEntity() instanceof ItemEntity ie) {
+        Entity ent = event.getEntity();
+        if (ent instanceof ItemEntity ie) {
             if (isHeavyCrateStack(ie.getItem())) {
                 protectCrateItemEntity(ie);
             } else {
                 StarfallVehicleFleetHelper.protectSpawnedCrateDrop(ie);
             }
+        } else if (isTrackedPlayerVehicle(ent)) {
+            syncVehicleToStore(ent);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
+        if (event.getLevel().isClientSide()) return;
+        Entity ent = event.getEntity();
+        if (ent == null) return;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(ent.getType());
+        String eid = key == null ? "" : key.toString();
+        if (!StarfallServerHotpaths.isSupportedVehicleId(eid) && !eid.startsWith("automobility:")) return;
+        if (ent.getTags().contains("sb_ai_convoy") || ent.getTags().contains("sb_enemy_vehicle")) return;
+        Entity.RemovalReason rr = ent.getRemovalReason();
+        if (rr == null || !rr.shouldDestroy()) {
+            syncVehicleToStore(ent);
+        } else {
+            StarfallWarfrontStore.unregisterPlayerVehicle(ent.getUUID().toString());
         }
     }
 
@@ -740,6 +1192,9 @@ public final class StarfallLogisticsBridge {
         Entity rider = event.getEntityMounting();
         Entity vehicle = event.getEntityBeingMounted();
         if (rider instanceof ServerPlayer sp && vehicle != null) {
+            if (isTrackedPlayerVehicle(vehicle)) {
+                syncVehicleToStore(vehicle);
+            }
             if (isCarryingCrate(sp)) {
                 event.setCanceled(true);
                 sp.displayClientMessage(Component.literal("§e[無法上車] §f雙手抱著戰略貨箱時無法直接駕駛載具！請先對卡車裝載或潛行右鍵放下。"), true);
@@ -766,10 +1221,13 @@ public final class StarfallLogisticsBridge {
         // 1. If already carrying a crate:
         if (isCarryingCrate(sp)) {
             String crateId = getCarriedCrateId(sp);
+            CompoundTag crateTag = getCarriedCrateData(sp);
             // Deposit refined alloy crate at HQ Forge / Blast Furnace / Vault
             if (CRATE_ALLOY.equals(crateId) && isHqForgeBlock(sl, pos, bid)) {
                 clearCarryCrateState(sp);
                 PENDING_FORGE_DEPOSITS.merge(sp.getUUID(), 1, Integer::sum);
+                PENDING_FORGE_DEPOSIT_DETAILS.computeIfAbsent(sp.getUUID(), k -> new ArrayList<>())
+                        .add(new CarriedCrateInfo(crateId, crateTag));
                 sl.playSound(null, pos, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.9f, 1.15f);
                 sl.sendParticles(ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, 16, 0.4, 0.4, 0.4, 0.03);
                 event.setCanceled(true);
@@ -780,7 +1238,7 @@ public final class StarfallLogisticsBridge {
             if ((CRATE_AMMO.equals(crateId) || CRATE_MEDICAL.equals(crateId)) && isOutpostSupplyPoint(sl, pos, bid)) {
                 clearCarryCrateState(sp);
                 PENDING_OUTPOST_UNLOADS.computeIfAbsent(sp.getUUID(), k -> new ArrayList<>())
-                        .add(pos.getX() + "," + pos.getZ() + "," + crateId);
+                        .add(new OutpostUnloadInfo(pos.getX(), pos.getZ(), crateId, crateTag == null ? new CompoundTag() : crateTag.copy()));
                 sl.playSound(null, pos, SoundEvents.IRON_DOOR_OPEN, SoundSource.BLOCKS, 0.85f, 1.2f);
                 event.setCanceled(true);
                 event.setCancellationResult(InteractionResult.CONSUME);
@@ -788,13 +1246,16 @@ public final class StarfallLogisticsBridge {
             }
             // Otherwise place crate down on Shift+RightClick or normal block click
             BlockPos placeAt = st.canBeReplaced() ? pos : pos.relative(event.getFace() == null ? Direction.UP : event.getFace());
-            if (sl.getBlockState(placeAt).isAir() || sl.getBlockState(placeAt).canBeReplaced()) {
+            if ((crateTag == null || crateTag.isEmpty()) && (sl.getBlockState(placeAt).isAir() || sl.getBlockState(placeAt).canBeReplaced())) {
                 clearCarryCrateState(sp);
                 placeCrateBlock(sl, placeAt, crateId);
                 sl.playSound(null, placeAt, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.85f, 0.95f);
                 sp.displayClientMessage(Component.literal("§e[已放置貨箱] §f" + crateDisplayNameZh(crateId)), true);
             } else {
-                dropCarriedCrate(sp, false);
+                // Drop as protected ItemEntity so tiered CUSTOM_DATA is never lost
+                clearCarryCrateState(sp);
+                spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.2, sp.getZ(), crateId, crateTag);
+                sl.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.85f);
             }
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.CONSUME);
@@ -809,7 +1270,15 @@ public final class StarfallLogisticsBridge {
                 event.setCancellationResult(InteractionResult.FAIL);
                 return;
             }
-            if (startCarryCrate(sp, bid)) {
+            CompoundTag blockCustomData = null;
+            BlockEntity crateBe = sl.getBlockEntity(pos);
+            if (crateBe != null) {
+                CustomData cd = crateBe.components().get(DataComponents.CUSTOM_DATA);
+                if (cd != null && !cd.isEmpty()) {
+                    blockCustomData = cd.copyTag();
+                }
+            }
+            if (startCarryCrate(sp, bid, blockCustomData)) {
                 sl.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 event.setCanceled(true);
                 event.setCancellationResult(InteractionResult.CONSUME);
@@ -859,12 +1328,12 @@ public final class StarfallLogisticsBridge {
         // 2. Empty-handed Shift+RightClick on truck rear/body -> unload one crate into Two-Arm Carry
         if (!isCarryingCrate(sp) && !StarfallCarryState.isCarryingWounded(sp) && sp.isShiftKeyDown() && isCargoTruckEntity(target)) {
             if (getVehicleCrateCount(target) > 0) {
-                String unloaded = unloadOneCrateFromVehicle(target);
-                if (!unloaded.isEmpty()) {
-                    if (isCarryableCrateId(unloaded)) {
-                        startCarryCrate(sp, unloaded);
+                CarriedCrateInfo unloaded = unloadOneCrateInfoFromVehicle(target);
+                if (unloaded != null && !unloaded.crateId().isEmpty()) {
+                    if (isCarryableCrateId(unloaded.crateId())) {
+                        startCarryCrate(sp, unloaded.crateId(), unloaded.customData());
                     } else if (sp.level() instanceof ServerLevel sl) {
-                        spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.2, sp.getZ(), unloaded);
+                        spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.2, sp.getZ(), unloaded.crateId(), unloaded.customData());
                     }
                     event.setCanceled(true);
                     event.setCancellationResult(InteractionResult.CONSUME);
@@ -906,6 +1375,7 @@ public final class StarfallLogisticsBridge {
         if (event.getEntity() instanceof ServerPlayer sp) {
             FLIP_PROGRESS.remove(sp.getUUID());
             PENDING_FORGE_DEPOSITS.remove(sp.getUUID());
+            PENDING_FORGE_DEPOSIT_DETAILS.remove(sp.getUUID());
             PENDING_OUTPOST_UNLOADS.remove(sp.getUUID());
             if (isCarryingCrate(sp)) {
                 dropCarriedCrate(sp, true);
@@ -1011,10 +1481,12 @@ public final class StarfallLogisticsBridge {
             if (!isHeavyCrateStack(st)) continue;
             ResourceLocation key = BuiltInRegistries.ITEM.getKey(st.getItem());
             String id = key == null ? "" : key.toString();
+            CustomData cd = st.get(DataComponents.CUSTOM_DATA);
+            CompoundTag tag = (cd != null && !cd.isEmpty()) ? cd.copyTag() : null;
             int cnt = Math.max(1, st.getCount());
             inv.setItem(i, ItemStack.EMPTY);
             for (int c = 0; c < cnt; c++) {
-                spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.3, sp.getZ(), id);
+                spawnProtectedCrateItem(sl, sp.getX(), sp.getY() + 0.3, sp.getZ(), id, tag);
             }
         }
         inv.setChanged();
@@ -1039,14 +1511,15 @@ public final class StarfallLogisticsBridge {
             boolean isVeh = StarfallServerHotpaths.isSupportedVehicleId(eid) || eid.startsWith("automobility:");
             if (!isVeh) continue;
 
-            // Aircraft heavy crate cargo rejection (preserves exact purged crate IDs)
+            // Aircraft heavy crate cargo rejection (preserves exact purged crate IDs & CUSTOM_DATA)
             if (isAircraftEntity(e)) {
-                List<String> purgedIds = unloadAllCrateIdsOfType(e, HEAVY_CRATES);
-                if (!purgedIds.isEmpty()) {
-                    for (int i = 0; i < purgedIds.size(); i++) {
+                List<CarriedCrateInfo> purged = unloadAllCrateInfosOfType(e, HEAVY_CRATES);
+                if (!purged.isEmpty()) {
+                    for (int i = 0; i < purged.size(); i++) {
                         double ox = ((i % 3) - 1) * 0.4;
                         double oz = ((i / 3) - 1) * 0.4;
-                        spawnProtectedCrateItem(ow, e.getX() + ox, e.getY() + 0.3, e.getZ() + oz, purgedIds.get(i));
+                        CarriedCrateInfo info = purged.get(i);
+                        spawnProtectedCrateItem(ow, e.getX() + ox, e.getY() + 0.3, e.getZ() + oz, info.crateId(), info.customData());
                     }
                     if (e.getControllingPassenger() instanceof ServerPlayer sp) {
                         sp.displayClientMessage(Component.literal("§c[禁空運] §f飛行器貨艙嚴禁裝載重型戰略貨箱，已自動卸出！"), true);
@@ -1055,7 +1528,10 @@ public final class StarfallLogisticsBridge {
                 continue;
             }
 
-            // Track combat damage timestamp (pause-aware activeTick) for >= 60s out-of-combat garage tow check
+            // Track combat damage timestamp & update vehicle pos in StarfallWarfrontStore
+            if ((tick % 20) == 2 && isTrackedPlayerVehicle(e)) {
+                syncVehicleToStore(e);
+            }
             if ((tick % 20) == 2 && e instanceof VehicleEntity veDmg) {
                 CompoundTag pdDmg = ((IEntityExtension) e).getPersistentData();
                 float curHp = veDmg.getHealth();
@@ -1371,9 +1847,14 @@ public final class StarfallLogisticsBridge {
         if (!level.isLoaded(spawnPos)) {
             return null;
         }
-        int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawnPos.getX(), spawnPos.getZ());
-        if (sy > level.getMinBuildHeight() && sy < level.getMaxBuildHeight()) {
-            spawnPos = new BlockPos(spawnPos.getX(), sy, spawnPos.getZ());
+        StarfallWarfrontStore.RoadDeckHit spawnRoadHit = StarfallWarfrontStore.queryRoadDeckSample(spawnPos.getX(), spawnPos.getZ());
+        if (spawnRoadHit.valid() && (spawnRoadHit.isTunnel() || spawnRoadHit.isBridge())) {
+            spawnPos = new BlockPos(spawnPos.getX(), spawnRoadHit.y(), spawnPos.getZ());
+        } else {
+            int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawnPos.getX(), spawnPos.getZ());
+            if (sy > level.getMinBuildHeight() && sy < level.getMaxBuildHeight()) {
+                spawnPos = new BlockPos(spawnPos.getX(), sy, spawnPos.getZ());
+            }
         }
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("easy_npc:humanoid"));
         if (type == null || type == EntityType.PIG) {
@@ -1432,8 +1913,16 @@ public final class StarfallLogisticsBridge {
                     segX = m.getX() + dx * scale;
                     segZ = m.getZ() + dz * scale;
                 }
-                int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(segX), (int) Math.floor(segZ));
-                double segY = (sy > level.getMinBuildHeight() && sy < level.getMaxBuildHeight()) ? sy : wy;
+                int bx = (int) Math.floor(segX);
+                int bz = (int) Math.floor(segZ);
+                StarfallWarfrontStore.RoadDeckHit segRoadHit = StarfallWarfrontStore.queryRoadDeckSample(bx, bz);
+                double segY;
+                if (segRoadHit.valid() && (segRoadHit.isTunnel() || segRoadHit.isBridge())) {
+                    segY = segRoadHit.y();
+                } else {
+                    int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+                    segY = (sy > level.getMinBuildHeight() && sy < level.getMaxBuildHeight()) ? sy : wy;
+                }
                 m.getNavigation().moveTo(segX, segY, segZ, Math.max(0.95, Math.min(1.45, speed)));
                 if (m.horizontalCollision && m.onGround()) {
                     m.getJumpControl().jump();
@@ -1442,6 +1931,10 @@ public final class StarfallLogisticsBridge {
             }
         }
         return droveAny;
+    }
+
+    public static int despawnPhysicalConvoyUnits(ServerLevel level) {
+        return despawnPhysicalConvoyUnits(level, null);
     }
 
     public static int despawnPhysicalConvoyUnits(ServerLevel level, String convoyId) {
