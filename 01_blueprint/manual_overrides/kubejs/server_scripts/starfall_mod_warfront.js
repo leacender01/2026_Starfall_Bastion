@@ -2370,11 +2370,11 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
   let _baseTbl = [6, 8, 10, 12, 15];
   let _want = Math.min(_capMax - _defCnt, Math.max(4, Math.round(_baseTbl[_tier - 1] * Number(_scale.capMult || 1.0) * Math.min(2.0, _sf.total))));
   let _pools = {
-    1: ["easy_npc:humanoid", "minecraft:zombie", "easy_npc:humanoid"],
-    2: ["easy_npc:humanoid", "minecraft:pillager", "easy_npc:humanoid", "minecraft:zombie"],
-    3: ["easy_npc:humanoid", "minecraft:vindicator", "easy_npc:humanoid", "minecraft:blaze"],
-    4: ["easy_npc:humanoid", "minecraft:vindicator", "easy_npc:humanoid", "minecraft:blaze"],
-    5: ["easy_npc:humanoid", "minecraft:evoker", "easy_npc:humanoid", "minecraft:blaze"]
+    1: ["minecraft:pillager", "minecraft:zombie", "minecraft:skeleton"],
+    2: ["minecraft:pillager", "minecraft:vindicator", "minecraft:skeleton", "minecraft:zombie"],
+    3: ["minecraft:vindicator", "minecraft:pillager", "minecraft:skeleton", "minecraft:blaze"],
+    4: ["minecraft:vindicator", "minecraft:pillager", "minecraft:evoker", "minecraft:blaze"],
+    5: ["minecraft:evoker", "minecraft:vindicator", "minecraft:pillager", "minecraft:blaze"]
   };
   let _eRoles = ["sb_role_rifleman", "sb_role_heavy", "sb_role_at", "sb_role_marksman", "sb_role_breacher"];
   let _pool = _pools[_tier] || _pools[1];

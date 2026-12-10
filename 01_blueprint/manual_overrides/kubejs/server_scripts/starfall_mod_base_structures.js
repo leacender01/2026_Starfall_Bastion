@@ -2502,6 +2502,38 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   _sb_safeSetBlock(_sb_lvl, _cx - 95, _cy, _cz - 2, "minecraft:lectern", "minecraft:lectern");
   _sb_safeSetBlock(_sb_lvl, _cx + 95, _cy, _cz - 2, "minecraft:lectern", "minecraft:lectern");
   _sb_safeSetBlock(_sb_lvl, _cx + 2, _cy, _cz + 48, "minecraft:lectern", "minecraft:lectern");
+
+  // Floating building hologram labels (matching Vault label style) for all 7 inner facilities + 8 outer pads
+  try {
+    _sb_srv.runCommandSilent("kill @e[type=minecraft:text_display,tag=sb_base_bldg_label]");
+    let _bldgLabels = [
+      { dx: 0,   dy: 18, dz: -2,  txt: "§b§l[指揮中心 HQ]" },
+      { dx: 0,   dy: 16, dz: 62,  txt: "§e§l[兵營宿舍]" },
+      { dx: -52, dy: 16, dz: -2,  txt: "§a§l[野戰醫院]" },
+      { dx: 52,  dy: 16, dz: -2,  txt: "§d§l[AE2 物流中心]" },
+      { dx: -52, dy: 16, dz: 52,  txt: "§6§l[軍工車間]" },
+      { dx: 52,  dy: 16, dz: 52,  txt: "§c§l[反應爐電廠]" },
+      { dx: 0,   dy: 18, dz: -56, txt: "§b§l[空勤雷達站]" },
+      { dx: -96, dy: 10, dz: -50, txt: "§7[外環擴建坪 S0]" },
+      { dx: 96,  dy: 10, dz: -50, txt: "§7[外環擴建坪 S1]" },
+      { dx: -96, dy: 10, dz: 46,  txt: "§7[外環擴建坪 S2]" },
+      { dx: 96,  dy: 10, dz: 46,  txt: "§7[外環擴建坪 S3]" },
+      { dx: -52, dy: 10, dz: -76, txt: "§7[外環擴建坪 S4]" },
+      { dx: 52,  dy: 10, dz: -76, txt: "§7[外環擴建坪 S5]" },
+      { dx: -96, dy: 10, dz: -2,  txt: "§7[外環擴建坪 S6]" },
+      { dx: 96,  dy: 10, dz: -2,  txt: "§7[外環擴建坪 S7]" }
+    ];
+    for (let _li = 0; _li < _bldgLabels.length; _li++) {
+      let _lb = _bldgLabels[_li];
+      let _lx = _cx + _lb.dx;
+      let _ly = _cy + _lb.dy;
+      let _lz = _cz + _lb.dz;
+      _sb_srv.runCommandSilent(
+        'summon minecraft:text_display ' + _lx + ' ' + _ly + ' ' + _lz +
+        ' {Tags:["sb_base_bldg_label"],billboard:"center",see_through:1b,shadow:1b,background:1073741824,transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[2.2f,2.2f,2.2f]},text:\'{"text":"' + _lb.txt + '"}\'}'
+      );
+    }
+  } catch (_eLbl) {}
   let _msZones = Date.now() - _tZones;
 
   // 5. Stamp Independent 4-Way Perimeter Wall Slices + 4 Fortress Gatehouses + Auto-Opening Blast Gate Portals
@@ -2531,8 +2563,28 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     let _dirG = Math.max(1, _sb_getDirGateLv(_sb_p, _dn));
     let _wStructT = (_dirW >= 3) ? 2 : 1;
     let _gStructT = (_dirG >= 3 || _tier >= 3) ? 2 : 1;
+    _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, "base/gate_" + _dn + "_t" + _gStructT, _cx, _cy, _cz, "base_gate_" + _dn);
     _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_" + _dn + "_t" + _wStructT, _cx, _cy, _cz, "base_wall_" + _dn);
     _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, "base/gate_" + _dn + "_t" + _gStructT, _cx, _cy, _cz, "base_gate_" + _dn);
+  }
+  // Seal any 1..3 block air seam on the left/right jambs where gatehouse meets curtain wall
+  for (let _gj = 0; _gj < _gateSpecs.length; _gj++) {
+    let _gsJ = _gateSpecs[_gj];
+    for (let _side = -1; _side <= 1; _side += 2) {
+      for (let _off = 11; _off <= 14; _off++) {
+        for (let _th = -2; _th <= 2; _th++) {
+          let _jx = (_gsJ.axis === "x") ? (_gsJ.gx + _side * _off) : (_gsJ.gx + _th);
+          let _jz = (_gsJ.axis === "x") ? (_gsJ.gz + _th) : (_gsJ.gz + _side * _off);
+          for (let _jy = _cy; _jy <= _cy + 8; _jy++) {
+            try {
+              if (_sb_lvl.getBlock(_jx, _jy, _jz).id === "minecraft:air") {
+                _sb_safeSetBlock(_sb_lvl, _jx, _jy, _jz, "minecraft:deepslate_bricks", "minecraft:polished_deepslate");
+              }
+            } catch (_eJmb) {}
+          }
+        }
+      }
+    }
   }
   for (let _gi = 0; _gi < _gateSpecs.length; _gi++) {
     let _gs = _gateSpecs[_gi];

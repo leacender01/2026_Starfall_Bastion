@@ -4540,7 +4540,7 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
   _sb_pl.give("2x superbwarfare:armor_plate");
   _sb_pl.give("1x superbwarfare:knife");
   _sb_pl.give("16x minecraft:cooked_beef");
-  if (!_sb_isUpgradeKit) {
+  if (_sb_pl.inventory.find("automobility:automobile") === -1) {
     _sb_pl.give("1x automobility:automobile");
     _sb_pl.give("1x automobility:crowbar");
   }
