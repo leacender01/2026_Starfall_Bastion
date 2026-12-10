@@ -573,6 +573,7 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_res_guard_augments")) _sb_p.putBoolean("sb_res_guard_augments", false);
   if (!_sb_p.contains("sb_v032_ladders_applied")) _sb_p.putBoolean("sb_v032_ladders_applied", false);
   if (!_sb_p.contains("sb_boot_pregen_done")) _sb_p.putBoolean("sb_boot_pregen_done", false);
+  if (!_sb_p.contains("sb_pregen_lock_active")) _sb_p.putBoolean("sb_pregen_lock_active", false);
   if (!_sb_p.contains("sb_airdrop_active")) _sb_p.putBoolean("sb_airdrop_active", false);
   if (!_sb_p.contains("sb_airdrop_x")) _sb_p.putInt("sb_airdrop_x", 0);
   if (!_sb_p.contains("sb_airdrop_y")) _sb_p.putInt("sb_airdrop_y", 64);
@@ -6007,7 +6008,8 @@ function _sb_enforcePhase0PlayerBoundary(_sb_pl, _sb_evOrSrv) {
   let _p = _srv ? _srv.persistentData : null;
   if (!_p || !_p.getBoolean("sb_core_built")) return false;
   let _phase = (typeof _sb_getCampaignPhase === "function") ? _sb_getCampaignPhase(_p) : Number(_p.getInt("sb_wf_phase") || 0);
-  if (_phase !== 0) return false;
+  let _isPregenLock = Boolean(_p.getBoolean("sb_pregen_lock_active") && !_p.getBoolean("sb_boot_pregen_done"));
+  if (_phase !== 0 && !_isPregenLock) return false;
   let _hqX0 = _p.getInt("sb_core_x");
   let _hqY0 = _p.getInt("sb_core_y");
   let _hqZ0 = _p.getInt("sb_core_z");
@@ -6037,7 +6039,11 @@ function _sb_enforcePhase0PlayerBoundary(_sb_pl, _sb_evOrSrv) {
     try { _sb_pl.setPos(_nx, _ny, _nz); } catch (_eSp2) {}
   }
   if (typeof _sb_pl.tell === "function") {
-    _sb_pl.tell("§e[Phase 0 邊界鎖定] §f戰役尚未啟動：請返回指揮官沙盤確認戰線佈局（Phase 0 備戰活動與建造半徑 " + _p0Lim + "m）");
+    if (_isPregenLock) {
+      _sb_pl.tell("§b[戰區預載施工鎖定] §f全戰區區塊、敵我哨站與 3D 戰備公路正在背景施工，完成後自動解除封鎖（目前安全半徑 " + _p0Lim + "m）！");
+    } else {
+      _sb_pl.tell("§e[Phase 0 邊界鎖定] §f戰役尚未啟動：請返回指揮官沙盤確認戰線佈局（Phase 0 備戰活動與建造半徑 " + _p0Lim + "m）");
+    }
   }
   return true;
 }
@@ -6051,7 +6057,8 @@ function _sb_checkPhase0BlockPlaceBan(_sb_ev) {
   let _p = _srv ? _srv.persistentData : null;
   if (!_p || !_p.getBoolean("sb_core_built")) return true;
   let _phase = (typeof _sb_getCampaignPhase === "function") ? _sb_getCampaignPhase(_p) : Number(_p.getInt("sb_wf_phase") || 0);
-  if (_phase !== 0) return true;
+  let _isPregenLockB = Boolean(_p.getBoolean("sb_pregen_lock_active") && !_p.getBoolean("sb_boot_pregen_done"));
+  if (_phase !== 0 && !_isPregenLockB) return true;
   let _cx = _p.getInt("sb_core_x");
   let _cz = _p.getInt("sb_core_z");
   let _p0LimB = _sb_getDistCfg("prepPhaseLockdownRadius", 120);
@@ -8665,7 +8672,8 @@ function _sb_broadcastReplaceWaypoints(_sb_srv, _sb_lvl, _sb_p) {
     let _Store = null;
     try { _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore"); } catch (_eS) {}
     let _phase = _Store ? Number(_Store.getPhase()) : 0;
-    if (_phase >= 1) {
+    let _pregenReady = Boolean(!_sb_p || _sb_p.getBoolean("sb_boot_pregen_done"));
+    if (_phase >= 1 && _pregenReady) {
       let _citX = _sb_p ? _sb_p.getInt("sb_citadel_x") : (_cx + 1150);
       let _citY = _sb_p ? _sb_p.getInt("sb_citadel_y") : 64;
       let _citZ = _sb_p ? _sb_p.getInt("sb_citadel_z") : _cz;
@@ -8677,7 +8685,7 @@ function _sb_broadcastReplaceWaypoints(_sb_srv, _sb_lvl, _sb_p) {
         if (_pl) _pl.sendData("sb_world_waypoints", { replace: true, waypoints: _list });
       }
     }
-    if (_phase >= 1 && typeof _sb_syncWorldWaypoints === "function") {
+    if (_phase >= 1 && _pregenReady && typeof _sb_syncWorldWaypoints === "function") {
       _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
     }
   } catch (_eWpB) {}
@@ -8788,6 +8796,7 @@ function _sb_enterPhase0Setup(_sb_srv, _sb_lvl, _sb_p, _preferredModeOpt, _keepH
   _sb_p.putBoolean("sb_wf_initial_built", false);
   _sb_p.putBoolean("sb_wf_v3_built", false);
   _sb_p.putBoolean("sb_boot_pregen_done", false);
+  _sb_p.putBoolean("sb_pregen_lock_active", false);
   _sb_p.putInt("sb_wf_phase", 0);
 
   let _cx = _sb_p.getInt("sb_core_x");
@@ -8905,12 +8914,16 @@ function _sb_confirmPhase1(_sb_srv, _sb_lvl, _sb_p, _pl, _syncImmediateOpt) {
       try { _sb_wfBuildAllRoads(_sb_srv, _sb_lvl); } catch (_eRds) { console.warn("[StarfallBastion] _sb_wfBuildAllRoads error: " + _eRds); }
     }
     _sb_p.putBoolean("sb_boot_pregen_done", true);
+    _sb_p.putBoolean("sb_pregen_lock_active", false);
+    if (typeof _sb_cmdStart === "function") _sb_cmdStart(_sb_srv, _sb_p);
   } else {
-    // Non-blocking time-sliced build: Citadel -> ALL outposts -> road_trim -> chunk-sliced roads -> cleanup
+    // Non-blocking time-sliced build: keep campaign timer/convoys/airdrops & HQ lockdown paused until pregen 3/3 finishes!
+    _sb_p.putBoolean("sb_pregen_lock_active", true);
+    _sb_p.putBoolean("sb_started", false);
+    _sb_p.putBoolean("sb_paused", true);
     _sb_armBootPregenState("chunky_start");
   }
 
-  if (typeof _sb_cmdStart === "function") _sb_cmdStart(_sb_srv, _sb_p);
   if (_Store) {
     _Store.setPhase(1);
     _Store.saveNow(_sb_lvl);
@@ -8923,7 +8936,7 @@ function _sb_confirmPhase1(_sb_srv, _sb_lvl, _sb_p, _pl, _syncImmediateOpt) {
   if (_syncImmediateOpt === true) {
     _sb_srv.tell(_sb_tr("phase.confirm_phase1_sync", "§a§l[Phase 1 戰役正式展開] §f備戰邊界封鎖已解除！全戰線前哨站、側翼探索點與 3D 戰備公路已建置啟動！"));
   } else {
-    _sb_srv.tell(_sb_tr("phase.confirm_phase1_sliced", "§a§l[Phase 1 戰役正式展開] §f備戰邊界封鎖已解除！主堡、前哨站與 3D 戰備公路正在背景分批無卡頓施工（完成後立即全線開通）！"));
+    _sb_srv.tell(_sb_tr("phase.confirm_phase1_sliced", "§b§l[戰區預載施工啟動] §f正在分批生成全戰區區塊、敵我哨站與 3D 戰備公路（施工期間凍結戰役計時／空投／車隊，100% 完工後自動解除封鎖開戰）！"));
   }
   return true;
 }
@@ -9154,6 +9167,7 @@ function _sb_resetCampaignForReplay(_sb_srv, _sb_overworld, _sb_p, _sb_target, _
   _sb_p.putBoolean("sb_wf_initial_built", false);
   _sb_p.putBoolean("sb_wf_v3_built", false);
   _sb_p.putBoolean("sb_boot_pregen_done", false);
+  _sb_p.putBoolean("sb_pregen_lock_active", false);
   _sb_p.putInt("sb_wf_phase", 0);
   _sb_wfSegmentCache = { worldKey: "", segs: {}, waypointsByLane: {}, colsByLane: {}, stuckByUuid: {} };
   if (typeof _sb_bootPregenState === "object" && _sb_bootPregenState) {
@@ -9775,6 +9789,11 @@ function _sb_tickBootPregenPipeline(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   if (_st.phase === "chunky_start" && _sb_p.getBoolean("sb_boot_pregen_done") && _sb_areAllPregenTargetsBuilt(_sb_p)) {
     _st.phase = "cleanup";
     _st.done = true;
+    if (_sb_p.getBoolean("sb_pregen_lock_active")) {
+      _sb_p.putBoolean("sb_pregen_lock_active", false);
+      if (typeof _sb_cmdStart === "function") _sb_cmdStart(_sb_srv, _sb_p);
+      _sb_broadcastReplaceWaypoints(_sb_srv, _sb_overworld, _sb_p);
+    }
     return;
   }
   let _cx = _sb_p.getInt("sb_core_x");
@@ -9910,12 +9929,18 @@ function _sb_tickBootPregenPipeline(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   if (_st.phase === "cleanup") {
     _sb_srv.runCommandSilent("forceload remove all");
     _sb_srv.runCommandSilent("forceload add " + (_cx - 24) + " " + (_cz - 24) + " " + (_cx + 24) + " " + (_cz + 24));
+    _sb_p.putBoolean("sb_boot_pregen_done", true);
+    _st.done = true;
+    let _wasPregenLock = _sb_p.getBoolean("sb_pregen_lock_active");
+    _sb_p.putBoolean("sb_pregen_lock_active", false);
+    if (_wasPregenLock || (_sb_p.getBoolean("sb_campaign_started") && !_sb_p.getBoolean("sb_started"))) {
+      if (typeof _sb_cmdStart === "function") _sb_cmdStart(_sb_srv, _sb_p);
+    }
+    _sb_broadcastReplaceWaypoints(_sb_srv, _sb_overworld, _sb_p);
     if (typeof _sb_syncWorldWaypoints === "function") {
       _sb_syncWorldWaypoints(_sb_srv, _sb_p, null);
     }
-    _sb_p.putBoolean("sb_boot_pregen_done", true);
-    _st.done = true;
-    _sb_srv.tell(_sb_tr("phase.pregen_done", "§a§l[伺服器啟動預載完成] §fChunky 預載、所有基地哨站與戰線道路已全數生成完畢（已釋放遠端常駐區塊載入）！"));
+    _sb_srv.tell(_sb_tr("phase.pregen_done", "§a§l[Phase 1 預載完成・戰役正式展開] §f全戰區區塊、敵我哨站與 3D 戰備公路已 100% 建置完畢，備戰邊界封鎖已解除！"));
   }
 }
 
@@ -10045,8 +10070,8 @@ ServerEvents.tick(_sb_ev => {
     if (typeof _sb_bindPhase0HooksIntoExisting === "function") {
       _sb_bindPhase0HooksIntoExisting();
     }
-    // Phase 0 120m soft-lock boundary fallback if playerTick hook is not yet populated
-    if (_sb_campaignPhase === 0 && _sb_p.getBoolean("sb_core_built") && _sb_srv.players && (!Array.isArray(_SB_HOOKS.playerTick) || _SB_HOOKS.playerTick.length === 0 || !_SB_HOOKS.playerTick[0]._sbPhase0Wrapped)) {
+    // Phase 0 / Pregen 120m soft-lock boundary fallback if playerTick hook is not yet populated
+    if ((_sb_campaignPhase === 0 || (_sb_p.getBoolean("sb_pregen_lock_active") && !_sb_p.getBoolean("sb_boot_pregen_done"))) && _sb_p.getBoolean("sb_core_built") && _sb_srv.players && (!Array.isArray(_SB_HOOKS.playerTick) || _SB_HOOKS.playerTick.length === 0 || !_SB_HOOKS.playerTick[0]._sbPhase0Wrapped)) {
       for (let _piL = 0; _piL < _sb_srv.players.size(); _piL++) {
         _sb_enforcePhase0PlayerBoundary(_sb_srv.players.get(_piL), _sb_ev);
       }

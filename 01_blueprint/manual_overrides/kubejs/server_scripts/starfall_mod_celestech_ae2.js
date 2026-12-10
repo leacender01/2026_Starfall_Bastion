@@ -1248,6 +1248,9 @@ function _sb_launchOrbitalOreExport(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_force) 
 
 function _sb_spawnStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _sb_force) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, error: "missing_context" };
+  if (!_sb_force && (!_sb_p.getBoolean("sb_boot_pregen_done") || _sb_p.getBoolean("sb_pregen_lock_active"))) {
+    return { ok: false, error: "pregen_in_progress" };
+  }
   let _cx = _sb_p.getInt("sb_core_x");
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");

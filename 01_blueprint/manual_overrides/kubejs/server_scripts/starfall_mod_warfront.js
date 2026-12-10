@@ -1299,8 +1299,8 @@ function _sb_finishOutpostMaterialize(_mc) {
     _sb_applyOutpostCreepGradient(_sb_lvl, _sb_p, _sb_op, _oy, _opRadius, !_isF);
   } catch (_eCreepGrad) {}
 
-  // Re-ensure dynamic Bezier road-angle gate cutouts & approach apron at outer ring (r <= _opRadius + 2.5, including sea/coastal thresholds r >= 12.5)
-  let _innerGateR2 = _isSeaOutpost ? 12.5 : (_opRadius - 4.0);
+  // Re-ensure dynamic Bezier road-angle approach apron ONLY outside the .nbt building walls (never bulldoze template interior!)
+  let _innerGateR2 = _isSeaOutpost ? 12.5 : Math.max(_opRadius - 1.0, Math.min(_opHalfX, _opHalfZ) - 0.5);
   for (let _dx = -(_opRadius + 3); _dx <= (_opRadius + 3); _dx++) {
     for (let _dz = -(_opRadius + 3); _dz <= (_opRadius + 3); _dz++) {
       let _wx = _ox + _dx;
@@ -1340,9 +1340,7 @@ function _sb_finishOutpostMaterialize(_mc) {
     }
   }
 
-  // Preserve exact core beacon & reward chest coordinates cleanly
-  let _towerTop = 6 + Math.max(1, _tier);
-  _sb_setBlockSuppressDrops(_sb_lvl, _ox - 5, _oy + _towerTop - 1, _oz - 5, _isF ? "minecraft:emerald_block" : "minecraft:redstone_block", "minecraft:iron_block");
+  // Preserve exact core beacon & reward chest coordinates cleanly (zero floating mid-air marker blocks!)
   _sb_setBlockSuppressDrops(_sb_lvl, _ox, _oy, _oz, _isF ? "oritech:iron_plating_block" : "minecraft:crying_obsidian", "minecraft:iron_block");
   _sb_setBlockSuppressDrops(_sb_lvl, _ox, _oy + 1, _oz, _isF ? "minecraft:emerald_block" : "minecraft:redstone_block", "minecraft:iron_block");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _ox + 4, _oy, _oz - 4, "south", _isF ? "starfall_bastion:chests/poi_t2_armory" : "starfall_bastion:chests/poi_t2_airlift");
@@ -1392,6 +1390,48 @@ function _sb_finishOutpostMaterialize(_mc) {
         _g.spawn();
         _sb_ensureAlliesTeam(_sb_srv, _sb_entityScoreKey(_g));
         _sb_equipFriendlySoldier(_g, _tlvF, _owUuidF);
+      }
+    }
+  } else if (!_isF && _tier >= 1) {
+    // Spawn standing tactical enemy garrison inside & around enemy outposts so outposts actively defend against attackers
+    let _AABBop = _sb_cls("net.minecraft.world.phys.AABB");
+    let _CompOp = _sb_cls("net.minecraft.network.chat.Component");
+    let _AttrOp = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
+    let _existBox = new _AABBop(_ox - 24, _oy - 6, _oz - 24, _ox + 24, _oy + 18, _oz + 24);
+    let _existEnts = _sb_lvl.getEntitiesWithin(_existBox);
+    let _existCnt = 0;
+    for (let _eiO = 0; _eiO < _existEnts.size(); _eiO++) {
+      let _eeO = _existEnts.get(_eiO);
+      if (_eeO && _eeO.isAlive() && _eeO.tags && _eeO.tags.contains("sb_cap_defender")) _existCnt++;
+    }
+    let _wantGarrison = 2 + Math.min(3, _tier);
+    let _eRolesOp = ["sb_role_rifleman", "sb_role_heavy", "sb_role_marksman", "sb_role_breacher", "sb_role_at"];
+    let _garOffs = [[-4, -4], [4, -4], [-5, 5], [5, 5], [0, 7]];
+    for (let _egi = _existCnt; _egi < _wantGarrison; _egi++) {
+      let _eg = _sb_lvl.createEntity("easy_npc:humanoid");
+      if (_eg) {
+        let _goff = _garOffs[_egi % _garOffs.length];
+        let _spEg = _sb_findPassableSpawnPos(_sb_lvl, _ox + _goff[0], _oy, _oz + _goff[1], 6, false);
+        _eg.setPosition(_spEg.x + 0.5, _spEg.y, _spEg.z + 0.5);
+        _eg.addTag("sb_cap_defender");
+        _eg.addTag("sb_lane_enemy");
+        _eg.addTag("sb_tactical_ai");
+        _eg.addTag("sb_enemy_humanoid");
+        if (_sb_op && _sb_op.lane) _eg.addTag("sb_lane_id_" + _sb_op.lane);
+        _eg.addTag(_eRolesOp[(_sb_op.idx + _egi) % _eRolesOp.length]);
+        _eg.setCustomName(_CompOp.literal("§c[T" + _tier + " 哨站駐防軍]"));
+        _eg.setCustomNameVisible(true);
+        if (typeof _eg.setPersistenceRequired === "function") _eg.setPersistenceRequired();
+        try {
+          let _hpEg = _eg.getAttribute(_AttrOp.MAX_HEALTH);
+          if (_hpEg) {
+            let _gHpVal = 24 + _tier * 8;
+            _hpEg.setBaseValue(_gHpVal);
+            _eg.setHealth(_gHpVal);
+          }
+        } catch (_eHpEg) {}
+        _eg.spawn();
+        try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").ensureTacticalLoadout(_eg); } catch (_eTlEg) {}
       }
     }
   }
@@ -1644,42 +1684,15 @@ function _sb_tickOutpostGradualRepair(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _
   let _capBlk = (_tier >= 5) ? "oritech:carbon_plating_slab" : "superbwarfare:sandbag";
 
   let _queue = [];
-  // 1. Core pillar & sub-pillar support
+  // Only repair core beacon pedestal & immediate 3x3 foundation without overwriting .nbt architecture!
   _queue.push({ x: _ox, y: _oy - 2, z: _oz, pref: "minecraft:deepslate_bricks", fb: "minecraft:stone_bricks" });
-  _queue.push({ x: _ox, y: _oy - 1, z: _oz, pref: "minecraft:gray_concrete", fb: "minecraft:polished_deepslate" });
+  _queue.push({ x: _ox, y: _oy - 1, z: _oz, pref: "minecraft:polished_deepslate", fb: "minecraft:polished_deepslate" });
   _queue.push({ x: _ox, y: _oy, z: _oz, pref: _isF ? "oritech:iron_plating_block" : "minecraft:crying_obsidian", fb: "minecraft:iron_block" });
   _queue.push({ x: _ox, y: _oy + 1, z: _oz, pref: _isF ? "minecraft:emerald_block" : "minecraft:redstone_block", fb: "minecraft:emerald_block" });
-
-  // 2. Circular deck floor (d <= 11.5) & perimeter wall (11.5 < d <= 12.5)
-  for (let _dx = -13; _dx <= 13; _dx++) {
-    for (let _dz = -13; _dz <= 13; _dz++) {
-      let _d = Math.hypot(_dx, _dz);
-      if (_d > 12.5) continue;
-      let _wx = _ox + _dx;
-      let _wz = _oz + _dz;
-      let _isGate = _sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _dx, _dz);
-      let _flBlk = _isGate ? "minecraft:gray_concrete" : "minecraft:polished_deepslate";
-      _queue.push({ x: _wx, y: _oy - 2, z: _wz, pref: "minecraft:deepslate_bricks", fb: "minecraft:cobblestone" });
-      _queue.push({ x: _wx, y: _oy - 1, z: _wz, pref: _flBlk, fb: "minecraft:polished_deepslate" });
-      if (_d > 11.5 && !_isGate) {
-        _queue.push({ x: _wx, y: _oy, z: _wz, pref: _wallBlk, fb: _wallFb });
-        if (_tier >= 4 || ((_dx + _dz) % 2 === 0)) {
-          _queue.push({ x: _wx, y: _oy + 1, z: _wz, pref: (_tier >= 4 && ((_dx + _dz) % 2 !== 0)) ? _wallBlk : _capBlk, fb: "minecraft:deepslate_brick_slab" });
-        }
-      }
-    }
-  }
-
-  // 3. Signal tower (-6..-5, -6..-5)
-  let _towerTop = 7 + _tier;
-  for (let _px = -6; _px <= -5; _px++) {
-    for (let _pz = -6; _pz <= -5; _pz++) {
-      for (let _py = 0; _py <= _towerTop; _py++) {
-        let _tb = (_py === 0) ? "oritech:machine_frame_block" : ((_py % 3 === 0) ? "oritech:carbon_plating_block" : "superbwarfare:steel_block");
-        if (_py === _towerTop - 1) _tb = _isF ? "minecraft:emerald_block" : "minecraft:redstone_block";
-        else if (_py === _towerTop) _tb = _isF ? "minecraft:sea_lantern" : "minecraft:shroomlight";
-        _queue.push({ x: _ox + _px, y: _oy + _py, z: _oz + _pz, pref: _tb, fb: "minecraft:iron_block" });
-      }
+  for (let _dx = -1; _dx <= 1; _dx++) {
+    for (let _dz = -1; _dz <= 1; _dz++) {
+      if (_dx === 0 && _dz === 0) continue;
+      _queue.push({ x: _ox + _dx, y: _oy - 1, z: _oz + _dz, pref: "minecraft:polished_deepslate", fb: "minecraft:polished_deepslate" });
     }
   }
 
@@ -1781,6 +1794,10 @@ function _sb_equipFriendlySoldier(_sb_ent, _sb_tlv, _sb_ownerUuid) {
     let _hpA = _sb_ent.getAttribute(_sb_attrCls.MAX_HEALTH);
     if (_hpA) _hpA.setBaseValue(_hp);
     _sb_ent.setHealth(_hp);
+    let _spdA = _sb_ent.getAttribute(_sb_attrCls.MOVEMENT_SPEED);
+    if (_spdA && (_spdA.getBaseValue() < 0.21 || _spdA.getBaseValue() > 0.28)) {
+      _spdA.setBaseValue(0.25);
+    }
   } catch (_eHp) {}
 
   try {
@@ -2376,7 +2393,7 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
   for (let _i = 0; _i < _spawnList.length; _i++) {
     let _spec = _spawnList[_i];
     let _ang = (_i / Math.max(1, _spawnList.length)) * Math.PI * 2 + Math.random() * 0.5;
-    let _dist = _opR + 10 + Math.random() * 12;
+    let _dist = Math.min(28, _opR + 2 + Math.random() * 6);
     let _sx = Math.round(_sb_op.x + Math.cos(_ang) * _dist);
     let _sz = Math.round(_sb_op.z + Math.sin(_ang) * _dist);
     let _sy = _sb_oy;
@@ -2799,7 +2816,7 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
   if (_pls) {
     for (let _pi = 0; _pi < _pls.size(); _pi++) {
       let _pl = _pls.get(_pi);
-      if (!_pl || !_pl.isAlive() || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+      if (!_pl || !_pl.isAlive() || _pl.isSpectator() || (!_sb_testPl && typeof _pl.isCreative === "function" && _pl.isCreative()) || String(_pl.level.dimension) !== "minecraft:overworld") continue;
       if (_PRS_cap) {
         let _bleed = false;
         try { _bleed = Boolean(_PRS_cap.isBleeding(_pl)); } catch (_eBlC) {}

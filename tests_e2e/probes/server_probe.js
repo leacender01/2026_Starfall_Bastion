@@ -10648,8 +10648,28 @@ ServerEvents.commandRegistry(_ev => {
               if (_wz && Math.abs(Number(_wz.x) - _cx) >= 8 && Math.abs(Number(_wz.z) - _cz) >= 8) _staggerCount++;
             }
           }
-          _noCrossroadOk = (_cardinalRoadArms < 4 && _staggerCount >= 3);
-          if (!_noCrossroadOk) _err += "nonGrid={cardinalArms:" + _cardinalRoadArms + ",staggeredWings:" + _staggerCount + "} ";
+          // Verify genuine _architect_engine .nbt model blocks & unified level courtyard paving (ZERO raw grass/mud patches!)
+          let _nbtModelHits = 0;
+          let _rawCourtyardDirt = 0;
+          let _BPchk = Java.loadClass("net.minecraft.core.BlockPos");
+          for (let _sxN = -20; _sxN <= 20; _sxN += 4) {
+            for (let _szN = -32; _szN <= 20; _szN += 4) {
+              if (Math.hypot(_sxN, _szN) <= 18) {
+                let _flId = String(_lvl.getBlockState(new _BPchk(_cx + _sxN, _cy - 1, _cz + _szN)).block.id || "");
+                if (_flId === "minecraft:grass_block" || _flId === "minecraft:dirt" || _flId === "minecraft:podzol" || _flId === "minecraft:mud") {
+                  _rawCourtyardDirt++;
+                }
+              }
+              for (let _syN = 1; _syN <= 10; _syN += 3) {
+                let _bN = String(_lvl.getBlockState(new _BPchk(_cx + _sxN, _cy + _syN, _cz + _szN)).block.id || "");
+                if (_bN.indexOf("chipped:") === 0 || _bN.indexOf("citycraft:") === 0 || _bN === "create:cut_deepslate_bricks" || _bN === "create:industrial_iron_block" || _bN === "factory_blocks:large_plating") {
+                  _nbtModelHits++;
+                }
+              }
+            }
+          }
+          _noCrossroadOk = (_cardinalRoadArms < 4 && _staggerCount >= 3 && _nbtModelHits >= 12 && _rawCourtyardDirt === 0);
+          if (!_noCrossroadOk) _err += "nonGrid={cardinalArms:" + _cardinalRoadArms + ",staggeredWings:" + _staggerCount + ",nbtHits:" + _nbtModelHits + ",rawDirt:" + _rawCourtyardDirt + "} ";
 
           // Check 1F interior clearance == 100% zero terrain/wall intrusion & solid corner foundations across ALL 5 zones
           let _isTerrain = function (_id) {

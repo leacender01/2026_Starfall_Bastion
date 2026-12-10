@@ -4716,6 +4716,7 @@ function _sb_m3TickLv4SpaceMiningRockets(_srv, _lvl, _p, _now) {
 }
 
 function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
+  if (_p && _p.getBoolean("sb_pregen_lock_active") && !_p.getBoolean("sb_boot_pregen_done")) return;
   let _mode = String(_p.getString("sb_convoy_mode") || "armed_escort");
   let _engUnlocked = Boolean(_p.getBoolean("sb_convoy_engineer_unlocked"));
   let _respawnCd = Math.max(600, Number(_p.contains("sb_convoy_respawn_cd") ? _p.getInt("sb_convoy_respawn_cd") : 600));

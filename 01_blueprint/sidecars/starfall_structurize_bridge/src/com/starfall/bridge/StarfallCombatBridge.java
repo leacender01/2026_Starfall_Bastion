@@ -177,6 +177,7 @@ public final class StarfallCombatBridge {
         int laserTargetId = -1;
 
         // Cover & Patrol memory
+        BlockPos homePos = null;
         BlockPos coverPos = null;
         int coverSearchCdTick = 0;
         int wpIndex = 0;
@@ -314,6 +315,7 @@ public final class StarfallCombatBridge {
         String eid = key.toString();
         if ("easy_npc:humanoid".equals(eid) || "easy_npc:humanoid_slim".equals(eid)) {
             if (ent instanceof PathfinderMob mob) {
+                clampHumanoidMovementSpeed(mob);
                 boolean isEnemy = StarfallServerHotpaths.hasAnyTag(mob, StarfallServerHotpaths.ENEMY_FACTION_TAGS);
                 if (mob.getTags().contains(TAG_TACTICAL_AI) || isEnemy || mob.getTags().contains("sb_base_guard") || mob.getTags().contains("sb_lane_friendly")) {
                     ensureTacticalLoadout(mob);
@@ -622,7 +624,7 @@ public final class StarfallCombatBridge {
             if (isAcidStorm && level.canSeeSky(npc.blockPosition()) && !useLowLod) {
                 BlockPos shelter = findNearestCanopyOrGatehouse(level, npc.blockPosition(), 14);
                 if (shelter != null) {
-                    npc.getNavigation().moveTo(shelter.getX() + 0.5, shelter.getY(), shelter.getZ() + 0.5, 1.25);
+                    npc.getNavigation().moveTo(shelter.getX() + 0.5, shelter.getY(), shelter.getZ() + 0.5, 1.10);
                 }
             }
 
@@ -652,7 +654,7 @@ public final class StarfallCombatBridge {
             if (brain.state == CoverState.RETREAT) {
                 BlockPos retreatGoal = computeRetreatDestination(sp, npc, isEnemy, sallyPorts);
                 if (retreatGoal != null) {
-                    npc.getNavigation().moveTo(retreatGoal.getX() + 0.5, retreatGoal.getY(), retreatGoal.getZ() + 0.5, 1.28);
+                    npc.getNavigation().moveTo(retreatGoal.getX() + 0.5, retreatGoal.getY(), retreatGoal.getZ() + 0.5, 1.15);
                 }
                 syncNpcVisual(level, npc, brain, tickNow);
                 continue;
@@ -760,6 +762,18 @@ public final class StarfallCombatBridge {
             return;
         }
 
+        // Actively advance / flank into line-of-sight or effective firing range so units never stall behind walls
+        double engageRange = (brain.role == TacticalRole.MARKSMAN) ? 38.0 : 24.0;
+        if (!hasLos || dist > engageRange) {
+            brain.state = CoverState.SEEK_COVER;
+            brain.coverPos = null;
+            setNpcCrouch(npc, false);
+            if (!npc.getNavigation().isInProgress() || (tickNow % 12 == 0)) {
+                npc.getNavigation().moveTo(target, 1.12);
+            }
+            return;
+        }
+
         if (brain.state == CoverState.PATROL || (brain.coverPos == null && tickNow >= brain.coverSearchCdTick)) {
             brain.coverSearchCdTick = tickNow + 60;
             brain.coverPos = findNearbyCoverPos(level, npc.blockPosition(), target.blockPosition(), 10);
@@ -767,7 +781,7 @@ public final class StarfallCombatBridge {
                 brain.state = CoverState.SEEK_COVER;
                 brain.stateUntilTick = tickNow + 60;
                 setNpcCrouch(npc, false);
-                npc.getNavigation().moveTo(brain.coverPos.getX() + 0.5, brain.coverPos.getY(), brain.coverPos.getZ() + 0.5, 1.25);
+                npc.getNavigation().moveTo(brain.coverPos.getX() + 0.5, brain.coverPos.getY(), brain.coverPos.getZ() + 0.5, 1.10);
                 return;
             }
             brain.state = CoverState.CROUCH_DR;
@@ -943,7 +957,7 @@ public final class StarfallCombatBridge {
         }
         if (downedTarget != null) {
             if (bestDistSq > (3.2 * 3.2)) {
-                medic.getNavigation().moveTo(downedTarget, 1.28);
+                medic.getNavigation().moveTo(downedTarget, 1.15);
                 if (tickNow >= brain.nextSmokeTick) {
                     brain.nextSmokeTick = tickNow + 200;
                     throwRealSmokeGrenade(level, medic, downedTarget.getX(), downedTarget.getY(), downedTarget.getZ());
@@ -1143,8 +1157,9 @@ public final class StarfallCombatBridge {
             int tickNow
     ) {
         if (waypoints == null) return;
-        List<BlockPos> route = waypoints.hq;
-        if (npc.getTags().contains("sb_cap_defender") || npc.getTags().contains("sb_lane_friendly")) {
+        boolean isEnemy = "enemy".equals(brain.faction);
+        List<BlockPos> route = isEnemy ? null : waypoints.hq;
+        if (isEnemy || npc.getTags().contains("sb_cap_defender") || npc.getTags().contains("sb_lane_friendly")) {
             // Check nearest outpost waypoint list if available
             double bestD2 = Double.MAX_VALUE;
             for (List<BlockPos> opWps : waypoints.outposts.values()) {
@@ -1156,16 +1171,27 @@ public final class StarfallCombatBridge {
                 }
             }
         }
+        if ((route == null || route.isEmpty()) && brain.homePos != null) {
+            BlockPos h = brain.homePos;
+            route = List.of(
+                    h.offset(6, 0, 0),
+                    h.offset(0, 0, 6),
+                    h.offset(-6, 0, 0),
+                    h.offset(0, 0, -6)
+            );
+        }
         if (route == null || route.isEmpty()) return;
 
         BlockPos next = route.get(brain.wpIndex % route.size());
         // Gate exclusion discipline: patrol units stay >= 8m clear of main gates unless using sally port egress
-        for (int gi = 0; gi < gateCenters.size(); gi++) {
-            BlockPos gate = gateCenters.get(gi);
-            if (next.distSqr(gate) < (8.0 * 8.0) && !isNearAny(next, sallyPorts, 6.0)) {
-                brain.wpIndex = (brain.wpIndex + 1) % route.size();
-                next = route.get(brain.wpIndex);
-                break;
+        if (!isEnemy) {
+            for (int gi = 0; gi < gateCenters.size(); gi++) {
+                BlockPos gate = gateCenters.get(gi);
+                if (next.distSqr(gate) < (8.0 * 8.0) && !isNearAny(next, sallyPorts, 6.0)) {
+                    brain.wpIndex = (brain.wpIndex + 1) % route.size();
+                    next = route.get(brain.wpIndex);
+                    break;
+                }
             }
         }
         if (npc.blockPosition().distSqr(next) <= 9.0) {
@@ -1175,12 +1201,12 @@ public final class StarfallCombatBridge {
             return;
         }
         brain.state = CoverState.PATROL;
-        npc.getNavigation().moveTo(next.getX() + 0.5, next.getY(), next.getZ() + 0.5, 1.28);
+        npc.getNavigation().moveTo(next.getX() + 0.5, next.getY(), next.getZ() + 0.5, 0.95);
     }
 
     private static LivingEntity acquireTacticalTarget(ServerLevel level, PathfinderMob npc, NpcBrainState brain, boolean isFog) {
         boolean isEnemy = "enemy".equals(brain.faction);
-        double maxRange = (brain.role == TacticalRole.MARKSMAN) ? 48.0 : 34.0;
+        double maxRange = (brain.role == TacticalRole.MARKSMAN) ? 56.0 : (npc.getTags().contains("sb_cap_defender") ? 48.0 : 40.0);
         if (isFog) {
             maxRange *= 0.5; // Weather x AI: Dense Fog halves sight range
         }
@@ -1264,12 +1290,21 @@ public final class StarfallCombatBridge {
             }
         }
         AttributeInstance follow = mob.getAttribute(Attributes.FOLLOW_RANGE);
-        if (follow != null && follow.getBaseValue() < 40.0) {
-            follow.setBaseValue(42.0);
+        if (follow != null && follow.getBaseValue() < 48.0) {
+            follow.setBaseValue(52.0);
         }
+        clampHumanoidMovementSpeed(mob);
+    }
+
+    private static void clampHumanoidMovementSpeed(PathfinderMob mob) {
+        if (mob == null) return;
         AttributeInstance spd = mob.getAttribute(Attributes.MOVEMENT_SPEED);
-        if (spd != null && spd.getBaseValue() < 0.30) {
-            spd.setBaseValue(0.30);
+        if (spd == null) return;
+        TacticalRole role = resolveRole(mob);
+        double targetSpd = (role == TacticalRole.HEAVY) ? 0.235 : ((role == TacticalRole.BREACHER || role == TacticalRole.MEDIC) ? 0.265 : 0.25);
+        double cur = spd.getBaseValue();
+        if (cur < 0.21 || cur > 0.28) {
+            spd.setBaseValue(targetSpd);
         }
     }
 
@@ -1279,6 +1314,7 @@ public final class StarfallCombatBridge {
             b.role = resolveRole(npc);
             b.faction = StarfallServerHotpaths.hasAnyTag(npc, StarfallServerHotpaths.ENEMY_FACTION_TAGS) ? "enemy" : "ally";
             b.squadId = resolveSquadId(npc, b.faction);
+            b.homePos = npc.blockPosition();
             b.spawnTick = tickNow;
             b.lastCombatTick = tickNow;
             b.lastMoveX = npc.getX();
