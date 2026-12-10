@@ -1,4661 +1,576 @@
 {
-  "schema_version": 1,
-  "hq_master_t5_with_road_departures": {
-    "size": [
-      307,
-      61,
-      259
-    ],
-    "ground_y": 14,
-    "road_departures": [
-      {
-        "name": "road_depart_north",
-        "face": "north",
-        "pos": [
-          153,
-          14,
-          0
-        ],
-        "width": 13,
-        "kind": "hq_gate_plaza"
-      },
-      {
-        "name": "road_depart_south",
-        "face": "south",
-        "pos": [
-          153,
-          14,
-          258
-        ],
-        "width": 13,
-        "kind": "hq_gate_plaza"
-      },
-      {
-        "name": "road_depart_west",
-        "face": "west",
-        "pos": [
-          0,
-          14,
-          123
-        ],
-        "width": 13,
-        "kind": "hq_gate_plaza"
-      },
-      {
-        "name": "road_depart_east",
-        "face": "east",
-        "pos": [
-          306,
-          14,
-          123
-        ],
-        "width": 13,
-        "kind": "hq_gate_plaza"
-      }
-    ],
-    "key_functional_sockets": [
-      {
-        "name": "reactor_plant:power_grid_emergency_console",
-        "face": "south",
-        "pos": [
-          87,
-          15,
-          111
-        ],
-        "size": [
-          1,
-          2
-        ],
-        "socket_type": "interaction_console",
-        "tags": [
-          "power_grid_restart",
-          "celestech:security_console"
-        ]
-      },
-      {
-        "name": "reactor_plant:power_grid_interior_console",
-        "face": "interior",
-        "pos": [
-          87,
-          16,
-          103
-        ],
-        "size": [
-          1,
-          2
-        ],
-        "socket_type": "interaction_console",
-        "tags": [
-          "power_grid_restart_secondary",
-          "celestech:security_console"
-        ]
-      },
-      {
-        "name": "ae2_logistics_center:hq_cargo_unload_dock",
-        "face": "south",
-        "pos": [
-          200,
-          15,
-          111
-        ],
-        "size": [
-          9,
-          5
-        ],
-        "socket_type": "cargo_dock",
-        "tags": [
-          "hq_crate_unload",
-          "convoy_destination"
-        ]
-      },
-      {
-        "name": "road_depart_north",
-        "face": "north",
-        "pos": [
-          153,
-          14,
-          0
-        ],
-        "size": [
-          13,
-          5
-        ],
-        "socket_type": "road_departure",
-        "tags": [
-          "hq_gate_plaza"
-        ]
-      },
-      {
-        "name": "road_depart_south",
-        "face": "south",
-        "pos": [
-          153,
-          14,
-          258
-        ],
-        "size": [
-          13,
-          5
-        ],
-        "socket_type": "road_departure",
-        "tags": [
-          "hq_gate_plaza"
-        ]
-      },
-      {
-        "name": "road_depart_west",
-        "face": "west",
-        "pos": [
-          0,
-          14,
-          123
-        ],
-        "size": [
-          13,
-          5
-        ],
-        "socket_type": "road_departure",
-        "tags": [
-          "hq_gate_plaza"
-        ]
-      },
-      {
-        "name": "road_depart_east",
-        "face": "east",
-        "pos": [
-          306,
-          14,
-          123
-        ],
-        "size": [
-          13,
-          5
-        ],
-        "socket_type": "road_departure",
-        "tags": [
-          "hq_gate_plaza"
-        ]
-      }
-    ]
+  "schema_version": 2,
+  "hq_bounds": {
+    "min_x": -146,
+    "max_x": 146,
+    "min_z": -118,
+    "max_z": 126,
+    "fort_min_x": -132,
+    "fort_max_x": 132,
+    "fort_min_z": -104,
+    "fort_max_z": 112,
+    "outer_r": 148
   },
-  "inner_core_facility_slots": [
+  "octagon_vertices": [
+    [
+      -86,
+      -104
+    ],
+    [
+      86,
+      -104
+    ],
+    [
+      132,
+      -58
+    ],
+    [
+      132,
+      58
+    ],
+    [
+      86,
+      112
+    ],
+    [
+      -86,
+      112
+    ],
+    [
+      -132,
+      58
+    ],
+    [
+      -132,
+      -58
+    ]
+  ],
+  "gates": [
     {
+      "id": "gate_north",
+      "dir": "north",
+      "zh": "北副門",
+      "axis": "x",
+      "face": "north",
+      "dx": 0,
+      "dz": -104,
+      "depart_dx": 0,
+      "depart_dz": -118,
+      "width": 9,
+      "depart_width": 13,
+      "ux": 0,
+      "uz": -1
+    },
+    {
+      "id": "gate_east",
+      "dir": "east",
+      "zh": "東門",
+      "axis": "z",
+      "face": "east",
+      "dx": 132,
+      "dz": -2,
+      "depart_dx": 146,
+      "depart_dz": -2,
+      "width": 9,
+      "depart_width": 13,
+      "ux": 1,
+      "uz": 0
+    },
+    {
+      "id": "gate_south",
+      "dir": "south",
+      "zh": "南主門",
+      "axis": "x",
+      "face": "south",
+      "dx": 0,
+      "dz": 112,
+      "depart_dx": 0,
+      "depart_dz": 126,
+      "width": 9,
+      "depart_width": 13,
+      "ux": 0,
+      "uz": 1
+    },
+    {
+      "id": "gate_west",
+      "dir": "west",
+      "zh": "西門",
+      "axis": "z",
+      "face": "west",
+      "dx": -132,
+      "dz": -2,
+      "depart_dx": -146,
+      "depart_dz": -2,
+      "width": 9,
+      "depart_width": 13,
+      "ux": -1,
+      "uz": 0
+    }
+  ],
+  "bastions": [
+    {
+      "id": "NW_N",
+      "center": [
+        -86,
+        -104
+      ],
+      "turns": 0
+    },
+    {
+      "id": "NE_N",
+      "center": [
+        86,
+        -104
+      ],
+      "turns": 0
+    },
+    {
+      "id": "WN_W",
+      "center": [
+        -132,
+        -58
+      ],
+      "turns": 1
+    },
+    {
+      "id": "WS_W",
+      "center": [
+        -132,
+        58
+      ],
+      "turns": 1
+    },
+    {
+      "id": "EN_E",
+      "center": [
+        132,
+        -58
+      ],
+      "turns": 3
+    },
+    {
+      "id": "ES_E",
+      "center": [
+        132,
+        58
+      ],
+      "turns": 3
+    },
+    {
+      "id": "SW_S",
+      "center": [
+        -86,
+        112
+      ],
+      "turns": 2
+    },
+    {
+      "id": "SE_S",
+      "center": [
+        86,
+        112
+      ],
+      "turns": 2
+    }
+  ],
+  "gate_positions": [
+    {
+      "id": "gate_south",
+      "center": [
+        0,
+        112
+      ],
+      "turns": 0
+    },
+    {
+      "id": "gate_north",
+      "center": [
+        0,
+        -104
+      ],
+      "turns": 2
+    },
+    {
+      "id": "gate_west",
+      "center": [
+        -132,
+        -2
+      ],
+      "turns": 1
+    },
+    {
+      "id": "gate_east",
+      "center": [
+        132,
+        -2
+      ],
+      "turns": 3
+    }
+  ],
+  "inner_slots": {
+    "command_hub": {
       "id": "command_hub",
+      "name": "① 指揮中樞",
       "center": [
         0,
         -28
       ],
       "turns": 0,
-      "world_box_xz": [
+      "road_face": "south",
+      "max_world_box_xz": [
         -21,
         -46,
         21,
         -10
       ],
-      "ground_y": 14,
-      "size": [
-        45,
-        50,
-        39
-      ],
-      "blocks": 12674,
-      "npcs": 7,
-      "entry": [
-        0,
-        -8
-      ],
-      "name": "① 指揮中樞"
+      "tiers": {
+        "0": "base/command_hub_t0",
+        "1": "base/command_hub_t1",
+        "2": "base/command_hub_t2",
+        "3": "base/command_hub_t3",
+        "4": "base/command_hub_t4",
+        "5": "base/command_hub_t5"
+      }
     },
-    {
+    "arms_logistics": {
       "id": "arms_logistics",
+      "name": "② 軍械軍需作坊",
       "center": [
         0,
         28
       ],
       "turns": 2,
-      "world_box_xz": [
+      "road_face": "north",
+      "max_world_box_xz": [
         -17,
         18,
         17,
         39
       ],
-      "ground_y": 14,
-      "size": [
-        37,
-        38,
-        24
-      ],
-      "blocks": 4473,
-      "npcs": 5,
-      "entry": [
-        0,
-        16
-      ],
-      "name": "② 軍械軍需作坊"
+      "tiers": {
+        "0": "base/arms_logistics_t0",
+        "1": "base/arms_logistics_t1",
+        "2": "base/arms_logistics_t2",
+        "3": "base/arms_logistics_t3",
+        "4": "base/arms_logistics_t4",
+        "5": "base/arms_logistics_t5"
+      }
     },
-    {
+    "reactor_plant": {
       "id": "reactor_plant",
+      "name": "④ 能源反應爐電廠",
       "center": [
         -60,
         -28
       ],
       "turns": 0,
-      "world_box_xz": [
+      "road_face": "south",
+      "max_world_box_xz": [
         -89,
         -43,
         -31,
         -12
       ],
-      "ground_y": 14,
-      "size": [
-        61,
-        41,
-        34
-      ],
-      "blocks": 9965,
-      "npcs": 5,
-      "entry": [
-        -60,
-        -10
-      ],
-      "name": "④ 能源反應爐電廠"
+      "tiers": {
+        "0": "base/reactor_plant_t0",
+        "1": "base/reactor_plant_t1",
+        "2": "base/reactor_plant_t2",
+        "3": "base/reactor_plant_t3",
+        "4": "base/reactor_plant_t4",
+        "5": "base/reactor_plant_t5"
+      }
     },
-    {
+    "ae2_logistics_center": {
       "id": "ae2_logistics_center",
+      "name": "⑤ AE2 物流科技中心",
       "center": [
         60,
         -30
       ],
       "turns": 0,
-      "world_box_xz": [
+      "road_face": "south",
+      "max_world_box_xz": [
         32,
         -50,
         88,
         -10
       ],
-      "ground_y": 14,
-      "size": [
-        59,
-        61,
-        43
-      ],
-      "blocks": 13837,
-      "npcs": 5,
-      "entry": [
-        60,
-        -8
-      ],
-      "name": "⑤ AE2 物流科技中心"
+      "tiers": {
+        "0": "base/ae2_logistics_center_t0",
+        "1": "base/ae2_logistics_center_t1",
+        "2": "base/ae2_logistics_center_t2",
+        "3": "base/ae2_logistics_center_t3",
+        "4": "base/ae2_logistics_center_t4",
+        "5": "base/ae2_logistics_center_t5"
+      }
     },
-    {
+    "airpad_radar": {
       "id": "airpad_radar",
+      "name": "③ 載具機庫停機坪",
       "center": [
         -58,
         26
       ],
       "turns": 2,
-      "world_box_xz": [
+      "road_face": "north",
+      "max_world_box_xz": [
         -85,
         10,
         -30,
         42
       ],
-      "ground_y": 14,
-      "size": [
-        58,
-        49,
-        35
-      ],
-      "blocks": 9167,
-      "npcs": 5,
-      "entry": [
-        -58,
-        8
-      ],
-      "name": "③ 載具機庫停機坪"
+      "tiers": {
+        "0": "base/airpad_radar_t0",
+        "1": "base/airpad_radar_t1",
+        "2": "base/airpad_radar_t2",
+        "3": "base/airpad_radar_t3",
+        "4": "base/airpad_radar_t4",
+        "5": "base/airpad_radar_t5"
+      }
     },
-    {
+    "field_hospital": {
       "id": "field_hospital",
+      "name": "⑥ 戰地醫院義體中心",
       "center": [
         58,
         29
       ],
       "turns": 2,
-      "world_box_xz": [
+      "road_face": "north",
+      "max_world_box_xz": [
         31,
         10,
         85,
         48
       ],
-      "ground_y": 14,
-      "size": [
-        57,
-        57,
-        41
-      ],
-      "blocks": 12815,
-      "npcs": 5,
-      "entry": [
-        58,
-        8
-      ],
-      "name": "⑥ 戰地醫院義體中心"
+      "tiers": {
+        "0": "base/field_hospital_t0",
+        "1": "base/field_hospital_t1",
+        "2": "base/field_hospital_t2",
+        "3": "base/field_hospital_t3",
+        "4": "base/field_hospital_t4",
+        "5": "base/field_hospital_t5"
+      }
     },
-    {
+    "barracks_quarters": {
       "id": "barracks_quarters",
+      "name": "⑦ 兵營守備隊駐地",
       "center": [
         0,
         72
       ],
       "turns": 2,
-      "world_box_xz": [
+      "road_face": "north",
+      "max_world_box_xz": [
         -27,
         50,
         27,
         94
       ],
-      "ground_y": 14,
-      "size": [
-        57,
-        55,
-        47
-      ],
-      "blocks": 15897,
-      "npcs": 6,
-      "entry": [
-        0,
-        48
-      ],
-      "name": "⑦ 兵營守備隊駐地"
+      "tiers": {
+        "0": "base/barracks_quarters_t0",
+        "1": "base/barracks_quarters_t1",
+        "2": "base/barracks_quarters_t2",
+        "3": "base/barracks_quarters_t3",
+        "4": "base/barracks_quarters_t4",
+        "5": "base/barracks_quarters_t5"
+      }
     }
-  ],
-  "outer_21x21_tech_pad_slots": [
-    {
-      "id": "S0_missile_silo",
+  },
+  "outer_slots": {
+    "S0": {
+      "slot_id": "S0",
       "center": [
         -64,
         -72
       ],
       "turns": 0,
-      "world_box_xz": [
+      "road_face": "south",
+      "max_world_box_xz": [
         -74,
         -82,
         -54,
         -62
       ],
-      "ground_y": 10,
-      "size": [
-        23,
-        19,
-        23
-      ],
-      "blocks": 1681,
-      "npcs": 3,
-      "entry": [
-        -64,
-        -60
-      ],
-      "slot_id": "S0",
-      "kind": "tech",
-      "pad_id": "missile_silo",
-      "pad_tier": 3
+      "by_tier": {
+        "1": "pads/slot_s0_decor_fuel_tank_farm_t1",
+        "3": "pads/slot_s0_tech_missile_silo_t2",
+        "5": "pads/slot_s0_tech_missile_silo_t3"
+      }
     },
-    {
-      "id": "S1_rocket_launchpad",
+    "S1": {
+      "slot_id": "S1",
       "center": [
         -24,
         -72
       ],
       "turns": 0,
-      "world_box_xz": [
+      "road_face": "south",
+      "max_world_box_xz": [
         -36,
         -84,
         -12,
         -60
       ],
-      "ground_y": 4,
-      "size": [
-        27,
-        41,
-        27
-      ],
-      "blocks": 1801,
-      "npcs": 3,
-      "entry": [
-        -24,
-        -58
-      ],
-      "slot_id": "S1",
-      "kind": "tech",
-      "pad_id": "rocket_launchpad",
-      "pad_tier": 1
+      "by_tier": {
+        "1": "pads/slot_s1_decor_container_yard_t1",
+        "3": "pads/slot_s1_tech_rocket_launchpad_t1",
+        "5": "pads/slot_s1_tech_rocket_launchpad_t1"
+      }
     },
-    {
-      "id": "S2_mffs_shield_tower",
+    "S2": {
+      "slot_id": "S2",
       "center": [
         24,
         -72
       ],
       "turns": 0,
-      "world_box_xz": [
+      "road_face": "south",
+      "max_world_box_xz": [
         14,
         -82,
         34,
         -62
       ],
-      "ground_y": 0,
-      "size": [
-        23,
-        38,
-        23
-      ],
-      "blocks": 1790,
-      "npcs": 3,
-      "entry": [
-        24,
-        -60
-      ],
-      "slot_id": "S2",
-      "kind": "tech",
-      "pad_id": "mffs_shield_tower",
-      "pad_tier": 2
+      "by_tier": {
+        "1": "pads/slot_s2_decor_power_substation_t1",
+        "3": "pads/slot_s2_tech_mffs_shield_tower_t1",
+        "5": "pads/slot_s2_tech_mffs_shield_tower_t2"
+      }
     },
-    {
-      "id": "S3_drone_radar_hub",
+    "S3": {
+      "slot_id": "S3",
       "center": [
         64,
         -72
       ],
       "turns": 0,
-      "world_box_xz": [
+      "road_face": "south",
+      "max_world_box_xz": [
         54,
         -82,
         74,
         -62
       ],
-      "ground_y": 0,
-      "size": [
-        23,
-        21,
-        23
-      ],
-      "blocks": 1430,
-      "npcs": 3,
-      "entry": [
-        64,
-        -60
-      ],
-      "slot_id": "S3",
-      "kind": "tech",
-      "pad_id": "drone_radar_hub",
-      "pad_tier": 2
+      "by_tier": {
+        "1": "pads/slot_s3_decor_comms_relay_array_t1",
+        "3": "pads/slot_s3_tech_drone_radar_hub_t1",
+        "5": "pads/slot_s3_tech_drone_radar_hub_t2"
+      }
     },
-    {
-      "id": "S4_stellar_cannon_pad",
+    "S4": {
+      "slot_id": "S4",
       "center": [
         -56,
         72
       ],
       "turns": 2,
-      "world_box_xz": [
+      "road_face": "north",
+      "max_world_box_xz": [
         -66,
         62,
         -46,
         83
       ],
-      "ground_y": 0,
-      "size": [
-        23,
-        22,
-        24
-      ],
-      "blocks": 2413,
-      "npcs": 3,
-      "entry": [
-        -56,
-        60
-      ],
-      "slot_id": "S4",
-      "kind": "tech",
-      "pad_id": "stellar_cannon_pad",
-      "pad_tier": 1
+      "by_tier": {
+        "1": "pads/slot_s4_decor_security_checkpoint_t1",
+        "3": "pads/slot_s4_tech_stellar_cannon_pad_t1",
+        "5": "pads/slot_s4_tech_stellar_cannon_pad_t1"
+      }
     },
-    {
-      "id": "S5_missile_silo",
+    "S5": {
+      "slot_id": "S5",
       "center": [
         56,
         72
       ],
       "turns": 2,
-      "world_box_xz": [
+      "road_face": "north",
+      "max_world_box_xz": [
         46,
         62,
         66,
         82
       ],
-      "ground_y": 10,
-      "size": [
-        23,
-        19,
-        23
-      ],
-      "blocks": 1681,
-      "npcs": 3,
-      "entry": [
-        56,
-        60
-      ],
-      "slot_id": "S5",
-      "kind": "tech",
-      "pad_id": "missile_silo",
-      "pad_tier": 3
+      "by_tier": {
+        "1": "pads/slot_s5_decor_fuel_tank_farm_t1",
+        "3": "pads/slot_s5_tech_missile_silo_t1",
+        "5": "pads/slot_s5_tech_missile_silo_t3"
+      }
     },
-    {
-      "id": "S6_container_yard",
+    "S6": {
+      "slot_id": "S6",
       "center": [
         -108,
         -2
       ],
       "turns": 3,
-      "world_box_xz": [
+      "road_face": "east",
+      "max_world_box_xz": [
         -118,
         -12,
         -98,
         8
       ],
-      "ground_y": 0,
-      "size": [
-        23,
-        11,
-        23
-      ],
-      "blocks": 1028,
-      "npcs": 1,
-      "entry": [
-        -96,
-        -2
-      ],
-      "slot_id": "S6",
-      "kind": "decor",
-      "pad_id": "container_yard",
-      "pad_tier": 1
+      "by_tier": {
+        "1": "pads/slot_s6_decor_power_substation_t1",
+        "3": "pads/slot_s6_decor_power_substation_t1",
+        "5": "pads/slot_s6_decor_container_yard_t1"
+      }
     },
-    {
-      "id": "S7_security_checkpoint",
+    "S7": {
+      "slot_id": "S7",
       "center": [
         108,
         -2
       ],
       "turns": 1,
-      "world_box_xz": [
+      "road_face": "west",
+      "max_world_box_xz": [
         98,
         -12,
         118,
         8
       ],
-      "ground_y": 0,
-      "size": [
-        23,
-        14,
-        23
-      ],
-      "blocks": 638,
-      "npcs": 2,
-      "entry": [
-        96,
-        -2
-      ],
-      "slot_id": "S7",
-      "kind": "decor",
-      "pad_id": "security_checkpoint",
-      "pad_tier": 1
-    }
-  ],
-  "independent_4way_perimeter_slices": {
-    "gate_north": {
-      "T1_T2": {
-        "slice_id": "gate_north",
-        "kind": "gate",
-        "direction": "north",
-        "tier": 1,
-        "structural_tier": 1,
-        "center_hq_rel": [
-          0,
-          -104
-        ],
-        "stamp_offset_hq_rel": [
-          -13,
-          0,
-          -112
-        ],
-        "world_box_xz": [
-          -12,
-          -111,
-          12,
-          -97
-        ],
-        "size": [
-          27,
-          12,
-          17
-        ],
-        "non_air_blocks": 956
-      },
-      "T3_T5": {
-        "slice_id": "gate_north",
-        "kind": "gate",
-        "direction": "north",
-        "tier": 5,
-        "structural_tier": 2,
-        "center_hq_rel": [
-          0,
-          -104
-        ],
-        "stamp_offset_hq_rel": [
-          -13,
-          -9,
-          -112
-        ],
-        "world_box_xz": [
-          -12,
-          -111,
-          12,
-          -97
-        ],
-        "size": [
-          27,
-          28,
-          17
-        ],
-        "non_air_blocks": 2004
+      "by_tier": {
+        "1": "pads/slot_s7_decor_comms_relay_array_t1",
+        "3": "pads/slot_s7_decor_comms_relay_array_t1",
+        "5": "pads/slot_s7_decor_security_checkpoint_t1"
       }
+    }
+  },
+  "perimeter_slices": {
+    "gate_north": {
+      "1": "base/gate_north_t1",
+      "2": "base/gate_north_t2"
     },
     "gate_south": {
-      "T1_T2": {
-        "slice_id": "gate_south",
-        "kind": "gate",
-        "direction": "south",
-        "tier": 1,
-        "structural_tier": 1,
-        "center_hq_rel": [
-          0,
-          112
-        ],
-        "stamp_offset_hq_rel": [
-          -13,
-          0,
-          104
-        ],
-        "world_box_xz": [
-          -12,
-          105,
-          12,
-          119
-        ],
-        "size": [
-          27,
-          12,
-          17
-        ],
-        "non_air_blocks": 956
-      },
-      "T3_T5": {
-        "slice_id": "gate_south",
-        "kind": "gate",
-        "direction": "south",
-        "tier": 5,
-        "structural_tier": 2,
-        "center_hq_rel": [
-          0,
-          112
-        ],
-        "stamp_offset_hq_rel": [
-          -13,
-          -9,
-          104
-        ],
-        "world_box_xz": [
-          -12,
-          105,
-          12,
-          119
-        ],
-        "size": [
-          27,
-          28,
-          17
-        ],
-        "non_air_blocks": 2004
-      }
+      "1": "base/gate_south_t1",
+      "2": "base/gate_south_t2"
     },
     "gate_west": {
-      "T1_T2": {
-        "slice_id": "gate_west",
-        "kind": "gate",
-        "direction": "west",
-        "tier": 1,
-        "structural_tier": 1,
-        "center_hq_rel": [
-          -132,
-          -2
-        ],
-        "stamp_offset_hq_rel": [
-          -140,
-          0,
-          -15
-        ],
-        "world_box_xz": [
-          -139,
-          -14,
-          -125,
-          10
-        ],
-        "size": [
-          17,
-          12,
-          27
-        ],
-        "non_air_blocks": 956
-      },
-      "T3_T5": {
-        "slice_id": "gate_west",
-        "kind": "gate",
-        "direction": "west",
-        "tier": 5,
-        "structural_tier": 2,
-        "center_hq_rel": [
-          -132,
-          -2
-        ],
-        "stamp_offset_hq_rel": [
-          -140,
-          -9,
-          -15
-        ],
-        "world_box_xz": [
-          -139,
-          -14,
-          -125,
-          10
-        ],
-        "size": [
-          17,
-          28,
-          27
-        ],
-        "non_air_blocks": 2004
-      }
+      "1": "base/gate_west_t1",
+      "2": "base/gate_west_t2"
     },
     "gate_east": {
-      "T1_T2": {
-        "slice_id": "gate_east",
-        "kind": "gate",
-        "direction": "east",
-        "tier": 1,
-        "structural_tier": 1,
-        "center_hq_rel": [
-          132,
-          -2
-        ],
-        "stamp_offset_hq_rel": [
-          124,
-          0,
-          -15
-        ],
-        "world_box_xz": [
-          125,
-          -14,
-          139,
-          10
-        ],
-        "size": [
-          17,
-          12,
-          27
-        ],
-        "non_air_blocks": 956
-      },
-      "T3_T5": {
-        "slice_id": "gate_east",
-        "kind": "gate",
-        "direction": "east",
-        "tier": 5,
-        "structural_tier": 2,
-        "center_hq_rel": [
-          132,
-          -2
-        ],
-        "stamp_offset_hq_rel": [
-          124,
-          -9,
-          -15
-        ],
-        "world_box_xz": [
-          125,
-          -14,
-          139,
-          10
-        ],
-        "size": [
-          17,
-          28,
-          27
-        ],
-        "non_air_blocks": 2004
-      }
+      "1": "base/gate_east_t1",
+      "2": "base/gate_east_t2"
     },
     "wall_north": {
-      "T1_T2": {
-        "slice_id": "wall_north",
-        "kind": "wall",
-        "direction": "north",
-        "tier": 1,
-        "structural_tier": 1,
-        "stamp_offset_hq_rel": [
-          -96,
-          0,
-          -114
-        ],
-        "world_box_xz": [
-          -96,
-          -114,
-          96,
-          -94
-        ],
-        "size": [
-          195,
-          11,
-          23
-        ],
-        "non_air_blocks": 5922
-      },
-      "T3_T5": {
-        "slice_id": "wall_north",
-        "kind": "wall",
-        "direction": "north",
-        "tier": 5,
-        "structural_tier": 2,
-        "stamp_offset_hq_rel": [
-          -96,
-          0,
-          -114
-        ],
-        "world_box_xz": [
-          -96,
-          -114,
-          96,
-          -94
-        ],
-        "size": [
-          195,
-          21,
-          23
-        ],
-        "non_air_blocks": 10678
-      }
+      "1": "base/wall_north_t1",
+      "2": "base/wall_north_t2"
     },
     "wall_south": {
-      "T1_T2": {
-        "slice_id": "wall_south",
-        "kind": "wall",
-        "direction": "south",
-        "tier": 1,
-        "structural_tier": 1,
-        "stamp_offset_hq_rel": [
-          -96,
-          0,
-          102
-        ],
-        "world_box_xz": [
-          -96,
-          102,
-          96,
-          122
-        ],
-        "size": [
-          195,
-          11,
-          23
-        ],
-        "non_air_blocks": 5922
-      },
-      "T3_T5": {
-        "slice_id": "wall_south",
-        "kind": "wall",
-        "direction": "south",
-        "tier": 5,
-        "structural_tier": 2,
-        "stamp_offset_hq_rel": [
-          -96,
-          0,
-          102
-        ],
-        "world_box_xz": [
-          -96,
-          102,
-          96,
-          122
-        ],
-        "size": [
-          195,
-          21,
-          23
-        ],
-        "non_air_blocks": 10678
-      }
+      "1": "base/wall_south_t1",
+      "2": "base/wall_south_t2"
     },
     "wall_west": {
-      "T1_T2": {
-        "slice_id": "wall_west",
-        "kind": "wall",
-        "direction": "west",
-        "tier": 1,
-        "structural_tier": 1,
-        "stamp_offset_hq_rel": [
-          -142,
-          0,
-          -98
-        ],
-        "world_box_xz": [
-          -142,
-          -98,
-          -93,
-          106
-        ],
-        "size": [
-          52,
-          11,
-          207
-        ],
-        "non_air_blocks": 5204
-      },
-      "T3_T5": {
-        "slice_id": "wall_west",
-        "kind": "wall",
-        "direction": "west",
-        "tier": 5,
-        "structural_tier": 2,
-        "stamp_offset_hq_rel": [
-          -142,
-          0,
-          -98
-        ],
-        "world_box_xz": [
-          -142,
-          -98,
-          -93,
-          106
-        ],
-        "size": [
-          52,
-          21,
-          207
-        ],
-        "non_air_blocks": 9283
-      }
+      "1": "base/wall_west_t1",
+      "2": "base/wall_west_t2"
     },
     "wall_east": {
-      "T1_T2": {
-        "slice_id": "wall_east",
-        "kind": "wall",
-        "direction": "east",
-        "tier": 1,
-        "structural_tier": 1,
-        "stamp_offset_hq_rel": [
-          93,
-          0,
-          -98
-        ],
-        "world_box_xz": [
-          93,
-          -98,
-          142,
-          106
-        ],
-        "size": [
-          52,
-          11,
-          207
-        ],
-        "non_air_blocks": 5202
-      },
-      "T3_T5": {
-        "slice_id": "wall_east",
-        "kind": "wall",
-        "direction": "east",
-        "tier": 5,
-        "structural_tier": 2,
-        "stamp_offset_hq_rel": [
-          93,
-          0,
-          -98
-        ],
-        "world_box_xz": [
-          93,
-          -98,
-          142,
-          106
-        ],
-        "size": [
-          52,
-          21,
-          207
-        ],
-        "non_air_blocks": 9289
-      }
-    }
-  },
-  "reactor_plant_emergency_consoles": {
-    "T0": {
-      "size": [
-        19,
-        7,
-        17
-      ],
-      "ground_y": 0,
-      "sockets": [
-        {
-          "name": "power_grid_emergency_console",
-          "face": "interior",
-          "pos": [
-            14,
-            1,
-            13
-          ],
-          "size": [
-            1,
-            2
-          ],
-          "socket_type": "interaction_console",
-          "tags": [
-            "power_grid_restart",
-            "celestech:security_console"
-          ]
-        }
-      ]
-    },
-    "T1": {
-      "size": [
-        30,
-        15,
-        20
-      ],
-      "ground_y": 0,
-      "sockets": [
-        {
-          "name": "power_grid_emergency_console",
-          "face": "interior",
-          "pos": [
-            12,
-            1,
-            4
-          ],
-          "size": [
-            1,
-            2
-          ],
-          "socket_type": "interaction_console",
-          "tags": [
-            "power_grid_restart",
-            "celestech:security_console"
-          ]
-        }
-      ]
-    },
-    "T2": {
-      "size": [
-        40,
-        18,
-        29
-      ],
-      "ground_y": 0,
-      "sockets": [
-        {
-          "name": "power_grid_emergency_console",
-          "face": "interior",
-          "pos": [
-            35,
-            1,
-            13
-          ],
-          "size": [
-            1,
-            2
-          ],
-          "socket_type": "interaction_console",
-          "tags": [
-            "power_grid_restart",
-            "celestech:security_console"
-          ]
-        }
-      ]
-    },
-    "T3": {
-      "size": [
-        53,
-        27,
-        30
-      ],
-      "ground_y": 0,
-      "sockets": [
-        {
-          "name": "power_grid_emergency_console",
-          "face": "interior",
-          "pos": [
-            38,
-            1,
-            20
-          ],
-          "size": [
-            1,
-            2
-          ],
-          "socket_type": "interaction_console",
-          "tags": [
-            "power_grid_restart",
-            "celestech:security_console"
-          ]
-        }
-      ]
-    },
-    "T4": {
-      "size": [
-        61,
-        41,
-        34
-      ],
-      "ground_y": 14,
-      "sockets": [
-        {
-          "name": "power_grid_emergency_console",
-          "face": "south",
-          "pos": [
-            24,
-            15,
-            30
-          ],
-          "size": [
-            1,
-            2
-          ],
-          "socket_type": "interaction_console",
-          "tags": [
-            "power_grid_restart",
-            "celestech:security_console"
-          ]
-        },
-        {
-          "name": "power_grid_interior_console",
-          "face": "interior",
-          "pos": [
-            24,
-            16,
-            22
-          ],
-          "size": [
-            1,
-            2
-          ],
-          "socket_type": "interaction_console",
-          "tags": [
-            "power_grid_restart_secondary",
-            "celestech:security_console"
-          ]
-        }
-      ]
-    },
-    "T5": {
-      "size": [
-        61,
-        41,
-        34
-      ],
-      "ground_y": 14,
-      "sockets": [
-        {
-          "name": "power_grid_emergency_console",
-          "face": "south",
-          "pos": [
-            24,
-            15,
-            30
-          ],
-          "size": [
-            1,
-            2
-          ],
-          "socket_type": "interaction_console",
-          "tags": [
-            "power_grid_restart",
-            "celestech:security_console"
-          ]
-        },
-        {
-          "name": "power_grid_interior_console",
-          "face": "interior",
-          "pos": [
-            24,
-            16,
-            22
-          ],
-          "size": [
-            1,
-            2
-          ],
-          "socket_type": "interaction_console",
-          "tags": [
-            "power_grid_restart_secondary",
-            "celestech:security_console"
-          ]
-        }
-      ]
-    }
-  },
-  "ae2_hq_cargo_unload_docks": {
-    "T0": {
-      "size": [
-        21,
-        9,
-        21
-      ],
-      "ground_y": 0,
-      "sockets": [
-        {
-          "name": "main_road_south",
-          "face": "south",
-          "pos": [
-            10,
-            0,
-            21
-          ],
-          "size": [
-            5,
-            4
-          ],
-          "socket_type": "road",
-          "tags": []
-        },
-        {
-          "name": "hq_cargo_unload_dock",
-          "face": "south",
-          "pos": [
-            10,
-            1,
-            20
-          ],
-          "size": [
-            5,
-            4
-          ],
-          "socket_type": "cargo_dock",
-          "tags": [
-            "hq_crate_unload",
-            "convoy_destination"
-          ]
-        }
-      ]
-    },
-    "T1": {
-      "size": [
-        21,
-        33,
-        19
-      ],
-      "ground_y": 12,
-      "sockets": [
-        {
-          "name": "main_road_south",
-          "face": "south",
-          "pos": [
-            10,
-            12,
-            19
-          ],
-          "size": [
-            5,
-            4
-          ],
-          "socket_type": "road",
-          "tags": []
-        },
-        {
-          "name": "hq_cargo_unload_dock",
-          "face": "south",
-          "pos": [
-            10,
-            13,
-            17
-          ],
-          "size": [
-            5,
-            4
-          ],
-          "socket_type": "cargo_dock",
-          "tags": [
-            "hq_crate_unload",
-            "convoy_destination"
-          ]
-        }
-      ]
-    },
-    "T2": {
-      "size": [
-        29,
-        37,
-        25
-      ],
-      "ground_y": 14,
-      "sockets": [
-        {
-          "name": "main_road_south",
-          "face": "south",
-          "pos": [
-            14,
-            14,
-            25
-          ],
-          "size": [
-            7,
-            5
-          ],
-          "socket_type": "road",
-          "tags": []
-        },
-        {
-          "name": "hq_cargo_unload_dock",
-          "face": "south",
-          "pos": [
-            10,
-            15,
-            22
-          ],
-          "size": [
-            7,
-            5
-          ],
-          "socket_type": "cargo_dock",
-          "tags": [
-            "hq_crate_unload",
-            "convoy_destination"
-          ]
-        }
-      ]
-    },
-    "T3": {
-      "size": [
-        37,
-        43,
-        33
-      ],
-      "ground_y": 14,
-      "sockets": [
-        {
-          "name": "main_road_south",
-          "face": "south",
-          "pos": [
-            18,
-            14,
-            33
-          ],
-          "size": [
-            7,
-            5
-          ],
-          "socket_type": "road",
-          "tags": []
-        },
-        {
-          "name": "hq_cargo_unload_dock",
-          "face": "south",
-          "pos": [
-            11,
-            15,
-            29
-          ],
-          "size": [
-            7,
-            5
-          ],
-          "socket_type": "cargo_dock",
-          "tags": [
-            "hq_crate_unload",
-            "convoy_destination"
-          ]
-        }
-      ]
-    },
-    "T4": {
-      "size": [
-        49,
-        51,
-        37
-      ],
-      "ground_y": 14,
-      "sockets": [
-        {
-          "name": "main_road_south",
-          "face": "south",
-          "pos": [
-            24,
-            14,
-            37
-          ],
-          "size": [
-            9,
-            5
-          ],
-          "socket_type": "road",
-          "tags": []
-        },
-        {
-          "name": "hq_cargo_unload_dock",
-          "face": "south",
-          "pos": [
-            9,
-            15,
-            30
-          ],
-          "size": [
-            7,
-            5
-          ],
-          "socket_type": "cargo_dock",
-          "tags": [
-            "hq_crate_unload",
-            "convoy_destination"
-          ]
-        }
-      ]
-    },
-    "T5": {
-      "size": [
-        59,
-        61,
-        43
-      ],
-      "ground_y": 14,
-      "sockets": [
-        {
-          "name": "main_road_south",
-          "face": "south",
-          "pos": [
-            29,
-            14,
-            43
-          ],
-          "size": [
-            9,
-            5
-          ],
-          "socket_type": "road",
-          "tags": []
-        },
-        {
-          "name": "hq_cargo_unload_dock",
-          "face": "south",
-          "pos": [
-            16,
-            15,
-            37
-          ],
-          "size": [
-            9,
-            5
-          ],
-          "socket_type": "cargo_dock",
-          "tags": [
-            "hq_crate_unload",
-            "convoy_destination"
-          ]
-        }
-      ]
-    }
-  },
-  "friendly_outposts_4_specializations": {
-    "universal": {
-      "display_name": "人類式通用前哨底盤 (Terran Universal Outpost Chassis)",
-      "tiers": {
-        "T1": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        },
-        "T2": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        }
-      }
-    },
-    "bunker": {
-      "display_name": "① 重裝防禦砲座外掛 (Fortified Turret Add-on)",
-      "tiers": {
-        "T3": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        },
-        "T4": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        },
-        "T5": {
-          "wrapped_size": [
-            49,
-            18,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        }
-      }
-    },
-    "medbay": {
-      "display_name": "② 戰地醫療生醫外掛 (Field Medbay Add-on)",
-      "tiers": {
-        "T3": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        },
-        "T4": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        },
-        "T5": {
-          "wrapped_size": [
-            49,
-            18,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        }
-      }
-    },
-    "mining_outpost": {
-      "display_name": "③ 礦點鑽探精煉外掛 (Deep-Core Mining Add-on)",
-      "tiers": {
-        "T3": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "alloy_crate_loading_dock",
-              "face": "east",
-              "pos": [
-                32,
-                1,
-                25
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "cargo_dock",
-              "tags": [
-                "refined_alloy_crate_pickup",
-                "convoy_loading"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        },
-        "T4": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "alloy_crate_loading_dock",
-              "face": "east",
-              "pos": [
-                33,
-                1,
-                26
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "cargo_dock",
-              "tags": [
-                "refined_alloy_crate_pickup",
-                "convoy_loading"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        },
-        "T5": {
-          "wrapped_size": [
-            49,
-            18,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "alloy_crate_loading_dock",
-              "face": "east",
-              "pos": [
-                33,
-                1,
-                26
-              ],
-              "size": [
-                3,
-                4
-              ],
-              "socket_type": "cargo_dock",
-              "tags": [
-                "refined_alloy_crate_pickup",
-                "convoy_loading"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        }
-      }
-    },
-    "motor_depot": {
-      "display_name": "④ 裝甲載具整備外掛 (Motor Pool Gantry Add-on)",
-      "tiers": {
-        "T3": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        },
-        "T4": {
-          "wrapped_size": [
-            49,
-            14,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        },
-        "T5": {
-          "wrapped_size": [
-            49,
-            18,
-            49
-          ],
-          "sockets": [
-            {
-              "name": "road_east",
-              "face": "east",
-              "pos": [
-                41,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                7
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "road_west",
-              "face": "west",
-              "pos": [
-                7,
-                0,
-                24
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "vehicle_driveway",
-              "tags": []
-            },
-            {
-              "name": "front_defense_south",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                41
-              ],
-              "size": [
-                7,
-                5
-              ],
-              "socket_type": "perimeter_arc",
-              "tags": []
-            },
-            {
-              "name": "outpost_control_terminal",
-              "face": "interior",
-              "pos": [
-                17,
-                1,
-                19
-              ],
-              "size": [
-                1,
-                2
-              ],
-              "socket_type": "interaction_console",
-              "tags": [
-                "outpost_terminal",
-                "celestech:security_console"
-              ]
-            },
-            {
-              "name": "tactical_teleport_pad",
-              "face": "top",
-              "pos": [
-                22,
-                0,
-                28
-              ],
-              "size": [
-                3,
-                3
-              ],
-              "socket_type": "teleport_pad",
-              "tags": [
-                "minecraft:lodestone"
-              ]
-            },
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "size": [
-                9,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "open_entry"
-              ]
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "size": [
-                13,
-                5
-              ],
-              "socket_type": "road_departure",
-              "tags": [
-                "closed_front_wall_left_right_bypass"
-              ]
-            }
-          ],
-          "npcs": 3,
-          "road_departures": [
-            {
-              "name": "road_depart_east",
-              "face": "east",
-              "pos": [
-                48,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_west",
-              "face": "west",
-              "pos": [
-                0,
-                0,
-                24
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_north",
-              "face": "north",
-              "pos": [
-                24,
-                0,
-                0
-              ],
-              "width": 9,
-              "kind": "open_entry"
-            },
-            {
-              "name": "road_depart_south_bypass",
-              "face": "south",
-              "pos": [
-                24,
-                0,
-                48
-              ],
-              "width": 13,
-              "kind": "closed_front_wall_left_right_bypass"
-            }
-          ]
-        }
-      }
+      "1": "base/wall_east_t1",
+      "2": "base/wall_east_t2"
     }
   }
 }

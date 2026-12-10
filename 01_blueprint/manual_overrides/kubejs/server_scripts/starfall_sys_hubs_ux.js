@@ -2165,8 +2165,10 @@ function _sb_m5_syncHqMechanismsAndStaff(_srv, _lvl, _p, _wallLv, _wallR) {
   _p.putInt("sb_hq_level", Math.max(0, _lv));
 
   _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _lv, _wallR, _anchors, _p);
-  _sb_m5_reseatBayStaff(_srv, _lvl, _p, _anchors);
-  _sb_m5_syncAmbientCrew(_srv, _lvl, _p, _cx, _cy, _cz, _anchors);
+  if (!_p.getBoolean("sb_master_npcs_active")) {
+    _sb_m5_reseatBayStaff(_srv, _lvl, _p, _anchors);
+    _sb_m5_syncAmbientCrew(_srv, _lvl, _p, _cx, _cy, _cz, _anchors);
+  }
 }
 
 function _sb_m5_postOutpostBuild(_srv, _lvl, _p, _op, _oy, _tier) {
@@ -2225,8 +2227,8 @@ function _sb_m5_detectBayTerminalAt(_p, _bx, _by, _bz, _blkId) {
       return { type: "power_grid", opIdx: -1 };
     }
   }
-  // Outer 21x21 support pads S6 / S7 lecterns around (+/-34, +/-34)
-  if (_blkId === "minecraft:lectern" && Math.hypot(_bx - _cx, _bz - _cz) >= 28 && Math.hypot(_bx - _cx, _bz - _cz) <= 64) {
+  // Outer 21x21 support pads S6 / S7 lecterns around (+/-95..108, -2)
+  if (_blkId === "minecraft:lectern" && Math.hypot(_bx - _cx, _bz - _cz) >= 82 && Math.hypot(_bx - _cx, _bz - _cz) <= 126) {
     let _slotC = (_bx >= _cx) ? "S7" : "S6";
     _p.putString("sb_active_support_slot", _slotC);
     return { type: "outer_support", opIdx: -1 };
@@ -2236,7 +2238,7 @@ function _sb_m5_detectBayTerminalAt(_p, _bx, _by, _bz, _blkId) {
     if (!_a) return false;
     return _bx >= _a.minX && _bx <= _a.maxX && _bz >= _a.minZ && _bz <= _a.maxZ && Math.abs(_by - _a.y) <= 8;
   };
-  if (_blkId === "minecraft:lectern" && _bx <= (_cx - 10) && _bz <= (_cz - 10) && Math.hypot(_bx - _cx, _bz - _cz) <= 27) {
+  if (_blkId === "minecraft:lectern" && Math.abs(_bx - _cx) <= 28 && _bz >= (_cz + 44) && _bz <= (_cz + 96)) {
     return { type: "barracks", opIdx: -1 };
   }
   if (_inBox(_anchors.bay_armory) || _blkId === "minecraft:smithing_table" || _blkId === "minecraft:anvil") return { type: "armory", opIdx: -1 };

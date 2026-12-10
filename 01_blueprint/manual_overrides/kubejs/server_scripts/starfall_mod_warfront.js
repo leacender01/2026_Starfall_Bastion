@@ -730,21 +730,23 @@ function _sb_getOutpostTemplateKey(_sb_p, _sb_op) {
         ? Math.max(0, Math.min(4, _sb_p.getInt("sb_wf_main_lv_" + _sb_op.idx)))
         : (_sb_op.mainLv !== undefined ? Number(_sb_op.mainLv) : (_sb_op.defOwner === "friendly" ? 1 : 0)))
       : 1;
-    if (_mlv <= 0) return "outposts/friendly_lv0_ruins";
-    if (_mlv === 1) return "outposts/friendly_lv1_standard";
+    if (_mlv <= 0) return "outposts/friendly_universal_t1";
+    if (_mlv === 1) return "outposts/friendly_universal_t2";
     let _br = (_sb_p && _sb_op && _sb_p.contains("sb_wf_spec_" + _sb_op.idx))
       ? String(_sb_p.getString("sb_wf_spec_" + _sb_op.idx) || "bunker")
-      : (_sb_op && _sb_op.branch ? String(_sb_op.branch) : "bunker");
-    if (_br !== "bunker" && _br !== "medbay" && _br !== "mining" && _br !== "motor_depot") _br = "bunker";
-    let _candKey = "outposts/friendly_" + _br + "_lv" + Math.max(2, Math.min(4, _mlv));
-    if (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST && !_SB_ARCH_MANIFEST[_candKey]) {
-      return "outposts/friendly_t" + Math.max(2, Math.min(4, _mlv));
-    }
-    return _candKey;
+      : (_sb_op && _sb_op.branch ? String(_sb_op.branch) : ((_sb_op && (_sb_op.is_mining || _sb_op.isMining)) ? "mining_outpost" : "bunker"));
+    if (_br === "mining") _br = "mining_outpost";
+    if (_br !== "bunker" && _br !== "medbay" && _br !== "mining_outpost" && _br !== "motor_depot") _br = "bunker";
+    let _fTier = Math.max(3, Math.min(5, _mlv + 1));
+    return "outposts/friendly_" + _br + "_t" + _fTier;
   }
   let _tier = Math.max(1, Math.min(5, Number((_sb_op && _sb_op.tier) || 1)));
-  let _eBranches = ["bastion", "artillery", "bio_relay", "motor_pool"];
+  if (_tier <= 1) return "outposts/enemy_universal_t1";
+  if (_tier === 2) return "outposts/enemy_universal_t2";
+  let _eBranches = ["bastion", "mining_rig", "bio_relay", "motor_pool"];
   let _eBr = (_sb_op && _sb_op.enemyBranch) ? String(_sb_op.enemyBranch) : _eBranches[Number((_sb_op && _sb_op.idx) || 0) % 4];
+  if (_eBr === "artillery" || _eBr === "mining") _eBr = "mining_rig";
+  if (_eBranches.indexOf(_eBr) === -1) _eBr = "bastion";
   return "outposts/enemy_" + _eBr + "_t" + _tier;
 }
 
@@ -752,19 +754,14 @@ function _sb_getOutpostFootprintRadius(_sb_p, _sb_op, _opManOpt) {
   let _opMan = _opManOpt;
   if (!_opMan && typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) {
     let _k = _sb_getOutpostTemplateKey(_sb_p, _sb_op);
-    _opMan = _SB_ARCH_MANIFEST[_k] || _SB_ARCH_MANIFEST[(_sb_op && _sb_op.owner === "friendly") ? ("outposts/friendly_t" + Math.max(1, Number((_sb_op && _sb_op.mainLv) || 1))) : ("outposts/enemy_t" + Math.max(1, Number((_sb_op && _sb_op.tier) || 1)))];
+    _opMan = _SB_ARCH_MANIFEST[_k] || _SB_ARCH_MANIFEST[(_sb_op && _sb_op.owner === "friendly") ? "outposts/friendly_universal_t1" : "outposts/enemy_universal_t1"];
   }
   if (_opMan && Array.isArray(_opMan.center_rel) && Array.isArray(_opMan.size)) {
     let _rx = Math.max(Number(_opMan.center_rel[0]), Number(_opMan.size[0]) - Number(_opMan.center_rel[0]));
     let _rz = Math.max(Number(_opMan.center_rel[2]), Number(_opMan.size[2]) - Number(_opMan.center_rel[2]));
     return Math.max(15, Math.min(36, Math.ceil(Math.max(_rx, _rz))));
   }
-  if (_sb_op && _sb_op.owner === "friendly") {
-    let _mlv = Number(_sb_op.mainLv || 0);
-    return (_mlv >= 4) ? 35 : ((_mlv === 3) ? 30 : ((_mlv === 2) ? 23 : 17));
-  }
-  let _et = Number((_sb_op && _sb_op.tier) || 1);
-  return (_et >= 5) ? 35 : ((_et === 4) ? 31 : ((_et === 3) ? 27 : ((_et === 2) ? 23 : 17)));
+  return 25;
 }
 
 function _sb_getOutpostBayCap(_mainLv) {
@@ -1004,7 +1001,7 @@ function _sb_beginOutpostMaterialize(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceRebu
   let _oz = _sb_op.z;
   let _opKey = _sb_getOutpostTemplateKey(_sb_p, _sb_op);
   let _opMan = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST)
-    ? (_SB_ARCH_MANIFEST[_opKey] || _SB_ARCH_MANIFEST[(_sb_op.owner === "friendly") ? ("outposts/friendly_t" + Math.max(1, Number(_sb_op.mainLv || 1))) : ("outposts/enemy_t" + Math.max(1, Number(_sb_op.tier || 1)))])
+    ? (_SB_ARCH_MANIFEST[_opKey] || _SB_ARCH_MANIFEST[(_sb_op.owner === "friendly") ? "outposts/friendly_universal_t1" : "outposts/enemy_universal_t1"])
     : null;
   let _opRadius = _sb_getOutpostFootprintRadius(_sb_p, _sb_op, _opMan);
   let _tempFlBoxOp = null;
@@ -1288,10 +1285,10 @@ function _sb_finishOutpostMaterialize(_mc) {
   if (typeof _sb_placeArchTemplate === "function") {
     let _placedTpl = _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _opKey, _ox - _opHalfX, _oy - 1, _oz - _opHalfZ, "none", "outpost_" + _sb_op.idx, false);
     if (!_placedTpl) {
-      let _fbKey = "outposts/" + (_isF ? "friendly_t" : "enemy_t") + Math.max(1, Math.min(5, _tier || 1));
+      let _fbKey = _isF ? "outposts/friendly_universal_t1" : "outposts/enemy_universal_t1";
       let _fbMan = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_fbKey] : null;
-      let _fbHx = (_fbMan && Array.isArray(_fbMan.size)) ? Math.floor(Number(_fbMan.size[0]) / 2) : 14;
-      let _fbHz = (_fbMan && Array.isArray(_fbMan.size)) ? Math.floor(Number(_fbMan.size[2]) / 2) : 14;
+      let _fbHx = (_fbMan && Array.isArray(_fbMan.center_rel)) ? Math.floor(Number(_fbMan.center_rel[0])) : 24;
+      let _fbHz = (_fbMan && Array.isArray(_fbMan.center_rel)) ? Math.floor(Number(_fbMan.center_rel[2])) : 24;
       _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _fbKey, _ox - _fbHx, _oy - 1, _oz - _fbHz, "none", "outpost_" + _sb_op.idx, false);
     }
   }
@@ -1299,8 +1296,8 @@ function _sb_finishOutpostMaterialize(_mc) {
     _sb_applyOutpostCreepGradient(_sb_lvl, _sb_p, _sb_op, _oy, _opRadius, !_isF);
   } catch (_eCreepGrad) {}
 
-  // Re-ensure dynamic Bezier road-angle approach apron ONLY outside the .nbt building walls (never bulldoze template interior!)
-  let _innerGateR2 = _isSeaOutpost ? 12.5 : Math.max(_opRadius - 1.0, Math.min(_opHalfX, _opHalfZ) - 0.5);
+  // Re-ensure dynamic Bezier road-angle approach apron strictly OUTSIDE the 49x49 road-wrapped outpost & its South T-bypass apron!
+  let _innerGateR2 = _isSeaOutpost ? 12.5 : Math.max(_opRadius - 0.5, Math.min(_opHalfX, _opHalfZ));
   for (let _dx = -(_opRadius + 3); _dx <= (_opRadius + 3); _dx++) {
     for (let _dz = -(_opRadius + 3); _dz <= (_opRadius + 3); _dz++) {
       let _wx = _ox + _dx;
@@ -1392,19 +1389,30 @@ function _sb_finishOutpostMaterialize(_mc) {
         _sb_equipFriendlySoldier(_g, _tlvF, _owUuidF);
       }
     }
+    if (typeof _sb_spawnManifestPatrolNpcs === "function") {
+      try {
+        _sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _opKey, _ox, _oy - 1, _oz, "friendly_outpost", "op_" + _sb_op.idx);
+      } catch (_eFpNpc) {}
+    }
   } else if (!_isF && _tier >= 1) {
-    // Spawn standing tactical enemy garrison inside & around enemy outposts so outposts actively defend against attackers
+    let _spawnedManifestEnemy = 0;
+    if (typeof _sb_spawnManifestPatrolNpcs === "function") {
+      try {
+        _spawnedManifestEnemy = Number(_sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _opKey, _ox, _oy - 1, _oz, "enemy_outpost", "op_" + _sb_op.idx, _sb_op) || 0);
+      } catch (_eEpNpc) {}
+    }
+    // Ensure standing tactical enemy garrison inside & around enemy outposts so outposts actively defend against attackers
     let _AABBop = _sb_cls("net.minecraft.world.phys.AABB");
     let _CompOp = _sb_cls("net.minecraft.network.chat.Component");
     let _AttrOp = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
-    let _existBox = new _AABBop(_ox - 24, _oy - 6, _oz - 24, _ox + 24, _oy + 18, _oz + 24);
+    let _existBox = new _AABBop(_ox - 26, _oy - 6, _oz - 26, _ox + 26, _oy + 20, _oz + 26);
     let _existEnts = _sb_lvl.getEntitiesWithin(_existBox);
     let _existCnt = 0;
     for (let _eiO = 0; _eiO < _existEnts.size(); _eiO++) {
       let _eeO = _existEnts.get(_eiO);
       if (_eeO && _eeO.isAlive() && _eeO.tags && _eeO.tags.contains("sb_cap_defender")) _existCnt++;
     }
-    let _wantGarrison = 2 + Math.min(3, _tier);
+    let _wantGarrison = (_spawnedManifestEnemy > 0) ? _existCnt : (2 + Math.min(3, _tier));
     let _eRolesOp = ["sb_role_rifleman", "sb_role_heavy", "sb_role_marksman", "sb_role_breacher", "sb_role_at"];
     let _garOffs = [[-4, -4], [4, -4], [-5, 5], [5, 5], [0, 7]];
     for (let _egi = _existCnt; _egi < _wantGarrison; _egi++) {
@@ -1550,7 +1558,7 @@ function _sb_stepOutpostMaterializeSliced(_sb_srv, _sb_lvl, _sb_p, _sb_op, _prep
   if (!_prep.stage || _prep.opIdx !== _sb_op.idx) {
     let _opKey0 = _sb_getOutpostTemplateKey(_sb_p, _sb_op);
     let _opMan0 = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST)
-      ? (_SB_ARCH_MANIFEST[_opKey0] || _SB_ARCH_MANIFEST[(_sb_op.owner === "friendly") ? ("outposts/friendly_t" + Math.max(1, Number(_sb_op.mainLv || 1))) : ("outposts/enemy_t" + Math.max(1, Number(_sb_op.tier || 1)))])
+      ? (_SB_ARCH_MANIFEST[_opKey0] || _SB_ARCH_MANIFEST[(_sb_op.owner === "friendly") ? "outposts/friendly_universal_t1" : "outposts/enemy_universal_t1"])
       : null;
     let _opRad0 = _sb_getOutpostFootprintRadius(_sb_p, _sb_op, _opMan0);
     let _flPad0 = Math.max(40, _opRad0 + 10);
@@ -4090,18 +4098,43 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
     _ry = (_citCol.surfaceKind !== 0) ? Math.max(_citCol.seaLevel, _citCol.waterTopY) + 2 : Math.max(63, Math.min(140, _citCol.oceanFloorY));
   }
 
-  // HQ gate sockets (N/E/S/W)
+  // HQ 4-way 13m gate road departure plaza sockets (N/E/S/W)
   let _wallLvEff = Math.max(_wallLv, _p ? Math.max(0, Number(_p.getInt("sb_wall_lv") || 0)) : 0);
   let _gateR = Math.max(
-    24,
-    (_p && _p.contains("sb_base_outer_r")) ? Number(_p.getInt("sb_base_outer_r") || 24) : 24,
-    (typeof _sb_getWallRadius === "function") ? Number(_sb_getWallRadius(_wallLvEff) || 24) : 24
+    148,
+    (_p && _p.contains("sb_base_outer_r")) ? Number(_p.getInt("sb_base_outer_r") || 148) : 148,
+    (typeof _sb_getWallRadius === "function") ? Number(_sb_getWallRadius(_wallLvEff) || 148) : 148
   );
-  let _hqGates = (_hqObj && Array.isArray(_hqObj.gates) && _hqObj.gates.length >= 4) ? _hqObj.gates : [
-    { id: "N", x: _cx, y: _cy, z: _cz - _gateR, ux: 0, uz: -1 },
-    { id: "E", x: _cx + _gateR, y: _cy, z: _cz, ux: 1, uz: 0 },
-    { id: "S", x: _cx, y: _cy, z: _cz + _gateR, ux: 0, uz: 1 },
-    { id: "W", x: _cx - _gateR, y: _cy, z: _cz, ux: -1, uz: 0 }
+  let _resolvedHqGates = null;
+  if (_hqObj && Array.isArray(_hqObj.gates) && _hqObj.gates.length >= 4) {
+    _resolvedHqGates = _hqObj.gates;
+  } else if (typeof _sb_getGateSpecs === "function") {
+    let _gsList = _sb_getGateSpecs(_cx, _cy, _cz, _wallLvEff, _p);
+    if (Array.isArray(_gsList) && _gsList.length >= 4) {
+      _resolvedHqGates = [];
+      for (let _gsi = 0; _gsi < _gsList.length; _gsi++) {
+        let _gsIt = _gsList[_gsi];
+        let _dirId = String(_gsIt.dir || _gsIt.id || "").toUpperCase();
+        if (_dirId.indexOf("NORTH") !== -1) _dirId = "N";
+        else if (_dirId.indexOf("EAST") !== -1) _dirId = "E";
+        else if (_dirId.indexOf("SOUTH") !== -1) _dirId = "S";
+        else if (_dirId.indexOf("WEST") !== -1) _dirId = "W";
+        _resolvedHqGates.push({
+          id: _dirId || "S",
+          x: (_gsIt.x !== undefined) ? Number(_gsIt.x) : Number(_gsIt.gx),
+          y: (_gsIt.y !== undefined) ? Number(_gsIt.y) : Number(_gsIt.gy !== undefined ? _gsIt.gy : _cy),
+          z: (_gsIt.z !== undefined) ? Number(_gsIt.z) : Number(_gsIt.gz),
+          ux: Number(_gsIt.ux || 0),
+          uz: Number(_gsIt.uz || 0)
+        });
+      }
+    }
+  }
+  let _hqGates = _resolvedHqGates || [
+    { id: "N", x: _cx, y: _cy, z: _cz - 118, ux: 0, uz: -1 },
+    { id: "E", x: _cx + 146, y: _cy, z: _cz - 2, ux: 1, uz: 0 },
+    { id: "S", x: _cx, y: _cy, z: _cz + 126, ux: 0, uz: 1 },
+    { id: "W", x: _cx - 146, y: _cy, z: _cz - 2, ux: -1, uz: 0 }
   ];
 
   // -------------------------------------------------------------------------
@@ -4169,7 +4202,7 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
       let _rad = (_try < 6) ? (25 + _rng() * 30) : ((_try < 14) ? (55 + ((_try - 6) / 7) * 120) : (_rng() * 14));
       let _tx = Math.round(_nomX + Math.cos(_ang) * _rad);
       let _tz = Math.round(_nomZ + Math.sin(_ang) * _rad);
-      if (Math.hypot(_tx - _cx, _tz - _cz) < 165 || Math.hypot(_tx - _rx, _tz - _rz) < 150) continue;
+      if (Math.hypot(_tx - _cx, _tz - _cz) < 215 || Math.hypot(_tx - _rx, _tz - _rz) < 160) continue;
       let _minSep = 1e9;
       for (let _ni = 0; _ni < _nodes.length; _ni++) {
         let _d = Math.hypot(_tx - _nodes[_ni].x, _tz - _nodes[_ni].z);
@@ -4221,11 +4254,11 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
     return _idx;
   };
 
-  // Starter friendly perimeter (4 nodes around HQ at 175-190m)
-  let _f1 = _placeOutpost(_cx + _fx * 185, _cz + _fz * 185, "center", "[F1]", "friendly", "友方先鋒前進哨", null);
-  let _f2 = _placeOutpost(_cx + Math.cos(_citAng - Math.PI * 0.48) * 182, _cz + Math.sin(_citAng - Math.PI * 0.48) * 182, "east", "[F2]", "友方左翼警戒哨", null);
-  let _f3 = _placeOutpost(_cx + Math.cos(_citAng + Math.PI * 0.48) * 182, _cz + Math.sin(_citAng + Math.PI * 0.48) * 182, "south", "[F3]", "友方右翼警戒哨", null);
-  let _f4 = _placeOutpost(_cx - _fx * 180, _cz - _fz * 180, "north", "[F4]", "友方後方支援哨", null);
+  // Starter friendly perimeter (4 nodes around 307x259 Master HQ at 235-245m, leaving ~70m clean highway outside 146m gate plazas)
+  let _f1 = _placeOutpost(_cx + _fx * 245, _cz + _fz * 245, "center", "[F1]", "friendly", "友方先鋒前進哨", null);
+  let _f2 = _placeOutpost(_cx + Math.cos(_citAng - Math.PI * 0.48) * 238, _cz + Math.sin(_citAng - Math.PI * 0.48) * 238, "east", "[F2]", "友方左翼警戒哨", null);
+  let _f3 = _placeOutpost(_cx + Math.cos(_citAng + Math.PI * 0.48) * 238, _cz + Math.sin(_citAng + Math.PI * 0.48) * 238, "south", "[F3]", "友方右翼警戒哨", null);
+  let _f4 = _placeOutpost(_cx - _fx * 235, _cz - _fz * 235, "north", "[F4]", "友方後方支援哨", null);
 
   let _edges = [];
   let _edgeSeen = {};
@@ -8567,25 +8600,44 @@ function _sb_wfBuildSpatialContext(_topo, _p) {
   };
 
   let _hqLimSq = Math.pow(Math.max(20, _wallR - 1), 2);
-  let _citLimSq = Math.pow(Math.max(38, Number(_cit.radius || 38)), 2);
-  let _citExcSq = Math.pow(Number(_cit.radius || 38) + 16, 2);
+  let _citLimSq = Math.pow(Math.max(39, Number(_cit.radius || 39)), 2);
+  let _citExcSq = Math.pow(Math.max(39, Number(_cit.radius || 39)) + 18, 2);
+  let _isMasterOctInner = function (_dxh, _dzh) {
+    if (_dxh < -132 || _dxh > 132 || _dzh < -104 || _dzh > 112) return false;
+    if (-_dxh - _dzh > 190 || _dxh - _dzh > 190 || -_dxh + _dzh > 198 || _dxh + _dzh > 198) return false;
+    return true;
+  };
+  let _isMasterOctWithPlazas = function (_dxh, _dzh, _pad) {
+    if (Math.abs(_dxh) <= (6 + _pad) && _dzh >= (-118 - _pad) && _dzh <= (-104 + _pad)) return true;
+    if (Math.abs(_dxh) <= (6 + _pad) && _dzh >= (112 - _pad) && _dzh <= (126 + _pad)) return true;
+    if (_dxh >= (-146 - _pad) && _dxh <= (-132 + _pad) && _dzh >= (-8 - _pad) && _dzh <= (4 + _pad)) return true;
+    if (_dxh >= (132 - _pad) && _dxh <= (146 + _pad) && _dzh >= (-8 - _pad) && _dzh <= (4 + _pad)) return true;
+    if (_dxh < (-132 - _pad) || _dxh > (132 + _pad) || _dzh < (-104 - _pad) || _dzh > (112 + _pad)) return false;
+    let _dp = _pad * 2;
+    if (-_dxh - _dzh > (190 + _dp) || _dxh - _dzh > (190 + _dp) || -_dxh + _dzh > (198 + _dp) || _dxh + _dzh > (198 + _dp)) return false;
+    return true;
+  };
 
-  // Current physical building boundary (allows road approach up to current gates)
+  // Current physical building boundary (allows road approach flush up to the 4 HQ Gate Departure Plazas & Citadel Assault Causeways)
   let _isBuildingProtected = function (_wx, _wz) {
     if (_hq.x !== undefined) {
       let _dxh = _wx - Number(_hq.x), _dzh = _wz - Number(_hq.z);
-      if (_dxh * _dxh + _dzh * _dzh <= _hqLimSq) return true;
+      if (_wallR >= 120) {
+        if (_isMasterOctInner(_dxh, _dzh)) return true;
+      } else if (_dxh * _dxh + _dzh * _dzh <= _hqLimSq) {
+        return true;
+      }
     }
     if (_cit.x !== undefined) {
       let _dxc = _wx - Number(_cit.x), _dzc = _wz - Number(_cit.z);
-      if (_dxc * _dxc + _dzc * _dzc <= _citLimSq || (Math.abs(_dxc) <= 36 && Math.abs(_dzc) <= 36)) return true;
+      if (Math.abs(_dxc) <= 32 && Math.abs(_dzc) <= 32) return true;
     }
     for (let _ni = 0; _ni < _nodes.length; _ni++) {
       let _nd = _nodes[_ni];
       let _opR = Math.max(
         (typeof _sb_getOutpostFootprintRadius === "function")
           ? _sb_getOutpostFootprintRadius(_p, _nd, null)
-          : ((_nd.owner === "friendly") ? ((_nd.main_lv >= 4) ? 33 : ((_nd.main_lv === 3) ? 28 : ((_nd.main_lv === 2) ? 22 : 17))) : 17),
+          : 25,
         Number(_nd.resync_radius || 0)
       );
       let _lim = Math.max(12, _opR - 1);
@@ -8596,11 +8648,15 @@ function _sb_wfBuildSpatialContext(_topo, _p) {
     return false;
   };
 
-  // Full planned exclusion keep-out buffers (HQ Lv5+16=86m, Outpost Lv4+14=46m, Citadel+16=54m) for portals, roundabouts & Pass 13 pads
+  // Full planned exclusion keep-out buffers (Master HQ+16m, Outpost+14m, Citadel+18m) for portals, roundabouts & Pass 13 pads
   let _isInExclusionKeepOut = function (_wx, _wz) {
     if (_hq.x !== undefined) {
       let _dxh = _wx - Number(_hq.x), _dzh = _wz - Number(_hq.z);
-      if (_dxh * _dxh + _dzh * _dzh < 7396) return true;
+      if (_wallR >= 120) {
+        if (_isMasterOctWithPlazas(_dxh, _dzh, 16)) return true;
+      } else if (_dxh * _dxh + _dzh * _dzh < 7396) {
+        return true;
+      }
     }
     if (_cit.x !== undefined) {
       let _dxc = _wx - Number(_cit.x), _dzc = _wz - Number(_cit.z);
@@ -9953,6 +10009,12 @@ function _sb_wfTrimAndRampAllEndpoints(_srv, _lvl, _p, _clearAllIfChanged) {
     }
     if (_preChanged) {
       if (typeof _sb_invalidateWarfrontCaches === "function") _sb_invalidateWarfrontCaches();
+      let _curPhaseKeep = Math.max(
+        Number(_topo.phase || 0),
+        _st ? Number(_st.getPhase() || 0) : 0,
+        _p ? Number(_p.getInt("sb_wf_phase") || 0) : 0
+      );
+      _topo.phase = _curPhaseKeep;
       if (_st) {
         try {
           if (_clearAllIfChanged) {
@@ -9977,6 +10039,9 @@ function _sb_wfTrimAndRampAllEndpoints(_srv, _lvl, _p, _clearAllIfChanged) {
           }
           if (typeof _st.setTopologyJsonAndFlush === "function") _st.setTopologyJsonAndFlush(_lvl, JSON.stringify(_topo));
           else if (typeof _st.setTopologyJson === "function") _st.setTopologyJson(JSON.stringify(_topo));
+          if (_curPhaseKeep >= 1 && typeof _st.setPhase === "function" && Number(_st.getPhase() || 0) < _curPhaseKeep) {
+            _st.setPhase(_curPhaseKeep);
+          }
           _sb_wfStoreTopoCache = { epoch: Number(_st.getCampaignEpoch() || 0), rawLen: 1, topo: _topo };
         } catch (_ePreSv) {}
       } else {
@@ -10008,100 +10073,137 @@ function _sb_wfTickChunkPasses(_srv, _lvl, _opts) {
 
   if (_loadWindow) {
     let _cur = (_opts && _opts.cursor) ? _opts.cursor : { pass: 10, idx: 0 };
-    if (_cur.pass > 13) return true;
-    let _tickForced = [];
-    let _tickForcedSeen = {};
-    let _ensureChunkWin = function (_fcx, _fcz) {
+    if (!_cur.forcedMap) _cur.forcedMap = {};
+    if (_cur.waitTicks === undefined) _cur.waitTicks = 0;
+    let _releaseAllForcedWin = function () {
+      let _fks = Object.keys(_cur.forcedMap);
+      for (let _fi = 0; _fi < _fks.length; _fi++) {
+        let _rec = _cur.forcedMap[_fks[_fi]];
+        if (_rec) {
+          try { if (typeof _lvl.setChunkForced === "function") _lvl.setChunkForced(_rec.cx, _rec.cz, false); } catch (_eRmW) {}
+        }
+      }
+      _cur.forcedMap = {};
+    };
+    if (_cur.pass > 13) {
+      _releaseAllForcedWin();
+      return true;
+    }
+    let _forceSingleWin = function (_fcx, _fcz, _syncFetch) {
       let _fk = _fcx + "," + _fcz;
       _mpWin.set(_fcx * 16 + 8, 64, _fcz * 16 + 8);
-      if (!_lvl.isLoaded(_mpWin)) {
-        if (!_tickForcedSeen[_fk]) {
-          _tickForcedSeen[_fk] = true;
-          try {
-            if (typeof _lvl.setChunkForced === "function") {
-              _lvl.setChunkForced(_fcx, _fcz, true);
-              _tickForced.push({ cx: _fcx, cz: _fcz });
-            }
-            if (typeof _lvl.getChunk === "function") _lvl.getChunk(_fcx, _fcz);
-          } catch (_eFlW) {}
-        }
+      if (_lvl.isLoaded(_mpWin)) return true;
+      if (!_cur.forcedMap[_fk]) {
+        _cur.forcedMap[_fk] = { cx: _fcx, cz: _fcz };
+        try {
+          if (typeof _lvl.setChunkForced === "function") _lvl.setChunkForced(_fcx, _fcz, true);
+        } catch (_eSfW) {}
+      }
+      if (_syncFetch) {
+        try {
+          if (typeof _lvl.getChunk === "function") _lvl.getChunk(_fcx, _fcz);
+        } catch (_eGcW) {}
       }
       _mpWin.set(_fcx * 16 + 8, 64, _fcz * 16 + 8);
       return Boolean(_lvl.isLoaded(_mpWin));
     };
-    try {
-      while (_cur.pass <= 13) {
-        let _pass = _cur.pass;
-        let _bit = _SB_WF_PASS_BITS[_pass];
-        while (_cur.idx < _chunkKeys.length) {
-          let _ch = _ctx.chunks[_chunkKeys[_cur.idx]];
-          let _mask = Number(_st.getChunkPassMask(_ch.cx, _ch.cz) || 0);
-          if ((_mask & _bit) !== 0) {
-            _cur.idx++;
-            continue;
-          }
-          if (
-            (_pass === 11 && !_ch.hasBridge && (!_ch.rbs || _ch.rbs.length === 0)) ||
-            (_pass === 12 && !_ch.hasTunOrPort && !_ch.hasLv2Plus) ||
-            (_pass === 13 && !_ch.hasPortal && !_ch.hasWaterBridge)
-          ) {
-            _st.setChunkPassMask(_ch.cx, _ch.cz, _mask | _bit);
-            _cur.idx++;
-            continue;
-          }
-          if ((Date.now() - _t0) >= _budgetMs) {
-            return false;
-          }
-          let _readyW = true;
-          let _allCheckedW = true;
-          if (_ch.hasTunOrPort) {
-            for (let _oxW = -1; _oxW <= 1 && _allCheckedW; _oxW++) {
-              for (let _ozW = -1; _ozW <= 1; _ozW++) {
-                if (!_ensureChunkWin(_ch.cx + _oxW, _ch.cz + _ozW)) {
-                  _readyW = false;
-                }
-                if ((Date.now() - _t0) >= _budgetMs + 10 && !(_oxW === 1 && _ozW === 1)) {
-                  _allCheckedW = false;
-                  break;
-                }
+    let _unforceSingleWin = function (_fcx, _fcz) {
+      let _fk = _fcx + "," + _fcz;
+      if (_cur.forcedMap[_fk]) {
+        delete _cur.forcedMap[_fk];
+        try {
+          if (typeof _lvl.setChunkForced === "function") _lvl.setChunkForced(_fcx, _fcz, false);
+        } catch (_eUfW) {}
+      }
+    };
+
+    while (_cur.pass <= 13) {
+      let _pass = _cur.pass;
+      let _bit = _SB_WF_PASS_BITS[_pass];
+
+      // Lookahead ticket pre-warm (16 upcoming road chunks) so DistanceManager promotes tickets across ticks without stalling
+      let _preCount = 0;
+      for (let _pi = _cur.idx; _pi < _chunkKeys.length && _preCount < 16; _pi++) {
+        let _pch = _ctx.chunks[_chunkKeys[_pi]];
+        if (!_pch) continue;
+        let _pm = Number(_st.getChunkPassMask(_pch.cx, _pch.cz) || 0);
+        if ((_pm & _bit) !== 0) continue;
+        if (
+          (_pass === 11 && !_pch.hasBridge && (!_pch.rbs || _pch.rbs.length === 0)) ||
+          (_pass === 12 && !_pch.hasTunOrPort && !_pch.hasLv2Plus) ||
+          (_pass === 13 && !_pch.hasPortal && !_pch.hasWaterBridge)
+        ) continue;
+        _forceSingleWin(_pch.cx, _pch.cz, false);
+        _preCount++;
+      }
+
+      while (_cur.idx < _chunkKeys.length) {
+        let _ch = _ctx.chunks[_chunkKeys[_cur.idx]];
+        let _mask = Number(_st.getChunkPassMask(_ch.cx, _ch.cz) || 0);
+        if ((_mask & _bit) !== 0) {
+          _unforceSingleWin(_ch.cx, _ch.cz);
+          _cur.idx++;
+          _cur.waitTicks = 0;
+          continue;
+        }
+        if (
+          (_pass === 11 && !_ch.hasBridge && (!_ch.rbs || _ch.rbs.length === 0)) ||
+          (_pass === 12 && !_ch.hasTunOrPort && !_ch.hasLv2Plus) ||
+          (_pass === 13 && !_ch.hasPortal && !_ch.hasWaterBridge)
+        ) {
+          _st.setChunkPassMask(_ch.cx, _ch.cz, _mask | _bit);
+          _unforceSingleWin(_ch.cx, _ch.cz);
+          _cur.idx++;
+          _cur.waitTicks = 0;
+          continue;
+        }
+        if ((Date.now() - _t0) >= _budgetMs) {
+          return false;
+        }
+        let _readyW = true;
+        if (_ch.hasTunOrPort) {
+          for (let _oxW = -1; _oxW <= 1; _oxW++) {
+            for (let _ozW = -1; _ozW <= 1; _ozW++) {
+              if (!_forceSingleWin(_ch.cx + _oxW, _ch.cz + _ozW, true)) {
+                _readyW = false;
               }
+              if ((Date.now() - _t0) >= _budgetMs + 10) break;
             }
-          } else {
-            _readyW = _ensureChunkWin(_ch.cx, _ch.cz);
           }
-          if (!_allCheckedW) {
-            return false;
-          }
-          if (_readyW) {
+        } else {
+          _readyW = _forceSingleWin(_ch.cx, _ch.cz, true);
+        }
+        if (_readyW || _cur.waitTicks >= 3) {
+          try {
             _sb_wfRunChunkPass(_srv, _lvl, _ch.cx, _ch.cz, _pass, _ctx);
             _st.setChunkPassMask(_ch.cx, _ch.cz, _mask | _bit);
-            _cur.idx++;
-          } else if ((Date.now() - _t0) >= _budgetMs) {
-            return false;
-          } else {
-            _cur.idx++;
-          }
-          if ((Date.now() - _t0) >= _budgetMs) {
-            return false;
-          }
+          } catch (_ePassRun) {}
+          if (!_ch.hasTunOrPort) _unforceSingleWin(_ch.cx, _ch.cz);
+          _cur.idx++;
+          _cur.waitTicks = 0;
+        } else {
+          _cur.waitTicks = Number(_cur.waitTicks || 0) + 1;
+          return false;
         }
-        _cur.pass++;
-        _cur.idx = 0;
-      }
-      try {
-        if (typeof _lvl.getChunkSource === "function") {
-          let _leWin = _lvl.getChunkSource().getLightEngine();
-          if (_leWin && typeof _leWin.runLightUpdates === "function") _leWin.runLightUpdates();
+        if ((Date.now() - _t0) >= _budgetMs) {
+          return false;
         }
-      } catch (_eLuWin) {}
-      try { _st.saveNow(_lvl); } catch (_eSvWin) {}
-      _sb_wfSyncSegmentCacheFromStore(_topo);
-      return true;
-    } finally {
-      for (let _fi = 0; _fi < _tickForced.length; _fi++) {
-        try { _lvl.setChunkForced(_tickForced[_fi].cx, _tickForced[_fi].cz, false); } catch (_eRmW) {}
       }
+      _releaseAllForcedWin();
+      _cur.pass++;
+      _cur.idx = 0;
+      _cur.waitTicks = 0;
     }
+    _releaseAllForcedWin();
+    try {
+      if (typeof _lvl.getChunkSource === "function") {
+        let _leWin = _lvl.getChunkSource().getLightEngine();
+        if (_leWin && typeof _leWin.runLightUpdates === "function") _leWin.runLightUpdates();
+      }
+    } catch (_eLuWin) {}
+    try { _st.saveNow(_lvl); } catch (_eSvWin) {}
+    _sb_wfSyncSegmentCacheFromStore(_topo);
+    return true;
   }
 
   let _allDone = true;
@@ -11813,11 +11915,21 @@ function _sb_wfTrimAndRampTopoEndpoint(_topo, _sb_p, _nodeKey, _epX, _epZ, _trim
     let _matchB = (_ebR === _nk || (_isBaseNode && (_ebR === "hq" || _ebR.indexOf("base_") === 0)));
     if (!_matchA && !_matchB) continue;
     let _lo = 0, _hi = _edR.samples.length - 1;
+    let _inTrimZone = function (_sxT, _szT) {
+      let _dxT = Number(_sxT) - _epX;
+      let _dzT = Number(_szT) - _epZ;
+      if (_isBaseNode && _trimR >= 120) {
+        if (_dxT < -132 || _dxT > 132 || _dzT < -104 || _dzT > 112) return false;
+        if (-_dxT - _dzT > 190 || _dxT - _dzT > 190 || -_dxT + _dzT > 198 || _dxT + _dzT > 198) return false;
+        return true;
+      }
+      return Math.hypot(_dxT, _dzT) < _trimR;
+    };
     if (_matchA) {
-      while (_lo < _hi - 3 && Math.hypot(Number(_edR.samples[_lo].x) - _epX, Number(_edR.samples[_lo].z) - _epZ) < _trimR) _lo++;
+      while (_lo < _hi - 3 && _inTrimZone(_edR.samples[_lo].x, _edR.samples[_lo].z)) _lo++;
     }
     if (_matchB) {
-      while (_hi > _lo + 3 && Math.hypot(Number(_edR.samples[_hi].x) - _epX, Number(_edR.samples[_hi].z) - _epZ) < _trimR) _hi--;
+      while (_hi > _lo + 3 && _inTrimZone(_edR.samples[_hi].x, _edR.samples[_hi].z)) _hi--;
     }
     let _trimmed = (_lo > 0 || _hi < _edR.samples.length - 1);
     if (_trimmed) {

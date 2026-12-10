@@ -73,16 +73,16 @@ function _sb_stepBootCitadel(_sb_srv, _sb_lvl, _sb_p, _citState, _budgetMs) {
   if (!_citState.stage) {
     _citState.stage = "load";
     _citState.flAdded = false;
-    _citState.cMinX = Math.floor((_rx - 40) / 16);
-    _citState.cMaxX = Math.floor((_rx + 40) / 16);
-    _citState.cMinZ = Math.floor((_rz - 40) / 16);
-    _citState.cMaxZ = Math.floor((_rz + 40) / 16);
+    _citState.cMinX = Math.floor((_rx - 46) / 16);
+    _citState.cMaxX = Math.floor((_rx + 46) / 16);
+    _citState.cMinZ = Math.floor((_rz - 46) / 16);
+    _citState.cMaxZ = Math.floor((_rz + 46) / 16);
     _citState.cx = _citState.cMinX;
     _citState.cz = _citState.cMinZ;
   }
   if (_citState.stage === "load") {
     if (!_citState.flAdded && _sb_srv) {
-      _sb_srv.runCommandSilent("forceload add " + (_rx - 40) + " " + (_rz - 40) + " " + (_rx + 40) + " " + (_rz + 40));
+      _sb_srv.runCommandSilent("forceload add " + (_rx - 46) + " " + (_rz - 46) + " " + (_rx + 46) + " " + (_rz + 46));
       _citState.flAdded = true;
       return false;
     }
@@ -104,23 +104,23 @@ function _sb_stepBootCitadel(_sb_srv, _sb_lvl, _sb_p, _citState, _budgetMs) {
       ? _sb_p.getInt("sb_citadel_built_y")
       : _sb_findSafeBuildY(_sb_lvl, _rx, _rz).y;
     _citState.stage = "cols";
-    _citState.dx = -32;
-    _citState.dz = -32;
+    _citState.dx = -39;
+    _citState.dz = -39;
     return false;
   }
   if (_citState.stage === "cols") {
     let _n = _sb_nat();
     let _mp = new _n.MBP();
     let _doneCols = 0;
-    while (_citState.dx <= 32) {
-      while (_citState.dz <= 32) {
+    while (_citState.dx <= 39) {
+      while (_citState.dz <= 39) {
         _sb_prepareCitadelColumn(_sb_lvl, _rx, _citState.ry, _rz, _citState.dx, _citState.dz, _n, _mp);
         _citState.dz++;
         _doneCols++;
         if ((_doneCols & 3) === 0 && (Date.now() - _t0) >= _budget) return false;
       }
       _citState.dx++;
-      _citState.dz = -32;
+      _citState.dz = -39;
     }
     _citState.stage = "finish";
     return false;
@@ -129,7 +129,7 @@ function _sb_stepBootCitadel(_sb_srv, _sb_lvl, _sb_p, _citState, _budgetMs) {
     _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p, { skipColumnPrep: true, builtY: _citState.ry });
   } finally {
     if (_citState.flAdded && _sb_srv) {
-      _sb_srv.runCommandSilent("forceload remove " + (_rx - 40) + " " + (_rz - 40) + " " + (_rx + 40) + " " + (_rz + 40));
+      _sb_srv.runCommandSilent("forceload remove " + (_rx - 46) + " " + (_rz - 46) + " " + (_rx + 46) + " " + (_rz + 46));
       _citState.flAdded = false;
     }
   }
@@ -142,12 +142,12 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p, _opts) {
   let _sb_rx = _sb_p.contains("sb_citadel_x") ? _sb_p.getInt("sb_citadel_x") : 960;
   let _sb_rz = _sb_p.contains("sb_citadel_z") ? _sb_p.getInt("sb_citadel_z") : 960;
   if (_sb_srv && !_skipPrep) {
-    _sb_srv.runCommandSilent("forceload add " + (_sb_rx - 40) + " " + (_sb_rz - 40) + " " + (_sb_rx + 40) + " " + (_sb_rz + 40));
+    _sb_srv.runCommandSilent("forceload add " + (_sb_rx - 46) + " " + (_sb_rz - 46) + " " + (_sb_rx + 46) + " " + (_sb_rz + 46));
   }
-  // Synchronously force-load all chunks covering the 65x65 Citadel footprint before sampling height & placing templates
+  // Synchronously force-load all chunks covering the 79x48x79 Citadel V2 + 11m assault road causeways footprint
   if (_sb_lvl && !_skipPrep) {
-    let _cMinX = Math.floor((_sb_rx - 40) / 16), _cMaxX = Math.floor((_sb_rx + 40) / 16);
-    let _cMinZ = Math.floor((_sb_rz - 40) / 16), _cMaxZ = Math.floor((_sb_rz + 40) / 16);
+    let _cMinX = Math.floor((_sb_rx - 46) / 16), _cMaxX = Math.floor((_sb_rx + 46) / 16);
+    let _cMinZ = Math.floor((_sb_rz - 46) / 16), _cMaxZ = Math.floor((_sb_rz + 46) / 16);
     for (let _cx = _cMinX; _cx <= _cMaxX; _cx++) {
       for (let _cz = _cMinZ; _cz <= _cMaxZ; _cz++) {
         try { _sb_lvl.getChunk(_cx, _cz); } catch (_eCh) {}
@@ -179,46 +179,21 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p, _opts) {
   let _n = _sb_nat();
   let _mp = new _n.MBP();
 
-  // 1. Clear surface foliage/debris & extend solid foundations down to Y=0 before stamping 65x65 Citadel complex
+  // 1. Clear surface foliage/debris & extend solid foundations down to Y=0 before stamping 79x48x79 enemy_citadel_v2
   if (!_skipPrep) {
-    for (let _dx = -32; _dx <= 32; _dx++) {
-      for (let _dz = -32; _dz <= 32; _dz++) {
+    for (let _dx = -39; _dx <= 39; _dx++) {
+      for (let _dz = -39; _dz <= 39; _dz++) {
         _sb_prepareCitadelColumn(_sb_lvl, _sb_rx, _sb_ry, _sb_rz, _dx, _dz, _n, _mp);
       }
     }
   }
-  let _placedCitTpl = false;
   if (typeof _sb_placeArchTemplate === "function") {
-    _placedCitTpl = Boolean(_sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "citadel/complex", _sb_rx, _sb_ry - 1, _sb_rz, "none", "citadel", false));
+    _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, "citadel/enemy_citadel_v2", _sb_rx - 39, _sb_ry - 1, _sb_rz - 39, "none", "citadel", false);
   }
-  if (!_placedCitTpl && _sb_srv) {
-    let _citQuads = [
-      ["starfall_architect:citadel/quad_0", -32, 0, -32],
-      ["starfall_architect:citadel/quad_1", 1, 0, -32],
-      ["starfall_architect:citadel/quad_2", -32, 0, 1],
-      ["starfall_architect:citadel/quad_3", 1, 0, 1]
-    ];
+  if (typeof _sb_spawnManifestPatrolNpcs === "function") {
     try {
-      let _smC = _sb_lvl.getStructureManager();
-      let _RLC = _sb_cls("net.minecraft.resources.ResourceLocation");
-      let _PosC = _sb_cls("net.minecraft.core.BlockPos");
-      let _SPSC = _sb_cls("net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings");
-      for (let _qi = 0; _qi < _citQuads.length; _qi++) {
-        let _q = _citQuads[_qi];
-        let _optQ = _smC.get(_RLC.tryParse(_q[0]));
-        if (_optQ && _optQ.isPresent()) {
-          let _qp = new _PosC(_sb_rx + _q[1], _sb_ry - 1 + _q[2], _sb_rz + _q[3]);
-          _optQ.get().placeInWorld(_sb_lvl, _qp, _qp, (new _SPSC()).setIgnoreEntities(true), _sb_lvl.getRandom(), 2);
-        } else {
-          _sb_srv.runCommandSilent("place template " + _q[0] + " " + (_sb_rx + _q[1]) + " " + (_sb_ry - 1 + _q[2]) + " " + (_sb_rz + _q[3]) + " none none 1.0 0");
-        }
-      }
-    } catch (_eCitFb) {}
-  }
-  if (typeof _sb_registerArchDecoBoxes === "function") {
-    let _citMan = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST["citadel/complex"] : null;
-    let _citBoxes = (_citMan && Array.isArray(_citMan.deco_boxes)) ? _citMan.deco_boxes : [[-20, 1, -21, -16, 3, -16], [16, 3, 15, 20, 5, 20], [-7, 1, -8, 9, 3, 9]];
-    _sb_registerArchDecoBoxes(_sb_p, "citadel", _citBoxes, _sb_rx, _sb_ry - 1, _sb_rz, "none");
+      _sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, "citadel/enemy_citadel_v2", _sb_rx, _sb_ry - 1, _sb_rz, "enemy_citadel", "citadel");
+    } catch (_eCitNpc) {}
   }
 
   // 2. Re-stamp & register ALL 18 gameplay sockets cleanly onto the Hivemind Citadel architecture

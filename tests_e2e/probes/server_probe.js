@@ -3637,12 +3637,12 @@ ServerEvents.commandRegistry(_ev => {
           }
 
           let _wallRadOk = (typeof _sb_getWallRadius === "function")
-            && Number(_sb_getWallRadius(0)) === 24
-            && Number(_sb_getWallRadius(1)) === 32
-            && Number(_sb_getWallRadius(2)) === 40
-            && Number(_sb_getWallRadius(3)) === 50
-            && Number(_sb_getWallRadius(4)) === 60
-            && Number(_sb_getWallRadius(5)) === 70;
+            && Number(_sb_getWallRadius(0)) === 148
+            && Number(_sb_getWallRadius(1)) === 148
+            && Number(_sb_getWallRadius(2)) === 148
+            && Number(_sb_getWallRadius(3)) === 148
+            && Number(_sb_getWallRadius(4)) === 148
+            && Number(_sb_getWallRadius(5)) === 148;
           let _stageInfo = (typeof _sb_computeBaseStage === "function") ? _sb_computeBaseStage(_p) : null;
           let _stageOk = Boolean(_stageInfo && Number(_stageInfo.stage) >= 1 && Number(_stageInfo.stage) <= 10);
           let _tpWrapOk = (typeof _sb_cmdOutpostHubTp === "function" || typeof _sb_cmdTpPanel === "function");
@@ -8862,16 +8862,17 @@ ServerEvents.commandRegistry(_ev => {
         let _blueprintsOk = false;
 
         try {
-          // 1. Architect Manifest loaded & complete (>= 50 templates)
+          // 1. Architect Manifest loaded & complete (12 approved packages + road departures, >= 100 templates)
           let _keys = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? Object.keys(_SB_ARCH_MANIFEST) : [];
           _manifestOk = Boolean(
-            _keys.length >= 50 &&
-            _SB_ARCH_MANIFEST["citadel/complex"] &&
-            _SB_ARCH_MANIFEST["base/wall_bastion_t1"] &&
-            _SB_ARCH_MANIFEST["base/wall_gate_t5"] &&
-            _SB_ARCH_MANIFEST["base/wall_stair_t3"] &&
-            _SB_ARCH_MANIFEST["outposts/friendly_t1"] &&
-            _SB_ARCH_MANIFEST["outposts/enemy_t4"]
+            _keys.length >= 100 &&
+            _SB_ARCH_MANIFEST["base/master_ground_deck"] &&
+            _SB_ARCH_MANIFEST["citadel/enemy_citadel_v2"] &&
+            _SB_ARCH_MANIFEST["base/command_hub_t5"] &&
+            _SB_ARCH_MANIFEST["base/gate_south_t2"] &&
+            _SB_ARCH_MANIFEST["base/wall_north_t2"] &&
+            _SB_ARCH_MANIFEST["outposts/friendly_universal_t1"] &&
+            _SB_ARCH_MANIFEST["outposts/enemy_bastion_t4"]
           );
           if (!_manifestOk) _err += "manifestKeys=" + _keys.length + " ";
 

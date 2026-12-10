@@ -827,7 +827,7 @@ function _sb_cmdArchitect(_sb_s, _sb_lvl, _sb_p, _sb_pl, _sub) {
   if (_m === "" || _m === "list") {
     let _keys = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? Object.keys(_SB_ARCH_MANIFEST) : [];
     let _boxCnt = _sb_parseArchDecoBoxes(_sb_p).length;
-    _sb_replyTarget(_sb_pl || _sb_s, "§b[星殞建築師] §f已載入 §e" + _keys.length + "§f 組系統結構模板｜防白嫖裝飾鎖定區=§a" + _boxCnt + "§f 個（例：citadel/complex, outposts/friendly_t1..5, base/wall_bastion_t1..5）。");
+    _sb_replyTarget(_sb_pl || _sb_s, "§b[星殞建築師] §f已載入 §e" + _keys.length + "§f 組系統結構模板｜防白嫖裝飾鎖定區=§a" + _boxCnt + "§f 個（例：citadel/enemy_citadel_v2, outposts/friendly_universal_t1..2, base/master_ground_deck）。");
     return 1;
   }
   if (_m === "citadel_rebuild") {
@@ -2700,11 +2700,19 @@ function _sb_getGateSpecs(_sb_cx, _sb_cy, _sb_cz, _sb_wlv, _sb_pOpt) {
     } catch (_eGsJ) {}
   }
   let _r = _sb_getWallRadius(Math.max(1, Number(_sb_wlv || 1)));
+  if (_r >= 130) {
+    return [
+      { id: "gate_north", dir: "north", zh: "北副門", axis: "x", face: "north", facing: "north", gx: _sb_cx, gy: _sb_cy, gz: _sb_cz - 104, x: _sb_cx, y: _sb_cy, z: _sb_cz - 118, width: 9, departWidth: 13, ux: 0, uz: -1 },
+      { id: "gate_east",  dir: "east",  zh: "東門",   axis: "z", face: "east",  facing: "east",  gx: _sb_cx + 132, gy: _sb_cy, gz: _sb_cz - 2, x: _sb_cx + 146, y: _sb_cy, z: _sb_cz - 2, width: 9, departWidth: 13, ux: 1, uz: 0 },
+      { id: "gate_south", dir: "south", zh: "南主門", axis: "x", face: "south", facing: "south", gx: _sb_cx, gy: _sb_cy, gz: _sb_cz + 112, x: _sb_cx, y: _sb_cy, z: _sb_cz + 126, width: 9, departWidth: 13, ux: 0, uz: 1 },
+      { id: "gate_west",  dir: "west",  zh: "西門",   axis: "z", face: "west",  facing: "west",  gx: _sb_cx - 132, gy: _sb_cy, gz: _sb_cz - 2, x: _sb_cx - 146, y: _sb_cy, z: _sb_cz - 2, width: 9, departWidth: 13, ux: -1, uz: 0 }
+    ];
+  }
   return [
-    { id: "gate_north", dir: "north", zh: "北門", axis: "x", face: "north", facing: "north", gx: _sb_cx, gy: _sb_cy, gz: _sb_cz - _r, width: 5, ux: 0, uz: -1 },
-    { id: "gate_east",  dir: "east",  zh: "東門", axis: "z", face: "east",  facing: "east",  gx: _sb_cx + _r, gy: _sb_cy, gz: _sb_cz, width: 5, ux: 1, uz: 0 },
-    { id: "gate_south", dir: "south", zh: "南門", axis: "x", face: "south", facing: "south", gx: _sb_cx, gy: _sb_cy, gz: _sb_cz + _r, width: 5, ux: 0, uz: 1 },
-    { id: "gate_west",  dir: "west",  zh: "西門", axis: "z", face: "west",  facing: "west",  gx: _sb_cx - _r, gy: _sb_cy, gz: _sb_cz, width: 5, ux: -1, uz: 0 }
+    { id: "gate_north", dir: "north", zh: "北門", axis: "x", face: "north", facing: "north", gx: _sb_cx, gy: _sb_cy, gz: _sb_cz - _r, x: _sb_cx, y: _sb_cy, z: _sb_cz - _r, width: 5, ux: 0, uz: -1 },
+    { id: "gate_east",  dir: "east",  zh: "東門", axis: "z", face: "east",  facing: "east",  gx: _sb_cx + _r, gy: _sb_cy, gz: _sb_cz, x: _sb_cx + _r, y: _sb_cy, z: _sb_cz, width: 5, ux: 1, uz: 0 },
+    { id: "gate_south", dir: "south", zh: "南門", axis: "x", face: "south", facing: "south", gx: _sb_cx, gy: _sb_cy, gz: _sb_cz + _r, x: _sb_cx, y: _sb_cy, z: _sb_cz + _r, width: 5, ux: 0, uz: 1 },
+    { id: "gate_west",  dir: "west",  zh: "西門", axis: "z", face: "west",  facing: "west",  gx: _sb_cx - _r, gy: _sb_cy, gz: _sb_cz, x: _sb_cx - _r, y: _sb_cy, z: _sb_cz, width: 5, ux: -1, uz: 0 }
   ];
 }
 
@@ -2742,7 +2750,7 @@ function _sb_syncGateHologram(_sb_srv, _sb_lvl, _sb_p, _sb_dir) {
   let _cz = _sb_p.getInt("sb_core_z");
   let _wlv = _sb_p.getInt("sb_wall_lv");
   let _tag = "sb_gate_holo_" + _sb_dir;
-  _sb_discardTaggedDisplays(_sb_lvl, _tag, _cx, _cy, _cz, 96);
+  _sb_discardTaggedDisplays(_sb_lvl, _tag, _cx, _cy, _cz, 168);
   if (_wlv <= 0) return;
 
   let _specs = _sb_getGateSpecs(_cx, _cy, _cz, _wlv, _sb_p);
@@ -6013,8 +6021,9 @@ function _sb_enforcePhase0PlayerBoundary(_sb_pl, _sb_evOrSrv) {
   let _hqX0 = _p.getInt("sb_core_x");
   let _hqY0 = _p.getInt("sb_core_y");
   let _hqZ0 = _p.getInt("sb_core_z");
-  let _p0Lim = _sb_getDistCfg("prepPhaseLockdownRadius", 120);
-  let _p0Pull = _sb_getDistCfg("prepPhasePullbackRadius", Math.max(20, _p0Lim - 5));
+  let _hqOuterP0 = Math.max(24, Number(_p.getInt("sb_base_outer_r") || 148));
+  let _p0Lim = Math.max(_sb_getDistCfg("prepPhaseLockdownRadius", 168), _hqOuterP0 + 18);
+  let _p0Pull = _sb_getDistCfg("prepPhasePullbackRadius", Math.max(20, _p0Lim - 6));
   let _dxL = Number(_sb_pl.x) - _hqX0;
   let _dzL = Number(_sb_pl.z) - _hqZ0;
   let _distL = Math.hypot(_dxL, _dzL);
@@ -6061,7 +6070,8 @@ function _sb_checkPhase0BlockPlaceBan(_sb_ev) {
   if (_phase !== 0 && !_isPregenLockB) return true;
   let _cx = _p.getInt("sb_core_x");
   let _cz = _p.getInt("sb_core_z");
-  let _p0LimB = _sb_getDistCfg("prepPhaseLockdownRadius", 120);
+  let _hqOuterP0B = Math.max(24, Number(_p.getInt("sb_base_outer_r") || 148));
+  let _p0LimB = Math.max(_sb_getDistCfg("prepPhaseLockdownRadius", 168), _hqOuterP0B + 18);
   if (Math.hypot(Number(_sb_ev.block.x) - _cx, Number(_sb_ev.block.z) - _cz) > _p0LimB) {
     if (typeof _pl.tell === "function") {
       _pl.tell("§c戰役尚未啟動：請返回指揮官沙盤確認戰線佈局（Phase 0 備戰活動與建造半徑 " + _p0LimB + "m）");
@@ -8873,16 +8883,24 @@ function _sb_confirmPhase1(_sb_srv, _sb_lvl, _sb_p, _pl, _syncImmediateOpt) {
   _sb_p.putBoolean("sb_wf_initial_built", true);
   _sb_p.putBoolean("sb_campaign_started", true);
   _sb_p.putBoolean("sb_boot_pregen_done", false);
+  _sb_p.putInt("sb_wf_phase", 1);
+  if (_Store) {
+    _Store.setPhase(1);
+    _Store.saveNow(_sb_lvl);
+  }
+  if (typeof _sb_invalidateWarfrontCaches === "function") _sb_invalidateWarfrontCaches();
 
-  // Ensure Flank POIs are planned into topology
+  // Ensure Flank POIs are planned into topology (preserving phase=1!)
   try {
     if (_Store) {
       let _rawT = String(_Store.getTopologyJson() || "");
       if (_rawT && _rawT.charAt(0) === "{") {
         let _topo = JSON.parse(_rawT);
+        _topo.phase = 1;
         if (_topo && Array.isArray(_topo.nodes) && typeof _sb_spawnFlankPoisPureNoise === "function" && (!Array.isArray(_topo.pois) || _topo.pois.length === 0)) {
           _sb_spawnFlankPoisPureNoise(_sb_srv, _sb_lvl, _sb_p, _topo);
           _Store.setTopologyJsonAndFlush(_sb_lvl, JSON.stringify(_topo));
+          if (typeof _sb_invalidateWarfrontCaches === "function") _sb_invalidateWarfrontCaches();
         }
       }
     }
@@ -9967,6 +9985,14 @@ ServerEvents.tick(_sb_ev => {
       _sb_srv.runCommandSilent("gamerule doInsomnia false");
       _sb_srv.runCommandSilent("gamerule doDaylightCycle false");
       if (_sb_p.getBoolean("sb_core_built")) {
+        if ((_sb_p.getBoolean("sb_pregen_lock_active") || _sb_p.getBoolean("sb_campaign_started")) && !_sb_p.getBoolean("sb_boot_pregen_done")) {
+          try {
+            let _WStoreBoot = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+            if (_WStoreBoot.getPhase(_sb_overworld) < 1) {
+              _WStoreBoot.setPhase(_sb_overworld, 1);
+            }
+          } catch (_eBootPh) {}
+        }
         try {
           let _cxL = _sb_p.getInt("sb_core_x");
           let _cyL = _sb_p.getInt("sb_core_y");
@@ -10128,7 +10154,7 @@ ServerEvents.tick(_sb_ev => {
       _sb_srv.tell("§6[基地軍需官＆核心終端] §f中樞內「堡壘司令官」、「基地軍需官」與村民衛隊已就位（西北軍械翼樓設有 4 張床可設重生點避夜魅）！");
     }
 
-    if (typeof _sb_tickBootPregenPipeline === "function" && _sb_campaignPhase >= 1 && _sb_p.getBoolean("sb_wf_v3_built")) {
+    if (typeof _sb_tickBootPregenPipeline === "function" && (_sb_campaignPhase >= 1 || (_sb_bootPregenState && !_sb_bootPregenState.done && _sb_bootPregenState.phase !== "idle")) && _sb_p.getBoolean("sb_wf_v3_built")) {
       try { _sb_tickBootPregenPipeline(_sb_srv, _sb_overworld, _sb_p, _sb_tick); } catch (_eBootPg) { console.warn("[StarfallBastion] Boot pregen error: " + _eBootPg); }
     }
 
@@ -10216,7 +10242,7 @@ ServerEvents.tick(_sb_ev => {
       var _sb_rfCx = _sb_p.getInt("sb_core_x");
       var _sb_rfCy = _sb_p.getInt("sb_core_y");
       var _sb_rfCz = _sb_p.getInt("sb_core_z");
-      var _sb_recruitFeedList = _sb_overworld.getEntitiesWithin(new _sb_rfBoxCls(_sb_rfCx - 96, _sb_rfCy - 32, _sb_rfCz - 96, _sb_rfCx + 96, _sb_rfCy + 48, _sb_rfCz + 96));
+      var _sb_recruitFeedList = _sb_overworld.getEntitiesWithin(new _sb_rfBoxCls(_sb_rfCx - 156, _sb_rfCy - 32, _sb_rfCz - 156, _sb_rfCx + 156, _sb_rfCy + 48, _sb_rfCz + 156));
       for (var _rfi = 0; _rfi < _sb_recruitFeedList.size(); _rfi++) {
         var _rfEnt = _sb_recruitFeedList.get(_rfi);
         if (_rfEnt && _rfEnt.isAlive() && (_rfEnt.getTags().contains("sb_base_guard") || _rfEnt.getTags().contains("sb_hired_guard"))) {

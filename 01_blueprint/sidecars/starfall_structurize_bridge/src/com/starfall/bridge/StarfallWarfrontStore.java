@@ -646,8 +646,9 @@ public final class StarfallWarfrontStore {
         int clamped = Math.max(0, Math.min(2, phase));
         synchronized (CACHE_LOCK) {
             ensureRoot().addProperty("phase", clamped);
+            campaignEpoch++;
             DIRTY.set(true);
-            if (clamped == 1) {
+            if (clamped >= 1) {
                 saveNowLocked();
             }
         }
@@ -714,9 +715,12 @@ public final class StarfallWarfrontStore {
                 legacyMigrationBlocked = false;
                 initializedV5 = true;
                 JsonObject cur = ensureRoot();
+                int prevPhase = getInt(cur, "phase", 0);
                 for (Map.Entry<String, JsonElement> entry : incoming.entrySet()) {
                     cur.add(entry.getKey(), entry.getValue());
                 }
+                int mergedPhase = Math.max(prevPhase, getInt(cur, "phase", 0));
+                cur.addProperty("phase", mergedPhase);
                 cur.addProperty("schema_version", CURRENT_SCHEMA_VERSION);
                 ensureSchemaFields(cur);
                 campaignEpoch++;

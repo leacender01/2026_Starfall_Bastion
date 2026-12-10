@@ -168,10 +168,10 @@ GENERATED_KUBEJS_SCRIPTS: frozenset[str] = frozenset(
 
 
 def _purge_stale_kubejs_scripts(bp_dir: Path, targets: Sequence[Path]) -> list[str]:
-    """Delete instance KubeJS scripts that no longer exist in manual_overrides (renamed/merged files).
+    """Delete instance KubeJS scripts and architect structure data that no longer exist in manual_overrides.
 
-    Without this, a renamed or merged script would linger in 03_instance and be loaded twice
-    (duplicate function definitions and double-registered event handlers).
+    Without this, a renamed/merged script or retired .nbt structure would linger in 03_instance
+    and pollute server_hot_fingerprint or load twice.
     """
     overrides_dir = bp_dir / "manual_overrides"
     removed: list[str] = []
@@ -188,6 +188,18 @@ def _purge_stale_kubejs_scripts(bp_dir: Path, targets: Sequence[Path]) -> list[s
                     continue
                 os.unlink(win_long_path(fp))
                 removed.append(f"{target_root.name}/{rel_posix}")
+
+        arch_inst_dir = target_root / "kubejs" / "data" / "starfall_architect"
+        arch_src_dir = overrides_dir / "kubejs" / "data" / "starfall_architect"
+        if os.path.isdir(win_long_path(arch_inst_dir)):
+            for fp in sorted(arch_inst_dir.rglob("*")):
+                if not os.path.isfile(win_long_path(fp)):
+                    continue
+                rel_arch = fp.relative_to(arch_inst_dir)
+                if os.path.isfile(win_long_path(arch_src_dir / rel_arch)):
+                    continue
+                os.unlink(win_long_path(fp))
+                removed.append(f"{target_root.name}/kubejs/data/starfall_architect/{rel_arch.as_posix()}")
     return removed
 
 

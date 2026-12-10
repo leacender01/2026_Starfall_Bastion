@@ -1894,4 +1894,191 @@ public class StarfallStructurizeBridge {
             event.setCanceled(true);
         }
     }
+
+    public static boolean isInsideMasterOctagon(int dx, int dz, int pad) {
+        // 4 external 13x14 gate road departure plazas
+        if (Math.abs(dx) <= (6 + pad) && dz >= (-118 - pad) && dz <= (-104 + pad)) return true;
+        if (Math.abs(dx) <= (6 + pad) && dz >= (112 - pad) && dz <= (126 + pad)) return true;
+        if (dx >= (-146 - pad) && dx <= (-132 + pad) && dz >= (-8 - pad) && dz <= (4 + pad)) return true;
+        if (dx >= (132 - pad) && dx <= (146 + pad) && dz >= (-8 - pad) && dz <= (4 + pad)) return true;
+        if (dx < (-132 - pad) || dx > (132 + pad) || dz < (-104 - pad) || dz > (112 + pad)) return false;
+        int diagPad = pad * 2;
+        if (-dx - dz > (190 + diagPad)) return false;
+        if (dx - dz > (190 + diagPad)) return false;
+        if (-dx + dz > (198 + diagPad)) return false;
+        if (dx + dz > (198 + diagPad)) return false;
+        return true;
+    }
+
+    private static void clearBeInventoryQuiet(ServerLevel level, BlockPos pos, BlockState st) {
+        if (st == null || st.isAir() || !st.hasBlockEntity()) return;
+        try {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof net.minecraft.world.Clearable cl) {
+                cl.clearContent();
+            }
+            if (be instanceof net.minecraft.world.Container cont) {
+                cont.clearContent();
+            }
+            level.removeBlockEntity(pos);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Fast compiled volume clear (flag=50, zero item drops) for hot-swapping Master Base facility & perimeter slots. */
+    public static int clearVolumeSuppressDrops(
+            ServerLevel level,
+            int x0, int y0, int z0,
+            int x1, int y1, int z1,
+            boolean restoreSubfloor,
+            int deckSurfaceY
+    ) {
+        if (level == null) return 0;
+        int minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
+        int minY = Math.max(level.getMinBuildHeight() + 1, Math.min(y0, y1));
+        int maxY = Math.min(level.getMaxBuildHeight() - 1, Math.max(y0, y1));
+        int minZ = Math.min(z0, z1), maxZ = Math.max(z0, z1);
+        for (int cx = (minX >> 4); cx <= (maxX >> 4); cx++) {
+            for (int cz = (minZ >> 4); cz <= (maxZ >> 4); cz++) {
+                try {
+                    level.getChunk(cx, cz);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        BlockState air = Blocks.AIR.defaultBlockState();
+        BlockState deepslate = Blocks.DEEPSLATE.defaultBlockState();
+        BlockState tuff = Blocks.TUFF.defaultBlockState();
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        int changed = 0;
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                for (int y = maxY; y >= minY; y--) {
+                    mp.set(x, y, z);
+                    BlockState cur = level.getBlockState(mp);
+                    if (restoreSubfloor && y <= deckSurfaceY) {
+                        BlockState target = (y == deckSurfaceY) ? tuff : deepslate;
+                        if (cur != target) {
+                            clearBeInventoryQuiet(level, mp, cur);
+                            level.setBlock(mp, target, 50);
+                            changed++;
+                        }
+                    } else if (!cur.isAir()) {
+                        clearBeInventoryQuiet(level, mp, cur);
+                        level.setBlock(mp, air, 50);
+                        changed++;
+                    }
+                }
+            }
+        }
+        return changed;
+    }
+
+    /** Fast compiled grading & foundation skirt builder for the 307x259 octagonal Master Compound + 4 Gate Departure Plazas. */
+    public static int gradeOctagonalMasterCompound(ServerLevel level, int cx, int cy, int cz, boolean isSea) {
+        if (level == null) return 0;
+        int minCx = (cx - 156) >> 4, maxCx = (cx + 156) >> 4;
+        int minCz = (cz - 128) >> 4, maxCz = (cz + 136) >> 4;
+        for (int ccx = minCx; ccx <= maxCx; ccx++) {
+            for (int ccz = minCz; ccz <= maxCz; ccz++) {
+                try {
+                    level.getChunk(ccx, ccz);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        BlockState air = Blocks.AIR.defaultBlockState();
+        BlockState deepslate = Blocks.DEEPSLATE.defaultBlockState();
+        BlockState dsBricks = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+        BlockState iron = Blocks.IRON_BLOCK.defaultBlockState();
+        BlockState grass = Blocks.GRASS_BLOCK.defaultBlockState();
+        BlockState dirt = Blocks.DIRT.defaultBlockState();
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        int minBuildY = Math.max(level.getMinBuildHeight() + 2, -56);
+        int topClearY = Math.min(level.getMaxBuildHeight() - 2, cy + 56);
+        int touchedCols = 0;
+
+        for (int dx = -154; dx <= 154; dx++) {
+            int wx = cx + dx;
+            for (int dz = -126; dz <= 134; dz++) {
+                if (!isInsideMasterOctagon(dx, dz, 8)) continue;
+                int wz = cz + dz;
+                boolean inCore = isInsideMasterOctagon(dx, dz, 0);
+                boolean onRim = inCore && !isInsideMasterOctagon(dx, dz, -2);
+                touchedCols++;
+
+                if (inCore) {
+                    for (int y = topClearY; y >= cy - 1; y--) {
+                        mp.set(wx, y, wz);
+                        BlockState cur = level.getBlockState(mp);
+                        if (!cur.isAir()) {
+                            clearBeInventoryQuiet(level, mp, cur);
+                            level.setBlock(mp, air, 50);
+                        }
+                    }
+                    if (isSea) {
+                        for (int y = cy - 2; y >= cy - 4; y--) {
+                            mp.set(wx, y, wz);
+                            level.setBlock(mp, (y == cy - 2 && onRim) ? iron : dsBricks, 50);
+                        }
+                        if (onRim ? ((Math.abs(dx) + Math.abs(dz)) % 8 == 0) : (Math.abs(dx) % 16 == 0 && Math.abs(dz) % 16 == 0)) {
+                            for (int y = cy - 5; y >= Math.max(30, minBuildY); y--) {
+                                mp.set(wx, y, wz);
+                                BlockState st = level.getBlockState(mp);
+                                if (!st.isAir() && st.getFluidState().isEmpty() && st.isSolidRender(level, mp)) break;
+                                level.setBlock(mp, (y % 4 == 0) ? iron : dsBricks, 50);
+                            }
+                        }
+                    } else {
+                        int minSubY = Math.max(minBuildY, cy - 17);
+                        for (int y = cy - 2; y >= minBuildY; y--) {
+                            mp.set(wx, y, wz);
+                            BlockState cur = level.getBlockState(mp);
+                            boolean solidGround = !cur.isAir() && cur.getFluidState().isEmpty() && cur.isSolidRender(level, mp);
+                            if (y < minSubY && solidGround) {
+                                break;
+                            }
+                            if (!solidGround || onRim) {
+                                clearBeInventoryQuiet(level, mp, cur);
+                                level.setBlock(mp, onRim ? dsBricks : deepslate, 50);
+                            }
+                        }
+                    }
+                } else if (!isSea) {
+                    // Smooth 1:2 outer transition apron (pad 1..8) outside walls & gate departure plazas
+                    int band = 1;
+                    while (band < 8 && !isInsideMasterOctagon(dx, dz, band)) band++;
+                    int rise = Math.max(0, band / 2);
+                    int maxTerY = cy - 1 + rise;
+                    int minTerY = cy - 1 - rise;
+                    // Clear foliage and cut steep overhanging terrain above maxTerY
+                    for (int y = topClearY; y > maxTerY; y--) {
+                        mp.set(wx, y, wz);
+                        BlockState cur = level.getBlockState(mp);
+                        if (!cur.isAir() && cur.getFluidState().isEmpty()) {
+                            clearBeInventoryQuiet(level, mp, cur);
+                            level.setBlock(mp, air, 50);
+                        }
+                    }
+                    mp.set(wx, maxTerY, wz);
+                    BlockState topSt = level.getBlockState(mp);
+                    if (!topSt.isAir() && topSt.getFluidState().isEmpty() && topSt != grass && band >= 3) {
+                        level.setBlock(mp, grass, 50);
+                    }
+                    // Fill steep drops below minTerY so gate approaches never drop off cliffs
+                    mp.set(wx, minTerY, wz);
+                    BlockState lowSt = level.getBlockState(mp);
+                    if (lowSt.isAir()) {
+                        for (int y = minTerY; y >= Math.max(minBuildY, cy - 24); y--) {
+                            mp.set(wx, y, wz);
+                            BlockState cur = level.getBlockState(mp);
+                            if (!cur.isAir() && cur.getFluidState().isEmpty() && cur.isSolidRender(level, mp)) break;
+                            level.setBlock(mp, (y == minTerY) ? (band <= 2 ? dsBricks : grass) : (band <= 2 ? deepslate : dirt), 50);
+                        }
+                    }
+                }
+            }
+        }
+        return touchedCols;
+    }
 }
