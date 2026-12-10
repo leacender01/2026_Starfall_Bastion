@@ -2051,11 +2051,11 @@ public class StarfallStructurizeBridge {
                     int rise = Math.max(0, band / 2);
                     int maxTerY = cy - 1 + rise;
                     int minTerY = cy - 1 - rise;
-                    // Clear foliage and cut steep overhanging terrain above maxTerY
+                    // Clear foliage, fluids, and cut steep overhanging terrain above maxTerY
                     for (int y = topClearY; y > maxTerY; y--) {
                         mp.set(wx, y, wz);
                         BlockState cur = level.getBlockState(mp);
-                        if (!cur.isAir() && cur.getFluidState().isEmpty()) {
+                        if (!cur.isAir()) {
                             clearBeInventoryQuiet(level, mp, cur);
                             level.setBlock(mp, air, 50);
                         }
@@ -2083,15 +2083,15 @@ public class StarfallStructurizeBridge {
     }
 
     /**
-     * Activates Create kinetic decorations inside a stamped system building by replacing dry
-     * create:water_wheel drive blocks (which have 0 RPM without water) with water-free
-     * create:creative_motor drives (default 16 RPM, protected inside deco_boxes from player mining).
+     * Eradicates residual mountain water/waterlogging inside a stamped system building AND
+     * activates Create kinetic decorations (water_wheel -> creative_motor, plus axis-aligned
+     * creative_motor attachment for unpowered flywheel/cogwheel/fan/bearing clusters).
      */
     public static int activateKineticDeco(ServerLevel level, int x0, int y0, int z0, int x1, int y1, int z1) {
         if (level == null) return 0;
         net.minecraft.world.level.block.Block waterWheelBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:water_wheel"));
         net.minecraft.world.level.block.Block motorBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:creative_motor"));
-        if (waterWheelBlk == Blocks.AIR || motorBlk == Blocks.AIR) return 0;
+        BlockState air = Blocks.AIR.defaultBlockState();
 
         int minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
         int minY = Math.max(level.getMinBuildHeight(), Math.min(y0, y1));
@@ -2099,31 +2099,93 @@ public class StarfallStructurizeBridge {
         int minZ = Math.min(z0, z1), maxZ = Math.max(z0, z1);
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         BlockPos.MutableBlockPos np = new BlockPos.MutableBlockPos();
+        java.util.HashSet<Long> poweredCells = new java.util.HashSet<>();
         int activated = 0;
 
+        // Pass 1: Strip any residual water / waterlogged=true inside stamped building volume
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
                 if (!level.isLoaded(mp.set(x, minY, z))) continue;
                 for (int y = minY; y <= maxY; y++) {
                     mp.set(x, y, z);
                     BlockState st = level.getBlockState(mp);
-                    if (st.getBlock() != waterWheelBlk) continue;
-                    net.minecraft.core.Direction bestDir = net.minecraft.core.Direction.UP;
-                    for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                    if (st.getBlock() == Blocks.WATER) {
+                        level.setBlock(mp, air, 50);
+                    } else if (st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
+                            && Boolean.TRUE.equals(st.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED))) {
+                        level.setBlock(mp, st.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false), 50);
+                    }
+                }
+            }
+        }
+
+        if (motorBlk == Blocks.AIR) return 0;
+
+        // Pass 2: Replace dry create:water_wheel with axis-aligned create:creative_motor,
+        // and attach axis-aligned create:creative_motor to unpowered flywheel/fan/bearing/cogwheel clusters.
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                if (!level.isLoaded(mp.set(x, minY, z))) continue;
+                for (int y = minY; y <= maxY; y++) {
+                    mp.set(x, y, z);
+                    BlockState st = level.getBlockState(mp);
+                    if (st.getBlock() == waterWheelBlk && waterWheelBlk != Blocks.AIR) {
+                        net.minecraft.core.Direction bestDir = net.minecraft.core.Direction.UP;
+                        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                            np.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ());
+                            ResourceLocation nid = BuiltInRegistries.BLOCK.getKey(level.getBlockState(np).getBlock());
+                            if (nid != null && "create".equals(nid.getNamespace())) {
+                                bestDir = d;
+                                break;
+                            }
+                        }
+                        BlockState mState = motorBlk.defaultBlockState();
+                        if (mState.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)) {
+                            mState = mState.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING, bestDir);
+                        }
+                        level.setBlock(mp, mState, 3);
+                        level.blockUpdated(mp, motorBlk);
+                        poweredCells.add((((long) (x >> 3)) << 40) ^ (((long) (y >> 3)) << 20) ^ ((long) (z >> 3) & 0xFFFFFL));
+                        activated++;
+                        continue;
+                    }
+                    ResourceLocation id = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+                    if (id == null || !"create".equals(id.getNamespace())) continue;
+                    String path = id.getPath();
+                    if (!path.equals("flywheel") && !path.equals("encased_fan") && !path.equals("cogwheel") && !path.equals("large_cogwheel") && !path.equals("mechanical_bearing")) {
+                        continue;
+                    }
+                    long cellKey = (((long) (x >> 3)) << 40) ^ (((long) (y >> 3)) << 20) ^ ((long) (z >> 3) & 0xFFFFFL);
+                    if (poweredCells.contains(cellKey)) continue;
+                    net.minecraft.core.Direction[] axisDirs;
+                    if (st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS)) {
+                        net.minecraft.core.Direction.Axis ax = st.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS);
+                        axisDirs = (ax == net.minecraft.core.Direction.Axis.X)
+                                ? new net.minecraft.core.Direction[]{net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.WEST}
+                                : (ax == net.minecraft.core.Direction.Axis.Z
+                                ? new net.minecraft.core.Direction[]{net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.NORTH}
+                                : new net.minecraft.core.Direction[]{net.minecraft.core.Direction.DOWN, net.minecraft.core.Direction.UP});
+                    } else if (st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)) {
+                        net.minecraft.core.Direction f = st.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING);
+                        axisDirs = new net.minecraft.core.Direction[]{f.getOpposite()};
+                    } else {
+                        axisDirs = new net.minecraft.core.Direction[]{net.minecraft.core.Direction.DOWN};
+                    }
+                    for (net.minecraft.core.Direction d : axisDirs) {
                         np.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ());
-                        ResourceLocation nid = BuiltInRegistries.BLOCK.getKey(level.getBlockState(np).getBlock());
-                        if (nid != null && "create".equals(nid.getNamespace())) {
-                            bestDir = d;
+                        BlockState nSt = level.getBlockState(np);
+                        if (nSt.isAir() || (!nSt.hasBlockEntity() && nSt.isSolidRender(level, np))) {
+                            BlockState mState = motorBlk.defaultBlockState();
+                            if (mState.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)) {
+                                mState = mState.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING, d.getOpposite());
+                            }
+                            level.setBlock(np, mState, 3);
+                            level.blockUpdated(np, motorBlk);
+                            poweredCells.add(cellKey);
+                            activated++;
                             break;
                         }
                     }
-                    BlockState mState = motorBlk.defaultBlockState();
-                    if (mState.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)) {
-                        mState = mState.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING, bestDir);
-                    }
-                    level.setBlock(mp, mState, 3);
-                    level.blockUpdated(mp, motorBlk);
-                    activated++;
                 }
             }
         }

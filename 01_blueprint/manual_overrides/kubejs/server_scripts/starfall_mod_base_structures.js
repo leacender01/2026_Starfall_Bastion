@@ -389,7 +389,10 @@ function _sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _tplKey, _originX,
     if (_worldPath.length === 0) _worldPath.push([_wx, _wy, _wz]);
 
     try {
-      let _ent = _sb_lvl.createEntity("easy_npc:humanoid");
+      let _entTypeId = _isEnemy
+        ? ((_ni % 3 === 0) ? "minecraft:vindicator" : "minecraft:pillager")
+        : "easy_npc:humanoid";
+      let _ent = _sb_lvl.createEntity(_entTypeId);
       if (!_ent) continue;
       let _mcYaw = (360.0 - (Number(_na.yaw || 0) % 360.0)) % 360.0;
       _ent.setPosition(_wx, _wy, _wz);

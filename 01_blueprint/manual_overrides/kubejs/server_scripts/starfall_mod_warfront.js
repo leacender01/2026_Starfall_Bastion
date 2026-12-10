@@ -2978,14 +2978,10 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
       let _dz = Number(_pl.z) - (_op.z + 0.5);
       let _dy = Math.abs(Number(_pl.y) - _oy);
       let _d2 = _dx * _dx + _dz * _dz;
-      // M4 Inner-Room Capture: r <= 5.5m, same floor (dy <= 3.0), unobstructed LOS to core
-      if (_d2 <= (5.5 * 5.5) && _dy <= 3.0) {
-        if (_sb_hasUnobstructedCoreLos(_sb_lvl, _pl, _op.x, _oy, _op.z)) {
-          _inZone.push(_pl);
-        } else {
-          _nearApproach.push(_pl);
-        }
-      } else if (_d2 <= (16 * 16) && _dy <= 10) {
+      // Expanded Outpost Capture Zone: r <= 18.0m, dy <= 6.0 (covers 49x49 outpost interior & courtyard)
+      if (_d2 <= (18.0 * 18.0) && _dy <= 6.0) {
+        _inZone.push(_pl);
+      } else if (_d2 <= (28 * 28) && _dy <= 12) {
         _nearApproach.push(_pl);
       }
       if (_d2 <= (30 * 30) && _dy <= 20) {
@@ -3019,19 +3015,7 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
       }
     }
 
-    if (_inZone.length > 0 && !_inTruce && _innerGuards > 0) {
-      if (_barPls.size() > 0) {
-        _sb_setOutpostCapBossbar(_sb_srv, _op, Math.floor(_progFp / 10), _inZone.length, _barPls, true);
-      }
-      if (_sb_tick % 40 === 0) {
-        let _CompG = _sb_cls("net.minecraft.network.chat.Component");
-        for (let _gi = 0; _gi < _inZone.length; _gi++) {
-          try {
-            _inZone[_gi].displayClientMessage(_CompG.literal("§c[內室清剿未完成] §f請肅清核心內室剩餘 §e" + _innerGuards + " 名§f守衛方能佔領！"), true);
-          } catch (_eIg) {}
-        }
-      }
-    } else if (_inZone.length > 0 && !_inTruce) {
+    if (_inZone.length > 0 && !_inTruce) {
       let _hostiles = 0;
       let _countedJavaE = false;
       try {
@@ -3042,21 +3026,32 @@ function _sb_tickOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_testPl) {
         }
       } catch (_eCntE) {}
       if (!_countedJavaE) {
-        let _box = new _AABB(_op.x - 18, _oy - 2, _op.z - 18, _op.x + 18, _oy + 14, _op.z + 18);
+        let _box = new _AABB(_op.x - 24, _oy - 3, _op.z - 24, _op.x + 24, _oy + 14, _op.z + 24);
         let _ents = _sb_lvl.getEntitiesWithin(_box);
         for (let _ei = 0; _ei < _ents.size(); _ei++) {
           let _e = _ents.get(_ei);
-          if (_e && _e.isAlive() && Number(_e.y) >= (_oy - 1.5) && _e.tags && (_e.tags.contains("sb_cap_defender") || _e.tags.contains("sb_lane_enemy"))) {
+          if (_e && _e.isAlive() && Number(_e.y) >= (_oy - 2.0) && _e.tags && (_e.tags.contains("sb_cap_defender") || _e.tags.contains("sb_lane_enemy"))) {
             _hostiles++;
           }
         }
       }
-      let _contested = (_hostiles >= 6);
+      let _totalHostiles = Math.max(_hostiles, _innerGuards);
+      let _contested = (_totalHostiles > 0);
       let _tierIdx = Math.max(0, Math.min(4, _op.tier - 1));
       let _teamMult = Math.min(2.0, 1.0 + (_inZone.length - 1) * 0.35);
-      let _deltaFp = Math.max(5, Math.round(_rates[_tierIdx] * 10 * _teamMult * (_contested ? 0.40 : 1.0)));
+      // Enemies slow down capture speed instead of stalling it completely (min 25% speed)
+      let _enemySlowMult = _contested ? Math.max(0.25, 1.0 / (1.0 + _totalHostiles * 0.25)) : 1.0;
+      let _deltaFp = Math.max(3, Math.round(_rates[_tierIdx] * 10 * _teamMult * _enemySlowMult));
       _progFp = Math.min(1000, _progFp + _deltaFp);
       _sb_p.putInt(_fpKey, _progFp);
+      if (_contested && _sb_tick % 40 === 0) {
+        let _CompG = _sb_cls("net.minecraft.network.chat.Component");
+        for (let _gi = 0; _gi < _inZone.length; _gi++) {
+          try {
+            _inZone[_gi].displayClientMessage(_CompG.literal("§e[交戰佔領中・減速 " + Math.round(_enemySlowMult * 100) + "%] §f周圍仍有 §c" + _totalHostiles + " 名§f敵方守軍干擾（清敵可大幅加速）！"), true);
+          } catch (_eIg) {}
+        }
+      }
 
       let _pct = Math.floor(_progFp / 10);
       let _wantStage = (_pct >= 80) ? 3 : (_pct >= 50 ? 2 : (_pct >= 20 ? 1 : 0));
