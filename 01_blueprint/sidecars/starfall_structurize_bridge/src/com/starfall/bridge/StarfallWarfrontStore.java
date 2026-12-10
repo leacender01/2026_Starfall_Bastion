@@ -896,7 +896,7 @@ public final class StarfallWarfrontStore {
                     JsonObject edge = el.getAsJsonObject();
                     String a = getStr(edge, "a", "");
                     String b = getStr(edge, "b", "");
-                    if (!friendlyKeys.contains(a) || !friendlyKeys.contains(b)) continue;
+                    if (!friendlyKeys.contains(a) && !friendlyKeys.contains(b)) continue;
                     if (!edge.has("samples") || !edge.get("samples").isJsonArray()) continue;
                     JsonArray samples = edge.getAsJsonArray("samples");
                     int step = Math.max(1, samples.size() / 16);

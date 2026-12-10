@@ -62,6 +62,12 @@ function _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _wx, _wy, _wz, 
         let _opt = _sm.get(_RL.tryParse(String(_t.template)));
         if (_opt && _opt.isPresent()) {
           let _cfg = (new _SPS()).setRotation(_rotEnum).setIgnoreEntities(true);
+          try {
+            let _LS = _sb_cls("net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings");
+            if (_LS && typeof _cfg.setLiquidSettings === "function") {
+              _cfg.setLiquidSettings(_LS.IGNORE_WATERLOGGING);
+            }
+          } catch (_eLs) {}
           let _pPos = new _Pos(_tx, _ty, _tz);
           _opt.get().placeInWorld(_sb_lvl, _pPos, _pPos, _cfg, _sb_lvl.getRandom(), 50);
           _placedSync = true;
@@ -77,6 +83,22 @@ function _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _wx, _wy, _wz, 
   if (_decoTag && _sb_p && typeof _sb_registerArchDecoBoxes === "function" && Array.isArray(_man.deco_boxes)) {
     _sb_registerArchDecoBoxes(_sb_p, _decoTag, _man.deco_boxes, _wx, _wy, _wz, _r);
   }
+  try {
+    let _c0K = _sb_archRotateVec(0, 0, _r);
+    let _c1K = _sb_archRotateVec(_sz[0] - 1, _sz[2] - 1, _r);
+    let _BridgeK = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_BridgeK && typeof _BridgeK.activateKineticDeco === "function") {
+      _BridgeK.activateKineticDeco(
+        _sb_lvl,
+        _wx + Math.min(_c0K[0], _c1K[0]),
+        _wy,
+        _wz + Math.min(_c0K[1], _c1K[1]),
+        _wx + Math.max(_c0K[0], _c1K[0]),
+        _wy + Number(_sz[1] || 12),
+        _wz + Math.max(_c0K[1], _c1K[1])
+      );
+    }
+  } catch (_eKinAct) {}
   return true;
 }
 

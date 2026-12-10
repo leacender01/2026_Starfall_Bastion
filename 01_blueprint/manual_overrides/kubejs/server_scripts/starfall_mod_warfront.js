@@ -4512,7 +4512,7 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
   // -------------------------------------------------------------------------
   // Step 2 & Step 3: Exclusion Buffers + Weighted 2D A* Pathfinding
   // -------------------------------------------------------------------------
-  let _HQ_KEEP_OUT = 70 + 16; // Lv5 wallR (70) + 16m = 86m
+  let _HQ_KEEP_OUT = Math.max(168, _gateR + 20); // Master Compound 307x259 octagon + 20m clear buffer
   let _OP_KEEP_OUT = 32 + 14; // Outpost Lv4 (32) + 14m = 46m
   let _CIT_KEEP_OUT = _citRadius + 16; // Citadel (38) + 16m = 54m
   let _opGateRads = new Array(_nodes.length);
@@ -4548,14 +4548,13 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
       let _ux = (_bestG && _bestG.ux !== undefined && isFinite(Number(_bestG.ux))) ? Number(_bestG.ux) : Math.sign(_bgX - _cx);
       let _uz = (_bestG && _bestG.uz !== undefined && isFinite(Number(_bestG.uz))) ? Number(_bestG.uz) : Math.sign(_bgZ - _cz);
       if (_ux === 0 && _uz === 0) _ux = 1;
-      let _hqSockR = Math.max(_gateR + 2, Math.round(Math.hypot(_bgX - _cx, _bgZ - _cz)) + 2);
       return {
-        gateX: Math.round(_cx + _ux * _hqSockR),
-        gateZ: Math.round(_cz + _uz * _hqSockR),
-        guideX: Math.round(_cx + _ux * (_hqSockR + 8)),
-        guideZ: Math.round(_cz + _uz * (_hqSockR + 8)),
-        entryX: Math.round(_cx + _ux * Math.max(_HQ_KEEP_OUT + 4, _hqSockR + 16)),
-        entryZ: Math.round(_cz + _uz * Math.max(_HQ_KEEP_OUT + 4, _hqSockR + 16)),
+        gateX: Math.round(_bgX + _ux * 1),
+        gateZ: Math.round(_bgZ + _uz * 1),
+        guideX: Math.round(_bgX + _ux * 9),
+        guideZ: Math.round(_bgZ + _uz * 9),
+        entryX: Math.round(_bgX + _ux * 18),
+        entryZ: Math.round(_bgZ + _uz * 18),
         y: _cy,
         kind: "hq",
         idx: -1
@@ -4615,7 +4614,17 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
         let _px = _arr[_k].x, _pz = _arr[_k].z;
         let _dxh = _px - _cx, _dzh = _pz - _cz;
         let _dh2 = _dxh * _dxh + _dzh * _dzh;
-        if (_dh2 < _hqLimKoSq && _dh2 > 1e-6) {
+        if (_isHqEdge) {
+          // Octagonal interior check so N (-118) and S (+126) gate plazas are never pushed outward to r=150
+          let _inOctHq = (_dxh >= -134 && _dxh <= 134 && _dzh >= -106 && _dzh <= 114 &&
+            (-_dxh - _dzh) <= 194 && (_dxh - _dzh) <= 194 && (-_dxh + _dzh) <= 202 && (_dxh + _dzh) <= 202);
+          if (_inOctHq && _dh2 > 1e-6) {
+            let _dh = Math.sqrt(_dh2);
+            _px = _cx + (_dxh / _dh) * (_dh + 2.0);
+            _pz = _cz + (_dzh / _dh) * (_dh + 2.0);
+            _pushed = true;
+          }
+        } else if (_dh2 < _hqLimKoSq && _dh2 > 1e-6) {
           let _dh = Math.sqrt(_dh2);
           _px = _cx + (_dxh / _dh) * (_hqLimKo + 0.5);
           _pz = _cz + (_dzh / _dh) * (_hqLimKo + 0.5);
@@ -9097,6 +9106,15 @@ function _sb_wfRunChunkPass(_srv, _lvl, _cx, _cz, _passNum, _ctx) {
               _sb_wfSetBlockState50(_lvl, _wx, _dy, _wz, "minecraft:deepslate_tile_slab", "minecraft:polished_deepslate_slab", { type: "bottom" });
             } else if (_useLv1Curb) {
               _sb_wfSetBlockState50(_lvl, _wx, _dy, _wz, "minecraft:polished_deepslate_slab", "minecraft:deepslate_tile_slab", { type: "bottom" });
+            }
+          }
+        }
+
+        if (_isTun && !_isPort && !_canDeck && _lv < 3 && _dist > _effHw && _dist <= 5.25) {
+          // Lower-tier tunnel inner side lining: fills unused shoulder inside the full-width Lv3 arch; cleared automatically on road upgrade
+          for (let _lyT = _dy; _lyT <= _airMax; _lyT++) {
+            if (!_ctx.isInOtherEnvelope(_wx, _lyT, _wz, _ed.key) && !_ctx.isInOtherRoadClearance(_wx, _lyT, _wz, _ed.key)) {
+              _sb_wfSetBlockState50(_lvl, _wx, _lyT, _wz, "minecraft:cobbled_deepslate", "minecraft:deepslate_bricks");
             }
           }
         }

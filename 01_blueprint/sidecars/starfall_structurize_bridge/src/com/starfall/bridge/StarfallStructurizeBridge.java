@@ -2081,4 +2081,52 @@ public class StarfallStructurizeBridge {
         }
         return touchedCols;
     }
+
+    /**
+     * Activates Create kinetic decorations inside a stamped system building by replacing dry
+     * create:water_wheel drive blocks (which have 0 RPM without water) with water-free
+     * create:creative_motor drives (default 16 RPM, protected inside deco_boxes from player mining).
+     */
+    public static int activateKineticDeco(ServerLevel level, int x0, int y0, int z0, int x1, int y1, int z1) {
+        if (level == null) return 0;
+        net.minecraft.world.level.block.Block waterWheelBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:water_wheel"));
+        net.minecraft.world.level.block.Block motorBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:creative_motor"));
+        if (waterWheelBlk == Blocks.AIR || motorBlk == Blocks.AIR) return 0;
+
+        int minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
+        int minY = Math.max(level.getMinBuildHeight(), Math.min(y0, y1));
+        int maxY = Math.min(level.getMaxBuildHeight() - 1, Math.max(y0, y1));
+        int minZ = Math.min(z0, z1), maxZ = Math.max(z0, z1);
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos np = new BlockPos.MutableBlockPos();
+        int activated = 0;
+
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                if (!level.isLoaded(mp.set(x, minY, z))) continue;
+                for (int y = minY; y <= maxY; y++) {
+                    mp.set(x, y, z);
+                    BlockState st = level.getBlockState(mp);
+                    if (st.getBlock() != waterWheelBlk) continue;
+                    net.minecraft.core.Direction bestDir = net.minecraft.core.Direction.UP;
+                    for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                        np.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ());
+                        ResourceLocation nid = BuiltInRegistries.BLOCK.getKey(level.getBlockState(np).getBlock());
+                        if (nid != null && "create".equals(nid.getNamespace())) {
+                            bestDir = d;
+                            break;
+                        }
+                    }
+                    BlockState mState = motorBlk.defaultBlockState();
+                    if (mState.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)) {
+                        mState = mState.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING, bestDir);
+                    }
+                    level.setBlock(mp, mState, 3);
+                    level.blockUpdated(mp, motorBlk);
+                    activated++;
+                }
+            }
+        }
+        return activated;
+    }
 }
