@@ -45,7 +45,7 @@ element {
   base_color = #38BDF8FF
   scale = 1.6
   source_mode = direct
-  source = STARFALL BASTION v1.0.0 — 星殞堡壘戰術指揮系統
+  source = STARFALL BASTION — 星殞堡壘戰術指揮系統
 }
 
 element {
@@ -64,5 +64,5 @@ element {
   base_color = #F59E0BFF
   scale = 1.0
   source_mode = direct
-  source = TACTICAL CORRIDOR · ASYMMETRIC CITADEL · INTEGRATED WARFRONT
+  source = TACTICAL CORRIDOR · MINE OUTPOST CONVOY · MODULAR CITADEL
 }

@@ -13,7 +13,7 @@ function _sb_v35Cls(_n) {
   return _SB_V35_CLS[_n];
 }
 // - Proposal D: CelesTech Orbital Drop Pod & AE2 Automated Tactical Fabricator
-// - Proposal E: Outpost Tactical Specializations (bunker / medbay / ae2_hub)
+// - Proposal E: Outpost Tactical Specializations (bunker / medbay / mining / motor_depot)
 // - Proposal F: Superb Warfare Vehicle Rearm, Tier 3+ Anti-Armor & Ballistix Incoming Missile Interception
 // - Proposal G: Weather x Power Grid Strategy (Ion Brownout / Backup Battery / Acid Corrosion) & Night Mob Clarity
 
@@ -401,13 +401,13 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
   if (!_sb_srv || !_sb_lvl || !_sb_p) return { ok: false, error: "missing_context" };
   let _spec = String(_sb_spec || "").trim().toLowerCase();
   let _meta = {
-    bunker: { zh: "火力掩體哨站", color: "§c", desc: "架設自動供電砲塔碉堡與外圍尖刺陣" },
-    medbay: { zh: "野戰機庫／醫護站", color: "§a", desc: "掛載微縮 MFFS 防護架＋站內自動回血補甲＋修補戰車" },
-    ae2_hub: { zh: "前哨補給傳送樞紐", color: "§b", desc: "無冷卻前線補彈補甲＋安全區傳送樞紐＋砲塔供電中繼" },
-    motor_depot: { zh: "裝甲整備基地", color: "§6", desc: "載具維修塢效率強化＋重型裝甲整備＋野戰油料補給" }
+    bunker: { zh: "防禦砲座", color: "§c", desc: "架設防衛重火力砲座、碳纖裝甲碉堡與外圍反步兵尖刺陣" },
+    medbay: { zh: "野戰醫療", color: "§a", desc: "架設微縮 MFFS 防護醫療艙＋18m 自動回血補防彈板＋傷員支援" },
+    mining: { zh: "礦物開採", color: "§2", desc: "架設深層鑽探機組與精煉合金貨箱裝車月台（產能 +50%・須由車隊陸運入庫）" },
+    motor_depot: { zh: "載具整備", color: "§6", desc: "架設載具維修塢＋前線戰車快速修復充能補彈＋護衛車隊整備強化" }
   }[_spec];
   if (!_meta) {
-    let _err = "§c用法：/bastion outpost spec <bunker|medbay|ae2_hub|motor_depot>";
+    let _err = "§c用法：/bastion outpost spec <bunker|medbay|mining|motor_depot>";
     if (_sb_pl) _sb_pl.tell(_err);
     return { ok: false, error: "invalid_spec", message: _err };
   }
@@ -551,12 +551,21 @@ function _sb_applyOutpostSpec(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_spec, _sb_opI
     } catch (_eMedMffs) {}
     _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 2, _oz + 5, "minecraft:sea_lantern", "minecraft:glowstone");
     _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 2, _oz + 5, "minecraft:sea_lantern", "minecraft:glowstone");
-  } else if (_spec === "ae2_hub") {
-    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy, _oz + 4, "ae2:controller", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy, _oz + 4, "ae2:fluix_block", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 1, _oz + 4, "minecraft:beacon", "minecraft:sea_lantern");
-    _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 1, _oz + 4, "minecraft:lodestone", "minecraft:crying_obsidian");
-    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 2, _oz + 4, "celestech:star_radar", "minecraft:sea_lantern");
+  } else if (_spec === "mining") {
+    for (let _dx = 3; _dx <= 6; _dx++) {
+      for (let _dz = 3; _dz <= 6; _dz++) {
+        _sb_safeSetBlock(_sb_lvl, _ox + _dx, _oy, _oz + _dz, "factory_blocks:hazard", "minecraft:polished_deepslate");
+      }
+    }
+    _sb_safeSetBlock(_sb_lvl, _ox + 3, _oy + 1, _oz + 3, "oritech:metal_girder_block", "superbwarfare:steel_block");
+    _sb_safeSetBlock(_sb_lvl, _ox + 3, _oy + 2, _oz + 3, "oritech:metal_girder_block", "superbwarfare:steel_block");
+    _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy + 1, _oz + 3, "oritech:metal_girder_block", "superbwarfare:steel_block");
+    _sb_safeSetBlock(_sb_lvl, _ox + 6, _oy + 2, _oz + 3, "oritech:metal_girder_block", "superbwarfare:steel_block");
+    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 1, _oz + 4, "oritech:deep_drill_block", "oritech:machine_frame_block");
+    _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 1, _oz + 4, "oritech:machine_frame_block", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 1, _oz + 6, "minecraft:barrel", "minecraft:chest");
+    _sb_safeSetBlock(_sb_lvl, _ox + 5, _oy + 1, _oz + 6, "minecraft:barrel", "minecraft:chest");
+    _sb_safeSetBlock(_sb_lvl, _ox + 4, _oy + 3, _oz + 4, "minecraft:sea_lantern", "minecraft:glowstone");
   } else if (_spec === "motor_depot") {
     for (let _dx = 3; _dx <= 6; _dx++) {
       for (let _dz = 3; _dz <= 6; _dz++) {
@@ -664,24 +673,54 @@ function _sb_tickSpecializedOutposts(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
           }
         }
       }
-    } else if (_spec === "ae2_hub" && _powered && _sb_tick % 200 === 0) {
-      let _pls = _sb_srv.players;
-      if (_pls) {
-        for (let _pi = 0; _pi < _pls.size(); _pi++) {
-          let _pl = _pls.get(_pi);
+    } else if (_spec === "mining" && _powered && _sb_tick % 100 === 0) {
+      try {
+        let _BrMineFe = _sb_v35Cls("com.starfall.bridge.StarfallStructurizeBridge");
+        if (_BrMineFe) _BrMineFe.pushEnergyToAdjacent(_sb_lvl, _op.x + 4, _oy + 1, _op.z + 4, 2, 4000);
+      } catch (_eMnFe) {}
+      let _plsM = _sb_srv.players;
+      if (_plsM) {
+        for (let _pi = 0; _pi < _plsM.size(); _pi++) {
+          let _pl = _plsM.get(_pi);
           if (!_pl || !_pl.isAlive() || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
           if ((Math.pow(Number(_pl.x) - _op.x, 2) + Math.pow(Number(_pl.z) - _op.z, 2)) <= (18 * 18)) {
             try {
-              let _VA = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
-              let _cals = (typeof _sb_resolvePlayerGunCalibers === "function") ? _sb_resolvePlayerGunCalibers(_pl) : ["tacz:9mm"];
-              let _cal = _cals[0] || "tacz:9mm";
-              if (Number(_VA.getAmmo(_pl, _cal)) < 192) {
-                _VA.addAmmo(_pl, _cal, 16);
-                _VA.syncPlayer(_pl);
-                _ticks++;
-              }
-            } catch (_eHubA) {}
+              _pl.addEffect(new _MobEff(_MobEffs.DIG_SPEED, 160, 0, true, false));
+              _ticks++;
+            } catch (_eMnEf) {}
           }
+        }
+      }
+    } else if (_spec === "motor_depot" && _sb_tick % 80 === 0) {
+      let _boxMd = new _AABB(_op.x - 20, _oy - 6, _op.z - 20, _op.x + 20, _oy + 12, _op.z + 20);
+      let _entsMd = _sb_lvl.getEntitiesWithin(_boxMd);
+      for (let _mi = 0; _mi < _entsMd.size(); _mi++) {
+        let _em = _entsMd.get(_mi);
+        if (!_em || !_em.isAlive()) continue;
+        let _emt = String(_em.type || "");
+        if ((_emt.indexOf("superbwarfare:") === 0 || _emt.indexOf("fcp:") === 0) && typeof _em.getMaxHealth === "function") {
+          try {
+            let _chM = Number(_em.getHealth()), _mhM = Number(_em.getMaxHealth());
+            if (_mhM > 0 && _chM > 0 && _chM < _mhM) {
+              _em.setHealth(Math.min(_mhM, _chM + Math.max(8.0, _mhM * 0.25)));
+              _sb_p.putInt("sb_helipad_repairs", _sb_p.getInt("sb_helipad_repairs") + 1);
+              _ticks++;
+            }
+            if (typeof _em.hasEnergyStorage === "function" && _em.hasEnergyStorage() && typeof _em.setEnergy === "function" && typeof _em.getMaxEnergy === "function") {
+              _em.setEnergy(_em.getMaxEnergy());
+            }
+          } catch (_eMdVeh) {}
+        } else if (_emt === "minecraft:player" && _powered) {
+          try {
+            let _VAmd = _sb_cls("com.starfall.bridge.StarfallVirtualAmmo");
+            let _calsMd = (typeof _sb_resolvePlayerGunCalibers === "function") ? _sb_resolvePlayerGunCalibers(_em) : ["tacz:9mm"];
+            let _calMd = _calsMd[0] || "tacz:9mm";
+            if (Number(_VAmd.getAmmo(_em, _calMd)) < 192) {
+              _VAmd.addAmmo(_em, _calMd, 16);
+              _VAmd.syncPlayer(_em);
+              _ticks++;
+            }
+          } catch (_eMdAm) {}
         }
       }
     }
@@ -2244,11 +2283,13 @@ BlockEvents.rightClicked("ae2:controller", _sb_ev => {
     let _srv = _sb_ev.server;
     let _pl = _sb_ev.player;
     if (!_srv || !_pl) return;
-    if (String(_sb_ev.hand) !== "MAIN_HAND" || !_pl.isShiftKeyDown()) return;
+    if (String(_sb_ev.hand) !== "MAIN_HAND") return;
     let _p = _srv.persistentData;
     let _clicks = Number(_p.getInt("sb_ae2_clicks")) + 1;
     _p.putInt("sb_ae2_clicks", _clicks);
-    _sb_cmdAe2Status(_srv, _srv.overworld(), _p, _pl, "panel");
+    if (typeof _sb_m5_openNativeTerminal === "function") {
+      _sb_m5_openNativeTerminal(_srv, _pl, "logistics_dock", _sb_ev.block, -1, {});
+    }
     _shouldCancel = true;
   } catch (_eAe2Clk) {}
   if (_shouldCancel) {
@@ -2276,14 +2317,14 @@ function _sb_cmdMinerHub(_srv, _lvl, _p, _pl, _mode) {
 
   let _pwrLv = Number(_p.getInt("sb_power_lv"));
   let _pwrHp = Number(_p.getInt("sb_power_hp"));
-  let _vault = Number(_p.getInt("sb_warchest_copper"));
+  let _vault = (typeof _sb_getUnifiedVaultCopper === "function") ? _sb_getUnifiedVaultCopper(_srv, _p) : Math.max(0, Number(_p.getLong("sb_team_copper") || 0));
   let _balMode = String(_p.getString("sb_pwr_bal_mode") || "balanced");
 
   if (_m === "panel" && _srv && _pl != null) {
     try {
       let _panel = [
-        "§6§l[星殞採礦與電力中樞] §f電廠=Lv" + _pwrLv + "(" + _pwrHp + "%) §f配電=§e" + _balMode,
-        "§7指令: §a/bastion miner_hub boost §7| §e/bastion power_balance industry §7| §b/bastion power_balance defense §7| §d/bastion ae2_ops panel"
+        "§6§l[礦點哨站鑽探與電力中樞] §f電廠=Lv" + _pwrLv + "(" + _pwrHp + "%) §f配電=§e" + _balMode,
+        "§7指令: §a/bastion miner_hub boost §7| §a/bastion mining_outposts §7| §e/bastion power_balance industry §7| §d/bastion ae2_ops panel"
       ];
       for (let _pi = 0; _pi < _panel.length; _pi++) _pl.tell(_panel[_pi]);
     } catch (_ePn) {}
@@ -2294,7 +2335,7 @@ function _sb_cmdMinerHub(_srv, _lvl, _p, _pl, _mode) {
     let _cdSec = Math.max(0, Math.ceil((_cdTick - _tick) / 20));
     _sb_v642_msg(
       _pl,
-      "§b[採礦陣列中樞] §f激勵次數=" + _uses + "｜冷卻=" + _cdSec + "s｜電廠=Lv" + _pwrLv +
+      "§b[礦點哨站鑽探中樞] §f超頻次數=" + _uses + "｜冷卻=" + _cdSec + "s｜電廠=Lv" + _pwrLv +
       " (" + _pwrHp + "%)｜最近=" + (_last || "none")
     );
     return { ok: true, uses: _uses, cdTick: _cdTick, last: _last, pwrLv: _pwrLv };
@@ -2303,23 +2344,40 @@ function _sb_cmdMinerHub(_srv, _lvl, _p, _pl, _mode) {
   let _force = (_m === "force");
   if (!_force && _tick < _cdTick) {
     let _waitSec = Math.ceil((_cdTick - _tick) / 20);
-    _sb_v642_msg(_pl, "§c[採礦陣列中樞] §f超頻激勵冷卻中（剩餘 §e" + _waitSec + "s§f）。");
+    _sb_v642_msg(_pl, "§c[礦點哨站鑽探中樞] §f超頻激勵冷卻中（剩餘 §e" + _waitSec + "s§f）。");
     return { ok: false, uses: _uses, cdTick: _cdTick, last: _last };
+  }
+
+  let _boostedMineOps = 0;
+  if (typeof _sb_buildWarfrontOutpostList === "function") {
+    let _opsMh = _sb_buildWarfrontOutpostList(_p);
+    for (let _mi = 0; _mi < _opsMh.length; _mi++) {
+      let _mo = _opsMh[_mi];
+      if (!_mo || _mo.owner !== "friendly") continue;
+      let _msp = String(_p.getString("sb_wf_spec_" + _mo.idx) || "");
+      if (!_mo.is_mining && _msp !== "mining") continue;
+      let _mlvM = _p.contains("sb_wf_main_lv_" + _mo.idx) ? _p.getInt("sb_wf_main_lv_" + _mo.idx) : Number(_mo.mainLv || 0);
+      if (_mlvM >= 1 && !_mo.ruin_lv0) {
+        let _skM = "sb_op_crate_stock_" + _mo.idx;
+        _p.putInt(_skM, Math.min(8, Math.max(0, _p.getInt(_skM)) + 1));
+        _boostedMineOps++;
+      }
+    }
   }
 
   _uses += 1;
   let _newCd = _tick + 600;
-  let _snap = "pwr=Lv" + _pwrLv + ":" + _pwrHp + "%|bal=" + _balMode + "|wc=" + _vault;
+  let _snap = "pwr=Lv" + _pwrLv + ":" + _pwrHp + "%|bal=" + _balMode + "|mineOps=" + _boostedMineOps + "|wc=" + _vault;
   _p.putInt("sb_minerhub_uses", _uses);
   _p.putInt("sb_minerhub_cd_tick", _newCd);
   _p.putString("sb_minerhub_last", _snap);
 
   _sb_v642_msg(
     _pl,
-    "§a[採礦陣列中樞 #" + _uses + "] §f全礦機採集訊號同步強化｜電廠=Lv" + _pwrLv +
-    " (" + _pwrHp + "%)｜配電=" + _balMode + "｜金庫=§6" + _vault
+    "§a[礦點哨站鑽探中樞 #" + _uses + "] §f全我方礦哨（" + _boostedMineOps + " 座）鑽探機組超頻激勵（待運貨箱 +1，需車隊陸運回基地）｜電廠=Lv" + _pwrLv +
+    " (" + _pwrHp + "%)｜金庫=§6" + _vault
   );
-  return { ok: true, uses: _uses, cdTick: _newCd, last: _snap, vault: _vault };
+  return { ok: true, uses: _uses, cdTick: _newCd, last: _snap, vault: _vault, boostedMineOps: _boostedMineOps };
 }
 
 function _sb_cmdPowerBalance(_srv, _p, _pl, _mode) {
@@ -2346,7 +2404,7 @@ function _sb_cmdProdSummary(_srv, _p, _pl) {
   let _pwrHp = Number(_p.getInt("sb_power_hp"));
   let _bal = String(_p.getString("sb_pwr_bal_mode") || "balanced");
   let _hubUses = Number(_p.getInt("sb_minerhub_uses"));
-  let _vault = Number(_p.getInt("sb_warchest_copper"));
+  let _vault = (typeof _sb_getUnifiedVaultCopper === "function") ? _sb_getUnifiedVaultCopper(_srv, _p) : Math.max(0, Number(_p.getLong("sb_team_copper") || 0));
   let _ae2On = Boolean(_p.getBoolean("sb_ae2_unlocked"));
 
   let _snap = "pwr=Lv" + _pwrLv + ":" + _pwrHp + "%|bal=" + _bal + "|mhub=" + _hubUses + "|ae2=" + (_ae2On ? "1" : "0");
@@ -2599,7 +2657,7 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
   let _tick = Number(_srv.tickCount || 0);
   let _blackout = (_p.getInt("sb_power_blackout_until") > _tick);
   let _wantSrc = (_plv >= 1)
-    ? (_blackout ? "ae2:energy_cell" : "ae2:creative_energy_cell")
+    ? (_blackout ? "ae2:energy_cell" : "ae2:energy_acceptor")
     : "ae2:crystal_resonance_generator";
 
   let _srcBlk = _lvl.getBlock(_bx - 3, _by, _bz);
@@ -2615,6 +2673,12 @@ function _sb_syncAe2PowerFeed(_srv, _lvl, _p, _force) {
   if (_force || _curSrcId !== _wantSrc) {
     _srcBlk.set(_wantSrc);
     _changed = true;
+  }
+  if (_plv >= 1 && !_blackout) {
+    try {
+      let _BrAeSync = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      if (_BrAeSync) _BrAeSync.pushEnergyToAdjacent(_lvl, _bx - 1, _by, _bz, 4, 80000);
+    } catch (_eAeSyncFe) {}
   }
 
   let _driveCells = 0;
@@ -4765,11 +4829,15 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       try {
         _Br.spawnProtectedCrateItem(_lvl, _wx + 0.5, _wy + 0.5, _wz + 0.5, "starfall_bastion:ammo_supply_crate");
         _Br.spawnProtectedCrateItem(_lvl, _wx + 1.2, _wy + 0.5, _wz + 0.5, "starfall_bastion:medical_supply_crate");
-        if (_op.is_mining || _op.isMining) {
-          _Br.spawnProtectedCrateItem(_lvl, _wx - 0.5, _wy + 0.5, _wz + 0.5, "starfall_bastion:refined_alloy_crate");
+        let _dropAlloyCnt = Math.max((_op.is_mining || _op.isMining) ? 1 : 0, Number(_rt.loadedCrates || 0));
+        for (let _da = 0; _da < _dropAlloyCnt; _da++) {
+          _Br.spawnProtectedCrateItem(_lvl, _wx - 0.5 - (_da * 0.6), _wy + 0.5, _wz + 0.5, "starfall_bastion:refined_alloy_crate");
         }
       } catch (_eCrDr) {}
     }
+    _rt.loadedCrates = 0;
+    _rt.loadedTier = 0;
+    _rt.returnLeg = false;
     _rt.prog = 0;
     _srv.tell("§4[補給車隊遭摧毀] §f前哨「§e" + (_op.code || _op.idx) + "§f」車隊" + (_reasonZh || "遇襲擊毀") + "，物資箱已散落於（§e" + Math.floor(_wx) + ", " + Math.floor(_wz) + "§f），預計 §e" + Math.round(_respawnCd / 20) + " 秒§f後由主堡重建發車！");
   };
@@ -5042,22 +5110,87 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       }
     }
 
-    // Advance virtual transit only in TRANSIT_REROUTE
+    // Advance virtual transit only in TRANSIT_REROUTE (outbound HQ -> Outpost, return leg Outpost -> HQ with physical mining crates)
     if (_rt.fsmState === "TRANSIT_REROUTE") {
       _rt.halted = false;
       _rt.sosUntil = 0;
       let _stepProg = (_mode === "background_direct") ? 10 : 8;
-      _rt.prog = Number(_rt.prog || 0) + _stepProg;
-      if (_rt.prog >= 100) {
-        if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
-          try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc3) {}
-          _rt.materialized = false;
+      if (_rt.returnLeg) {
+        _rt.prog = Number(_rt.prog || 100) - _stepProg;
+        if (_rt.prog <= 0) {
+          if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+            try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcRet) {}
+            _rt.materialized = false;
+          }
+          let _haulCnt = Math.max(0, Number(_rt.loadedCrates || 0));
+          let _haulTier = Math.max(1, Math.min(4, Number(_rt.loadedTier || 1)));
+          _rt.prog = 0;
+          _rt.returnLeg = false;
+          _rt.loadedCrates = 0;
+          _rt.loadedTier = 0;
+          _rt.repairSupplies = 32;
+          if (_haulCnt > 0) {
+            let _baseCS = (typeof _sb_getMiningOutpostCrateSpec === "function")
+              ? _sb_getMiningOutpostCrateSpec(_haulTier)
+              : { alloyIngots: 16 * _haulTier, extraItem: null, extraCnt: 0 };
+            let _opSpH = String(_p.getString("sb_wf_spec_" + _op.idx) || "");
+            let _multH = (_p.getBoolean("sb_res_miner_double") ? 2.0 : 1.0) * (_opSpH === "mining" ? 1.5 : 1.0);
+            let _ingPerCrate = Math.max(16, Math.round(Number(_baseCS.alloyIngots || 16) * _multH));
+            let _extrasH = [];
+            if (_baseCS.extraItem && Number(_baseCS.extraCnt || 0) > 0) {
+              _extrasH.push({ id: String(_baseCS.extraItem), count: Math.max(1, Number(_baseCS.extraCnt)) * _haulCnt });
+            }
+            let _gotIng = _sb_m3DepositAlloyCratesToTeamPool(_srv, _lvl, _p, null, {
+              crates: _haulCnt,
+              ingots: _ingPerCrate * _haulCnt,
+              extras: _extrasH
+            });
+            _srv.tell("§a[武裝護衛車隊返抵卸貨] §f自礦點哨站「§e" + (_op.code || _op.idx) + "§f」沿戰備公路押運貨箱 ×" + _haulCnt + " 抵達主基地卸貨區 -> 匯入 B1 中樞倉儲 §e+" + _gotIng + " 精煉合金錠§f！");
+          }
         }
-        _rt.prog = 0;
-        _rt.repairSupplies = 32;
-        let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
-        if (_curUp < 95) {
-          _sb_m3RefillOutpostUpkeep(_srv, _p, _op, Math.min(100, _curUp + 35), "AI 後勤車隊運補");
+      } else {
+        _rt.prog = Number(_rt.prog || 0) + _stepProg;
+        if (_rt.prog >= 100) {
+          let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
+          if (_curUp < 95) {
+            _sb_m3RefillOutpostUpkeep(_srv, _p, _op, Math.min(100, _curUp + 35), "AI 後勤車隊運補");
+          }
+          let _opSpM = String(_p.getString("sb_wf_spec_" + _op.idx) || "");
+          let _stkKeyM = "sb_op_crate_stock_" + _op.idx;
+          let _availCrates = (_op.is_mining || _opSpM === "mining") ? Math.max(0, _p.getInt(_stkKeyM)) : 0;
+          if (_availCrates > 0) {
+            let _takeC = Math.min(2, _availCrates);
+            _p.putInt(_stkKeyM, _availCrates - _takeC);
+            let _cTierM = Math.max(1, _p.getInt("sb_op_crate_tier_" + _op.idx) || Number(_op.mainLv || 1));
+            _rt.returnLeg = true;
+            _rt.loadedCrates = _takeC;
+            _rt.loadedTier = _cTierM;
+            _rt.prog = 92;
+            // Remove up to _takeC physical crate items from the outpost loading pad if loaded so stock matches world entities
+            try {
+              if (_lvl.isLoaded(new _Pos(_ox, _oy, _oz))) {
+                let _ItemEntM = _sb_v070_2_cls("net.minecraft.world.entity.item.ItemEntity");
+                let _padItems = _lvl.getEntitiesOfClass(_ItemEntM, new _AABB(_ox - 12, _oy - 4, _oz - 12, _ox + 12, _oy + 8, _oz + 12));
+                let _remTake = _takeC;
+                for (let _piM = 0; _piM < _padItems.size() && _remTake > 0; _piM++) {
+                  let _ieM = _padItems.get(_piM);
+                  let _stM = _ieM ? _ieM.getItem() : null;
+                  if (_stM && !_stM.isEmpty() && String(_stM.id).indexOf("_crate") !== -1) {
+                    _ieM.discard();
+                    _remTake--;
+                  }
+                }
+              }
+            } catch (_eRmPad) {}
+          } else {
+            if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+              try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc3) {}
+              _rt.materialized = false;
+            }
+            _rt.prog = 0;
+            _rt.returnLeg = false;
+            _rt.repairSupplies = 32;
+          }
         }
       }
     }
@@ -5079,6 +5212,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
   _p.putInt("sb_convoy_halted_count", _haltedCount);
   _sb_m3SaveConvoyState(_p, _st, _radarConvoys);
 
+  let _corLimLog = (typeof _sb_getDistCfg === "function") ? _sb_getDistCfg("frontlineCorridorHalfWidth", 180) : 180;
   if (_Holo && typeof _sb_m2GetFrontlineCorridorDistance !== "function") {
     let _pls = _srv.players;
     for (let _pi = 0; _pi < _pls.size(); _pi++) {
@@ -5086,7 +5220,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       if (!_pl) continue;
       let _dist = Math.sqrt(Math.pow(Number(_pl.x) - _hqX, 2) + Math.pow(Number(_pl.z) - _hqZ, 2));
       try {
-        _Holo.sendCorridorTelemetry(_pl, _dist, _dist <= 180, 180, _haltedCount, -1);
+        _Holo.sendCorridorTelemetry(_pl, _dist, _dist <= _corLimLog, _corLimLog, _haltedCount, -1);
       } catch (_eCt) {}
     }
   }
@@ -5105,7 +5239,8 @@ function _sb_m3TickRemoteHqNightDefense(_srv, _lvl, _p, _now) {
     let _d = Math.sqrt(Math.pow(Number(_pl.x) - _hqX, 2) + Math.pow(Number(_pl.z) - _hqZ, 2));
     if (_d < _minDist) _minDist = _d;
   }
-  if (_minDist <= 180) return;
+  let _corLimRem = (typeof _sb_getDistCfg === "function") ? _sb_getDistCfg("frontlineCorridorHalfWidth", 180) : 180;
+  if (_minDist <= _corLimRem) return;
   let _lastSim = _p.contains("sb_hq_remote_sim_last") ? Number(_p.getLong("sb_hq_remote_sim_last")) : 0;
   if ((_now - _lastSim) < 1200) return; // once per minute while remote at night
   _p.putLong("sb_hq_remote_sim_last", _now);

@@ -172,8 +172,7 @@ public final class StarfallServerHotpaths {
     private static final Set<String> UNDERGROUND_WAVE_TAGS = Set.of(
             "sb_tri_mob",
             "sb_lane_enemy",
-            "sb_cap_defender",
-            "sb_power_saboteur"
+            "sb_cap_defender"
     );
 
     public static final Set<String> ENEMY_FACTION_TAGS = Set.of(
@@ -826,10 +825,16 @@ public final class StarfallServerHotpaths {
 
         int rawDay = Math.max(1, dayNum);
         int threatScore = 0;
+        int overflowPct = 0;
         if (mob.level() != null && mob.level().getServer() != null) {
             CompoundTag kjsPd = getServerKjsPersistentData(mob.level().getServer());
-            if (kjsPd != null && kjsPd.contains("sb_threat_score")) {
-                threatScore = Math.max(0, Math.min(100, kjsPd.getInt("sb_threat_score")));
+            if (kjsPd != null) {
+                if (kjsPd.contains("sb_threat_score")) {
+                    threatScore = Math.max(0, Math.min(100, kjsPd.getInt("sb_threat_score")));
+                }
+                if (kjsPd.contains("sb_horde_overflow_pct")) {
+                    overflowPct = Math.max(0, Math.min(200, kjsPd.getInt("sb_horde_overflow_pct")));
+                }
             }
         }
         // 80% base/outpost/combat threat + 20% day count when sb_threat_score is active
@@ -897,6 +902,16 @@ public final class StarfallServerHotpaths {
         Set<String> tags = mob.getTags();
         boolean isApexOrCitadelBoss = tags != null && (tags.contains("sb_apex_boss") || tags.contains("sb_citadel_boss"));
         boolean firstApply = tags == null || !tags.contains("sb_day_curve_applied");
+
+        // Dynamic horde cap overflow -> convert excess threat count into zombie stats & special/mutant intensity
+        double ov = (d > 3 || threatScore > 0) ? (overflowPct / 100.0) : 0.0;
+        if (ov > 0.0 && !isApexOrCitadelBoss) {
+            hpMult *= (1.0 + ov * (isElite ? 0.60 : 0.45));
+            speedMult *= (1.0 + Math.min(0.22, ov * 0.11));
+            dmgMult *= (1.0 + ov * (isElite ? 0.45 : 0.35));
+            armorAdd += ov * (isElite ? 5.0 : 3.5);
+            kbResAdd = Math.min(0.95, kbResAdd + ov * 0.18);
+        }
 
         if (!isApexOrCitadelBoss) {
             double safeDiff = Math.max(0.5, Math.min(3.0, diffHpMult));
@@ -1012,8 +1027,7 @@ public final class StarfallServerHotpaths {
             boolean isEliteHighlight = isSpecialInfected(ent)
                     || ent.getMaxHealth() >= 80.0f
                     || (tags != null && (tags.contains("sb_apex_boss")
-                    || tags.contains("sb_citadel_boss")
-                    || tags.contains("sb_power_saboteur")));
+                    || tags.contains("sb_citadel_boss")));
             if (isEliteHighlight) {
                 try {
                     ent.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0, false, false));
@@ -2009,7 +2023,7 @@ public final class StarfallServerHotpaths {
             float dmg,
             int maxShots
     ) {
-        if (level == null || lv <= 0) return new int[]{0, 0};
+        if (level == null || lv <= 0 || !powered) return new int[]{0, 0};
         int range = wallR + 18 + lv * 8;
         AABB box = new AABB(cx - range, cy - 12.0, cz - range, cx + range, cy + 44.0, cz + range);
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive);

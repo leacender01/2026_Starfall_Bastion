@@ -859,7 +859,7 @@ public final class StarfallWallPresets {
         for (int r = 0; r < rigs.size(); r++) {
             int[] rc = rigs.get(r);
             if (Math.abs(bx - rc[0]) <= 1 && Math.abs(bz - rc[2]) <= 1 && by >= (rc[1] - 1) && by <= (rc[1] + 3)) {
-                return "露天自動挖礦機";
+                return "礦點哨站鑽探設施";
             }
         }
         for (int o = 0; o < outposts.size(); o++) {

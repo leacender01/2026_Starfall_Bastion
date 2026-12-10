@@ -473,8 +473,8 @@ let _SB_RESEARCH_SPECS = {
     sbKey: "sb_res_miner_double",
     upgradeKey: "res_miner_yield",
     costParts: 2,
-    title: "礦機雙倍產量協議",
-    desc: "全域所有露天鑽礦機每次採集產量 ×2"
+    title: "礦哨雙倍產能協議",
+    desc: "全域所有已奪取礦點哨站鑽探加速且每箱精煉合金產量 ×2"
   },
   turret_overclock: {
     sbKey: "sb_res_turret_overclock",
@@ -899,10 +899,9 @@ function _sb_executeWave2TechUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) 
       return false;
     }
     let _nxt = _cur + 1;
-    let _reqW = _nxt + 1;
     let _reqP = _nxt;
-    if (_wlv < _reqW || _plv < _reqP) {
-      if (_sb_pl) _sb_pl.tell("§c[階級不足] §fEMP 塔 Lv" + _nxt + " 需先建成 §eLv" + _reqW + " 基地＋Lv" + _reqP + " 電網§f！");
+    if (_plv < _reqP) {
+      if (_sb_pl) _sb_pl.tell("§c[階級不足] §fEMP 塔 Lv" + _nxt + " 需先升級至 §eLv" + _reqP + " 電網核心§f！");
       return false;
     }
     let _empZ = _sb_resolveDefenseZoneAnchor(_sb_p, "emp_tower", 16, 0, -31);
@@ -947,10 +946,9 @@ function _sb_executeWave2TechUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) 
       return false;
     }
     let _nxt = _cur + 1;
-    let _reqW = _nxt + 1;
     let _reqP = _nxt;
-    if (_wlv < _reqW || _plv < _reqP) {
-      if (_sb_pl) _sb_pl.tell("§c[階級不足] §f工業精煉廠 Lv" + _nxt + " 需先建成 §eLv" + _reqW + " 基地＋Lv" + _reqP + " 電網§f！");
+    if (_plv < _reqP) {
+      if (_sb_pl) _sb_pl.tell("§c[階級不足] §f工業精煉廠 Lv" + _nxt + " 需先升級至 §eLv" + _reqP + " 電網核心§f！");
       return false;
     }
     let _refZ = _sb_resolveDefenseZoneAnchor(_sb_p, "refinery", -16, 0, -31);
@@ -999,10 +997,9 @@ function _sb_executeWave2TechUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) 
       return false;
     }
     let _nxt = _cur + 1;
-    let _reqW = _nxt + 1;
     let _reqP = _nxt;
-    if (_wlv < _reqW || _plv < _reqP) {
-      if (_sb_pl) _sb_pl.tell("§c[階級不足] §f生體強化穹頂 Lv" + _nxt + " 需先建成 §eLv" + _reqW + " 基地＋Lv" + _reqP + " 電網§f！");
+    if (_plv < _reqP) {
+      if (_sb_pl) _sb_pl.tell("§c[階級不足] §f生體強化穹頂 Lv" + _nxt + " 需先升級至 §eLv" + _reqP + " 電網核心§f！");
       return false;
     }
     let _bioZ = _sb_resolveDefenseZoneAnchor(_sb_p, "biodome", 31, 0, 16);
@@ -1052,10 +1049,9 @@ function _sb_executeWave2TechUpgrade(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_kind) 
       return false;
     }
     let _nxt = _cur + 1;
-    let _reqW = _nxt + 2;
     let _reqP = _nxt + 1;
-    if (_wlv < _reqW || _plv < _reqP) {
-      if (_sb_pl) _sb_pl.tell("§c[階級不足] §f火砲射控雷達 Lv" + _nxt + " 需先建成 §eLv" + _reqW + " 基地＋Lv" + _reqP + " 電網§f！");
+    if (_plv < _reqP) {
+      if (_sb_pl) _sb_pl.tell("§c[階級不足] §f火砲射控雷達 Lv" + _nxt + " 需先升級至 §eLv" + _reqP + " 電網核心§f！");
       return false;
     }
     let _artZ = _sb_resolveDefenseZoneAnchor(_sb_p, "artillery_radar", -16, 0, 31);
@@ -3553,22 +3549,23 @@ function _sb_m2TickCorridorAndTelemetry(_ev) {
     if (String(_pl.level.dimension) !== "minecraft:overworld") continue;
     let _px = Number(_pl.x);
     let _pz = Number(_pl.z);
+    let _corLim = (typeof _sb_getDistCfg === "function") ? _sb_getDistCfg("frontlineCorridorHalfWidth", 180) : 180;
     let _dist = _sb_m2GetFrontlineCorridorDistance(_lvl, _p, _px, _pz);
-    let _inCorridor = (_dist <= 180.0);
+    let _inCorridor = (_dist <= _corLim);
 
     if (_HoloNet) {
       try {
-        _HoloNet.sendCorridorTelemetry(_pl, _dist, _inCorridor, 180, _halted, -1);
+        _HoloNet.sendCorridorTelemetry(_pl, _dist, _inCorridor, _corLim, _halted, -1);
       } catch (_eTel) {}
     }
 
     if (!_inCorridor && !_pl.isCreative()) {
-      // 20-tick Radiation Storm outside 180m
+      // 20-tick Radiation Storm outside frontline corridor
       try {
         _pl.addEffect(new _MEI(_ME.WITHER, 35, 0, true, true));
         _pl.attack(_lvl.damageSources().magic(), 1.0);
         _srv.runCommandSilent("particle minecraft:ash " + _px.toFixed(1) + " " + (Number(_pl.y) + 1.1).toFixed(1) + " " + _pz.toFixed(1) + " 1.2 0.8 1.2 0.02 10");
-        _pl.displayClientMessage(Component.literal("§c§l[180m 戰區輻射風暴] §f距離走廊 §e" + Math.round(_dist) + "m§f（上限 180m）！持續受輻射侵蝕！"), true);
+        _pl.displayClientMessage(Component.literal("§c§l[戰區輻射風暴] §f距離推進走廊 §e" + Math.round(_dist) + "m§f（安全上限 " + _corLim + "m）！持續受輻射侵蝕！"), true);
       } catch (_eRad) {}
 
       // 200-500 tick Elite Ambush outside 180m
@@ -3873,31 +3870,34 @@ function _sb_m5HandleHoloSpur(_sp, _termTypeOrJson, _actionId, _payloadJson, _ou
     return;
   }
 
-  // Validate Phase 0 120m radius restriction
+  // Validate Phase 0 prep lockdown radius restriction
+  let _p0Lim = (typeof _sb_getDistCfg === "function") ? _sb_getDistCfg("prepPhaseLockdownRadius", 120) : 120;
+  let _spurSnapR = (typeof _sb_getDistCfg === "function") ? _sb_getDistCfg("roadSpurSnapRadius", 6) : 6;
+  let _spurSnapScan = Math.max(1, Math.ceil(_spurSnapR));
   let _phase = 0;
   try { _phase = Number(_Store.getPhase()); } catch (_ePh) {}
   if (_phase <= 0 && _p) {
     let _cx = _p.getInt("sb_core_x");
     let _cz = _p.getInt("sb_core_z");
-    if (Math.hypot(_sx - _cx, _sz - _cz) > 120.0 || Math.hypot(_ex - _cx, _ez - _cz) > 120.0) {
-      _sb_m5SendSpurStatus(_sp, "PHASE_LOCKED", "Phase 0 未開放前哨，支線起終點須位於主基地 120m 內！", 0.0, 0, "", _Store);
+    if (Math.hypot(_sx - _cx, _sz - _cz) > _p0Lim || Math.hypot(_ex - _cx, _ez - _cz) > _p0Lim) {
+      _sb_m5SendSpurStatus(_sp, "PHASE_LOCKED", "Phase 0 未開放前哨，支線起終點須位於主基地備戰封鎖範圍（" + _p0Lim + "m）內！", 0.0, 0, "", _Store);
       return;
     }
   }
 
   let _topo = _sb_m5ReadStoreTopology();
 
-  // Snap start tangent if <= 6m of system road or existing spur endpoint
+  // Snap start tangent if within spur snap radius of system road or existing spur endpoint
   let _snapped = false;
   let _snapX = _sx, _snapY = _sy, _snapZ = _sz;
   let _snapSegKey = "";
   let _snapDirX = null, _snapDirZ = null;
-  let _bestSnapDist = 6.01;
+  let _bestSnapDist = _spurSnapR + 0.01;
   try {
-    for (let _dx = -6; _dx <= 6; _dx++) {
-      for (let _dz = -6; _dz <= 6; _dz++) {
+    for (let _dx = -_spurSnapScan; _dx <= _spurSnapScan; _dx++) {
+      for (let _dz = -_spurSnapScan; _dz <= _spurSnapScan; _dz++) {
         let _d = Math.hypot(_dx, _dz);
-        if (_d > 6.0 || _d >= _bestSnapDist) continue;
+        if (_d > _spurSnapR || _d >= _bestSnapDist) continue;
         let _qRaw = String(_Store.queryRoadDeckAt(Math.round(_sx + _dx), Math.round(_sz + _dz)) || "");
         if (_qRaw && _qRaw.charAt(0) === "{") {
           let _qd = JSON.parse(_qRaw);
@@ -3935,7 +3935,7 @@ function _sb_m5HandleHoloSpur(_sp, _termTypeOrJson, _actionId, _payloadJson, _ou
         let _tp = _pts[_pi].tan;
         if (!_ep) continue;
         let _d = Math.hypot(_sx - Number(_ep.x), _sz - Number(_ep.z));
-        if (_d <= 6.0 && _d < _bestSnapDist) {
+        if (_d <= _spurSnapR && _d < _bestSnapDist) {
           _bestSnapDist = _d;
           _snapX = Number(_ep.x);
           _snapY = Number(_ep.y);
@@ -4028,8 +4028,9 @@ function _sb_m5HandleHoloSpur(_sp, _termTypeOrJson, _actionId, _payloadJson, _ou
     let _iz = Math.round(_pt.z);
     _previewCoords.push(_ix + "," + _iy + "," + _iz);
 
-    if (_sb_m2GetFrontlineCorridorDistance(_lvl, _p, _pt.x, _pt.z) > 180.0) {
-      _sb_m5SendSpurStatus(_sp, "OUTSIDE_CORRIDOR", "支線路徑超出補給走廊 180m 邊界！", _arcLen, _alloyCost, _previewCoords.join(";"), _Store);
+    let _corLimSp = (typeof _sb_getDistCfg === "function") ? _sb_getDistCfg("frontlineCorridorHalfWidth", 180) : 180;
+    if (_sb_m2GetFrontlineCorridorDistance(_lvl, _p, _pt.x, _pt.z) > _corLimSp) {
+      _sb_m5SendSpurStatus(_sp, "OUTSIDE_CORRIDOR", "支線路徑超出推進補給走廊安全邊界（" + _corLimSp + "m）！", _arcLen, _alloyCost, _previewCoords.join(";"), _Store);
       return;
     }
     if (_sb_m5CheckSpurStructureCollision(_srv, _lvl, _p, _Store, _topo, _pt.x, _pt.y, _pt.z)) {
@@ -4305,11 +4306,12 @@ function _sb_registerM2Hooks() {
       let _bid = String(_ev.block.id || "");
       if (_sb_m2IsExemptOutsideCorridorBlock(_bid, _ev.block)) return true;
 
+      let _corLimBp = (typeof _sb_getDistCfg === "function") ? _sb_getDistCfg("frontlineCorridorHalfWidth", 180) : 180;
       let _dist = _sb_m2GetFrontlineCorridorDistance(_ev.level, _p, _bx, _bz);
-      if (_dist > 180.0) {
+      if (_dist > _corLimBp) {
         _p.putInt("sb_skybridge_blocked_count", _p.getInt("sb_skybridge_blocked_count") + 1);
         if (typeof _pl.displayClientMessage === "function") {
-          _pl.displayClientMessage(Component.literal("§c[180m 戰線走廊封鎖] 超出補給走廊 180m 禁建（僅限戰術信標／散兵坑箱）！"), true);
+          _pl.displayClientMessage(Component.literal("§c[戰線走廊封鎖] 超出推進補給走廊邊界（" + _corLimBp + "m）禁建（僅限戰術信標／散兵坑箱）！"), true);
         }
         return false;
       }

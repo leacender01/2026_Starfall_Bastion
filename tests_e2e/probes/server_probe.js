@@ -58,7 +58,8 @@ var _E2E_DOMAIN_CHECKS = {
     "v068_2_verify",
     "v071_1_verify",
     "v2_ui_bounds_overlap_verify",
-    "wf5_holo_spur_verify"
+    "wf5_holo_spur_verify",
+    "ui_decouple_and_ime_verify"
   ],
   "verify_warfront_expedition": [
     "v066_2_verify",
@@ -70,7 +71,8 @@ var _E2E_DOMAIN_CHECKS = {
     "wf5_schema_and_contour_verify",
     "wf5_mining_ruins_pois_verify",
     "wf5_3d_roads_clearance_verify",
-    "wf5_phase0_rerolls_relocate_verify"
+    "wf5_phase0_rerolls_relocate_verify",
+    "wf5_boot_pregen_sliced_verify"
   ],
   "verify_playtest_fixes": [
     "v067_1_verify",
@@ -192,6 +194,23 @@ function _e2e_lockCitadelLink(_p) {
   } catch (_eLck) {
     return false;
   }
+}
+
+function _e2e_confirmPhase1Sync(_srv, _lvl, _p, _pl, _Wfs, _TR) {
+  if (!_p) return false;
+  let _phNow = _Wfs ? Number(_Wfs.getPhase()) : Number(_p.getInt("sb_wf_phase"));
+  if (_phNow === 0 || !_p.getBoolean("sb_citadel_built") || !_p.getBoolean("sb_boot_pregen_done")) {
+    if (_Wfs && typeof _Wfs.resetSandTableCooldown === "function") _Wfs.resetSandTableCooldown();
+    if (typeof _sb_confirmPhase1 === "function") {
+      return Boolean(_sb_confirmPhase1(_srv, _lvl, _p, _pl, true));
+    }
+    if (_phNow === 0 && _TR) {
+      let _Act = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork$SandTableActionPayload");
+      _TR.handleSandTableAction(_pl, new _Act("confirm_phase1", "", ""));
+      return true;
+    }
+  }
+  return false;
 }
 
 var _e2e_wf5Phase0State = null;
@@ -434,7 +453,10 @@ function _e2e_collectState(_srv, _lvl) {
     sb_power_lv: Number(_p.getInt("sb_power_lv")),
     sb_power_hp: Number(_p.getInt("sb_power_hp")),
     sb_power_max_hp: Number(_p.getInt("sb_power_max_hp")),
-    sb_power_raid_active: Boolean(_p.getBoolean("sb_power_raid_active")),
+    sb_power_blackout_until: Number(_p.getInt("sb_power_blackout_until")),
+    sb_power_blackout_active: Boolean(Number(_p.getInt("sb_power_blackout_until")) > Number(_srv.tickCount || 0)),
+    sb_ion_storm_active: Boolean(_p.getBoolean("sb_ion_storm_active")),
+    sb_horde_overflow_pct: Number(_p.getInt("sb_horde_overflow_pct") || 0),
     sb_b1_built: Boolean(_p.getBoolean("sb_b1_built")),
     sb_ae2_unlocked: Boolean(_p.getBoolean("sb_ae2_unlocked")),
     sb_citadel_built: Boolean(_p.getBoolean("sb_citadel_built")),
@@ -756,7 +778,7 @@ ServerEvents.commandRegistry(_ev => {
           ok: true,
           lv: _lv,
           unlocked: Boolean(_p.getBoolean("sb_ae2_unlocked")),
-          quantumTransferred: _p.getInt("sb_ae2_quantum_transferred"),
+          cratesDeposited: _p.getInt("sb_hq_alloy_crates_deposited"),
           itemId: _itemId,
           itemCount: _cnt,
           shopCount: _shopCnt
@@ -1307,6 +1329,17 @@ ServerEvents.commandRegistry(_ev => {
         let _turPickupOk = false;
         let _bgMsg = "";
         let _impMsg = "";
+        let _prevPow34 = _p.getInt("sb_power_lv");
+        if (_prevPow34 < 1) _p.putInt("sb_power_lv", 1);
+        let _prevPx34 = _pl ? Number(_pl.x) : 0;
+        let _prevPy34 = _pl ? Number(_pl.y) : 0;
+        let _prevPz34 = _pl ? Number(_pl.z) : 0;
+        if (_pl) {
+          try { _pl.teleportTo(_lvl, _cx + 2.5, _cy + 1.0, _cz + 2.5, Number(_pl.yaw || 0), Number(_pl.pitch || 0)); } catch (_eTp34a) {
+            try { _pl.teleportTo(_cx + 2.5, _cy + 1.0, _cz + 2.5); } catch (_eTp34b) {}
+          }
+          try { _pl.setPos(_cx + 2.5, _cy + 1.0, _cz + 2.5); } catch (_eSp34a) {}
+        }
         try {
           let _TurCls = Java.loadClass("com.entropy.tacz_turrets.turret.TurretEntity");
           let _TurType = Java.loadClass("com.entropy.tacz_turrets.turret.TurretType");
@@ -1316,17 +1349,19 @@ ServerEvents.commandRegistry(_ev => {
           if (_tur && _Bridge34.isPlayerTurret(_tur)) {
             _turEmptyOk = !Boolean(_tur.hasGun());
             _turInfOk = !Boolean(_tur.hasInfiniteAmmo());
-            if (_pl && typeof _sb_buyShopOffer === "function") {
+            if (_pl) {
               _VE34.addBalance(_pl, 400);
               let _tid = Number(_tur.getId());
-              let _bg = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "tur_guns_" + _tid, 0, 1);
-              _bgMsg = String((_bg && _bg.message) || "") + "|hasGun=" + Boolean(_tur.hasGun()) + "|gid=" + String(_Bridge34.getEntityStr(_tur, "sb_tur_gun_id"));
-              _turGunMounted = Boolean(_bg && _bg.ok) && Boolean(_tur.hasGun()) && (String(_Bridge34.getEntityStr(_tur, "sb_tur_gun_id")) === "tacz:glock_17");
-              let _bs1 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "tur_stats_" + _tid, 0, 1);
-              let _bs2 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "tur_stats_" + _tid, 2, 1);
-              _turStatsOk = Boolean(_bs1 && _bs1.ok && _bs2 && _bs2.ok)
-                && Number(_Bridge34.getEntityInt(_tur, "sb_tur_dmg_lv")) >= 1
-                && Number(_Bridge34.getEntityInt(_tur, "sb_tur_aim_lv")) >= 1;
+              let _TR34 = Java.loadClass("com.starfall.bridge.StarfallTerminalRouter");
+              let _Pkt34 = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork$TerminalActionPayload");
+              let _tPos34 = _tur.blockPosition();
+              _TR34.handleTerminalAction(_pl, new _Pkt34("turret_ctrl", "mount_turret_weapon", _tPos34, _tid, '{"entityId":' + _tid + ',"gunId":"tacz:glock_17"}'));
+              _bgMsg = "S20|hasGun=" + Boolean(_tur.hasGun()) + "|gid=" + String(_Bridge34.getEntityStr(_tur, "sb_tur_gun_id"));
+              _turGunMounted = Boolean(_tur.hasGun()) && (String(_Bridge34.getEntityStr(_tur, "sb_tur_gun_id")) === "tacz:glock_17");
+              _TR34.handleTerminalAction(_pl, new _Pkt34("turret_ctrl", "turret_stat_dmg", _tPos34, _tid, '{"entityId":' + _tid + ',"stat":"dmg","nextLv":2}'));
+              _TR34.handleTerminalAction(_pl, new _Pkt34("turret_ctrl", "turret_stat_servo", _tPos34, _tid, '{"entityId":' + _tid + ',"stat":"servo","nextLv":2}'));
+              _turStatsOk = Number(_Bridge34.getEntityInt(_tur, "sb_tur_dmg_lv")) >= 2
+                && Number(_Bridge34.getEntityInt(_tur, "sb_tur_aim_lv")) >= 2;
               if (typeof _sb_syncAllPlacedTurretsPowerAndStats === "function") {
                 _sb_syncAllPlacedTurretsPowerAndStats(_srv, _lvl, _p, Number(_srv.tickCount), true);
               }
@@ -1347,23 +1382,28 @@ ServerEvents.commandRegistry(_ev => {
           }
         } catch (_eTurTest) {
           _turEmptyOk = false;
+        } finally {
+          _p.putInt("sb_power_lv", _prevPow34);
+          if (_pl) {
+            try { _pl.teleportTo(_lvl, _prevPx34, _prevPy34, _prevPz34, Number(_pl.yaw || 0), Number(_pl.pitch || 0)); } catch (_eTp34c) {
+              try { _pl.teleportTo(_prevPx34, _prevPy34, _prevPz34); } catch (_eTp34d) {}
+            }
+            try { _pl.setPos(_prevPx34, _prevPy34, _prevPz34); } catch (_eSp34b) {}
+          }
         }
 
         let _impOk = false;
         let _hpDelta = 0;
-        if (_pl && typeof _sb_buyShopOffer === "function") {
+        if (_pl && typeof _sb_m5_handleTerminal === "function") {
           let _hpBefore = Number(_pl.getMaxHealth());
-          _VE34.addBalance(_pl, 200);
-          let _ri0 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "med_implants", 0, 1);
-          let _ri1 = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "med_implants", 1, 1);
-          let _impCat = (typeof _sb_parseShopOffers === "function") ? _sb_parseShopOffers(_srv, _p, _pl, "med_implants") : null;
-          _impMsg = "offers=" + (_impCat && _impCat.offers ? _impCat.offers.length : -1)
-            + "|ri0=" + (_ri0 ? (_ri0.ok + ":" + _ri0.message) : "null")
-            + "|ri1=" + (_ri1 ? (_ri1.ok + ":" + _ri1.message) : "null");
+          _VE34.addBalance(_pl, 400);
+          let _bpI = _pl.blockPosition();
+          _sb_m5_handleTerminal(_pl, "cybernetics", "upgrade_implant_gun_dmg", '{"slot":"gun_dmg"}', -1, _bpI.x, _bpI.y, _bpI.z);
+          _sb_m5_handleTerminal(_pl, "cybernetics", "upgrade_implant_hp", '{"slot":"max_hp"}', -1, _bpI.x, _bpI.y, _bpI.z);
+          _impMsg = "S09|gun=" + _Bridge34.getEntityInt(_pl, "sb_imp_gun_dmg_lv") + "|hp=" + _Bridge34.getEntityInt(_pl, "sb_imp_hp_lv");
           let _hpAfter = Number(_pl.getMaxHealth());
           _hpDelta = _hpAfter - _hpBefore;
-          _impOk = Boolean(_ri0 && _ri0.ok && _ri1 && _ri1.ok)
-            && Number(_Bridge34.getEntityInt(_pl, "sb_imp_gun_dmg_lv")) >= 1
+          _impOk = Number(_Bridge34.getEntityInt(_pl, "sb_imp_gun_dmg_lv")) >= 1
             && Number(_Bridge34.getEntityInt(_pl, "sb_imp_hp_lv")) >= 1
             && (_hpDelta >= 4.0);
           _Bridge34.setEntityInt(_pl, "sb_imp_gun_dmg_lv", 0);
@@ -2446,17 +2486,19 @@ ServerEvents.commandRegistry(_ev => {
 
 
           if (typeof _sb_cmdWarchest === "function") {
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             let _prevWo = Number(_p.getInt("sb_warchest_ops"));
             let _rDep = _sb_cmdWarchest(_srv, _p, _pl, "force", 150);
-            let _rWdr = _sb_cmdWarchest(_srv, _p, _pl, "withdraw", 50);
+            let _rSpend = _sb_spendTeamOrReserve(_p, 50, false);
+            let _rSplitRejected = _sb_cmdWarchest(_srv, _p, _pl, "withdraw", 50);
             _warchestOk = Boolean(
               _rDep && _rDep.ok &&
-              _rWdr && _rWdr.ok &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 100) &&
-              Number(_p.getInt("sb_warchest_ops")) === (_prevWo + 2)
+              _rSpend === true &&
+              _rSplitRejected && _rSplitRejected.ok === false &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + 100) &&
+              Number(_p.getInt("sb_warchest_ops")) === (_prevWo + 1)
             );
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
             _p.putInt("sb_warchest_ops", _prevWo);
           }
 
@@ -2710,19 +2752,19 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_cmdVaultDiv === "function") {
             let _prevVd = Number(_p.getInt("sb_vault_div_last_day"));
             let _prevVt = Number(_p.getInt("sb_vault_div_total"));
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             _p.putInt("sb_vault_div_last_day", -1);
             let _v1 = _sb_cmdVaultDiv(_srv, _lvl, _p, _pl, "claim");
             let _v2 = _sb_cmdVaultDiv(_srv, _lvl, _p, _pl, "claim");
             _vaultDivOk = Boolean(
               _v1 && _v1.ok && _v1.dividend > 0 &&
               _v2 && (_v2.ok === false) &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + _v1.dividend) &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + _v1.dividend) &&
               Number(_p.getInt("sb_vault_div_total")) === (_prevVt + _v1.dividend)
             );
             _p.putInt("sb_vault_div_last_day", _prevVd);
             _p.putInt("sb_vault_div_total", _prevVt);
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
           }
 
         } catch (_e582) {
@@ -2877,7 +2919,7 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_cmdRepairCredit === "function") {
             let _prevRd = Number(_p.getInt("sb_repair_credit_last_day"));
             let _prevRc = Number(_p.getInt("sb_repair_credit_claims"));
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             let _prevGe = Number(_p.getInt("sb_gate_hp_east"));
             _p.putInt("sb_repair_credit_last_day", -1);
             _p.putInt("sb_gate_hp_east", 80);
@@ -2885,14 +2927,14 @@ ServerEvents.commandRegistry(_ev => {
             let _rc2 = _sb_cmdRepairCredit(_srv, _lvl, _p, _pl, "claim");
             _repairCreditOk = Boolean(
               _rc1 && _rc1.ok &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 35) &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + 35) &&
               Number(_p.getInt("sb_gate_hp_east")) === 90 &&
               _rc2 && (_rc2.ok === false) &&
               Number(_p.getInt("sb_repair_credit_claims")) === (_prevRc + 1)
             );
             _p.putInt("sb_repair_credit_last_day", _prevRd);
             _p.putInt("sb_repair_credit_claims", _prevRc);
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
             _p.putInt("sb_gate_hp_east", _prevGe);
           }
 
@@ -2937,19 +2979,19 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_cmdCmdCrate === "function") {
             let _prevCd = Number(_p.getInt("sb_cmd_crate_last_day"));
             let _prevCc = Number(_p.getInt("sb_cmd_crate_claims"));
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             _p.putInt("sb_cmd_crate_last_day", -1);
             let _cc1 = _sb_cmdCmdCrate(_srv, _lvl, _p, _pl, "claim");
             let _cc2 = _sb_cmdCmdCrate(_srv, _lvl, _p, _pl, "claim");
             _cmdCrateOk = Boolean(
               _cc1 && _cc1.ok &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 20) &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + 20) &&
               _cc2 && (_cc2.ok === false) &&
               Number(_p.getInt("sb_cmd_crate_claims")) === (_prevCc + 1)
             );
             _p.putInt("sb_cmd_crate_last_day", _prevCd);
             _p.putInt("sb_cmd_crate_claims", _prevCc);
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
           }
 
         } catch (_e600) {
@@ -3150,19 +3192,19 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_cmdDefenseStipend === "function") {
             let _prevSd = Number(_p.getInt("sb_def_stipend_last_day"));
             let _prevSc = Number(_p.getInt("sb_def_stipend_claims"));
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             _p.putInt("sb_def_stipend_last_day", -1);
             let _ds1 = _sb_cmdDefenseStipend(_srv, _lvl, _p, _pl, "claim");
             let _ds2 = _sb_cmdDefenseStipend(_srv, _lvl, _p, _pl, "claim");
             _stipendOk = Boolean(
               _ds1 && _ds1.ok &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 25) &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + 25) &&
               _ds2 && (_ds2.ok === false) &&
               Number(_p.getInt("sb_def_stipend_claims")) === (_prevSc + 1)
             );
             _p.putInt("sb_def_stipend_last_day", _prevSd);
             _p.putInt("sb_def_stipend_claims", _prevSc);
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
           }
 
         } catch (_e610) {
@@ -3188,19 +3230,19 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_cmdBossBounty === "function") {
             let _prevBd = Number(_p.getInt("sb_boss_bounty_last_day"));
             let _prevBc = Number(_p.getInt("sb_boss_bounty_claims"));
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             _p.putInt("sb_boss_bounty_last_day", -1);
             let _bb1 = _sb_cmdBossBounty(_srv, _lvl, _p, _pl, "claim");
             let _bb2 = _sb_cmdBossBounty(_srv, _lvl, _p, _pl, "claim");
             _bountyOk = Boolean(
               _bb1 && _bb1.ok &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 30) &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + 30) &&
               _bb2 && (_bb2.ok === false) &&
               Number(_p.getInt("sb_boss_bounty_claims")) === (_prevBc + 1)
             );
             _p.putInt("sb_boss_bounty_last_day", _prevBd);
             _p.putInt("sb_boss_bounty_claims", _prevBc);
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
           }
         } catch (_e611) {
           _err611 = String(_e611);
@@ -3224,19 +3266,19 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_cmdWarChestGrant === "function") {
             let _prevWd = Number(_p.getInt("sb_wc_grant_last_day"));
             let _prevWcCl = Number(_p.getInt("sb_wc_grant_claims"));
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             _p.putInt("sb_wc_grant_last_day", -1);
             let _wg1 = _sb_cmdWarChestGrant(_srv, _lvl, _p, _pl, "claim");
             let _wg2 = _sb_cmdWarChestGrant(_srv, _lvl, _p, _pl, "claim");
             _wcGrantOk = Boolean(
               _wg1 && _wg1.ok &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 45) &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + 45) &&
               _wg2 && (_wg2.ok === false) &&
               Number(_p.getInt("sb_wc_grant_claims")) === (_prevWcCl + 1)
             );
             _p.putInt("sb_wc_grant_last_day", _prevWd);
             _p.putInt("sb_wc_grant_claims", _prevWcCl);
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
           }
         } catch (_e612) {
           _err612 = String(_e612);
@@ -3280,19 +3322,19 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_cmdEndgameKit === "function") {
             let _prevKd = Number(_p.getInt("sb_endgame_kit_last_day"));
             let _prevKc = Number(_p.getInt("sb_endgame_kit_claims"));
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             _p.putInt("sb_endgame_kit_last_day", -1);
             let _ek1 = _sb_cmdEndgameKit(_srv, _lvl, _p, _pl, "claim");
             let _ek2 = _sb_cmdEndgameKit(_srv, _lvl, _p, _pl, "claim");
             _kitOk = Boolean(
               _ek1 && _ek1.ok &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 30) &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + 30) &&
               _ek2 && (_ek2.ok === false) &&
               Number(_p.getInt("sb_endgame_kit_claims")) === (_prevKc + 1)
             );
             _p.putInt("sb_endgame_kit_last_day", _prevKd);
             _p.putInt("sb_endgame_kit_claims", _prevKc);
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
           }
         } catch (_e613) {
           _err613 = String(_e613);
@@ -3336,19 +3378,19 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_cmdVictoryStipend === "function") {
             let _prevVd = Number(_p.getInt("sb_vic_stipend_last_day"));
             let _prevVc = Number(_p.getInt("sb_vic_stipend_claims"));
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             _p.putInt("sb_vic_stipend_last_day", -1);
             let _vs1 = _sb_cmdVictoryStipend(_srv, _lvl, _p, _pl, "claim");
             let _vs2 = _sb_cmdVictoryStipend(_srv, _lvl, _p, _pl, "claim");
             _vicOk = Boolean(
               _vs1 && _vs1.ok &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 35) &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + 35) &&
               _vs2 && (_vs2.ok === false) &&
               Number(_p.getInt("sb_vic_stipend_claims")) === (_prevVc + 1)
             );
             _p.putInt("sb_vic_stipend_last_day", _prevVd);
             _p.putInt("sb_vic_stipend_claims", _prevVc);
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
           }
 
         } catch (_e620) {
@@ -3372,7 +3414,7 @@ ServerEvents.commandRegistry(_ev => {
           if (typeof _sb_cmdDailyClaim === "function") {
             let _prevDd = Number(_p.getInt("sb_daily_all_last_day"));
             let _prevDc = Number(_p.getInt("sb_daily_all_claims"));
-            let _prevWc = Number(_p.getInt("sb_warchest_copper"));
+            let _prevWc = _sb_getUnifiedVaultCopper(_srv, _p);
             let _pN = Number(_p.getInt("sb_gate_hp_north"));
             let _pS = Number(_p.getInt("sb_gate_hp_south"));
             let _pE = Number(_p.getInt("sb_gate_hp_east"));
@@ -3382,13 +3424,13 @@ ServerEvents.commandRegistry(_ev => {
             let _d2 = _sb_cmdDailyClaim(_srv, _lvl, _p, _pl, "claim");
             _dailyOk = Boolean(
               _d1 && _d1.ok &&
-              Number(_p.getInt("sb_warchest_copper")) === (_prevWc + 80) &&
+              _sb_getUnifiedVaultCopper(_srv, _p) === (_prevWc + 80) &&
               _d2 && (_d2.ok === false) &&
               Number(_p.getInt("sb_daily_all_claims")) === (_prevDc + 1)
             );
             _p.putInt("sb_daily_all_last_day", _prevDd);
             _p.putInt("sb_daily_all_claims", _prevDc);
-            _p.putInt("sb_warchest_copper", _prevWc);
+            _sb_setUnifiedVaultCopper(_srv, _p, _prevWc);
             _p.putInt("sb_gate_hp_north", _pN);
             _p.putInt("sb_gate_hp_south", _pS);
             _p.putInt("sb_gate_hp_east", _pE);
@@ -3705,7 +3747,7 @@ ServerEvents.commandRegistry(_ev => {
             let _rAe = _sb_cmdAe2Power(_srv, _lvl, _p, _pl, "force");
             _aePowerOk = Boolean(
               _rAe && _rAe.ok && _rAe.res && _rAe.res.ok &&
-              _rAe.res.sourceBlock === "ae2:creative_energy_cell" &&
+              _rAe.res.sourceBlock === "ae2:energy_acceptor" &&
               _rAe.res.cellBlock === "ae2:dense_energy_cell" &&
               Number(_p.getInt("sb_ae2_power_syncs")) >= (_prevSyncs + 1)
             );
@@ -4450,23 +4492,16 @@ ServerEvents.commandRegistry(_ev => {
             let _prevBench = Boolean(_p.getBoolean("sb_early_ammo_bench"));
             let _prevBenchLv = Number(_p.getInt("sb_early_ammo_lv"));
             try {
-              _p.putInt("sb_wall_lv", 0);
+              _p.putInt("sb_wall_lv", 1);
               _p.putBoolean("sb_early_med_tent", false);
               _p.putInt("sb_early_med_lv", 0);
               _p.putBoolean("sb_early_watch_radar", false);
               _p.putInt("sb_early_radar_lv", 0);
-              let _ce0 = (_sb_getCategoryShop(_p, "core_expand", _pl).recipes || []).join("\n");
-              _p.putInt("sb_wall_lv", 1);
               _p.putBoolean("sb_early_barbed_ring", false);
               _p.putBoolean("sb_early_ammo_bench", false);
               _p.putInt("sb_early_ammo_lv", 0);
-              let _ce1 = (_sb_getCategoryShop(_p, "core_expand", _pl).recipes || []).join("\n");
-              let _hasShops = (
-                _ce0.indexOf("early_med_tent") >= 0 &&
-                _ce0.indexOf("early_watch_radar") >= 0 &&
-                _ce1.indexOf("early_barbed_ring") >= 0 &&
-                _ce1.indexOf("early_ammo_bench") >= 0
-              );
+              let _qmPure = (_sb_getCategoryShop(_p, "qm_ammo", _pl).recipes || []).join("\n");
+              let _hasShops = (_qmPure.length > 0 && _qmPure.indexOf("sb_upgrade") === -1 && _sb_getCategoryShop(_p, "med_potions", _pl) != null);
               let _builtMed = _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, "early_med_tent");
               let _builtRad = _sb_executeV0702Upgrade(_srv, _lvl, _p, _pl, "early_watch_radar");
               let _sum702 = _sb_getV0702Summary();
@@ -4515,19 +4550,17 @@ ServerEvents.commandRegistry(_ev => {
         try {
 
           if (typeof _sb_getCategoryShop === "function") {
-            let _ceShop = _sb_getCategoryShop(_p, "core_expand", _pl);
-            let _cgShop = _sb_getCategoryShop(_p, "core_gates", _pl);
-            let _ceJoin = (_ceShop && _ceShop.recipes) ? _ceShop.recipes.join("\n") : "";
-            let _cgJoin = (_cgShop && _cgShop.recipes) ? _cgShop.recipes.join("\n") : "";
-            let _hasCleanLabels = (
-              _ceShop && String(_ceShop.title || "").indexOf("核心擴建") >= 0 &&
-              _ceShop.recipes && _ceShop.recipes.length > 0 &&
-              (_p.getInt("sb_wall_lv") < 1 || _cgJoin.indexOf("repair_all_base") >= 0)
-            );
-            let _ceTitle = String(_ceShop && _ceShop.title ? _ceShop.title : "");
-            let _hasStageCue = (_ceTitle.indexOf("(可建") >= 0 || _ceTitle.indexOf("下一步") >= 0 || _ceTitle.indexOf("已達擴建") >= 0 || _ceTitle.indexOf("圍牆滿級") >= 0 || _ceTitle.indexOf("基地擴建滿級") >= 0 || _ceTitle.indexOf("前置:") >= 0);
-            _earlyAndRepairShopOk = Boolean(_hasCleanLabels && _ceTitle.indexOf("celestech:") === -1 && _hasStageCue);
-            if (!_earlyAndRepairShopOk) _err703 += "shop=" + String(_ceShop ? _ceShop.title : "") + " n=" + (_ceShop && _ceShop.recipes ? _ceShop.recipes.length : -1) + " cg=" + (_cgJoin.indexOf("repair_all_base") >= 0) + " ";
+            let _pureCats = ["qm_ammo", "gs_guns", "eng_fort", "ha_weapons", "arm_iron", "tech_ores", "med_potions", "veh_ground"];
+            let _allPure = true;
+            for (let _pci = 0; _pci < _pureCats.length; _pci++) {
+              let _shC = _sb_getCategoryShop(_p, _pureCats[_pci], _pl);
+              let _jC = (_shC && _shC.recipes) ? _shC.recipes.join("\n") : "";
+              if (!_shC || !_shC.recipes || _shC.recipes.length === 0 || _jC.indexOf("sb_upgrade") >= 0 || String(_shC.title || "").indexOf("celestech:") >= 0) {
+                _allPure = false;
+                _err703 += "bad_cat=" + _pureCats[_pci] + " ";
+              }
+            }
+            _earlyAndRepairShopOk = _allPure;
           }
 
           if (typeof _sb_buildWarfrontOutpostList === "function") {
@@ -4573,7 +4606,7 @@ ServerEvents.commandRegistry(_ev => {
             _zhNamesOk = (_bad711.length === 0) && String(_sb_zhItemName("minecraft:raw_iron")) === "粗鐵"
               && (typeof _sb_diffZh === "function") && String(_sb_diffZh("apocalypse")).indexOf("末日") === 0
               && (typeof _sb_turTypeZh === "function") && String(_sb_turTypeZh("scrap")) === "廢鐵"
-              && (typeof _sb_emptyShopHint === "function") && String(_sb_emptyShopHint("core_gates", _p)).length > 10;
+              && (typeof _sb_emptyShopHint === "function") && String(_sb_emptyShopHint("gs_sell", _p)).length > 10;
             if (!_zhNamesOk) _err711 += "bad=" + _bad711.join(",") + " ";
           } else {
             _err711 += "no_zhItemName ";
@@ -4675,7 +4708,11 @@ ServerEvents.commandRegistry(_ev => {
 
       if (_action === "v035_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
-        // D: Orbital drop pod + AE2 auto fabricator
+        let _prevPaused35 = _p.getBoolean("sb_paused");
+        let _prevPow35 = _p.getInt("sb_power_lv");
+        _p.putBoolean("sb_paused", false);
+        if (_prevPow35 < 1) _p.putInt("sb_power_lv", 1);
+        // D: Orbital drop pod + AE2 auto fabricator + zero creative/quantum block verification across AE2 Tiers 1..3
         let _dropPodOk = false;
         let _ae2FabOk = false;
         try {
@@ -4683,36 +4720,73 @@ ServerEvents.commandRegistry(_ev => {
             let _dpRes = _sb_callOrbitalDropPod(_srv, _lvl, _p, _pl, "here", true);
             _dropPodOk = Boolean(_dpRes && _dpRes.ok && Number(_p.getInt("sb_ct_droppod_count")) >= 1);
           }
+          if (!_p.getBoolean("sb_ae2_unlocked") && typeof _sb_buildB1AE2Room === "function") {
+            _sb_buildB1AE2Room(_srv, _lvl, _p);
+            _p.putBoolean("sb_ae2_unlocked", true);
+            if (_p.getInt("sb_ae2_lv") < 1) _p.putInt("sb_ae2_lv", 1);
+          }
+          let _noQuantumOrCreative = true;
+          if (typeof _sb_upgradeAe2Tier === "function") {
+            let _prevAeLv35 = _p.getInt("sb_ae2_lv");
+            if (_prevAeLv35 < 2) _sb_upgradeAe2Tier(_srv, _lvl, _p, _pl, 2);
+            if (_p.getInt("sb_ae2_lv") < 3) _sb_upgradeAe2Tier(_srv, _lvl, _p, _pl, 3);
+            let _b1chk = (typeof _sb_getZoneAnchor === "function")
+              ? _sb_getZoneAnchor(_p, "b1_ae2", -1, -6, -6)
+              : { x: _p.getInt("sb_core_x") - 1, y: _p.getInt("sb_core_y") - 6, z: _p.getInt("sb_core_z") - 6 };
+            for (let _ax35 = -4; _ax35 <= 2; _ax35++) {
+              for (let _ay35 = 0; _ay35 <= 3; _ay35++) {
+                let _bid35 = String(_lvl.getBlock(_b1chk.x + _ax35, _b1chk.y + _ay35, _b1chk.z).id || "");
+                if (_bid35 === "ae2:creative_energy_cell" || _bid35 === "ae2:quantum_ring" || _bid35 === "ae2:quantum_link") {
+                  _noQuantumOrCreative = false;
+                }
+              }
+            }
+          }
           if (typeof _sb_ae2InsertItem === "function" && typeof _sb_tickAe2AutoFabricator === "function") {
             _sb_ae2InsertItem(_lvl, _p, "minecraft:iron_ingot", 16);
             _sb_ae2InsertItem(_lvl, _p, "minecraft:coal", 8);
             let _fabRes = _sb_tickAe2AutoFabricator(_srv, _lvl, _p, Number(_srv.tickCount), true);
-            _ae2FabOk = Boolean(_fabRes && _fabRes.ok && Number(_fabRes.fabTotal) >= 1 && Number(_fabRes.stockPlates) >= 1);
+            _ae2FabOk = Boolean(_noQuantumOrCreative && _fabRes && _fabRes.ok && Number(_fabRes.fabTotal) >= 1 && Number(_fabRes.stockPlates) >= 1);
           }
         } catch (_eD35) {}
 
-        // E: Outpost tactical specializations (bunker, medbay, ae2_hub)
+        // E: Outpost tactical specializations (bunker, medbay, mining, motor_depot; ae2_hub retired) + Convoy return-leg crate haul
         let _specOk = false;
         try {
           let _ops35 = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
           let _op35 = null;
+          let _tempClaimed35 = false;
+          let _prevOwner35 = "";
+          let _prevBuilt35 = false;
           for (let _i35 = 0; _i35 < _ops35.length; _i35++) {
             if (_ops35[_i35].owner === "friendly" && _p.getBoolean("sb_wf_built_" + _ops35[_i35].idx)) {
               _op35 = _ops35[_i35];
               break;
             }
           }
+          if (!_op35 && _ops35.length > 0) {
+            _op35 = _ops35[0];
+            _tempClaimed35 = true;
+            _prevOwner35 = String(_p.getString("sb_wf_owner_" + _op35.idx) || _op35.owner || "enemy");
+            _prevBuilt35 = Boolean(_p.getBoolean("sb_wf_built_" + _op35.idx));
+            _p.putString("sb_wf_owner_" + _op35.idx, "friendly");
+            _p.putBoolean("sb_wf_built_" + _op35.idx, true);
+          }
           if (_op35 && typeof _sb_applyOutpostSpec === "function") {
             let _prevHasMain35 = _p.contains("sb_wf_main_lv_" + _op35.idx);
             let _prevMain35 = _p.getInt("sb_wf_main_lv_" + _op35.idx);
+            let _prevStock35 = _p.getInt("sb_op_crate_stock_" + _op35.idx);
+            let _prevDep35 = _p.getInt("sb_hq_alloy_crates_deposited");
+            let _prevAlloy35 = _p.getInt("sb_team_alloy");
             _p.putInt("sb_wf_main_lv_" + _op35.idx, 1);
             let _rLow = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "bunker", _op35.idx, true);
             _p.putInt("sb_wf_main_lv_" + _op35.idx, 2);
+            let _rRetired = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "ae2_hub", _op35.idx, true);
             let _rB = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "bunker", _op35.idx, true);
             let _rM = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "medbay", _op35.idx, true);
-            let _rA = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "ae2_hub", _op35.idx, true);
+            let _rD = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "motor_depot", _op35.idx, true);
             let _rB2 = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "bunker", _op35.idx, true);
-            let _rA2 = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "ae2_hub", _op35.idx, true);
+            let _rMn = _sb_applyOutpostSpec(_srv, _lvl, _p, _pl, "mining", _op35.idx, true);
             let _noDupeTur = true;
             try {
               let _AABB35 = _sb_cls("net.minecraft.world.phys.AABB");
@@ -4725,8 +4799,54 @@ ServerEvents.commandRegistry(_ev => {
               }
               _noDupeTur = (_tCnt35 <= 2);
             } catch (_eTur35) {}
-            _specOk = Boolean((!_rLow || !_rLow.ok) && _rB && _rB.ok && _rM && _rM.ok && _rA && _rA.ok && _rB2 && _rB2.ok && _rA2 && _rA2.ok && _noDupeTur && String(_p.getString("sb_wf_spec_" + _op35.idx)) === "ae2_hub");
+            // Verify physical road convoy return-leg pickup & HQ B1 AE2 / alloy deposit (Mechanism #7)
+            let _convoyHaulOk = true;
+            if (typeof _sb_m3TickDualModeConvoys === "function") {
+              let _savedCvJson = String(_p.getString("sb_convoy_state_json") || "");
+              _p.putInt("sb_op_crate_stock_" + _op35.idx, 2);
+              _p.putString("sb_convoy_state_json", JSON.stringify({
+                routes: [{
+                  opIdx: _op35.idx,
+                  fsmState: "TRANSIT_REROUTE",
+                  prog: 96,
+                  returnLeg: false,
+                  halted: false,
+                  sosUntil: 0,
+                  respawnAt: 0,
+                  repairSupplies: 32,
+                  materialized: false
+                }]
+              }));
+              // Tick 1: reaches prog >= 100, loads 2 crates from mining outpost, starts returnLeg (prog = 92)
+              _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops35, Number(_srv.tickCount) + 500);
+              let _afterPickStock = _p.getInt("sb_op_crate_stock_" + _op35.idx);
+              // Advance returnLeg all the way back to HQ (prog <= 0)
+              for (let _ci35 = 1; _ci35 <= 14; _ci35++) {
+                _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops35, Number(_srv.tickCount) + 500 + _ci35 * 20);
+              }
+              _convoyHaulOk = Boolean(
+                _afterPickStock === 0 &&
+                _p.getInt("sb_hq_alloy_crates_deposited") >= (_prevDep35 + 2) &&
+                _p.getInt("sb_team_alloy") > _prevAlloy35
+              );
+              _p.putString("sb_convoy_state_json", _savedCvJson);
+              _p.putInt("sb_op_crate_stock_" + _op35.idx, _prevStock35);
+            }
+            let _mineStatusOk = (typeof _sb_cmdMiningOutpostsStatus === "function")
+              ? Boolean(_sb_cmdMiningOutpostsStatus(_srv, _lvl, _p, _pl).ok)
+              : false;
+            _specOk = Boolean(
+              (!_rLow || !_rLow.ok) &&
+              (!_rRetired || !_rRetired.ok) &&
+              _rB && _rB.ok && _rM && _rM.ok && _rD && _rD.ok && _rB2 && _rB2.ok && _rMn && _rMn.ok &&
+              _noDupeTur && _convoyHaulOk && _mineStatusOk &&
+              String(_p.getString("sb_wf_spec_" + _op35.idx)) === "mining"
+            );
             if (_prevHasMain35) _p.putInt("sb_wf_main_lv_" + _op35.idx, _prevMain35);
+            if (_tempClaimed35) {
+              _p.putString("sb_wf_owner_" + _op35.idx, _prevOwner35);
+              _p.putBoolean("sb_wf_built_" + _op35.idx, _prevBuilt35);
+            }
           }
         } catch (_eE35) {}
 
@@ -4786,6 +4906,8 @@ ServerEvents.commandRegistry(_ev => {
           }
         } catch (_eG35) {}
 
+        _p.putBoolean("sb_paused", _prevPaused35);
+        _p.putInt("sb_power_lv", _prevPow35);
         _e2e_reply(_ctx, {
           ok: Boolean(_dropPodOk && _ae2FabOk && _specOk && _vehRearmOk && _missileInterceptOk && _weatherPowerOk && _clarityOk),
           dropPodOk: _dropPodOk,
@@ -4843,7 +4965,7 @@ ServerEvents.commandRegistry(_ev => {
           }
         } catch (_eAa36) {}
 
-        // 3. Shops include M18 smoke + vehicle_rearm dynamic offer & execution
+        // 3. Shops include M18 smoke + physical vehicle maintenance items (zero retired sb_upgrade dummy items) + _sb_cmdVehicleRearm execution
         let _shopSmokeOk = false;
         let _shopRearmOfferOk = false;
         let _dynRearmOk = false;
@@ -4854,15 +4976,22 @@ ServerEvents.commandRegistry(_ev => {
             let _qmTxt = (_qm && _qm.recipes) ? _qm.recipes.join("\n") : "";
             let _vhTxt = (_vh && _vh.recipes) ? _vh.recipes.join("\n") : "";
             _shopSmokeOk = _qmTxt.indexOf("superbwarfare:m18_smoke_grenade") >= 0 && _qmTxt.indexOf("superbwarfare:rgo_grenade") >= 0;
-            _shopRearmOfferOk = _vhTxt.indexOf('sb_upgrade:"vehicle_rearm"') >= 0;
+            _shopRearmOfferOk = (
+              _vhTxt.indexOf("fcp:rearm_station") >= 0 &&
+              _vhTxt.indexOf("starfall_bastion:repair_hammer") >= 0 &&
+              _vhTxt.indexOf("superbwarfare:charging_station") >= 0 &&
+              _vhTxt.indexOf("sb_upgrade") < 0
+            );
           }
-          if (typeof _sb_executeDynamicUpgrade === "function" && _pl) {
+          if (typeof _sb_cmdVehicleRearm === "function" && _pl) {
             let _v36r = _lvl.createEntity("superbwarfare:lav_150");
             if (_v36r) {
               _v36r.setPosition(Number(_pl.x) + 3.0, Number(_pl.y), Number(_pl.z) + 3.0);
               _v36r.spawn();
               _v36r.setHealth(Math.max(1.0, Number(_v36r.getMaxHealth()) * 0.5));
-              let _rDr = _sb_executeDynamicUpgrade(_srv, _lvl, _p, _pl, "vehicle_rearm");
+              let _VE36 = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
+              _VE36.addBalance(_pl, 25);
+              let _rDr = _sb_cmdVehicleRearm(_srv, _lvl, _p, _pl, false);
               _dynRearmOk = Boolean(_rDr && _rDr.ok && Number(_v36r.getHealth()) >= Number(_v36r.getMaxHealth()) * 0.99);
               try { _v36r.discard(); } catch (_eDVr) {}
             }
@@ -4904,16 +5033,42 @@ ServerEvents.commandRegistry(_ev => {
 
         let _buyDynOk = false;
         try {
-          if (typeof _sb_buyShopOffer === "function" && _pl) {
+          if (typeof _sb_buyShopOffer === "function" && typeof _sb_cmdVehicleRearm === "function" && _pl) {
             let _v37 = _lvl.createEntity("superbwarfare:lav_150");
             if (_v37) {
               _v37.setPosition(Number(_pl.x) + 3.0, Number(_pl.y), Number(_pl.z) + 3.0);
               _v37.spawn();
               _v37.setHealth(Math.max(1.0, Number(_v37.getMaxHealth()) * 0.5));
               let _VE37 = _sb_cls("com.starfall.bridge.StarfallVirtualEconomy");
-              _VE37.addBalance(_pl, 25);
+              _VE37.addBalance(_pl, 40);
+              let _cntHam37 = function () {
+                let _c = 0;
+                if (!_pl.inventory) return 0;
+                for (let _si = 0; _si < 36; _si++) {
+                  let _st = _pl.inventory.getItem(_si);
+                  if (_st && !_st.isEmpty() && String(_st.id) === "starfall_bastion:repair_hammer") _c += Number(_st.count || 1);
+                }
+                return _c;
+              };
+              let _savedSlot35 = _pl.inventory ? _pl.inventory.getItem(35).copy() : null;
+              if (_pl.inventory) _pl.inventory.setItem(35, Item.of("minecraft:air"));
+              let _hamBefore37 = _cntHam37();
               let _bRes = _sb_buyShopOffer(_srv, _lvl, _p, _pl, "veh_heavy", 0, 1);
-              _buyDynOk = Boolean(_bRes && _bRes.ok && Number(_v37.getHealth()) >= Number(_v37.getMaxHealth()) * 0.99);
+              let _hamAfter37 = _cntHam37();
+              if (_pl.inventory) {
+                if (_hamAfter37 > _hamBefore37) {
+                  for (let _s37 = 35; _s37 >= 0; _s37--) {
+                    let _st37 = _pl.inventory.getItem(_s37);
+                    if (_st37 && !_st37.isEmpty() && String(_st37.id) === "starfall_bastion:repair_hammer") {
+                      _pl.inventory.setItem(_s37, Item.of("minecraft:air"));
+                      break;
+                    }
+                  }
+                }
+                if (_savedSlot35 && !_savedSlot35.isEmpty()) _pl.inventory.setItem(35, _savedSlot35);
+              }
+              let _rRes37 = _sb_cmdVehicleRearm(_srv, _lvl, _p, _pl, false);
+              _buyDynOk = Boolean(_bRes && _bRes.ok && _rRes37 && _rRes37.ok && Number(_v37.getHealth()) >= Number(_v37.getMaxHealth()) * 0.99);
               try { _v37.discard(); } catch (_eD37) {}
             }
           }
@@ -7631,8 +7786,30 @@ ServerEvents.commandRegistry(_ev => {
             let _hpL = Number(_zLate.getMaxHealth());
             let _atkE = Number(_zEarly.getAttribute(_Attributes.ATTACK_SPEED).getValue());
             let _atkL = Number(_zLate.getAttribute(_Attributes.ATTACK_SPEED).getValue());
+            // 3b. Dynamic horde cap overflow attribute boost regression check
+            let _zOv = _lvl.createEntity("minecraft:zombie");
+            let _overflowBoostOk = true;
+            if (_zOv) {
+              _zOv.setPos(_cx + 15, _cy + 1, _cz + 12);
+              _zOv.addTag("sb_e2e_r2_tmp");
+              _zOv.spawn();
+              _cleanZ(_zOv);
+              _p.putInt("sb_horde_overflow_pct", 100);
+              _HP.applyDayMobCurve(_zOv, 35, 1.0, false);
+              _p.putInt("sb_horde_overflow_pct", 0);
+              _spawnedTemp.push(_zOv);
+              let _hpOv = Number(_zOv.getMaxHealth());
+              let _spdOv = Number(_zOv.getAttribute(_Attributes.MOVEMENT_SPEED).getValue());
+              let _armOv = Number(_zOv.getAttribute(_Attributes.ARMOR).getValue());
+              let _armBaseL = Number(_zLate.getAttribute(_Attributes.ARMOR).getValue());
+              _overflowBoostOk = Boolean(_hpOv > _hpL && _spdOv > _spdL && _armOv > _armBaseL);
+              if (!_overflowBoostOk) {
+                _err += "overflowBoost={hpOv:" + _hpOv + ",hpL:" + _hpL + ",spdOv:" + _spdOv.toFixed(3) + ",armOv:" + _armOv + "} ";
+              }
+            }
             // v2.0 monotonic speed contract: Day 1-3 is 0.85..0.95x (no snail crawl <0.80x) and Day 10 & Day 35 scale monotonically
             _curveOk = Boolean(
+              _overflowBoostOk &&
               _spdE >= (_spdBaseE * 0.80) &&
               _spdE <= (_spdBaseE * 0.98) &&
               _spdMid >= _spdE &&
@@ -9515,10 +9692,34 @@ ServerEvents.commandRegistry(_ev => {
           _hqPolygonOk = Boolean(_insideHq && !_outsideHq && Array.isArray(_SB_HOOKS.postHqBuild) && _p.contains("sb_patrol_waypoints_json"));
           if (!_hqPolygonOk) _err += "hqPoly={inside:" + _insideHq + ",outside:" + _outsideHq + "} ";
 
-          // 4. Progressive roads + power capacity & zero HQ raid while at front
+          // 4. Progressive roads + power capacity & pure grid disaster dual-track recovery (zero saboteurs)
           _roadsOk = Boolean(Array.isArray(_SB_HOOKS.buildRoadSegment) && typeof _sb_getWarfrontLaneRoutes === "function");
-          _powerRaidOk = Boolean(_p.contains("sb_power_lv") && _p.contains("sb_power_hp") && _p.contains("sb_power_max_kw") && _p.contains("sb_power_raid_active") && !_p.getBoolean("sb_power_raid_active"));
-          if (!_powerRaidOk) _err += "power={lv:" + _p.contains("sb_power_lv") + ",hp:" + _p.contains("sb_power_hp") + ",maxKw:" + _p.contains("sb_power_max_kw") + ",raid:" + _p.getBoolean("sb_power_raid_active") + "} ";
+          let _prevBoM2 = _p.getInt("sb_power_blackout_until");
+          let _prevIonM2 = _p.getBoolean("sb_ion_storm_active");
+          let _prevWsM2 = String(_p.getString("sb_weather_state") || "calm");
+          if (typeof _sb_startWeatherDisaster === "function") {
+            _sb_startWeatherDisaster(_srv, _lvl, _p, "ion_storm", 1200, true);
+          }
+          let _boTriggered = (_p.getInt("sb_power_blackout_until") > Number(_srv.tickCount || 0));
+          let _manualRecovered = false;
+          if (typeof _sb_repairPowerPlant === "function") {
+            _sb_repairPowerPlant(_srv, _lvl, _p, null);
+            _manualRecovered = (_p.getInt("sb_power_blackout_until") === 0);
+          }
+          if (typeof _sb_startWeatherDisaster === "function") {
+            _sb_startWeatherDisaster(_srv, _lvl, _p, _prevWsM2, 0, false);
+          }
+          _p.putInt("sb_power_blackout_until", _prevBoM2);
+          _p.putBoolean("sb_ion_storm_active", _prevIonM2);
+          _powerRaidOk = Boolean(
+            _p.contains("sb_power_lv") &&
+            _p.contains("sb_power_hp") &&
+            _p.contains("sb_power_max_kw") &&
+            typeof _sb_damagePowerPlant === "undefined" &&
+            _boTriggered &&
+            _manualRecovered
+          );
+          if (!_powerRaidOk) _err += "power={lv:" + _p.contains("sb_power_lv") + ",bo:" + _boTriggered + ",rec:" + _manualRecovered + "} ";
         } catch (_eM2) {
           _err += String(_eM2);
         }
@@ -9989,10 +10190,8 @@ ServerEvents.commandRegistry(_ev => {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _WfsB = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
         let _TRB = _sb_cls("com.starfall.bridge.StarfallTerminalRouter");
-        if (_WfsB && Number(_WfsB.getPhase()) === 0 && _TRB) {
-          let _ActB = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork$SandTableActionPayload");
-          if (typeof _WfsB.resetSandTableCooldown === "function") _WfsB.resetSandTableCooldown();
-          _TRB.handleSandTableAction(_pl, new _ActB("confirm_phase1", "", ""));
+        if (_WfsB && (Number(_WfsB.getPhase()) === 0 || !_p.getBoolean("sb_citadel_built") || !_p.getBoolean("sb_boot_pregen_done"))) {
+          _e2e_confirmPhase1Sync(_srv, _lvl, _p, _pl, _WfsB, _TRB);
         }
         try { _lvl.setDayTime(4000); } catch (_eDtB) {}
         if (!_p.getBoolean("sb_started") && typeof _sb_cmdStart === "function") {
@@ -10190,7 +10389,6 @@ ServerEvents.commandRegistry(_ev => {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         _p.putBoolean("sb_started", true);
         _p.putBoolean("sb_paused", false);
-        _p.putBoolean("sb_power_raid_active", true);
         _srv.runCommandSilent("bossbar add starfall:vqa2_hud_test \"§b星殞防線狀態測試 (VQA 2.0)\"");
         _srv.runCommandSilent("bossbar set starfall:vqa2_hud_test players @a");
         _srv.runCommandSilent("bossbar set starfall:vqa2_hud_test value 78");
@@ -10625,7 +10823,59 @@ ServerEvents.commandRegistry(_ev => {
           _err += String(_eV2B);
           _interiorClearOk = false;
         }
-        let _okV2B = Boolean(_singlePipelineOk && _noCrossroadOk && _interiorClearOk && _cornersGroundedOk && _doorToRoadOk);
+        let _b3SlotWallOk = false;
+        try {
+          let _zonesB3 = JSON.parse(String(_p.getString("sb_base_zones_json") || "{}"));
+          let _hasConsoleAndDock = Boolean(_zonesB3 && _zonesB3.power_grid_emergency_console && _zonesB3.hq_cargo_unload_dock);
+          let _pcBlk = _zonesB3 && _zonesB3.power_grid_emergency_console
+            ? String(_lvl.getBlock(_zonesB3.power_grid_emergency_console.x, _zonesB3.power_grid_emergency_console.y, _zonesB3.power_grid_emergency_console.z).id || "")
+            : "";
+          let _consolePlacedOk = (_pcBlk === "celestech:security_console" || _pcBlk === "minecraft:lectern");
+
+          // Verify independent directional wall & gate upgrade without touching other directions
+          let _prevWN = _p.getInt("sb_wall_lv_north"), _prevWS = _p.getInt("sb_wall_lv_south");
+          let _prevGE = _p.getInt("sb_gate_lv_east"), _prevGW = _p.getInt("sb_gate_lv_west");
+          let _prevMedSlot = _p.getInt("sb_slot_lv_medbay");
+          _p.putInt("sb_wall_lv_north", 2);
+          _p.putInt("sb_wall_lv_south", 2);
+          _p.putInt("sb_gate_lv_east", 1);
+          _p.putInt("sb_gate_lv_west", 1);
+          _p.putInt("sb_slot_lv_medbay", 0);
+          let _wUpOk = _sb_executeUpgrade(_srv, _lvl, _p, _pl, "wall_dir:north");
+          let _gUpOk = _sb_executeUpgrade(_srv, _lvl, _p, _pl, "gate_dir:east");
+          let _sUpOk = _sb_executeUpgrade(_srv, _lvl, _p, _pl, "slot_upg:medbay");
+          let _indepOk = (
+            _wUpOk && _p.getInt("sb_wall_lv_north") === 3 && _p.getInt("sb_wall_lv_south") === 2 &&
+            _sb_getDirBreachScale(_p, "north") < _sb_getDirBreachScale(_p, "south") &&
+            _gUpOk && _p.getInt("sb_gate_lv_east") === 2 && _p.getInt("sb_gate_lv_west") === 1 &&
+            _sb_getDirGateMaxHp(_p, "east") === 320 && _sb_getDirGateMaxHp(_p, "west") === 120 &&
+            _sUpOk && _p.getInt("sb_slot_lv_medbay") >= 1
+          );
+          _p.putInt("sb_wall_lv_north", _prevWN);
+          _p.putInt("sb_wall_lv_south", _prevWS);
+          _p.putInt("sb_gate_lv_east", _prevGE);
+          _p.putInt("sb_gate_lv_west", _prevGW);
+          _p.putInt("sb_slot_lv_medbay", _prevMedSlot);
+          _sb_syncBaseSlotsJson(_p);
+
+          // Verify zero creative blocks inside HQ core & helipad bounds
+          let _creativeLeak = 0;
+          let _chkCoords = [
+            [_cx - 3, _cy + 9, _cz - 5],
+            [_zonesB3.helipad ? _zonesB3.helipad.x + 7 : (_cx - 19), _zonesB3.helipad ? _zonesB3.helipad.y - 1 : (_cy - 1), _zonesB3.helipad ? _zonesB3.helipad.z - 6 : (_cz + 27)]
+          ];
+          for (let _ci = 0; _ci < _chkCoords.length; _ci++) {
+            let _cid = String(_lvl.getBlock(_chkCoords[_ci][0], _chkCoords[_ci][1], _chkCoords[_ci][2]).id || "");
+            if (_cid.indexOf("creative_") !== -1) _creativeLeak++;
+          }
+          _b3SlotWallOk = Boolean(_hasConsoleAndDock && _consolePlacedOk && _indepOk && _creativeLeak === 0);
+          if (!_b3SlotWallOk) {
+            _err += "b3={consoleDock:" + _hasConsoleAndDock + ",pcBlk:" + _pcBlk + ",indep:" + _indepOk + ",creLeak:" + _creativeLeak + "} ";
+          }
+        } catch (_eB3) {
+          _err += "b3Ex=" + String(_eB3) + " ";
+        }
+        let _okV2B = Boolean(_singlePipelineOk && _noCrossroadOk && _interiorClearOk && _cornersGroundedOk && _doorToRoadOk && _b3SlotWallOk);
         _e2e_reply(_ctx, {
           ok: _okV2B,
           singlePipelineOk: _singlePipelineOk,
@@ -10633,6 +10883,7 @@ ServerEvents.commandRegistry(_ev => {
           interiorClearOk: _interiorClearOk,
           cornersGroundedOk: _cornersGroundedOk,
           doorToRoadOk: _doorToRoadOk,
+          b3SlotWallOk: _b3SlotWallOk,
           err: _err
         });
         return 1;
@@ -11524,6 +11775,237 @@ ServerEvents.commandRegistry(_ev => {
         return 1;
       }
 
+      if (_action === "v2_fixed_patrol_and_dock_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _err = "";
+        let _npcCountsOk = false;
+        let _zeroWallClipOk = false;
+        let _zeroFloatingOk = false;
+        let _waypointsOk = false;
+        let _docksClearOk = false;
+        let _prevAmbientCap = Number(_p.getInt("sb_ambient_crew_count") || 4);
+        let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
+        let _op0 = (_ops && _ops.length > 0) ? _ops[0] : null;
+        let _prevOwn0 = _op0 ? String(_p.getString("sb_wf_owner_" + _op0.idx) || _op0.owner || "enemy") : "enemy";
+        let _prevLv0 = _op0 ? Number(_p.getInt("sb_wf_main_lv_" + _op0.idx) || 1) : 1;
+        let _prevSpec0 = _op0 ? String(_p.getString("sb_wf_spec_" + _op0.idx) || "") : "";
+        let _detail = {};
+        try {
+          let _cx = _p.getInt("sb_core_x"), _cy = _p.getInt("sb_core_y"), _cz = _p.getInt("sb_core_z");
+          _p.putBoolean("sb_gunsmith_unlocked", true);
+          _p.putBoolean("sb_engineer_unlocked", true);
+          _p.putBoolean("sb_medic_unlocked", true);
+          _p.putBoolean("sb_tech_trader_unlocked", true);
+          _p.putBoolean("sb_heavy_arms_unlocked", true);
+          _p.putBoolean("sb_vehicle_unlocked", true);
+          if (Number(_p.getInt("sb_wall_lv") || 0) < 2 && typeof _sb_buildBaseCompoundV2 === "function") {
+            _p.putInt("sb_core_lv", 2);
+            _p.putInt("sb_gate_lv", 2);
+            _p.putBoolean("sb_b1_built", true);
+            _sb_buildBaseCompoundV2(_srv, _lvl, _p, 2);
+          }
+          let _rNow = Math.max(40, Number(_p.getInt("sb_base_outer_r") || 48));
+          _p.putInt("sb_ambient_crew_count", 8);
+          if (typeof _sb_ensureCoreTerminal === "function") _sb_ensureCoreTerminal(_srv, _lvl, _p);
+          if (typeof _sb_ensureQuartermaster === "function") _sb_ensureQuartermaster(_srv, _lvl, _p);
+          if (typeof _sb_ensureGunsmithNpc === "function") _sb_ensureGunsmithNpc(_srv, _lvl, _p);
+          if (typeof _sb_ensureEngineer === "function") _sb_ensureEngineer(_srv, _lvl, _p);
+          if (typeof _sb_ensureVehicleDealer === "function") _sb_ensureVehicleDealer(_srv, _lvl, _p);
+          if (typeof _sb_ensureTechTrader === "function") _sb_ensureTechTrader(_srv, _lvl, _p);
+          if (typeof _sb_ensureHeavyArms === "function") _sb_ensureHeavyArms(_srv, _lvl, _p);
+          if (typeof _sb_ensureMedicTrader === "function") _sb_ensureMedicTrader(_srv, _lvl, _p);
+          if (typeof _sb_ensureArmorer === "function") _sb_ensureArmorer(_srv, _lvl, _p);
+          if (typeof _sb_ensureBaseGuards === "function") _sb_ensureBaseGuards(_srv, _lvl, _p);
+          if (typeof _sb_m5_syncHqMechanismsAndStaff === "function") {
+            _sb_m5_syncHqMechanismsAndStaff(_srv, _lvl, _p, Number(_p.getInt("sb_wall_lv") || 5), _rNow);
+          }
+
+          let _BPf = Java.loadClass("net.minecraft.core.BlockPos");
+          let _isSuffocAt = function (_x, _y, _z) {
+            let _pos = new _BPf(Math.floor(_x), Math.floor(_y), Math.floor(_z));
+            let _bs = _lvl.getBlockState(_pos);
+            return Boolean(_bs && _bs.isSuffocating(_lvl, _pos));
+          };
+          let _hasFloorSupport = function (_x, _y, _z) {
+            let _bx = Math.floor(_x), _by = Math.floor(_y), _bz = Math.floor(_z);
+            for (let _dy = 0; _dy >= -2; _dy--) {
+              let _id = String(_lvl.getBlock(_bx, _by + _dy, _bz).id || "minecraft:air");
+              if (_id !== "minecraft:air" && _id !== "minecraft:cave_air" && _id !== "minecraft:void_air") {
+                return true;
+              }
+            }
+            return false;
+          };
+
+          let _fixedRoleTags = [
+            "sb_core_terminal", "sb_officer_npc", "sb_ambient_crew", "sb_base_guard",
+            "sb_quartermaster", "sb_gunsmith", "sb_engineer", "sb_vehicle_dealer",
+            "sb_tech_trader", "sb_heavy_arms", "sb_medic_trader", "sb_armorer"
+          ];
+          let _cmdCnt = 0, _officerCnt = 0, _ambientCnt = 0, _guardCnt = 0, _totalChecked = 0;
+          let _clipSamples = [], _floatSamples = [];
+          let _itE = _lvl.getAllEntities().iterator();
+          while (_itE.hasNext()) {
+            let _e = _itE.next();
+            if (!_e || !_e.isAlive()) continue;
+            let _matchedTag = "";
+            for (let _ti = 0; _ti < _fixedRoleTags.length; _ti++) {
+              let _tg = _fixedRoleTags[_ti];
+              if ((_e.tags && _e.tags.contains(_tg)) || (_e.persistentData && _e.persistentData.getBoolean(_tg))) {
+                _matchedTag = _tg;
+                break;
+              }
+            }
+            if (!_matchedTag) continue;
+            // Skip warfront lane combat AI & personal follow hired guards (out of V1 fixed-patrol scope)
+            if (_e.tags && (_e.tags.contains("sb_lane_friendly") || _e.tags.contains("sb_lane_enemy") || _e.tags.contains("sb_hired_guard"))) {
+              continue;
+            }
+            let _ex = Number(_e.getX()), _ey = Number(_e.getY()), _ez = Number(_e.getZ());
+            if (Math.hypot(_ex - _cx, _ez - _cz) > (_rNow + 32)) continue;
+            _totalChecked++;
+            if (_matchedTag === "sb_core_terminal") _cmdCnt++;
+            else if (_matchedTag === "sb_ambient_crew") _ambientCnt++;
+            else if (_matchedTag === "sb_base_guard") _guardCnt++;
+            else _officerCnt++;
+
+            let _footClip = _isSuffocAt(_ex, _ey + 0.1, _ez);
+            let _headClip = _isSuffocAt(_ex, _ey + 1.5, _ez);
+            if (_footClip || _headClip) {
+              let _bFoot = String(_lvl.getBlock(Math.floor(_ex), Math.floor(_ey + 0.1), Math.floor(_ez)).id || "");
+              let _bHead = String(_lvl.getBlock(Math.floor(_ex), Math.floor(_ey + 1.5), Math.floor(_ez)).id || "");
+              if (_clipSamples.length < 8) {
+                _clipSamples.push(_matchedTag + "@(" + Math.floor(_ex) + "," + Math.floor(_ey) + "," + Math.floor(_ez) + " foot=" + _bFoot + ",head=" + _bHead + ")");
+              }
+            }
+            if (!_hasFloorSupport(_ex, _ey, _ez)) {
+              if (_floatSamples.length < 8) {
+                _floatSamples.push(_matchedTag + "@(" + Math.floor(_ex) + "," + Math.floor(_ey) + "," + Math.floor(_ez) + ")");
+              }
+            }
+          }
+          _npcCountsOk = (_cmdCnt >= 1 && _officerCnt >= 8 && _ambientCnt >= 4 && _guardCnt >= 4);
+          _zeroWallClipOk = (_clipSamples.length === 0);
+          _zeroFloatingOk = (_floatSamples.length === 0);
+          if (!_npcCountsOk) _err += "npcCounts={cmd:" + _cmdCnt + ",officers:" + _officerCnt + ",ambient:" + _ambientCnt + ",guards:" + _guardCnt + "} ";
+          if (!_zeroWallClipOk) _err += "wallClips=" + JSON.stringify(_clipSamples) + " ";
+          if (!_zeroFloatingOk) _err += "floating=" + JSON.stringify(_floatSamples) + " ";
+
+          // Materialize op0 as Lv2 specialized mining outpost to verify outpost patrol waypoints & crate loading dock
+          let _opDockOk = true;
+          if (_op0 && typeof _sb_materializeWarfrontOutpost === "function") {
+            let _ox = Math.floor(Number(_op0.x)), _oz = Math.floor(Number(_op0.z));
+            _srv.runCommandSilent("forceload add " + (_ox - 32) + " " + (_oz - 32) + " " + (_ox + 32) + " " + (_oz + 32));
+            for (let _cxO = (_ox - 32) >> 4; _cxO <= (_ox + 32) >> 4; _cxO++) {
+              for (let _czO = (_oz - 32) >> 4; _czO <= (_oz + 32) >> 4; _czO++) {
+                try { _lvl.getChunk(_cxO, _czO); } catch (_eCo2) {}
+              }
+            }
+            _p.putString("sb_wf_owner_" + _op0.idx, "friendly");
+            _op0.owner = "friendly";
+            _p.putInt("sb_wf_main_lv_" + _op0.idx, 2);
+            _p.putString("sb_wf_spec_" + _op0.idx, "mining");
+            _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op0, true);
+            let _oyM = _p.contains("sb_wf_y_" + _op0.idx) ? Number(_p.getInt("sb_wf_y_" + _op0.idx)) : 64;
+            if (typeof _sb_m5_postOutpostBuild === "function") {
+              _sb_m5_postOutpostBuild(_srv, _lvl, _p, _op0, _oyM, 2);
+            }
+            // Check mining outpost loading dock / approach clearance (+4, +4) & gate bearings
+            let _mxD = _ox + 4, _mzD = _oz + 4;
+            if (_isSuffocAt(_mxD, _oyM + 1, _mzD) || _isSuffocAt(_mxD, _oyM + 2, _mzD) || !_hasFloorSupport(_mxD, _oyM, _mzD)) {
+              _opDockOk = false;
+              _err += "mineDockBlocked@(" + _mxD + "," + _oyM + "," + _mzD + ") ";
+            }
+          }
+
+          // Audit all HQ & Outpost patrol waypoints in sb_patrol_waypoints_json
+          let _wpRaw = String(_p.getString("sb_patrol_waypoints_json") || "{}");
+          let _wpObj = JSON.parse(_wpRaw);
+          let _hqWps = Array.isArray(_wpObj.hq) ? _wpObj.hq : [];
+          let _opMap = (_wpObj.outposts && typeof _wpObj.outposts === "object") ? _wpObj.outposts : {};
+          let _opKeys = Object.keys(_opMap);
+          let _wpBad = [];
+          for (let _wi = 0; _wi < _hqWps.length; _wi++) {
+            let _w = _hqWps[_wi];
+            let _wx = Array.isArray(_w) ? Number(_w[0]) : Number(_w.x);
+            let _wy = Array.isArray(_w) ? Number(_w[1]) : Number(_w.y);
+            let _wz = Array.isArray(_w) ? Number(_w[2]) : Number(_w.z);
+            if (_isSuffocAt(_wx, _wy + 1, _wz) || !_hasFloorSupport(_wx, _wy, _wz)) {
+              _wpBad.push("hq#" + _wi + "@(" + _wx + "," + _wy + "," + _wz + ")");
+            }
+          }
+          let _opWpCnt = 0;
+          for (let _oki = 0; _oki < _opKeys.length; _oki++) {
+            let _arr = _opMap[_opKeys[_oki]];
+            if (!Array.isArray(_arr)) continue;
+            for (let _oi = 0; _oi < _arr.length; _oi++) {
+              let _ow = _arr[_oi];
+              let _oxW = Array.isArray(_ow) ? Number(_ow[0]) : Number(_ow.x);
+              let _oyW = Array.isArray(_ow) ? Number(_ow[1]) : Number(_ow.y);
+              let _ozW = Array.isArray(_ow) ? Number(_ow[2]) : Number(_ow.z);
+              _opWpCnt++;
+              if (_isSuffocAt(_oxW, _oyW + 1, _ozW) || !_hasFloorSupport(_oxW, _oyW, _ozW)) {
+                _wpBad.push("op" + _opKeys[_oki] + "#" + _oi + "@(" + _oxW + "," + _oyW + "," + _ozW + ")");
+              }
+            }
+          }
+          _waypointsOk = (_hqWps.length >= 5 && _opWpCnt >= 4 && _wpBad.length === 0);
+          if (!_waypointsOk) _err += "waypoints={hq:" + _hqWps.length + ",op:" + _opWpCnt + ",bad:" + JSON.stringify(_wpBad) + "} ";
+
+          // Check HQ Cargo Unload Dock 3-block vehicle clearance
+          let _zonesD = JSON.parse(String(_p.getString("sb_base_zones_json") || "{}"));
+          let _hqDock = _zonesD.hq_cargo_unload_dock;
+          let _hqDockOk = false;
+          if (_hqDock) {
+            let _dx = Math.floor(Number(_hqDock.x)), _dy = Math.floor(Number(_hqDock.y)), _dz = Math.floor(Number(_hqDock.z));
+            let _head1 = !_isSuffocAt(_dx, _dy + 1, _dz);
+            let _head2 = !_isSuffocAt(_dx, _dy + 2, _dz);
+            let _head3 = !_isSuffocAt(_dx, _dy + 3, _dz);
+            let _flr = _hasFloorSupport(_dx, _dy, _dz);
+            _hqDockOk = Boolean(_head1 && _head2 && _head3 && _flr);
+            if (!_hqDockOk) {
+              _err += "hqDockBlocked@(" + _dx + "," + _dy + "," + _dz + " h1=" + _head1 + ",h2=" + _head2 + ",h3=" + _head3 + ",flr=" + _flr + ") ";
+            }
+          } else {
+            _err += "missing_hq_cargo_unload_dock ";
+          }
+          _docksClearOk = Boolean(_hqDockOk && _opDockOk);
+          _detail = {
+            checkedNpcs: _totalChecked,
+            commander: _cmdCnt,
+            officers: _officerCnt,
+            ambientCrew: _ambientCnt,
+            baseGuards: _guardCnt,
+            hqWaypoints: _hqWps.length,
+            outpostWaypoints: _opWpCnt
+          };
+        } catch (_eFp) {
+          _err += "ex=" + String(_eFp);
+        } finally {
+          _p.putInt("sb_ambient_crew_count", _prevAmbientCap);
+          if (_op0 && typeof _sb_materializeWarfrontOutpost === "function") {
+            _p.putString("sb_wf_owner_" + _op0.idx, _prevOwn0);
+            _op0.owner = _prevOwn0;
+            _p.putInt("sb_wf_main_lv_" + _op0.idx, _prevLv0);
+            _p.putString("sb_wf_spec_" + _op0.idx, _prevSpec0);
+            if (typeof _sb_invalidateWarfrontCaches === "function") _sb_invalidateWarfrontCaches();
+            try { _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _op0, true); } catch (_eRstF) {}
+          }
+        }
+        let _okFp = Boolean(_npcCountsOk && _zeroWallClipOk && _zeroFloatingOk && _waypointsOk && _docksClearOk);
+        _e2e_reply(_ctx, {
+          ok: _okFp,
+          npcCountsOk: _npcCountsOk,
+          zeroWallClipOk: _zeroWallClipOk,
+          zeroFloatingOk: _zeroFloatingOk,
+          waypointsOk: _waypointsOk,
+          docksClearOk: _docksClearOk,
+          detail: _detail,
+          err: _err
+        });
+        return 1;
+      }
+
       if (_action === "v2_ui_bounds_overlap_verify") {
         let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
         let _err = "";
@@ -11551,11 +12033,25 @@ ServerEvents.commandRegistry(_ev => {
             let _stSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "sand_table", -1)));
             let _qmSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "quartermaster", -1)));
             let _grSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "garage", -1)));
+            let _pgSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "power_grid", -1)));
+            let _cdSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "cardinal_defense", -1)));
+            let _msSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "missile_silo", -1)));
+            let _osSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "orbital_shipyard", -1)));
+            let _mfSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "mffs_shield", -1)));
+            let _drSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "drone_radar", -1)));
+            let _scSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "stellar_cannon", -1)));
+            let _spSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "outer_support", -1)));
+            let _mdSnap = JSON.parse(String(_TR.buildLiveSnapshotJson(_pl, "mine_dock", 0)));
             _snapshotSchemaOk = Boolean(
               ("upkeepPct" in _opSnap) && ("specBranch" in _opSnap) && ("outpostLv" in _opSnap) &&
               ("mffsLv" in _stSnap) && ("unlockedTechs" in _stSnap) &&
               ("alloyStock" in _qmSnap) && ("techCoreStock" in _qmSnap) &&
-              ("activeTrucks" in _grSnap) && ("activeTanks" in _grSnap)
+              ("activeTrucks" in _grSnap) && ("activeTanks" in _grSnap) &&
+              ("powerBlackout" in _pgSnap) && ("blackoutRemainSec" in _pgSnap) &&
+              ("sector" in _cdSnap) && ("sectorWallLv" in _cdSnap) &&
+              ("siloTier" in _msSnap) && ("shipyardLv" in _osSnap) &&
+              ("shieldMaxHp" in _mfSnap) && ("droneLv" in _drSnap) &&
+              ("cannonBuilt" in _scSnap) && ("padLv" in _spSnap) && ("drillTier" in _mdSnap)
             );
           }
           if (!_snapshotSchemaOk) _err += "snapshotSchemaMissing ";
@@ -11565,6 +12061,72 @@ ServerEvents.commandRegistry(_ev => {
         }
         let _okUi = Boolean(_classesOk && _snapshotSchemaOk && _clientCfgOk);
         _e2e_reply(_ctx, { ok: _okUi, classesOk: _classesOk, snapshotSchemaOk: _snapshotSchemaOk, err: _err });
+        return 1;
+      }
+
+      if (_action === "ui_decouple_and_ime_verify") {
+        let _err = "";
+        let _filesOk = false;
+        let _trOk = false;
+        let _imeOk = false;
+        let _jarOk = false;
+        let _ImeNorm = _sb_cls("com.starfall.bridge.StarfallTextNormalizer");
+        try {
+          let _themeRaw = _ImeNorm ? String(_ImeNorm.readUiContentFile("theme_and_layouts.json") || "") : "";
+          let _textsRaw = _ImeNorm ? String(_ImeNorm.readUiContentFile("ui_texts.json") || "") : "";
+          let _tutsRaw = _ImeNorm ? String(_ImeNorm.readUiContentFile("tutorials_and_guides.json") || "") : "";
+          let _scRaw = _ImeNorm ? String(_ImeNorm.readUiContentFile("server_copywriting.json") || "") : "";
+          let _theme = _themeRaw ? JSON.parse(_themeRaw) : null;
+          let _texts = _textsRaw ? JSON.parse(_textsRaw) : null;
+          let _tuts = _tutsRaw ? JSON.parse(_tutsRaw) : null;
+          let _sc = _scRaw ? JSON.parse(_scRaw) : null;
+          _filesOk = Boolean(
+            _theme && _theme.colors && _theme.colors.accent &&
+            _texts && _texts.control_terminal && String(_texts.control_terminal.tab_tutorials) === "教學手冊" &&
+            _tuts && Array.isArray(_tuts.cards) && _tuts.cards.length >= 5 &&
+            _sc && _sc.phase && _sc.phase.pregen_done
+          );
+          if (!_filesOk) _err += "uiContentFilesInvalid ";
+        } catch (_eF) {
+          _err += "files:" + _eF + " ";
+        }
+        try {
+          if (typeof _sb_reloadUiCopyCache === "function") _sb_reloadUiCopyCache(true);
+          let _trMsg = (typeof _sb_tr === "function") ? String(_sb_tr("phase.confirm_phase1_sliced", "fallback")) : "";
+          let _tutArr = (typeof _sb_tutorialLines === "function") ? _sb_tutorialLines("server_tutorials.wall_tutorial_lines", []) : [];
+          let _guideFmt = (typeof _sb_tutorialLines === "function") ? _sb_tutorialLines("server_tutorials.guide_lines", []) : [];
+          _trOk = Boolean(_trMsg.indexOf("Phase 1") !== -1 && Array.isArray(_tutArr) && _tutArr.length >= 4 && Array.isArray(_guideFmt) && _guideFmt.length >= 5);
+          if (!_trOk) _err += "trOrTutInvalid ";
+        } catch (_eT) {
+          _err += "tr:" + _eT + " ";
+        }
+        try {
+          if (_ImeNorm && typeof _ImeNorm.normalizeInsertedText === "function") {
+            let _n1 = String(_ImeNorm.normalizeInsertedText("／ｂａｓｔｉｏｎ　ｓｔａｒｔ", ""));
+            let _n2 = String(_ImeNorm.normalizeInsertedText("１２３ＡＢＣ", ""));
+            let _n3 = String(_ImeNorm.normalizeInsertedText("中文測試，保留標點！", ""));
+            _imeOk = (_n1 === "/bastion start" && _n2 === "123ABC" && _n3 === "中文測試，保留標點！");
+          }
+          if (!_imeOk) _err += "imeNormalizeFail ";
+        } catch (_eI) {
+          _err += "ime:" + _eI + " ";
+        }
+        try {
+          let _reqE = [
+            "com/starfall/bridge/StarfallTextNormalizer.class",
+            "com/starfall/bridge/client/StarfallImeGuardClient.class",
+            "com/starfall/bridge/client/StarfallUiContent.class",
+            "com/starfall/bridge/mixin/EditBoxImeMixin.class",
+            "com/starfall/bridge/mixin/KeyboardHandlerImeMixin.class"
+          ];
+          _jarOk = Boolean(_ImeNorm);
+          for (let _ri = 0; _ri < _reqE.length && _jarOk; _ri++) {
+            if (!_ImeNorm.hasSidecarEntry(_reqE[_ri])) { _jarOk = false; _err += "missJar:" + _reqE[_ri] + " "; }
+          }
+        } catch (_eJ) {
+          _err += "jar:" + _eJ + " ";
+        }
+        _e2e_reply(_ctx, { ok: Boolean(_filesOk && _trOk && _imeOk && _jarOk), filesOk: _filesOk, trOk: _trOk, imeOk: _imeOk, jarOk: _jarOk, err: _err });
         return 1;
       }
 
@@ -13134,11 +13696,9 @@ ServerEvents.commandRegistry(_ev => {
         let _TRt = _sb_cls("com.starfall.bridge.StarfallTerminalRouter");
         _srv.runCommandSilent("time set 6000");
         _srv.runCommandSilent("weather clear");
-        if (_Wfs && Number(_Wfs.getPhase()) === 0 && _TRt) {
+        if (_Wfs && (Number(_Wfs.getPhase()) === 0 || !_p.getBoolean("sb_citadel_built"))) {
           try {
-            let _ActT = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork$SandTableActionPayload");
-            if (typeof _Wfs.resetSandTableCooldown === "function") _Wfs.resetSandTableCooldown();
-            _TRt.handleSandTableAction(_pl, new _ActT("confirm_phase1", "", ""));
+            _e2e_confirmPhase1Sync(_srv, _lvl, _p, _pl, _Wfs, _TRt);
           } catch (_ePh1Tun) {}
         }
         if (typeof _sb_ensureWarfrontLaneSegments === "function" && typeof _sb_buildWarfrontOutpostList === "function") {
@@ -13249,11 +13809,9 @@ ServerEvents.commandRegistry(_ev => {
         let _TRr = _sb_cls("com.starfall.bridge.StarfallTerminalRouter");
         _srv.runCommandSilent("time set 6000");
         _srv.runCommandSilent("weather clear");
-        if (_Wfs && Number(_Wfs.getPhase()) === 0 && _TRr) {
+        if (_Wfs && (Number(_Wfs.getPhase()) === 0 || !_p.getBoolean("sb_citadel_built"))) {
           try {
-            let _ActR = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork$SandTableActionPayload");
-            if (typeof _Wfs.resetSandTableCooldown === "function") _Wfs.resetSandTableCooldown();
-            _TRr.handleSandTableAction(_pl, new _ActR("confirm_phase1", "", ""));
+            _e2e_confirmPhase1Sync(_srv, _lvl, _p, _pl, _Wfs, _TRr);
           } catch (_ePh1Rb) {}
         }
         let _opsRb = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
@@ -13408,6 +13966,191 @@ ServerEvents.commandRegistry(_ev => {
           _srv.runCommandSilent("tp " + String(_pl.scoreboardName) + " " + _cam.x + " " + _cam.y + " " + _cam.z + " " + _cam.yaw + " " + _cam.pitch);
         }
         _e2e_reply(_ctx, { ok: true });
+        return 1;
+      }
+
+      if (_action === "wf5_boot_pregen_sliced_verify") {
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _subStep = String(_a2 || "").trim().toLowerCase();
+        let _Wfs = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
+        let _TR = _sb_cls("com.starfall.bridge.StarfallTerminalRouter");
+        if (!_Wfs || typeof _sb_confirmPhase1 !== "function" || typeof _sb_tickBootPregenPipeline !== "function") {
+          _e2e_reply(_ctx, { ok: false, error: "missing_pregen_apis" });
+          return 1;
+        }
+        let _initState = function () {
+          if (Number(_Wfs.getPhase()) === 0) {
+            _e2e_confirmPhase1Sync(_srv, _lvl, _p, _pl, _Wfs, _TR);
+          }
+          let _topo = (typeof _sb_wfGetCachedTopo === "function") ? _sb_wfGetCachedTopo() : null;
+          let _ctxWf = (_topo && typeof _sb_wfGetSpatialContext === "function") ? _sb_wfGetSpatialContext(_topo, _p) : null;
+          let _pickedChunks = [];
+          if (_ctxWf && _ctxWf.chunks) {
+            let _allKeys = Object.keys(_ctxWf.chunks);
+            for (let _ki = 0; _ki < _allKeys.length; _ki++) {
+              let _chK = _ctxWf.chunks[_allKeys[_ki]];
+              if (_chK && _chK.hasTunOrPort) {
+                _pickedChunks.push({ cx: _chK.cx, cz: _chK.cz, mask: Number(_Wfs.getChunkPassMask(_chK.cx, _chK.cz) || 0) });
+                if (_pickedChunks.length >= 2) break;
+              }
+            }
+            for (let _ki2 = 0; _ki2 < _allKeys.length && _pickedChunks.length < 4; _ki2++) {
+              let _chK2 = _ctxWf.chunks[_allKeys[_ki2]];
+              if (!_chK2) continue;
+              let _dup = false;
+              for (let _pj = 0; _pj < _pickedChunks.length; _pj++) {
+                if (_pickedChunks[_pj].cx === _chK2.cx && _pickedChunks[_pj].cz === _chK2.cz) { _dup = true; break; }
+              }
+              if (!_dup) _pickedChunks.push({ cx: _chK2.cx, cz: _chK2.cz, mask: Number(_Wfs.getChunkPassMask(_chK2.cx, _chK2.cz) || 0) });
+            }
+          }
+          let _tConf0 = Date.now();
+          let _confOk = Boolean(_sb_confirmPhase1(_srv, _lvl, _p, _pl, false));
+          let _confirmMs = Date.now() - _tConf0;
+          let _armedStart = Boolean(_sb_bootPregenState && !_sb_bootPregenState.done && _sb_bootPregenState.phase === "chunky_start" && !_p.getBoolean("sb_boot_pregen_done"));
+          let _baseTick = Math.ceil((Number(_srv.tickCount || 100) + 20) / 20) * 20;
+          let _ts0 = Date.now();
+          _sb_tickBootPregenPipeline(_srv, _lvl, _p, _baseTick);
+          let _maxSliceMs = Date.now() - _ts0;
+          let _phasesSeen = {};
+          _phasesSeen[String(_sb_bootPregenState.phase)] = true;
+          _srv.runCommandSilent("chunky cancel");
+          _srv.runCommandSilent("chunky confirm");
+
+          _p.putBoolean("sb_boot_pregen_done", false);
+          _p.putBoolean("sb_citadel_built", false);
+          _p.putBoolean("sb_wf_built_0", false);
+          for (let _pi = 0; _pi < _pickedChunks.length; _pi++) {
+            _Wfs.setChunkPassMask(_pickedChunks[_pi].cx, _pickedChunks[_pi].cz, 0);
+          }
+          if (_sb_bootPregenState) _sb_bootPregenState.chunkyStartedTick = -9999;
+
+          globalThis._e2e_wf5BootPregenState = {
+            confOk: _confOk,
+            confirmMs: _confirmMs,
+            armedStart: _armedStart,
+            pickedChunks: _pickedChunks,
+            phasesSeen: _phasesSeen,
+            maxSliceMs: _maxSliceMs,
+            sliceCount: 1,
+            simTick: _baseTick + 400
+          };
+          return globalThis._e2e_wf5BootPregenState;
+        };
+
+        let _runSlices = function (_stBp, _maxSteps) {
+          for (let _stepI = 0; _stepI < _maxSteps; _stepI++) {
+            if (_sb_bootPregenState && _sb_bootPregenState.done) break;
+            let _tSl0 = Date.now();
+            _sb_tickBootPregenPipeline(_srv, _lvl, _p, _stBp.simTick);
+            let _slDt = Date.now() - _tSl0;
+            if (_slDt > _stBp.maxSliceMs) _stBp.maxSliceMs = _slDt;
+            _stBp.sliceCount++;
+            if (_sb_bootPregenState && _sb_bootPregenState.phase) {
+              _stBp.phasesSeen[String(_sb_bootPregenState.phase)] = true;
+            }
+            if (_sb_bootPregenState && _sb_bootPregenState.done) break;
+            _stBp.simTick += 20;
+          }
+          try { _srv.runCommandSilent("chunky cancel"); } catch (_eCcS) {}
+          try { _srv.runCommandSilent("chunky confirm"); } catch (_eCcS2) {}
+        };
+
+        let _finishAndReply = function (_stBp) {
+          let _pickedChunks = _stBp.pickedChunks || [];
+          try {
+            let _masksRestored = (_pickedChunks.length > 0);
+            for (let _mi = 0; _mi < _pickedChunks.length; _mi++) {
+              let _mNow = Number(_Wfs.getChunkPassMask(_pickedChunks[_mi].cx, _pickedChunks[_mi].cz) || 0);
+              if ((_mNow & 15) !== 15) _masksRestored = false;
+            }
+            let _allTargetsOk = (typeof _sb_areAllPregenTargetsBuilt === "function") ? Boolean(_sb_areAllPregenTargetsBuilt(_p)) : false;
+            _p.putBoolean("sb_wf_built_0", false);
+            let _dirtyDetectedOk = (typeof _sb_areAllPregenTargetsBuilt === "function") ? !Boolean(_sb_areAllPregenTargetsBuilt(_p)) : false;
+            _p.putBoolean("sb_wf_built_0", true);
+
+            let _restartNoopOk = false;
+            let _noopMs = -1;
+            if (_p.getBoolean("sb_boot_pregen_done") && _allTargetsOk) {
+              _sb_armBootPregenState("chunky_start");
+              let _tNoop0 = Date.now();
+              _sb_tickBootPregenPipeline(_srv, _lvl, _p, _stBp.simTick + 20);
+              _noopMs = Date.now() - _tNoop0;
+              _restartNoopOk = Boolean(_sb_bootPregenState && _sb_bootPregenState.done && _noopMs < 50);
+            }
+
+            let _okAll = Boolean(
+              _stBp.confOk &&
+              _stBp.armedStart &&
+              _stBp.confirmMs < 1500 &&
+              _sb_bootPregenState && _sb_bootPregenState.done &&
+              _p.getBoolean("sb_boot_pregen_done") &&
+              _p.getBoolean("sb_citadel_built") &&
+              _p.getBoolean("sb_wf_built_0") &&
+              _masksRestored &&
+              _allTargetsOk &&
+              _dirtyDetectedOk &&
+              _restartNoopOk &&
+              _stBp.maxSliceMs < 15000
+            );
+            _e2e_reply(_ctx, {
+              ok: _okAll,
+              confirmMs: _stBp.confirmMs,
+              armedStart: _stBp.armedStart,
+              sliceCount: _stBp.sliceCount,
+              maxSliceMs: _stBp.maxSliceMs,
+              noopMs: _noopMs,
+              masksRestored: _masksRestored,
+              pickedCount: _pickedChunks.length,
+              allTargetsOk: _allTargetsOk,
+              dirtyDetectedOk: _dirtyDetectedOk,
+              restartNoopOk: _restartNoopOk,
+              phasesSeen: Object.keys(_stBp.phasesSeen)
+            });
+          } finally {
+            try { _srv.runCommandSilent("chunky cancel"); } catch (_eCc1) {}
+            try { _srv.runCommandSilent("chunky confirm"); } catch (_eCc2) {}
+            _p.putBoolean("sb_citadel_built", true);
+            _p.putBoolean("sb_wf_built_0", true);
+            _p.putBoolean("sb_boot_pregen_done", true);
+            for (let _ri = 0; _ri < _pickedChunks.length; _ri++) {
+              _Wfs.setChunkPassMask(_pickedChunks[_ri].cx, _pickedChunks[_ri].cz, (_pickedChunks[_ri].mask | 15));
+            }
+            if (typeof _sb_bootPregenState === "object" && _sb_bootPregenState) {
+              _sb_bootPregenState.phase = "cleanup";
+              _sb_bootPregenState.done = true;
+            }
+            globalThis._e2e_wf5BootPregenState = null;
+          }
+        };
+
+        if (_subStep === "start") {
+          let _stBpS = _initState();
+          _e2e_reply(_ctx, { ok: true, done: Boolean(_sb_bootPregenState && _sb_bootPregenState.done), confirmMs: _stBpS.confirmMs });
+          return 1;
+        }
+        if (_subStep === "step") {
+          let _stBpM = globalThis._e2e_wf5BootPregenState || _initState();
+          _runSlices(_stBpM, 45);
+          _e2e_reply(_ctx, {
+            ok: true,
+            done: Boolean(_sb_bootPregenState && _sb_bootPregenState.done),
+            sliceCount: _stBpM.sliceCount,
+            maxSliceMs: _stBpM.maxSliceMs,
+            phase: _sb_bootPregenState ? String(_sb_bootPregenState.phase) : "unknown"
+          });
+          return 1;
+        }
+        if (_subStep === "verify") {
+          let _stBpV = globalThis._e2e_wf5BootPregenState || _initState();
+          if (!_sb_bootPregenState || !_sb_bootPregenState.done) _runSlices(_stBpV, 200);
+          _finishAndReply(_stBpV);
+          return 1;
+        }
+
+        let _stBpFull = _initState();
+        _runSlices(_stBpFull, 1500);
+        _finishAndReply(_stBpFull);
         return 1;
       }
 

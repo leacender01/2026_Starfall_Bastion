@@ -16,6 +16,5 @@
   "item.spikyspikes.spike.tooltip.damage": "傷害：%s",
   "item.spikyspikes.spike.tooltip.hearts": "%s心",
   "item.spikyspikes.spike.tooltip.more": "按住%s以獲取更多資訊",
-  "item.spikyspikes.spike.tooltip.shift": "Shift",
   "itemGroup.spikyspikes.main": "尖刺方塊"
 }

@@ -57,13 +57,18 @@ def parse_probe_json(raw_text: str) -> dict[str, Any]:
 
 def run_probe(server: IsolatedServerManager, subcmd: str, *, log_wait_sec: float = 4.0) -> dict[str, Any]:
     """Run `/e2e_probe <subcmd>` via RCON and parse the JSON response reliably."""
+    t0 = time.monotonic()
     cursor = server.log_cursor()
     resp = server.rcon_command(f"e2e_probe {subcmd}")
+    rcon_dt = float(getattr(server, "_e2e_last_rcon_dt", 0.0) or 0.0)
     if "[E2E_JSON]" in resp:
         return parse_probe_json(resp)
     # Fallback to server stdout [E2E_PROBE_RES]
     matched: Optional[str] = server.wait_for_log(r"\[E2E_PROBE_RES\]", timeout=log_wait_sec, since_cursor=cursor)
     if matched is not None:
+        extra_dt = max(0.0, (time.monotonic() - t0) - rcon_dt)
+        if subcmd.strip() != "state" and extra_dt >= 1.5 and hasattr(server, "record_overload_work"):
+            server.record_overload_work(extra_dt)
         return parse_probe_json(matched)
     raise RuntimeError(f"e2e_probe '{subcmd}' returned no JSON marker (rcon={resp!r})")
 
@@ -95,8 +100,26 @@ def wait_overload_breather(
     *,
     min_ticks: int = 610,
     timeout_sec: float = 120.0,
+    force: bool = False,
+    debt_threshold_sec: float = 20.0,
 ) -> None:
-    """Drain any catch-up tick burst and advance >=610 steady-pace ticks (>=29.5s) so Mojang's 30s lastOverloadWarningNanos window resets cleanly."""
+    """Drain any catch-up tick burst and advance >=610 steady-pace ticks (>=29.5s) when Watchdog overload debt reaches threshold."""
+    debt = float(getattr(server, "_e2e_overload_debt_sec", 0.0) or 0.0)
+    last_heavy_t = float(getattr(server, "_e2e_last_heavy_t", 0.0) or 0.0)
+    if not force:
+        if debt <= 0.0:
+            _wait_step_ticks(server, min_ticks=4, timeout_sec=6.0)
+            return
+        # If >=45s of wall-clock has elapsed since the last heavy tick, verify ticks advance cleanly and clear debt
+        if last_heavy_t > 0.0 and (time.monotonic() - last_heavy_t) >= 45.0:
+            _wait_step_ticks(server, min_ticks=8, timeout_sec=8.0)
+            if hasattr(server, "reset_overload_debt"):
+                server.reset_overload_debt()
+            return
+        if debt < debt_threshold_sec:
+            _wait_step_ticks(server, min_ticks=4, timeout_sec=6.0)
+            return
+
     min_steady_sec = max(2.0, (min_ticks * 0.05) - 1.0)
     deadline = time.monotonic() + max(timeout_sec, min_steady_sec + 50.0)
     try:
@@ -104,6 +127,8 @@ def wait_overload_breather(
         prev_tick = int(run_probe(server, "state", log_wait_sec=15.0).get("tickCount") or 0)
     except Exception:
         time.sleep(2.0)
+        if hasattr(server, "reset_overload_debt"):
+            server.reset_overload_debt()
         return
 
     steady_start_t = prev_t
@@ -126,6 +151,8 @@ def wait_overload_breather(
             continue
         if (cur_tick - steady_start_tick) >= min_ticks and (now_t - steady_start_t) >= min_steady_sec:
             break
+    if hasattr(server, "reset_overload_debt"):
+        server.reset_overload_debt()
 
 
 def _wait_step_ticks(server: Any, min_ticks: int = 4, timeout_sec: float = 8.0) -> None:
@@ -201,6 +228,30 @@ def run_v2_road_continuity_stepped(
     )
 
 
+def run_wf5_boot_pregen_stepped(
+    server: Any,
+    player_name: str,
+    *,
+    log_wait_sec: float = 45.0,
+) -> dict[str, Any]:
+    """Run wf5_boot_pregen_sliced_verify across multi-tick slice batches so ticks stay bounded."""
+    run_probe(server, f"wf5_boot_pregen_sliced_verify {player_name} start", log_wait_sec=log_wait_sec)
+    for _ in range(36):
+        step_res = run_probe(
+            server,
+            f"wf5_boot_pregen_sliced_verify {player_name} step",
+            log_wait_sec=log_wait_sec,
+        )
+        _wait_step_ticks(server, min_ticks=2, timeout_sec=10.0)
+        if isinstance(step_res, dict) and bool(step_res.get("done")):
+            break
+    return run_probe(
+        server,
+        f"wf5_boot_pregen_sliced_verify {player_name} verify",
+        log_wait_sec=log_wait_sec,
+    )
+
+
 def run_domain_probe(
     server: Any,
     domain_name: str,
@@ -226,6 +277,8 @@ def run_domain_probe(
                     res = run_wf5_phase0_stepped(server, player_name, log_wait_sec=max(60.0, log_wait_sec))
                 elif sub == "v2_road_continuity_verify":
                     res = run_v2_road_continuity_stepped(server, player_name, log_wait_sec=max(45.0, log_wait_sec))
+                elif sub == "wf5_boot_pregen_sliced_verify":
+                    res = run_wf5_boot_pregen_stepped(server, player_name, log_wait_sec=max(45.0, log_wait_sec))
                 elif sub == "wf5_3d_roads_clearance_verify":
                     run_probe(server, f"{sub} {player_name} prep", log_wait_sec=log_wait_sec)
                     _wait_step_ticks(server, min_ticks=2, timeout_sec=10.0)

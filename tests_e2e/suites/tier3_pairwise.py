@@ -238,13 +238,14 @@ def run_tier3_suite(
             run_probe(srv, f"mining_op_upgrade {TEST_PLAYER_P1} starter true", log_wait_sec=90.0)
             wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
             run_probe(srv, f"mining_op_upgrade {TEST_PLAYER_P1} starter true", log_wait_sec=90.0)
-            srv.rcon_command("bastion power raid")
+            srv.rcon_command("bastion power disaster")
             wait_ticks(6)
             st_raid = run_probe(srv, "state")
-            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~power~repair")
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~power~restart")
+            st_rec = run_probe(srv, "state")
             info = run_probe(srv, "mining_op_info starter")
-            ok = bool(st_raid["sb_power_raid_active"]) and int(info.get("lv", 0)) >= 3
-            return ok, f"raid_active={st_raid['sb_power_raid_active']}, mining_op_lv={info.get('lv')}"
+            ok = bool(st_raid.get("sb_power_blackout_active")) and not bool(st_rec.get("sb_power_blackout_active")) and int(info.get("lv", 0)) >= 3
+            return ok, f"blackout_active={st_raid.get('sb_power_blackout_active')}, after_restart={st_rec.get('sb_power_blackout_active')}, mining_op_lv={info.get('lv')}"
 
         # T3-P5: PlayerRevive Bleedout (F5) x Virtual Economy (F7) x KeepInventory (F5)
         def t3_p5() -> tuple[bool, str]:

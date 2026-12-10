@@ -1,4 +1,4 @@
-// Starfall Bastion Module: CelesTech Core Pillar & 3-Tier Progressive AE2 Quantum Storage
+// Starfall Bastion Module: CelesTech Core Pillar & 3-Tier B1 AE2 Central Storage (Road Convoy Fed)
 // Loaded alphabetically after starfall_bastion_core.js.
 
 function _sb_getAe2Level(_sb_p) {
@@ -218,6 +218,7 @@ function _sb_formatPublicResourcesLines(_sb_lvl, _sb_p) {
 
 function _sb_ae2InsertItem(_sb_lvl, _sb_p, _sb_itemId, _sb_count) {
   if (!_sb_lvl || !_sb_p || !_sb_itemId || Number(_sb_count || 0) <= 0) return 0;
+  if (_sb_getAe2Level(_sb_p) <= 0 && !_sb_p.getBoolean("sb_ae2_unlocked")) return 0;
   let _storages = _sb_getB1MeStorages(_sb_lvl, _sb_p);
   let _cells = _sb_getB1DirectCells(_sb_lvl, _sb_p);
   if (_storages.length === 0 && _cells.length === 0) {
@@ -339,41 +340,45 @@ function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
 
   if (_sb_targetTier === 2) {
     if (_curLv < 1) {
-      if (_sb_pl) _sb_pl.tell("§c[AE2 階級] §f需先解鎖「B1 AE2 本地終端機房 （第 1 階）」！");
+      if (_sb_pl) _sb_pl.tell("§c[AE2 中樞倉儲] §f需先解鎖「B1 AE2 本地終端機房 （第 1 階）」！");
       return false;
     }
     if (_curLv >= 2) {
-      if (_sb_pl) _sb_pl.tell("§e[AE2 階級] §f已啟用 AE2 第 2 階（礦機量子匯流傳輸）。");
+      if (_sb_pl) _sb_pl.tell("§e[AE2 中樞倉儲] §f已啟用 AE2 第 2 階（8×256k 擴容倉儲＋車隊卸貨直入庫）。");
       return false;
     }
-    // Mount Quantum Ring & Link above B1 AE2 Controller + fill primary Drive slots 4..7 with 256k cells
-    _sb_safeSetBlock(_sb_lvl, _b1.x - 1, _b1.y + 1, _b1.z, "ae2:quantum_ring", "ae2:fluix_block");
-    _sb_safeSetBlock(_sb_lvl, _b1.x - 1, _b1.y + 2, _b1.z, "ae2:quantum_link", "ae2:controller");
-    _sb_safeSetBlock(_sb_lvl, _b1.x, _b1.y + 1, _b1.z, "ae2:quantum_ring", "ae2:fluix_block");
+    // Expand B1 Central Storage energy buffer & fill primary Drive slots 0..7 with 256k cells (zero remote quantum ore rings)
+    _sb_safeSetBlock(_sb_lvl, _b1.x - 1, _b1.y + 1, _b1.z, "ae2:dense_energy_cell", "ae2:fluix_block");
+    _sb_safeSetBlock(_sb_lvl, _b1.x - 1, _b1.y + 2, _b1.z, "ae2:quartz_glass", "minecraft:glass");
+    _sb_safeSetBlock(_sb_lvl, _b1.x, _b1.y + 1, _b1.z, "ae2:fluix_block", "ae2:quartz_glass");
     try {
       if (typeof _sb_ensureAe2DriveCells === "function") {
         _sb_ensureAe2DriveCells(_sb_lvl, _b1.x, _b1.y, _b1.z, "ae2:item_storage_cell_256k", 8);
+      }
+      let _BrAe2 = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      if (_BrAe2 && _sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= Number(_sb_srv.tickCount)) {
+        _BrAe2.pushEnergyToAdjacent(_sb_lvl, _b1.x - 1, _b1.y, _b1.z, 4, 120000);
       }
     } catch (_eAe2Up) {}
     _sb_p.putInt("sb_ae2_lv", 2);
     _sb_p.putBoolean("sb_ae2_unlocked", true);
     _sb_srv.runCommandSilent("playsound minecraft:block.beacon.power_select master @a " + _b1.x + " " + _b1.y + " " + _b1.z + " 1.0 1.25");
-    _sb_srv.tell("§d§l[AE2 量子網路・第 2 階上線！] §f已擴充 4 顆 256k 晶元並打通「§b野外礦機量子傳輸匯流§f」！此後所有礦機產物將直接量子傳送進 B1 AE2 核心（停電時自動退回礦桶）；CS 商店升級亦可直接扣除倉庫內材料！");
+    _sb_srv.tell("§d§l[AE2 中樞倉儲・第 2 階上線！] §f已擴充 8 顆 256k 晶元！由玩家車隊或 NPC 武裝護衛車隊自礦點哨站沿戰備公路運回的精煉合金與戰略物資將自動匯入 B1 中樞倉儲，基地升級與商店可直接自動扣料！");
     return true;
   }
 
   if (_sb_targetTier === 3) {
     if (_curLv < 2) {
-      if (_sb_pl) _sb_pl.tell("§c[AE2 階級] §f需先解鎖「AE2 量子匯流網路 （第 2 階）」！");
+      if (_sb_pl) _sb_pl.tell("§c[AE2 中樞倉儲] §f需先解鎖「B1 AE2 擴容中樞倉儲 （第 2 階）」！");
       return false;
     }
     if (_curLv >= 3) {
-      if (_sb_pl) _sb_pl.tell("§e[AE2 階級] §f已達最終階 AE2 第 3 階（無限量子倉儲＋無線存取）。");
+      if (_sb_pl) _sb_pl.tell("§e[AE2 中樞倉儲] §f已達最終階 AE2 第 3 階（雙驅動器中樞倉儲＋全員無線合成終端）。");
       return false;
     }
-    // Second ME Drive + Creative Energy Cell + Wireless Access Point + grant Wireless Crafting Terminal
+    // Second ME Drive + Dense Energy Cell (FE-fed, zero creative block) + Wireless Access Point + grant Wireless Crafting Terminal
     _sb_safeSetBlock(_sb_lvl, _b1.x + 1, _b1.y + 1, _b1.z, "ae2:drive", "ae2:drive");
-    _sb_safeSetBlock(_sb_lvl, _b1.x - 2, _b1.y + 1, _b1.z, "ae2:creative_energy_cell", "ae2:dense_energy_cell");
+    _sb_safeSetBlock(_sb_lvl, _b1.x - 2, _b1.y + 1, _b1.z, "ae2:dense_energy_cell", "ae2:energy_cell");
     _sb_safeSetBlock(_sb_lvl, _b1.x - 3, _b1.y + 1, _b1.z, "ae2:wireless_access_point", "ae2:controller");
     try {
       if (typeof _sb_ensureAe2DriveCells === "function") {
@@ -381,7 +386,11 @@ function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
       }
       let _wap = _sb_lvl.getBlockEntity(new _Pos(_b1.x - 3, _b1.y + 1, _b1.z));
       if (_wap && typeof _wap.getInternalInventory === "function") {
-        _wap.getInternalInventory().insertItem(0, Item.of("ae2:wireless_booster", 64), false);
+        _wap.getInternalInventory().insertItem(0, Item.of("ae2:wireless_booster", 12), false);
+      }
+      let _BrAe3 = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+      if (_BrAe3 && _sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= Number(_sb_srv.tickCount)) {
+        _BrAe3.pushEnergyToAdjacent(_sb_lvl, _b1.x - 1, _b1.y, _b1.z, 4, 200000);
       }
     } catch (_eAe3) {}
     let _pls = _sb_srv.players;
@@ -393,7 +402,7 @@ function _sb_upgradeAe2Tier(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_targetTier) {
     }
     _sb_p.putInt("sb_ae2_lv", 3);
     _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _b1.x + " " + _b1.y + " " + _b1.z + " 1.0 1.25");
-    _sb_srv.tell("§d§l[AE2 無限量子倉儲・第 3 階落成！] §fB1 第二組海量驅動器（10×256k）＋無線存取點已上線，全隊均獲發 §b[無線合成終端]§f！基地所有擴建與礦脈實現全自動無痛互聯！");
+    _sb_srv.tell("§d§l[AE2 中樞倉儲・第 3 階落成！] §fB1 第二組海量驅動器（10×256k）＋基地無線存取點已上線，全隊均獲發 §b[無線合成終端]§f！基地所有擴建與商店採購全面支援中樞倉儲自動扣料！");
     return true;
   }
   return false;
@@ -453,11 +462,10 @@ function _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_ownerPl, _sb
 }
 
 function _sb_upgradeCelesTechDroneHangar(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
-  let _wlv = _sb_p.getInt("sb_wall_lv");
   let _plv = _sb_p.getInt("sb_power_lv");
   let _curLv = Math.max(0, _sb_p.getInt("sb_ct_drone_lv"));
-  if (_wlv < 2 || _plv < 1) {
-    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f部署 CelesTech 無人機機庫需先建成 §eLv2 基地＋Lv1 電網§f！");
+  if (_plv < 1) {
+    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f部署 CelesTech 無人機機庫需先解鎖 §eLv1 電網核心§f！");
     return false;
   }
   if (_curLv >= 5) {
@@ -465,12 +473,12 @@ function _sb_upgradeCelesTechDroneHangar(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
     return false;
   }
   let _nextLv = _curLv + 1;
-  if (_nextLv === 4 && (_wlv < 3 || _plv < 2)) {
-    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f升級機庫 Lv4 需先建成 §eLv3 基地＋Lv2 電網§f！");
+  if (_nextLv === 4 && _plv < 2) {
+    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f升級機庫 Lv4 需先升級至 §eLv2 電網核心§f！");
     return false;
   }
-  if (_nextLv >= 5 && (_wlv < 4 || _plv < 3)) {
-    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f升級機庫 Lv5 需先建成 §eLv4 基地＋Lv3 反應爐電網§f！");
+  if (_nextLv >= 5 && _plv < 3) {
+    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f升級機庫 Lv5 需先升級至 §eLv3 反應爐電網§f！");
     return false;
   }
   let _dh = (typeof _sb_getZoneAnchor === "function")
@@ -533,10 +541,9 @@ function _sb_unlockCelesTechWeatherShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
 }
 
 function _sb_buildCelesTechStellarCannon(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
-  let _wlv = _sb_p.getInt("sb_wall_lv");
   let _plv = _sb_p.getInt("sb_power_lv");
-  if (_wlv < 4 || _plv < 3) {
-    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f建造 CelesTech 恆星軌道砲需 §eLv4 重裝要塞＋Lv3 裂變反應爐電網§f！");
+  if (_plv < 3) {
+    if (_sb_pl) _sb_pl.tell("§c[科技解鎖門檻] §f建造 CelesTech 恆星軌道砲需先升級至 §eLv3 裂變反應爐電網§f！");
     return false;
   }
   if (_sb_p.getBoolean("sb_ct_cannon_built")) {
@@ -773,6 +780,20 @@ function _sb_tickCelesTechSystems(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
 
+  // 0. Keep B1 AE2 Central Storage energized via Base Power Grid FE feed (zero creative energy cell)
+  if ((_sb_tick % 40 === 0) && !_blackout && _sb_p.getInt("sb_power_lv") >= 1 && _sb_getAe2Level(_sb_p) >= 1) {
+    try {
+      let _b1Fe = (typeof _sb_getZoneAnchor === "function")
+        ? _sb_getZoneAnchor(_sb_p, "b1_ae2", -1, -6, -6)
+        : { x: _cx - 1, y: _cy - 6, z: _cz - 6 };
+      let _PosFe = _sb_cls("net.minecraft.core.BlockPos");
+      if (_sb_lvl.isLoaded(new _PosFe(_b1Fe.x - 1, _b1Fe.y, _b1Fe.z))) {
+        let _BrAeTick = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+        if (_BrAeTick) _BrAeTick.pushEnergyToAdjacent(_sb_lvl, _b1Fe.x - 1, _b1Fe.y, _b1Fe.z, 4, 80000);
+      }
+    } catch (_eAeGridFe) {}
+  }
+
   // 1. Maintain Drone Hangar patrol wing & assign hostile targets within perimeter
   let _droneLv = _sb_p.getInt("sb_ct_drone_lv");
   if (_droneLv >= 1 && !_blackout && (_sb_tick % 120 === 0)) {
@@ -1000,15 +1021,15 @@ function _sb_resolvePlayerGunCalibers(_sb_pl) {
 }
 
 function _sb_ae2FrontlineResupply(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _bypassCd) {
-  if (!_sb_srv || !_sb_lvl || !_sb_p || !_sb_pl) return { ok: false, error: "missing_context", message: "§c[AE2 量子補給] §f缺少目標玩家" };
+  if (!_sb_srv || !_sb_lvl || !_sb_p || !_sb_pl) return { ok: false, error: "missing_context", message: "§c[B1 倉儲補彈] §f缺少目標玩家" };
   let _ae2Lv = _sb_getAe2Level(_sb_p);
   if (_ae2Lv < 2) {
-    let _msgLv = "§c[AE2 量子補給] §f需先解鎖 §bB1 AE2 倉儲核心 Lv2+§f 方可啟用前線量子傳送補給！";
+    let _msgLv = "§c[B1 倉儲補彈] §f需先解鎖 §bB1 AE2 中樞倉儲 Lv2+§f 方可申請戰備彈藥空投配發！";
     _sb_pl.tell(_msgLv);
     return { ok: false, error: "ae2_lv2_required", message: _msgLv };
   }
   if (_sb_p.getInt("sb_power_lv") > 0 && _sb_p.getInt("sb_power_blackout_until") > Number(_sb_srv.tickCount)) {
-    let _msgBo = "§c[AE2 量子補給] §f基地目前停電中，無法啟動 AE2 物質重組陣列！";
+    let _msgBo = "§c[B1 倉儲補彈] §f基地目前電網天災斷電中，無法啟動 B1 倉儲空投配發！";
     _sb_pl.tell(_msgBo);
     return { ok: false, error: "blackout", message: _msgBo };
   }
@@ -1018,7 +1039,7 @@ function _sb_ae2FrontlineResupply(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _bypassCd) {
     let _until = Number(_sb_p.getInt(_cdKey));
     if (_nowT < _until) {
       let _remS = Math.max(1, Math.ceil((_until - _nowT) / 20));
-      let _msgCd = "§e[AE2 量子補給] §f冷卻充能中（剩餘 §c" + _remS + "§f 秒）。";
+      let _msgCd = "§e[B1 倉儲補彈] §f空投配發冷卻中（剩餘 §c" + _remS + "§f 秒）。";
       _sb_pl.tell(_msgCd);
       return { ok: false, error: "cooldown", remainingSec: _remS, message: _msgCd };
     }
@@ -1054,7 +1075,7 @@ function _sb_ae2FrontlineResupply(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _bypassCd) {
     _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _px + " " + _py + " " + _pz + " 0.75 1.3");
   } catch (_eFxR) {}
 
-  let _msgOk = "§b§l[AE2 量子補給傳送完成！] §f已傳送 §a" + _cal.replace("tacz:", "").toUpperCase() + " +64 虛擬彈藥§f、§e插板×" + _platesAdded + "§f、§6熟牛排×" + _foodAdded + "§f（冷卻 60s）！";
+  let _msgOk = "§b§l[B1 倉儲戰備配發完成！] §f已配發 §a" + _cal.replace("tacz:", "").toUpperCase() + " +64 虛擬彈藥§f、§e插板×" + _platesAdded + "§f、§6熟牛排×" + _foodAdded + "§f（冷卻 60s）！";
   _sb_pl.tell(_msgOk);
   return { ok: true, ae2Level: _ae2Lv, ammoCaliber: _cal, ammoAdded: 64, platesAdded: _platesAdded, foodAdded: _foodAdded, message: _msgOk };
 }

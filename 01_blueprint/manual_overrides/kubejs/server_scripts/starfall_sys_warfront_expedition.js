@@ -112,11 +112,13 @@ BlockEvents.rightClicked("minecraft:lodestone", _sb_ev => {
     let _srv = _sb_ev.server;
     let _pl = _sb_ev.player;
     if (!_srv || !_pl) return;
-    if (String(_sb_ev.hand) !== "MAIN_HAND" || !_pl.isShiftKeyDown()) return;
+    if (String(_sb_ev.hand) !== "MAIN_HAND") return;
     let _p = _srv.persistentData;
     let _clicks = Number(_p.getInt("sb_lodestone_clicks")) + 1;
     _p.putInt("sb_lodestone_clicks", _clicks);
-    _sb_cmdExpeditionHub(_srv, _srv.overworld(), _p, _pl, "panel");
+    if (typeof _sb_m5_openNativeTerminal === "function") {
+      _sb_m5_openNativeTerminal(_srv, _pl, "tp_map", _sb_ev.block, -1, {});
+    }
     _sb_ev.cancel();
   } catch (_eLdClk) {}
 });

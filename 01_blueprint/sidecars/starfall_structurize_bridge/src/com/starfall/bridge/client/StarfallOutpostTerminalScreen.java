@@ -2,38 +2,39 @@ package com.starfall.bridge.client;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.starfall.bridge.StarfallHoloNetwork;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * v2.0 CelesTech OS Tactical Outpost Terminal Screen.
- * Responsive for 1080p Scale 2 (960x540) and Scale 3 (640x360),
- * rendering live Contract #4 outpost telemetry (level, upkeep, branch, garrison, sub-depots).
+ * S18 Friendly Outpost Dual-Track Upgrade & 4-Specialization Terminal (StarfallOutpostTerminalScreen).
+ *
+ * <p>Preserves public constructor (BlockPos pos, int outpostIdx, String json).
+ * Supports Pure-Copper vs Half-Copper+Steel dual-track T1->T5 upgrades and the 4 finalized
+ * outpost specializations: bunker (防禦砲座) / medbay (野戰醫療) / mining (礦物開採 ■礦哨) / motor_depot (載具整備).
  */
-public final class StarfallOutpostTerminalScreen extends Screen {
-    private final BlockPos terminalPos;
-    private final int outpostIdx;
+public final class StarfallOutpostTerminalScreen extends StarfallChiralBaseScreen {
+    private static final String[] SPEC_IDS = {"bunker", "medbay", "mining", "motor_depot"};
+    private static final String[] SPEC_LABELS = {"防禦砲座", "野戰醫療", "■礦物開採", "載具整備"};
+
     private String outpostName = "";
     private String outpostOwner = "friendly";
     private int outpostLv = 1;
     private int upkeepPct = 100;
-    private int ammoLv = 0;
-    private int vehDepotLv = 0;
-    private int resupplyLv = 0;
     private String specBranch = "none";
     private int garrisonCount = 0;
     private int garrisonCap = 4;
-    private String stateLabel = "已佔領";
+    private int nextUpgradeCost = 300;
+
+    public StarfallOutpostTerminalScreen(BlockPos pos, String json) {
+        this(pos, -1, json);
+    }
 
     public StarfallOutpostTerminalScreen(BlockPos pos, int outpostIdx, String json) {
-        super(Component.literal("前哨戰術終端"));
-        this.terminalPos = pos == null ? BlockPos.ZERO : pos;
-        this.outpostIdx = outpostIdx;
+        super("S18", "outpost", Component.literal("前線友軍前哨 — 雙軌升階 & 四大專精終端"), pos, outpostIdx, json);
         parseSnapshot(json);
     }
 
@@ -48,179 +49,182 @@ public final class StarfallOutpostTerminalScreen extends Screen {
                 outpostOwner = obj.get("outpostOwner").getAsString();
             }
             if (obj.has("outpostLv")) {
-                outpostLv = Math.max(0, Math.min(4, obj.get("outpostLv").getAsInt()));
+                outpostLv = Math.max(0, Math.min(5, obj.get("outpostLv").getAsInt()));
             } else if (obj.has("hqLevel")) {
-                outpostLv = Math.max(1, obj.get("hqLevel").getAsInt());
+                outpostLv = Math.max(1, Math.min(5, obj.get("hqLevel").getAsInt()));
             }
             if (obj.has("upkeepPct")) upkeepPct = Math.max(0, Math.min(100, obj.get("upkeepPct").getAsInt()));
-            if (obj.has("ammoLv")) ammoLv = Math.max(0, Math.min(3, obj.get("ammoLv").getAsInt()));
-            if (obj.has("vehDepotLv")) vehDepotLv = Math.max(0, Math.min(3, obj.get("vehDepotLv").getAsInt()));
-            if (obj.has("resupplyLv")) resupplyLv = Math.max(0, Math.min(3, obj.get("resupplyLv").getAsInt()));
             if (obj.has("specBranch") && !obj.get("specBranch").isJsonNull()) {
                 specBranch = obj.get("specBranch").getAsString();
             }
             if (obj.has("garrisonCount")) garrisonCount = Math.max(0, obj.get("garrisonCount").getAsInt());
             if (obj.has("garrisonCap")) garrisonCap = Math.max(1, obj.get("garrisonCap").getAsInt());
-            if (obj.has("stateLabel") && !obj.get("stateLabel").isJsonNull()) {
-                stateLabel = obj.get("stateLabel").getAsString();
-            } else {
-                stateLabel = switch (outpostOwner) {
-                    case "enemy" -> "敵方佔領";
-                    case "neutral" -> "中立據點";
-                    default -> "友軍控制";
-                };
-            }
+            if (obj.has("nextUpgradeCost")) nextUpgradeCost = Math.max(100, obj.get("nextUpgradeCost").getAsInt());
         } catch (Throwable ignored) {
         }
     }
 
-    private int panelW() {
-        return Math.min(440, Math.max(260, this.width - 16));
-    }
-
-    private int panelH() {
-        return Math.min(286, Math.max(210, this.height - 14));
+    @Override
+    protected int fieldAccentColor() {
+        if ("enemy".equalsIgnoreCase(outpostOwner)) return StarfallCelesTheme.RED;
+        if ("mining".equalsIgnoreCase(specBranch)) return StarfallCelesTheme.GREEN;
+        return StarfallCelesTheme.CYAN_INFO;
     }
 
     @Override
-    protected void init() {
-        this.clearWidgets();
-        int pw = panelW();
-        int ph = panelH();
-        int px = (this.width - pw) / 2;
-        int py = (this.height - ph) / 2;
+    protected EchoPointCloudRenderer.ModelKind echoModelKind() {
+        return EchoPointCloudRenderer.ModelKind.OUTPOST;
+    }
 
-        this.addRenderableWidget(Button.builder(Component.literal("✕"), b -> this.onClose())
-                .bounds(px + pw - 26, py + 4, 20, 18).build());
+    @Override
+    protected int echoModelTier() {
+        return Math.max(1, outpostLv);
+    }
 
-        int bodyTop = py + 28;
-        int teleH = Math.min(96, Math.max(76, ph - 166));
-        int actTop = bodyTop + teleH + 8;
-        int footTop = py + ph - 22;
-        int availActH = Math.max(60, footTop - 6 - actTop);
+    @Override
+    protected String echoTopCaption() {
+        String name = (outpostName == null || outpostName.isEmpty()) ? ("前哨 #" + Math.max(0, outpostIdx)) : outpostName;
+        return "ECHO // " + name + " T" + outpostLv + "/5";
+    }
 
-        int gapX = 8;
-        int gapY = 6;
-        int btnW = (pw - 24 - gapX) / 2;
-        int btnH = Math.max(22, Math.min(32, (availActH - gapY) / 2));
+    @Override
+    protected String echoPrimaryActionId() {
+        return "upgrade_outpost_t1_t5";
+    }
 
-        String[] actions = {"upgrade_outpost", "repair_garrison", "dispatch_convoy", "open_tp_hub"};
-        String[] labels = {
-                "▲ 升級前哨防線 (Lv" + outpostLv + "→" + Math.min(4, outpostLv + 1) + ")",
-                "⚒ 一鍵修復前哨受損設施",
-                "⚑ 發起前哨武裝補給車隊",
-                "⌖ 開啟戰術傳送樞紐地圖"
-        };
-        for (int i = 0; i < actions.length; i++) {
-            final String act = actions[i];
-            int col = i % 2;
-            int row = i / 2;
-            int bx = px + 12 + col * (btnW + gapX);
-            int by = actTop + row * (btnH + gapY);
-            this.addRenderableWidget(Button.builder(Component.literal(labels[i]), b -> {
-                if ("open_tp_hub".equals(act)) {
+    @Override
+    protected String echoPrimaryPayloadJson() {
+        return "{\"track\":\"pure_copper\",\"targetTier\":" + Math.min(5, outpostLv + 1) + "}";
+    }
+
+    @Override
+    protected String echoHoverHint() {
+        return outpostLv >= 5
+                ? "此友軍前哨已達 T5 最高防禦規格"
+                : ("直點 3D 前哨模型：純幣升階前哨 T" + outpostLv + "→T" + (outpostLv + 1));
+    }
+
+    @Override
+    protected List<ChiralPillarRenderer.PillarSpec> buildPillars() {
+        List<ChiralPillarRenderer.PillarSpec> list = new ArrayList<>(2);
+        list.add(new ChiralPillarRenderer.PillarSpec(
+                "前哨階級",
+                "T" + outpostLv + "/5",
+                Math.max(0.18F, outpostLv / 5.0F),
+                StarfallCelesTheme.ACCENT,
+                "▲",
+                "upgrade_outpost_t1_t5",
+                "{\"track\":\"pure_copper\",\"targetTier\":" + Math.min(5, outpostLv + 1) + "}",
+                "直點光柱：現場升階友軍前哨防線 T" + outpostLv + "→T" + Math.min(5, outpostLv + 1)
+        ));
+        list.add(new ChiralPillarRenderer.PillarSpec(
+                "補給維持",
+                upkeepPct + "%",
+                Math.max(0.12F, upkeepPct / 100.0F),
+                upkeepPct < 35 ? StarfallCelesTheme.RED : StarfallCelesTheme.GREEN,
+                "+",
+                "resupply_outpost_100",
+                "{}",
+                "直點光柱：一鍵補滿前哨補給維持度至 100% 並修復受損駐軍設施"
+        ));
+        return list;
+    }
+
+    @Override
+    protected void buildRightStrandControls(int rx, int ry, int rw, int rh) {
+        boolean friendly = !"enemy".equalsIgnoreCase(outpostOwner);
+        int y = ry + 48;
+        int gap = 4;
+        int halfW = (rw - gap) / 2;
+        int col4W = (rw - gap * 3) / 4;
+
+        // Dual-Track T1 -> T5 Upgrade Buttons (Pure Copper vs Half Copper + Steel/Alloy)
+        int halfCost = Math.max(50, nextUpgradeCost / 2);
+        addStrandButton(rx, y, halfW, 23,
+                outpostLv >= 5 ? "前哨已滿階 (T5)" : ("▲ 純幣升階 (" + StarfallHudClient.formatCoins(nextUpgradeCost) + ")"),
+                StarfallCelesTheme.ACCENT, friendly && outpostLv < 5,
+                () -> sendTerminalAction("upgrade_outpost_t1_t5",
+                        "{\"track\":\"pure_copper\",\"targetTier\":" + Math.min(5, outpostLv + 1) + "}"),
+                "軌道 1：全額由基地統一金庫支付銅幣立即升階前哨");
+
+        addStrandButton(rx + halfW + gap, y, halfW, 23,
+                outpostLv >= 5 ? "雙軌已滿階 (T5)" : ("▲ 半價幣+鋼 (" + StarfallHudClient.formatCoins(halfCost) + "+合金)"),
+                StarfallCelesTheme.GREEN, friendly && outpostLv < 5,
+                () -> sendTerminalAction("upgrade_outpost_t1_t5",
+                        "{\"track\":\"half_copper_steel\",\"targetTier\":" + Math.min(5, outpostLv + 1) + "}"),
+                "軌道 2：省下 50% 軍費，自動搭配 AE2 倉儲精煉鋼／合金升階前哨");
+        y += 38;
+
+        // 4 Finalized Outpost Specializations (bunker / medbay / mining / motor_depot)
+        boolean canSpec = friendly && outpostLv >= 2;
+        for (int i = 0; i < SPEC_IDS.length; i++) {
+            final String spId = SPEC_IDS[i];
+            boolean cur = spId.equalsIgnoreCase(specBranch);
+            int col = "mining".equals(spId) ? StarfallCelesTheme.GREEN : StarfallCelesTheme.CYAN_INFO;
+            addStrandButton(rx + i * (col4W + gap), y, col4W, 21,
+                    "[" + (cur ? "★" : "") + SPEC_LABELS[i] + "]",
+                    cur ? StarfallCelesTheme.ACCENT : col, canSpec && !cur,
+                    () -> {
+                        this.specBranch = spId;
+                        sendTerminalAction("select_spec", "{\"spec\":\"" + spId + "\"}");
+                    },
+                    canSpec ? ("特化前哨為：" + SPEC_LABELS[i]) : "前哨達 T2 以上即可選定四大專精分支");
+        }
+        y += 28;
+
+        // Maintenance, Armed Convoy & Mine Dock / Teleport Links
+        addStrandButton(rx, y, halfW, 22, "+ 補滿維持度 & 修復駐軍", StarfallCelesTheme.GREEN, friendly,
+                () -> {
+                    upkeepPct = 100;
+                    sendTerminalAction("resupply_outpost_100", "{}");
+                },
+                "修復前哨工事並將補給維持度拉滿至 100%");
+
+        addStrandButton(rx + halfW + gap, y, halfW, 22, "⚑ 派遣前哨武裝車隊", StarfallCelesTheme.ACCENT_2, friendly,
+                () -> sendTerminalAction("dispatch_convoy", "{}"),
+                "派遣 NPC 武裝護衛車隊往返戰備公路運補");
+        y += 27;
+
+        boolean isMining = "mining".equalsIgnoreCase(specBranch);
+        addStrandButton(rx, y, halfW, 21, "■ 開啟 S19 礦哨裝車月台", StarfallCelesTheme.GREEN, friendly && isMining,
+                () -> {
                     if (this.minecraft != null) {
-                        this.minecraft.setScreen(new StarfallTpMapScreen());
+                        this.minecraft.setScreen(new StarfallMineOutpostDockScreen(terminalPos, outpostIdx, rawPayloadJson));
                     }
-                } else {
-                    PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
-                            "outpost", act, terminalPos, outpostIdx, "{}"
-                    ));
-                }
-            }).bounds(bx, by, btnW, btnH).build());
-        }
+                },
+                isMining ? "開啟綠標 ■礦哨深鑽產能與精煉合金貨箱裝車介面" : "特化為「■礦物開採」或於綠標礦哨月台即可操作");
+
+        addStrandButton(rx + halfW + gap, y, halfW, 21, "⌖ 開啟 S03 戰區折躍地圖", StarfallCelesTheme.CYAN_INFO, true,
+                () -> {
+                    if (this.minecraft != null) {
+                        this.minecraft.setScreen(new StarfallTpMapScreen(terminalPos, rawPayloadJson));
+                    }
+                },
+                "開啟全息立體光束折躍地圖（攜帶合金貨箱期間禁止折躍）");
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
-
-    @Override
-    public void renderBackground(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        gfx.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
-    }
-
-    @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        renderBackground(gfx, mouseX, mouseY, partialTick);
-        int pw = panelW();
-        int ph = panelH();
-        int px = (this.width - pw) / 2;
-        int py = (this.height - ph) / 2;
-
-        boolean isEnemy = "enemy".equalsIgnoreCase(outpostOwner);
-        int accent = isEnemy ? StarfallCelesTheme.RED : ("neutral".equalsIgnoreCase(outpostOwner) ? StarfallCelesTheme.AMBER : StarfallCelesTheme.ACCENT);
-
-        StarfallCelesTheme.drawChassis(gfx, px, py, pw, ph, accent);
-        StarfallCelesTheme.drawHeaderBar(gfx, px + 2, py + 2, pw - 4, 24, accent, isEnemy);
-
-        String displayTitle = (outpostName != null && !outpostName.isEmpty())
-                ? ("前哨終端 — " + outpostName + " (#" + Math.max(0, outpostIdx) + ")")
-                : ("前哨戰術終端 #" + Math.max(0, outpostIdx));
-        int badgeRight = px + pw - 32;
-        int badgeW = StarfallCelesTheme.drawPillBadge(gfx, this.font, stateLabel, badgeRight, py + 7, accent, accent);
-        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, displayTitle, Math.max(60, badgeRight - badgeW - px - 18)),
-                px + 10, py + 9, StarfallCelesTheme.TEXT_BRIGHT, false);
-
-        // Telemetry Card
-        int bodyTop = py + 28;
-        int teleH = Math.min(96, Math.max(76, ph - 166));
-        int cardX = px + 10;
-        int cardW = pw - 20;
-        gfx.fill(cardX, bodyTop, cardX + cardW, bodyTop + teleH, StarfallCelesTheme.SURFACE);
-        StarfallCelesTheme.drawOutline(gfx, cardX, bodyTop, cardW, teleH, StarfallCelesTheme.STEEL_BORDER);
-        StarfallCelesTheme.drawCornerBrackets(gfx, cardX, bodyTop, cardW, teleH, 6, accent);
-
-        String branchLabel = switch (specBranch.toLowerCase()) {
-            case "bunker" -> "裝甲堡壘";
-            case "medbay" -> "野戰醫療站";
-            case "ae2_hub" -> "AE2 量子樞紐";
-            case "motor_depot" -> "載具維修站";
-            default -> "標準綜合型";
+    protected void renderCustomRightContent(GuiGraphics gg, int rx, int ry, int rw, int rh, int mouseX, int mouseY, float partialTick) {
+        String specZh = switch (specBranch.toLowerCase()) {
+            case "bunker" -> "防禦砲座";
+            case "medbay" -> "野戰醫療";
+            case "mining" -> "■礦物開採 (綠標礦哨)";
+            case "motor_depot" -> "載具整備";
+            default -> "標準綜合型 (T2 解鎖四大專精)";
         };
-        String metaLine = "座標 " + terminalPos.toShortString() + "  |  階層 Lv" + outpostLv + "/4  |  特化: " + branchLabel;
-        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, metaLine, cardW - 16),
-                cardX + 8, bodyTop + 7, StarfallCelesTheme.TEXT_BRIGHT, false);
+        gg.fill(rx, ry, rx + rw, ry + 42, 0x4A071521);
+        StarfallCelesTheme.drawCornerBrackets(gg, rx, ry, rw, 42, 6, fieldAccentColor());
 
-        // Two segmented gauges side-by-side: Upkeep % & Garrison
-        int halfW = (cardW - 24) / 2;
-        int gaugeY = bodyTop + 23;
-        float upkeepRatio = upkeepPct / 100.0F;
-        int upkeepCol = upkeepPct >= 65 ? StarfallCelesTheme.GREEN : (upkeepPct >= 30 ? StarfallCelesTheme.AMBER : StarfallCelesTheme.RED);
-        gfx.drawString(this.font, "補給維持度: " + upkeepPct + "%", cardX + 8, gaugeY, upkeepCol, false);
-        StarfallCelesTheme.drawSegmentedBar(gfx, cardX + 8, gaugeY + 11, halfW, 6, 12, upkeepRatio, upkeepCol, 0xFF1F2630);
+        String title = (outpostName == null || outpostName.isEmpty())
+                ? ("前哨陣地 #" + Math.max(0, outpostIdx)) : outpostName;
+        gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font,
+                title + " (" + terminalPos.toShortString() + ")  |  駐軍 " + garrisonCount + "/" + garrisonCap + " 名", rw - 12),
+                rx + 6, ry + 6, StarfallCelesTheme.TEXT_BRIGHT, false);
+        gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font,
+                "當前專精: " + specZh + "  |  補給維持度: " + upkeepPct + "%", rw - 12),
+                rx + 6, ry + 22, "mining".equalsIgnoreCase(specBranch) ? StarfallCelesTheme.GREEN : StarfallCelesTheme.CYAN_INFO, false);
 
-        int garX = cardX + 16 + halfW;
-        float garRatio = Math.min(1.0F, (float) garrisonCount / Math.max(1, garrisonCap));
-        int garCol = garrisonCount > 0 ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.AMBER;
-        gfx.drawString(this.font, "前哨駐軍: " + garrisonCount + " / " + garrisonCap + " 名", garX, gaugeY, garCol, false);
-        StarfallCelesTheme.drawSegmentedBar(gfx, garX, gaugeY + 11, halfW, 6, 10, garRatio, garCol, 0xFF1F2630);
-
-        // Sub-Facilities Strip (3 chips inside Telemetry Card)
-        int subY = bodyTop + teleH - 24;
-        int subGap = 6;
-        int subW = (cardW - 16 - subGap * 2) / 3;
-        String[] subTitles = {
-                "彈藥庫 Lv" + ammoLv,
-                "載具坪 Lv" + vehDepotLv,
-                "補給站 Lv" + resupplyLv
-        };
-        int[] subLvs = {ammoLv, vehDepotLv, resupplyLv};
-        for (int i = 0; i < 3; i++) {
-            int sx = cardX + 8 + i * (subW + subGap);
-            int sc = subLvs[i] > 0 ? StarfallCelesTheme.GREEN : StarfallCelesTheme.GRAY;
-            gfx.fill(sx, subY, sx + subW, subY + 16, StarfallCelesTheme.CARD_BG);
-            StarfallCelesTheme.drawOutline(gfx, sx, subY, subW, 16, subLvs[i] > 0 ? StarfallCelesTheme.STEEL_BRIGHT : StarfallCelesTheme.STEEL_BORDER);
-            gfx.drawCenteredString(this.font, StarfallHudClient.trimToWidth(this.font, subTitles[i], subW - 6), sx + subW / 2, subY + 4, sc);
-        }
-
-        // Footer hint
-        int footY = py + ph - 17;
-        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
-                "提示：升級前哨可提升駐軍編制與補給維持度上限；右鍵或 ESC 關閉。", pw - 20),
-                px + 10, footY, StarfallCelesTheme.GRAY, false);
-
-        super.render(gfx, mouseX, mouseY, partialTick);
+        gg.drawString(this.font, "四大前哨專精定案（防禦砲座／野戰醫療／■礦物開採／載具整備）：",
+                rx, ry + 48 + 25, StarfallCelesTheme.ACCENT, false);
     }
 }

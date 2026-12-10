@@ -82,6 +82,7 @@
   "message.tacz_turrets.turret_disabled": "此砲塔已在本伺服器上停用。",
   "message.tacz_turrets.turret_limit": "你最多只能放置 %s 座砲塔。",
   "pack.tacz_turrets.desc": "使用 TACZ 槍械射擊的砲塔。",
+  "pack.tacz_turrets.name": "TACZ 自動哨戒砲塔",
   "subtitles.tacz_turrets.laser_click": "雷射指示器咔嗒聲",
   "subtitles.tacz_turrets.turret_hurt": "砲塔受傷",
   "subtitles.tacz_turrets.turret_lock_on": "砲塔鎖定目標",

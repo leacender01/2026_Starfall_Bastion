@@ -87,6 +87,12 @@ import java.util.concurrent.ConcurrentHashMap;
 @EventBusSubscriber(modid = "starfall_structurize_bridge")
 public final class StarfallCorridorBridge {
     public static final double CORRIDOR_SAFE_LIMIT = 180.0;
+    public static final double ROAD_SPUR_SNAP_RADIUS = 6.0;
+    public static final double PREP_PHASE_LOCKDOWN_RADIUS = 120.0;
+    public static final double AIRDROP_EXPEDITION_TIER1_DIST = 300.0;
+    public static final double AIRDROP_EXPEDITION_TIER2_DIST = 600.0;
+    public static final int CAMPAIGN_RELOCATE_MIN_DIST = 4200;
+    public static final int CAMPAIGN_RELOCATE_SPAN_DIST = 700;
     public static final int LOCAL_DIG_MAX_DEPTH = 8;
     public static final int SAPPER_TRENCH_MAX_DEPTH = 3;
     public static final int SALVAGE_HOLD_TICKS = 60;

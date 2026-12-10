@@ -445,7 +445,9 @@ public final class StarfallHoloBuilderClient {
         if (mc.player != null) {
             rotSteps = stepsFromDirection(mc.player.getDirection());
             mc.player.displayClientMessage(Component.literal(
-                    "§b[全息建牆已開啟] §f" + preset.title + " §7| §e準星水平移動・右鍵建造・R旋轉・Shift+滾輪高低・Ctrl+滾輪遠近・左鍵退出"), true);
+                    StarfallUiContent.fmt("holo_builder.wall_start_fmt",
+                            "§b[全息建牆已開啟] §f{0} §7| §e準星水平移動・右鍵建造・R旋轉・Shift+滾輪高低・Ctrl+滾輪遠近・左鍵退出",
+                            preset.title)), true);
         }
     }
 
@@ -454,7 +456,7 @@ public final class StarfallHoloBuilderClient {
             activePreset = null;
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
-                mc.player.displayClientMessage(Component.literal("§7[全息建牆] 已退出建牆預覽模式。"), true);
+                mc.player.displayClientMessage(Component.literal(StarfallUiContent.text("holo_builder.wall_exit", "§7[全息建牆] 已退出建牆預覽模式。")), true);
             }
         }
     }
@@ -728,9 +730,9 @@ public final class StarfallHoloBuilderClient {
         int sh = mc.getWindow().getGuiScaledHeight();
 
         if (!damagedGhosts.isEmpty()) {
-            String dText = "§6[破損 " + damagedGhosts.size()
-                    + " 處] §e" + StarfallHudClient.formatCoins(damagedEstimatedCost)
-                    + " §7| §aR 鍵搶修";
+            String dText = StarfallUiContent.fmt("holo_builder.damaged_fmt",
+                    "§6[破損 {0} 處] §e{1} §7| §aR 鍵搶修",
+                    damagedGhosts.size(), StarfallHudClient.formatCoins(damagedEstimatedCost));
             int desiredDw = Math.min(220, mc.font.width(dText) + 18);
             int dy = StarfallHudClient.getDamagedGhostBottomY(mc, sh) - 16;
             int[] dBounds = StarfallHudClient.computeBottomCenterBounds(sw, dy, desiredDw);
@@ -749,14 +751,15 @@ public final class StarfallHoloBuilderClient {
 
         int alloyCost = activePreset.getAlloyCost();
         String corridorTag = inCorridor
-                ? ("§a走廊內 " + (int) Math.round(corridorDist) + "/" + corridorSafeLimit + "m")
-                : ("§c超出走廊 " + (int) Math.round(corridorDist) + "/" + corridorSafeLimit + "m（禁建）");
+                ? StarfallUiContent.fmt("holo_builder.corridor_ok_fmt", "§a走廊內 {0}/{1}m", (int) Math.round(corridorDist), corridorSafeLimit)
+                : StarfallUiContent.fmt("holo_builder.corridor_bad_fmt", "§c超出走廊 {0}/{1}m（禁建）", (int) Math.round(corridorDist), corridorSafeLimit);
         String line1 = "§b§l[全息工程框 0%] §f" + activePreset.title
                 + " §7| §e" + alloyCost + " 精煉合金"
                 + " §7| " + corridorTag
                 + " §7| §a朝向 " + StarfallWallPresets.facingLabel(rotSteps)
                 + " §7| §fY偏移 " + (yOffset >= 0 ? "+" + yOffset : yOffset);
-        String line2 = "§a[右鍵] §f鋪設工程框   §e[R] §f轉90°   §b[Shift+滾輪] §f高低   §b[Ctrl+滾輪] §f遠近   §d[Tab] §f換藍圖   §7[完工後長按3s回收]";
+        String line2 = StarfallUiContent.text("holo_builder.wall_line2",
+                "§a[右鍵] §f鋪設工程框   §e[R] §f轉90°   §b[Shift+滾輪] §f高低   §b[Ctrl+滾輪] §f遠近   §d[Tab] §f換藍圖   §7[完工後長按3s回收]");
 
         int holoBottomY = StarfallHudClient.getHoloBuilderBottomY(mc, sh);
         int prelimTopY = holoBottomY - ((sw < 700) ? 28 : 32);
@@ -801,17 +804,17 @@ public final class StarfallHoloBuilderClient {
         boolean isErr = spurStartPos != null && !"NONE".equals(spurPreviewStatus) && !"OK".equals(spurPreviewStatus);
         String statusStr;
         if (spurStartPos == null) {
-            statusStr = "§e請瞄準道路/支線端點 (6m 切線吸附)";
+            statusStr = StarfallUiContent.text("holo_builder.spur_aim_hint", "§e請瞄準道路/支線端點 (6m 切線吸附)");
         } else if (isErr) {
             statusStr = "§c✖ " + (spurErrorZh.isEmpty() ? spurPreviewStatus : spurErrorZh);
         } else {
-            statusStr = "§a✔ 路徑有效";
+            statusStr = StarfallUiContent.text("holo_builder.spur_valid", "§a✔ 路徑有效");
         }
         String line1 = String.format("§b§l[全息戰術支線] §f長度 %.1fm §7| §e預估 %d 精煉合金 §7| %s",
                 dispLen, dispCost, statusStr);
         String line2 = (spurStartPos == null)
-                ? "§a[右鍵] §f鎖定支線起點   §c[左鍵 / ESC] §f退出支線模式"
-                : "§a[右鍵] §f確認鋪設 0% 支線骨架   §e[Shift+右鍵] §f重選起點   §c[左鍵 / ESC] §f取消";
+                ? StarfallUiContent.text("holo_builder.spur_line2_start", "§a[右鍵] §f鎖定支線起點   §c[左鍵 / ESC] §f退出支線模式")
+                : StarfallUiContent.text("holo_builder.spur_line2_end", "§a[右鍵] §f確認鋪設 0% 支線骨架   §e[Shift+右鍵] §f重選起點   §c[左鍵 / ESC] §f取消");
 
         int holoBottomY = StarfallHudClient.getHoloBuilderBottomY(mc, sh);
         int prelimTopY = holoBottomY - 32;

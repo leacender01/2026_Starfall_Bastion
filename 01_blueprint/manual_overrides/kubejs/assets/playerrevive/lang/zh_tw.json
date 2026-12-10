@@ -1,10 +1,16 @@
 {
+  "argument.entity.options.bleeding.description": "依實體是否處於重傷倒地失血狀態進行篩選",
+  "config.playerrevive.bleeding.bleedingMessageTrackingOnly.comment": "僅讓處於重傷玩家渲染距離內的隊友收到倒地失血通知。",
   "playerrevive.chat.bleeding": "%s 正在失血，可能需要你的幫助",
+  "playerrevive.chat.no_commands": "重傷倒地失血期間無法使用此指令",
   "playerrevive.gui.button.give_up": "放棄救援",
   "playerrevive.gui.button.revive": "救助隊友",
+  "playerrevive.gui.give_up.hold": "等待隊友救援，或按住「%s」%s 秒放棄並返回據點",
   "playerrevive.gui.hold": "等待幫助或按住「%s」%s 秒放棄",
   "playerrevive.gui.label.time_left": "剩餘救援時間：%s 秒",
   "playerrevive.gui.popup.help": "呼叫附近隊友急救或花費信用幣贖回！",
   "playerrevive.gui.popup.title": "你已倒地瀕死",
-  "playerrevive.revive.item": "你需要 %sx %s"
+  "playerrevive.gui.self_revive.hold": "消耗 %s 個「%s」緊急自救起身",
+  "playerrevive.revive.item": "你需要 %sx %s",
+  "playerrevive.revive.other_team": "你們不在同一支作戰小隊中。"
 }

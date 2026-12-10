@@ -465,12 +465,14 @@ function _sb_initWarfrontTopology(_sb_p, _sb_lvlOpt) {
 var _sb_wfTopoCache = { raw: "", topo: null };
 var _sb_wfBearingsCache = {};
 var _sb_wfRoadMetaCache = {};
+var _sb_wfSpatialCtxCache = null;
 
 function _sb_invalidateWarfrontCaches() {
   _sb_wfStoreTopoCache = { epoch: -1, rawLen: -1, topo: null };
   _sb_wfTopoCache = { raw: "", topo: null };
   _sb_wfBearingsCache = {};
   _sb_wfRoadMetaCache = {};
+  _sb_wfSpatialCtxCache = null;
 }
 
 function _sb_hydrateWarfrontRoadMeta(_sb_p, _segKey) {
@@ -549,7 +551,7 @@ function _sb_buildWarfrontOutpostList(_sb_p) {
       ? Math.max(0, Math.min(4, _sb_p.getInt(_mainLvKey)))
       : (_nd.main_lv !== undefined ? Math.max(0, Math.min(4, Number(_nd.main_lv))) : ((_owner === "friendly" && _defOwner === "friendly") ? 1 : 0));
     let _branch = (_sb_p && _sb_p.contains("sb_wf_spec_" + _idx)) ? String(_sb_p.getString("sb_wf_spec_" + _idx) || "bunker") : "bunker";
-    if (_branch !== "bunker" && _branch !== "medbay" && _branch !== "ae2_hub" && _branch !== "motor_depot") _branch = "bunker";
+    if (_branch !== "bunker" && _branch !== "medbay" && _branch !== "mining" && _branch !== "motor_depot") _branch = "bunker";
     let _eBranches = ["bastion", "artillery", "bio_relay", "motor_pool"];
     let _eBranch = _eBranches[_idx % 4];
     let _maxHistLv = (_sb_p && _sb_p.contains("sb_wf_max_lv_" + _idx))
@@ -733,8 +735,12 @@ function _sb_getOutpostTemplateKey(_sb_p, _sb_op) {
     let _br = (_sb_p && _sb_op && _sb_p.contains("sb_wf_spec_" + _sb_op.idx))
       ? String(_sb_p.getString("sb_wf_spec_" + _sb_op.idx) || "bunker")
       : (_sb_op && _sb_op.branch ? String(_sb_op.branch) : "bunker");
-    if (_br !== "bunker" && _br !== "medbay" && _br !== "ae2_hub" && _br !== "motor_depot") _br = "bunker";
-    return "outposts/friendly_" + _br + "_lv" + Math.max(2, Math.min(4, _mlv));
+    if (_br !== "bunker" && _br !== "medbay" && _br !== "mining" && _br !== "motor_depot") _br = "bunker";
+    let _candKey = "outposts/friendly_" + _br + "_lv" + Math.max(2, Math.min(4, _mlv));
+    if (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST && !_SB_ARCH_MANIFEST[_candKey]) {
+      return "outposts/friendly_t" + Math.max(2, Math.min(4, _mlv));
+    }
+    return _candKey;
   }
   let _tier = Math.max(1, Math.min(5, Number((_sb_op && _sb_op.tier) || 1)));
   let _eBranches = ["bastion", "artillery", "bio_relay", "motor_pool"];
@@ -993,7 +999,7 @@ function _sb_buildCircularOutpostGateFlares(_sb_lvl, _sb_p, _sb_op, _oy, _opRadi
 }
 
 var _SB_IN_OUTPOST_ROAD_RESYNC = {};
-function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceRebuild, _opts) {
+function _sb_beginOutpostMaterialize(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceRebuild, _opts) {
   let _ox = _sb_op.x;
   let _oz = _sb_op.z;
   let _opKey = _sb_getOutpostTemplateKey(_sb_p, _sb_op);
@@ -1003,7 +1009,7 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
   let _opRadius = _sb_getOutpostFootprintRadius(_sb_p, _sb_op, _opMan);
   let _tempFlBoxOp = null;
   let _flPad = Math.max(28, _opRadius + 10);
-  if (!_sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz, _flPad)) {
+  if (!(_opts && _opts.skipChunkLoad) && !_sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz, _flPad)) {
     if (_sb_srv) {
       _tempFlBoxOp = { x0: _ox - _flPad, z0: _oz - _flPad, x1: _ox + _flPad, z1: _oz + _flPad };
       try {
@@ -1020,7 +1026,6 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
       return null;
     }
   }
-  try {
   let _allOps = _sb_buildWarfrontOutpostList(_sb_p);
   let _oy = _sb_p.contains("sb_wf_y_" + _sb_op.idx)
     ? Math.max(63, Math.min(160, _sb_p.getInt("sb_wf_y_" + _sb_op.idx)))
@@ -1029,9 +1034,6 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
 
   let _isF = (_sb_op.owner === "friendly");
   let _tier = _isF ? Math.max(0, Math.min(4, Number(_sb_op.mainLv !== undefined ? _sb_op.mainLv : 0))) : Math.max(1, Math.min(5, Number(_sb_op.tier || 1)));
-  let _n = _sb_nat();
-  let _mp = new _n.MBP();
-
   let _alreadyBuilt = (!_forceRebuild) && _sb_p.getBoolean("sb_wf_built_" + _sb_op.idx);
   if (_forceRebuild) {
     try {
@@ -1052,153 +1054,193 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
   let _clearR = Math.max(_prevBuiltR, _opRadius, _newFootR) + 6;
   let _ringMax = _alreadyBuilt ? _opRadius : (_forceRebuild ? _clearR : Math.max(_opRadius + 6, _clearR));
   let _opGateBearings = _sb_getOutpostGateBearings(_sb_p, _sb_op);
-  for (let _dx = -_ringMax; _dx <= _ringMax; _dx++) {
-    for (let _dz = -_ringMax; _dz <= _ringMax; _dz++) {
-      let _wx = _ox + _dx;
-      let _wz = _oz + _dz;
-      let _d = Math.hypot(_dx, _dz);
+  return {
+    srv: _sb_srv,
+    lvl: _sb_lvl,
+    p: _sb_p,
+    op: _sb_op,
+    forceRebuild: Boolean(_forceRebuild),
+    opts: _opts || null,
+    ox: _ox,
+    oz: _oz,
+    oy: _oy,
+    opKey: _opKey,
+    opMan: _opMan,
+    opRadius: _opRadius,
+    tempFlBoxOp: _tempFlBoxOp,
+    flPad: _flPad,
+    isF: _isF,
+    tier: _tier,
+    alreadyBuilt: _alreadyBuilt,
+    isSeaOutpost: _isSeaOutpost,
+    newFootR: _newFootR,
+    clearR: _clearR,
+    ringMax: _ringMax,
+    opGateBearings: _opGateBearings
+  };
+}
 
-      // Union-footprint outer cleanup & natural terrain restoration when rebuilding/upgrading
-      if (_d > (_opRadius + 5)) {
-        if (_forceRebuild && !_isSeaOutpost && _d <= _clearR) {
-          for (let _cyT = _oy - 1; _cyT <= _oy + 44; _cyT++) {
-            _mp.set(_wx, _cyT, _wz);
-            let _bstT = _sb_lvl.getBlockState(_mp);
-            if (_bstT.isAir()) continue;
-            let _tbId = String(_n.Reg.BLOCK.getKey(_bstT.getBlock()).toString());
-            let _shortId = (_tbId.indexOf("minecraft:") === 0) ? _tbId.substring(10) : _tbId;
-            if (
-              _shortId === "grass_block" || _shortId === "dirt" || _shortId === "coarse_dirt" || _shortId === "rooted_dirt" ||
-              _shortId === "podzol" || _shortId === "stone" || _shortId === "deepslate" || _shortId === "tuff" ||
-              _shortId === "granite" || _shortId === "diorite" || _shortId === "andesite" || _shortId === "sand" ||
-              _shortId === "red_sand" || _shortId === "sandstone" || _shortId === "gravel" || _shortId === "clay" ||
-              _shortId === "mud" || _shortId === "snow_block" || _shortId === "water" || _shortId === "lava" ||
-              _shortId === "terracotta" || _shortId === "calcite" || _shortId.indexOf("_log") !== -1
-            ) {
-              continue;
+function _sb_prepareOutpostColumn(_mc, _dx, _dz, _n, _mp) {
+  let _sb_lvl = _mc.lvl, _sb_p = _mc.p, _sb_op = _mc.op;
+  let _ox = _mc.ox, _oz = _mc.oz, _oy = _mc.oy;
+  let _opRadius = _mc.opRadius, _clearR = _mc.clearR;
+  let _forceRebuild = _mc.forceRebuild, _alreadyBuilt = _mc.alreadyBuilt;
+  let _isSeaOutpost = _mc.isSeaOutpost, _opGateBearings = _mc.opGateBearings;
+  let _wx = _ox + _dx;
+  let _wz = _oz + _dz;
+  let _d = Math.hypot(_dx, _dz);
+
+  // Union-footprint outer cleanup & natural terrain restoration when rebuilding/upgrading
+  if (_d > (_opRadius + 5)) {
+    if (_forceRebuild && !_isSeaOutpost && _d <= _clearR) {
+      for (let _cyT = _oy - 1; _cyT <= _oy + 44; _cyT++) {
+        _mp.set(_wx, _cyT, _wz);
+        let _bstT = _sb_lvl.getBlockState(_mp);
+        if (_bstT.isAir()) continue;
+        let _tbId = String(_n.Reg.BLOCK.getKey(_bstT.getBlock()).toString());
+        let _shortId = (_tbId.indexOf("minecraft:") === 0) ? _tbId.substring(10) : _tbId;
+        if (
+          _shortId === "grass_block" || _shortId === "dirt" || _shortId === "coarse_dirt" || _shortId === "rooted_dirt" ||
+          _shortId === "podzol" || _shortId === "stone" || _shortId === "deepslate" || _shortId === "tuff" ||
+          _shortId === "granite" || _shortId === "diorite" || _shortId === "andesite" || _shortId === "sand" ||
+          _shortId === "red_sand" || _shortId === "sandstone" || _shortId === "gravel" || _shortId === "clay" ||
+          _shortId === "mud" || _shortId === "snow_block" || _shortId === "water" || _shortId === "lava" ||
+          _shortId === "terracotta" || _shortId === "calcite" || _shortId.indexOf("_log") !== -1
+        ) {
+          continue;
+        }
+        _sb_clearBlockEntityInventory(_sb_lvl, _mp);
+        _sb_lvl.setBlock(_mp, _n.AIR, 50);
+      }
+      let _profRest = _sb_sampleTerrainProfile(_sb_lvl, _wx, _wz);
+      let _restY = (_profRest && !_profRest.isWater && isFinite(Number(_profRest.groundY))) ? Math.round(Number(_profRest.groundY)) : (_oy - 1);
+      if (_restY < _oy - 1) {
+        _sb_fillFoundationSkirt(_sb_lvl, _wx, _restY + 1, _wz, false, 0);
+        _sb_setBlockSuppressDrops(_sb_lvl, _wx, _restY, _wz, "minecraft:grass_block", "minecraft:dirt");
+      }
+    } else {
+      for (let _cyT = _oy; _cyT <= _oy + 32; _cyT++) {
+        _mp.set(_wx, _cyT, _wz);
+        let _bstT = _sb_lvl.getBlockState(_mp);
+        if (_bstT.isAir()) continue;
+        let _tbId = String(_n.Reg.BLOCK.getKey(_bstT.getBlock()).toString());
+        if (_tbId.indexOf("leaves") !== -1 || _tbId.indexOf("vine") !== -1 || _tbId.indexOf("azalea") !== -1) {
+          _sb_lvl.setBlock(_mp, _n.AIR, 50);
+        }
+      }
+    }
+    return;
+  }
+
+  let _isGateAngle = _sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _dx, _dz, _opGateBearings, _opRadius);
+
+  // Smooth 1:2 terrace grading apron outside outpost perimeter & continuous gate threshold apron (r = _opR.._opR+2.5)
+  if (_d > (_opRadius + 0.5)) {
+    if (_alreadyBuilt && !_forceRebuild) return;
+    for (let _cyT = _oy - 1; _cyT <= _oy + 40; _cyT++) {
+      _mp.set(_wx, _cyT, _wz);
+      let _bstT = _sb_lvl.getBlockState(_mp);
+      if (_bstT.isAir()) continue;
+      let _tbId = String(_n.Reg.BLOCK.getKey(_bstT.getBlock()).toString());
+      if (_forceRebuild) {
+        if (_tbId !== "minecraft:grass_block" && _tbId !== "minecraft:dirt" && _tbId !== "minecraft:stone" && _tbId !== "minecraft:deepslate") {
+          _sb_clearBlockEntityInventory(_sb_lvl, _mp);
+          _sb_lvl.setBlock(_mp, _n.AIR, 50);
+        }
+      } else if (_tbId.indexOf("leaves") !== -1 || _tbId.indexOf("log") !== -1 || _tbId.indexOf("wood") !== -1 ||
+          _tbId.indexOf("vine") !== -1 || _tbId.indexOf("azalea") !== -1 || _tbId.indexOf("moss_carpet") !== -1 ||
+          _tbId.indexOf("mangrove_roots") !== -1 || _tbId.indexOf("grass") !== -1 || _tbId.indexOf("fern") !== -1 ||
+          _tbId.indexOf("flower") !== -1) {
+        if (_tbId !== "minecraft:grass_block") {
+          _sb_lvl.setBlock(_mp, _n.AIR, 50);
+        }
+      }
+    }
+    if (_isGateAngle && _d <= (_opRadius + 2.5)) {
+      _mp.set(_wx, _oy - 1, _wz);
+      let _stGateS = _sb_lvl.getBlockState(_mp);
+      let _idGateS = _stGateS.isAir() ? "minecraft:air" : String(_n.Reg.BLOCK.getKey(_stGateS.getBlock()).toString());
+      _mp.set(_wx, _oy, _wz);
+      let _stGateA = _sb_lvl.getBlockState(_mp);
+      let _flushRoad = _stGateA.isAir() && (_idGateS === "minecraft:gray_concrete" || _idGateS === "minecraft:polished_deepslate" || _idGateS === "factory_blocks:hazard" || _idGateS === "minecraft:deepslate_bricks");
+      if (!_flushRoad) {
+        if (_isSeaOutpost) {
+          _sb_setBlockSuppressDrops(_sb_lvl, _wx, _oy - 2, _wz, (_d >= _opRadius) ? "superbwarfare:steel_block" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
+          if ((Math.abs(_dx) % 4 === 0 && Math.abs(_dz) % 4 === 0) || Math.round(_d) === _opRadius + 2) {
+            for (let _pySg = _oy - 3; _pySg >= 30; _pySg--) {
+              let _curSg = String(_sb_lvl.getBlock(_wx, _pySg, _wz).id || "");
+              if (_curSg !== "minecraft:air" && _curSg !== "minecraft:water" && _curSg !== "minecraft:flowing_water" && _curSg !== "minecraft:ice" && _curSg !== "minecraft:kelp" && _curSg !== "minecraft:kelp_plant" && _curSg !== "minecraft:seagrass" && _curSg !== "minecraft:tall_seagrass") break;
+              _sb_setBlockSuppressDrops(_sb_lvl, _wx, _pySg, _wz, (_pySg % 4 === 0) ? "minecraft:iron_block" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
             }
-            _sb_clearBlockEntityInventory(_sb_lvl, _mp);
-            _sb_lvl.setBlock(_mp, _n.AIR, 50);
-          }
-          let _profRest = _sb_sampleTerrainProfile(_sb_lvl, _wx, _wz);
-          let _restY = (_profRest && !_profRest.isWater && isFinite(Number(_profRest.groundY))) ? Math.round(Number(_profRest.groundY)) : (_oy - 1);
-          if (_restY < _oy - 1) {
-            _sb_fillFoundationSkirt(_sb_lvl, _wx, _restY + 1, _wz, false, 0);
-            _sb_setBlockSuppressDrops(_sb_lvl, _wx, _restY, _wz, "minecraft:grass_block", "minecraft:dirt");
           }
         } else {
-          for (let _cyT = _oy; _cyT <= _oy + 32; _cyT++) {
-            _mp.set(_wx, _cyT, _wz);
-            let _bstT = _sb_lvl.getBlockState(_mp);
-            if (_bstT.isAir()) continue;
-            let _tbId = String(_n.Reg.BLOCK.getKey(_bstT.getBlock()).toString());
-            if (_tbId.indexOf("leaves") !== -1 || _tbId.indexOf("vine") !== -1 || _tbId.indexOf("azalea") !== -1) {
-              _sb_lvl.setBlock(_mp, _n.AIR, 50);
-            }
-          }
+          _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, false, 0);
         }
-        continue;
-      }
-
-      let _isGateAngle = _sb_isCircularOutpostRoadAngle(_sb_p, _sb_op, _dx, _dz, _opGateBearings, _opRadius);
-
-      // Smooth 1:2 terrace grading apron outside outpost perimeter & continuous gate threshold apron (r = _opR.._opR+2.5)
-      if (_d > (_opRadius + 0.5)) {
-        if (_alreadyBuilt && !_forceRebuild) continue;
-        for (let _cyT = _oy - 1; _cyT <= _oy + 40; _cyT++) {
-          _mp.set(_wx, _cyT, _wz);
-          let _bstT = _sb_lvl.getBlockState(_mp);
-          if (_bstT.isAir()) continue;
-          let _tbId = String(_n.Reg.BLOCK.getKey(_bstT.getBlock()).toString());
-          if (_forceRebuild) {
-            if (_tbId !== "minecraft:grass_block" && _tbId !== "minecraft:dirt" && _tbId !== "minecraft:stone" && _tbId !== "minecraft:deepslate") {
-              _sb_clearBlockEntityInventory(_sb_lvl, _mp);
-              _sb_lvl.setBlock(_mp, _n.AIR, 50);
-            }
-          } else if (_tbId.indexOf("leaves") !== -1 || _tbId.indexOf("log") !== -1 || _tbId.indexOf("wood") !== -1 ||
-              _tbId.indexOf("vine") !== -1 || _tbId.indexOf("azalea") !== -1 || _tbId.indexOf("moss_carpet") !== -1 ||
-              _tbId.indexOf("mangrove_roots") !== -1 || _tbId.indexOf("grass") !== -1 || _tbId.indexOf("fern") !== -1 ||
-              _tbId.indexOf("flower") !== -1) {
-            if (_tbId !== "minecraft:grass_block") {
-              _sb_lvl.setBlock(_mp, _n.AIR, 50);
-            }
-          }
-        }
-        if (_isGateAngle && _d <= (_opRadius + 2.5)) {
-          _mp.set(_wx, _oy - 1, _wz);
-          let _stGateS = _sb_lvl.getBlockState(_mp);
-          let _idGateS = _stGateS.isAir() ? "minecraft:air" : String(_n.Reg.BLOCK.getKey(_stGateS.getBlock()).toString());
-          _mp.set(_wx, _oy, _wz);
-          let _stGateA = _sb_lvl.getBlockState(_mp);
-          let _flushRoad = _stGateA.isAir() && (_idGateS === "minecraft:gray_concrete" || _idGateS === "minecraft:polished_deepslate" || _idGateS === "factory_blocks:hazard" || _idGateS === "minecraft:deepslate_bricks");
-          if (!_flushRoad) {
-            if (_isSeaOutpost) {
-              _sb_setBlockSuppressDrops(_sb_lvl, _wx, _oy - 2, _wz, (_d >= _opRadius) ? "superbwarfare:steel_block" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
-              if ((Math.abs(_dx) % 4 === 0 && Math.abs(_dz) % 4 === 0) || Math.round(_d) === _opRadius + 2) {
-                for (let _pySg = _oy - 3; _pySg >= 30; _pySg--) {
-                  let _curSg = String(_sb_lvl.getBlock(_wx, _pySg, _wz).id || "");
-                  if (_curSg !== "minecraft:air" && _curSg !== "minecraft:water" && _curSg !== "minecraft:flowing_water" && _curSg !== "minecraft:ice" && _curSg !== "minecraft:kelp" && _curSg !== "minecraft:kelp_plant" && _curSg !== "minecraft:seagrass" && _curSg !== "minecraft:tall_seagrass") break;
-                  _sb_setBlockSuppressDrops(_sb_lvl, _wx, _pySg, _wz, (_pySg % 4 === 0) ? "minecraft:iron_block" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
-                }
-              }
-            } else {
-              _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, false, 0);
-            }
-            _sb_setBlockSuppressDrops(_sb_lvl, _wx, _oy - 1, _wz, "minecraft:gray_concrete", "minecraft:polished_deepslate");
-            for (let _cyG = _oy; _cyG <= _oy + 8; _cyG++) {
-              _mp.set(_wx, _cyG, _wz);
-              let _stCg = _sb_lvl.getBlockState(_mp);
-              if (!_stCg.isAir() && (typeof _stCg.hasBlockEntity !== "function" || _stCg.hasBlockEntity())) {
-                _sb_clearBlockEntityInventory(_sb_lvl, _mp);
-              }
-            }
-            _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 8, _mp);
-          }
-        } else if (!_isGateAngle && !_isSeaOutpost) {
-          let _rise = Math.floor((_d - _opRadius) / 2.0);
-          let _maxTerY = _oy + _rise;
-          let _minTerY = _oy - _rise;
-          let _profT = _sb_sampleTerrainProfile(_sb_lvl, _wx, _wz);
-          if (_profT && !_profT.isWater) {
-            if (_profT.groundY > _maxTerY + 1) {
-              _sb_clearColumnAir(_sb_lvl, _wx, _wz, _maxTerY + 1, _profT.groundY + 4, _mp);
-              _sb_setBlockSuppressDrops(_sb_lvl, _wx, _maxTerY, _wz, (_d <= _opRadius + 2.5) ? "minecraft:polished_deepslate" : "minecraft:grass_block", "minecraft:dirt");
-            } else if (_profT.groundY < _minTerY) {
-              for (let _fyT = Math.max(48, _profT.groundY); _fyT < _minTerY; _fyT++) {
-                _sb_setBlockSuppressDrops(_sb_lvl, _wx, _fyT, _wz, (_fyT === _minTerY - 1) ? "minecraft:polished_deepslate" : "minecraft:cobbled_deepslate", "minecraft:dirt");
-              }
-            }
-          }
-        }
-        continue;
-      }
-
-      // Clear circular interior columns (suppressing all BlockEntity & drop spills) & extend solid skirts BEFORE placing template
-      if (_forceRebuild || _isSeaOutpost) {
-        for (let _cyClr = _oy; _cyClr <= _oy + 44; _cyClr++) {
-          _mp.set(_wx, _cyClr, _wz);
-          let _stClr = _sb_lvl.getBlockState(_mp);
-          if (_stClr && !_stClr.isAir() && (typeof _stClr.hasBlockEntity !== "function" || _stClr.hasBlockEntity())) {
+        _sb_setBlockSuppressDrops(_sb_lvl, _wx, _oy - 1, _wz, "minecraft:gray_concrete", "minecraft:polished_deepslate");
+        for (let _cyG = _oy; _cyG <= _oy + 8; _cyG++) {
+          _mp.set(_wx, _cyG, _wz);
+          let _stCg = _sb_lvl.getBlockState(_mp);
+          if (!_stCg.isAir() && (typeof _stCg.hasBlockEntity !== "function" || _stCg.hasBlockEntity())) {
             _sb_clearBlockEntityInventory(_sb_lvl, _mp);
           }
         }
+        _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 8, _mp);
       }
-      if (_isSeaOutpost) {
-        _sb_setBlockSuppressDrops(_sb_lvl, _wx, _oy - 2, _wz, (_d > _opRadius - 1.5) ? "superbwarfare:steel_block" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
-        if ((Math.abs(_dx) > 12 || Math.abs(_dz) > 12) && (Math.abs(_dx) % 6 === 0 && Math.abs(_dz) % 6 === 0)) {
-          for (let _pySi = _oy - 3; _pySi >= 30; _pySi--) {
-            let _curSi = String(_sb_lvl.getBlock(_wx, _pySi, _wz).id || "");
-            if (_curSi !== "minecraft:air" && _curSi !== "minecraft:water" && _curSi !== "minecraft:flowing_water" && _curSi !== "minecraft:ice" && _curSi !== "minecraft:kelp" && _curSi !== "minecraft:kelp_plant" && _curSi !== "minecraft:seagrass" && _curSi !== "minecraft:tall_seagrass") break;
-            _sb_setBlockSuppressDrops(_sb_lvl, _wx, _pySi, _wz, (_pySi % 4 === 0) ? "minecraft:iron_block" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
+    } else if (!_isGateAngle && !_isSeaOutpost) {
+      let _rise = Math.floor((_d - _opRadius) / 2.0);
+      let _maxTerY = _oy + _rise;
+      let _minTerY = _oy - _rise;
+      let _profT = _sb_sampleTerrainProfile(_sb_lvl, _wx, _wz);
+      if (_profT && !_profT.isWater) {
+        if (_profT.groundY > _maxTerY + 1) {
+          _sb_clearColumnAir(_sb_lvl, _wx, _wz, _maxTerY + 1, _profT.groundY + 4, _mp);
+          _sb_setBlockSuppressDrops(_sb_lvl, _wx, _maxTerY, _wz, (_d <= _opRadius + 2.5) ? "minecraft:polished_deepslate" : "minecraft:grass_block", "minecraft:dirt");
+        } else if (_profT.groundY < _minTerY) {
+          for (let _fyT = Math.max(48, _profT.groundY); _fyT < _minTerY; _fyT++) {
+            _sb_setBlockSuppressDrops(_sb_lvl, _wx, _fyT, _wz, (_fyT === _minTerY - 1) ? "minecraft:polished_deepslate" : "minecraft:cobbled_deepslate", "minecraft:dirt");
           }
         }
-      } else {
-        _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, _d > (_opRadius - 2.0), 0);
       }
-      _sb_setBlockSuppressDrops(_sb_lvl, _wx, _oy - 1, _wz, _isGateAngle ? "minecraft:gray_concrete" : "minecraft:polished_deepslate", "minecraft:polished_deepslate");
-      _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 44, _mp);
+    }
+    return;
+  }
+
+  // Clear circular interior columns (suppressing all BlockEntity & drop spills) & extend solid skirts BEFORE placing template
+  if (_forceRebuild || _isSeaOutpost) {
+    for (let _cyClr = _oy; _cyClr <= _oy + 44; _cyClr++) {
+      _mp.set(_wx, _cyClr, _wz);
+      let _stClr = _sb_lvl.getBlockState(_mp);
+      if (_stClr && !_stClr.isAir() && (typeof _stClr.hasBlockEntity !== "function" || _stClr.hasBlockEntity())) {
+        _sb_clearBlockEntityInventory(_sb_lvl, _mp);
+      }
     }
   }
+  if (_isSeaOutpost) {
+    _sb_setBlockSuppressDrops(_sb_lvl, _wx, _oy - 2, _wz, (_d > _opRadius - 1.5) ? "superbwarfare:steel_block" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
+    if ((Math.abs(_dx) > 12 || Math.abs(_dz) > 12) && (Math.abs(_dx) % 6 === 0 && Math.abs(_dz) % 6 === 0)) {
+      for (let _pySi = _oy - 3; _pySi >= 30; _pySi--) {
+        let _curSi = String(_sb_lvl.getBlock(_wx, _pySi, _wz).id || "");
+        if (_curSi !== "minecraft:air" && _curSi !== "minecraft:water" && _curSi !== "minecraft:flowing_water" && _curSi !== "minecraft:ice" && _curSi !== "minecraft:kelp" && _curSi !== "minecraft:kelp_plant" && _curSi !== "minecraft:seagrass" && _curSi !== "minecraft:tall_seagrass") break;
+        _sb_setBlockSuppressDrops(_sb_lvl, _wx, _pySi, _wz, (_pySi % 4 === 0) ? "minecraft:iron_block" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
+      }
+    }
+  } else {
+    _sb_fillFoundationSkirt(_sb_lvl, _wx, _oy, _wz, _d > (_opRadius - 2.0), 0);
+  }
+  _sb_setBlockSuppressDrops(_sb_lvl, _wx, _oy - 1, _wz, _isGateAngle ? "minecraft:gray_concrete" : "minecraft:polished_deepslate", "minecraft:polished_deepslate");
+  _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 44, _mp);
+}
+
+function _sb_finishOutpostMaterialize(_mc) {
+  let _sb_srv = _mc.srv, _sb_lvl = _mc.lvl, _sb_p = _mc.p, _sb_op = _mc.op;
+  let _forceRebuild = _mc.forceRebuild, _opts = _mc.opts;
+  let _ox = _mc.ox, _oz = _mc.oz, _oy = _mc.oy;
+  let _opKey = _mc.opKey, _opMan = _mc.opMan, _opRadius = _mc.opRadius;
+  let _isF = _mc.isF, _tier = _mc.tier, _isSeaOutpost = _mc.isSeaOutpost;
+  let _newFootR = _mc.newFootR, _clearR = _mc.clearR, _opGateBearings = _mc.opGateBearings;
+  let _n = _sb_nat();
+  let _mp = new _n.MBP();
+  try {
 
   // Stamp multi-tile v2 StarCraft-style faction outpost centered accurately via center_rel
   if (_forceRebuild && typeof _sb_relocateNpcsBeforeBuild === "function") {
@@ -1438,12 +1480,116 @@ function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceR
   }
   return _oy;
   } finally {
-    if (_tempFlBoxOp && _sb_srv) {
+    if (_mc.tempFlBoxOp && _sb_srv) {
       try {
-        _sb_srv.runCommandSilent("forceload remove " + _tempFlBoxOp.x0 + " " + _tempFlBoxOp.z0 + " " + _tempFlBoxOp.x1 + " " + _tempFlBoxOp.z1);
+        _sb_srv.runCommandSilent("forceload remove " + _mc.tempFlBoxOp.x0 + " " + _mc.tempFlBoxOp.z0 + " " + _mc.tempFlBoxOp.x1 + " " + _mc.tempFlBoxOp.z1);
       } catch (_eRmFlOp) {}
     }
   }
+}
+
+function _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceRebuild, _opts) {
+  let _mc = _sb_beginOutpostMaterialize(_sb_srv, _sb_lvl, _sb_p, _sb_op, _forceRebuild, _opts);
+  if (!_mc) return null;
+  let _n = _sb_nat();
+  let _mp = new _n.MBP();
+  let _ringMax = _mc.ringMax;
+  for (let _dx = -_ringMax; _dx <= _ringMax; _dx++) {
+    for (let _dz = -_ringMax; _dz <= _ringMax; _dz++) {
+      _sb_prepareOutpostColumn(_mc, _dx, _dz, _n, _mp);
+    }
+  }
+  return _sb_finishOutpostMaterialize(_mc);
+}
+
+function _sb_stepOutpostMaterializeSliced(_sb_srv, _sb_lvl, _sb_p, _sb_op, _prep, _budgetMs, _opts) {
+  if (!_sb_lvl || !_sb_p || !_sb_op || !_prep) return true;
+  let _budget = Math.max(8, Number(_budgetMs || 18));
+  let _t0 = Date.now();
+  let _ox = _sb_op.x, _oz = _sb_op.z;
+  if (!_prep.stage || _prep.opIdx !== _sb_op.idx) {
+    let _opKey0 = _sb_getOutpostTemplateKey(_sb_p, _sb_op);
+    let _opMan0 = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST)
+      ? (_SB_ARCH_MANIFEST[_opKey0] || _SB_ARCH_MANIFEST[(_sb_op.owner === "friendly") ? ("outposts/friendly_t" + Math.max(1, Number(_sb_op.mainLv || 1))) : ("outposts/enemy_t" + Math.max(1, Number(_sb_op.tier || 1)))])
+      : null;
+    let _opRad0 = _sb_getOutpostFootprintRadius(_sb_p, _sb_op, _opMan0);
+    let _flPad0 = Math.max(40, _opRad0 + 10);
+    _prep.opIdx = _sb_op.idx;
+    _prep.stage = "load";
+    _prep.flBox = { x0: _ox - _flPad0, z0: _oz - _flPad0, x1: _ox + _flPad0, z1: _oz + _flPad0 };
+    _prep.flAdded = false;
+    _prep.cMinX = (_ox - _flPad0) >> 4;
+    _prep.cMaxX = (_ox + _flPad0) >> 4;
+    _prep.cMinZ = (_oz - _flPad0) >> 4;
+    _prep.cMaxZ = (_oz + _flPad0) >> 4;
+    _prep.cx = _prep.cMinX;
+    _prep.cz = _prep.cMinZ;
+    _prep.mc = null;
+  }
+  if (_prep.stage === "load") {
+    if (!_prep.flAdded && _sb_srv) {
+      try {
+        _sb_srv.runCommandSilent("forceload add " + _prep.flBox.x0 + " " + _prep.flBox.z0 + " " + _prep.flBox.x1 + " " + _prep.flBox.z1);
+      } catch (_eFlS) {}
+      _prep.flAdded = true;
+      return false;
+    }
+    let _PosS = _sb_cls("net.minecraft.core.BlockPos");
+    while (_prep.cx <= _prep.cMaxX) {
+      while (_prep.cz <= _prep.cMaxZ) {
+        let _wpx = _prep.cx * 16 + 8, _wpz = _prep.cz * 16 + 8;
+        if (!_PosS || !_sb_lvl.isLoaded(new _PosS(_wpx, 64, _wpz))) {
+          try { if (typeof _sb_lvl.getChunk === "function") _sb_lvl.getChunk(_prep.cx, _prep.cz); } catch (_eChS) {}
+        }
+        _prep.cz++;
+        if ((Date.now() - _t0) >= _budget) return false;
+      }
+      _prep.cx++;
+      _prep.cz = _prep.cMinZ;
+    }
+    let _mOpts = { skipChunkLoad: true, deferRoadResync: !(_opts && _opts.deferRoadResync === false) };
+    _prep.mc = _sb_beginOutpostMaterialize(_sb_srv, _sb_lvl, _sb_p, _sb_op, false, _mOpts);
+    if (!_prep.mc) {
+      if (_prep.flAdded && _sb_srv) {
+        try { _sb_srv.runCommandSilent("forceload remove " + _prep.flBox.x0 + " " + _prep.flBox.z0 + " " + _prep.flBox.x1 + " " + _prep.flBox.z1); } catch (_eRmS) {}
+      }
+      _prep.stage = null;
+      return true;
+    }
+    _prep.dx = -_prep.mc.ringMax;
+    _prep.dz = -_prep.mc.ringMax;
+    _prep.stage = "cols";
+    return false;
+  }
+  if (_prep.stage === "cols") {
+    let _n = _sb_nat();
+    let _mp = new _n.MBP();
+    let _rm = _prep.mc.ringMax;
+    let _doneCols = 0;
+    while (_prep.dx <= _rm) {
+      while (_prep.dz <= _rm) {
+        _sb_prepareOutpostColumn(_prep.mc, _prep.dx, _prep.dz, _n, _mp);
+        _prep.dz++;
+        _doneCols++;
+        if ((_doneCols & 3) === 0 && (Date.now() - _t0) >= _budget) return false;
+      }
+      _prep.dx++;
+      _prep.dz = -_rm;
+    }
+    _prep.stage = "finish";
+    return false;
+  }
+  try {
+    _sb_finishOutpostMaterialize(_prep.mc);
+  } finally {
+    if (_prep.flAdded && _sb_srv) {
+      try { _sb_srv.runCommandSilent("forceload remove " + _prep.flBox.x0 + " " + _prep.flBox.z0 + " " + _prep.flBox.x1 + " " + _prep.flBox.z1); } catch (_eRmS2) {}
+    }
+    _prep.stage = null;
+    _prep.mc = null;
+    _prep.flAdded = false;
+  }
+  return true;
 }
 
 function _sb_isOutpostCoreOrChestBlock(_sb_p, _sb_bx, _sb_by, _sb_bz) {
@@ -7842,6 +7988,32 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
 // 4-Pass Materialization (Pass 10 -> 11 -> 12 -> 13) & Chunk-Neighborhood Gate
 // ---------------------------------------------------------------------------
 
+function _sb_wfGetSpatialContext(_topo, _p) {
+  if (!_topo) return null;
+  let _st = _sb_wfStore();
+  let _epoch = _st ? Number(_st.getCampaignEpoch() || 0) : 0;
+  let _cid = String(_topo.campaign_id || _topo.seed || "0");
+  let _eLen = Array.isArray(_topo.edges) ? _topo.edges.length : 0;
+  let _wlv = _p ? Number(_p.getInt("sb_wall_lv") || 0) : 0;
+  let _outerR = _p ? Number(_p.getInt("sb_base_outer_r") || 0) : 0;
+  let _nds = Array.isArray(_topo.nodes) ? _topo.nodes : [];
+  let _nSig = "";
+  for (let _ni = 0; _ni < _nds.length; _ni++) {
+    let _nd = _nds[_ni];
+    if (!_nd) continue;
+    let _mlv = (_p && _p.contains("sb_wf_main_lv_" + _nd.idx)) ? _p.getInt("sb_wf_main_lv_" + _nd.idx) : (_nd.main_lv || 0);
+    let _tr = (_p && _p.contains("sb_wf_tier_" + _nd.idx)) ? _p.getInt("sb_wf_tier_" + _nd.idx) : (_nd.tier || 0);
+    _nSig += _mlv + "," + _tr + "," + (_nd.resync_radius || 0) + ";";
+  }
+  let _key = _epoch + "|" + _cid + "|" + _eLen + "|" + _wlv + "|" + _outerR + "|" + _nSig;
+  if (_sb_wfSpatialCtxCache && _sb_wfSpatialCtxCache.key === _key) {
+    return _sb_wfSpatialCtxCache.ctx;
+  }
+  let _ctx = _sb_wfBuildSpatialContext(_topo, _p);
+  _sb_wfSpatialCtxCache = { key: _key, ctx: _ctx };
+  return _ctx;
+}
+
 function _sb_wfBuildSpatialContext(_topo, _p) {
   let _chunks = {};
   let _cellMap = {};
@@ -9710,7 +9882,96 @@ function _sb_wfRunChunkPass(_srv, _lvl, _cx, _cz, _passNum, _ctx) {
   return true;
 }
 
-function _sb_wfTickChunkPasses(_srv, _lvl) {
+function _sb_wfTrimAndRampAllEndpoints(_srv, _lvl, _p, _clearAllIfChanged) {
+  if (!_lvl) return { ok: false, changed: false };
+  let _st = _sb_wfStore();
+  let _topo = _sb_wfGetCachedTopo();
+  if (!_topo || !Array.isArray(_topo.edges) || _topo.edges.length === 0) {
+    if (_p) _topo = _sb_initWarfrontTopology(_p, _lvl);
+  }
+  if (!_topo || !Array.isArray(_topo.edges) || _topo.edges.length === 0) return { ok: false, changed: false };
+  let _preChanged = false;
+  let _touchedKeys = {};
+  if (_p && typeof _sb_wfTrimAndRampTopoEndpoint === "function") {
+    let _hqWlvPre = Math.max(0, Number(_p.getInt("sb_wall_lv") || 0));
+    let _hqWallR = Math.max(
+      24,
+      Number(_p.getInt("sb_base_outer_r") || 0),
+      (typeof _sb_getWallRadius === "function") ? Number(_sb_getWallRadius(_hqWlvPre) || 24) : 24
+    );
+    let _cxPre = (_topo.hq && _topo.hq.x !== undefined) ? Number(_topo.hq.x) : _p.getInt("sb_core_x");
+    let _czPre = (_topo.hq && _topo.hq.z !== undefined) ? Number(_topo.hq.z) : _p.getInt("sb_core_z");
+    let _cyPre = (_topo.hq && _topo.hq.y !== undefined) ? Number(_topo.hq.y) : _p.getInt("sb_core_y");
+    if (_topo.hq) {
+      _topo.hq.wall_lv = Math.max(Number(_topo.hq.wall_lv || 0), _hqWlvPre);
+      _topo.hq.resync_radius = Math.max(Number(_topo.hq.resync_radius || 0), _hqWallR);
+      if (typeof _sb_getGateSpecs === "function" && _hqWallR > 24) {
+        let _gsPre = _sb_getGateSpecs(_cxPre, _cyPre, _czPre, _hqWlvPre, _p);
+        if (Array.isArray(_gsPre) && _gsPre.length > 0) _topo.hq.gates = _gsPre;
+      }
+    }
+    let _hqRes = _sb_wfTrimAndRampTopoEndpoint(_topo, _p, "hq", _cxPre, _czPre, _hqWallR + 1.5, _cyPre, null);
+    if (_hqRes.changed) {
+      _preChanged = true;
+      for (let _tk in _hqRes.touchedKeys) _touchedKeys[_tk] = true;
+    }
+    let _ndsPre = Array.isArray(_topo.nodes) ? _topo.nodes : [];
+    for (let _niP = 0; _niP < _ndsPre.length; _niP++) {
+      let _ndP = _ndsPre[_niP];
+      if (!_ndP) continue;
+      if (_p.contains("sb_wf_y_" + _ndP.idx)) {
+        _ndP.y = _p.getInt("sb_wf_y_" + _ndP.idx);
+      }
+      let _opRPre = (typeof _sb_getOutpostFootprintRadius === "function")
+        ? _sb_getOutpostFootprintRadius(_p, _ndP, null)
+        : ((_ndP.owner === "friendly") ? ((_ndP.main_lv >= 4) ? 33 : ((_ndP.main_lv === 3) ? 28 : ((_ndP.main_lv === 2) ? 22 : 17))) : 17);
+      if (_opRPre > 19 || (_p.contains("sb_wf_main_lv_" + _ndP.idx) && _p.getInt("sb_wf_main_lv_" + _ndP.idx) >= 2)) {
+        _ndP.resync_radius = Math.max(Number(_ndP.resync_radius || 0), _opRPre);
+        let _opRes = _sb_wfTrimAndRampTopoEndpoint(_topo, _p, "op_" + _ndP.idx, Number(_ndP.x), Number(_ndP.z), Math.max(17, _opRPre) + 1.0, Number(_ndP.y), null);
+        if (_opRes.changed) {
+          _preChanged = true;
+          for (let _tkO in _opRes.touchedKeys) _touchedKeys[_tkO] = true;
+        }
+      }
+    }
+    if (_preChanged) {
+      if (typeof _sb_invalidateWarfrontCaches === "function") _sb_invalidateWarfrontCaches();
+      if (_st) {
+        try {
+          if (_clearAllIfChanged) {
+            _st.clearChunkPassMasks();
+          } else {
+            for (let _eiT = 0; _eiT < _topo.edges.length; _eiT++) {
+              let _edT = _topo.edges[_eiT];
+              if (!_edT || !_touchedKeys[_edT.key] || !Array.isArray(_edT.samples)) continue;
+              for (let _siT = 0; _siT < _edT.samples.length; _siT += 4) {
+                let _smT = _edT.samples[_siT];
+                let _cxT = Math.round(Number(_smT.x)) >> 4;
+                let _czT = Math.round(Number(_smT.z)) >> 4;
+                for (let _oxT = -1; _oxT <= 1; _oxT++) {
+                  for (let _ozT = -1; _ozT <= 1; _ozT++) {
+                    if (Number(_st.getChunkPassMask(_cxT + _oxT, _czT + _ozT) || 0) !== 0) {
+                      _st.setChunkPassMask(_cxT + _oxT, _czT + _ozT, 0);
+                    }
+                  }
+                }
+              }
+            }
+          }
+          if (typeof _st.setTopologyJsonAndFlush === "function") _st.setTopologyJsonAndFlush(_lvl, JSON.stringify(_topo));
+          else if (typeof _st.setTopologyJson === "function") _st.setTopologyJson(JSON.stringify(_topo));
+          _sb_wfStoreTopoCache = { epoch: Number(_st.getCampaignEpoch() || 0), rawLen: 1, topo: _topo };
+        } catch (_ePreSv) {}
+      } else {
+        _sb_wfStoreTopoCache = { epoch: 0, rawLen: 1, topo: _topo };
+      }
+      try { _sb_wfSyncSegmentCacheFromStore(_topo); } catch (_ePreSy) {}
+    }
+  }
+  return { ok: true, changed: _preChanged, topo: _topo };
+}
+
+function _sb_wfTickChunkPasses(_srv, _lvl, _opts) {
   if (!_lvl) return false;
   let _st = _sb_wfStore();
   if (!_st) return false;
@@ -9718,18 +9979,121 @@ function _sb_wfTickChunkPasses(_srv, _lvl) {
   let _topo = _sb_wfGetCachedTopo();
   if (!_topo || !Array.isArray(_topo.edges) || _topo.edges.length === 0) return false;
   let _p = _srv ? _srv.persistentData : null;
-  let _ctx = _sb_wfBuildSpatialContext(_topo, _p);
+  let _ctx = _sb_wfGetSpatialContext(_topo, _p);
+  if (!_ctx || !_ctx.chunks) return false;
   let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+  let _nWin = _sb_nat();
+  let _mpWin = new _nWin.MBP();
   let _t0 = Date.now();
-  let _allDone = true;
-
+  let _budgetMs = (_opts && _opts.budgetMs) ? Math.max(8, Number(_opts.budgetMs)) : 25;
+  let _loadWindow = Boolean(_opts && _opts.loadWindow);
   let _chunkKeys = Object.keys(_ctx.chunks);
+
+  if (_loadWindow) {
+    let _cur = (_opts && _opts.cursor) ? _opts.cursor : { pass: 10, idx: 0 };
+    if (_cur.pass > 13) return true;
+    let _tickForced = [];
+    let _tickForcedSeen = {};
+    let _ensureChunkWin = function (_fcx, _fcz) {
+      let _fk = _fcx + "," + _fcz;
+      _mpWin.set(_fcx * 16 + 8, 64, _fcz * 16 + 8);
+      if (!_lvl.isLoaded(_mpWin)) {
+        if (!_tickForcedSeen[_fk]) {
+          _tickForcedSeen[_fk] = true;
+          try {
+            if (typeof _lvl.setChunkForced === "function") {
+              _lvl.setChunkForced(_fcx, _fcz, true);
+              _tickForced.push({ cx: _fcx, cz: _fcz });
+            }
+            if (typeof _lvl.getChunk === "function") _lvl.getChunk(_fcx, _fcz);
+          } catch (_eFlW) {}
+        }
+      }
+      _mpWin.set(_fcx * 16 + 8, 64, _fcz * 16 + 8);
+      return Boolean(_lvl.isLoaded(_mpWin));
+    };
+    try {
+      while (_cur.pass <= 13) {
+        let _pass = _cur.pass;
+        let _bit = _SB_WF_PASS_BITS[_pass];
+        while (_cur.idx < _chunkKeys.length) {
+          let _ch = _ctx.chunks[_chunkKeys[_cur.idx]];
+          let _mask = Number(_st.getChunkPassMask(_ch.cx, _ch.cz) || 0);
+          if ((_mask & _bit) !== 0) {
+            _cur.idx++;
+            continue;
+          }
+          if (
+            (_pass === 11 && !_ch.hasBridge && (!_ch.rbs || _ch.rbs.length === 0)) ||
+            (_pass === 12 && !_ch.hasTunOrPort && !_ch.hasLv2Plus) ||
+            (_pass === 13 && !_ch.hasPortal && !_ch.hasWaterBridge)
+          ) {
+            _st.setChunkPassMask(_ch.cx, _ch.cz, _mask | _bit);
+            _cur.idx++;
+            continue;
+          }
+          if ((Date.now() - _t0) >= _budgetMs) {
+            return false;
+          }
+          let _readyW = true;
+          let _allCheckedW = true;
+          if (_ch.hasTunOrPort) {
+            for (let _oxW = -1; _oxW <= 1 && _allCheckedW; _oxW++) {
+              for (let _ozW = -1; _ozW <= 1; _ozW++) {
+                if (!_ensureChunkWin(_ch.cx + _oxW, _ch.cz + _ozW)) {
+                  _readyW = false;
+                }
+                if ((Date.now() - _t0) >= _budgetMs + 10 && !(_oxW === 1 && _ozW === 1)) {
+                  _allCheckedW = false;
+                  break;
+                }
+              }
+            }
+          } else {
+            _readyW = _ensureChunkWin(_ch.cx, _ch.cz);
+          }
+          if (!_allCheckedW) {
+            return false;
+          }
+          if (_readyW) {
+            _sb_wfRunChunkPass(_srv, _lvl, _ch.cx, _ch.cz, _pass, _ctx);
+            _st.setChunkPassMask(_ch.cx, _ch.cz, _mask | _bit);
+            _cur.idx++;
+          } else if ((Date.now() - _t0) >= _budgetMs) {
+            return false;
+          } else {
+            _cur.idx++;
+          }
+          if ((Date.now() - _t0) >= _budgetMs) {
+            return false;
+          }
+        }
+        _cur.pass++;
+        _cur.idx = 0;
+      }
+      try {
+        if (typeof _lvl.getChunkSource === "function") {
+          let _leWin = _lvl.getChunkSource().getLightEngine();
+          if (_leWin && typeof _leWin.runLightUpdates === "function") _leWin.runLightUpdates();
+        }
+      } catch (_eLuWin) {}
+      try { _st.saveNow(_lvl); } catch (_eSvWin) {}
+      _sb_wfSyncSegmentCacheFromStore(_topo);
+      return true;
+    } finally {
+      for (let _fi = 0; _fi < _tickForced.length; _fi++) {
+        try { _lvl.setChunkForced(_tickForced[_fi].cx, _tickForced[_fi].cz, false); } catch (_eRmW) {}
+      }
+    }
+  }
+
+  let _allDone = true;
   for (let _ci = 0; _ci < _chunkKeys.length; _ci++) {
     let _ch = _ctx.chunks[_chunkKeys[_ci]];
     let _mask = Number(_st.getChunkPassMask(_ch.cx, _ch.cz) || 0);
     if ((_mask & 15) === 15) continue;
     _allDone = false;
-    if ((Date.now() - _t0) >= 25) break;
+    if ((Date.now() - _t0) >= _budgetMs) break;
     if (!_lvl.isLoaded(new _Pos(_ch.cx * 16 + 8, 64, _ch.cz * 16 + 8))) continue;
 
     for (let _pass = 10; _pass <= 13; _pass++) {
@@ -9752,7 +10116,7 @@ function _sb_wfTickChunkPasses(_srv, _lvl) {
       _sb_wfRunChunkPass(_srv, _lvl, _ch.cx, _ch.cz, _pass, _ctx);
       _mask |= _bit;
       _st.setChunkPassMask(_ch.cx, _ch.cz, _mask);
-      if ((Date.now() - _t0) >= 25) break;
+      if ((Date.now() - _t0) >= _budgetMs) break;
     }
   }
   _sb_wfSyncSegmentCacheFromStore(_topo);
@@ -9762,62 +10126,14 @@ function _sb_wfTickChunkPasses(_srv, _lvl) {
 function _sb_wfBuildAllRoads(_srv, _lvl) {
   if (!_lvl) return false;
   let _st = _sb_wfStore();
-  let _topo = _sb_wfGetCachedTopo();
+  let _p = _srv ? _srv.persistentData : null;
+  let _trimRes = _sb_wfTrimAndRampAllEndpoints(_srv, _lvl, _p, true);
+  let _topo = (_trimRes && _trimRes.topo) ? _trimRes.topo : _sb_wfGetCachedTopo();
   if (!_topo || !Array.isArray(_topo.edges) || _topo.edges.length === 0) {
-    if (_srv && _srv.persistentData) _topo = _sb_initWarfrontTopology(_srv.persistentData, _lvl);
+    if (_p) _topo = _sb_initWarfrontTopology(_p, _lvl);
   }
   if (!_topo || !Array.isArray(_topo.edges) || _topo.edges.length === 0) return false;
-  let _p = _srv ? _srv.persistentData : null;
-  if (_p && typeof _sb_wfTrimAndRampTopoEndpoint === "function") {
-    let _preChanged = false;
-    let _hqWlvPre = Math.max(0, Number(_p.getInt("sb_wall_lv") || 0));
-    let _hqWallR = Math.max(
-      24,
-      Number(_p.getInt("sb_base_outer_r") || 0),
-      (typeof _sb_getWallRadius === "function") ? Number(_sb_getWallRadius(_hqWlvPre) || 24) : 24
-    );
-    let _cxPre = (_topo.hq && _topo.hq.x !== undefined) ? Number(_topo.hq.x) : _p.getInt("sb_core_x");
-    let _czPre = (_topo.hq && _topo.hq.z !== undefined) ? Number(_topo.hq.z) : _p.getInt("sb_core_z");
-    let _cyPre = (_topo.hq && _topo.hq.y !== undefined) ? Number(_topo.hq.y) : _p.getInt("sb_core_y");
-    if (_topo.hq) {
-      _topo.hq.wall_lv = Math.max(Number(_topo.hq.wall_lv || 0), _hqWlvPre);
-      _topo.hq.resync_radius = Math.max(Number(_topo.hq.resync_radius || 0), _hqWallR);
-      if (typeof _sb_getGateSpecs === "function" && _hqWallR > 24) {
-        let _gsPre = _sb_getGateSpecs(_cxPre, _cyPre, _czPre, _hqWlvPre, _p);
-        if (Array.isArray(_gsPre) && _gsPre.length > 0) _topo.hq.gates = _gsPre;
-      }
-    }
-    let _hqRes = _sb_wfTrimAndRampTopoEndpoint(_topo, _p, "hq", _cxPre, _czPre, _hqWallR + 1.5, _cyPre, null);
-    if (_hqRes.changed) _preChanged = true;
-    let _ndsPre = Array.isArray(_topo.nodes) ? _topo.nodes : [];
-    for (let _niP = 0; _niP < _ndsPre.length; _niP++) {
-      let _ndP = _ndsPre[_niP];
-      if (!_ndP) continue;
-      let _opRPre = (typeof _sb_getOutpostFootprintRadius === "function")
-        ? _sb_getOutpostFootprintRadius(_p, _ndP, null)
-        : ((_ndP.owner === "friendly") ? ((_ndP.main_lv >= 4) ? 33 : ((_ndP.main_lv === 3) ? 28 : ((_ndP.main_lv === 2) ? 22 : 17))) : 17);
-      if (_opRPre > 19 || (_p.contains("sb_wf_main_lv_" + _ndP.idx) && _p.getInt("sb_wf_main_lv_" + _ndP.idx) >= 2)) {
-        _ndP.resync_radius = Math.max(Number(_ndP.resync_radius || 0), _opRPre);
-        let _opRes = _sb_wfTrimAndRampTopoEndpoint(_topo, _p, "op_" + _ndP.idx, Number(_ndP.x), Number(_ndP.z), Math.max(17, _opRPre) + 1.0, Number(_ndP.y), null);
-        if (_opRes.changed) _preChanged = true;
-      }
-    }
-    if (_preChanged) {
-      if (typeof _sb_invalidateWarfrontCaches === "function") _sb_invalidateWarfrontCaches();
-      if (_st) {
-        try {
-          _st.clearChunkPassMasks();
-          if (typeof _st.setTopologyJsonAndFlush === "function") _st.setTopologyJsonAndFlush(_lvl, JSON.stringify(_topo));
-          else if (typeof _st.setTopologyJson === "function") _st.setTopologyJson(JSON.stringify(_topo));
-          _sb_wfStoreTopoCache = { epoch: Number(_st.getCampaignEpoch() || 0), rawLen: 1, topo: _topo };
-        } catch (_ePreSv) {}
-      } else {
-        _sb_wfStoreTopoCache = { epoch: 0, rawLen: 1, topo: _topo };
-      }
-      try { _sb_wfSyncSegmentCacheFromStore(_topo); } catch (_ePreSy) {}
-    }
-  }
-  let _ctx = _sb_wfBuildSpatialContext(_topo, _p);
+  let _ctx = _sb_wfGetSpatialContext(_topo, _p);
   let _chunkKeys = Object.keys(_ctx.chunks);
   let _n = _sb_nat();
   let _mpAll = new _n.MBP();
@@ -9911,7 +10227,7 @@ function _sb_wfRebuildEdgePass(_srv, _lvl, _ed, _topo, _opts) {
   if (!_lvl || !_ed || !Array.isArray(_ed.samples)) return 0;
   let _st = _sb_wfStore();
   let _p = _srv ? _srv.persistentData : (_lvl && typeof _lvl.getServer === "function" && _lvl.getServer() ? _lvl.getServer().persistentData : null);
-  let _ctx = _sb_wfBuildSpatialContext(_topo, _p);
+  let _ctx = _sb_wfGetSpatialContext(_topo, _p);
   let _focus = (_opts && _opts.focus) ? _opts.focus : null;
   let _focusR2 = _focus ? Math.pow(Math.max(24, Number(_focus.r || 48)), 2) : 0;
   let _touched = {};
@@ -11344,7 +11660,7 @@ function _sb_syncWorldWaypoints(_sb_srv, _sb_p, _sb_targetPl) {
       let _isF = (_wo.owner === "friendly");
       if (_isF) _friendlyTpIdx++;
       let _specTag = _isF ? String(_sb_p.getString("sb_wf_spec_" + _wo.idx) || "") : "";
-      let _specSuffix = _specTag === "bunker" ? " [火力]" : (_specTag === "medbay" ? " [醫護]" : (_specTag === "ae2_hub" ? " [AE2]" : (_specTag === "motor_depot" ? " [裝甲]" : "")));
+      let _specSuffix = _specTag === "bunker" ? " [防禦砲座]" : (_specTag === "medbay" ? " [野戰醫療]" : (_specTag === "mining" ? " [礦物開採]" : (_specTag === "motor_depot" ? " [載具整備]" : "")));
       let _gLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_garrison_lv_" + _wo.idx))) : 0;
       let _rLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_resupply_lv_" + _wo.idx))) : 0;
       let _aLvW = _isF ? Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _wo.idx))) : 0;
@@ -11822,8 +12138,8 @@ function _sb_upgradeOutpostMain(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverri
 
 function _sb_chooseOutpostBranch(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_opIdxOverride, _sb_branch) {
   let _br = String(_sb_branch || "").trim().toLowerCase();
-  if (_br !== "bunker" && _br !== "medbay" && _br !== "ae2_hub" && _br !== "motor_depot") {
-    if (_sb_pl) _sb_pl.tell("§c用法：/bastion outpost branch <bunker|medbay|ae2_hub|motor_depot>");
+  if (_br !== "bunker" && _br !== "medbay" && _br !== "mining" && _br !== "motor_depot") {
+    if (_sb_pl) _sb_pl.tell("§c用法：/bastion outpost branch <bunker|medbay|mining|motor_depot>");
     return { ok: false, error: "invalid_branch" };
   }
   if (typeof _sb_applyOutpostSpec === "function") {

@@ -200,6 +200,8 @@ public class StarfallStructurizeBridge {
         StarfallCbcTurretBridge.init();
         StarfallCreateMechanismController.init();
         if (FMLEnvironment.dist == Dist.CLIENT) {
+            com.starfall.bridge.client.StarfallImeGuardClient.init();
+            com.starfall.bridge.client.StarfallUiContent.init(modEventBus);
             com.starfall.bridge.client.StarfallRadialClient.init(modEventBus);
             com.starfall.bridge.client.StarfallHoloBuilderClient.init();
             com.starfall.bridge.client.StarfallTickerClient.init();
@@ -596,7 +598,6 @@ public class StarfallStructurizeBridge {
         if (tags.contains("sb_quartermaster")) return "qm_ammo";
         if (tags.contains("sb_gunsmith")) return "gs_guns";
         if (tags.contains("sb_heavy_arms")) return "ha_weapons";
-        if (tags.contains("sb_core_terminal")) return "core_expand";
         if (tags.contains("sb_engineer")) return "eng_mining";
         if (tags.contains("sb_vehicle_dealer")) return "veh_ground";
         if (tags.contains("sb_tech_trader")) return "tech_ores";
@@ -796,6 +797,14 @@ public class StarfallStructurizeBridge {
             handleTurretDirectClick(sp, event.getTarget(), event.getHand());
             return;
         }
+        if (event.getTarget() != null && event.getTarget().getTags().contains("sb_core_terminal")) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+            if (event.getHand() == InteractionHand.MAIN_HAND) {
+                StarfallTerminalRouter.openTerminalWithState(sp, "command_hub", event.getTarget().blockPosition(), -1, null);
+            }
+            return;
+        }
         TerminalNpcInteractHandler customHandler = terminalNpcHandler;
         if (customHandler != null && customHandler.handle(sp, event.getTarget(), event.getHand())) {
             event.setCanceled(true);
@@ -822,6 +831,14 @@ public class StarfallStructurizeBridge {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.CONSUME);
             handleTurretDirectClick(sp, event.getTarget(), event.getHand());
+            return;
+        }
+        if (event.getTarget() != null && event.getTarget().getTags().contains("sb_core_terminal")) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+            if (event.getHand() == InteractionHand.MAIN_HAND) {
+                StarfallTerminalRouter.openTerminalWithState(sp, "command_hub", event.getTarget().blockPosition(), -1, null);
+            }
             return;
         }
         TerminalNpcInteractHandler customHandler = terminalNpcHandler;
@@ -903,17 +920,15 @@ public class StarfallStructurizeBridge {
 
     private static void handleTurretDirectClick(ServerPlayer sp, Entity turret, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND || sp.server == null || turret == null) return;
+        if (sp.distanceToSqr(turret) > (12.5 * 12.5)) return;
         long now = System.currentTimeMillis();
         Long prev = LAST_NPC_SHOP_MS.get(sp.getUUID());
         if (prev != null && (now - prev) < 180L) return;
         LAST_NPC_SHOP_MS.put(sp.getUUID(), now);
         try {
-            sp.server.getCommands().performPrefixedCommand(
-                    sp.server.createCommandSourceStack().withSuppressedOutput().withPermission(4),
-                    "bastion shop tur_guns_" + turret.getId() + " " + sp.getScoreboardName()
-            );
+            StarfallTerminalRouter.openTerminalWithState(sp, "turret_ctrl", turret.blockPosition(), turret.getId(), null);
         } catch (Throwable t) {
-            LOGGER.warn("[StarfallBastion] Direct turret shop open failed: " + t);
+            LOGGER.warn("[StarfallBastion] Direct S20 turret terminal open failed: " + t);
         }
     }
 

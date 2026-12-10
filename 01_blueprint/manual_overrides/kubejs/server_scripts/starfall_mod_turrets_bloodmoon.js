@@ -162,6 +162,7 @@ function _sb_tickBaseTurretNetwork(_sb_srv, _sb_lvl, _sb_p, _sb_tick) {
     }
   } catch (_eTurHot) {}
 
+  if (!_powered) return;
   try {
     let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
     let _ents = _sb_lvl.getEntitiesWithin(new _AABB(_cx - _range, _cy - 12, _cz - _range, _cx + _range, _cy + 44, _cz + _range));

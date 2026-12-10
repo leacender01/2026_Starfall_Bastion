@@ -41,6 +41,14 @@ function _sb_isWeatherShieldOnline(_sb_srv, _sb_p) {
   return _sb_p.getInt("sb_power_blackout_until") <= _now;
 }
 
+function _sb_computeGridDisasterBlackoutTicks(_sb_p, _sb_nowT) {
+  let _pLv = _sb_p ? Math.max(1, Math.min(5, Number(_sb_p.getInt("sb_power_lv") || 1))) : 1;
+  let _tierScale = Math.max(0.48, 1.0 - (_pLv - 1) * 0.12);
+  let _hasBackup = Boolean(_sb_p && (_sb_p.getInt("sb_battery_backup_until") > _sb_nowT || _sb_p.getBoolean("sb_res_grid_capacitor")));
+  let _batScale = _hasBackup ? 0.55 : 1.0;
+  return Math.max(300, Math.min(1200, Math.round(1200 * _tierScale * _batScale)));
+}
+
 function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_durTicks, _sb_isManual) {
   let _sb_nowT = Number(_sb_srv.tickCount);
   let _k = String(_sb_kind || "calm").toLowerCase();
@@ -105,7 +113,26 @@ function _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _sb_kind, _sb_d
   } else if (_k === "acid_storm") {
     _sb_emitAlert(_sb_srv, _sb_p, "warn", "§2§l[末日酸雨警報] §f高濃度腐蝕酸雨降臨！所有單位請立即撤入有屋頂遮蔽的門樓或堡壘建築！");
   } else if (_k === "ion_storm") {
-    _sb_emitAlert(_sb_srv, _sb_p, "warn", "§5§l[離子干擾風暴警報] §f高空電離層強烈干擾：§e空中支援信標與敵軍迫砲導引同時全面中斷§f！");
+    let _blkTicks = _sb_computeGridDisasterBlackoutTicks(_sb_p, _sb_nowT);
+    let _blkSec = Math.max(1, Math.ceil(_blkTicks / 20));
+    _sb_p.putInt("sb_power_blackout_until", _sb_nowT + _blkTicks);
+    if (typeof _sb_setPowerLamps === "function" && _sb_p.getInt("sb_power_built_lv") > 0) {
+      _sb_setPowerLamps(_sb_overworld, _sb_p, false);
+    }
+    let _pxI = _sb_p.getInt("sb_power_x");
+    let _pyI = _sb_p.getInt("sb_power_y");
+    let _pzI = _sb_p.getInt("sb_power_z");
+    _sb_srv.runCommandSilent("playsound minecraft:block.beacon.deactivate hostile @a " + _pxI + " " + _pyI + " " + _pzI + " 1.0 0.72");
+    if (typeof _sb_playRadioAlert === "function") {
+      _sb_playRadioAlert(_sb_srv, "power_blackout");
+    }
+    _sb_emitAlert(
+      _sb_srv,
+      _sb_p,
+      "crit",
+      "§5§l[電網天災警報：離子電磁風暴] §f高空強電磁脈衝癱瘓基地主電網！§c基地 MFFS 力場護盾與所有自動防衛砲塔全面斷電停擺 " +
+      _blkSec + " 秒§f（撐過秒數自動復電，或衝往基地電廠主控台手動緊急重啟提前復電）！"
+    );
   }
   return _k;
 }
@@ -133,7 +160,10 @@ function _sb_applyWeatherByDifficulty(_sb_srv, _sb_overworld, _sb_p, _sb_forceMo
     acid: "acid_storm",
     acid_storm: "acid_storm",
     ion: "ion_storm",
-    ion_storm: "ion_storm"
+    ion_storm: "ion_storm",
+    emp: "ion_storm",
+    power_blackout: "ion_storm",
+    grid_blackout: "ion_storm"
   };
   let _chosen = _alias[_fm] || _sb_pickWeightedWeather(_sb_cfg);
   return _sb_startWeatherDisaster(_sb_srv, _sb_overworld, _sb_p, _chosen, 1800, Boolean(_sb_forceMode));
@@ -793,11 +823,21 @@ function _sb_getPlayerMobScale(_sb_srv, _sb_p, _sb_overrideCount) {
 function _sb_getScaledStageConfig(_sb_dayNum, _sb_srv, _sb_p, _sb_overrideCount) {
   let _base = _sb_getDayStageConfig(_sb_dayNum, _sb_p);
   let _sc = _sb_getPlayerMobScale(_sb_srv, _sb_p, _sb_overrideCount);
+  let _diffId = _sb_p ? String(_sb_p.getString("sb_difficulty") || "standard").toLowerCase() : "standard";
+  let _diffFactor = (_diffId === "apocalypse") ? 1.55 : ((_diffId === "nightmare") ? 1.25 : ((_diffId === "relaxed") ? 0.85 : 1.0));
+  let _bmFactor = ((Number(_sb_dayNum || 1) % 5 === 0) || (_sb_p && _sb_p.getBoolean("sb_bloodmoon_force"))) ? 1.25 : 1.0;
+  let _rawDesiredCap = Math.round(_base.mobCap * _sc.capMult * _diffFactor * _bmFactor);
+  let _cappedMobCap = Math.min(68, Math.max(_base.mobCap, Math.round(_base.mobCap * _sc.capMult)));
+  let _overflowPct = (_rawDesiredCap > _cappedMobCap && (Number(_sb_dayNum || 1) > 3 || Number(_base.threatScore || 0) > 0))
+    ? Math.min(200, Math.round(((_rawDesiredCap - _cappedMobCap) / Math.max(14, _cappedMobCap)) * 100))
+    : 0;
   return {
     id: _base.id,
     name: _base.name,
     baseMobCap: _base.mobCap,
-    mobCap: Math.min(68, Math.max(_base.mobCap, Math.round(_base.mobCap * _sc.capMult))),
+    rawDesiredCap: _rawDesiredCap,
+    mobCap: _cappedMobCap,
+    overflowPct: _overflowPct,
     waveSize: Math.min(32, Math.max(_base.waveSize, Math.round(_base.waveSize * _sc.quotaMult))),
     nightQuota: Math.max(_base.nightQuota, Math.round(_base.nightQuota * _sc.quotaMult)),
     allowAir: _base.allowAir,
@@ -991,6 +1031,7 @@ function _sb_enforceStageMobCap(_sb_srv, _sb_overworld, _sb_p) {
   try {
     _sb_p.putInt("sb_night_active_cap", _sb_stage.mobCap);
     _sb_p.putInt("sb_night_active_last", _sb_liveCount);
+    _sb_p.putInt("sb_horde_overflow_pct", Number(_sb_stage.overflowPct || 0));
   } catch (_eNac) {}
   return { count: _sb_liveCount, cap: _sb_stage.mobCap, stage: _sb_stage, dayNum: _sb_dayNum, isNight: _sb_isNight };
 }
@@ -1035,7 +1076,7 @@ function _sb_highlightBaseThreats(_sb_srv, _sb_overworld, _sb_p, _sb_dayNum) {
       }
       let _isElHl = (typeof _sb_isSpecialInfected === "function" && _sb_isSpecialInfected(_ent)) ||
         Number(_ent.maxHealth || 0) >= 80 ||
-        Boolean(_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_boss") || _ent.tags.contains("sb_power_saboteur")));
+        Boolean(_ent.tags && (_ent.tags.contains("sb_apex_boss") || _ent.tags.contains("sb_citadel_boss")));
       if (_isElHl) {
         try {
           _ent.addEffect(new _sb_MobEffInst(_sb_MobEffects.GLOWING, 60, 0, false, false));
@@ -1238,12 +1279,41 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   let _sb_ringMax = _sb_wallR + 48;
 
   let _sb_nearCount = _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick);
-  if (!_sb_force && _sb_nearCount >= _sb_stage.mobCap) return 0;
-
   let _sb_quota = _sb_p.getInt("sb_night_quota") || _sb_getEffectiveNightQuota(_sb_dayNum, _sb_srv, _sb_p);
   let _sb_used = _sb_p.getInt("sb_night_spawned");
   let _sb_remQuota = Math.max(0, _sb_quota - _sb_used);
   if (!_sb_force && _sb_remQuota <= 0) return 0;
+
+  let _sb_quotaOverflowPct = (_sb_dayNum > 3 && (_sb_nearCount + _sb_remQuota) > _sb_stage.mobCap)
+    ? Math.min(120, Math.round(((_sb_nearCount + Math.min(_sb_remQuota, _sb_stage.mobCap * 2) - _sb_stage.mobCap) / Math.max(16, _sb_stage.mobCap * 2)) * 100))
+    : 0;
+  let _sb_effOverflowPct = Math.min(200, Math.max(Number(_sb_stage.overflowPct || 0), _sb_quotaOverflowPct));
+  _sb_p.putInt("sb_horde_overflow_pct", _sb_effOverflowPct);
+
+  if (!_sb_force && _sb_nearCount >= _sb_stage.mobCap) {
+    // Active entity cap reached: convert excess wave budget into live horde attribute & special intensity without spawning extra entities
+    let _ovConsume = Math.min(4, _sb_remQuota);
+    if (_ovConsume > 0 && _sb_dayNum > 3) {
+      let _boostedOv = Math.min(200, _sb_effOverflowPct + _ovConsume * 10);
+      _sb_p.putInt("sb_horde_overflow_pct", _boostedOv);
+      _sb_p.putInt("sb_night_spawned", _sb_used + _ovConsume);
+      try {
+        let _HPov = _sb_cls("com.starfall.bridge.StarfallServerHotpaths");
+        let _AABBov = _sb_cls("net.minecraft.world.phys.AABB");
+        let _dCfgOv = (typeof _sb_getDiffConfig === "function") ? _sb_getDiffConfig(_sb_diff) : { mobHpMult: 1.0 };
+        let _mHpOv = Number(_dCfgOv.mobHpMult || 1.0);
+        let _ovList = _sb_lvl.getEntitiesWithin(new _AABBov(_sb_cx - 144, _sb_cy - 24, _sb_cz - 144, _sb_cx + 144, _sb_cy + 64, _sb_cz + 144));
+        for (let _oi = 0; _oi < _ovList.size(); _oi++) {
+          let _oe = _ovList.get(_oi);
+          if (!_oe || !_oe.isAlive() || !_sb_isHostileEnemy(_oe)) continue;
+          let _oeId = String(_oe.type || "");
+          let _oeEl = (_oeId.indexOf("mutantmonsters:") === 0 || _oeId.indexOf("undead_revamp2:") === 0);
+          _HPov.applyDayMobCurve(_oe, _sb_dayNum, _mHpOv, _oeEl);
+        }
+      } catch (_eOvBoost) {}
+    }
+    return 0;
+  }
 
   let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
   let _sb_scanBox = new _sb_boxClass(_sb_cx - 144, _sb_cy - 32, _sb_cz - 144, _sb_cx + 144, _sb_cy + 64, _sb_cz + 144);
@@ -1319,14 +1389,21 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     }
   }
 
-  // 3. Land Domain (cohesive tactical squads: slow vanilla start Day 1-3, scaling into elites)
+  // 3. Land Domain (cohesive tactical squads: slow vanilla start Day 1-3, scaling into elites; overflow shifts weights to specials/mutants)
+  let _sb_ovRatio = Math.max(0.0, Number(_sb_p.getInt("sb_horde_overflow_pct") || 0) / 100.0);
   let _sb_landPool = ["minecraft:zombie", "minecraft:husk", "minecraft:spider", "minecraft:zombie"];
   if (_sb_dayNum >= 15) {
-    _sb_landPool = ["undead_revamp2:theheavy", "undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "minecraft:zombie"];
+    _sb_landPool = (_sb_ovRatio >= 0.45)
+      ? ["undead_revamp2:theheavy", "undead_revamp2:thebeartamer", "undead_revamp2:thehorrors", "undead_revamp2:bomber", "undead_revamp2:thespitter", "undead_revamp2:thehunter"]
+      : ["undead_revamp2:theheavy", "undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "minecraft:zombie"];
   } else if (_sb_dayNum >= 8) {
-    _sb_landPool = ["undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "undead_revamp2:neocrorines", "minecraft:skeleton", "minecraft:zombie"];
+    _sb_landPool = (_sb_ovRatio >= 0.45)
+      ? ["undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "undead_revamp2:neocrorines"]
+      : ["undead_revamp2:thehunter", "undead_revamp2:thespitter", "undead_revamp2:bomber", "undead_revamp2:thegliter", "undead_revamp2:neocrorines", "minecraft:skeleton", "minecraft:zombie"];
   } else if (_sb_dayNum >= 4) {
-    _sb_landPool = ["minecraft:zombie", "minecraft:skeleton", "undead_revamp2:neocrorines", "undead_revamp2:thehunter", "undead_revamp2:thespitter"];
+    _sb_landPool = (_sb_ovRatio >= 0.45)
+      ? ["undead_revamp2:neocrorines", "undead_revamp2:thehunter", "undead_revamp2:thespitter", "minecraft:zombie"]
+      : ["minecraft:zombie", "minecraft:skeleton", "undead_revamp2:neocrorines", "undead_revamp2:thehunter", "undead_revamp2:thespitter"];
   }
 
   let _sb_clusters = [];
@@ -1355,10 +1432,13 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
     } catch (_eClFl) {}
   }
 
+  let _baseEliteSlots = (_sb_dayNum >= 15) ? 3 : ((_sb_dayNum >= 6) ? 2 : ((_sb_dayNum >= 4) ? 1 : 0));
+  let _eliteSlots = (_baseEliteSlots > 0) ? Math.min(Math.max(1, Math.floor(_sb_budget * 0.65)), _baseEliteSlots + Math.round(_sb_ovRatio * 2.5)) : 0;
+  let _landBudget = Math.max(0, _sb_budget - _eliteSlots);
   let _sb_squadWave = (_sb_p.getInt("sb_night_wave_idx") || 0) + 1;
   let _sb_landIdx = 0;
   let _sb_maxLandAttempts = Math.max(24, _sb_budget * 3);
-  while (_sb_spawned < _sb_budget && _sb_landIdx < _sb_maxLandAttempts) {
+  while (_sb_spawned < _landBudget && _sb_landIdx < _sb_maxLandAttempts) {
     let _clIdx = Math.floor(_sb_landIdx / 8) % _sb_clusters.length;
     let _cl = _sb_clusters[_clIdx];
     let _jxRaw = _cl.x + Math.floor(Math.random() * 11) - 5;
@@ -1374,7 +1454,6 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
       _sb_spawned++;
     }
   }
-  let _eliteSlots = (_sb_dayNum >= 15) ? 3 : ((_sb_dayNum >= 6) ? 2 : ((_sb_dayNum >= 4) ? 1 : 0));
   for (let _ei = 0; _ei < _eliteSlots && _sb_spawned < _sb_budget; _ei++) {
     let _sb_mp = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 2, _sb_ringMax - 2, _sb_dirs);
     let _sb_mc = _sb_clampCoordToRing(_sb_cx, _sb_cz, _sb_mp.x, _sb_mp.z, _sb_ringMin, _sb_ringMax);

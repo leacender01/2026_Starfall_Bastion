@@ -195,18 +195,35 @@ public final class StarfallHudClient {
             int opIdx = payload.outpostIdx();
             String json = payload.payloadJson() == null ? "{}" : payload.payloadJson();
             switch (term) {
+                case "command_hub" -> mc.setScreen(new StarfallCommandHubScreen(pos, opIdx, json));
                 case "sand_table" -> mc.setScreen(new StarfallSandTableScreen(pos, json));
-                case "armory" -> mc.setScreen(new StarfallArmoryClassScreen(pos, json));
-                case "outpost" -> mc.setScreen(new StarfallOutpostTerminalScreen(pos, opIdx, json));
-                case "quartermaster" -> mc.setScreen(new StarfallQuartermasterScreen(pos, opIdx, json));
+                case "tp_map", "tp_ring" -> mc.setScreen(new StarfallTpMapScreen(pos, json));
+                case "armory" -> mc.setScreen(new StarfallArmoryClassScreen(pos, opIdx, json));
+                case "shop_catalog", "shop" -> mc.setScreen(new StarfallBuyShopScreen(pos, json));
                 case "garage" -> mc.setScreen(new StarfallGarageScreen(pos, opIdx, json));
-                case "tp_map" -> mc.setScreen(new StarfallTpMapScreen());
+                case "power_grid" -> mc.setScreen(new StarfallPowerGridScreen(pos, opIdx, json));
+                case "logistics_dock" -> mc.setScreen(new StarfallLogisticsDockScreen(pos, opIdx, json));
+                case "cybernetics", "medbay" -> mc.setScreen(new StarfallCyberneticsScreen(pos, opIdx, json));
+                case "barracks" -> mc.setScreen(new StarfallBarracksOpsScreen(pos, opIdx, json));
+                case "cardinal_defense" -> mc.setScreen(new StarfallCardinalDefenseScreen(pos, opIdx, json));
+                case "missile_silo", "citadel_icbm" -> mc.setScreen(new StarfallMissileSiloScreen(pos, opIdx, json));
+                case "orbital_shipyard" -> mc.setScreen(new StarfallOrbitalShipyardScreen(pos, opIdx, json));
+                case "mffs_shield" -> mc.setScreen(new StarfallMffsShieldScreen(pos, opIdx, json));
+                case "drone_radar" -> mc.setScreen(new StarfallDroneRadarScreen(pos, opIdx, json));
+                case "stellar_cannon" -> mc.setScreen(new StarfallStellarCannonScreen(pos, opIdx, json));
+                case "outer_support" -> mc.setScreen(new StarfallOuterSupportPadScreen(pos, opIdx, json));
+                case "outpost" -> mc.setScreen(new StarfallOutpostTerminalScreen(pos, opIdx, json));
+                case "mine_dock" -> mc.setScreen(new StarfallMineOutpostDockScreen(pos, opIdx, json));
+                case "turret_ctrl" -> mc.setScreen(new StarfallTurretControlScreen(pos, opIdx, json));
                 case "tactical_phone" -> mc.setScreen(new StarfallTacticalPhoneScreen(pos, json));
+                case "airdrop_picker" -> mc.setScreen(new StarfallAirdropPickerScreen());
+                case "radial", "radial_holo" -> mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.TAP_TOGGLE));
+                case "wall_picker" -> mc.setScreen(new StarfallWallPickerScreen());
                 case "esc_settings" -> mc.setScreen(new StarfallEscSettingsScreen(mc.screen, json));
-                case "downed" -> applyDownedState(mc, json);
                 case "mvp" -> mc.setScreen(new StarfallVictoryMvpScreen(json));
-                case "bastion_control" -> mc.setScreen(new StarfallBastionControlScreen());
-                default -> mc.setScreen(new StarfallSandTableScreen(pos, json));
+                case "quartermaster" -> mc.setScreen(new StarfallQuartermasterScreen(pos, opIdx, json));
+                case "downed" -> applyDownedState(mc, json);
+                    default -> mc.setScreen(new StarfallCommandHubScreen(pos, opIdx, json));
             }
         });
     }
@@ -352,7 +369,7 @@ public final class StarfallHudClient {
     }
 
     public static String formatCompactPublicResources() {
-        return "公用銅幣 " + formatCoins(teamCopper);
+        return "統一金庫 " + formatCoins(teamCopper);
     }
 
     public static StarfallHoloNetwork.SyncTelemetryPayload getCachedTelemetry() {
@@ -412,9 +429,19 @@ public final class StarfallHudClient {
         StarfallSandTableScreen.clearClientCaches();
     }
 
+    private static boolean isStarfallFullScreenOpen(Minecraft mc) {
+        if (mc == null || mc.screen == null) return false;
+        String cn = mc.screen.getClass().getName();
+        return cn.startsWith("com.starfall.bridge.client.Starfall")
+                && !(mc.screen instanceof StarfallRadialScreen);
+    }
+
     private static void onRenderGuiLayerPre(RenderGuiLayerEvent.Pre event) {
         if (VanillaGuiLayers.EFFECTS.equals(event.getName())) {
             suppressVanillaToasts();
+        }
+        if (VanillaGuiLayers.BOSS_OVERLAY.equals(event.getName()) && isStarfallFullScreenOpen(Minecraft.getInstance())) {
+            event.setCanceled(true);
         }
     }
 
@@ -521,9 +548,9 @@ public final class StarfallHudClient {
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
 
-        render3DPings(gfx, font, mc, sw, sh);
         if (mc.screen != null) return;
 
+        render3DPings(gfx, font, mc, sw, sh);
         renderLeftColumnTelemetryAndOnboarding(gfx, font, sw, sh);
         renderCorridorAlerts(gfx, font, mc, sw);
         renderDownedBanner(gfx, font, mc, sw, sh);
@@ -534,13 +561,13 @@ public final class StarfallHudClient {
     private static void renderLeftColumnTelemetryAndOnboarding(GuiGraphics gfx, Font font, int sw, int sh) {
         StarfallHoloNetwork.SyncTelemetryPayload tel = cachedTelemetry;
 
-        // 1. Power Capacity & Currency compact card strictly below Minimap (x=6..164, y=166..210)
-        int boxX = 6;
+        // 1. Power Capacity & Currency compact card strictly below Minimap
+        int boxX = Math.max(2, StarfallUiContent.layoutInt("hud.margin_x", 6));
         int boxY = 166;
         int boxW = 158;
         int boxH = 44;
         StarfallCelesTheme.drawHudBox(gfx, boxX, boxY, boxW, boxH, StarfallCelesTheme.COPPER);
-        String coinLine = trimToWidth(font, "個人銅幣 " + formatCoins(personalCopper) + " | 公用 " + formatCoins(teamCopper), boxW - 12);
+        String coinLine = trimToWidth(font, StarfallUiContent.fmt("hud.team_copper_fmt", "統一金庫 {0}", formatCoins(teamCopper)), boxW - 12);
         gfx.drawString(font, coinLine, boxX + 7, boxY + 5, StarfallCelesTheme.COPPER, false);
 
         int powerLv = tel == null ? 1 : tel.powerLv();
@@ -549,24 +576,26 @@ public final class StarfallHudClient {
         boolean blackout = tel != null && tel.powerBlackout();
         float pRatio = Math.min(1.0F, Math.max(0.0F, (float) powerKw / powerCap));
         int barColor = blackout ? StarfallCelesTheme.RED : (pRatio < 0.25F ? StarfallCelesTheme.AMBER : StarfallCelesTheme.GREEN);
-        String pwrLine = trimToWidth(font, blackout ? "電力過載斷電!" : ("電網 Lv" + powerLv + ": " + powerKw + "/" + powerCap + "kW"), boxW - 12);
+        String pwrLine = trimToWidth(font, blackout
+                ? StarfallUiContent.text("hud.power_blackout", "電力過載斷電!")
+                : StarfallUiContent.fmt("hud.power_line_fmt", "電網 Lv{0}: {1}/{2}kW", powerLv, powerKw, powerCap), boxW - 12);
         gfx.drawString(font, pwrLine, boxX + 7, boxY + 17, blackout ? StarfallCelesTheme.RED : StarfallCelesTheme.TEXT_BRIGHT, false);
         StarfallCelesTheme.drawSegmentedBar(gfx, boxX + 7, boxY + 30, boxW - 14, 6, 12, pRatio, barColor, 0xFF1A222D);
 
-        // 2. Corridor Telemetry Chip (x=6..164, y=214..228)
+        // 2. Corridor Telemetry Chip
         if (cachedCorridor != null) {
             int cX = boxX;
             int cY = 214;
             String cText = cachedCorridor.inCorridor()
-                    ? String.format("戰術走廊 %.0fm / %dm", cachedCorridor.corridorDist(), cachedCorridor.safeLimit())
-                    : String.format("偏離走廊 %.0fm! 請回線內", cachedCorridor.corridorDist());
+                    ? StarfallUiContent.fmt("hud.corridor_in_fmt", "戰術走廊 {0}m / {1}m", Math.round(cachedCorridor.corridorDist()), cachedCorridor.safeLimit())
+                    : StarfallUiContent.fmt("hud.corridor_out_fmt", "偏離走廊 {0}m! 請回線內", Math.round(cachedCorridor.corridorDist()));
             int cCol = cachedCorridor.inCorridor() ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.AMBER;
             StarfallCelesTheme.drawHudBox(gfx, cX, cY, boxW, 14, cCol);
             gfx.drawString(font, trimToWidth(font, cText, boxW - 12), cX + 7, cY + 3, cCol, false);
         }
 
-        // 3. 10-min Onboarding Objective Chip relocated out of top-center (x=6..164, y=232..256)
-        if (onboardingStartMs > 0L) {
+        // 3. 10-min Onboarding Objective Chip
+        if (onboardingStartMs > 0L && StarfallUiContent.layoutBool("hud.show_tutorial_hint", true)) {
             long elapsedSec = (System.currentTimeMillis() - onboardingStartMs) / 1000L;
             if (elapsedSec < 600L || (tel != null && tel.day() <= 1)) {
                 long remainSec = Math.max(0L, 600L - elapsedSec);
@@ -576,10 +605,10 @@ public final class StarfallHudClient {
                 if (oY + oH <= sh - 8) {
                     StarfallCelesTheme.drawHudBox(gfx, oX, oY, boxW, oH, StarfallCelesTheme.ACCENT);
                     String timer = (remainSec / 60) + ":" + String.format("%02d", remainSec % 60);
-                    String l1 = "戰備目標 (" + timer + ")";
+                    String l1 = StarfallUiContent.fmt("hud.goal_title_fmt", "戰備目標 ({0})", timer);
                     String l2 = (tel != null && tel.outpostsFriendly() > 0)
-                            ? "擴展戰線與能源網"
-                            : "打開兵工廠換職奪前哨";
+                            ? StarfallUiContent.text("hud.goal_expand", "擴展戰線與能源網")
+                            : StarfallUiContent.text("hud.goal_armory", "打開兵工廠換職奪前哨");
                     gfx.drawString(font, trimToWidth(font, l1, boxW - 12), oX + 7, oY + 3, StarfallCelesTheme.ACCENT_2, false);
                     gfx.drawString(font, trimToWidth(font, l2, boxW - 12), oX + 7, oY + 13, StarfallCelesTheme.TEXT_BRIGHT, false);
                 }
@@ -598,7 +627,7 @@ public final class StarfallHudClient {
             int x = (sw - bw) / 2;
             gfx.fill(x, y, x + bw, y + 18, 0xD024120E);
             StarfallCelesTheme.drawOutline(gfx, x, y, bw, 18, col);
-            gfx.drawCenteredString(font, trimToWidth(font, "SOS: 護衛車隊受阻 (" + c.activeConvoyHalted() + " 輛) — 120s 內支援!", bw - 12),
+            gfx.drawCenteredString(font, trimToWidth(font, StarfallUiContent.fmt("hud.convoy_sos_fmt", "SOS: 護衛車隊受阻 ({0} 輛) — 120s 內支援!", c.activeConvoyHalted()), bw - 12),
                     sw / 2, y + 5, col);
             y += 21;
         }
@@ -607,7 +636,7 @@ public final class StarfallHudClient {
             int x = (sw - bw) / 2;
             gfx.fill(x, y, x + bw, y + 16, 0xD02A0F14);
             StarfallCelesTheme.drawOutline(gfx, x, y, bw, 16, StarfallCelesTheme.RED);
-            gfx.drawCenteredString(font, trimToWidth(font, "防空鎖定警告! AA 砲火距離 " + c.aaThreatDist() + "m", bw - 12),
+            gfx.drawCenteredString(font, trimToWidth(font, StarfallUiContent.fmt("hud.aa_warn_fmt", "防空鎖定警告! AA 砲火距離 {0}m", c.aaThreatDist()), bw - 12),
                     sw / 2, y + 4, StarfallCelesTheme.RED);
         }
     }
@@ -620,9 +649,11 @@ public final class StarfallHudClient {
 
         long elapsed = Math.max(0L, (System.currentTimeMillis() - downedLastSyncMs) / 1000L);
         int remSec = Math.max(0, downedTimeLeftSec - (int) elapsed);
-        String line1 = "§c§l[重傷倒地爬行中] §f剩餘 " + remSec + "s  §7|  WASD 移動尋掩蔽";
-        String medicPart = downedMedicCalled ? "§a✔ 已呼叫醫護兵" : "§e[G] 呼叫醫護兵救援";
-        String line2 = medicPart + "  §7|  §c按住 [X] 1.5s 放棄回前哨";
+        String line1 = StarfallUiContent.fmt("hud.downed_line1_fmt", "§c§l[重傷倒地爬行中] §f剩餘 {0}s  §7|  WASD 移動尋掩蔽", remSec);
+        String medicPart = downedMedicCalled
+                ? StarfallUiContent.text("hud.downed_medic_called", "§a✔ 已呼叫醫護兵")
+                : StarfallUiContent.text("hud.downed_medic_call", "§e[G] 呼叫醫護兵救援");
+        String line2 = medicPart + "  §7|  " + StarfallUiContent.text("hud.downed_giveup", "§c按住 [X] 1.5s 放棄回前哨");
 
         int rawTextW = Math.max(font.width(line1), font.width(line2));
         int desiredW = Math.max(220, rawTextW + 20);

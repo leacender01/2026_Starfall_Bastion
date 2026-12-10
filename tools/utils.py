@@ -504,6 +504,10 @@ def compute_source_tree_sha256(pack_dir: Optional[Union[str, os.PathLike[str]]] 
         "_tmp_server_s5",
         "_tmp_fast_server",
         "_tmp_hot_server",
+        "_tmp_w0",
+        "_tmp_w1",
+        "_tmp_w2",
+        "_tmp_w3",
     }
     walk_roots = [
         root / "01_blueprint",

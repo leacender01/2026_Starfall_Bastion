@@ -710,7 +710,13 @@ public final class StarfallHoloNetwork {
             boolean airdropActive,
             String airdropPos,
             String convoyMode,
-            int ambientCrewCount
+            int ambientCrewCount,
+            int miningOutpostsFriendly,
+            int miningOutpostsTotal,
+            int miningCratesReady,
+            int hqCratesDeposited,
+            int activeConvoys,
+            int haltedConvoys
     ) implements CustomPacketPayload {
         public static final Type<SyncTelemetryPayload> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath("starfall_structurize_bridge", "sync_telemetry")
@@ -754,6 +760,12 @@ public final class StarfallHoloNetwork {
                         buf.readBoolean(),
                         buf.readUtf(64),
                         buf.readUtf(32),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
                         buf.readVarInt()
                 );
             }
@@ -795,6 +807,12 @@ public final class StarfallHoloNetwork {
                 buf.writeUtf(clampUtf(val.airdropPos() == null ? "" : val.airdropPos(), 64), 64);
                 buf.writeUtf(clampUtf(val.convoyMode() == null ? "armed_escort" : val.convoyMode(), 32), 32);
                 buf.writeVarInt(Math.max(0, val.ambientCrewCount()));
+                buf.writeVarInt(Math.max(0, val.miningOutpostsFriendly()));
+                buf.writeVarInt(Math.max(0, val.miningOutpostsTotal()));
+                buf.writeVarInt(Math.max(0, val.miningCratesReady()));
+                buf.writeVarInt(Math.max(0, val.hqCratesDeposited()));
+                buf.writeVarInt(Math.max(0, val.activeConvoys()));
+                buf.writeVarInt(Math.max(0, val.haltedConvoys()));
             }
         };
 
@@ -1872,6 +1890,62 @@ public final class StarfallHoloNetwork {
             String convoyMode,
             int ambientCrewCount
     ) {
+        sendTelemetry(
+                sp, day, isNight, isPaused, coreHp, coreMaxHp,
+                powerLv, powerKw, powerBlackout, attackDirs,
+                outpostsFriendly, outpostsTotal, citadelPylons,
+                damagedCount, damagedCost, guardCount, squadOrder,
+                turretLv, turretMode, turretKills, bloodMoonActive, enemyBatteriesAlive,
+                contractActive, contractType, contractProgress, contractGoal, contractTimerSec, bloodMoonPhase, bmSappersAlive,
+                mvpSummary, shipyardBuilt, orbitalExports, airdropActive, airdropPos,
+                convoyMode, ambientCrewCount, 0, 0, 0, 0, 0, 0
+        );
+    }
+
+    public static void sendTelemetry(
+            ServerPlayer sp,
+            int day,
+            boolean isNight,
+            boolean isPaused,
+            int coreHp,
+            int coreMaxHp,
+            int powerLv,
+            int powerKw,
+            boolean powerBlackout,
+            String attackDirs,
+            int outpostsFriendly,
+            int outpostsTotal,
+            int citadelPylons,
+            int damagedCount,
+            long damagedCost,
+            int guardCount,
+            String squadOrder,
+            int turretLv,
+            String turretMode,
+            int turretKills,
+            boolean bloodMoonActive,
+            int enemyBatteriesAlive,
+            boolean contractActive,
+            String contractType,
+            int contractProgress,
+            int contractGoal,
+            int contractTimerSec,
+            int bloodMoonPhase,
+            int bmSappersAlive,
+            String mvpSummary,
+            boolean shipyardBuilt,
+            int orbitalExports,
+            boolean airdropActive,
+            String airdropPos,
+            String convoyMode,
+            int ambientCrewCount,
+            int miningOutpostsFriendly,
+            int miningOutpostsTotal,
+            int miningCratesReady,
+            int hqCratesDeposited,
+            int activeConvoys,
+            int haltedConvoys
+    ) {
         if (sp == null || sp.isRemoved()) return;
         try {
             PacketDistributor.sendToPlayer(sp, new SyncTelemetryPayload(
@@ -1889,7 +1963,13 @@ public final class StarfallHoloNetwork {
                     shipyardBuilt, Math.max(0, orbitalExports),
                     airdropActive, airdropPos == null ? "" : airdropPos,
                     convoyMode == null ? "armed_escort" : convoyMode,
-                    Math.max(0, ambientCrewCount)
+                    Math.max(0, ambientCrewCount),
+                    Math.max(0, miningOutpostsFriendly),
+                    Math.max(0, miningOutpostsTotal),
+                    Math.max(0, miningCratesReady),
+                    Math.max(0, hqCratesDeposited),
+                    Math.max(0, activeConvoys),
+                    Math.max(0, haltedConvoys)
             ));
         } catch (Throwable ignored) {
         }

@@ -182,7 +182,8 @@ def _normalize_tw_terms(text: str, converter: opencc.OpenCC) -> str:
 
 
 def _placeholders_of(text: str) -> list[str]:
-    return _PH_RE.findall(text)
+    toks = _PH_RE.findall(text)
+    return sorted(toks) if (toks and all("$" in t for t in toks)) else toks
 
 
 def _needs_translation(key: str, en_val: str, tw_map: dict[str, str]) -> bool:

@@ -116,10 +116,8 @@ public final class StarfallAmmoShopHudClient {
         GuiGraphics gg = event.getGuiGraphics();
 
         // Compact digital balance badge centered above merchant window & clamped to viewport
-        long livePersonal = computeLivePersonalCopper(mc, ms);
-        long teamTotal = StarfallHudClient.getTeamCopper();
-        String balText = "§6💰 個人總資金：§e" + StarfallHudClient.formatCoins(livePersonal)
-                + "  §7|  §b🏦 團隊金庫：§f" + StarfallHudClient.formatCoins(teamTotal);
+        long teamTotal = Math.max(StarfallHudClient.getTeamCopper(), computeLivePersonalCopper(mc, ms));
+        String balText = "§6🏦 基地統一金庫：§e" + StarfallHudClient.formatCoins(teamTotal);
         int maxBadgeW = Math.max(160, Math.min(276, ms.width - 12));
         int rawBalW = mc.font.width(balText);
         float badgeScale = (rawBalW + 14 > maxBadgeW)

@@ -398,10 +398,10 @@ public final class StarfallCarryRenderer {
         int accent;
         if (st.isCrate()) {
             String cname = StarfallLogisticsBridge.crateDisplayNameZh(st.crateItemId());
-            msg = "§6§l[雙手搬運中] §f" + cname + " §7｜ §a右鍵卡車裝車 §7/ §e潛行右鍵放下";
+            msg = StarfallUiContent.fmt("shops_and_terminals.carry_crate_fmt", "§6§l[雙手搬運中] §f{0} §7｜ §a右鍵卡車裝車 §7/ §e潛行右鍵放下", cname);
             accent = StarfallCelesTheme.COPPER;
         } else if (st.isWounded()) {
-            msg = "§e§l[肩扛救援中] §f護送傷兵回掩體 §7｜ §a潛行右鍵放下急救";
+            msg = StarfallUiContent.text("shops_and_terminals.carry_soldier", "§e§l[肩扛救援中] §f護送傷兵回掩體 §7｜ §a潛行右鍵放下急救");
             accent = StarfallCelesTheme.AMBER;
         } else {
             return;

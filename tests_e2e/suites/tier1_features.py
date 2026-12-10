@@ -445,6 +445,20 @@ def run_tier1_suite(
             ok = bool(res.get("ok"))
             return ok, f"base_spatial={json.dumps(res, ensure_ascii=False)[:600]}"
 
+        def t1_b8() -> tuple[bool, str]:
+            cancel_chunky_pregen(srv)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
+            st_b8 = run_probe(srv, "state")
+            if int(st_b8.get("sb_wf_phase") or 0) == 0 or (not bool(st_b8.get("sb_started"))) or bool(st_b8.get("sb_paused")):
+                run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
+                cancel_chunky_pregen(srv)
+                wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
+            fp_res = run_probe(srv, f"v2_fixed_patrol_and_dock_verify {TEST_PLAYER_P1}", log_wait_sec=60.0)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
+            op_res = run_probe(srv, f"v2_outpost_clean_upgrade_verify {TEST_PLAYER_P1}", log_wait_sec=60.0)
+            ok = bool(fp_res.get("ok")) and bool(op_res.get("ok"))
+            return ok, f"fixed_patrol={json.dumps(fp_res, ensure_ascii=False)[:450]}; outpost_clean={json.dumps(op_res, ensure_ascii=False)[:250]}"
+
         for tid, desc, fn in [
             ("T1-B1", "core_hp Lv1->Lv2 (1000->2000 HP)", t1_b1),
             ("T1-B2", "wall_gate T0->Lv1 walls, towers & gates", t1_b2),
@@ -453,6 +467,7 @@ def run_tier1_suite(
             ("T1-B5", "NPC & facility unlocks (gunsmith, engineer, medic, tech, heavy_arms, vehicle, b1_ae2)", t1_b5),
             ("T1-B6", "power_grid & army_upgrade sync", t1_b6),
             ("T1-B7", "v2.0 non-grid base spatial integrity, 1F 100% clearance, zero buried/floating corners & door-road <=1", t1_b7),
+            ("T1-B8", "New B1-B3 buildings fixed-station/patrol NPCs zero wall-clip/floating, cargo docks 3-block clearance & clean outpost rebuild", t1_b8),
         ]:
             results.append(execute_test_case(tid, feature_ids=["F3", "F7", "F11"], tier="T1", area="B", description=desc, fn=fn))
 
@@ -783,11 +798,14 @@ def run_tier1_suite(
             return ok, f"guard_blocked={door_guard}, patrol_opened={door_patrol}"
 
         def t1_f5() -> tuple[bool, str]:
-            srv.rcon_command("bastion power raid")
+            srv.rcon_command("bastion power disaster")
             wait_ticks(8)
-            st = run_probe(srv, "state")
-            ok = bool(st["sb_power_raid_active"])
-            return ok, f"power_raid_active={st['sb_power_raid_active']}"
+            st_down = run_probe(srv, "state")
+            srv.rcon_command("bastion power restart")
+            wait_ticks(6)
+            st_up = run_probe(srv, "state")
+            ok = bool(st_down.get("sb_power_blackout_active")) and not bool(st_up.get("sb_power_blackout_active"))
+            return ok, f"blackout_down={st_down.get('sb_power_blackout_active')}, after_restart={st_up.get('sb_power_blackout_active')}"
 
         def t1_f6() -> tuple[bool, str]:
             # Our own scripts must load and run cleanly. Third-party startup noise (improvedmobs entity
@@ -844,7 +862,7 @@ def run_tier1_suite(
             ("T1-F2", "Tri-domain wave & dynamic night weather trigger", t1_f2),
             ("T1-F3", "Friendly hired guard spawns & joins base defense", t1_f3),
             ("T1-F4", "Friendly guard triggers _sb_tickAutoMilitaryGates to open gate", t1_f4),
-            ("T1-F5", "Base power raid activates sb_power_raid_active", t1_f5),
+            ("T1-F5", "Pure power-grid disaster blackout & manual emergency restart recovery", t1_f5),
             ("T1-F6", "KubeJS scripts load with 0 errors and run without own ERROR/WARN lines (third-party noise counted only)", t1_f6),
             ("T1-F7", "AI pathing >= 8.0m in 100t, speed curve & inner+outer engagement-perimeter spawn guard", t1_f7),
         ]:

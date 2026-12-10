@@ -601,18 +601,36 @@ function _sb_tickMiningOutposts(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
   if (!_Store || Number(_Store.getPhase()) < 1) return;
 
   let _powerOnline = (_sb_p.getInt("sb_power_lv") >= 1 && _sb_p.getInt("sb_power_blackout_until") <= _sb_tick);
+  let _resDouble = Boolean(_sb_p.getBoolean("sb_res_miner_double"));
+  let _hubOverdrive = (Number(_sb_p.getInt("sb_minerhub_cd_tick")) > _sb_tick);
   let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_sb_p) : [];
   if (!_ops || _ops.length === 0) return;
   let _BlockPos = _sb_cls("net.minecraft.core.BlockPos");
 
   for (let _i = 0; _i < _ops.length; _i++) {
     let _op = _ops[_i];
-    if (!_op || _op.owner !== "friendly" || !_op.is_mining) continue;
+    if (!_op || _op.owner !== "friendly") continue;
+    let _opSpec = String(_sb_p.getString("sb_wf_spec_" + _op.idx) || "");
+    let _isMineSpec = (_opSpec === "mining");
+    if (!_op.is_mining && !_isMineSpec) continue;
     let _mainLv = _sb_p.contains("sb_wf_main_lv_" + _op.idx) ? Number(_sb_p.getInt("sb_wf_main_lv_" + _op.idx)) : Number(_op.mainLv || 0);
     if (_mainLv < 1 || _op.ruin_lv0) continue;
 
-    let _spec = _sb_getMiningOutpostCrateSpec(_mainLv);
-    let _effInt = Math.max(120, Math.round(_spec.intervalTicks * (_powerOnline ? 0.80 : 1.0)));
+    let _effTierLv = _op.is_mining ? _mainLv : Math.min(2, _mainLv);
+    let _baseSpec = _sb_getMiningOutpostCrateSpec(_effTierLv);
+    let _ingMult = (_resDouble ? 2.0 : 1.0) * (_isMineSpec ? 1.5 : 1.0);
+    let _spec = {
+      tier: _baseSpec.tier,
+      name: _baseSpec.name,
+      crateId: _baseSpec.crateId,
+      crateKind: _baseSpec.crateKind,
+      alloyIngots: Math.max(8, Math.round(_baseSpec.alloyIngots * _ingMult)),
+      intervalTicks: _baseSpec.intervalTicks,
+      extraItem: _baseSpec.extraItem,
+      extraCnt: _baseSpec.extraCnt
+    };
+    let _intMult = (_powerOnline ? 0.80 : 1.0) * (_resDouble ? 0.55 : 1.0) * (_isMineSpec ? 0.65 : 1.0) * (_hubOverdrive ? 0.75 : 1.0);
+    let _effInt = Math.max(80, Math.round(_spec.intervalTicks * _intMult));
     let _lastKey = "sb_wf_mine_last_" + _op.idx;
     let _last = _sb_p.getInt(_lastKey);
     if (_last > _sb_tick) {
@@ -637,6 +655,62 @@ function _sb_tickMiningOutposts(_sb_srv, _sb_overworld, _sb_p, _sb_tick) {
       _sb_spawnMiningOutpostCrate(_sb_overworld, _sb_p, _op, _ox, _oy, _oz, _spec);
     }
   }
+}
+
+function _sb_cmdMiningOutpostsStatus(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
+  if (!_sb_srv || !_sb_p) return { ok: false, error: "missing_context" };
+  let _ops = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_sb_p) : [];
+  let _cvByOp = {};
+  try {
+    let _cvRaw = String(_sb_p.getString("sb_convoys_json") || "[]");
+    if (_cvRaw.charAt(0) === "[") {
+      let _cvArr = JSON.parse(_cvRaw);
+      if (Array.isArray(_cvArr)) {
+        for (let _ci = 0; _ci < _cvArr.length; _ci++) {
+          let _c = _cvArr[_ci];
+          if (_c && _c.opIdx !== undefined) _cvByOp[String(_c.opIdx)] = _c;
+        }
+      }
+    }
+  } catch (_eCvS) {}
+
+  let _totalMine = 0;
+  let _friendlyMine = 0;
+  let _totalStock = 0;
+  let _rows = [];
+  for (let _i = 0; _i < _ops.length; _i++) {
+    let _op = _ops[_i];
+    let _sp = String(_sb_p.getString("sb_wf_spec_" + _op.idx) || "");
+    if (!_op.is_mining && _sp !== "mining") continue;
+    _totalMine++;
+    let _isF = (_op.owner === "friendly");
+    let _mlv = _sb_p.contains("sb_wf_main_lv_" + _op.idx) ? _sb_p.getInt("sb_wf_main_lv_" + _op.idx) : Number(_op.mainLv || 0);
+    let _stk = _isF ? Math.max(0, _sb_p.getInt("sb_op_crate_stock_" + _op.idx)) : 0;
+    if (_isF) {
+      _friendlyMine++;
+      _totalStock += _stk;
+    }
+    let _cSpec = _sb_getMiningOutpostCrateSpec(Math.max(1, _mlv || _op.tier || 1));
+    let _cv = _cvByOp[String(_op.idx)];
+    let _cvTag = !_isF ? "§c敵佔待奪回" : (_cv ? ("§b車隊:" + String(_cv.fsmState || "TRANSIT") + "(" + Math.round(Number(_cv.prog || 0)) + "%)") : "§7待派車隊");
+    let _spTag = _sp === "mining" ? " §a[礦物開採專精]" : "";
+    _rows.push(
+      (_isF ? "§a■" : "§c□") + " §e" + _op.code + "§f (" + _op.x + "," + _op.z + ") " +
+      (_isF ? ("§a我方Lv" + _mlv) : ("§c敵軍T" + _op.tier)) +
+      "｜§6" + _cSpec.name + "§f｜待運:§e" + _stk + "/8箱§f｜" + _cvTag + _spTag
+    );
+  }
+  let _dep = Math.max(0, _sb_p.getInt("sb_hq_alloy_crates_deposited"));
+  let _alloy = Math.max(0, _sb_p.getInt("sb_team_alloy"));
+  let _res2x = _sb_p.getBoolean("sb_res_miner_double") ? "§a已啟用(產能×2)" : "§7未解鎖";
+  let _hdr = "§a§l[礦點哨站總覽] §f已佔領礦哨：§a" + _friendlyMine + "/" + _totalMine + " 座§f｜月台待運貨箱：§e" + _totalStock + " 箱§f｜主基地累計陸運入庫：§b" + _dep + " 箱§f（團隊精煉合金：§a" + _alloy + " 錠§f｜雙倍產能協議：" + _res2x + "§f）";
+  let _tgt = _sb_pl || _sb_srv;
+  _tgt.tell(_hdr);
+  for (let _ri = 0; _ri < _rows.length; _ri++) {
+    _tgt.tell("  " + _rows[_ri]);
+  }
+  _tgt.tell("§7提示：無遠端量子傳礦捷徑，所有礦點哨站產出之實體貨箱須由玩家駕駛卡車或 NPC 武裝護衛車隊沿 3D 戰備公路運抵主基地卸貨區入庫！");
+  return { ok: true, friendly: _friendlyMine, total: _totalMine, stock: _totalStock, deposited: _dep };
 }
 
 function _sb_countPlayerItem(_sb_pl, _sb_itemId) {

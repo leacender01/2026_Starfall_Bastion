@@ -12,9 +12,9 @@ from typing import Any
 import zipfile
 
 from config import BLUEPRINT_DIR, PACK_DIR, TEST_PLAYER_P1
-from probe_bridge import read_playerrevive_config, run_probe, run_wf5_phase0_stepped, wait_overload_breather
+from probe_bridge import cancel_chunky_pregen, read_playerrevive_config, run_probe, run_wf5_phase0_stepped, wait_overload_breather
 from safety import is_dir, is_file, read_json_utf8, read_text_utf8, win_long_path
-from suites import execute_test_case, wait_server_ticks
+from suites import execute_test_case, is_case_selected, wait_server_ticks
 
 
 _SIDECAR_JAR_NAME = "starfall_structurize_bridge-1.0.0.jar"
@@ -50,6 +50,18 @@ def _jar_class_contains_tokens(cls_rel: str, tokens: tuple[bytes, ...]) -> tuple
 
 def run_v1_acceptance_suite(srv: Any) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
+    v1_ids = (
+        *(f"M{m}-A{i}" for m in (2, 3, 4, 5) for i in range(1, 6)),
+        *(f"WF5-A{i}" for i in range(1, 7)),
+    )
+    if srv.is_running() and any(is_case_selected(cid, tier="V1") for cid in v1_ids):
+        st_v1 = run_probe(srv, "state")
+        if int(st_v1.get("sb_wf_phase") or 0) == 0 or (not bool(st_v1.get("sb_started"))) or bool(st_v1.get("sb_paused")):
+            cancel_chunky_pregen(srv)
+            wait_overload_breather(srv, min_ticks=610, timeout_sec=120.0)
+            run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
+            cancel_chunky_pregen(srv)
+            wait_server_ticks(srv, 4)
 
     # ---- M2: Corridor, Mountain Roads, Irregular HQ & 3-Tier Destruction ----
     def m2_corridor_guard() -> tuple[bool, str]:
@@ -185,9 +197,12 @@ def run_v1_acceptance_suite(srv: Any) -> list[dict[str, Any]]:
 
     def m4_multiseed_and_ration_gear() -> tuple[bool, str]:
         mod_p = BLUEPRINT_DIR / "mod_list.json"
-        mod_ok = (read_json_utf8(mod_p).get("_notes", {}).get("total_mods") == 116) if is_file(mod_p) else False
+        mod_data = read_json_utf8(mod_p) if is_file(mod_p) else {}
+        mods_arr = mod_data.get("mods") or []
+        notes_tot = (mod_data.get("_notes") or {}).get("total_mods")
+        mod_ok = (notes_tot == 117) and (len(mods_arr) == 117)
         ok_r, msg_r = _probe_ok(srv, "m4_combat_ai_wipe_verify", "cycleAndRationOk")
-        return bool(mod_ok and ok_r), f"total_mods_116={mod_ok}, {msg_r}"
+        return bool(mod_ok and ok_r), f"total_mods_117={mod_ok}({notes_tot}), {msg_r}"
 
     def m4_mixins_and_threat_curve() -> tuple[bool, str]:
         has_cls, missing = _jar_has_classes(
@@ -354,6 +369,12 @@ def run_v1_acceptance_suite(srv: Any) -> list[dict[str, Any]]:
 
     def wf5_holo_spur() -> tuple[bool, str]:
         jar_p = BLUEPRINT_DIR / "sidecars" / "starfall_structurize_bridge" / "dist" / _SIDECAR_JAR_NAME
+        ui_texts_p = BLUEPRINT_DIR / "manual_overrides" / "kubejs" / "assets" / "starfall_bastion" / "ui_content" / "ui_texts.json"
+        ui_hammer_txt = (
+            json.dumps((read_json_utf8(ui_texts_p).get("radial") or {}).get("hammer") or {}, ensure_ascii=False)
+            if is_file(ui_texts_p)
+            else ""
+        )
         radial_ok = False
         legacy_radial_present = True
         if is_file(jar_p):
@@ -361,8 +382,12 @@ def run_v1_acceptance_suite(srv: Any) -> list[dict[str, Any]]:
                 cname = "com/starfall/bridge/client/StarfallRadialScreen.class"
                 if cname in zf.namelist():
                     raw = zf.read(cname)
-                    radial_ok = ("戰術支線".encode("utf-8") in raw) and (b"TOGGLE_HOLO_SPUR" in raw)
-                    legacy_radial_present = ("礦點挖機".encode("utf-8") in raw)
+                    has_spur_label = (
+                        ("全息支線".encode("utf-8") in raw)
+                        or ("戰術支線".encode("utf-8") in raw)
+                    ) and ("戰術支線" in ui_hammer_txt)
+                    radial_ok = has_spur_label and (b"TOGGLE_HOLO_SPUR" in raw)
+                    legacy_radial_present = ("礦點挖機".encode("utf-8") in raw) or ("礦點挖機" in ui_hammer_txt)
         res = run_probe(srv, f"wf5_holo_spur_verify {TEST_PLAYER_P1}", log_wait_sec=25.0)
         ok = bool(radial_ok and (not legacy_radial_present) and res.get("ok"))
         return ok, f"radial_ok={radial_ok}, legacy_radial_present={legacy_radial_present}, spur={res}"

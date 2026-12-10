@@ -7,8 +7,11 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
@@ -16,10 +19,15 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Interactive tactical minimap / teleport network UI opened from the Communicator
- * radial wheel ("傳送網路") or `/bastion tp_panel`.
+ * S03 Holographic Warzone Sky-Beam Teleport Map (StarfallTpMapScreen).
+ *
+ * <p>Preserves StarfallTpMapScreen(), openScreen(), mouseScrolled(), mouseClicked(),
+ * adds StarfallTpMapScreen(BlockPos pos, String json), upgrades visuals to CHIRAL-ECHO
+ * sky-beams (Current Yellow, Friendly Blue, ■Mining Green, Enemy Locked Red), and strictly
+ * enforces Charter Row 7 Cargo Crate Teleport Embargo!
  */
 public final class StarfallTpMapScreen extends Screen {
+    private final BlockPos anchorPos;
     private boolean showAllNodes = false;
     private int hoveredMapIndex = -1;
     private int hoveredListIndex = -1;
@@ -32,7 +40,12 @@ public final class StarfallTpMapScreen extends Screen {
     private final List<MapWaypoint> teleportList = new ArrayList<>();
 
     public StarfallTpMapScreen() {
-        super(Component.literal("星殞戰術傳送地圖"));
+        this(BlockPos.ZERO, "{}");
+    }
+
+    public StarfallTpMapScreen(BlockPos pos, String json) {
+        super(Component.literal("全息戰區立體光束折躍地圖"));
+        this.anchorPos = pos == null ? BlockPos.ZERO : pos;
     }
 
     public static void openScreen() {
@@ -42,6 +55,37 @@ public final class StarfallTpMapScreen extends Screen {
         }
     }
 
+    /**
+     * Charter Row 7 Embargo Check:
+     * Returns true if the local player is two-arm carrying a crate/wounded via StarfallCarryRenderer
+     * OR holding a refined_alloy_crate / strategic_crate in mainhand/offhand/inventory.
+     */
+    private static boolean isCrateEmbargoActive(Minecraft mc) {
+        if (mc == null || mc.player == null) return false;
+        if (StarfallCarryRenderer.hasLocalCarry(mc)) {
+            return true;
+        }
+        if (isStrategicCrateStack(mc.player.getMainHandItem()) || isStrategicCrateStack(mc.player.getOffhandItem())) {
+            return true;
+        }
+        for (int i = 0; i < mc.player.getInventory().getContainerSize(); i++) {
+            if (isStrategicCrateStack(mc.player.getInventory().getItem(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isStrategicCrateStack(ItemStack st) {
+        if (st == null || st.isEmpty()) return false;
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(st.getItem());
+        if (key == null) return false;
+        String path = key.getPath().toLowerCase();
+        return path.contains("refined_alloy_crate")
+                || path.contains("alloy_crate")
+                || path.contains("strategic_crate");
+    }
+
     @Override
     public boolean isPauseScreen() {
         return false;
@@ -49,41 +93,65 @@ public final class StarfallTpMapScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        // Keep backdrop clean over live world
+        // Intentional no-op: disables MC 1.21.1 Gaussian menu blur
     }
 
     @Override
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        int panelW = Math.min(436, this.width - 16);
-        int panelH = Math.min(286, this.height - 14);
-        int left = (this.width - panelW) / 2;
-        int top = (this.height - panelH) / 2;
+        StarfallCelesTheme.applyFromUiContent();
+        Minecraft mc = this.minecraft;
+        boolean embargo = isCrateEmbargoActive(mc);
+
+        int fieldW = StarfallCelesTheme.clampOpenFieldWidth(this.width, 548);
+        int fieldH = StarfallCelesTheme.clampOpenFieldHeight(this.height, 308);
+        int left = (this.width - fieldW) / 2;
+        int top = (this.height - fieldH) / 2;
 
         gg.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
-        StarfallCelesTheme.drawChassis(gg, left, top, panelW, panelH, StarfallCelesTheme.CYAN_INFO);
-        StarfallCelesTheme.drawHeaderBar(gg, left, top, panelW, 24, StarfallCelesTheme.CYAN_INFO, false);
+        StarfallCelesTheme.drawChiralSpatialField(
+                gg, this.font,
+                left, top, fieldW, fieldH,
+                "S03",
+                embargo ? "戰區折躍地圖 — [Row 7 戰略貨箱陸運禁運鎖定中]" : "全息戰區立體光束折躍地圖",
+                embargo ? "禁運攔截" : ("統一金庫 " + StarfallHudClient.formatCoins(StarfallHudClient.getTeamCopper())),
+                embargo ? StarfallCelesTheme.RED : StarfallCelesTheme.CYAN_INFO,
+                embargo
+        );
 
-        gg.drawString(this.font, trimToFit("§b§l[星殞折躍網路] §f點擊友軍基地或據點傳送", panelW - 24), left + 10, top + 8, StarfallCelesTheme.TEXT_BRIGHT);
+        int closeX = left + fieldW - 22;
+        int closeY = top + 3;
+        hoveredCloseBtn = mouseX >= closeX && mouseX <= closeX + 18 && mouseY >= closeY && mouseY <= closeY + 16;
+        StarfallCelesTheme.drawStrandButton(gg, this.font, closeX, closeY, 18, 16, "✕", StarfallCelesTheme.RED, hoveredCloseBtn, true);
 
-        int mapSize = Math.min(panelH - 58, 224);
-        int mapX = left + 10;
-        int mapY = top + 30;
+        int embargoOffset = embargo ? 18 : 0;
+        if (embargo) {
+            gg.fill(left + 8, top + 25, left + fieldW - 8, top + 41, 0x99350B14);
+            gg.drawCenteredString(this.font,
+                    StarfallCelesTheme.trimToFit(this.font,
+                            "⚠ [陸運鐵律 Charter Row 7] 攜帶精煉合金／戰略貨箱期間嚴禁全息折躍！請裝上卡車沿戰備公路押運返航",
+                            fieldW - 20),
+                    left + fieldW / 2, top + 29, StarfallCelesTheme.RED);
+        }
+
+        int mapY = top + 27 + embargoOffset;
+        int footY = top + fieldH - 22;
+        int mapSize = Math.min(236, Math.max(136, footY - 4 - mapY));
+        int mapX = left + 8;
         int listX = mapX + mapSize + 10;
-        int listW = Math.max(110, (left + panelW - 10) - listX);
-        int listY = mapY;
+        int listW = Math.max(120, (left + fieldW - 8) - listX);
         int listH = mapSize;
 
-        gg.fill(mapX, mapY, mapX + mapSize, mapY + mapSize, 0xFF0A0E14);
-        StarfallCelesTheme.drawOutline(gg, mapX, mapY, mapSize, mapSize, StarfallCelesTheme.STEEL_BORDER);
+        gg.fill(mapX, mapY, mapX + mapSize, mapY + mapSize, 0xCC05101A);
+        StarfallCelesTheme.drawCornerBrackets(gg, mapX, mapY, mapSize, mapSize, 8,
+                embargo ? StarfallCelesTheme.RED : StarfallCelesTheme.CYAN_INFO);
 
-        // Build filtered pin sets
         List<MapWaypoint> all = StarfallWaypointPrefs.getWaypoints();
         renderedPins.clear();
         pinScreenCoords.clear();
         teleportList.clear();
 
-        int centerX = 0;
-        int centerZ = 0;
+        int centerX = anchorPos.getX();
+        int centerZ = anchorPos.getZ();
         boolean foundCore = false;
         for (MapWaypoint w : all) {
             if ("base".equals(w.origin) && ("base_core".equals(w.id) || !foundCore)) {
@@ -92,7 +160,6 @@ public final class StarfallTpMapScreen extends Screen {
                 foundCore = true;
             }
         }
-        Minecraft mc = this.minecraft;
         if (!foundCore && mc != null && mc.player != null) {
             centerX = (int) Math.round(mc.player.getX());
             centerZ = (int) Math.round(mc.player.getZ());
@@ -102,7 +169,7 @@ public final class StarfallTpMapScreen extends Screen {
         for (MapWaypoint w : all) {
             boolean isTp = w.tpCmd != null && !w.tpCmd.isEmpty() && w.active;
             boolean isStrategic = "base".equals(w.origin) || "citadel".equals(w.origin) || "warfront".equals(w.origin)
-                    || (w.origin.startsWith("ore_") && w.active);
+                    || (w.origin != null && w.origin.startsWith("ore_") && w.active);
             if (!showAllNodes && !isTp && !"citadel".equals(w.origin) && !"warfront".equals(w.origin)) continue;
             if (!isStrategic && !isTp) continue;
             renderedPins.add(w);
@@ -112,37 +179,37 @@ public final class StarfallTpMapScreen extends Screen {
         }
         teleportList.sort(Comparator.comparingInt((MapWaypoint w) -> {
             if ("base".equals(w.origin)) return 0;
-            if ("warfront".equals(w.origin)) return 1;
-            return 2;
-        }).thenComparing(w -> w.name));
+            if (isMiningPin(w)) return 1;
+            if ("warfront".equals(w.origin)) return 2;
+            return 3;
+        }).thenComparing(w -> w.name == null ? "" : w.name));
 
-        double span = maxRadius * 1.15;
+        double span = maxRadius * 1.16;
         int midX = mapX + mapSize / 2;
         int midY = mapY + mapSize / 2;
 
-        // Tactical radar grid + compass labels
+        // Chiral radar grid lines (0% circles)
         for (int g = -2; g <= 2; g++) {
             int gx = midX + (g * mapSize) / 6;
             int gy = midY + (g * mapSize) / 6;
-            int gcol = (g == 0) ? 0x5538BDF8 : 0x26283545;
+            int gcol = (g == 0) ? 0x4438BDF8 : 0x2220364A;
             gg.fill(gx, mapY + 2, gx + 1, mapY + mapSize - 2, gcol);
             gg.fill(mapX + 2, gy, mapX + mapSize - 2, gy + 1, gcol);
         }
-        gg.drawCenteredString(this.font, "N", midX, mapY + 4, 0xFF64748B);
-        gg.drawCenteredString(this.font, "S", midX, mapY + mapSize - 12, 0xFF64748B);
-        gg.drawString(this.font, "W", mapX + 4, midY - 4, 0xFF64748B);
-        gg.drawString(this.font, "E", mapX + mapSize - 10, midY - 4, 0xFF64748B);
+        gg.drawCenteredString(this.font, "N", midX, mapY + 4, StarfallCelesTheme.GRAY);
+        gg.drawCenteredString(this.font, "S", midX, mapY + mapSize - 11, StarfallCelesTheme.GRAY);
+        gg.drawString(this.font, "W", mapX + 4, midY - 4, StarfallCelesTheme.GRAY, false);
+        gg.drawString(this.font, "E", mapX + mapSize - 10, midY - 4, StarfallCelesTheme.GRAY, false);
 
-        // Compute pin coords and hovered pin
         hoveredMapIndex = -1;
-        double bestHoverDist = 11.0;
+        double bestHoverDist = 11.5;
         for (int i = 0; i < renderedPins.size(); i++) {
             MapWaypoint w = renderedPins.get(i);
-            int px = midX + (int) Math.round(((w.x - centerX) / span) * (mapSize * 0.45));
-            int py = midY + (int) Math.round(((w.z - centerZ) / span) * (mapSize * 0.45));
+            int px = midX + (int) Math.round(((w.x - centerX) / span) * (mapSize * 0.44));
+            int py = midY + (int) Math.round(((w.z - centerZ) / span) * (mapSize * 0.44));
             px = Math.max(mapX + 8, Math.min(mapX + mapSize - 8, px));
-            py = Math.max(mapY + 12, Math.min(mapY + mapSize - 12, py));
-            pinScreenCoords.add(new int[] { px, py });
+            py = Math.max(mapY + 18, Math.min(mapY + mapSize - 8, py));
+            pinScreenCoords.add(new int[]{px, py});
 
             if (w.tpCmd != null && !w.tpCmd.isEmpty()) {
                 double md = Math.hypot(mouseX - px, mouseY - py);
@@ -153,7 +220,7 @@ public final class StarfallTpMapScreen extends Screen {
             }
         }
 
-        // Draw pins
+        // Render vertical Chiral Sky-Beams for every pin
         for (int i = 0; i < renderedPins.size(); i++) {
             MapWaypoint w = renderedPins.get(i);
             int[] sc = pinScreenCoords.get(i);
@@ -161,82 +228,75 @@ public final class StarfallTpMapScreen extends Screen {
             int py = sc[1];
             boolean canTp = w.tpCmd != null && !w.tpCmd.isEmpty();
             boolean hov = (i == hoveredMapIndex);
-            int col = pinColor(w);
-            int r = hov ? 5 : (canTp ? 4 : 3);
-            if (canTp) {
-                StarfallCelesTheme.drawOutline(gg, px - r - 1, py - r - 1, (r + 1) * 2 + 1, (r + 1) * 2 + 1, hov ? 0xFFFFFFFF : (0xAA000000 | (col & 0xFFFFFF)));
-            }
-            gg.fill(px - r, py - r, px + r + 1, py + r + 1, col);
-            String sym = (w.symbol == null || w.symbol.isEmpty()) ? "•" : w.symbol;
-            if ("base".equals(w.origin) || "citadel".equals(w.origin) || hov) {
-                gg.drawCenteredString(this.font, sym, px, py - r - 9, hov ? StarfallCelesTheme.TEXT_BRIGHT : col);
+            int col = pinBeamColor(w);
+            float beamH = hov ? 20.0F : (canTp ? 15.0F : 10.0F);
+            StarfallCelesTheme.drawLine(gg, px, py, px, Math.max(mapY + 4, py - beamH), hov ? 1.8F : 1.15F,
+                    StarfallCelesTheme.withAlpha(col, hov ? 245 : 190));
+            StarfallCelesTheme.drawVertexDot(gg, px, py, hov ? 4.4F : 3.4F, col);
+            if (!canTp && ("citadel".equals(w.origin) || "warfront".equals(w.origin))) {
+                // Enemy locked zone cross
+                StarfallCelesTheme.drawLine(gg, px - 3, py - 3, px + 3, py + 3, 0.9F, StarfallCelesTheme.RED);
+                StarfallCelesTheme.drawLine(gg, px - 3, py + 3, px + 3, py - 3, 0.9F, StarfallCelesTheme.RED);
             }
         }
 
-        // Player live indicator
+        // Current Player Yellow/Gold Sky-Beam ("當前所在黃光柱")
         if (mc != null && mc.player != null) {
-            int plx = midX + (int) Math.round(((mc.player.getX() - centerX) / span) * (mapSize * 0.45));
-            int ply = midY + (int) Math.round(((mc.player.getZ() - centerZ) / span) * (mapSize * 0.45));
+            int plx = midX + (int) Math.round(((mc.player.getX() - centerX) / span) * (mapSize * 0.44));
+            int ply = midY + (int) Math.round(((mc.player.getZ() - centerZ) / span) * (mapSize * 0.44));
             plx = Math.max(mapX + 6, Math.min(mapX + mapSize - 6, plx));
-            ply = Math.max(mapY + 6, Math.min(mapY + mapSize - 6, ply));
-            gg.fill(plx - 2, ply - 2, plx + 3, ply + 3, 0xFFFFFFFF);
-            gg.drawString(this.font, "我", plx + 4, ply - 4, 0xFFFFFFFF);
+            ply = Math.max(mapY + 20, Math.min(mapY + mapSize - 6, ply));
+            StarfallCelesTheme.drawLine(gg, plx, ply, plx, Math.max(mapY + 3, ply - 22), 2.0F, StarfallCelesTheme.ACCENT);
+            StarfallCelesTheme.drawVertexDot(gg, plx, ply, 4.2F, 0xFFFFFFFF);
+            gg.drawString(this.font, "當前", plx + 4, ply - 5, StarfallCelesTheme.ACCENT, false);
         }
 
-        // Right-hand clickable node list
-        gg.fill(listX, listY, listX + listW, listY + listH, StarfallCelesTheme.SURFACE);
-        StarfallCelesTheme.drawOutline(gg, listX, listY, listW, listH, StarfallCelesTheme.STEEL_BORDER);
-        gg.drawString(this.font, "§e可傳送目標 (" + teleportList.size() + ")", listX + 6, listY + 5, StarfallCelesTheme.AMBER);
+        // Right-hand Frameless Bridges Strand Teleport Destinations
+        gg.drawString(this.font,
+                embargo ? ("禁運鎖定目標 (" + teleportList.size() + ")") : ("可折躍光束信標 (" + teleportList.size() + ")："),
+                listX, mapY + 2, embargo ? StarfallCelesTheme.RED : StarfallCelesTheme.ACCENT, false);
 
         hoveredListIndex = -1;
-        int rowH = 20;
-        int maxRows = Math.max(1, (listH - 22) / rowH);
+        int rowStep = 21;
+        int maxRows = Math.max(1, (listH - 16) / rowStep);
         scrollOffset = Math.max(0, Math.min(scrollOffset, Math.max(0, teleportList.size() - maxRows)));
         for (int rIdx = 0; rIdx < maxRows && (scrollOffset + rIdx) < teleportList.size(); rIdx++) {
             int idx = scrollOffset + rIdx;
             MapWaypoint w = teleportList.get(idx);
-            int rx = listX + 4;
-            int ry = listY + 18 + rIdx * rowH;
-            int rw = listW - 8;
-            int rh = rowH - 2;
-            boolean hov = (mouseX >= rx && mouseX < rx + rw && mouseY >= ry && mouseY < ry + rh);
+            int ry = mapY + 15 + rIdx * rowStep;
+            boolean hov = (mouseX >= listX && mouseX <= listX + listW && mouseY >= ry && mouseY <= ry + 18);
             if (hov) hoveredListIndex = idx;
-            gg.fill(rx, ry, rx + rw, ry + rh, hov ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
-            StarfallCelesTheme.drawOutline(gg, rx, ry, rw, rh, hov ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.STEEL_BORDER);
-            gg.fill(rx + 2, ry + 3, rx + 5, ry + rh - 3, pinColor(w));
-            String label = trimToFit(w.name + " (" + w.x + "," + w.z + ")", rw - 10);
-            gg.drawString(this.font, label, rx + 8, ry + 5, hov ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.TEXT);
+            String prefix = isMiningPin(w) ? "■礦哨 " : ("base".equals(w.origin) ? "★主堡 " : "●友哨 ");
+            String label = prefix + (w.name == null ? "" : w.name) + " (" + w.x + "," + w.z + ")";
+            StarfallCelesTheme.drawStrandButton(
+                    gg, this.font, listX, ry, listW, 18,
+                    label, pinBeamColor(w), hov, !embargo
+            );
         }
-
         if (teleportList.isEmpty()) {
-            gg.drawString(this.font, "§7暫無節點（請先建置戰術傳送樞紐）", listX + 6, listY + 26, StarfallCelesTheme.GRAY);
+            gg.drawString(this.font, "暫無已啟用的折躍光束信標", listX + 2, mapY + 22, StarfallCelesTheme.GRAY, false);
         }
 
-        // Bottom controls & hover tooltip
-        int footY = top + panelH - 24;
-        int closeW = 54;
-        int closeX = left + panelW - closeW - 10;
-        hoveredCloseBtn = (mouseX >= closeX && mouseX < closeX + closeW && mouseY >= footY && mouseY < footY + 18);
-        gg.fill(closeX, footY, closeX + closeW, footY + 18, hoveredCloseBtn ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
-        StarfallCelesTheme.drawOutline(gg, closeX, footY, closeW, 18, StarfallCelesTheme.STEEL_BRIGHT);
-        gg.drawCenteredString(this.font, "關閉", closeX + closeW / 2, footY + 5, StarfallCelesTheme.TEXT_BRIGHT);
+        // Bottom scope toggle & legend
+        int scopeW = 114;
+        int scopeX = left + fieldW - scopeW - 8;
+        hoveredScopeBtn = mouseX >= scopeX && mouseX <= scopeX + scopeW && mouseY >= footY && mouseY <= footY + 17;
+        StarfallCelesTheme.drawStrandButton(gg, this.font, scopeX, footY, scopeW, 17,
+                showAllNodes ? "[顯示:全戰區節點]" : "[顯示:折躍+戰線]",
+                StarfallCelesTheme.CYAN_INFO, hoveredScopeBtn, true);
 
-        int scopeW = 86;
-        int scopeX = closeX - scopeW - 6;
-        hoveredScopeBtn = (mouseX >= scopeX && mouseX < scopeX + scopeW && mouseY >= footY && mouseY < footY + 18);
-        gg.fill(scopeX, footY, scopeX + scopeW, footY + 18, hoveredScopeBtn ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
-        StarfallCelesTheme.drawOutline(gg, scopeX, footY, scopeW, 18, StarfallCelesTheme.STEEL_BORDER);
-        gg.drawCenteredString(this.font, showAllNodes ? "顯示:全部地圖" : "顯示:可傳送+戰線", scopeX + scopeW / 2, footY + 5, StarfallCelesTheme.CYAN_INFO);
-
-        String hint = "§7圖例: §a■基地/友哨 §6■礦機 §c■敵營 §d■主堡 §f■我";
-        if (hoveredMapIndex >= 0 && hoveredMapIndex < renderedPins.size()) {
+        String hint = "◆ 黃柱:當前  藍柱:友哨  ■綠柱:礦哨  ✕紅區:敵佔禁區";
+        if (embargo) {
+            hint = "◆ 陸運禁運生效中：請先將精煉合金貨箱卸於卡車或 B1 月台才可折躍";
+        } else if (hoveredMapIndex >= 0 && hoveredMapIndex < renderedPins.size()) {
             MapWaypoint hw = renderedPins.get(hoveredMapIndex);
-            hint = "§b[點擊傳送] §f" + hw.name + " §7(" + hw.x + ", " + hw.y + ", " + hw.z + ")";
+            hint = "◆ 點擊折躍至：" + hw.name + " (" + hw.x + ", " + hw.y + ", " + hw.z + ")";
         } else if (hoveredListIndex >= 0 && hoveredListIndex < teleportList.size()) {
             MapWaypoint hw = teleportList.get(hoveredListIndex);
-            hint = "§b[點擊傳送] §f" + hw.name + " §7(" + hw.x + ", " + hw.y + ", " + hw.z + ")";
+            hint = "◆ 點擊折躍至：" + hw.name + " (" + hw.x + ", " + hw.y + ", " + hw.z + ")";
         }
-        gg.drawString(this.font, trimToFit(hint, Math.max(60, scopeX - left - 16)), left + 10, footY + 5, StarfallCelesTheme.TEXT);
+        gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, hint, Math.max(60, scopeX - left - 16)),
+                left + 8, footY + 4, embargo ? StarfallCelesTheme.RED : StarfallCelesTheme.TEXT, false);
     }
 
     @Override
@@ -248,40 +308,56 @@ public final class StarfallTpMapScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
         Minecraft mc = this.minecraft;
-        if (hoveredMapIndex >= 0 && hoveredMapIndex < renderedPins.size()) {
-            MapWaypoint w = renderedPins.get(hoveredMapIndex);
-            if (w.tpCmd != null && !w.tpCmd.isEmpty()) {
-                playClick(mc);
-                this.onClose();
-                dispatchTpAction(mc, w);
-                return true;
-            }
+        if (button == 1) {
+            playClick(mc);
+            this.onClose();
+            return true;
         }
-        if (hoveredListIndex >= 0 && hoveredListIndex < teleportList.size()) {
-            MapWaypoint w = teleportList.get(hoveredListIndex);
-            if (w.tpCmd != null && !w.tpCmd.isEmpty()) {
-                playClick(mc);
-                this.onClose();
-                dispatchTpAction(mc, w);
-                return true;
-            }
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+
+        if (hoveredCloseBtn) {
+            playClick(mc);
+            this.onClose();
+            return true;
         }
         if (hoveredScopeBtn) {
             showAllNodes = !showAllNodes;
             playClick(mc);
             return true;
         }
-        if (hoveredCloseBtn) {
-            playClick(mc);
-            this.onClose();
-            return true;
+
+        boolean embargo = isCrateEmbargoActive(mc);
+        if (hoveredMapIndex >= 0 && hoveredMapIndex < renderedPins.size()) {
+            MapWaypoint w = renderedPins.get(hoveredMapIndex);
+            if (w.tpCmd != null && !w.tpCmd.isEmpty()) {
+                if (embargo) {
+                    playEmbargoDenied(mc);
+                    return true;
+                }
+                playClick(mc);
+                this.onClose();
+                dispatchTpAction(w);
+                return true;
+            }
+        }
+        if (hoveredListIndex >= 0 && hoveredListIndex < teleportList.size()) {
+            MapWaypoint w = teleportList.get(hoveredListIndex);
+            if (w.tpCmd != null && !w.tpCmd.isEmpty()) {
+                if (embargo) {
+                    playEmbargoDenied(mc);
+                    return true;
+                }
+                playClick(mc);
+                this.onClose();
+                dispatchTpAction(w);
+                return true;
+            }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    private static void dispatchTpAction(Minecraft mc, MapWaypoint w) {
+    private static void dispatchTpAction(MapWaypoint w) {
         if (w == null) return;
         String escapedCmd = w.tpCmd == null ? "" : w.tpCmd.replace("\\", "\\\\").replace("\"", "\\\"");
         String escapedName = w.name == null ? "" : w.name.replace("\\", "\\\\").replace("\"", "\\\"");
@@ -292,31 +368,31 @@ public final class StarfallTpMapScreen extends Screen {
         ));
     }
 
-    private static int pinColor(MapWaypoint w) {
-        if ("base".equals(w.origin)) return 0xFF4ADE80;
-        if ("citadel".equals(w.origin)) return 0xFFC084FC;
-        if (w.origin.startsWith("ore_")) return 0xFFFBBF24;
+    private static boolean isMiningPin(MapWaypoint w) {
+        if (w == null) return false;
+        if (w.origin != null && w.origin.startsWith("ore_")) return true;
+        return w.name != null && (w.name.contains("礦") || w.name.contains("Mine"));
+    }
+
+    private static int pinBeamColor(MapWaypoint w) {
+        if (isMiningPin(w)) return 0xFF4ADE80; // Green = ■Mining Outpost
+        if ("base".equals(w.origin)) return StarfallCelesTheme.CYAN_INFO;
+        if ("citadel".equals(w.origin)) return StarfallCelesTheme.RED;
         if ("warfront".equals(w.origin)) {
-            return "GREEN".equalsIgnoreCase(w.color) ? 0xFF22D3EE : 0xFFF87171;
+            return "GREEN".equalsIgnoreCase(w.color) ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.RED;
         }
-        return 0xFF94A3B8;
+        return StarfallCelesTheme.GRAY;
     }
 
     private static void playClick(Minecraft mc) {
         if (mc != null && mc.getSoundManager() != null) {
-            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.1F));
         }
     }
 
-    private String trimToFit(String s, int maxW) {
-        if (s == null) return "";
-        if (this.font.width(s) <= maxW) return s;
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) {
-            char ch = s.charAt(i);
-            if (this.font.width(sb.toString() + ch + "…") > maxW) break;
-            sb.append(ch);
+    private static void playEmbargoDenied(Minecraft mc) {
+        if (mc != null && mc.getSoundManager() != null) {
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 1.0F));
         }
-        return sb.append("…").toString();
     }
 }

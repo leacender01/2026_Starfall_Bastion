@@ -28,6 +28,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class StarfallVirtualEconomy {
     public static final String DATA_KEY = "sb_coins_copper";
+    private static final String PERSONAL_MIGRATED_KEY = "sb_personal_coin_migrated";
+    private static final String SERVER_MIGRATED_KEY = "sb_unified_vault_migrated";
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
     private static final Map<String, Long> COIN_VALUES = new LinkedHashMap<>();
     private static final int[] INVENTORY_SLOTS;
@@ -68,69 +70,131 @@ public final class StarfallVirtualEconomy {
         return (unit != null && unit > 0L) ? unit * stack.getCount() : 0L;
     }
 
-    private static long readTagBalance(Player player) {
-        if (player == null) return 0L;
-        CompoundTag root = ((IEntityExtension) (Object) player).getPersistentData();
-        return Math.max(0L, root.getLong(DATA_KEY));
+    private static void reconcilePlayerLegacyTag(Player player, MinecraftServer srv) {
+        if (player == null || srv == null) return;
+        try {
+            CompoundTag root = ((IEntityExtension) (Object) player).getPersistentData();
+            if (!root.getBoolean(PERSONAL_MIGRATED_KEY)) {
+                long legacyPersonal = Math.max(0L, root.getLong(DATA_KEY));
+                root.putBoolean(PERSONAL_MIGRATED_KEY, true);
+                root.putLong(DATA_KEY, 0L);
+                if (legacyPersonal > 0L) {
+                    StarfallEconomySavedData sd = StarfallEconomySavedData.get(srv);
+                    if (sd != null && sd.getUnifiedVault() == 0L) {
+                        setVaultBalance(srv, legacyPersonal);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
-    private static void writeBalanceInternal(Player player, long copper) {
-        if (player == null) return;
-        long clamped = Math.max(0L, copper);
-        ((IEntityExtension) (Object) player).getPersistentData().putLong(DATA_KEY, clamped);
-        MinecraftServer srv = player.getServer();
-        if (srv != null) {
-            StarfallEconomySavedData sd = StarfallEconomySavedData.get(srv);
-            if (sd != null) {
-                sd.setBalance(player.getUUID(), clamped);
+    public static long getVaultBalance(MinecraftServer srv) {
+        if (srv == null) return 0L;
+        StarfallEconomySavedData sd = StarfallEconomySavedData.get(srv);
+        long vault = (sd != null) ? sd.getUnifiedVault() : 0L;
+        try {
+            CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(srv);
+            if (pdata != null) {
+                if (!pdata.getBoolean(SERVER_MIGRATED_KEY)) {
+                    long legacyWarchest = pdata.contains("sb_warchest_copper") ? Math.max(0L, pdata.getLong("sb_warchest_copper")) : 0L;
+                    long kjsTeam = pdata.contains("sb_team_copper") ? Math.max(0L, pdata.getLong("sb_team_copper")) : 0L;
+                    if (vault == 0L && kjsTeam > 0L) {
+                        vault = kjsTeam;
+                    }
+                    if (legacyWarchest > 0L) {
+                        vault += legacyWarchest;
+                    }
+                    pdata.remove("sb_warchest_copper");
+                    pdata.putBoolean(SERVER_MIGRATED_KEY, true);
+                    if (sd != null) {
+                        sd.setUnifiedVault(vault);
+                    }
+                    pdata.putLong("sb_team_copper", vault);
+                } else if (pdata.contains("sb_team_copper")) {
+                    long kjsTeam = Math.max(0L, pdata.getLong("sb_team_copper"));
+                    if (kjsTeam != vault) {
+                        // Mirror SavedData authoritative value back to sb_team_copper unless SavedData was untouched 0 on fresh reset
+                        pdata.putLong("sb_team_copper", vault);
+                    }
+                } else {
+                    pdata.putLong("sb_team_copper", vault);
+                }
             }
+        } catch (Throwable ignored) {
         }
+        return Math.max(0L, vault);
+    }
+
+    public static void setVaultBalance(MinecraftServer srv, long copper) {
+        if (srv == null) return;
+        long clamped = Math.max(0L, copper);
+        StarfallEconomySavedData sd = StarfallEconomySavedData.get(srv);
+        if (sd != null) {
+            sd.setUnifiedVault(clamped);
+        }
+        try {
+            CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(srv);
+            if (pdata != null) {
+                pdata.putBoolean(SERVER_MIGRATED_KEY, true);
+                pdata.putLong("sb_team_copper", clamped);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static long addVaultBalance(MinecraftServer srv, long deltaCopper) {
+        if (srv == null) return 0L;
+        long cur = getVaultBalance(srv);
+        long next = Math.max(0L, cur + deltaCopper);
+        setVaultBalance(srv, next);
+        broadcastHudSync(srv);
+        return next;
+    }
+
+    public static boolean deductVaultBalance(MinecraftServer srv, long costCopper) {
+        if (srv == null || costCopper <= 0L) return costCopper <= 0L;
+        long cur = getVaultBalance(srv);
+        if (cur < costCopper) return false;
+        setVaultBalance(srv, cur - costCopper);
+        broadcastHudSync(srv);
+        return true;
     }
 
     public static long getBalance(Player player) {
         if (player == null) return 0L;
         MinecraftServer srv = player.getServer();
         if (srv != null) {
-            StarfallEconomySavedData sd = StarfallEconomySavedData.get(srv);
-            if (sd != null) {
-                long sdBal = sd.getBalance(player.getUUID());
-                long tagBal = readTagBalance(player);
-                if (tagBal > sdBal && sdBal == 0L) {
-                    sd.setBalance(player.getUUID(), tagBal);
-                    return tagBal;
-                }
-                return sdBal;
-            }
+            reconcilePlayerLegacyTag(player, srv);
+            return getVaultBalance(srv);
         }
-        return readTagBalance(player);
+        CompoundTag root = ((IEntityExtension) (Object) player).getPersistentData();
+        return Math.max(0L, root.getLong(DATA_KEY));
     }
 
     public static long addBalance(Player player, long deltaCopper) {
         if (player == null) return 0L;
-        long cur = getBalance(player);
-        long next = Math.max(0L, cur + deltaCopper);
-        writeBalanceInternal(player, next);
-        if (player.getServer() != null) {
-            broadcastHudSync(player.getServer());
+        MinecraftServer srv = player.getServer();
+        if (srv != null) {
+            reconcilePlayerLegacyTag(player, srv);
+            return addVaultBalance(srv, deltaCopper);
         }
-        return next;
+        return 0L;
     }
 
     public static boolean deductBalance(Player player, long costCopper) {
         if (player == null || costCopper <= 0L) return false;
-        long cur = getBalance(player);
-        if (cur < costCopper) return false;
-        writeBalanceInternal(player, cur - costCopper);
-        if (player.getServer() != null) {
-            broadcastHudSync(player.getServer());
+        MinecraftServer srv = player.getServer();
+        if (srv != null) {
+            reconcilePlayerLegacyTag(player, srv);
+            return deductVaultBalance(srv, costCopper);
         }
-        return true;
+        return false;
     }
 
     public static long getTeamTotalCopper(MinecraftServer srv) {
         if (srv == null) return 0L;
-        StarfallEconomySavedData sd = StarfallEconomySavedData.get(srv);
-        long total = (sd != null) ? sd.getTeamTotal() : 0L;
+        long total = getVaultBalance(srv);
         for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
             Inventory inv = sp.getInventory();
             if (inv != null) {
@@ -191,12 +255,16 @@ public final class StarfallVirtualEconomy {
             }
         }
         if (gained > 0L) {
-            long cur = getBalance(sp);
+            MinecraftServer srv = sp.getServer();
+            reconcilePlayerLegacyTag(sp, srv);
+            long cur = (srv != null) ? getVaultBalance(srv) : 0L;
             long next = Math.max(0L, cur + gained);
-            writeBalanceInternal(sp, next);
+            if (srv != null) {
+                setVaultBalance(srv, next);
+            }
             if (notifyActionbar) {
                 sp.displayClientMessage(
-                        Component.literal("§6[入帳] §e+" + formatCoins(gained) + " §7(個人 " + formatCoins(next) + ")"),
+                        Component.literal("§6[統一金庫入帳] §e+" + formatCoins(gained) + " §7(統一金庫 " + formatCoins(next) + ")"),
                         true
                 );
             }
@@ -217,8 +285,10 @@ public final class StarfallVirtualEconomy {
 
     private static void materializeForMerchant(ServerPlayer sp) {
         if (sp == null || sp.isRemoved()) return;
+        MinecraftServer srv = sp.getServer();
+        if (srv == null) return;
         absorbPlayerCoins(sp, false, false);
-        long balance = getBalance(sp);
+        long balance = getVaultBalance(srv);
         if (balance <= 0L) {
             sendHudSync(sp);
             return;
@@ -243,7 +313,6 @@ public final class StarfallVirtualEconomy {
         Item diamondItem = getItem("lightmanscurrency:coin_diamond");
         if (copperItem == null || ironItem == null || goldItem == null) return;
 
-        // Allocate small denominations first so copper/iron/gold merchant slots can always be paid directly
         long targetCopper = Math.min(19L, balance % 10L + (balance >= 20L ? 10L : 0L));
         long rem = balance - targetCopper;
         long targetIron = 0L;
@@ -259,7 +328,6 @@ public final class StarfallVirtualEconomy {
             rem -= targetIron * 10L;
         }
 
-        // Convert remaining value into gold stacks (then emerald/diamond if massive wealth)
         long targetGold = rem / 100L;
         long changeAfterGold = rem % 100L;
         if (changeAfterGold >= 10L) {
@@ -285,7 +353,6 @@ public final class StarfallVirtualEconomy {
         }
 
         long spent = 0L;
-        // Place highest-value stacks first into reverse main inventory slots (35 -> 9, keeping 0..8 clear)
         long[][] plan = {
                 {targetDiamond, 10000L},
                 {targetEmerald, 1000L},
@@ -312,14 +379,12 @@ public final class StarfallVirtualEconomy {
         }
 
         if (spent > 0L) {
-            writeBalanceInternal(sp, Math.max(0L, balance - spent));
+            setVaultBalance(srv, Math.max(0L, balance - spent));
             inv.setChanged();
             if (sp.containerMenu != null) {
                 sp.containerMenu.broadcastChanges();
             }
-            if (sp.getServer() != null) {
-                broadcastHudSync(sp.getServer());
-            }
+            broadcastHudSync(srv);
         }
     }
 
@@ -367,19 +432,18 @@ public final class StarfallVirtualEconomy {
     public static void sendHudSync(ServerPlayer sp) {
         if (sp == null || sp.isRemoved()) return;
         MinecraftServer srv = sp.getServer();
-        long personal = getBalance(sp);
-        long team = (srv != null) ? getTeamTotalCopper(srv) : personal;
+        long unified = (srv != null) ? getTeamTotalCopper(srv) : getBalance(sp);
         Map<String, Integer> ammo = mergeSharedPoolIntoHudMap(srv, StarfallVirtualAmmo.getAmmoMap(sp));
-        StarfallHoloNetwork.sendHudState(sp, personal, team, ammo);
+        StarfallHoloNetwork.sendHudState(sp, unified, unified, ammo);
     }
 
     public static void broadcastHudSync(MinecraftServer srv) {
         if (srv == null) return;
-        long team = getTeamTotalCopper(srv);
+        long unified = getTeamTotalCopper(srv);
         for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
             if (sp == null || sp.isRemoved()) continue;
             Map<String, Integer> merged = mergeSharedPoolIntoHudMap(srv, StarfallVirtualAmmo.getAmmoMap(sp));
-            StarfallHoloNetwork.sendHudState(sp, getBalance(sp), team, merged);
+            StarfallHoloNetwork.sendHudState(sp, unified, unified, merged);
         }
     }
 
@@ -422,9 +486,7 @@ public final class StarfallVirtualEconomy {
 
     private static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer sp && !sp.level().isClientSide()) {
-            // Ensure tag <-> SavedData reconciliation
-            long bal = getBalance(sp);
-            writeBalanceInternal(sp, bal);
+            reconcilePlayerLegacyTag(sp, sp.getServer());
             absorbPlayerCoins(sp, false, false);
             if (sp.getServer() != null) {
                 broadcastHudSync(sp.getServer());
@@ -446,8 +508,8 @@ public final class StarfallVirtualEconomy {
     private static void onPlayerClone(PlayerEvent.Clone event) {
         try {
             CompoundTag oldRoot = ((IEntityExtension) (Object) event.getOriginal()).getPersistentData();
-            if (oldRoot.contains(DATA_KEY)) {
-                ((IEntityExtension) (Object) event.getEntity()).getPersistentData().putLong(DATA_KEY, Math.max(0L, oldRoot.getLong(DATA_KEY)));
+            if (oldRoot.getBoolean(PERSONAL_MIGRATED_KEY)) {
+                ((IEntityExtension) (Object) event.getEntity()).getPersistentData().putBoolean(PERSONAL_MIGRATED_KEY, true);
             }
         } catch (Throwable ignored) {
         }

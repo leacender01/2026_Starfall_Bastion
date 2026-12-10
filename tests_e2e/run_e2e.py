@@ -980,6 +980,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--max-reloads", type=int, default=FAST_MAX_RELOADS, help="Circuit breaker threshold before automatic JVM restart (default 10)")
     parser.add_argument("--daemon-serve", action="store_true", help="Keep process alive monitoring fast daemon until stopped (for background daemon tasks)")
     parser.add_argument("--cases", default="", help="Comma-separated test IDs (e.g. T2-E5,T2-J1) to run exclusively")
+    parser.add_argument("--exclude-cases", default="", help="Comma-separated test IDs to exclude for parallel sharding")
     parser.add_argument("--exclude-tiers", default="", help="Comma-separated tiers (e.g. T1,V1) to exclude for parallel sharding")
     parser.add_argument("--exclude-gui-cases", action="store_true", help="Exclude GUI/VQA-dependent test IDs when running headless server shards")
     parser.add_argument("--only-failed", action="store_true", help="Phase 2: re-run only non-PASS cases from existing report_path")
@@ -1057,6 +1058,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             for r in prev_report_results
             if str(r.get("status", "")) == "PASS"
         }
+    if args.exclude_cases:
+        cli_excl = {c.strip().upper() for c in str(args.exclude_cases).split(",") if c.strip()}
+        exclude_cases = cli_excl if exclude_cases is None else (exclude_cases | cli_excl)
     if args.exclude_gui_cases:
         gui_excl = set(GUI_CLIENT_ONLY_CASES) | {"T1-J5", "T2-H5", "S5"}
         exclude_cases = gui_excl if exclude_cases is None else (exclude_cases | gui_excl)
@@ -1116,17 +1120,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             ensure_layer0_terrain_snapshot(tmp_dir=tmp_dir_arg, server_port=args.port, rcon_port=args.rcon_port)
         ensure_clean_world_snapshot(tmp_dir=tmp_dir_arg, server_port=args.port, rcon_port=args.rcon_port)
 
-        sh_t1_path = ARTIFACTS_DIR / "_shard_t1_headless.json"
+        sh_t1_dom_path = ARTIFACTS_DIR / "_shard_t1_domains_headless.json"
+        sh_t1_core_path = ARTIFACTS_DIR / "_shard_t1_core_headless.json"
         sh_t234_path = ARTIFACTS_DIR / "_shard_t234_headless.json"
-        for sp in (sh_t1_path, sh_t234_path):
+        shard_report_paths = (sh_t1_dom_path, sh_t1_core_path, sh_t234_path)
+        for sp in shard_report_paths:
             if is_file(sp):
                 os.remove(win_long_path(sp))
 
+        t1_domain_cases = "T1-K5,T1-K6,T1-K7"
+        m25_cases = ",".join(f"M{m}-A{i}" for m in (2, 3, 4, 5) for i in range(1, 6))
+        wf5_cases = ",".join(f"WF5-A{i}" for i in range(1, 7))
         self_py = str(Path(__file__).resolve())
         hot_py = str(TESTS_ROOT / "scenario_hot_update.py")
         shard_jobs: list[tuple[str, list[str]]] = [
+            ("hot_update", [sys.executable, hot_py]),
             (
-                "headless_t1",
+                "headless_t1_domains",
                 [
                     sys.executable,
                     self_py,
@@ -1134,6 +1144,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "tier1",
                     "--no-real-client",
                     "--exclude-gui-cases",
+                    "--cases",
+                    t1_domain_cases,
                     "--port",
                     "25597",
                     "--rcon-port",
@@ -1142,13 +1154,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                     str(TESTS_ROOT / "_tmp_w0"),
                     "--clean-tmp",
                     "--report-path",
-                    str(sh_t1_path),
+                    str(sh_t1_dom_path),
                     "--baseline-policy",
                     args.baseline_policy,
                 ],
             ),
             (
-                "headless_t234",
+                "headless_t234_wf5",
                 [
                     sys.executable,
                     self_py,
@@ -1157,7 +1169,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "--no-real-client",
                     "--exclude-gui-cases",
                     "--exclude-tiers",
-                    "T1,V1",
+                    "T1",
+                    "--exclude-cases",
+                    m25_cases,
                     "--port",
                     "25617",
                     "--rcon-port",
@@ -1171,10 +1185,37 @@ def main(argv: Sequence[str] | None = None) -> int:
                     args.baseline_policy,
                 ],
             ),
-            ("hot_update", [sys.executable, hot_py]),
+            (
+                "headless_t1_core",
+                [
+                    sys.executable,
+                    self_py,
+                    "--mode",
+                    "tier1",
+                    "--no-real-client",
+                    "--exclude-gui-cases",
+                    "--exclude-cases",
+                    f"{t1_domain_cases},{wf5_cases}",
+                    "--port",
+                    "25637",
+                    "--rcon-port",
+                    "25647",
+                    "--tmp-dir",
+                    str(TESTS_ROOT / "_tmp_w2"),
+                    "--clean-tmp",
+                    "--report-path",
+                    str(sh_t1_core_path),
+                    "--baseline-policy",
+                    args.baseline_policy,
+                ],
+            ),
         ]
 
-        print("[FULL-PARALLEL] Wave 1: launching 3 parallel headless workers (headless_t1, headless_t234, hot_update)...", flush=True)
+        print(
+            "[FULL-PARALLEL] Wave 1: launching 4 jobs across 3 workers "
+            "(hot_update, headless_t1_domains, headless_t234_wf5, headless_t1_core)...",
+            flush=True,
+        )
         child_env = os.environ.copy()
         wave1_rc: dict[str, int] = {}
 
@@ -1203,7 +1244,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(f"  [{jname} tail]\n{jtail}", file=sys.stderr, flush=True)
 
         seeded_results: list[dict[str, Any]] = []
-        for sp in (sh_t1_path, sh_t234_path):
+        for sp in shard_report_paths:
             if is_file(sp):
                 obj = read_json_utf8(sp)
                 if isinstance(obj, dict) and isinstance(obj.get("results"), list):
@@ -1377,7 +1418,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             need_s13 = any(is_case_selected(cid, tier="T4") for cid in ("S1", "S3"))
             need_s4 = is_case_selected("S4", tier="T4")
             need_t1_suite = (is_tier_selected("T1") or is_tier_selected("V1")) and (
-                include_cases is None or any(c.startswith(("T1-", "M2-", "M3-", "M4-", "M5-")) for c in include_cases)
+                include_cases is None or any(c.startswith(("T1-", "M2-", "M3-", "M4-", "M5-", "WF5-")) for c in include_cases)
             )
             need_t2_suite = is_tier_selected("T2") and (
                 include_cases is None or any(c.startswith("T2-") for c in include_cases)

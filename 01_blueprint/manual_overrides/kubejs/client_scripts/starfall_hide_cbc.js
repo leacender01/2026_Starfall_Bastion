@@ -120,9 +120,9 @@ RecipeViewerEvents.removeCategories(_hc_ev => {
 
 ItemEvents.modifyTooltips(_hc_ev => {
   try {
-    let _warnLine = Component.literal("§c【系統專用】Create Big Cannons 僅作為系統自動砲塔結構，玩家無法合成、取得或操作。");
-    let _indLine = Component.literal("§c【系統後方工業模組】1.0 版已簡化為三資源實體後勤，此工業零件／礦石已由基地與車隊自動接管。");
-    let _jetLine = Component.literal("§c【空域封印】定翼噴射戰機已於 1.0 版封印停用，請使用直升機或地面裝甲載具協同作戰。");
+    let _warnLine = Component.literal("§c【系統專用】Create Big Cannons 僅作為系統防衛砲座結構，玩家無法自行合成或拆解。");
+    let _indLine = Component.literal("§c【系統後方重工零件】已整合為統一金庫與礦哨車隊實體後勤，此工業零件由基地中樞自動接管。");
+    let _jetLine = Component.literal("§c【空域封印】定翼噴射戰機因防空空域封印停用，請使用武裝直升機或地面裝甲車隊協同作戰。");
     _hc_ev.add("@create", [_warnLine]);
     _hc_ev.add("@createbigcannons", [_warnLine]);
     _hc_ev.add("@ritchiesprojectilelib", [_warnLine]);

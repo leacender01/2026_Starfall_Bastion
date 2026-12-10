@@ -70,8 +70,10 @@ public final class StarfallTickerClient {
             "[核心升級",
             "[核心防線重整]",
             "[核心決戰",
-            "[自動挖礦機",
-            "[挖礦機獨立升級",
+            "[礦點哨站",
+            "[武裝護衛車隊",
+            "[車隊返抵卸貨",
+            "[採礦陣列",
             "[第 ",
             "[今夜屍潮",
             "[屍潮",
@@ -195,7 +197,8 @@ public final class StarfallTickerClient {
             return true;
         }
         String norm = normalizeForPrefix(plain);
-        for (String pfx : MARQUEE_PREFIXES) {
+        String[] prefixes = StarfallUiContent.stringList("ticker.marquee_prefixes", MARQUEE_PREFIXES);
+        for (String pfx : prefixes) {
             if (plain.startsWith(pfx) || norm.startsWith(pfx)) {
                 return true;
             }
@@ -232,7 +235,8 @@ public final class StarfallTickerClient {
                 return;
             }
         }
-        while (QUEUE.size() >= 8) {
+        int maxItems = Math.max(2, Math.min(20, StarfallUiContent.layoutInt("ticker.max_items", 8)));
+        while (QUEUE.size() >= maxItems) {
             TickerItem oldestNonAlert = null;
             for (TickerItem existing : QUEUE) {
                 if (!existing.alert) {
@@ -271,14 +275,15 @@ public final class StarfallTickerClient {
         int screenH = mc.getWindow().getGuiScaledHeight();
         int bossCount = Math.max(1, getActiveBossBarCount(mc));
         int barW = Math.min(340, Math.max(180, screenW / 2));
-        int barH = 14;
+        int barH = Math.max(11, Math.min(28, StarfallUiContent.layoutInt("ticker.height", 14)));
         int x0 = (screenW - barW) / 2;
-        int y0 = Math.min(screenH - 60, 12 + bossCount * 19 + 4);
+        int marginTop = Math.max(2, Math.min(16, StarfallUiContent.layoutInt("ticker.margin_top", 4)));
+        int y0 = Math.min(screenH - 60, 12 + bossCount * 19 + marginTop);
 
         float scale = 0.78f;
         int scaledBarInnerW = Math.round((barW - 12) / scale);
         double elapsedSec = (System.nanoTime() - itemStartNanos) / 1_000_000_000.0;
-        double speedPxPerSec = 68.0;
+        double speedPxPerSec = Math.max(24.0, Math.min(200.0, StarfallUiContent.layoutFloat("ticker.speed_px_per_sec", 68.0f)));
         double scrolledUnscaled = elapsedSec * speedPxPerSec;
 
         if (scrolledUnscaled > (scaledBarInnerW + currentTextWidthPx + 24)) {

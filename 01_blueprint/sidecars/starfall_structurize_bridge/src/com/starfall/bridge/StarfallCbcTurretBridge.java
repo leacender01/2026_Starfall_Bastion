@@ -182,16 +182,19 @@ public final class StarfallCbcTurretBridge {
         }
         tickSeatedPlayerEmplacements(srv, overworld, tickNow);
         if (tickNow % 10 != 0) return;
-        tickTaczTurretsWearAndAllies(srv, overworld, tickNow);
+        tickTaczTurretsWearAndAllies(srv, overworld, pdata, tickNow);
         if (tickNow % 40 == 0 && pdata != null) {
             tickFrontlineMgCrateResupply(srv, overworld, pdata);
         }
     }
 
-    private static void tickTaczTurretsWearAndAllies(MinecraftServer srv, ServerLevel level, int tickNow) {
+    private static void tickTaczTurretsWearAndAllies(MinecraftServer srv, ServerLevel level, CompoundTag pdata, int tickNow) {
         ensureTurretWearReflection();
         List<ServerPlayer> pls = level.players();
         if (pls.isEmpty()) return;
+        boolean baseBlackout = pdata != null && pdata.getInt("sb_power_blackout_until") > tickNow;
+        int coreX = pdata != null ? pdata.getInt("sb_core_x") : 0;
+        int coreZ = pdata != null ? pdata.getInt("sb_core_z") : 0;
         TurretAllies alliesData = null;
         try {
             alliesData = TurretAllies.get(srv);
@@ -241,6 +244,19 @@ public final class StarfallCbcTurretBridge {
                         }
                     } catch (Throwable ignored) {
                     }
+                }
+                boolean inBaseBlackout = baseBlackout && Math.hypot(te.getX() - coreX, te.getZ() - coreZ) <= 140.0;
+                if (inBaseBlackout) {
+                    te.setTarget(null);
+                    if (TURRET_ENERGY_FIELD != null) {
+                        try {
+                            if (TURRET_ENERGY_FIELD.get(te) instanceof TurretEnergyStorage tes) {
+                                tes.consume(tes.getEnergyStored());
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    continue;
                 }
                 if (barrelHp <= 0 || battery <= 0) {
                     te.setTarget(null);

@@ -345,6 +345,20 @@ class IsolatedServerManager:
         self._core_event = threading.Event()
         self._tracked_pids: set[int] = set()
         self._rcon: Optional[RconClient] = None
+        self._e2e_overload_debt_sec: float = 0.0
+        self._e2e_last_heavy_t: float = 0.0
+        self._e2e_last_rcon_dt: float = 0.0
+
+    def record_overload_work(self, dt_sec: float) -> None:
+        """Accumulate elapsed heavy-tick seconds toward Watchdog breather threshold."""
+        if dt_sec >= 1.5:
+            self._e2e_overload_debt_sec += float(dt_sec)
+            self._e2e_last_heavy_t = time.monotonic()
+
+    def reset_overload_debt(self) -> None:
+        """Clear accumulated Watchdog overload debt after a steady-pace breather."""
+        self._e2e_overload_debt_sec = 0.0
+        self._e2e_last_heavy_t = 0.0
 
     @property
     def tracked_pids(self) -> set[int]:
@@ -522,6 +536,7 @@ class IsolatedServerManager:
         self._done_event.clear()
         self._rcon_event.clear()
         self._core_event.clear()
+        self.reset_overload_debt()
 
         cmd = [
             str(JAVA_21_EXE),
@@ -609,15 +624,22 @@ class IsolatedServerManager:
         if self._rcon is None:
             self._rcon = RconClient(TEST_RCON_HOST, self.rcon_port, self.rcon_password, timeout=120.0)
             self._rcon.connect(retries=8, retry_delay=1.5)
+        cmd_lower = cmd.strip().lower()
+        t0 = time.monotonic()
         try:
-            return self._rcon.command(cmd)
+            resp = self._rcon.command(cmd)
         except RconError:
             if not self.is_running():
                 raise
             # Fallback reconnect once
             self._rcon.close()
             self._rcon.connect(retries=8, retry_delay=1.5)
-            return self._rcon.command(cmd)
+            resp = self._rcon.command(cmd)
+        dt = time.monotonic() - t0
+        self._e2e_last_rcon_dt = dt
+        if cmd_lower not in ("save-all", "stop", "e2e_probe state"):
+            self.record_overload_work(dt)
+        return resp
 
     def send_stdin(self, line: str) -> None:
         if self._proc is not None and self._proc.stdin is not None and self.is_running():

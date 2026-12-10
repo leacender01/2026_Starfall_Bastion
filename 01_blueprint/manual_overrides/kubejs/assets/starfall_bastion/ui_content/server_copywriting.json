@@ -1,0 +1,79 @@
+{
+  "_schema_guide": {
+    "purpose": "KubeJS 伺服端文案、戰役開局簡報、階段切換廣播與玩家互動提示（可於雲端潤飾字詞；請保留 {0}、{1} 等佔位符）。"
+  },
+  "intro": {
+    "subtitle_hint": "持戰術通訊終端按 R 開輪盤 | /bastion guide 看教學 | /bastion start 開戰"
+  },
+  "phase": {
+    "confirm_phase1_sync": "§a§l[Phase 1 戰役正式展開] §f備戰封鎖已解除！全戰線前哨站、礦點哨站與 3D 戰備公路已建置啟動！",
+    "confirm_phase1_sliced": "§a§l[Phase 1 戰役正式展開] §f備戰封鎖已解除！主基地、前哨站、礦點哨站與 3D 戰備公路正在背景分批無卡頓施工（完成後立即全線開通）！",
+    "pregen_done": "§a§l[伺服器啟動預載完成] §fChunky 預載、所有基地哨站與戰備公路已全數生成完畢（已釋放遠端常駐區塊載入）！",
+    "phase0_locked_scale": "§c[沙盤鎖定] §f戰役啟動後無法更改戰場規模（請透過 /bastion campaign reset 重置）。",
+    "phase0_locked_t1": "§c[沙盤鎖定] §f僅 Phase 0 備戰預覽可免費重骰敵方主堡方位。",
+    "phase0_locked_t2": "§c[沙盤鎖定] §f僅 Phase 0 備戰預覽可免費重刷哨站與礦哨佈局。",
+    "phase0_relocate_tip": "§c[沙盤提示] §fPhase 1 期間請使用 /bastion relocate 進行異地熱搬遷。"
+  },
+  "combat": {
+    "grab_escape_hint": "§c§l【遭變異體抓起！】按 Shift 鍵立刻掙脫自救（3 秒後自動脫困）！",
+    "ae2_wireless_hint": "§e[AE2 中樞倉儲] §f前期請至 §bB1 地下室北牆§f 操作本地終端（商店與建設已支援自動扣料）；升級倉儲槽位後即可領取無線終端（礦哨產出須由車隊陸運回基地）！"
+  },
+  "extracted_broadcasts": {
+    "convoy_and_logistics": {
+      "starfall_bastion_core_280": "§b[前哨傳送樞紐] §f請透過戰術通訊終端或前哨傳送樞紐發動折躍（雙手搬運重型貨箱時禁止傳送，須由車隊陸運）。"
+    },
+    "core_gates_and_defense": {
+      "starfall_bastion_core_914": "§6§l[周界損毀投影已開啟] §f發現 §e{0} 處破損方塊§f・§c{1} 扇受損城門§f｜預估搶修費：§e{2} 銅§f（世界內已顯示 3D 橘紅半透明方塊投影，點戰術通訊終端「無人機搶修」或打 §a/bastion repair confirm§f 一鍵由統一金庫扣款修復！）",
+      "starfall_bastion_core_973": "§b§l[工程無人機搶修完畢] §f已自基地統一金庫扣除 §e{0} 銅§f，修復 §a{1} 個破損方塊§f 與 §e{2} 處城門防線！",
+      "starfall_bastion_core_5430": "§e[礦哨與科技提示] §f奪回並升級沙盤綠標「§a礦點哨站§f」可開採戰略礦與精煉合金貨箱（須由玩家車隊或 NPC 護衛車隊沿公路運回基地）；解鎖高階基地槽位與終局科技需掃蕩高危據點取得突變核心！",
+      "starfall_bastion_core_7526": "§b§l[基地槽位與核心強化] §f{0} 將堡壘核心強化至 §eLv{1}（結構上限 {2} HP 並已回滿）！",
+      "starfall_bastion_core_7560": "§6§l[基地防線與槽位解鎖 Lv1] §f{0} 已築起 §e基地戰術防禦圈、機能槽位區與四向道路對齊防爆城門§f！",
+      "starfall_bastion_core_7563": "§6§l[基地槽位擴充 Lv2] §f{0} 完成 §e強化多邊形防線、二層中樞作戰室、外圍拒馬與 B1 地堡槽位§f，增援 §a4 名衛隊§f，並開放工程師／醫護官／防具商與 §dB1 中樞倉儲機房§f！",
+      "starfall_bastion_core_7624": "§b§l[城門與牆面強化升級] §f{0} 將基地城門與防線結構升級換裝為 §e{1}§f！",
+      "starfall_sys_hubs_ux_1543": "§e[空投信標狀態] §f待領取補給艙位於 §b{0} §7[{1}, {2}, {3}]§f（可於戰術通訊終端重發信標）"
+    },
+    "power_grid": {
+      "starfall_bastion_core_1347": "§e[電網天災測試] 已觸發電網天災斷電測試（純天災不刷怪・基地力場護盾與自動砲塔暫時停擺）！",
+      "starfall_bastion_core_1352": "§e[基地電網槽位 Lv0] §f尚未解鎖電網槽位 (0 kW) — 請開啟基地建設介面解鎖「[電網核心槽位 Lv1]」啟動供電！",
+      "starfall_bastion_core_1359": "§b[基地電網槽位 Lv{0}] §f{1}（{2} kW）| {3} §f| 穩定度={4}/100 | 槽位座標=({5}, {6})",
+      "starfall_mod_base_structures_487": "§a§l[電網槽位緊急重啟完成] §f{0} 手動重新併網了「§e{1} Lv{2}§f」（{3} kW，穩定度 100%），基地護盾與自動砲塔已恢復運作！",
+      "starfall_mod_base_structures_514": "§c§l[電網天災斷電警報！] §f遭受「{0}」電磁天災衝擊，基地力場護盾與自動砲塔全面停擺！（撐過天災時間自動復電，升級電網槽位可縮短秒數，亦可前往電網槽位手動緊急重啟）",
+      "starfall_mod_base_structures_519": "§e[電網天災干擾中] §f「{0}」({1}, {2}) 正受電磁風暴壓制！目前供電穩定度：§c{3}/100§f（不刷偷襲怪，可前往電網槽位手動重啟）！",
+      "starfall_mod_base_structures_536": "§a§l[電網天災消退・自動復電] §f基地電網已自動重新併網（穩定度 100%），力場護盾與自動防衛砲塔恢復全額供電！",
+      "starfall_mod_base_structures_553": "§e[電網超載節流] §f基地設施槽位總負載 §c{0} kW §f超過電網容量 §e{1} kW§f，供電已節流至 40%！請升級電網槽位。",
+      "starfall_mod_celestech_ae2_361": "§d§l[AE2 中樞倉儲・第 2 階上線！] §f已擴充 4 顆 256k 晶元！由玩家車隊或 NPC 護衛車隊自礦點哨站運回的礦產與合金將自動匯入 B1 中樞倉儲，基地升級與商店可直接自動扣料！",
+      "starfall_mod_celestech_ae2_531": "§6§l[CelesTech 氣象護盾槽位上線！] §f基地防禦圈自動張開末世氣象護盾：只要未遭遇「電網天災」斷電，將自動消散風雨並讓基地內全隊 §a全面免疫「濃霧致盲、旋風捲飛、高壓落雷、酸雨腐蝕」§f！",
+      "starfall_sys_industry_logistics_1082": "§c§l[電網天災：離子電磁風暴警報！] §f強烈電磁脈衝襲擊（純天災不刷怪），基地力場護盾與自動砲塔暫時失效停擺！全隊請上牆守城，撐過風暴自動復電或前往電網槽位手動緊急重啟！",
+      "starfall_sys_industry_logistics_1086": "§a[電網天災解除] §f離子電磁干擾已消退，基地力場護盾與自動砲塔恢復 100% 正常運作。",
+      "starfall_sys_tactical_ops_2015": "§e§l[電網緊急手動重啟 #{0}] §f已立即解除電網天災停擺、啟動備用電池穩壓並恢復供電穩定度至 §a{1}%§f！"
+    },
+    "tactical_and_general": {
+      "starfall_bastion_core_3032": "§c[戰術衛隊] 此指令需由玩家於遊戲內查詢。",
+      "starfall_bastion_core_3051": "§b§l[小隊戰術切換] §f已下達全體戰術衛隊執行「§e{0}§f」作戰指令！",
+      "starfall_bastion_core_3057": "§c[戰術衛隊召喚] 此指令需由玩家於遊戲內執行。",
+      "starfall_bastion_core_5428": "title @a subtitle {\"text\":\"已切換生存模式！沿戰備公路奪取前哨與礦點哨站，建立車隊運礦線！\",\"color\":\"white\"}",
+      "starfall_bastion_core_5672": "title {0} subtitle {\"text\":\"持戰術通訊終端按 R 開輪盤 | /bastion guide 看教學 | /bastion start 開戰\",\"color\":\"white\"}",
+      "starfall_bastion_core_7572": "§6§l[基地終極要塞槽位落成 Lv5] §f{0} 建成 §e鋼鐵終極多邊形要塞與洲際彈道發射井槽位§f，並部署 §c10 名地獄合金禁衛駐軍§f！",
+      "starfall_bastion_core_7694": "§d§l[中樞倉儲機房落成・第 1 階] §f{0} 已在 §eB1 地下室北牆機房 ({1}, {2}, {3}) §f啟用中樞倉儲！基地槽位升級與商店採購將自動從統一倉儲扣料！",
+      "starfall_bastion_core_10534": "§6§l[屍潮階段進化] §fDay {0} 已進入「§e{1}§f」（同場敵軍數量上限：{2}；達上限後超額威脅將轉為強化殭屍素質與特感變異能力）！",
+      "starfall_bastion_core_11229": "§6[基地統一金庫] §f待匯入={0}銅 ({1}) | 統一金庫總額={2}銅 ({3})",
+      "starfall_bastion_core_11262": "§6[基地統一金庫] §f已匯入 §e{0} 銅§f（隨身待匯={1}，統一金庫總額={2}）",
+      "starfall_mod_celestech_ae2_396": "§d§l[AE2 海量中樞倉儲・第 3 階落成！] §fB1 第二組海量驅動器（10×256k）＋基地無線存取點已上線，全隊均獲發 §b[無線合成終端]§f（礦點哨站產出仍須由玩家或 NPC 車隊沿公路陸運回基地）！",
+      "starfall_mod_celestech_ae2_1106": "§b§l[CelesTech 太空船塢槽位落成！] §f已於基地外城平台 ({0}, {1}, {2}) 架設 9×9 軌道發射場！可將車隊運回基地的盈餘礦石射向軌道換取統一金庫軍費與火箭組件！",
+      "starfall_sys_base_defense_2782": "§c[機槍陣地遭摧毀] §f位於 §e({0}, {1}, {2})§f 的 CBC 重機槍已被敵軍拆毀（可用§6戰術工程維修槌§f右鍵免費修復，或回收保留路面）！",
+      "starfall_sys_hubs_ux_1263": "§b[天台無人機狀態] §f巡邏機群 §e{0}§f 架｜離隊/高空 §e{1}§f 架｜停機坪=({2},{3},{4})｜累計整隊 §a{5}§f 次｜冷卻 §e{6}s§f（可於戰術通訊終端一鍵整隊）"
+    },
+    "citadel_and_boss": {
+      "starfall_bastion_core_3277": "§6§l[星殞核平勝利] 實彈洲際核飛彈成功擊毀敵方異變主堡核心 ({0}, {1})！主宰威脅已清除，基地統一金庫獲得 10x 金幣（1000 銅）通關獎勵！",
+      "starfall_mod_celestech_ae2_565": "§6§l[CelesTech 恆星軌道砲落成！] §f已於軍械兵營翼樓天台 ({0}, {1}, {2}) 建成 §e恆星軌道砲§f！隨時可於戰術通訊終端按下「§6恆星砲軌道打擊§f」遠距摧毀敵方主堡護盾雷射塔！"
+    },
+    "bloodmoon_and_siege": {
+      "starfall_bastion_core_10559": "§c[血月警報] Day {0}：星蝕屍潮將於 2 分鐘後總攻主基地與前線礦點哨站！",
+      "starfall_mod_turrets_bloodmoon_272": "title @a subtitle {\"text\":\"外圍敵軍迫擊砲陣地已部署・點擊戰術通訊終端追蹤方位\",\"color\":\"red\"}"
+    },
+    "outpost_and_warfront": {
+      "starfall_mod_warfront_12355": "§4[補給幹線重創] §c敵軍砲擊已炸毀戰線道路 §e{0}§c（切斷補給線），請派工兵或使用戰術工程維修槌搶修！",
+      "starfall_sys_hubs_ux_1197": "§b[前哨傳送樞紐] §f友軍前哨={0}｜礦點哨站={1}"
+    }
+  }
+}

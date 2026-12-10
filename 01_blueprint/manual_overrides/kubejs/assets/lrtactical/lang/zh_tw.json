@@ -79,6 +79,8 @@
   "subtitle.lrtactical.entity.grenade.smoke.start": "煙霧彈啟動",
   "subtitle.lrtactical.player.ring": "*耳鳴*",
   "tooltip.lrtactical.consumable.cooldown": "冷卻: %s",
+  "tooltip.lrtactical.consumable.effect.with_chance": "%s（機率 %s）",
+  "tooltip.lrtactical.consumable.effect.with_duration_and_chance": "%s（持續 %s，機率 %s）",
   "tooltip.lrtactical.consumable.effect_category.beneficial": "增益",
   "tooltip.lrtactical.consumable.effect_category.harmful": "負面",
   "tooltip.lrtactical.consumable.effect_category.neutral": "中性",

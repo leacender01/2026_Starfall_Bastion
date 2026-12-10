@@ -67,7 +67,7 @@ public final class StarfallRadialClient {
             if (isHoldingRepairHammer(mc.player)) {
                 mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_R, StarfallRadialScreen.WheelMode.HAMMER));
             } else if (isHoldingCommunicator(mc.player)) {
-                mc.setScreen(new StarfallTacticalPhoneScreen(mc.player.blockPosition(), "{}"));
+                mc.setScreen(new StarfallRadialScreen(StarfallRadialScreen.TriggerMode.HOLD_R, StarfallRadialScreen.WheelMode.COMMUNICATOR));
             }
         }
     }

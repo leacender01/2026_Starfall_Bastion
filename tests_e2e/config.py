@@ -319,10 +319,10 @@ VISUAL_QA_SHOTS: list[dict[str, Any]] = [
         "id": "vqa2_10_gui_bastion_control",
         "category": "terminal_guis",
         "hide_gui": False,
-        "desc": "StarfallBastionControlScreen Tactical Phone GUI",
+        "desc": "StarfallTacticalPhoneScreen CHIRAL-ECHO S21 Tactical Phone GUI",
         "expected_subject": (
-            "Centered CelesTech OS Tactical Phone / Bastion Control screen (StarfallBastionControlScreen) with "
-            "clean dark gunmetal/cyan/amber cards, category tabs, and crisp Traditional Chinese labels completely "
+            "Centered CHIRAL-ECHO Tactical Phone screen (StarfallTacticalPhoneScreen) with open frameless holographic "
+            "3D point-cloud projection, isometric data pillars, 34x34 item shelves, and crisp Traditional Chinese labels "
             "inside viewport with zero overlapping cards or clipped text"
         ),
     },

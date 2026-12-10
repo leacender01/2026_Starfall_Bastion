@@ -16,6 +16,8 @@
   "client": [
     "ClientPreventGunClickMixin",
     "AimKeyMixin",
+    "EditBoxImeMixin",
+    "KeyboardHandlerImeMixin",
     "XaeroMinimapRendererMixin",
     "XaeroRadarRendererMixin",
     "XaeroWaypointTeleportMixin",

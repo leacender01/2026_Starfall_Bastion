@@ -20,36 +20,39 @@ public final class StarfallEconomySavedData extends SavedData {
             DataFixTypes.LEVEL
     );
 
-    private final Map<UUID, Long> balances = new LinkedHashMap<>();
+    private long unifiedVaultCopper = 0L;
 
     public StarfallEconomySavedData() {
     }
 
     public static StarfallEconomySavedData load(CompoundTag tag, HolderLookup.Provider registries) {
         StarfallEconomySavedData data = new StarfallEconomySavedData();
-        if (tag != null && tag.contains("balances", 10)) {
+        if (tag == null) {
+            return data;
+        }
+        long legacySum = 0L;
+        if (tag.contains("balances", 10)) {
             CompoundTag mapTag = tag.getCompound("balances");
             for (String key : mapTag.getAllKeys()) {
                 try {
-                    UUID uuid = UUID.fromString(key);
-                    long val = Math.max(0L, mapTag.getLong(key));
-                    data.balances.put(uuid, val);
+                    UUID.fromString(key);
+                    legacySum += Math.max(0L, mapTag.getLong(key));
                 } catch (IllegalArgumentException ignored) {
                 }
             }
+        }
+        if (tag.contains("unified_vault_copper", 99)) {
+            data.unifiedVaultCopper = Math.max(0L, tag.getLong("unified_vault_copper"));
+        } else {
+            data.unifiedVaultCopper = Math.max(0L, legacySum);
         }
         return data;
     }
 
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
-        CompoundTag mapTag = new CompoundTag();
-        for (Map.Entry<UUID, Long> e : balances.entrySet()) {
-            if (e.getKey() != null && e.getValue() != null && e.getValue() > 0L) {
-                mapTag.putLong(e.getKey().toString(), e.getValue());
-            }
-        }
-        tag.put("balances", mapTag);
+        tag.putLong("unified_vault_copper", Math.max(0L, unifiedVaultCopper));
+        tag.put("balances", new CompoundTag());
         return tag;
     }
 
@@ -60,36 +63,31 @@ public final class StarfallEconomySavedData extends SavedData {
         return overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
     }
 
-    public synchronized long getBalance(UUID uuid) {
-        if (uuid == null) return 0L;
-        return Math.max(0L, balances.getOrDefault(uuid, 0L));
+    public synchronized long getUnifiedVault() {
+        return Math.max(0L, unifiedVaultCopper);
     }
 
-    public synchronized void setBalance(UUID uuid, long value) {
-        if (uuid == null) return;
+    public synchronized void setUnifiedVault(long value) {
         long clamped = Math.max(0L, value);
-        long prev = balances.getOrDefault(uuid, 0L);
-        if (clamped == 0L) {
-            balances.remove(uuid);
-        } else {
-            balances.put(uuid, clamped);
-        }
-        if (prev != clamped) {
+        if (this.unifiedVaultCopper != clamped) {
+            this.unifiedVaultCopper = clamped;
             setDirty();
         }
     }
 
+    public synchronized long getBalance(UUID uuid) {
+        return getUnifiedVault();
+    }
+
+    public synchronized void setBalance(UUID uuid, long value) {
+        setUnifiedVault(value);
+    }
+
     public synchronized long getTeamTotal() {
-        long sum = 0L;
-        for (Long v : balances.values()) {
-            if (v != null && v > 0L) {
-                sum += v;
-            }
-        }
-        return sum;
+        return getUnifiedVault();
     }
 
     public synchronized Map<UUID, Long> snapshot() {
-        return Collections.unmodifiableMap(new LinkedHashMap<>(balances));
+        return Collections.unmodifiableMap(new LinkedHashMap<>());
     }
 }

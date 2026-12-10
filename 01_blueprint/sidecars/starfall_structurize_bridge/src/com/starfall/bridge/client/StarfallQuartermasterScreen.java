@@ -2,32 +2,29 @@ package com.starfall.bridge.client;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.starfall.bridge.StarfallHoloNetwork;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * v2.0 CelesTech OS Quartermaster & Medbay Terminal Screen.
- * Responsive for 1080p Scale 2 & Scale 3, consuming Contract #4 live stock & cooldown telemetry.
+ * CHIRAL-ECHO Upgraded Quartermaster & Field Medbay Terminal (StarfallQuartermasterScreen).
+ * Preserves public constructor (BlockPos pos, int outpostIdx, String json) for StarfallHudClient compatibility.
  */
-public final class StarfallQuartermasterScreen extends Screen {
-    private final BlockPos terminalPos;
-    private final int outpostIdx;
+public final class StarfallQuartermasterScreen extends StarfallChiralBaseScreen {
     private int alloyStock = 0;
     private int techCoreStock = 0;
-    private long teamCopper = 0L;
     private int ammoPoolTotal = 0;
     private int resupplyCooldownSec = 0;
 
+    public StarfallQuartermasterScreen(BlockPos pos, String json) {
+        this(pos, -1, json);
+    }
+
     public StarfallQuartermasterScreen(BlockPos pos, int outpostIdx, String json) {
-        super(Component.literal("後勤軍需與野戰醫療站"));
-        this.terminalPos = pos == null ? BlockPos.ZERO : pos;
-        this.outpostIdx = outpostIdx;
-        this.teamCopper = StarfallHudClient.getTeamCopper();
+        super("S09B", "quartermaster", Component.literal("戰地後勤軍需 & 醫療補給站"), pos, outpostIdx, json);
         parseSnapshot(json);
     }
 
@@ -37,124 +34,111 @@ public final class StarfallQuartermasterScreen extends Screen {
             JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
             if (obj.has("alloyStock")) alloyStock = Math.max(0, obj.get("alloyStock").getAsInt());
             if (obj.has("techCoreStock")) techCoreStock = Math.max(0, obj.get("techCoreStock").getAsInt());
-            if (obj.has("teamCopper")) teamCopper = Math.max(0L, obj.get("teamCopper").getAsLong());
             if (obj.has("ammoPoolTotal")) ammoPoolTotal = Math.max(0, obj.get("ammoPoolTotal").getAsInt());
             if (obj.has("resupplyCooldownSec")) resupplyCooldownSec = Math.max(0, obj.get("resupplyCooldownSec").getAsInt());
         } catch (Throwable ignored) {
         }
     }
 
-    private int panelW() {
-        return Math.min(420, Math.max(260, this.width - 16));
-    }
-
-    private int panelH() {
-        return Math.min(272, Math.max(200, this.height - 14));
+    @Override
+    protected int fieldAccentColor() {
+        return StarfallCelesTheme.GREEN;
     }
 
     @Override
-    protected void init() {
-        this.clearWidgets();
-        int pw = panelW();
-        int ph = panelH();
-        int px = (this.width - pw) / 2;
-        int py = (this.height - ph) / 2;
-
-        this.addRenderableWidget(Button.builder(Component.literal("✕"), b -> this.onClose())
-                .bounds(px + pw - 26, py + 4, 20, 18).build());
-
-        int teleH = Math.min(82, Math.max(66, ph - 164));
-        int actTop = py + 28 + teleH + 10;
-        int footTop = py + ph - 22;
-        int availActH = Math.max(60, footTop - 6 - actTop);
-
-        int gapX = 8;
-        int gapY = 6;
-        int btnW = (pw - 24 - gapX) / 2;
-        int btnH = Math.max(24, Math.min(34, (availActH - gapY) / 2));
-
-        String[] actions = {"medbay_heal", "refill_ammo_smart", "req_c4_breach", "claim_daily_ration"};
-        String[] labels = {
-                "✚ 醫療艙全員滿血／止血",
-                "⚡ 智能領取主副手彈匣",
-                "☄ 領取 C4 爆破包與煙霧彈",
-                resupplyCooldownSec > 0
-                        ? ("⌛ 戰備補給冷卻 (" + resupplyCooldownSec + "s)")
-                        : "📦 領取每日戰備補給物資"
-        };
-        for (int i = 0; i < actions.length; i++) {
-            final String act = actions[i];
-            int col = i % 2;
-            int row = i / 2;
-            int bx = px + 12 + col * (btnW + gapX);
-            int by = actTop + row * (btnH + gapY);
-            this.addRenderableWidget(Button.builder(Component.literal(labels[i]), b ->
-                    PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
-                            "quartermaster", act, terminalPos, outpostIdx, "{}"
-                    ))
-            ).bounds(bx, by, btnW, btnH).build());
-        }
+    protected EchoPointCloudRenderer.ModelKind echoModelKind() {
+        return EchoPointCloudRenderer.ModelKind.CYBER;
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return false;
+    protected String echoTopCaption() {
+        return "ECHO // 戰地醫療與軍需補給";
     }
 
     @Override
-    public void renderBackground(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        gfx.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
+    protected String echoPrimaryActionId() {
+        return "medbay_heal";
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        renderBackground(gfx, mouseX, mouseY, partialTick);
-        int pw = panelW();
-        int ph = panelH();
-        int px = (this.width - pw) / 2;
-        int py = (this.height - ph) / 2;
+    protected String echoHoverHint() {
+        return "直點 3D 醫療點雲：立即執行全員滿血治療與止血";
+    }
 
-        StarfallCelesTheme.drawChassis(gfx, px, py, pw, ph, StarfallCelesTheme.RED);
-        StarfallCelesTheme.drawHeaderBar(gfx, px + 2, py + 2, pw - 4, 24, StarfallCelesTheme.RED, true);
-        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, "戰地醫療艙與後勤軍需站", pw - 40),
-                px + 10, py + 9, StarfallCelesTheme.TEXT_BRIGHT, false);
+    @Override
+    protected List<ChiralPillarRenderer.PillarSpec> buildPillars() {
+        List<ChiralPillarRenderer.PillarSpec> list = new ArrayList<>(3);
+        list.add(new ChiralPillarRenderer.PillarSpec(
+                "精煉合金",
+                alloyStock + "個",
+                Math.max(0.15F, Math.min(1.0F, alloyStock / 64.0F)),
+                StarfallCelesTheme.ACCENT,
+                "+",
+                "claim_daily_ration",
+                "{}",
+                "直點光柱：領取每日戰備補給物資"
+        ));
+        list.add(new ChiralPillarRenderer.PillarSpec(
+                "科技核心",
+                techCoreStock + "顆",
+                Math.max(0.15F, Math.min(1.0F, techCoreStock / 16.0F)),
+                StarfallCelesTheme.CYAN_INFO,
+                "▲",
+                "medbay_heal",
+                "{}",
+                "直點光柱：醫療艙全員滿血／止血"
+        ));
+        list.add(new ChiralPillarRenderer.PillarSpec(
+                "虛擬彈藥",
+                ammoPoolTotal + "發",
+                Math.max(0.15F, Math.min(1.0F, ammoPoolTotal / 2400.0F)),
+                StarfallCelesTheme.GREEN,
+                "+",
+                "refill_ammo_smart",
+                "{}",
+                "直點光柱：依主副手槍枝自動配發口徑彈匣"
+        ));
+        return list;
+    }
 
-        // Live Stock & Economy Telemetry Card
-        int cardX = px + 10;
-        int cardY = py + 28;
-        int cardW = pw - 20;
-        int teleH = Math.min(82, Math.max(66, ph - 164));
-        gfx.fill(cardX, cardY, cardX + cardW, cardY + teleH, StarfallCelesTheme.SURFACE);
-        StarfallCelesTheme.drawOutline(gfx, cardX, cardY, cardW, teleH, StarfallCelesTheme.STEEL_BORDER);
-        StarfallCelesTheme.drawCornerBrackets(gfx, cardX, cardY, cardW, teleH, 6, StarfallCelesTheme.RED);
+    @Override
+    protected void buildRightStrandControls(int rx, int ry, int rw, int rh) {
+        int y = ry + 42;
+        addStrandButton(rx, y, rw, 24,
+                StarfallUiContent.text("shops_and_terminals.quartermaster_heal", "✚ 醫療艙全員滿血／止血淨化"),
+                StarfallCelesTheme.GREEN, true,
+                () -> sendTerminalAction("medbay_heal", "{}"),
+                "恢復全滿生命值並解除重傷流血");
+        y += 29;
 
-        String econLine = "個人銅幣: " + StarfallHudClient.formatCoins(StarfallHudClient.getPersonalCopper())
-                + "  |  團隊金庫: " + StarfallHudClient.formatCoins(teamCopper);
-        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, econLine, cardW - 16),
-                cardX + 8, cardY + 8, StarfallCelesTheme.COPPER, false);
+        addStrandButton(rx, y, rw, 24,
+                StarfallUiContent.text("shops_and_terminals.quartermaster_ammo", "⚡ 智能領取主副手口徑彈匣"),
+                StarfallCelesTheme.ACCENT, true,
+                () -> sendTerminalAction("refill_ammo_smart", "{}"),
+                "自動偵測手中 TaCZ 槍枝並補充對應口徑彈藥");
+        y += 29;
 
-        // 3 Resource & Ammo Stock Chips
-        int chipY = cardY + 24;
-        int chipH = Math.max(26, teleH - 32);
-        int gap = 6;
-        int chipW = (cardW - 16 - gap * 2) / 3;
-        String[] titles = {"精煉合金庫存", "科技核心儲備", "虛擬彈藥總量"};
-        String[] vals = {alloyStock + " 個", techCoreStock + " 顆", ammoPoolTotal + " 發"};
-        int[] cols = {StarfallCelesTheme.AMBER, StarfallCelesTheme.CYAN_INFO, StarfallCelesTheme.GREEN};
-        for (int i = 0; i < 3; i++) {
-            int cx = cardX + 8 + i * (chipW + gap);
-            gfx.fill(cx, chipY, cx + chipW, chipY + chipH, StarfallCelesTheme.CARD_BG);
-            StarfallCelesTheme.drawOutline(gfx, cx, chipY, chipW, chipH, StarfallCelesTheme.STEEL_BORDER);
-            gfx.drawCenteredString(this.font, StarfallHudClient.trimToWidth(this.font, titles[i], chipW - 6),
-                    cx + chipW / 2, chipY + 5, StarfallCelesTheme.GRAY);
-            gfx.drawCenteredString(this.font, StarfallHudClient.trimToWidth(this.font, vals[i], chipW - 6),
-                    cx + chipW / 2, chipY + chipH - 13, cols[i]);
-        }
+        addStrandButton(rx, y, rw, 24,
+                StarfallUiContent.text("shops_and_terminals.quartermaster_ord", "☄ 領取 C4 攻堅爆破包與戰術煙霧彈"),
+                StarfallCelesTheme.ACCENT_2, true,
+                () -> sendTerminalAction("req_c4_breach", "{}"),
+                "配發破障 C4 與掩護煙霧彈");
+        y += 29;
 
-        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
-                "提示：智能補彈依主副手槍枝自動配發口徑彈匣；右鍵或 ESC 關閉。", pw - 20),
-                px + 10, py + ph - 17, StarfallCelesTheme.GRAY, false);
+        String rationLbl = resupplyCooldownSec > 0
+                ? StarfallUiContent.fmt("shops_and_terminals.quartermaster_cooldown_fmt", "⌛ 戰備補給冷卻 ({0}s)", resupplyCooldownSec)
+                : StarfallUiContent.text("shops_and_terminals.quartermaster_resupply", "📦 領取每日戰備口糧與急救物資");
+        addStrandButton(rx, y, rw, 24, rationLbl, StarfallCelesTheme.CYAN_INFO, resupplyCooldownSec <= 0,
+                () -> sendTerminalAction("claim_daily_ration", "{}"),
+                "領取每日免費戰備醫療與口糧補給");
+    }
 
-        super.render(gfx, mouseX, mouseY, partialTick);
+    @Override
+    protected void renderCustomRightContent(GuiGraphics gg, int rx, int ry, int rw, int rh, int mouseX, int mouseY, float partialTick) {
+        gg.fill(rx, ry, rx + rw, ry + 34, 0x4A071521);
+        StarfallCelesTheme.drawCornerBrackets(gg, rx, ry, rw, 34, 6, StarfallCelesTheme.GREEN);
+        String line = "精煉合金: " + alloyStock + " 個  |  突變科技核心: " + techCoreStock + " 顆  |  虛擬彈藥: " + ammoPoolTotal + " 發";
+        gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, line, rw - 12),
+                rx + 6, ry + 12, StarfallCelesTheme.TEXT_BRIGHT, false);
     }
 }

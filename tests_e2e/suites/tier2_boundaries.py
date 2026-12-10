@@ -881,18 +881,37 @@ def run_tier2_suite(
                 "com/starfall/bridge/client/StarfallTickerClient.class",
                 "com/starfall/bridge/client/StarfallCarryRenderer.class",
                 "com/starfall/bridge/client/StarfallHoloBuilderClient.class",
-                "com/starfall/bridge/client/StarfallBastionControlScreen.class",
-                "com/starfall/bridge/client/StarfallOutpostTerminalScreen.class",
+                "com/starfall/bridge/client/StarfallCelesTheme.class",
+                "com/starfall/bridge/client/StarfallChiralBaseScreen.class",
+                "com/starfall/bridge/client/EchoPointCloudRenderer.class",
+                "com/starfall/bridge/client/ChiralPillarRenderer.class",
+                "com/starfall/bridge/client/StarfallCommandHubScreen.class",
                 "com/starfall/bridge/client/StarfallSandTableScreen.class",
-                "com/starfall/bridge/client/StarfallQuartermasterScreen.class",
-                "com/starfall/bridge/client/StarfallGarageScreen.class",
-                "com/starfall/bridge/client/StarfallBuyShopScreen.class",
-                "com/starfall/bridge/client/StarfallArmoryClassScreen.class",
-                "com/starfall/bridge/client/StarfallTacticalPhoneScreen.class",
                 "com/starfall/bridge/client/StarfallTpMapScreen.class",
-                "com/starfall/bridge/client/StarfallWallPickerScreen.class",
+                "com/starfall/bridge/client/StarfallArmoryClassScreen.class",
+                "com/starfall/bridge/client/StarfallBuyShopScreen.class",
+                "com/starfall/bridge/client/StarfallGarageScreen.class",
+                "com/starfall/bridge/client/StarfallPowerGridScreen.class",
+                "com/starfall/bridge/client/StarfallLogisticsDockScreen.class",
+                "com/starfall/bridge/client/StarfallCyberneticsScreen.class",
+                "com/starfall/bridge/client/StarfallQuartermasterScreen.class",
+                "com/starfall/bridge/client/StarfallBarracksOpsScreen.class",
+                "com/starfall/bridge/client/StarfallCardinalDefenseScreen.class",
+                "com/starfall/bridge/client/StarfallMissileSiloScreen.class",
+                "com/starfall/bridge/client/StarfallOrbitalShipyardScreen.class",
+                "com/starfall/bridge/client/StarfallMffsShieldScreen.class",
+                "com/starfall/bridge/client/StarfallDroneRadarScreen.class",
+                "com/starfall/bridge/client/StarfallStellarCannonScreen.class",
+                "com/starfall/bridge/client/StarfallOuterSupportPadScreen.class",
+                "com/starfall/bridge/client/StarfallOutpostTerminalScreen.class",
+                "com/starfall/bridge/client/StarfallMineOutpostDockScreen.class",
+                "com/starfall/bridge/client/StarfallTurretControlScreen.class",
+                "com/starfall/bridge/client/StarfallTacticalPhoneScreen.class",
                 "com/starfall/bridge/client/StarfallAirdropPickerScreen.class",
+                "com/starfall/bridge/client/StarfallRadialScreen.class",
+                "com/starfall/bridge/client/StarfallWallPickerScreen.class",
                 "com/starfall/bridge/client/StarfallEscSettingsScreen.class",
+                "com/starfall/bridge/client/StarfallVictoryMvpScreen.class",
                 "com/starfall/bridge/mixin/XaeroMinimapRendererMixin.class",
             )
             if is_file(jar_p):
@@ -902,7 +921,7 @@ def run_tier2_suite(
                     jar_ui_ok = (len(miss_cls) == 0)
             # 2. Live Prism Scale 2 (960x540) & Scale 3 (640x360) Screen widget bounds + HUD pairwise overlap check
             run_probe(srv, f"client_signal {TEST_PLAYER_P1} 2")
-            done_line = client.wait_for_client_log_marker("UI_BOUNDS_DONE", timeout_sec=90.0)
+            done_line = client.wait_for_client_log_marker("UI_BOUNDS_DONE", timeout_sec=180.0)
             run_probe(srv, f"client_signal {TEST_PLAYER_P1} 0")
             bounds_ok = bool(done_line and "ui_bounds_done ok=true" in done_line.lower() and "hudok=true" in done_line.lower())
             ok = bool(ui_srv.get("ok")) and im_topright and jar_ui_ok and bounds_ok

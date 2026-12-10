@@ -10,10 +10,11 @@ import com.starfall.bridge.StarfallHoloNetwork.SyncContourGridPayload;
 import com.starfall.bridge.StarfallHoloNetwork.SyncSandTableStatePayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.io.ByteArrayInputStream;
@@ -24,29 +25,35 @@ import java.util.Set;
 import java.util.zip.GZIPInputStream;
 
 /**
- * 3x3 Strategic Sand Table Command Terminal (v5):
- * - Phase 0 (phase == 0): 80x80 noise contour map + water/ice/lava shading + 3-mode HQ + Enemy Citadel +
- *   Outposts/Mining Outposts + switchback curves/tunnels/roundabouts + coop 10s CAS lock/cooldown +
- *   standard/full scale + difficulty + 3-tier free rerolls + Confirm Phase 1.
- * - Phase 1 (phase == 1): Live tactical radar (Blue=Friendly, Green=Mining, Red=Enemy, Yellow Flash=DAMAGED,
- *   convoys, player spurs) + clickable road segments for remote single/lane widening & inspect_damaged,
- *   plus Base Ops & Tech Tree tab.
+ * S02 3x3 Chiral Sky-Beam Strategic Sand Table (StarfallSandTableScreen).
+ *
+ * <p>Preserves all public network hooks (applyContourGrid, applySandTableState, clearClientCaches)
+ * and constructor (BlockPos pos, String snapshotJson), while upgrading visuals to CHIRAL-ECHO:
+ * zero closed outer box (<= 604 x 322), zero menu blur, vertical Chiral sky-beams over the 80x80
+ * contour terrain (HQ Gold, Friendly Holo-Blue, Green-Marked ■Mining Teal-Green, Enemy Citadel Tar-Red),
+ * 3D highway Lv1->Lv3 widening, Phase 0 free rerolls, and 4 global strategic technologies.
  */
 public final class StarfallSandTableScreen extends Screen {
     private static final String[] DIFFS = {"relaxed", "standard", "nightmare", "apocalypse"};
     private static final String[] DIFF_LABELS = {"休閒", "標準", "噩夢", "天啟"};
     private static final int[] CREW_PRESETS = {0, 4, 8, 12};
 
-    // Network-synced caches shared across screen opens
     private static volatile SyncContourGridPayload cachedContour = null;
     private static volatile int cachedContourEpoch = -1;
     private static volatile int[] decodedHeights = null;
     private static volatile byte[] decodedKinds = null;
     private static volatile SyncSandTableStatePayload cachedSandTable = null;
 
-    private final BlockPos terminalPos;
+    private record HitButton(int x, int y, int w, int h, String label, int accent, boolean enabled, Runnable action) {
+        boolean contains(double mx, double my) {
+            return mx >= x && mx <= x + w && my >= y && my <= y + h;
+        }
+    }
 
-    // Parsed state
+    private final BlockPos terminalPos;
+    private final List<HitButton> strandButtons = new ArrayList<>();
+    private final List<HitButton> tabButtons = new ArrayList<>();
+
     private int phase = 0;
     private String scale = "standard";
     private String difficulty = "standard";
@@ -60,7 +67,6 @@ public final class StarfallSandTableScreen extends Screen {
     private int cooldownTicksLeft = 0;
     private long lastSyncMs = 0L;
 
-    // Legacy snapshot / Ops fields
     private boolean victoryAchieved = false;
     private int hqLevel = 1;
     private int outpostCount = 0;
@@ -75,10 +81,8 @@ public final class StarfallSandTableScreen extends Screen {
     private int turretLv = 1;
     private int ae2Lv = 0;
     private int icbmCooldownSec = 0;
-    private int overdriveCooldownSec = 0;
     private final Set<String> unlockedTechs = new HashSet<>();
 
-    // Parsed radar geometry
     private final List<RadarNode> radarNodes = new ArrayList<>();
     private final List<RadarEdge> radarEdges = new ArrayList<>();
     private final List<RadarRoundabout> radarRoundabouts = new ArrayList<>();
@@ -88,9 +92,7 @@ public final class StarfallSandTableScreen extends Screen {
     private final List<RadarSpur> radarSpurs = new ArrayList<>();
     private final List<RadarConvoy> radarConvoys = new ArrayList<>();
 
-    // Interactive selection state
-    private int activeTab = 0; // 0=Sand Table / Radar, 1=Ops & Tech
-    private int opsSubTab = 0; // 0=Ops, 1=Tech
+    private int activeTab = 0; // 0=Radar & Highway Widen, 1=Global Techs (4), 2=Convoy & Campaign Ops
     private String selectedEdgeKey = "";
     private String selectedEdgeLane = "";
     private int selectedEdgeLv = 1;
@@ -127,7 +129,7 @@ public final class StarfallSandTableScreen extends Screen {
         final String key, a, b, lane;
         final int lv, hp;
         final boolean severed, hasBridge, hasTunnel;
-        final List<int[]> pts; // [x, z, kind(0=road,1=bridge,2=tunnel)]
+        final List<int[]> pts;
 
         RadarEdge(String key, String a, String b, String lane, int lv, int hp, boolean severed,
                   boolean hasBridge, boolean hasTunnel, List<int[]> pts) {
@@ -157,10 +159,29 @@ public final class StarfallSandTableScreen extends Screen {
     }
 
     public StarfallSandTableScreen(BlockPos pos, String snapshotJson) {
-        super(Component.literal("3×3 全息戰略沙盤"));
+        super(Component.literal("3×3 開羅爾立體光束戰略沙盤"));
         this.terminalPos = pos == null ? BlockPos.ZERO : pos;
         parseSnapshot(snapshotJson);
         applyCachedSandTableFields();
+        if (activeTab == 0 && "highway_widen".equalsIgnoreCase(extractTabHint(snapshotJson)) && selectedEdgeKey.isEmpty() && !radarEdges.isEmpty()) {
+            RadarEdge first = radarEdges.get(0);
+            selectedEdgeKey = first.key;
+            selectedEdgeLane = first.lane;
+            selectedEdgeLv = first.lv;
+            selectedEdgeHp = first.hp;
+            selectedEdgeSevered = first.severed;
+        }
+    }
+
+    private static String extractTabHint(String json) {
+        try {
+            if (json != null && !json.isEmpty()) {
+                JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
+                if (obj.has("tab") && !obj.get("tab").isJsonNull()) return obj.get("tab").getAsString();
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 
     public static void applyContourGrid(SyncContourGridPayload payload) {
@@ -177,7 +198,7 @@ public final class StarfallSandTableScreen extends Screen {
         cachedSandTable = payload;
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.screen instanceof StarfallSandTableScreen screen) {
-            mc.execute(screen::refreshFromNetwork);
+            mc.execute(screen::applyCachedSandTableFields);
         }
     }
 
@@ -240,7 +261,6 @@ public final class StarfallSandTableScreen extends Screen {
                 return;
             }
 
-            // Smooth bilinear upscale for height + nearest-neighbor for surfaceKind
             int[] heights = new int[n];
             byte[] kinds = new byte[n];
             for (int gzIdx = 0; gzIdx < gh; gzIdx++) {
@@ -263,7 +283,7 @@ public final class StarfallSandTableScreen extends Screen {
                     double hTop = h00 + (h10 - h00) * tx;
                     double hBot = h01 + (h11 - h01) * tx;
                     heights[gzIdx * gw + gxIdx] = (int) Math.round(hTop + (hBot - hTop) * tz);
-                    kinds[gzIdx * gw + gxIdx] = sKinds[szNear * sw + sxNear];
+                    kinds[gzIdx * gw + sxIdx(gxIdx, gw)] = sKinds[szNear * sw + sxNear];
                 }
             }
             decodedHeights = heights;
@@ -272,9 +292,8 @@ public final class StarfallSandTableScreen extends Screen {
         }
     }
 
-    private void refreshFromNetwork() {
-        applyCachedSandTableFields();
-        this.init();
+    private static int sxIdx(int gx, int gw) {
+        return Math.max(0, Math.min(gw - 1, gx));
     }
 
     private void applyCachedSandTableFields() {
@@ -317,7 +336,6 @@ public final class StarfallSandTableScreen extends Screen {
             if (obj.has("turretLv")) turretLv = Math.max(0, obj.get("turretLv").getAsInt());
             if (obj.has("ae2Lv")) ae2Lv = Math.max(0, obj.get("ae2Lv").getAsInt());
             if (obj.has("icbmCooldownSec")) icbmCooldownSec = Math.max(0, obj.get("icbmCooldownSec").getAsInt());
-            if (obj.has("overdriveCooldownSec")) overdriveCooldownSec = Math.max(0, obj.get("overdriveCooldownSec").getAsInt());
             unlockedTechs.clear();
             if (obj.has("unlockedTechs") && obj.get("unlockedTechs").isJsonArray()) {
                 for (JsonElement el : obj.getAsJsonArray("unlockedTechs")) {
@@ -412,34 +430,25 @@ public final class StarfallSandTableScreen extends Screen {
             }
             if (r.has("roundabouts") && r.get("roundabouts").isJsonArray()) {
                 for (JsonElement el : r.getAsJsonArray("roundabouts")) {
-                    if (el == null || !el.isJsonObject()) continue;
-                    JsonObject rb = el.getAsJsonObject();
-                    radarRoundabouts.add(new RadarRoundabout(
-                            getStr(rb, "id", "rb"),
-                            getInt(rb, "x", 0),
-                            getInt(rb, "z", 0),
-                            getInt(rb, "radius", 12)
-                    ));
+                    if (el != null && el.isJsonObject()) {
+                        JsonObject rb = el.getAsJsonObject();
+                        radarRoundabouts.add(new RadarRoundabout(getStr(rb, "id", "rb"), getInt(rb, "x", 0), getInt(rb, "z", 0), getInt(rb, "radius", 12)));
+                    }
                 }
             }
             if (r.has("pois") && r.get("pois").isJsonArray()) {
                 for (JsonElement el : r.getAsJsonArray("pois")) {
-                    if (el == null || !el.isJsonObject()) continue;
-                    JsonObject po = el.getAsJsonObject();
-                    radarPois.add(new RadarPoi(
-                            getStr(po, "id", "POI"),
-                            getStr(po, "kind", "flank_poi"),
-                            getInt(po, "x", 0),
-                            getInt(po, "z", 0),
-                            po.has("cleared") && po.get("cleared").getAsBoolean()
-                    ));
+                    if (el != null && el.isJsonObject()) {
+                        JsonObject po = el.getAsJsonObject();
+                        radarPois.add(new RadarPoi(getStr(po, "id", "POI"), getStr(po, "kind", "flank_poi"),
+                                getInt(po, "x", 0), getInt(po, "z", 0), po.has("cleared") && po.get("cleared").getAsBoolean()));
+                    }
                 }
             }
             if (r.has("damagedCoords") && r.get("damagedCoords").isJsonArray()) {
                 for (JsonElement el : r.getAsJsonArray("damagedCoords")) {
-                    if (el == null || !el.isJsonArray()) continue;
-                    JsonArray pa = el.getAsJsonArray();
-                    if (pa.size() >= 3) {
+                    if (el != null && el.isJsonArray() && el.getAsJsonArray().size() >= 3) {
+                        JsonArray pa = el.getAsJsonArray();
                         damagedCoords.add(new int[]{pa.get(0).getAsInt(), pa.get(1).getAsInt(), pa.get(2).getAsInt()});
                         damagedSites.add(pa.size() >= 4 ? pa.get(3).getAsString() : "");
                     }
@@ -451,8 +460,7 @@ public final class StarfallSandTableScreen extends Screen {
                     JsonObject sp = el.getAsJsonObject();
                     List<int[]> pts = new ArrayList<>();
                     JsonElement srcPts = (sp.has("samples") && sp.get("samples").isJsonArray() && !sp.getAsJsonArray("samples").isEmpty())
-                            ? sp.get("samples")
-                            : sp.get("control_pts");
+                            ? sp.get("samples") : sp.get("control_pts");
                     if (srcPts != null && srcPts.isJsonArray()) {
                         for (JsonElement pel : srcPts.getAsJsonArray()) {
                             if (pel == null) continue;
@@ -473,26 +481,26 @@ public final class StarfallSandTableScreen extends Screen {
             }
             if (r.has("convoys") && r.get("convoys").isJsonArray()) {
                 for (JsonElement el : r.getAsJsonArray("convoys")) {
-                    if (el == null || !el.isJsonObject()) continue;
-                    JsonObject cv = el.getAsJsonObject();
-                    radarConvoys.add(new RadarConvoy(
-                            getStr(cv, "id", "C"),
-                            getStr(cv, "state", "TRANSIT_REROUTE"),
-                            getInt(cv, "x", 0),
-                            getInt(cv, "z", 0)
-                    ));
+                    if (el != null && el.isJsonObject()) {
+                        JsonObject cv = el.getAsJsonObject();
+                        radarConvoys.add(new RadarConvoy(getStr(cv, "id", "C"), getStr(cv, "state", "TRANSIT"), getInt(cv, "x", 0), getInt(cv, "z", 0)));
+                    }
                 }
             }
         } catch (Throwable ignored) {
         }
     }
 
-    private int panelW() {
-        return Math.min(540, Math.max(320, this.width - 16));
+    private int fieldW() {
+        return StarfallCelesTheme.clampOpenFieldWidth(this.width, 596);
     }
 
-    private int panelH() {
-        return Math.min(340, Math.max(240, this.height - 14));
+    private int fieldH() {
+        return StarfallCelesTheme.clampOpenFieldHeight(this.height, 318);
+    }
+
+    private int mapSize(int fh) {
+        return Math.min(252, Math.max(156, fh - 52));
     }
 
     private int liveCooldownTicks() {
@@ -501,227 +509,194 @@ public final class StarfallSandTableScreen extends Screen {
         return (int) Math.max(0L, cooldownTicksLeft - elapsedTicks);
     }
 
-    @Override
-    protected void init() {
-        this.clearWidgets();
-        int pw = panelW();
-        int ph = panelH();
-        int px = (this.width - pw) / 2;
-        int py = (this.height - ph) / 2;
-
-        this.addRenderableWidget(Button.builder(Component.literal("✕"), b -> this.onClose())
-                .bounds(px + pw - 26, py + 4, 20, 18).build());
-
-        if (phase == 0) {
-            initPhase0Controls(px, py, pw, ph);
-            return;
-        }
-
-        // Phase 1 top tabs: [戰術雷達沙盤] vs [基地運維與科技]
-        int tabY = py + 5;
-        this.addRenderableWidget(Button.builder(Component.literal((activeTab == 0 ? "▶ " : "") + "戰術雷達"), b -> {
-            this.activeTab = 0;
-            this.init();
-        }).bounds(px + pw - 190, tabY, 74, 18).build());
-
-        this.addRenderableWidget(Button.builder(Component.literal((activeTab == 1 ? "▶ " : "") + "運維科技"), b -> {
-            this.activeTab = 1;
-            this.init();
-        }).bounds(px + pw - 110, tabY, 74, 18).build());
-
-        if (activeTab == 0) {
-            initPhase1RadarControls(px, py, pw, ph);
-        } else {
-            initOpsAndTechControls(px, py, pw, ph);
-        }
-    }
-
-    private void initPhase0Controls(int px, int py, int pw, int ph) {
-        int mapSize = Math.min(248, Math.max(150, ph - 58));
-        int ctrlX = px + 10 + mapSize + 10;
-        int ctrlW = Math.max(120, (px + pw - 10) - ctrlX);
-        int y = py + 52;
-
-        // Scale selector: standard (14-18) vs full (20-26)
-        int halfW = (ctrlW - 4) / 2;
-        String stdLbl = ("standard".equals(scale) ? "▶ " : "") + "標準(14-18)";
-        String fullLbl = ("full".equals(scale) ? "▶ " : "") + "全圖(20-26)";
-        this.addRenderableWidget(Button.builder(Component.literal(stdLbl), b -> sendSandTableAction("set_scale", "standard", ""))
-                .bounds(ctrlX, y, halfW, 20).build());
-        this.addRenderableWidget(Button.builder(Component.literal(fullLbl), b -> sendSandTableAction("set_scale", "full", ""))
-                .bounds(ctrlX + halfW + 4, y, halfW, 20).build());
-        y += 32;
-
-        // Difficulty selector (2x2 grid)
-        for (int i = 0; i < DIFFS.length; i++) {
-            final String dId = DIFFS[i];
-            int bx = ctrlX + (i % 2) * (halfW + 4);
-            int by = y + (i / 2) * 21;
-            String lbl = (dId.equals(difficulty) ? "▶ " : "") + DIFF_LABELS[i];
-            this.addRenderableWidget(Button.builder(Component.literal(lbl), b -> sendSandTableAction("set_diff", dId, ""))
-                    .bounds(bx, by, halfW, 19).build());
-        }
-        y += 52;
-
-        // 3-Tier Free Rerolls (guarded by server 10s CAS lock/cooldown)
-        this.addRenderableWidget(Button.builder(Component.literal("↻ T1 換敵主堡方向 (免費)"), b -> sendSandTableAction("reroll_t1", "", ""))
-                .bounds(ctrlX, y, ctrlW, 20).build());
-        y += 23;
-        this.addRenderableWidget(Button.builder(Component.literal("↻ T2 重刷哨站點與路線 (免費)"), b -> sendSandTableAction("reroll_t2", "", ""))
-                .bounds(ctrlX, y, ctrlW, 20).build());
-        y += 23;
-        this.addRenderableWidget(Button.builder(Component.literal("↻ T3 刷新地圖 (Chunky熱搬遷)"), b -> sendSandTableAction("reroll_t3", "", ""))
-                .bounds(ctrlX, y, ctrlW, 20).build());
-
-        // Confirm Phase 1 CTA at bottom of right column
-        this.addRenderableWidget(Button.builder(Component.literal("▶ 確認開戰 (Phase 1)"), b -> {
-            sendSandTableAction("confirm_phase1", "", "");
-            this.onClose();
-        }).bounds(ctrlX, py + ph - 34, ctrlW, 24).build());
-    }
-
-    private void initPhase1RadarControls(int px, int py, int pw, int ph) {
-        int mapSize = Math.min(248, Math.max(150, ph - 58));
-        int ctrlX = px + 10 + mapSize + 10;
-        int ctrlW = Math.max(120, (px + pw - 10) - ctrlX);
-        int btnY = py + 116;
-
-        if (!selectedEdgeKey.isEmpty()) {
-            String nextLvText = selectedEdgeLv >= 3
-                    ? "路段已滿階 (Lv3)"
-                    : ("拓寬此路段 (Lv" + selectedEdgeLv + "→Lv" + (selectedEdgeLv + 1) + ")");
-            this.addRenderableWidget(Button.builder(Component.literal(nextLvText),
-                    b -> sendSandTableAction("widen_edge", selectedEdgeKey, ""))
-                    .bounds(ctrlX, btnY, ctrlW, 20).build());
-            btnY += 23;
-
-            this.addRenderableWidget(Button.builder(Component.literal("整條戰線批次拓寬 (" + selectedEdgeLane + ")"),
-                    b -> sendSandTableAction("widen_lane", selectedEdgeLane, ""))
-                    .bounds(ctrlX, btnY, ctrlW, 20).build());
-            btnY += 23;
-
-            this.addRenderableWidget(Button.builder(Component.literal("檢視報修座標 (DAMAGED)"),
-                    b -> {
-                        updateInspectedCoordsText();
-                        sendSandTableAction("inspect_damaged", selectedEdgeKey, "");
-                    })
-                    .bounds(ctrlX, btnY, ctrlW, 20).build());
-            btnY += 23;
-        }
-
-        if (!selectedNodeCode.isEmpty()) {
-            this.addRenderableWidget(Button.builder(Component.literal("⌖ 標記節點 Ping (" + selectedNodeCode + ")"),
-                    b -> sendSandTableAction("ping_node", selectedNodeCode, ""))
-                    .bounds(ctrlX, Math.min(py + ph - 32, btnY), ctrlW, 20).build());
-        }
-    }
-
-    private void initOpsAndTechControls(int px, int py, int pw, int ph) {
-        int subY = py + 30;
-        this.addRenderableWidget(Button.builder(Component.literal((opsSubTab == 0 ? "▶ " : "") + "基地運維指令"), b -> {
-            this.opsSubTab = 0;
-            this.init();
-        }).bounds(px + 12, subY, 112, 18).build());
-        this.addRenderableWidget(Button.builder(Component.literal((opsSubTab == 1 ? "▶ " : "") + "戰略科技樹"), b -> {
-            this.opsSubTab = 1;
-            this.init();
-        }).bounds(px + 130, subY, 100, 18).build());
-
-        if (opsSubTab == 0) {
-            int ctrlTop = subY + 86;
-            int leftColW = (pw - 30) / 2;
-            int rightColX = px + 12 + leftColW + 6;
-            int rightColW = pw - 24 - leftColW - 6;
-
-            String convoyLabel = "AI車隊: " + ("armed_escort".equals(convoyMode) ? "武裝護衛" : "背景直達");
-            this.addRenderableWidget(Button.builder(Component.literal(convoyLabel), b -> {
-                this.convoyMode = "armed_escort".equals(this.convoyMode) ? "background_direct" : "armed_escort";
-                sendTerminalAction("set_convoy_mode", "{\"mode\":\"" + this.convoyMode + "\"}");
-                this.init();
-            }).bounds(px + 12, ctrlTop + 14, leftColW, 22).build());
-
-            int crewGap = 3;
-            int crewBtnW = (rightColW - crewGap * 3) / 4;
-            for (int i = 0; i < CREW_PRESETS.length; i++) {
-                final int cnt = CREW_PRESETS[i];
-                String tag = (ambientCrewCap == cnt ? "[" : "") + cnt + "人" + (ambientCrewCap == cnt ? "]" : "");
-                this.addRenderableWidget(Button.builder(Component.literal(tag), b -> {
-                    this.ambientCrewCap = cnt;
-                    sendTerminalAction("set_ambient_crew", "{\"count\":" + cnt + "}");
-                    this.init();
-                }).bounds(rightColX + i * (crewBtnW + crewGap), ctrlTop + 14, crewBtnW, 22).build());
-            }
-
-            int row2Y = ctrlTop + 42;
-            this.addRenderableWidget(Button.builder(Component.literal("友軍誤傷 (FF): " + (pvpFf ? "開啟" : "關閉")), b -> {
-                this.pvpFf = !this.pvpFf;
-                sendTerminalAction("toggle_pvp_ff", "{\"enabled\":" + this.pvpFf + "}");
-                this.init();
-            }).bounds(px + 12, row2Y, leftColW, 22).build());
-
-            String upgLabel = hqLevel >= 5 ? "主基地已達最高階 (Lv5)" : ("升級主基地 (Lv" + hqLevel + " → Lv" + Math.min(5, hqLevel + 1) + ")");
-            this.addRenderableWidget(Button.builder(Component.literal(upgLabel), b -> sendTerminalAction("upgrade_hq", "{}"))
-                    .bounds(rightColX, row2Y, rightColW, 22).build());
-
-            int row3Y = row2Y + 28;
-            if (!victoryAchieved && hqLevel >= 5 && citadelBarrierDown) {
-                String icbmLabel = icbmCooldownSec > 0
-                        ? ("Path B 洲際飛彈冷卻中 (" + icbmCooldownSec + "s)")
-                        : "☢ 發射 Path B 洲際彈道飛彈 (ICBM)";
-                this.addRenderableWidget(Button.builder(Component.literal(icbmLabel), b -> {
-                    PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
-                            "citadel_icbm", "launch_icbm", this.terminalPos, -1, "{}"
-                    ));
-                    this.onClose();
-                }).bounds(px + 12, row3Y, pw - 24, 22).build());
-            } else if (victoryAchieved) {
-                this.addRenderableWidget(Button.builder(Component.literal("Lv5 終局極限防衛"), b -> {
-                    sendTerminalAction("lv5_endgame", "{}");
-                    this.onClose();
-                }).bounds(px + 12, row3Y, leftColW, 24).build());
-
-                this.addRenderableWidget(Button.builder(Component.literal("遠征下一戰區 (熱搬遷)"), b -> {
-                    sendTerminalAction("next_zone_3600", "{}");
-                    this.onClose();
-                }).bounds(rightColX, row3Y, rightColW, 24).build());
-            }
-        } else {
-            String[] techIds = {"tech_corridor", "tech_mech_bay", "tech_armor_plate", "tech_icbm_link"};
-            String[] techNames = {
-                    "I. 180m 戰術走廊擴展",
-                    "II. 機械動力閘門 (B.1-B.3)",
-                    "III. 無限耐久插板工藝",
-                    "IV. 終極要塞彈道鏈路"
-            };
-            int listTop = subY + 26;
-            int availH = Math.max(110, (py + ph - 26) - listTop);
-            int gap = 6;
-            int btnH = Math.max(22, Math.min(34, (availH - gap * 3) / 4));
-            for (int i = 0; i < techIds.length; i++) {
-                final String tid = techIds[i];
-                boolean done = unlockedTechs.contains(tid);
-                String lbl = (done ? "✔ [已解鎖] " : "▶ 研發/部署: ") + techNames[i];
-                this.addRenderableWidget(Button.builder(Component.literal(lbl), b ->
-                        sendTerminalAction("unlock_tech", "{\"techId\":\"" + tid + "\"}")
-                ).bounds(px + 16, listTop + i * (btnH + gap), pw - 32, btnH).build());
-            }
-        }
-    }
-
     private void sendSandTableAction(String action, String arg0, String arg1) {
+        playUiClick(1.15F);
         PacketDistributor.sendToServer(new SandTableActionPayload(action, arg0, arg1));
     }
 
     private void sendTerminalAction(String actionId, String json) {
+        playUiClick(1.15F);
         PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
                 "sand_table", actionId, this.terminalPos, -1, json
         ));
     }
 
+    private void playUiClick(float pitch) {
+        if (this.minecraft != null && this.minecraft.getSoundManager() != null) {
+            this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
+        }
+    }
+
+    private void rebuildDynamicControls(int fx, int fy, int fw, int fh) {
+        strandButtons.clear();
+        tabButtons.clear();
+
+        // Top-right ESC close strand
+        strandButtons.add(new HitButton(fx + fw - 22, fy + 3, 18, 16, "✕", StarfallCelesTheme.RED, true, this::onClose));
+
+        int ms = mapSize(fh);
+        int ctrlX = fx + 8 + ms + 10;
+        int ctrlW = Math.max(124, (fx + fw - 8) - ctrlX);
+        int gap = 4;
+        int halfW = (ctrlW - gap) / 2;
+
+        if (phase == 0) {
+            int y = fy + 50;
+            strandButtons.add(new HitButton(ctrlX, y, halfW, 19,
+                    ("standard".equals(scale) ? "[★標準14-18]" : "[標準14-18]"),
+                    "standard".equals(scale) ? StarfallCelesTheme.ACCENT : StarfallCelesTheme.CYAN_INFO, true,
+                    () -> sendSandTableAction("set_scale", "standard", "")));
+            strandButtons.add(new HitButton(ctrlX + halfW + gap, y, halfW, 19,
+                    ("full".equals(scale) ? "[★全圖20-26]" : "[全圖20-26]"),
+                    "full".equals(scale) ? StarfallCelesTheme.ACCENT : StarfallCelesTheme.CYAN_INFO, true,
+                    () -> sendSandTableAction("set_scale", "full", "")));
+            y += 30;
+
+            for (int i = 0; i < DIFFS.length; i++) {
+                final String dId = DIFFS[i];
+                boolean cur = dId.equals(difficulty);
+                int bx = ctrlX + (i % 2) * (halfW + gap);
+                int by = y + (i / 2) * 21;
+                strandButtons.add(new HitButton(bx, by, halfW, 18,
+                        "[" + (cur ? "★" : "") + DIFF_LABELS[i] + "]",
+                        cur ? StarfallCelesTheme.ACCENT : StarfallCelesTheme.GREEN, true,
+                        () -> sendSandTableAction("set_diff", dId, "")));
+            }
+            y += 50;
+
+            strandButtons.add(new HitButton(ctrlX, y, ctrlW, 19,
+                    StarfallUiContent.text("sand_table.btn_reroll_t1", "↻ T1 換敵主堡方向 (免費)"),
+                    StarfallCelesTheme.CYAN_INFO, true, () -> sendSandTableAction("reroll_t1", "", "")));
+            y += 22;
+            strandButtons.add(new HitButton(ctrlX, y, ctrlW, 19,
+                    StarfallUiContent.text("sand_table.btn_reroll_t2", "↻ T2 重刷哨站點與路線 (免費)"),
+                    StarfallCelesTheme.CYAN_INFO, true, () -> sendSandTableAction("reroll_t2", "", "")));
+            y += 22;
+            strandButtons.add(new HitButton(ctrlX, y, ctrlW, 19,
+                    StarfallUiContent.text("sand_table.btn_reroll_t3", "↻ T3 刷新地圖 (Chunky熱搬遷)"),
+                    StarfallCelesTheme.ACCENT_2, true, () -> sendSandTableAction("reroll_t3", "", "")));
+
+            strandButtons.add(new HitButton(ctrlX, fy + fh - 32, ctrlW, 22,
+                    StarfallUiContent.text("sand_table.btn_confirm_phase1", "▶ 確認開戰 (啟動 Phase 1)"),
+                    StarfallCelesTheme.ACCENT, true, () -> {
+                sendSandTableAction("confirm_phase1", "", "");
+                this.onClose();
+            }));
+            return;
+        }
+
+        // Phase 1 Right-Column Strand Tabs (keeps 80x80 Sky-Beam Contour Map visible at ALL times!)
+        String[] tLabels = {"1. 公路拓寬", "2. 戰略科技", "3. 車隊運維"};
+        int tabW = (ctrlW - gap * 2) / 3;
+        for (int i = 0; i < 3; i++) {
+            final int ti = i;
+            tabButtons.add(new HitButton(ctrlX + i * (tabW + gap), fy + 25, tabW, 16,
+                    tLabels[i], StarfallCelesTheme.ACCENT, true, () -> {
+                playUiClick(1.25F);
+                this.activeTab = ti;
+            }));
+        }
+
+        if (activeTab == 0) {
+            int btnY = fy + 124;
+            boolean hasEdge = !selectedEdgeKey.isEmpty();
+            String widenLbl = !hasEdge ? "請先點擊左側沙盤道路線段"
+                    : (selectedEdgeLv >= 3 ? "路段已滿階 (Lv3 雙向高速路)" : ("▲ 3D 拓寬路段 Lv" + selectedEdgeLv + "→Lv" + (selectedEdgeLv + 1)));
+            strandButtons.add(new HitButton(ctrlX, btnY, ctrlW, 21, widenLbl,
+                    StarfallCelesTheme.ACCENT, hasEdge && selectedEdgeLv < 3,
+                    () -> sendSandTableAction("widen_edge", selectedEdgeKey, "")));
+            btnY += 25;
+
+            strandButtons.add(new HitButton(ctrlX, btnY, ctrlW, 21,
+                    hasEdge ? ("▲ 整條戰線批次拓寬 (" + selectedEdgeLane + ")") : "整條戰線批次拓寬",
+                    StarfallCelesTheme.GREEN, hasEdge,
+                    () -> sendSandTableAction("widen_lane", selectedEdgeLane, "")));
+            btnY += 25;
+
+            strandButtons.add(new HitButton(ctrlX, btnY, ctrlW, 20, "檢視路段破損報修座標",
+                    StarfallCelesTheme.ACCENT_2, hasEdge, () -> {
+                updateInspectedCoordsText();
+                sendSandTableAction("inspect_damaged", selectedEdgeKey, "");
+            }));
+            btnY += 24;
+
+            strandButtons.add(new HitButton(ctrlX, btnY, ctrlW, 20,
+                    selectedNodeCode.isEmpty() ? "點擊沙盤據點可投射 3D 光束" : ("⌖ 投射據點 3D 光束 (" + selectedNodeCode + ")"),
+                    StarfallCelesTheme.CYAN_INFO, !selectedNodeCode.isEmpty(),
+                    () -> sendSandTableAction("ping_node", selectedNodeCode, "")));
+        } else if (activeTab == 1) {
+            String[] techIds = {"tech_corridor", "tech_mech_bay", "tech_armor_plate", "tech_icbm_link"};
+            String[] techNames = {
+                    "I. 180m 戰術走廊擴展",
+                    "II. 強化裝甲城門結構",
+                    "III. 無限耐久插板工藝",
+                    "IV. 終極要塞彈道鏈路"
+            };
+            int y = fy + 58;
+            for (int i = 0; i < techIds.length; i++) {
+                final String tid = techIds[i];
+                boolean done = unlockedTechs.contains(tid);
+                strandButtons.add(new HitButton(ctrlX, y + i * 28, ctrlW, 23,
+                        (done ? "✔ " : "▶ ") + techNames[i],
+                        done ? StarfallCelesTheme.GREEN : StarfallCelesTheme.ACCENT, !done,
+                        () -> sendTerminalAction("unlock_tech", "{\"techId\":\"" + tid + "\"}")));
+            }
+        } else {
+            int y = fy + 58;
+            String convoyLbl = "AI車隊: " + ("armed_escort".equals(convoyMode) ? "武裝護衛押運" : "背景直達模式");
+            strandButtons.add(new HitButton(ctrlX, y, ctrlW, 22, convoyLbl, StarfallCelesTheme.GREEN, true, () -> {
+                this.convoyMode = "armed_escort".equals(this.convoyMode) ? "background_direct" : "armed_escort";
+                sendTerminalAction("set_convoy_mode", "{\"mode\":\"" + this.convoyMode + "\"}");
+            }));
+            y += 27;
+
+            int cBtnW = (ctrlW - 3 * 3) / 4;
+            for (int i = 0; i < CREW_PRESETS.length; i++) {
+                final int cnt = CREW_PRESETS[i];
+                boolean cur = ambientCrewCap == cnt;
+                strandButtons.add(new HitButton(ctrlX + i * (cBtnW + 3), y, cBtnW, 20,
+                        "[" + (cur ? "●" : "") + cnt + "人]",
+                        cur ? StarfallCelesTheme.ACCENT : StarfallCelesTheme.CYAN_INFO, true, () -> {
+                    this.ambientCrewCap = cnt;
+                    sendTerminalAction("set_ambient_crew", "{\"count\":" + cnt + "}");
+                }));
+            }
+            y += 26;
+
+            strandButtons.add(new HitButton(ctrlX, y, ctrlW, 21,
+                    "PvP 友軍誤傷: " + (pvpFf ? "開啟" : "禁止 (FF OFF)"),
+                    pvpFf ? StarfallCelesTheme.RED : StarfallCelesTheme.CYAN_INFO, true, () -> {
+                this.pvpFf = !this.pvpFf;
+                sendTerminalAction("toggle_pvp_ff", "{\"enabled\":" + this.pvpFf + "}");
+            }));
+            y += 27;
+
+            if (victoryAchieved) {
+                strandButtons.add(new HitButton(ctrlX, y, halfW, 22, "無盡血月防衛", StarfallCelesTheme.RED, true, () -> {
+                    sendTerminalAction("lv5_endgame", "{}");
+                    this.onClose();
+                }));
+                strandButtons.add(new HitButton(ctrlX + halfW + gap, y, halfW, 22, "熱搬遷+3600m", StarfallCelesTheme.ACCENT, true, () -> {
+                    sendTerminalAction("next_zone_3600", "{}");
+                    this.onClose();
+                }));
+            } else {
+                boolean canIcbm = hqLevel >= 5 && citadelBarrierDown && citadelShields <= 0 && icbmCooldownSec <= 0;
+                String icbmText = icbmCooldownSec > 0 ? ("Path B 核彈冷卻 " + icbmCooldownSec + "s") : "☢ Path B 洲際核彈鏈路";
+                strandButtons.add(new HitButton(ctrlX, y, ctrlW, 22, icbmText, StarfallCelesTheme.RED, canIcbm, () -> {
+                    PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
+                            "citadel_icbm", "launch_icbm", this.terminalPos, -1, "{}"
+                    ));
+                    this.onClose();
+                }));
+            }
+        }
+    }
+
     private void updateInspectedCoordsText() {
         StringBuilder sb = new StringBuilder();
         int shown = 0;
-        for (int i = 0; i < damagedCoords.size() && shown < 4; i++) {
+        for (int i = 0; i < damagedCoords.size() && shown < 3; i++) {
             String site = i < damagedSites.size() ? damagedSites.get(i) : "";
             if (selectedEdgeKey.isEmpty() || site.isEmpty() || site.equals(selectedEdgeKey) || site.equals("edge:" + selectedEdgeKey)) {
                 int[] c = damagedCoords.get(i);
@@ -730,21 +705,15 @@ public final class StarfallSandTableScreen extends Screen {
                 shown++;
             }
         }
-        inspectedCoordsText = sb.length() > 0 ? sb.toString() : "此路段目前無破損方塊";
+        inspectedCoordsText = sb.length() > 0 ? sb.toString() : "此路段完好無損";
     }
-
-    // -------------------------------------------------------------------------
-    // World <-> Map Coordinate Projection
-    // -------------------------------------------------------------------------
 
     private double[] computeWorldBounds() {
         SyncContourGridPayload c = cachedContour;
         if (c != null && c.step() > 0) {
             double x0 = c.x0();
             double z0 = c.z0();
-            double x1 = x0 + c.width() * c.step();
-            double z1 = z0 + c.height() * c.step();
-            return new double[]{x0, z0, x1, z1};
+            return new double[]{x0, z0, x0 + c.width() * c.step(), z0 + c.height() * c.step()};
         }
         double minX = Math.min(hqX, citX) - 220;
         double maxX = Math.max(hqX, citX) + 220;
@@ -765,30 +734,51 @@ public final class StarfallSandTableScreen extends Screen {
     private int[] worldToMap(double wx, double wz, int mapX, int mapY, int mapSize, double[] bounds) {
         double rx = (wx - bounds[0]) / Math.max(1.0, bounds[2] - bounds[0]);
         double rz = (wz - bounds[1]) / Math.max(1.0, bounds[3] - bounds[1]);
-        int mx = mapX + (int) Math.round(Math.max(0.02, Math.min(0.98, rx)) * mapSize);
-        int my = mapY + (int) Math.round(Math.max(0.02, Math.min(0.98, rz)) * mapSize);
+        int mx = mapX + (int) Math.round(Math.max(0.03, Math.min(0.97, rx)) * mapSize);
+        int my = mapY + (int) Math.round(Math.max(0.05, Math.min(0.96, rz)) * mapSize);
         return new int[]{mx, my};
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && (phase == 0 || activeTab == 0)) {
-            int pw = panelW();
-            int ph = panelH();
-            int px = (this.width - pw) / 2;
-            int py = (this.height - ph) / 2;
-            int mapX = px + 10;
-            int mapY = py + 32;
-            int mapSize = Math.min(248, Math.max(150, ph - 58));
+        if (button == 1) {
+            playUiClick(0.95F);
+            this.onClose();
+            return true;
+        }
+        if (button == 0) {
+            int fw = fieldW();
+            int fh = fieldH();
+            int fx = (this.width - fw) / 2;
+            int fy = (this.height - fh) / 2;
+            rebuildDynamicControls(fx, fy, fw, fh);
 
-            if (mouseX >= mapX && mouseX <= mapX + mapSize && mouseY >= mapY && mouseY <= mapY + mapSize) {
+            for (HitButton tb : tabButtons) {
+                if (tb.contains(mouseX, mouseY) && tb.enabled()) {
+                    tb.action().run();
+                    return true;
+                }
+            }
+            for (HitButton sb : strandButtons) {
+                if (sb.contains(mouseX, mouseY)) {
+                    if (sb.enabled() && sb.action() != null) {
+                        sb.action().run();
+                    } else {
+                        playUiClick(0.75F);
+                    }
+                    return true;
+                }
+            }
+
+            int mapX = fx + 8;
+            int mapY = fy + 28;
+            int ms = mapSize(fh);
+            if (mouseX >= mapX && mouseX <= mapX + ms && mouseY >= mapY && mouseY <= mapY + ms) {
                 double[] bounds = computeWorldBounds();
-
-                // Check node click first (<= 8px)
                 RadarNode hitNode = null;
-                double bestNodeD = 64.0;
+                double bestNodeD = 81.0;
                 for (RadarNode nd : radarNodes) {
-                    int[] mp = worldToMap(nd.x, nd.z, mapX, mapY, mapSize, bounds);
+                    int[] mp = worldToMap(nd.x, nd.z, mapX, mapY, ms, bounds);
                     double d2 = (mouseX - mp[0]) * (mouseX - mp[0]) + (mouseY - mp[1]) * (mouseY - mp[1]);
                     if (d2 < bestNodeD) {
                         bestNodeD = d2;
@@ -799,13 +789,12 @@ public final class StarfallSandTableScreen extends Screen {
                     selectedNodeCode = hitNode.code;
                 }
 
-                // Check nearest road segment (<= 10px)
                 RadarEdge hitEdge = null;
-                double bestEdgeD = 100.0;
+                double bestEdgeD = 121.0;
                 for (RadarEdge ed : radarEdges) {
                     for (int i = 0; i + 1 < ed.pts.size(); i++) {
-                        int[] p0 = worldToMap(ed.pts.get(i)[0], ed.pts.get(i)[1], mapX, mapY, mapSize, bounds);
-                        int[] p1 = worldToMap(ed.pts.get(i + 1)[0], ed.pts.get(i + 1)[1], mapX, mapY, mapSize, bounds);
+                        int[] p0 = worldToMap(ed.pts.get(i)[0], ed.pts.get(i)[1], mapX, mapY, ms, bounds);
+                        int[] p1 = worldToMap(ed.pts.get(i + 1)[0], ed.pts.get(i + 1)[1], mapX, mapY, ms, bounds);
                         double d2 = pointToSegDistSq(mouseX, mouseY, p0[0], p0[1], p1[0], p1[1]);
                         if (d2 < bestEdgeD) {
                             bestEdgeD = d2;
@@ -822,7 +811,7 @@ public final class StarfallSandTableScreen extends Screen {
                     inspectedCoordsText = "";
                 }
                 if (hitNode != null || hitEdge != null) {
-                    this.init();
+                    playUiClick(1.2F);
                     return true;
                 }
             }
@@ -848,42 +837,53 @@ public final class StarfallSandTableScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        gfx.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
+        // Intentional no-op: disables MC 1.21.1 Gaussian menu blur
     }
 
     @Override
     public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        renderBackground(gfx, mouseX, mouseY, partialTick);
-        int pw = panelW();
-        int ph = panelH();
-        int px = (this.width - pw) / 2;
-        int py = (this.height - ph) / 2;
+        StarfallCelesTheme.applyFromUiContent();
+        int fw = fieldW();
+        int fh = fieldH();
+        int fx = (this.width - fw) / 2;
+        int fy = (this.height - fh) / 2;
+        rebuildDynamicControls(fx, fy, fw, fh);
 
-        StarfallCelesTheme.drawChassis(gfx, px, py, pw, ph, StarfallCelesTheme.AMBER);
-        StarfallCelesTheme.drawHeaderBar(gfx, px + 2, py + 2, pw - 4, 24, StarfallCelesTheme.AMBER, false);
-        String headerTitle = (phase == 0)
-                ? "3×3 全息沙盤 — Phase 0 地形偵察與開戰部署"
-                : "3×3 全息沙盤 — Phase 1 即時戰術雷達與工務調度";
-        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, headerTitle, pw - 220),
-                px + 10, py + 9, StarfallCelesTheme.TEXT_BRIGHT, false);
+        gfx.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
+        String hdr = (phase == 0)
+                ? StarfallUiContent.text("sand_table.header_phase0", "3×3 開羅爾光束沙盤 — Phase 0 地形偵察與開戰部署")
+                : StarfallUiContent.text("sand_table.header_phase1", "3×3 開羅爾光束沙盤 — 等高線光柱・3D公路拓寬・戰略科技");
+        long vault = copper > 0 ? copper : StarfallHudClient.getTeamCopper();
+        StarfallCelesTheme.drawChiralSpatialField(
+                gfx, this.font,
+                fx, fy, fw, fh,
+                "S02", hdr,
+                "統一金庫 " + StarfallHudClient.formatCoins(vault),
+                StarfallCelesTheme.ACCENT, false
+        );
 
-        if (phase == 0 || activeTab == 0) {
-            int mapX = px + 10;
-            int mapY = py + 32;
-            int mapSize = Math.min(248, Math.max(150, ph - 58));
-            renderContourAndRadarCanvas(gfx, mapX, mapY, mapSize);
-            renderRightColumnInfo(gfx, px, py, pw, ph, mapX + mapSize + 10);
-        } else {
-            renderOpsAndTechHeader(gfx, px, py, pw, ph);
+        int mapX = fx + 8;
+        int mapY = fy + 28;
+        int ms = mapSize(fh);
+        renderContourAndSkyBeams(gfx, mapX, mapY, ms);
+        renderRightStreamInfo(gfx, fx, fy, fw, fh, mapX + ms + 10);
+
+        for (int i = 0; i < tabButtons.size(); i++) {
+            HitButton tb = tabButtons.get(i);
+            StarfallCelesTheme.drawStrandTab(gfx, this.font, tb.x(), tb.y(), tb.w(), tb.h(),
+                    tb.label(), tb.accent(), i == activeTab, tb.contains(mouseX, mouseY));
+        }
+        for (HitButton sb : strandButtons) {
+            StarfallCelesTheme.drawStrandButton(gfx, this.font, sb.x(), sb.y(), sb.w(), sb.h(),
+                    sb.label(), sb.accent(), sb.contains(mouseX, mouseY), sb.enabled());
         }
 
         super.render(gfx, mouseX, mouseY, partialTick);
     }
 
-    private void renderContourAndRadarCanvas(GuiGraphics gfx, int mapX, int mapY, int mapSize) {
-        gfx.fill(mapX, mapY, mapX + mapSize, mapY + mapSize, 0xFF0A1118);
+    private void renderContourAndSkyBeams(GuiGraphics gfx, int mapX, int mapY, int mapSize) {
+        gfx.fill(mapX, mapY, mapX + mapSize, mapY + mapSize, 0xD805101A);
 
-        // 1. Render 80x80 contour isolines & water/ice/lava shading
         SyncContourGridPayload c = cachedContour;
         int[] hGrid = decodedHeights;
         byte[] kGrid = decodedKinds;
@@ -902,258 +902,175 @@ public final class StarfallSandTableScreen extends Screen {
                     int hy = hGrid[idx];
                     int col;
                     if (kind == 1) {
-                        col = 0xFF154370; // Water
+                        col = 0xFF0E375C;
                     } else if (kind == 2) {
-                        col = 0xFF72BCD8; // Ice / Frozen Ocean
+                        col = 0xFF5FA8C7;
                     } else if (kind == 3) {
-                        col = 0xFFD94B1E; // Lava
+                        col = 0xFFC7411A;
                     } else {
                         float t = Math.max(0.0F, Math.min(1.0F, (float) (hy - c.yMin()) / (float) ySpan));
-                        int r = 18 + Math.round(t * 64);
-                        int g = 30 + Math.round(t * 72);
-                        int b = 26 + Math.round(t * 48);
-                        boolean isoline = false;
+                        int r = 8 + Math.round(t * 28);
+                        int g = 22 + Math.round(t * 54);
+                        int b = 34 + Math.round(t * 62);
                         int band = hy >> 3;
-                        if (gx + 1 < gw && (hGrid[idx + 1] >> 3) != band) isoline = true;
-                        if (gz + 1 < gh && (hGrid[idx + gw] >> 3) != band) isoline = true;
+                        boolean isoline = (gx + 1 < gw && (hGrid[idx + 1] >> 3) != band)
+                                || (gz + 1 < gh && (hGrid[idx + gw] >> 3) != band);
                         if (isoline) {
-                            r = Math.min(255, r + 42);
-                            g = Math.min(255, g + 46);
-                            b = Math.min(255, b + 36);
+                            r = Math.min(255, r + 26);
+                            g = Math.min(255, g + 56);
+                            b = Math.min(255, b + 68);
                         }
                         col = 0xFF000000 | (r << 16) | (g << 8) | b;
                     }
                     gfx.fill(px0, py0, Math.max(px0 + 1, px1), Math.max(py0 + 1, py1), col);
                 }
             }
+        } else {
+            // Holographic tactical contour grid fallback before contour packet arrives
+            for (int g = 1; g < 6; g++) {
+                int gx = mapX + (mapSize * g) / 6;
+                int gy = mapY + (mapSize * g) / 6;
+                gfx.fill(gx, mapY + 2, gx + 1, mapY + mapSize - 2, 0x2238BDF8);
+                gfx.fill(mapX + 2, gy, mapX + mapSize - 2, gy + 1, 0x2238BDF8);
+            }
         }
 
         double[] bounds = computeWorldBounds();
         boolean flashOn = ((System.currentTimeMillis() / 350L) & 1L) == 0L;
 
-        // 2. Render road edges (solid/dashed tunnel/bridge/damaged)
+        // 3D Highways (Lv1 -> Lv3 visual width & Chiral glow)
         for (RadarEdge ed : radarEdges) {
             boolean isSel = ed.key.equals(selectedEdgeKey);
-            int baseCol = ed.severed ? (flashOn ? 0xFFFFD84D : 0xFFFF4B4B)
-                    : (ed.hasTunnel ? 0xFF22D3EE
-                    : (ed.hasBridge ? 0xFF60A5FA
+            int baseCol = ed.severed ? (flashOn ? 0xFFFACC15 : 0xFFFB7185)
                     : switch (ed.lv) {
-                        case 0 -> 0xFF94A3B8;
-                        case 1 -> 0xFFE2E8F0;
-                        case 2 -> 0xFFFDE047;
-                        default -> 0xFFFF9A3A;
-                    }));
+                case 0 -> 0xFF64748B;
+                case 1 -> 0xFFBAE6FD;
+                case 2 -> 0xFFFACC15;
+                default -> 0xFFFB923C;
+            };
             if (isSel) baseCol = 0xFFFFFFFF;
-            int thickness = isSel ? 3 : (ed.lv >= 2 ? 2 : 1);
+            float thick = isSel ? 2.6F : (ed.lv >= 3 ? 2.2F : (ed.lv == 2 ? 1.6F : 1.0F));
             for (int i = 0; i + 1 < ed.pts.size(); i++) {
                 int[] p0 = worldToMap(ed.pts.get(i)[0], ed.pts.get(i)[1], mapX, mapY, mapSize, bounds);
                 int[] p1 = worldToMap(ed.pts.get(i + 1)[0], ed.pts.get(i + 1)[1], mapX, mapY, mapSize, bounds);
-                boolean dashed = (ed.pts.get(i)[2] == 2) || ed.hasTunnel;
-                drawSegmentLine(gfx, p0[0], p0[1], p1[0], p1[1], baseCol, thickness, dashed);
+                if ((ed.pts.get(i)[2] == 2) || ed.hasTunnel) {
+                    StarfallCelesTheme.drawDashedLine(gfx, p0[0], p0[1], p1[0], p1[1], 3.0F, 2.0F, thick, baseCol);
+                } else {
+                    StarfallCelesTheme.drawLine(gfx, p0[0], p0[1], p1[0], p1[1], thick, baseCol);
+                }
             }
         }
 
-        // 3. Render player spurs
         for (RadarSpur sp : radarSpurs) {
-            int col = sp.progress() >= 100 ? 0xFF2DD4BF : 0xFFFBBF24;
+            int col = sp.progress() >= 100 ? StarfallCelesTheme.GREEN : StarfallCelesTheme.ACCENT;
             for (int i = 0; i + 1 < sp.pts().size(); i++) {
                 int[] p0 = worldToMap(sp.pts().get(i)[0], sp.pts().get(i)[1], mapX, mapY, mapSize, bounds);
                 int[] p1 = worldToMap(sp.pts().get(i + 1)[0], sp.pts().get(i + 1)[1], mapX, mapY, mapSize, bounds);
-                drawSegmentLine(gfx, p0[0], p0[1], p1[0], p1[1], col, 1, true);
+                StarfallCelesTheme.drawDashedLine(gfx, p0[0], p0[1], p1[0], p1[1], 2.5F, 2.0F, 1.0F, col);
             }
         }
 
-        // 4. Roundabouts & POIs
-        for (RadarRoundabout rb : radarRoundabouts) {
-            int[] mp = worldToMap(rb.x(), rb.z(), mapX, mapY, mapSize, bounds);
-            StarfallCelesTheme.drawOutline(gfx, mp[0] - 3, mp[1] - 3, 7, 7, 0xFFF59E0B);
-        }
-        for (RadarPoi poi : radarPois) {
-            int[] mp = worldToMap(poi.x(), poi.z(), mapX, mapY, mapSize, bounds);
-            int col = poi.cleared() ? 0xFF64748B : 0xFFC084FC;
-            gfx.fill(mp[0] - 1, mp[1] - 1, mp[0] + 2, mp[1] + 2, col);
-        }
-
-        // 5. Outposts & Mining Outposts (Phase 1: Blue=Friendly, Green=Mining, Red=Enemy)
+        // Outpost & Green-Marked ■Mining Outpost Vertical Chiral Sky-Beams!
         for (RadarNode nd : radarNodes) {
             int[] mp = worldToMap(nd.x, nd.z, mapX, mapY, mapSize, bounds);
             boolean friendly = "friendly".equalsIgnoreCase(nd.owner) || "player".equalsIgnoreCase(nd.owner);
-            int col;
-            if (nd.isMining) {
-                col = 0xFF4ADE80; // Green = Mining Outpost
-            } else if (friendly) {
-                col = 0xFF38BDF8; // Blue = Friendly Outpost
-            } else {
-                col = 0xFFFF5A5A; // Red = Enemy Outpost
-            }
-            if (nd.ruinLv0) {
-                StarfallCelesTheme.drawOutline(gfx, mp[0] - 3, mp[1] - 3, 6, 6, 0xFF94A3B8);
-            } else {
-                gfx.fill(mp[0] - 3, mp[1] - 3, mp[0] + 3, mp[1] + 3, col);
-                if (nd.isMining && friendly) {
-                    StarfallCelesTheme.drawOutline(gfx, mp[0] - 4, mp[1] - 4, 8, 8, 0xFF38BDF8);
-                }
-            }
+            int beamCol = nd.isMining ? 0xFF4ADE80 : (friendly ? StarfallCelesTheme.CYAN_INFO : StarfallCelesTheme.RED);
+            float beamH = nd.isMining ? 18.0F : (friendly ? 14.0F : 11.0F);
+            float topY = Math.max(mapY + 3, mp[1] - beamH);
+
+            StarfallCelesTheme.drawLine(gfx, mp[0], mp[1], mp[0], topY, nd.isMining ? 1.5F : 1.1F,
+                    StarfallCelesTheme.withAlpha(beamCol, 200));
+            StarfallCelesTheme.drawVertexDot(gfx, mp[0], topY, 2.0F, 0xFFFFFFFF);
+            StarfallCelesTheme.drawVertexDot(gfx, mp[0], mp[1], nd.isMining ? 4.2F : 3.4F, beamCol);
             if (nd.code.equals(selectedNodeCode)) {
-                StarfallCelesTheme.drawOutline(gfx, mp[0] - 5, mp[1] - 5, 10, 10, 0xFFFFFFFF);
+                StarfallCelesTheme.drawCornerBrackets(gfx, mp[0] - 5, mp[1] - 5, 10, 10, 3, 0xFFFFFFFF);
             }
         }
 
-        // 6. HQ (3-mode icon) & Enemy Citadel
+        // HQ Gold Sky-Beam & Enemy Citadel Tar-Red Sky-Beam
         int[] hqMp = worldToMap(hqX, hqZ, mapX, mapY, mapSize, bounds);
-        int hqCol = "sea".equals(hqMode) ? 0xFF22D3EE : ("mountain".equals(hqMode) ? 0xFFFBBF24 : 0xFF4ADE80);
-        gfx.fill(hqMp[0] - 4, hqMp[1] - 4, hqMp[0] + 5, hqMp[1] + 5, hqCol);
-        StarfallCelesTheme.drawOutline(gfx, hqMp[0] - 5, hqMp[1] - 5, 11, 11, 0xFFFFFFFF);
+        StarfallCelesTheme.drawLine(gfx, hqMp[0], hqMp[1], hqMp[0], Math.max(mapY + 3, hqMp[1] - 24), 2.2F, StarfallCelesTheme.ACCENT);
+        StarfallCelesTheme.drawVertexDot(gfx, hqMp[0], hqMp[1], 4.8F, StarfallCelesTheme.ACCENT);
 
         int[] citMp = worldToMap(citX, citZ, mapX, mapY, mapSize, bounds);
-        gfx.fill(citMp[0] - 4, citMp[1] - 4, citMp[0] + 5, citMp[1] + 5, 0xFFDC2626);
-        StarfallCelesTheme.drawOutline(gfx, citMp[0] - 5, citMp[1] - 5, 11, 11, 0xFFFCA5A5);
+        StarfallCelesTheme.drawLine(gfx, citMp[0], citMp[1], citMp[0], Math.max(mapY + 3, citMp[1] - 24), 2.2F, StarfallCelesTheme.RED);
+        StarfallCelesTheme.drawVertexDot(gfx, citMp[0], citMp[1], 4.8F, StarfallCelesTheme.RED);
 
-        // 7. DAMAGED yellow flash markers & moving convoys
         if (flashOn) {
             for (int[] dc : damagedCoords) {
                 int[] mp = worldToMap(dc[0], dc[2], mapX, mapY, mapSize, bounds);
-                gfx.fill(mp[0] - 2, mp[1] - 2, mp[0] + 3, mp[1] + 3, 0xFFFFEA00);
+                StarfallCelesTheme.drawVertexDot(gfx, mp[0], mp[1], 3.0F, StarfallCelesTheme.ACCENT);
             }
         }
         for (RadarConvoy cv : radarConvoys) {
             int[] mp = worldToMap(cv.x(), cv.z(), mapX, mapY, mapSize, bounds);
-            int cCol = "HALTED_SOS".equals(cv.state()) ? 0xFFFF6A5A : 0xFFFFFFFF;
-            gfx.fill(mp[0] - 2, mp[1] - 2, mp[0] + 2, mp[1] + 2, cCol);
+            int cCol = "HALTED_SOS".equals(cv.state()) ? StarfallCelesTheme.RED : 0xFFFFFFFF;
+            StarfallCelesTheme.drawVertexDot(gfx, mp[0], mp[1], 3.2F, cCol);
         }
 
-        StarfallCelesTheme.drawOutline(gfx, mapX, mapY, mapSize, mapSize, StarfallCelesTheme.STEEL_BRIGHT);
-        StarfallCelesTheme.drawCornerBrackets(gfx, mapX, mapY, mapSize, mapSize, 8, StarfallCelesTheme.AMBER);
-
-        // Map legend footer
-        String legend = (phase == 0)
-                ? "§a■HQ(" + hqMode + ") §c■敵堡 §b■友哨 §a■礦哨 §3~水 §b~冰 §6~熔岩"
-                : "§b■友哨 §a■礦哨 §c■敵哨 §e■斷橋閃爍 §f●車隊 §7[點擊路段拓寬]";
-        gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, legend, mapSize + 10),
+        StarfallCelesTheme.drawCornerBrackets(gfx, mapX, mapY, mapSize, mapSize, 8, StarfallCelesTheme.ACCENT);
+        String legend = "■金柱:HQ  ■藍柱:友哨  ■綠柱:礦哨  ■紅柱:敵主堡  [點道路拓寬 Lv1→3]";
+        gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, legend, mapSize + 6),
                 mapX, mapY + mapSize + 5, StarfallCelesTheme.TEXT, false);
     }
 
-    private void renderRightColumnInfo(GuiGraphics gfx, int px, int py, int pw, int ph, int ctrlX) {
-        int ctrlW = Math.max(120, (px + pw - 10) - ctrlX);
+    private void renderRightStreamInfo(GuiGraphics gfx, int fx, int fy, int fw, int fh, int ctrlX) {
+        int ctrlW = Math.max(124, (fx + fw - 8) - ctrlX);
         int liveCd = liveCooldownTicks();
 
         if (phase == 0) {
             String lockLine = liveCd > 0
-                    ? String.format("§e🔒 %s 鎖定冷卻 (%.1fs)", lockHolderName.isEmpty() ? "隊友" : lockHolderName, liveCd / 20.0)
-                    : "§a🔓 沙盤就緒 (10s 協作鎖・免費重骰)";
-            gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, lockLine, ctrlW),
-                    ctrlX, py + 32, StarfallCelesTheme.TEXT_BRIGHT, false);
-            gfx.drawString(this.font, "戰役規模 (" + radarNodes.size() + " 哨站)：",
-                    ctrlX, py + 42, StarfallCelesTheme.GRAY, false);
-            gfx.drawString(this.font, "難度設定：",
-                    ctrlX, py + 74, StarfallCelesTheme.GRAY, false);
-            gfx.drawString(this.font, "Phase 0 三階重骰：",
-                    ctrlX, py + 126, StarfallCelesTheme.GRAY, false);
-            String modeDesc = switch (hqMode) {
-                case "sea" -> "HQ 模式: 海上鋼鐵航母 (sea)";
-                case "mountain" -> "HQ 模式: 山地階梯擋土牆 (mountain)";
-                default -> "HQ 模式: 平原基地 (plains)";
-            };
-            gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, modeDesc, ctrlW),
-                    ctrlX, py + ph - 50, StarfallCelesTheme.CYAN_INFO, false);
-        } else {
-            // Phase 1 info card above action strip
-            int cardY = py + 32;
-            int cardH = 78;
-            gfx.fill(ctrlX, cardY, ctrlX + ctrlW, cardY + cardH, StarfallCelesTheme.SURFACE);
-            StarfallCelesTheme.drawOutline(gfx, ctrlX, cardY, ctrlW, cardH, StarfallCelesTheme.STEEL_BORDER);
+                    ? String.format("協作鎖冷卻 %.1fs (%s)", liveCd / 20.0, lockHolderName.isEmpty() ? "隊友" : lockHolderName)
+                    : "Phase 0 沙盤就緒（10s 協作鎖・免費重骰）";
+            gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, lockLine, ctrlW),
+                    ctrlX, fy + 28, StarfallCelesTheme.ACCENT, false);
+            gfx.drawString(this.font, "戰區規模 (" + radarNodes.size() + " 哨站)：", ctrlX, fy + 39, StarfallCelesTheme.GRAY, false);
+            gfx.drawString(this.font, "戰役難度：", ctrlX, fy + 70, StarfallCelesTheme.GRAY, false);
+            gfx.drawString(this.font, "三階地形與路線重骰：", ctrlX, fy + 120, StarfallCelesTheme.GRAY, false);
+            return;
+        }
 
-            String lockNote = liveCd > 0
-                    ? String.format("§e冷卻 %.1fs (%s)", liveCd / 20.0, lockHolderName)
-                    : "§a操作就緒";
-            gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
-                    "總破損: " + damagedCoords.size() + " 處 | " + lockNote, ctrlW - 10),
-                    ctrlX + 5, cardY + 5, StarfallCelesTheme.TEXT_BRIGHT, false);
+        if (activeTab == 0) {
+            int cardY = fy + 46;
+            int cardH = 72;
+            gfx.fill(ctrlX, cardY, ctrlX + ctrlW, cardY + cardH, 0x4A071521);
+            StarfallCelesTheme.drawCornerBrackets(gfx, ctrlX, cardY, ctrlW, cardH, 6, StarfallCelesTheme.CYAN_INFO);
+
+            gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font,
+                    "總破損點: " + damagedCoords.size() + " 處  |  綠標礦哨與車隊路網", ctrlW - 10),
+                    ctrlX + 5, cardY + 6, StarfallCelesTheme.TEXT_BRIGHT, false);
 
             if (selectedEdgeKey.isEmpty()) {
-                gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
-                        "請點擊左側地圖上的道路線段", ctrlW - 10),
-                        ctrlX + 5, cardY + 20, StarfallCelesTheme.AMBER, false);
-                gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
-                        "以進行遠端拓寬或檢視報修座標。", ctrlW - 10),
-                        ctrlX + 5, cardY + 33, StarfallCelesTheme.GRAY, false);
+                gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, "點擊左側沙盤公路線段", ctrlW - 10),
+                        ctrlX + 5, cardY + 22, StarfallCelesTheme.ACCENT, false);
+                gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, "可執行 3D 公路 Lv1→Lv3 拓寬", ctrlW - 10),
+                        ctrlX + 5, cardY + 35, StarfallCelesTheme.GRAY, false);
             } else {
-                String segStatus = selectedEdgeSevered ? "§c中斷/破損" : "§a暢通";
-                gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
-                        "路段: " + selectedEdgeKey + " (Lv" + selectedEdgeLv + ") " + segStatus, ctrlW - 10),
-                        ctrlX + 5, cardY + 19, StarfallCelesTheme.CYAN_INFO, false);
-                gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
-                        "耐久: " + selectedEdgeHp + "% | 戰線: " + selectedEdgeLane, ctrlW - 10),
-                        ctrlX + 5, cardY + 32, StarfallCelesTheme.TEXT, false);
+                String st = selectedEdgeSevered ? "斷裂待修" : "暢通";
+                gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font,
+                        "路段 " + selectedEdgeKey + " [Lv" + selectedEdgeLv + "/3] (" + st + ")", ctrlW - 10),
+                        ctrlX + 5, cardY + 21, StarfallCelesTheme.CYAN_INFO, false);
+                gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font,
+                        "路面耐久 " + selectedEdgeHp + "%  |  戰線 " + selectedEdgeLane, ctrlW - 10),
+                        ctrlX + 5, cardY + 34, StarfallCelesTheme.TEXT, false);
                 if (!inspectedCoordsText.isEmpty()) {
-                    gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
-                            "報修: " + inspectedCoordsText, ctrlW - 10),
-                            ctrlX + 5, cardY + 46, StarfallCelesTheme.AMBER, false);
+                    gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font,
+                            "座標: " + inspectedCoordsText, ctrlW - 10),
+                            ctrlX + 5, cardY + 48, StarfallCelesTheme.ACCENT, false);
                 }
             }
             if (!selectedNodeCode.isEmpty()) {
-                gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font,
-                        "選中節點: " + selectedNodeCode, ctrlW - 10),
-                        ctrlX + 5, cardY + 61, StarfallCelesTheme.GREEN, false);
+                gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font,
+                        "鎖定光柱節點: " + selectedNodeCode, ctrlW - 10),
+                        ctrlX + 5, cardY + 59, StarfallCelesTheme.GREEN, false);
             }
-        }
-    }
-
-    private void renderOpsAndTechHeader(GuiGraphics gfx, int px, int py, int pw, int ph) {
-        if (opsSubTab == 0) {
-            StarfallHoloNetwork.SyncTelemetryPayload tel = StarfallHudClient.getCachedTelemetry();
-            int day = tel != null ? tel.day() : 1;
-            int opFriendly = tel != null ? tel.outpostsFriendly() : outpostCount;
-            int opTotal = tel != null ? tel.outpostsTotal() : Math.max(3, opFriendly);
-
-            int cardTop = py + 52;
-            int cardH = 54;
-            int cardX = px + 12;
-            int cardW = pw - 24;
-            gfx.fill(cardX, cardTop, cardX + cardW, cardTop + cardH, StarfallCelesTheme.SURFACE);
-            StarfallCelesTheme.drawOutline(gfx, cardX, cardTop, cardW, cardH, StarfallCelesTheme.STEEL_BORDER);
-            String line1 = "Day " + day + " | 主基地 Lv" + hqLevel + " | 前哨 " + opFriendly + "/" + opTotal
-                    + " | 銅幣 " + StarfallHudClient.formatCoins(copper);
-            String line2 = "敵堡外盾: " + (citadelBarrierDown ? "已解除" : "封鎖中")
-                    + " | 護盾塔: " + citadelShields + " 座"
-                    + (overdriveCooldownSec > 0 ? (" | 超載冷卻 " + overdriveCooldownSec + "s") : "");
-            gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, line1, cardW - 16),
-                    cardX + 8, cardTop + 6, StarfallCelesTheme.TEXT_BRIGHT, false);
-            gfx.drawString(this.font, StarfallHudClient.trimToWidth(this.font, line2, cardW - 16),
-                    cardX + 8, cardTop + 19, StarfallCelesTheme.ACCENT, false);
-
-            int subY = cardTop + cardH - 18;
-            int subGap = 5;
-            int subW = (cardW - 16 - subGap * 3) / 4;
-            String[] sysNames = {"電網 Lv" + powerLv, "砲塔 Lv" + turretLv, "MFFS Lv" + mffsLv, "AE2 Lv" + ae2Lv};
-            int[] sysCols = {StarfallCelesTheme.GREEN, StarfallCelesTheme.ACCENT, StarfallCelesTheme.CYAN_INFO, StarfallCelesTheme.AMBER};
-            for (int i = 0; i < 4; i++) {
-                int sx = cardX + 8 + i * (subW + subGap);
-                gfx.fill(sx, subY, sx + subW, subY + 14, StarfallCelesTheme.CARD_BG);
-                gfx.drawCenteredString(this.font, StarfallHudClient.trimToWidth(this.font, sysNames[i], subW - 4), sx + subW / 2, subY + 3, sysCols[i]);
-            }
-
-            int ctrlTop = py + 116;
-            int leftColW = (pw - 30) / 2;
-            int rightColX = px + 12 + leftColW + 6;
-            gfx.drawString(this.font, "後勤車隊作戰模式：", px + 12, ctrlTop + 2, StarfallCelesTheme.GRAY, false);
-            gfx.drawString(this.font, "基地環境人員上限 (" + ambientCrewCap + " 名)：", rightColX, ctrlTop + 2, StarfallCelesTheme.GRAY, false);
+        } else if (activeTab == 1) {
+            gfx.drawString(this.font, "四項全域戰略科技矩陣 (" + unlockedTechs.size() + "/4)：",
+                    ctrlX, fy + 45, StarfallCelesTheme.ACCENT, false);
         } else {
-            gfx.drawString(this.font, "已解鎖科技項目：" + unlockedTechs.size() + " / 4",
-                    px + 12, py + ph - 18, StarfallCelesTheme.CYAN_INFO, false);
-        }
-    }
-
-    private static void drawSegmentLine(GuiGraphics gfx, int x0, int y0, int x1, int y1, int argb, int thickness, boolean dashed) {
-        int dx = x1 - x0;
-        int dy = y1 - y0;
-        int steps = Math.max(1, Math.max(Math.abs(dx), Math.abs(dy)));
-        int half = thickness / 2;
-        for (int i = 0; i <= steps; i++) {
-            if (dashed && ((i / 3) & 1) == 1) continue;
-            int x = x0 + (dx * i) / steps;
-            int y = y0 + (dy * i) / steps;
-            gfx.fill(x - half, y - half, x - half + thickness, y - half + thickness, argb);
+            gfx.drawString(this.font, StarfallCelesTheme.trimToFit(this.font,
+                    "敵堡外盾: " + (citadelBarrierDown ? "已解除" : "封鎖") + " | 內盾塔: " + citadelShields + " 座", ctrlW),
+                    ctrlX, fy + 45, StarfallCelesTheme.CYAN_INFO, false);
         }
     }
 

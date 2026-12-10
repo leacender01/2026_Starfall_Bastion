@@ -1,0 +1,106 @@
+{
+  "_schema_guide": {
+    "purpose": "CHIRAL-ECHO (全境封鎖 ECHO 3D爆炸點雲 × 死亡擱淺 Bridges 立體光柱與無框絲線) 視覺色票與各面板尺寸設定檔。修改後於遊戲內按 F3+T 即可免重啟即時熱重載。",
+    "color_format": "#AARRGGBB 或 #RRGGBB 十六進位色碼（例如 #FF9A3A、#F5101318）。請保持高對比度（文字與深色底至少 4.5:1）。",
+    "layout_notes": "所有像素數值皆為 Minecraft GUI 邏輯像素（會受遊戲 GUI Scale 影響）。建議保留足夠安全邊距以兼容 Scale 2 與 Scale 3。"
+  },
+  "colors": {
+    "bg_backdrop": "#5203080D",
+    "chassis_outer": "#00000000",
+    "chassis_bg": "#C805101A",
+    "surface": "#D9081622",
+    "card_bg": "#8C091926",
+    "card_dim": "#5906111B",
+    "card_hover": "#590D2234",
+    "steel_border": "#4767E8F9",
+    "steel_bright": "#FF38BDF8",
+    "hud_box_bg": "#B8040C14",
+    "accent": "#FFFACC15",
+    "accent_2": "#FFFB923C",
+    "copper": "#FFFACC15",
+    "text": "#FFD6E8F5",
+    "text_bright": "#FFF8FAFC",
+    "gray": "#FF94AEBF",
+    "green": "#FF2DD4BF",
+    "red": "#FFFB7185",
+    "amber": "#FFFACC15",
+    "cyan_info": "#FF38BDF8"
+  },
+  "layouts": {
+    "global": {
+      "corner_bracket_len": 12,
+      "pill_height": 11,
+      "header_bar_height": 24,
+      "footer_height": 26
+    },
+    "hud": {
+      "scale": 1.0,
+      "margin_x": 8,
+      "margin_y": 8,
+      "box_width": 220,
+      "compact_mode": false,
+      "show_tutorial_hint": true
+    },
+    "ticker": {
+      "height": 14,
+      "margin_top": 4,
+      "speed_px_per_sec": 68,
+      "max_items": 8,
+      "show_alert_badge": true
+    },
+    "control_terminal": {
+      "panel_w": 496,
+      "panel_h": 328,
+      "tab_max_w": 56,
+      "tab_min_w": 42,
+      "tab_gap": 4,
+      "card_gap": 6,
+      "close_w": 84,
+      "show_tutorials_tab": true
+    },
+    "sand_table": {
+      "panel_w": 540,
+      "panel_h": 332,
+      "sidebar_w": 206,
+      "header_h": 24,
+      "footer_h": 26
+    },
+    "esc_settings": {
+      "panel_w": 410,
+      "panel_h": 266,
+      "btn_w": 182,
+      "btn_h": 20,
+      "row_gap": 24
+    },
+    "shops": {
+      "buy_panel_w": 520,
+      "buy_panel_h": 328,
+      "outpost_panel_w": 420,
+      "outpost_panel_h": 292,
+      "quartermaster_panel_w": 400,
+      "quartermaster_panel_h": 264,
+      "garage_panel_w": 420,
+      "garage_panel_h": 276,
+      "armory_panel_w": 420,
+      "armory_panel_h": 276
+    },
+    "pickers": {
+      "airdrop_panel_w": 380,
+      "airdrop_panel_h": 236,
+      "wall_panel_w": 380,
+      "wall_panel_h": 270,
+      "tactical_phone_w": 380,
+      "tactical_phone_h": 252,
+      "tp_map_w": 480,
+      "tp_map_h": 328
+    },
+    "overlays": {
+      "downed_panel_w": 280,
+      "downed_panel_h": 116,
+      "mvp_panel_w": 430,
+      "mvp_panel_h": 260,
+      "radial_outer_r": 92,
+      "radial_inner_r": 48
+    }
+  }
+}

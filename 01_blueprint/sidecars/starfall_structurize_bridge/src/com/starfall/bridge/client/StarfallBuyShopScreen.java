@@ -21,7 +21,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** CS-style tactical grid Buy Menu replacing cluttered villager trade slots & player inventory UI. */
+/**
+ * S05 8-Officer Chiral Floating Print Procurement Shelf (StarfallBuyShopScreen).
+ *
+ * <p>Preserves all public hooks (StarfallBuyShopScreen(SyncShopCatalogPayload), registerClient,
+ * openOrUpdate, updateCatalog, isPauseScreen, renderBackground, render, mouseScrolled, mouseClicked,
+ * keyPressed) while clamping strictly within <= 604 x 322 for GUI Scale 3 and rendering EVERY
+ * catalog item inside a mandatory 34x34 Chiral Gold Floating Item Shelf (drawChiralItemShelf).
+ */
 public final class StarfallBuyShopScreen extends Screen {
     private static final int COLS = 2;
     private static final int VISIBLE_ROWS = 4;
@@ -29,10 +36,10 @@ public final class StarfallBuyShopScreen extends Screen {
 
     static {
         AMMO_SHORT.put("9mm", "9mm");
-        AMMO_SHORT.put("45acp", ".45ACP");
+        AMMO_SHORT.put("45acp", ".45");
         AMMO_SHORT.put("556x45", "5.56");
         AMMO_SHORT.put("762x39", "7.62");
-        AMMO_SHORT.put("762x54", "7.62x54");
+        AMMO_SHORT.put("762x54", "54R");
         AMMO_SHORT.put("308", ".308");
         AMMO_SHORT.put("12g", "12G");
         AMMO_SHORT.put("rpg_rocket", "RPG");
@@ -49,8 +56,17 @@ public final class StarfallBuyShopScreen extends Screen {
     private long lastClickSentMs = 0L;
 
     public StarfallBuyShopScreen(SyncShopCatalogPayload initial) {
-        super(Component.literal("軍需戰術採購"));
+        super(Component.literal("開羅爾懸浮列印軍需採購架"));
         this.catalog = initial;
+    }
+
+    public StarfallBuyShopScreen(BlockPos pos, String json) {
+        super(Component.literal("開羅爾懸浮列印軍需採購架"));
+        this.catalog = null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.player != null) {
+            sendShopAction(mc, "open_tab", "{\"catId\":\"qm_ammo\"}");
+        }
     }
 
     public static void registerClient() {
@@ -103,15 +119,16 @@ public final class StarfallBuyShopScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        // Keep backdrop sharp without blur shader
+        // Intentional no-op: disables MC 1.21.1 Gaussian menu blur
     }
 
     @Override
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        int panelW = Math.min(560, this.width - 16);
-        int panelH = Math.min(404, this.height - 14);
-        int left = (this.width - panelW) / 2;
-        int top = (this.height - panelH) / 2;
+        StarfallCelesTheme.applyFromUiContent();
+        int fieldW = StarfallCelesTheme.clampOpenFieldWidth(this.width, 592);
+        int fieldH = StarfallCelesTheme.clampOpenFieldHeight(this.height, 318);
+        int left = (this.width - fieldW) / 2;
+        int top = (this.height - fieldH) / 2;
 
         hoveredOfferIdx = -1;
         hoveredTabIdx = -1;
@@ -119,137 +136,86 @@ public final class StarfallBuyShopScreen extends Screen {
         hoveredClose = false;
         hoveredIconStack = ItemStack.EMPTY;
 
-        // CelesTech OS Industrial Gunmetal Chassis + Amber-Orange Tactical Accents
-        gg.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
-        StarfallCelesTheme.drawChassis(gg, left, top, panelW, panelH, StarfallCelesTheme.ACCENT);
-
-        // Header strip
-        StarfallCelesTheme.drawHeaderBar(gg, left, top, panelW, 28, StarfallCelesTheme.ACCENT, false);
-
-        // Close button, bag slots pill, and Point Q [F1] Auto-Buy button on header right
-        boolean narrowHeader = (panelW < 460);
-        int closeW = narrowHeader ? 36 : 44;
-        int closeX = left + panelW - closeW - 8;
-        int closeY = top + 5;
-        hoveredClose = (mouseX >= closeX && mouseX < closeX + closeW && mouseY >= closeY && mouseY < closeY + 18);
-        gg.fill(closeX, closeY, closeX + closeW, closeY + 18, hoveredClose ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
-        drawOutline(gg, closeX, closeY, closeW, 18, StarfallCelesTheme.STEEL_BRIGHT);
-        gg.drawCenteredString(this.font, "關閉", closeX + closeW / 2, closeY + 5, StarfallCelesTheme.TEXT_BRIGHT);
-
-        int freeSlots = catalog != null ? catalog.freeSlots() : 36;
-        String bagTxt = freeSlots <= 0 ? "滿(0)" : ("空位:" + freeSlots);
-        int bagAccent = freeSlots <= 0 ? StarfallCelesTheme.RED : (freeSlots <= 3 ? StarfallCelesTheme.AMBER : StarfallCelesTheme.GREEN);
-        int bagW = Math.max(narrowHeader ? 52 : 66, this.font.width(bagTxt) + 10);
-        int bagX = closeX - bagW - 5;
-        gg.fill(bagX, closeY, bagX + bagW, closeY + 18, StarfallCelesTheme.CARD_DIM);
-        drawOutline(gg, bagX, closeY, bagW, 18, bagAccent);
-        gg.drawCenteredString(this.font, bagTxt, bagX + bagW / 2, closeY + 5, bagAccent);
-
-        String autoTxt = narrowHeader ? "[F1] 補彈" : "[F1] 一鍵補彈+板";
-        int autoW = Math.max(narrowHeader ? 62 : 92, this.font.width(autoTxt) + 10);
-        int autoX = bagX - autoW - 5;
-        hoveredAutoBuy = (mouseX >= autoX && mouseX < autoX + autoW && mouseY >= closeY && mouseY < closeY + 18);
-        gg.fill(autoX, closeY, autoX + autoW, closeY + 18, hoveredAutoBuy ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG);
-        drawOutline(gg, autoX, closeY, autoW, 18, hoveredAutoBuy ? StarfallCelesTheme.ACCENT_2 : StarfallCelesTheme.ACCENT);
-        gg.drawCenteredString(this.font, autoTxt, autoX + autoW / 2, closeY + 5, hoveredAutoBuy ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.ACCENT_2);
-
-        String titleStr = (catalog != null && !catalog.title().isEmpty()) ? catalog.title() : "§6§l[CS 戰術採購選單]";
-        gg.drawString(this.font, trimToFit(titleStr, Math.max(70, autoX - left - 16)), left + 10, top + 9, StarfallCelesTheme.TEXT_BRIGHT);
-
-        // Balance summary bar
-        int balY = top + 31;
-        gg.fill(left + 8, balY, left + panelW - 8, balY + 18, StarfallCelesTheme.SURFACE);
-        drawOutline(gg, left + 8, balY, panelW - 16, 18, StarfallCelesTheme.STEEL_BORDER);
-        String activeCat = catalog != null ? catalog.activeCat() : "";
-        String subBadge = null;
-        int subColor = StarfallCelesTheme.ACCENT;
-        if (activeCat.startsWith("outpost_spec_")) {
-            subBadge = "前哨升級";
-            subColor = StarfallCelesTheme.CYAN_INFO;
-        } else if (activeCat.startsWith("tur_")) {
-            subBadge = "砲塔系統";
-            subColor = StarfallCelesTheme.ACCENT;
-        } else if (activeCat.endsWith("_implants")) {
-            subBadge = "義體強化";
-            subColor = StarfallCelesTheme.GREEN;
-        }
-        int subBadgeW = 0;
-        if (subBadge != null) {
-            subBadgeW = StarfallCelesTheme.drawPillBadge(gg, this.font, subBadge, left + panelW - 12, balY + 3, subColor, subColor) + 8;
-        }
-        long pCoins = catalog != null ? catalog.personalCopper() : StarfallHudClient.getPersonalCopper();
         long tCoins = catalog != null ? catalog.teamCopper() : StarfallHudClient.getTeamCopper();
-        String balLine = "§6💰 個人資金：§e" + StarfallHudClient.formatCoins(pCoins)
-                + "   §7|   §6🏦 團隊金庫：§f" + StarfallHudClient.formatCoins(tCoins)
-                + "   §7|   §a[左鍵] 買1組  §e[Shift+左鍵] 買5組";
-        gg.drawString(this.font, trimToFit(balLine, Math.max(80, panelW - 24 - subBadgeW)), left + 13, balY + 5, StarfallCelesTheme.TEXT_BRIGHT);
+        int freeSlots = catalog != null ? catalog.freeSlots() : 36;
+        String rawTitle = (catalog != null && !catalog.title().isEmpty())
+                ? catalog.title() : "開羅爾列印採購架 (統一金庫 + AE2 自動扣料)";
 
-        // CS Category Tabs bar (1..4)
-        int tabY = balY + 21;
-        int tabH = 20;
+        gg.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
+        StarfallCelesTheme.drawChiralSpatialField(
+                gg, this.font,
+                left, top, fieldW, fieldH,
+                "S05", rawTitle,
+                "統一金庫 " + StarfallHudClient.formatCoins(tCoins) + " | 空位:" + freeSlots,
+                StarfallCelesTheme.ACCENT, false
+        );
+
+        int closeX = left + fieldW - 22;
+        int closeY = top + 3;
+        hoveredClose = mouseX >= closeX && mouseX <= closeX + 18 && mouseY >= closeY && mouseY <= closeY + 16;
+        StarfallCelesTheme.drawStrandButton(gg, this.font, closeX, closeY, 18, 16, "✕", StarfallCelesTheme.RED, hoveredClose, true);
+
+        // Top action & frameless Strand Tabs bar
+        int tabY = top + 25;
+        int autoW = 104;
+        int autoX = left + fieldW - autoW - 8;
+        hoveredAutoBuy = mouseX >= autoX && mouseX <= autoX + autoW && mouseY >= tabY && mouseY <= tabY + 16;
+        StarfallCelesTheme.drawStrandButton(gg, this.font, autoX, tabY, autoW, 16,
+                "[F1] 智能補彈+板", StarfallCelesTheme.ACCENT_2, hoveredAutoBuy, true);
+
+        String activeCat = catalog != null ? catalog.activeCat() : "";
         List<ShopTabEntry> tabs = tabList();
         if (!tabs.isEmpty()) {
-            int gap = 5;
-            int tabAreaW = panelW - 16;
+            int gap = 4;
+            int tabAreaW = Math.max(120, autoX - (left + 8) - 6);
             int tabW = (tabAreaW - gap * Math.max(0, tabs.size() - 1)) / tabs.size();
             for (int i = 0; i < tabs.size(); i++) {
                 ShopTabEntry tab = tabs.get(i);
                 int tx0 = left + 8 + i * (tabW + gap);
                 boolean active = tab.catId().equalsIgnoreCase(activeCat);
-                boolean hov = (mouseX >= tx0 && mouseX < tx0 + tabW && mouseY >= tabY && mouseY < tabY + tabH);
+                boolean hov = (mouseX >= tx0 && mouseX < tx0 + tabW && mouseY >= tabY && mouseY < tabY + 16);
                 if (hov) hoveredTabIdx = i;
-                int bg = active ? StarfallCelesTheme.CARD_HOVER : (hov ? StarfallCelesTheme.CARD_BG : StarfallCelesTheme.SURFACE);
-                int brd = active ? StarfallCelesTheme.ACCENT : (hov ? StarfallCelesTheme.STEEL_BRIGHT : StarfallCelesTheme.STEEL_BORDER);
-                gg.fill(tx0, tabY, tx0 + tabW, tabY + tabH, bg);
-                drawOutline(gg, tx0, tabY, tabW, tabH, brd);
-                if (active) gg.fill(tx0, tabY, tx0 + tabW, tabY + 2, StarfallCelesTheme.ACCENT_2);
-                String tLbl = "[" + (i + 1) + "] " + tab.label();
-                gg.drawCenteredString(this.font, trimToFit(tLbl, tabW - 8), tx0 + tabW / 2, tabY + 6, active ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.TEXT);
+                StarfallCelesTheme.drawStrandTab(gg, this.font, tx0, tabY, tabW, 16,
+                        "[" + (i + 1) + "] " + tab.label(), StarfallCelesTheme.ACCENT, active, hov);
             }
         }
 
-        // Virtual Ammo or Public Shared Resource Strip at bottom of Shop
-        boolean showAmmoStrip = "qm_ammo".equalsIgnoreCase(activeCat) || "ha_ammo".equalsIgnoreCase(activeCat);
         List<ShopOfferEntry> offers = offerList();
         int totalRows = (offers.size() + COLS - 1) / COLS;
         int maxScroll = Math.max(0, totalRows - VISIBLE_ROWS);
         if (scrollRows > maxScroll) scrollRows = maxScroll;
 
-        int footerH = (maxScroll > 0) ? 58 : 48;
-        int gridTop = tabY + (tabs.isEmpty() ? 2 : tabH + 5);
-        int gridBottom = top + panelH - footerH - 4;
-        int gridH = Math.max(120, gridBottom - gridTop);
+        int gridTop = tabY + 20;
+        int footBarY = top + fieldH - 16;
+        int ammoY = footBarY - 16;
+        int gridBottom = ammoY - 4;
+        int gridH = Math.max(168, gridBottom - gridTop);
 
         int gapX = 8;
-        int gapY = (gridH < 210) ? 4 : 6;
-        int cardW = (panelW - 16 - gapX) / COLS;
-        int cardH = Math.max(38, (gridH - gapY * (VISIBLE_ROWS - 1)) / VISIBLE_ROWS);
+        int gapY = 4;
+        int cardW = (fieldW - 16 - gapX) / COLS;
+        int cardH = Math.max(40, (gridH - gapY * (VISIBLE_ROWS - 1)) / VISIBLE_ROWS);
 
         int startIdx = scrollRows * COLS;
         int endIdx = Math.min(offers.size(), startIdx + COLS * VISIBLE_ROWS);
         ShopOfferEntry hoveredOffer = null;
 
         if (offers.isEmpty()) {
-            int ecX = left + 16;
-            int ecY = gridTop + 10;
-            int ecW = panelW - 32;
-            int ecH = Math.min(180, Math.max(96, gridH - 20));
-            gg.fill(ecX, ecY, ecX + ecW, ecY + ecH, StarfallCelesTheme.CARD_BG);
-            drawOutline(gg, ecX, ecY, ecW, ecH, StarfallCelesTheme.AMBER);
-            StarfallCelesTheme.drawCornerBrackets(gg, ecX, ecY, ecW, ecH, 7, StarfallCelesTheme.AMBER);
-            gg.fill(ecX, ecY, ecX + 3, ecY + ecH, StarfallCelesTheme.AMBER);
-            gg.drawCenteredString(this.font, "§e⚠ 此分頁目前沒有可購買項目", ecX + ecW / 2, ecY + 14, StarfallCelesTheme.AMBER);
+            int ecX = left + 12;
+            int ecY = gridTop + 8;
+            int ecW = fieldW - 24;
+            int ecH = Math.max(96, gridH - 16);
+            gg.fill(ecX, ecY, ecX + ecW, ecY + ecH, 0x4A071521);
+            StarfallCelesTheme.drawCornerBrackets(gg, ecX, ecY, ecW, ecH, 8, StarfallCelesTheme.ACCENT);
+            gg.drawCenteredString(this.font, "此軍官列印分頁目前尚無可採購項目", ecX + ecW / 2, ecY + 14, StarfallCelesTheme.ACCENT);
 
             String rawHint = (catalog != null && catalog.emptyHint() != null && !catalog.emptyHint().isEmpty())
                     ? catalog.emptyHint()
-                    : "§f請先提升基地或軍需站等級；可點擊上方 [1]~[4] 切換分頁或查看各分區終端機。";
-            List<FormattedCharSequence> wrapped = this.font.split(Component.literal(rawHint), Math.max(120, ecW - 32));
-            int lineY = ecY + 36;
-            int maxLines = Math.max(1, (ecH - 64) / 12);
-            for (int li = 0; li < Math.min(maxLines, wrapped.size()); li++) {
-                gg.drawString(this.font, wrapped.get(li), ecX + 16, lineY + li * 12, StarfallCelesTheme.TEXT);
+                    : "請先於現場升階對應設施大樓，或按數字鍵 [1]~[4] 切換軍需分頁。";
+            List<FormattedCharSequence> wrapped = this.font.split(Component.literal(rawHint), Math.max(120, ecW - 24));
+            for (int li = 0; li < Math.min(3, wrapped.size()); li++) {
+                gg.drawString(this.font, wrapped.get(li), ecX + 12, ecY + 34 + li * 12, StarfallCelesTheme.TEXT, false);
             }
-            gg.drawCenteredString(this.font, "§7[1]~[4] 切換分頁  |  [ESC / 右鍵] 關閉", ecX + ecW / 2, ecY + ecH - 18, StarfallCelesTheme.GRAY);
         }
 
         for (int idx = startIdx; idx < endIdx; idx++) {
@@ -266,7 +232,7 @@ public final class StarfallBuyShopScreen extends Screen {
                 hoveredOffer = o;
             }
 
-            boolean enoughCoins = (pCoins >= o.copperCost());
+            boolean enoughCoins = (tCoins >= o.copperCost());
             boolean needM1 = o.buyMat1() != null && !o.buyMat1().isEmpty();
             boolean needM2 = o.buyMat2() != null && !o.buyMat2().isEmpty();
             boolean enoughM1 = !needM1 || (o.ownedMat1() >= o.buyMat1().getCount());
@@ -274,74 +240,44 @@ public final class StarfallBuyShopScreen extends Screen {
             boolean spaceOk = o.isVirtualAmmo() || o.isInstantUpgrade() || o.canFitBag();
             boolean buyable = enoughCoins && enoughM1 && enoughM2 && spaceOk;
 
-            int accent;
-            String badgeTxt;
-            String statusText;
-            if (!spaceOk) {
-                accent = StarfallCelesTheme.RED;
-                badgeTxt = "背包已滿";
-                statusText = "§c背包已滿（免扣款護欄）";
-            } else if (!enoughCoins) {
-                accent = StarfallCelesTheme.RED;
-                badgeTxt = "餘額不足";
-                statusText = "§c資金不足";
-            } else if (!enoughM1 || !enoughM2) {
-                accent = StarfallCelesTheme.AMBER;
-                badgeTxt = "缺材料";
-                statusText = "§e缺少升級材料";
-            } else if (o.isVirtualAmmo()) {
-                accent = StarfallCelesTheme.ACCENT;
-                badgeTxt = "免格入庫";
-                statusText = "§6點擊購買・直入虛擬彈藥庫";
-            } else if (o.isInstantUpgrade()) {
-                accent = StarfallCelesTheme.ACCENT_2;
-                badgeTxt = "一鍵升級";
-                statusText = "§e點擊執行即時升級";
-            } else {
-                accent = StarfallCelesTheme.GREEN;
-                badgeTxt = "可購買";
-                statusText = "§a點擊購買入背包";
-            }
+            int accent = !spaceOk || !enoughCoins ? StarfallCelesTheme.RED
+                    : (!enoughM1 || !enoughM2 ? StarfallCelesTheme.ACCENT
+                    : (o.isVirtualAmmo() ? StarfallCelesTheme.ACCENT : StarfallCelesTheme.GREEN));
+            String badgeTxt = !spaceOk ? "滿格"
+                    : (!enoughCoins ? "缺幣"
+                    : (!enoughM1 || !enoughM2 ? "缺料"
+                    : (o.isVirtualAmmo() ? "免格彈池" : (Screen.hasShiftDown() && !o.isInstantUpgrade() ? "列印×5" : "可列印"))));
 
-            int bg = hov
-                    ? (buyable ? StarfallCelesTheme.CARD_HOVER : 0xFF23161B)
-                    : (buyable ? StarfallCelesTheme.CARD_BG : StarfallCelesTheme.CARD_DIM);
-            int brd = hov ? accent : StarfallCelesTheme.STEEL_BORDER;
+            int bg = hov ? (buyable ? 0x6410263A : 0x55261117) : (buyable ? 0x38081724 : 0x26050E17);
+            int lineCol = hov ? accent : StarfallCelesTheme.withAlpha(accent, 115);
             gg.fill(cx0, cy0, cx0 + cardW, cy0 + cardH, bg);
-            drawOutline(gg, cx0, cy0, cardW, cardH, brd);
-            gg.fill(cx0, cy0, cx0 + 3, cy0 + cardH, accent);
-            if (hov) {
-                StarfallCelesTheme.drawCornerBrackets(gg, cx0, cy0, cardW, cardH, 6, accent);
+            gg.fill(cx0, cy0, cx0 + cardW, cy0 + 1, lineCol);
+            gg.fill(cx0, cy0 + cardH - 1, cx0 + cardW, cy0 + cardH, lineCol);
+
+            // Mandatory 34x34 Chiral Gold Floating Item Shelf (gg.renderItem + gg.renderItemDecorations inside)
+            int shelfX = cx0 + 4;
+            int shelfY = cy0 + Math.max(2, (cardH - 34) / 2);
+            int stackCnt = (o.sellStack() != null) ? o.sellStack().getCount() : 1;
+            String countOverride = stackCnt > 1 ? String.valueOf(stackCnt) : "";
+            StarfallCelesTheme.drawChiralItemShelf(gg, this.font, shelfX, shelfY, o.sellStack(), countOverride, hov, false);
+            if (o.sellStack() != null && !o.sellStack().isEmpty()
+                    && mouseX >= shelfX && mouseX <= shelfX + 34 && mouseY >= shelfY && mouseY <= shelfY + 34) {
+                hoveredIconStack = o.sellStack();
             }
 
-            // 20x20 Framed ItemStack icon (suppress overlapping stack text since title includes ×count)
-            int iconX = cx0 + 9;
-            int iconY = cy0 + Math.max(4, (cardH - 16) / 2);
-            gg.fill(iconX - 2, iconY - 2, iconX + 18, iconY + 18, StarfallCelesTheme.SURFACE);
-            drawOutline(gg, iconX - 2, iconY - 2, 20, 20, (0x88000000) | (accent & 0xFFFFFF));
-            if (o.sellStack() != null && !o.sellStack().isEmpty()) {
-                gg.renderItem(o.sellStack(), iconX, iconY);
-                gg.renderItemDecorations(this.font, o.sellStack(), iconX, iconY, "");
-                if (mouseX >= iconX - 2 && mouseX < iconX + 18 && mouseY >= iconY - 2 && mouseY < iconY + 18) {
-                    hoveredIconStack = o.sellStack();
-                }
-            }
-
-            // Right-aligned status pill + trimmed title + price + guidance line + status line
-            int tx = cx0 + 34;
-            int maxTW = cardW - 40;
-            int nameRowY = (cardH < 48) ? (cy0 + 4) : (cy0 + 6);
-            int badgeW = StarfallCelesTheme.drawPillBadge(gg, this.font, badgeTxt, cx0 + cardW - 5, Math.max(cy0 + 3, nameRowY - 2), accent, accent);
-            int maxNameW = Math.max(40, maxTW - badgeW - 6);
+            int tx = cx0 + 43;
+            int maxTW = Math.max(40, cardW - 48);
+            int badgeW = StarfallCelesTheme.drawPillBadge(gg, this.font, badgeTxt, cx0 + cardW - 4, cy0 + 3, accent, accent);
             String nameStr = o.displayName();
-            if (o.sellStack() != null && o.sellStack().getCount() > 1 && !nameStr.contains("×")) {
-                nameStr = nameStr + " §7×" + o.sellStack().getCount();
+            if (stackCnt > 1 && !nameStr.contains("×")) {
+                nameStr = nameStr + " ×" + stackCnt;
             }
-            gg.drawString(this.font, trimToFit("§f" + nameStr, maxNameW), tx, nameRowY, buyable ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.GRAY);
+            gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, nameStr, Math.max(36, maxTW - badgeW - 6)),
+                    tx, cy0 + 4, buyable ? StarfallCelesTheme.TEXT_BRIGHT : StarfallCelesTheme.GRAY, false);
 
             StringBuilder priceSb = new StringBuilder();
             if (o.copperCost() > 0L) {
-                priceSb.append(enoughCoins ? "§a" : "§c").append(StarfallHudClient.formatCoins(o.copperCost()));
+                priceSb.append(enoughCoins ? "§a" : "§c").append(StarfallHudClient.formatCoins(o.copperCost())).append(" C");
             }
             if (needM1) {
                 if (priceSb.length() > 0) priceSb.append(" §7+ ");
@@ -357,53 +293,39 @@ public final class StarfallBuyShopScreen extends Screen {
                         .append("×").append(o.buyMat2().getCount())
                         .append("§7(").append(o.ownedMat2()).append(")");
             }
-            int priceRowY = (cardH < 48) ? (cy0 + 16) : (cy0 + 19);
-            gg.drawString(this.font, trimToFit(priceSb.toString(), maxTW), tx, priceRowY, StarfallCelesTheme.TEXT);
+            gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, priceSb.toString(), maxTW),
+                    tx, cy0 + 16, StarfallCelesTheme.TEXT, false);
 
             String prereq = (o.prereqHint() != null) ? o.prereqHint().trim() : "";
             String desc = (o.description() != null) ? o.description().trim() : "";
-            String cueLine = !prereq.isEmpty() ? prereq : desc;
-            if (!cueLine.isEmpty()) {
-                cueLine = cueLine.replace("・同型號限持 1 把", "")
-                        .replace("同型號限持 1 把", "")
-                        .replace("適用口徑 ", "口徑 ")
-                        .trim();
-            }
-            if (cardH >= 52 && !cueLine.isEmpty()) {
-                int cueColor = !prereq.isEmpty() ? StarfallCelesTheme.AMBER : 0xFFB0BAC5;
-                gg.drawString(this.font, trimToFit(cueLine, maxTW), tx, cy0 + 31, cueColor);
-            }
-
-            if (cardH >= 40) {
-                gg.drawString(this.font, trimToFit(statusText, maxTW), tx, cy0 + cardH - 10, StarfallCelesTheme.TEXT);
+            String cue = !prereq.isEmpty() ? prereq : desc;
+            if (!cue.isEmpty()) {
+                gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, cue, maxTW),
+                        tx, cy0 + 28, !prereq.isEmpty() ? StarfallCelesTheme.ACCENT : StarfallCelesTheme.GRAY, false);
             }
         }
 
-        // Scrollbar hint if > 8 items
-        if (maxScroll > 0) {
-            String scHint = "▲▼ 滾輪翻頁 (" + (scrollRows + 1) + "/" + (maxScroll + 1) + ")";
-            gg.drawString(this.font, scHint, left + panelW - this.font.width(scHint) - 10, gridBottom + 1, StarfallCelesTheme.GRAY);
-        }
-
-        // Live strip above footer: Virtual Ammo on ammo tabs, Public Shared Resource Pool on all other tabs
-        int footBarY = top + panelH - 25;
-        int ammoY = footBarY - 22;
-        gg.fill(left + 8, ammoY, left + panelW - 8, ammoY + 19, StarfallCelesTheme.SURFACE);
-        drawOutline(gg, left + 8, ammoY, panelW - 16, 19, StarfallCelesTheme.STEEL_BORDER);
-        gg.fill(left + 8, ammoY, left + 11, ammoY + 19, showAmmoStrip ? StarfallCelesTheme.ACCENT : StarfallCelesTheme.CYAN_INFO);
+        // Bottom Virtual Ammo / AE2 Public Resource Strip + Feedback Line
+        boolean showAmmoStrip = "qm_ammo".equalsIgnoreCase(activeCat) || "ha_ammo".equalsIgnoreCase(activeCat);
         String stripLine = showAmmoStrip
                 ? buildCompactAmmoLine()
-                : ("§b📦 公共資源池(商店自動扣用)：" + StarfallHudClient.formatCompactPublicResources());
-        gg.drawString(this.font, trimToFit(stripLine, panelW - 26), left + 15, ammoY + 5, StarfallCelesTheme.TEXT);
+                : ("AE2 公共自動扣料池：" + StarfallHudClient.formatCompactPublicResources() + "  |  [左鍵] 列印×1  [Shift+左鍵] 批次×5");
+        if (maxScroll > 0) {
+            String pg = "▲▼ 頁 " + (scrollRows + 1) + "/" + (maxScroll + 1);
+            gg.drawString(this.font, pg, left + fieldW - this.font.width(pg) - 8, ammoY + 2, StarfallCelesTheme.ACCENT, false);
+            gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, stripLine, fieldW - this.font.width(pg) - 24),
+                    left + 8, ammoY + 2, StarfallCelesTheme.CYAN_INFO, false);
+        } else {
+            gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, stripLine, fieldW - 16),
+                    left + 8, ammoY + 2, StarfallCelesTheme.CYAN_INFO, false);
+        }
 
-        // Footer feedback (legacy villager merchant fallback removed in v0.34.0)
         String fb = (catalog != null && catalog.feedbackMsg() != null && !catalog.feedbackMsg().isEmpty())
                 ? catalog.feedbackMsg()
-                : "§7點擊商品直接從數位資金扣款・[F1] 依手中槍枝自動補彈與防彈板";
+                : "◆ 8 大採購軍官僅負責純物資列印（建築升階請至對應設施現場點擊 3D 點雲或立體光柱）";
         int fbColor = (catalog != null && catalog.feedbackError()) ? StarfallCelesTheme.RED : StarfallCelesTheme.GREEN;
-        gg.drawString(this.font, trimToFit(fb, Math.max(80, panelW - 20)), left + 10, footBarY + 5, fbColor);
+        gg.drawString(this.font, StarfallCelesTheme.trimToFit(this.font, fb, fieldW - 16), left + 8, footBarY + 2, fbColor, false);
 
-        // Hover tooltip over item icon or full offer card guidance
         if (!hoveredIconStack.isEmpty()) {
             gg.renderTooltip(this.font, hoveredIconStack, mouseX, mouseY);
         } else if (hoveredOffer != null) {
@@ -412,28 +334,9 @@ public final class StarfallBuyShopScreen extends Screen {
             if (!dStr.isEmpty() || !pStr.isEmpty()) {
                 List<Component> tip = new ArrayList<>();
                 tip.add(Component.literal("§f§l" + hoveredOffer.displayName()));
-                if (!dStr.isEmpty()) {
-                    tip.add(Component.literal("§7" + dStr));
-                }
-                if (!pStr.isEmpty()) {
-                    tip.add(Component.literal("§e前置/說明：§f" + pStr));
-                }
-                if (hoveredOffer.copperCost() > 0L) {
-                    boolean okC = (pCoins >= hoveredOffer.copperCost());
-                    tip.add(Component.literal((okC ? "§a" : "§c") + "費用：" + StarfallHudClient.formatCoins(hoveredOffer.copperCost())));
-                }
-                if (hoveredOffer.buyMat1() != null && !hoveredOffer.buyMat1().isEmpty()) {
-                    int need1 = hoveredOffer.buyMat1().getCount();
-                    boolean ok1 = hoveredOffer.ownedMat1() >= need1;
-                    tip.add(Component.literal((ok1 ? "§a" : "§c") + "材料：" + hoveredOffer.buyMat1().getHoverName().getString()
-                            + " ×" + need1 + " §7(背包+公共池 共 " + hoveredOffer.ownedMat1() + ")"));
-                }
-                if (hoveredOffer.buyMat2() != null && !hoveredOffer.buyMat2().isEmpty()) {
-                    int need2 = hoveredOffer.buyMat2().getCount();
-                    boolean ok2 = hoveredOffer.ownedMat2() >= need2;
-                    tip.add(Component.literal((ok2 ? "§a" : "§c") + "材料2：" + hoveredOffer.buyMat2().getHoverName().getString()
-                            + " ×" + need2 + " §7(背包+公共池 共 " + hoveredOffer.ownedMat2() + ")"));
-                }
+                if (!dStr.isEmpty()) tip.add(Component.literal("§7" + dStr));
+                if (!pStr.isEmpty()) tip.add(Component.literal("§e前置/說明：§f" + pStr));
+                tip.add(Component.literal("§6[左鍵] 列印 1 組  |  [Shift+左鍵] 批次列印 5 組"));
                 gg.renderComponentTooltip(this.font, tip, mouseX, mouseY);
             }
         }
@@ -441,13 +344,13 @@ public final class StarfallBuyShopScreen extends Screen {
 
     private String buildCompactAmmoLine() {
         Map<String, Integer> map = StarfallHudClient.getCachedAmmo();
-        StringBuilder sb = new StringBuilder("§b虛擬彈藥庫(免格)：");
+        StringBuilder sb = new StringBuilder("虛擬彈藥庫(免格): ");
         int count = 0;
         for (Map.Entry<String, String> e : AMMO_SHORT.entrySet()) {
             String full = "tacz:" + e.getKey();
             int val = map.getOrDefault(full, map.getOrDefault(e.getKey(), 0));
-            if (count > 0) sb.append(" §7| ");
-            sb.append(val > 0 ? "§f" : "§7").append(e.getValue()).append(":").append(val > 0 ? "§e" : "§8").append(val);
+            if (count > 0) sb.append(" | ");
+            sb.append(e.getValue()).append(":").append(val);
             count++;
         }
         return sb.toString();
@@ -483,12 +386,13 @@ public final class StarfallBuyShopScreen extends Screen {
         if (hoveredAutoBuy) {
             playClick(mc);
             String cat = (catalog != null && !catalog.activeCat().isEmpty()) ? catalog.activeCat() : "qm_ammo";
-            sendCmd(mc, "bastion shop_autobuy " + cat);
+            sendShopAction(mc, "autobuy", "{\"catId\":\"" + escapeJson(cat) + "\"}");
             return true;
         }
         if (hoveredTabIdx >= 0 && hoveredTabIdx < tabList().size()) {
             playClick(mc);
-            sendCmd(mc, "bastion shop " + tabList().get(hoveredTabIdx).catId());
+            String nextCat = tabList().get(hoveredTabIdx).catId();
+            sendShopAction(mc, "open_tab", "{\"catId\":\"" + escapeJson(nextCat) + "\"}");
             return true;
         }
         if (hoveredOfferIdx >= 0 && hoveredOfferIdx < offerList().size() && catalog != null) {
@@ -500,7 +404,8 @@ public final class StarfallBuyShopScreen extends Screen {
             playClick(mc);
             ShopOfferEntry o = offerList().get(hoveredOfferIdx);
             int qty = (!o.isInstantUpgrade() && Screen.hasShiftDown()) ? 5 : 1;
-            sendCmd(mc, "bastion shop_buy " + catalog.activeCat() + " " + o.index() + " " + qty);
+            sendShopAction(mc, "buy_offer",
+                    "{\"catId\":\"" + escapeJson(catalog.activeCat()) + "\",\"offerIndex\":" + o.index() + ",\"qty\":" + qty + "}");
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -511,45 +416,36 @@ public final class StarfallBuyShopScreen extends Screen {
         if (keyCode == GLFW.GLFW_KEY_F1) {
             playClick(this.minecraft);
             String cat = (catalog != null && !catalog.activeCat().isEmpty()) ? catalog.activeCat() : "qm_ammo";
-            sendCmd(this.minecraft, "bastion shop_autobuy " + cat);
+            sendShopAction(this.minecraft, "autobuy", "{\"catId\":\"" + escapeJson(cat) + "\"}");
             return true;
         }
         if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_4) {
             int tIdx = keyCode - GLFW.GLFW_KEY_1;
             if (tIdx >= 0 && tIdx < tabList().size()) {
                 playClick(this.minecraft);
-                sendCmd(this.minecraft, "bastion shop " + tabList().get(tIdx).catId());
+                String nextCat = tabList().get(tIdx).catId();
+                sendShopAction(this.minecraft, "open_tab", "{\"catId\":\"" + escapeJson(nextCat) + "\"}");
                 return true;
             }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    private String trimToFit(String s, int maxW) {
-        if (s == null) return "";
-        if (this.font.width(s) <= maxW) return s;
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) {
-            char ch = s.charAt(i);
-            if (this.font.width(sb.toString() + ch + "…") > maxW) break;
-            sb.append(ch);
-        }
-        return sb.append("…").toString();
+    private static String escapeJson(String s) {
+        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
-    private static void sendCmd(Minecraft mc, String cmd) {
-        if (mc != null && mc.player != null && cmd != null && !cmd.isEmpty()) {
-            String escaped = cmd.replace("\\", "\\\\").replace("\"", "\\\"");
+    private static void sendShopAction(Minecraft mc, String actionId, String payloadJson) {
+        if (mc != null && mc.player != null && actionId != null && !actionId.isEmpty()) {
             PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
-                    "shop", "execute", mc.player.blockPosition(), -1,
-                    "{\"command\":\"" + escaped + "\"}"
+                    "shop_catalog", actionId, mc.player.blockPosition(), -1, payloadJson
             ));
         }
     }
 
     private static void playClick(Minecraft mc) {
         if (mc != null && mc.getSoundManager() != null) {
-            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.05F));
         }
     }
 
@@ -563,12 +459,5 @@ public final class StarfallBuyShopScreen extends Screen {
         if (mc != null && mc.getSoundManager() != null) {
             mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 1.0F));
         }
-    }
-
-    private static void drawOutline(GuiGraphics gg, int x, int y, int w, int h, int argb) {
-        gg.fill(x, y, x + w, y + 1, argb);
-        gg.fill(x, y + h - 1, x + w, y + h, argb);
-        gg.fill(x, y, x + 1, y + h, argb);
-        gg.fill(x + w - 1, y, x + w, y + h, argb);
     }
 }

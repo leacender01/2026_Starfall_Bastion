@@ -19,6 +19,7 @@ let _e2e_crawlPoseMatch = false;
 let _e2e_uiBoundsActive = false;
 let _e2e_uiBoundsStep = 0;
 let _e2e_uiBoundsWait = 0;
+let _e2e_uiBoundsMatchTicks = 0;
 let _e2e_uiBoundsFailures = [];
 let _e2e_uiBoundsHudFailures = [];
 let _e2e_uiBoundsChecked = 0;
@@ -34,7 +35,7 @@ let _E2E_SHOTS = [
   { id: "vqa2_07_turret_pedestal_seat", hideGui: true, prep: "vqa2_turret_seat", dualAngle: true, thirdPerson: true },
   { id: "vqa2_08_friendly_tactical_skins_anim", hideGui: true, prep: "vqa2_squad_skins", dualAngle: true },
   { id: "vqa2_09_downed_crawl_action", hideGui: false, prep: "vqa2_downed_crawl", thirdPerson: true },
-  { id: "vqa2_10_gui_bastion_control", hideGui: false, prep: "vqa2_gui_control", screenToken: "StarfallBastionControlScreen" },
+  { id: "vqa2_10_gui_bastion_control", hideGui: false, prep: "vqa2_gui_control", screenToken: "StarfallTacticalPhoneScreen" },
   { id: "vqa2_11_gui_outpost_terminal", hideGui: false, prep: "vqa2_gui_outpost", screenToken: "StarfallOutpostTerminalScreen" },
   { id: "vqa2_12_gui_sand_table", hideGui: false, prep: "vqa2_gui_sandtable", screenToken: "StarfallSandTableScreen" },
   { id: "vqa2_13_gui_buy_shop", hideGui: false, prep: "vqa2_gui_buyshop", screenToken: "StarfallBuyShopScreen" },
@@ -128,6 +129,18 @@ function _e2e_checkActiveScreenBounds(_mc, _label, _expectedTok) {
         _errs.push(_label + ":widget_overlap(" + _ix + "x" + _iy + "@" + _a.x + "," + _a.y + " vs " + _b.x + "," + _b.y + ")");
       }
     }
+  }
+  try {
+    let _ChiralBase = Java.loadClass("com.starfall.bridge.client.StarfallChiralBaseScreen");
+    let _chiralAudit = String(_ChiralBase.auditScreenBounds(_scr, _sw, _sh) || "");
+    if (_chiralAudit.length > 0) {
+      let _parts = _chiralAudit.split(";");
+      for (let _pi = 0; _pi < _parts.length; _pi++) {
+        if (_parts[_pi]) _errs.push(_label + ":" + _parts[_pi]);
+      }
+    }
+  } catch (_eCa) {
+    _errs.push(_label + ":chiral_audit_err:" + _eCa);
   }
   return _errs;
 }
@@ -449,32 +462,41 @@ ClientEvents.tick(_ev => {
         } catch (_eH2) {}
       }
       if (_e2e_uiBoundsActive) {
-        let _uiStages = [
-          { scale: 2, cmd: "e2e_probe open_terminal leacender bastion_control", tok: "StarfallBastionControlScreen" },
-          { scale: 3, cmd: "e2e_probe open_terminal leacender bastion_control", tok: "StarfallBastionControlScreen" },
-          { scale: 2, cmd: "e2e_probe open_terminal leacender outpost 0", tok: "StarfallOutpostTerminalScreen" },
-          { scale: 3, cmd: "e2e_probe open_terminal leacender outpost 0", tok: "StarfallOutpostTerminalScreen" },
-          { scale: 2, cmd: "e2e_probe open_terminal leacender sand_table", tok: "StarfallSandTableScreen" },
-          { scale: 3, cmd: "e2e_probe open_terminal leacender sand_table", tok: "StarfallSandTableScreen" },
-          { scale: 2, cmd: "e2e_probe open_terminal leacender quartermaster", tok: "StarfallQuartermasterScreen" },
-          { scale: 3, cmd: "e2e_probe open_terminal leacender quartermaster", tok: "StarfallQuartermasterScreen" },
-          { scale: 2, cmd: "e2e_probe open_terminal leacender garage", tok: "StarfallGarageScreen" },
-          { scale: 3, cmd: "e2e_probe open_terminal leacender garage", tok: "StarfallGarageScreen" },
-          { scale: 2, cmd: "bastion shop qm_ammo", tok: "StarfallBuyShopScreen" },
-          { scale: 3, cmd: "bastion shop qm_ammo", tok: "StarfallBuyShopScreen" },
-          { scale: 2, cmd: "e2e_probe open_terminal leacender armory", tok: "StarfallArmoryClassScreen" },
-          { scale: 3, cmd: "e2e_probe open_terminal leacender armory", tok: "StarfallArmoryClassScreen" },
-          { scale: 2, cmd: "e2e_probe open_terminal leacender tactical_phone", tok: "StarfallTacticalPhoneScreen" },
-          { scale: 3, cmd: "e2e_probe open_terminal leacender tactical_phone", tok: "StarfallTacticalPhoneScreen" },
-          { scale: 2, cmd: "e2e_probe open_terminal leacender tp_map", tok: "StarfallTpMapScreen" },
-          { scale: 3, cmd: "e2e_probe open_terminal leacender tp_map", tok: "StarfallTpMapScreen" },
-          { scale: 2, openClient: "com.starfall.bridge.client.StarfallWallPickerScreen", tok: "StarfallWallPickerScreen" },
-          { scale: 3, openClient: "com.starfall.bridge.client.StarfallWallPickerScreen", tok: "StarfallWallPickerScreen" },
-          { scale: 2, openClient: "com.starfall.bridge.client.StarfallAirdropPickerScreen", tok: "StarfallAirdropPickerScreen" },
-          { scale: 3, openClient: "com.starfall.bridge.client.StarfallAirdropPickerScreen", tok: "StarfallAirdropPickerScreen" },
-          { scale: 2, cmd: "e2e_probe open_terminal leacender esc_settings", tok: "StarfallEscSettingsScreen" },
-          { scale: 3, cmd: "e2e_probe open_terminal leacender esc_settings", tok: "StarfallEscSettingsScreen" }
+        let _uiScreenDefs = [
+          { cmd: "e2e_probe open_terminal leacender command_hub", tok: "StarfallCommandHubScreen" },
+          { cmd: "e2e_probe open_terminal leacender sand_table", tok: "StarfallSandTableScreen" },
+          { cmd: "e2e_probe open_terminal leacender tp_map", tok: "StarfallTpMapScreen" },
+          { cmd: "e2e_probe open_terminal leacender armory", tok: "StarfallArmoryClassScreen" },
+          { cmd: "bastion shop qm_ammo", tok: "StarfallBuyShopScreen" },
+          { cmd: "e2e_probe open_terminal leacender garage", tok: "StarfallGarageScreen" },
+          { cmd: "e2e_probe open_terminal leacender power_grid", tok: "StarfallPowerGridScreen" },
+          { cmd: "e2e_probe open_terminal leacender logistics_dock", tok: "StarfallLogisticsDockScreen" },
+          { cmd: "e2e_probe open_terminal leacender cybernetics", tok: "StarfallCyberneticsScreen" },
+          { cmd: "e2e_probe open_terminal leacender quartermaster", tok: "StarfallQuartermasterScreen" },
+          { cmd: "e2e_probe open_terminal leacender barracks", tok: "StarfallBarracksOpsScreen" },
+          { cmd: "e2e_probe open_terminal leacender cardinal_defense", tok: "StarfallCardinalDefenseScreen" },
+          { cmd: "e2e_probe open_terminal leacender missile_silo", tok: "StarfallMissileSiloScreen" },
+          { cmd: "e2e_probe open_terminal leacender orbital_shipyard", tok: "StarfallOrbitalShipyardScreen" },
+          { cmd: "e2e_probe open_terminal leacender mffs_shield", tok: "StarfallMffsShieldScreen" },
+          { cmd: "e2e_probe open_terminal leacender drone_radar", tok: "StarfallDroneRadarScreen" },
+          { cmd: "e2e_probe open_terminal leacender stellar_cannon", tok: "StarfallStellarCannonScreen" },
+          { cmd: "e2e_probe open_terminal leacender outer_support", tok: "StarfallOuterSupportPadScreen" },
+          { cmd: "e2e_probe open_terminal leacender outpost 0", tok: "StarfallOutpostTerminalScreen" },
+          { cmd: "e2e_probe open_terminal leacender mine_dock 0", tok: "StarfallMineOutpostDockScreen" },
+          { cmd: "e2e_probe open_terminal leacender turret_ctrl", tok: "StarfallTurretControlScreen" },
+          { cmd: "e2e_probe open_terminal leacender tactical_phone", tok: "StarfallTacticalPhoneScreen" },
+          { openClient: "com.starfall.bridge.client.StarfallAirdropPickerScreen", tok: "StarfallAirdropPickerScreen" },
+          { cmd: "e2e_probe open_terminal leacender radial", tok: "StarfallRadialScreen" },
+          { openClient: "com.starfall.bridge.client.StarfallWallPickerScreen", tok: "StarfallWallPickerScreen" },
+          { cmd: "e2e_probe open_terminal leacender esc_settings", tok: "StarfallEscSettingsScreen" },
+          { cmd: "e2e_probe open_terminal leacender mvp", tok: "StarfallVictoryMvpScreen" }
         ];
+        let _uiStages = [];
+        for (let _si = 0; _si < _uiScreenDefs.length; _si++) {
+          let _d = _uiScreenDefs[_si];
+          _uiStages.push({ scale: 2, cmd: _d.cmd, openClient: _d.openClient, tok: _d.tok });
+          _uiStages.push({ scale: 3, cmd: _d.cmd, openClient: _d.openClient, tok: _d.tok });
+        }
         if (_e2e_uiBoundsStep < 0) {
           _e2e_uiBoundsWait++;
           if (_e2e_uiBoundsWait >= 10) {
@@ -490,6 +512,7 @@ ClientEvents.tick(_ev => {
         } else if (_e2e_uiBoundsStep < _uiStages.length) {
           let _st = _uiStages[_e2e_uiBoundsStep];
           if (_e2e_uiBoundsWait === 0) {
+            _e2e_uiBoundsMatchTicks = 0;
             _e2e_setGuiScale(_mc, _st.scale);
             _mc.setScreen(null);
             if (_st.openClient) {
@@ -505,15 +528,21 @@ ClientEvents.tick(_ev => {
           }
           _e2e_uiBoundsWait++;
           let _curScr = _mc.screen ? String(_mc.screen) : "";
-          if (!_st.openClient && _e2e_uiBoundsWait === 20 && _curScr.indexOf(_st.tok) === -1) {
-            _e2e_sendCmd(_mc, _st.cmd);
+          if (_curScr.indexOf(_st.tok) !== -1) {
+            _e2e_uiBoundsMatchTicks++;
+          } else {
+            _e2e_uiBoundsMatchTicks = 0;
+            if (!_st.openClient && _e2e_uiBoundsWait === 20) {
+              _e2e_sendCmd(_mc, _st.cmd);
+            }
           }
-          if (_curScr.indexOf(_st.tok) !== -1 || _e2e_uiBoundsWait >= 60) {
+          if (_e2e_uiBoundsMatchTicks >= 3 || _e2e_uiBoundsWait >= 60) {
             let _errs = _e2e_checkActiveScreenBounds(_mc, _st.tok + "@s" + _st.scale, _st.tok);
             for (let _ei = 0; _ei < _errs.length; _ei++) _e2e_uiBoundsFailures.push(_errs[_ei]);
             _e2e_uiBoundsChecked++;
             _e2e_uiBoundsStep++;
             _e2e_uiBoundsWait = 0;
+            _e2e_uiBoundsMatchTicks = 0;
           }
         } else {
           // Verify StarfallTickerClient.getActiveBottomY + safe-zone HUD separation at Scale 2 & Scale 3

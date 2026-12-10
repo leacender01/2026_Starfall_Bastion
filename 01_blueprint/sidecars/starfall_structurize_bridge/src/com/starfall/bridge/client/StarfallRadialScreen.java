@@ -4,15 +4,33 @@ import com.starfall.bridge.StarfallHoloNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
+/**
+ * S22 Finalized Radial Matrix: V8-D Wide-Aperture Open-Sightline Dual Z-Exploded Point-Cloud Octagon.
+ *
+ * <p>Geometry & Interaction Contract (05_CHIRAL_ECHO_23_SCREENS_SPEC.json):
+ * <ul>
+ *   <li>0% circular / arc primitives — pure straight-edge QUADS & line segments</li>
+ *   <li>Center 100% unobstructed combat sightline: ±16x±15 px 5px gold L-brackets + ±3.5 px teal micro-crosshair</li>
+ *   <li>8 dual-layer Z-exploded trapezoid blades: rInner=48, rOuter=92, yScale=0.72, start=-90°, step=45°, halfSpan=19.5° (6° mechanical gap)</li>
+ *   <li>Idle: zLift=5.0px, radialPush=0px, 2.5px gold vertex cubes, orange top frame (#FFFB923C)</li>
+ *   <li>Locked: zLift=15.5px, radialPush=5.8px along sector normal, Chiral gold top frame (#FFFACC15), 3.2px pure white vertex cubes, dark high-contrast text backing</li>
+ *   <li>Zero UiCommandPayload("bastion ...") strings: 100% direct local Starfall*Screen or strongly-typed TerminalActionPayload / Ping3DPayload</li>
+ * </ul>
+ */
 public final class StarfallRadialScreen extends Screen {
     public enum TriggerMode {
         HOLD_R,
-        HOLD_USE
+        HOLD_USE,
+        TAP_TOGGLE
     }
 
     public enum WheelMode {
@@ -20,58 +38,78 @@ public final class StarfallRadialScreen extends Screen {
         HAMMER
     }
 
-    public enum SliceAction {
-        COMMAND,
-        OPEN_WALL_BUILDER,
-        OPEN_AIRDROP_PICKER,
-        OPEN_COMMAND_MENU,
+    private enum RouteKind {
+        OPEN_TACTICAL_PHONE_TELEMETRY,
+        OPEN_TACTICAL_PHONE_AIRDROP,
+        OPEN_SAND_TABLE_RADAR,
+        OPEN_SAND_TABLE_WIDEN,
         OPEN_TP_MAP,
-        OPEN_TACTICAL_PHONE,
         OPEN_ESC_SETTINGS,
-        TOGGLE_HOLO_SPUR
+        OPEN_WALL_PICKER_30,
+        PING_3D_CROSSHAIR,
+        TOGGLE_HOLO_SPUR,
+        TERMINAL_PACKET
     }
 
-    private static final class Slice {
-        final String title;
-        final String subtitle;
-        final int accentRgb;
-        final String command;
-        final SliceAction action;
-
-        Slice(String title, String subtitle, int accentRgb, String command, SliceAction action) {
-            this.title = title;
-            this.subtitle = subtitle;
-            this.accentRgb = accentRgb;
-            this.command = command;
-            this.action = action;
-        }
+    private record SectorSpec(
+            String dirCode,
+            String dirArrow,
+            String uiKey,
+            String defaultLabel,
+            String defaultDesc,
+            RouteKind routeKind,
+            String packetTerm,
+            String packetAction
+    ) {
     }
 
-    private static final Slice[] COMMUNICATOR_SLICES = new Slice[] {
-            new Slice("戰術手機", "雷達・6信標・3D Ping", 0x38BDF8, "", SliceAction.OPEN_TACTICAL_PHONE),
-            new Slice("戰術沙盤", "戰役總覽・科技・補給", 0xF59E0B, "", SliceAction.OPEN_COMMAND_MENU),
-            new Slice("緊急空投", "挑選 4 種補給箱", 0x2DD4BF, "", SliceAction.OPEN_AIRDROP_PICKER),
-            new Slice("護衛集結", "切換小隊作戰指令", 0xFBBF24, "bastion guard recall", SliceAction.COMMAND),
-            new Slice("據點戰報", "查看戰線與前哨佔領", 0xFB923C, "bastion outpost status", SliceAction.COMMAND),
-            new Slice("基地修繕", "無人機掃描搶修", 0xA78BFA, "bastion repair all", SliceAction.COMMAND),
-            new Slice("傳送樞紐", "地圖點擊傳送", 0x22D3EE, "", SliceAction.OPEN_TP_MAP),
-            new Slice("星殞設定", "光影・音訊・更新投票", 0x4ADE80, "", SliceAction.OPEN_ESC_SETTINGS)
+    private static final float START_ANGLE_DEG = -90.0F;
+    private static final float STEP_ANGLE_DEG = 45.0F;
+    private static final float HALF_SPAN_DEG = 19.5F;
+    private static final float Y_PERSPECTIVE_SCALE = 0.72F;
+    private static final float Z_LIFT_IDLE = 5.0F;
+    private static final float Z_LIFT_LOCKED = 15.5F;
+    private static final float RADIAL_PUSH_LOCKED = 5.8F;
+    private static final float VERTEX_DOT_IDLE = 2.5F;
+    private static final float VERTEX_DOT_LOCKED = 3.2F;
+
+    private static final int COL_BASE_FILL = 0x6B061420;
+    private static final int COL_BASE_STROKE = 0x6138BDF8;
+    private static final int COL_TOP_IDLE_FILL = 0xBD0A1826;
+    private static final int COL_TOP_IDLE_STROKE = 0xFFFB923C;
+    private static final int COL_TOP_LOCKED_FILL = 0x47FACC15;
+    private static final int COL_TOP_LOCKED_STROKE = 0xFFFACC15;
+    private static final int COL_VERTEX_IDLE = 0xFFFACC15;
+    private static final int COL_VERTEX_LOCKED = 0xFFFFFFFF;
+    private static final int COL_RETICLE_BRACKET = 0xFFFACC15;
+    private static final int COL_RETICLE_CROSS = 0xFF2DD4BF;
+
+    private static final SectorSpec[] COMMS_SECTORS = new SectorSpec[]{
+            new SectorSpec("N",  "↑", "phone",    "戰術手機", "屍潮倍率・空投・教學", RouteKind.OPEN_TACTICAL_PHONE_TELEMETRY, "", ""),
+            new SectorSpec("NE", "↗", "sand",     "戰略沙盤", "等高線光柱・戰區總覽", RouteKind.OPEN_SAND_TABLE_RADAR, "", ""),
+            new SectorSpec("E",  "→", "airdrop",  "緊急空投", "智慧空投 4 選 1 補給", RouteKind.OPEN_TACTICAL_PHONE_AIRDROP, "", ""),
+            new SectorSpec("SE", "↘", "strike",   "精準空襲", "呼叫座標精準火力支援", RouteKind.TERMINAL_PACKET, "radial_holo", "call_precision_strike"),
+            new SectorSpec("S",  "↓", "ping",     "3D 標記",  "準星投射全隊戰術光標", RouteKind.PING_3D_CROSSHAIR, "", ""),
+            new SectorSpec("SW", "↙", "tp",       "傳送地圖", "友哨與礦哨全息折躍盤", RouteKind.OPEN_TP_MAP, "", ""),
+            new SectorSpec("W",  "←", "guard",    "隨從集結", "個人護衛集結與姿態切換", RouteKind.TERMINAL_PACKET, "radial_holo", "open_or_recall_guards"),
+            new SectorSpec("NW", "↖", "settings", "星殞設定", "立體調音・光影・熱搬遷", RouteKind.OPEN_ESC_SETTINGS, "", "")
     };
 
-    private static final Slice[] HAMMER_SLICES = new Slice[] {
-            new Slice("城牆路防", "Lv1-5 與路防藍圖", 0xF59E0B, "", SliceAction.OPEN_WALL_BUILDER),
-            new Slice("升級基地/哨站", "主基地或身旁前哨擴建", 0x38BDF8, "bastion upgrade", SliceAction.COMMAND),
-            new Slice("據點建設", "前哨擴建 / 分支商店", 0x22D3EE, "bastion outpost shop", SliceAction.COMMAND),
-            new Slice("道路拓寬", "立即拓寬最近路段 (5→7→9格)", 0x94A3B8, "bastion road widen", SliceAction.COMMAND),
-            new Slice("機槍陣地", "部署 / 補給 CBC 機槍", 0x4ADE80, "bastion mg", SliceAction.COMMAND),
-            new Slice("回收陣地", "安全拆除保留路面", 0xF87171, "bastion mg reclaim", SliceAction.COMMAND),
-            new Slice("搶修防線", "總修復城牆機槍電網", 0xFBBF24, "bastion repair all", SliceAction.COMMAND),
-            new Slice("戰術支線 (全息)", "拖曳預覽平滑支線道路", 0x22D3EE, "", SliceAction.TOGGLE_HOLO_SPUR)
+    private static final SectorSpec[] HAMMER_SECTORS = new SectorSpec[]{
+            new SectorSpec("N",  "↑", "wall",    "城牆路防", "30款 Lv1-5 點雲藍圖 [Tab]", RouteKind.OPEN_WALL_PICKER_30, "", ""),
+            new SectorSpec("NE", "↗", "inspect", "現場檢修", "檢視並搶修身旁受損工事",   RouteKind.TERMINAL_PACKET, "radial_holo", "onsite_quick_inspect"),
+            new SectorSpec("E",  "→", "scan",    "周界掃描", "開啟無人機雷達破損投影",   RouteKind.TERMINAL_PACKET, "radial_holo", "open_drone_radar_scan"),
+            new SectorSpec("SE", "↘", "widen",   "道路拓寬", "3D 戰備公路 Lv1→Lv3 拓寬", RouteKind.OPEN_SAND_TABLE_WIDEN, "", ""),
+            new SectorSpec("S",  "↓", "turret",  "部署機槍", "現場部署或調校防衛砲塔",   RouteKind.TERMINAL_PACKET, "radial_holo", "deploy_or_open_turret"),
+            new SectorSpec("SW", "↙", "reclaim", "回收機槍", "0 銅安全拆卸回收身邊砲塔", RouteKind.TERMINAL_PACKET, "radial_holo", "reclaim_turret"),
+            new SectorSpec("W",  "←", "repair",  "無人機修", "統一金庫一鍵搶修周界虛影", RouteKind.TERMINAL_PACKET, "drone_radar", "repair_all_ghosts"),
+            new SectorSpec("NW", "↖", "spur",    "全息支線", "拖曳鋪設戰術切線支線道路", RouteKind.TOGGLE_HOLO_SPUR, "", "")
     };
 
     private final TriggerMode mode;
     private final WheelMode wheelMode;
     private int hoveredIndex = -1;
+    private int lastSoundSector = -1;
     private boolean executed = false;
 
     public StarfallRadialScreen(TriggerMode mode) {
@@ -79,13 +117,34 @@ public final class StarfallRadialScreen extends Screen {
     }
 
     public StarfallRadialScreen(TriggerMode mode, WheelMode wheelMode) {
-        super(Component.literal(wheelMode == WheelMode.HAMMER ? "修復鐵槌工程輪盤" : "戰術通信輪盤"));
-        this.mode = mode;
-        this.wheelMode = (wheelMode != null) ? wheelMode : WheelMode.COMMUNICATOR;
+        super(Component.literal(wheelMode == WheelMode.HAMMER ? "V8-D 工程八角環" : "V8-D 戰術八角環"));
+        this.mode = mode == null ? TriggerMode.HOLD_R : mode;
+        this.wheelMode = wheelMode == null ? WheelMode.COMMUNICATOR : wheelMode;
     }
 
-    private Slice[] activeSlices() {
-        return (this.wheelMode == WheelMode.HAMMER) ? HAMMER_SLICES : COMMUNICATOR_SLICES;
+    private SectorSpec[] activeSectors() {
+        return this.wheelMode == WheelMode.HAMMER ? HAMMER_SECTORS : COMMS_SECTORS;
+    }
+
+    private String resolveLabel(SectorSpec s) {
+        String prefix = (this.wheelMode == WheelMode.HAMMER) ? "radial.hammer." : "radial.comms.";
+        return StarfallUiContent.text(prefix + s.uiKey() + "_title", s.defaultLabel());
+    }
+
+    private String resolveDesc(SectorSpec s) {
+        String prefix = (this.wheelMode == WheelMode.HAMMER) ? "radial.hammer." : "radial.comms.";
+        return StarfallUiContent.text(prefix + s.uiKey() + "_desc", s.defaultDesc());
+    }
+
+    private float innerRadius() {
+        return Math.max(36.0F, Math.min(64.0F, StarfallUiContent.layoutInt("overlays.radial_inner_r", 48)));
+    }
+
+    private float outerRadius() {
+        float rIn = innerRadius();
+        float cfgOut = StarfallUiContent.layoutInt("overlays.radial_outer_r", 92);
+        float maxFit = Math.max(rIn + 28.0F, Math.min((this.width * 0.5F) - 28.0F, ((this.height * 0.5F) - 28.0F) / Y_PERSPECTIVE_SCALE));
+        return Math.min(maxFit, Math.max(rIn + 28.0F, cfgOut));
     }
 
     @Override
@@ -95,13 +154,13 @@ public final class StarfallRadialScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        // Disable MC 1.21.1 menu blur shader so radial wheel cards stay crystal clear
+        // Intentional no-op: disables MC 1.21.1 Gaussian menu blur for unobstructed combat aiming
     }
 
     @Override
     public void tick() {
         super.tick();
-        if (executed || this.minecraft == null) return;
+        if (executed || this.minecraft == null || mode == TriggerMode.TAP_TOGGLE) return;
         long win = this.minecraft.getWindow().getWindow();
         boolean held = (mode == TriggerMode.HOLD_R)
                 ? (GLFW.glfwGetKey(win, GLFW.GLFW_KEY_R) == GLFW.GLFW_PRESS)
@@ -112,136 +171,207 @@ public final class StarfallRadialScreen extends Screen {
     }
 
     @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_TAB && this.minecraft != null) {
+            executed = true;
+            playClick(1.25F);
+            this.onClose();
+            this.minecraft.setScreen(new StarfallWallPickerScreen());
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        int cx = this.width / 2;
-        int cy = this.height / 2;
-        boolean compactViewport = (this.height < 300);
-        int cardHalfW = compactViewport ? 40 : 48;
-        int cardHalfH = compactViewport ? 14 : 18;
-        double orbitRX = compactViewport
-                ? Math.min(138.0, Math.max(122.0, (this.width / 2.0) - cardHalfW - 10.0))
-                : Math.min(156.0, Math.max(142.0, (this.width / 2.0) - cardHalfW - 16.0));
-        double orbitRY = compactViewport
-                ? Math.min(82.0, Math.max(54.0, (this.height / 2.0) - cardHalfH - 22.0))
-                : Math.min(116.0, Math.max(82.0, (this.height / 2.0) - cardHalfH - 30.0));
+        StarfallCelesTheme.applyFromUiContent();
+        float cx = this.width * 0.5F;
+        float cy = this.height * 0.5F + 4.0F;
+        float rIn = innerRadius();
+        float rOut = outerRadius();
 
-        Slice[] slices = activeSlices();
-        hoveredIndex = computeHoveredSector(mouseX - cx, mouseY - cy, orbitRX, orbitRY, cardHalfW, cardHalfH, slices.length);
-
-        int hubR = compactViewport ? 28 : 34;
-        int hubH = compactViewport ? 17 : 20;
-
-        gg.fill(0, 0, this.width, this.height, StarfallCelesTheme.BG_BACKDROP);
-        drawRingRect(gg, cx, cy, hubR + 4, hubH + 4, (this.wheelMode == WheelMode.HAMMER) ? 0x9938BDF8 : 0x99FF9A3A);
-        drawEllipseOutline(gg, cx, cy, orbitRX, orbitRY, 0x665A626D);
-
-        double stepRad = (Math.PI * 2.0) / slices.length;
-        boolean compactText = (cardHalfW < 48 || cardHalfH < 18);
-
-        for (int i = 0; i < slices.length; i++) {
-            double ang = -Math.PI / 2.0 + i * stepRad;
-            int bx = (int) Math.round(cx + Math.cos(ang) * orbitRX);
-            int by = (int) Math.round(cy + Math.sin(ang) * orbitRY);
-            Slice s = slices[i];
-            boolean hov = (i == hoveredIndex);
-
-            int bg = hov ? StarfallCelesTheme.CARD_HOVER : StarfallCelesTheme.CARD_BG;
-            int border = (hov ? 0xFF000000 : 0xCC000000) | s.accentRgb;
-            int x0 = bx - cardHalfW;
-            int y0 = by - cardHalfH;
-            int x1 = bx + cardHalfW;
-            int y1 = by + cardHalfH;
-
-            gg.fill(x0, y0, x1, y1, bg);
-            gg.fill(x0, y0, x1, y0 + (hov ? 3 : 2), border);
-            gg.fill(x0, y1 - 1, x1, y1, StarfallCelesTheme.STEEL_BORDER);
-            gg.fill(x0, y0, x0 + 1, y1, StarfallCelesTheme.STEEL_BORDER);
-            gg.fill(x1 - 1, y0, x1, y1, StarfallCelesTheme.STEEL_BORDER);
-            if (hov) {
-                StarfallCelesTheme.drawCornerBrackets(gg, x0, y0, x1 - x0, y1 - y0, 7, border);
-            }
-
-            if (compactText) {
-                gg.pose().pushPose();
-                float ts = 0.80f;
-                gg.pose().scale(ts, ts, 1.0f);
-                gg.drawCenteredString(this.font, s.title, Math.round(bx / ts), Math.round((by - 9) / ts), StarfallCelesTheme.TEXT_BRIGHT);
-                gg.drawCenteredString(this.font, s.subtitle, Math.round(bx / ts), Math.round((by + 2) / ts), 0xFF000000 | s.accentRgb);
-                gg.pose().popPose();
-            } else {
-                gg.drawCenteredString(this.font, s.title, bx, by - 10, StarfallCelesTheme.TEXT_BRIGHT);
-                gg.drawCenteredString(this.font, s.subtitle, bx, by + 3, 0xFF000000 | s.accentRgb);
+        SectorSpec[] sectors = activeSectors();
+        hoveredIndex = computeHoveredSector(mouseX - cx, mouseY - cy, rIn, rOut, sectors.length);
+        if (hoveredIndex != lastSoundSector) {
+            lastSoundSector = hoveredIndex;
+            if (hoveredIndex >= 0) {
+                playClick(1.45F);
             }
         }
 
-        gg.fill(cx - hubR, cy - hubH, cx + hubR, cy + hubH, StarfallCelesTheme.CHASSIS_BG);
-        StarfallCelesTheme.drawOutline(gg, cx - hubR, cy - hubH, hubR * 2, hubH * 2, StarfallCelesTheme.STEEL_BORDER);
-        int hubAccent = (hoveredIndex >= 0) ? (0xFF000000 | slices[hoveredIndex].accentRgb) : StarfallCelesTheme.ACCENT;
-        gg.fill(cx - hubR, cy - hubH, cx + hubR, cy - hubH + 3, hubAccent);
-        gg.fill(cx - hubR, cy + hubH - 3, cx + hubR, cy + hubH, hubAccent);
-        StarfallCelesTheme.drawCornerBrackets(gg, cx - hubR, cy - hubH, hubR * 2, hubH * 2, 7, hubAccent);
-        if (hoveredIndex >= 0) {
-            gg.drawCenteredString(this.font, slices[hoveredIndex].title, cx, cy - 10, StarfallCelesTheme.TEXT_BRIGHT);
-            gg.drawCenteredString(this.font, "放開執行", cx, cy + 3, StarfallCelesTheme.ACCENT_2);
+        // Ultra-light edge backdrop leaving center combat sightline crystal clear
+        gg.fill(0, 0, this.width, this.height, 0x2603080D);
+
+        // Pass 1: Render standby (unlocked) dual-layer trapezoid blades
+        for (int i = 0; i < sectors.length; i++) {
+            if (i != hoveredIndex) {
+                renderV8DSectorBlade(gg, cx, cy, rIn, rOut, sectors[i], i, false);
+            }
+        }
+        // Pass 2: Render Z-lifted locked blade on top so its 15.5px elevation never clips under neighbors
+        if (hoveredIndex >= 0 && hoveredIndex < sectors.length) {
+            renderV8DSectorBlade(gg, cx, cy, rIn, rOut, sectors[hoveredIndex], hoveredIndex, true);
+        }
+
+        // Center 100% Unobstructed Open-Sightline Combat Reticle (0% polygons, 0% circles!)
+        renderOpenSightlineReticle(gg, cx, cy);
+
+        // Non-obstructing bottom tactical telemetry strip below the octagon ring
+        int bottomY = Math.min(this.height - 24, Math.round(cy + rOut * Y_PERSPECTIVE_SCALE + 14.0F));
+        if (hoveredIndex >= 0 && hoveredIndex < sectors.length) {
+            SectorSpec sel = sectors[hoveredIndex];
+            String line1 = "[" + sel.dirCode() + " " + sel.dirArrow() + "] " + resolveLabel(sel) + "  —  " + resolveDesc(sel);
+            gg.drawCenteredString(this.font, StarfallCelesTheme.trimToFit(this.font, line1, this.width - 24),
+                    Math.round(cx), bottomY, StarfallCelesTheme.ACCENT);
         } else {
-            gg.drawCenteredString(this.font, (this.wheelMode == WheelMode.HAMMER) ? "工程輪盤" : "戰術輪盤", cx, cy - 10, StarfallCelesTheme.ACCENT);
-            gg.drawCenteredString(this.font, "放開取消", cx, cy + 3, StarfallCelesTheme.TEXT);
-        }
-
-        int hintY = Math.min(this.height - 12, cy + (int) Math.round(orbitRY) + cardHalfH + 6);
-        gg.drawCenteredString(this.font, "[移動準星選擇扇區・放開 R / 右鍵確認・左鍵直選]", cx, hintY, StarfallCelesTheme.TEXT);
-    }
-
-    private static void drawRingRect(GuiGraphics gg, int cx, int cy, int rx, int ry, int argb) {
-        gg.fill(cx - rx, cy - ry, cx + rx, cy - ry + 1, argb);
-        gg.fill(cx - rx, cy + ry - 1, cx + rx, cy + ry, argb);
-        gg.fill(cx - rx, cy - ry, cx - rx + 1, cy + ry, argb);
-        gg.fill(cx + rx - 1, cy - ry, cx + rx, cy + ry, argb);
-    }
-
-    private static void drawEllipseOutline(GuiGraphics gg, int cx, int cy, double rx, double ry, int argb) {
-        int steps = 96;
-        for (int i = 0; i < steps; i++) {
-            double a = (Math.PI * 2.0 * i) / steps;
-            int px = (int) Math.round(cx + Math.cos(a) * rx);
-            int py = (int) Math.round(cy + Math.sin(a) * ry);
-            gg.fill(px, py, px + 1, py + 1, argb);
+            String idleHint = (this.wheelMode == WheelMode.HAMMER)
+                    ? "[V8-D 工程八角環] 移動準星鎖定扇區・放開 R 執行・按 Tab 直開 30 款全息城牆藍圖"
+                    : "[V8-D 戰術八角環] 移動準星鎖定扇區・放開 R 執行・中心瞄準視野 100% 淨空";
+            gg.drawCenteredString(this.font, StarfallCelesTheme.trimToFit(this.font, idleHint, this.width - 24),
+                    Math.round(cx), bottomY, StarfallCelesTheme.TEXT);
         }
     }
 
-    private static int computeHoveredSector(double dx, double dy, double orbitRX, double orbitRY, int cardHalfW, int cardHalfH, int sliceCount) {
-        double dist = Math.hypot(dx, dy);
-        if (dist < 22.0 || sliceCount <= 0) return -1;
-        double stepRad = (Math.PI * 2.0) / sliceCount;
-        for (int i = 0; i < sliceCount; i++) {
-            double ang = -Math.PI / 2.0 + i * stepRad;
-            int bx = (int) Math.round(Math.cos(ang) * orbitRX);
-            int by = (int) Math.round(Math.sin(ang) * orbitRY);
-            if (Math.abs(dx - bx) <= cardHalfW && Math.abs(dy - by) <= cardHalfH) {
-                return i;
-            }
+    private void renderV8DSectorBlade(
+            GuiGraphics gg,
+            float cx, float cy,
+            float rIn, float rOut,
+            SectorSpec spec, int idx, boolean locked
+    ) {
+        float midDeg = START_ANGLE_DEG + idx * STEP_ANGLE_DEG;
+        float a1 = (float) Math.toRadians(midDeg - HALF_SPAN_DEG);
+        float a2 = (float) Math.toRadians(midDeg + HALF_SPAN_DEG);
+        float am = (float) Math.toRadians(midDeg);
+
+        float push = locked ? RADIAL_PUSH_LOCKED : 0.0F;
+        float ox = (float) Math.cos(am) * push;
+        float oy = (float) Math.sin(am) * push * Y_PERSPECTIVE_SCALE;
+        float zLift = locked ? Z_LIFT_LOCKED : Z_LIFT_IDLE;
+
+        float[][] basePts = new float[][]{
+                {cx + ox + (float) Math.cos(a1) * rIn,  cy + oy + (float) Math.sin(a1) * rIn * Y_PERSPECTIVE_SCALE},
+                {cx + ox + (float) Math.cos(a1) * rOut, cy + oy + (float) Math.sin(a1) * rOut * Y_PERSPECTIVE_SCALE},
+                {cx + ox + (float) Math.cos(a2) * rOut, cy + oy + (float) Math.sin(a2) * rOut * Y_PERSPECTIVE_SCALE},
+                {cx + ox + (float) Math.cos(a2) * rIn,  cy + oy + (float) Math.sin(a2) * rIn * Y_PERSPECTIVE_SCALE}
+        };
+        float[][] topPts = new float[][]{
+                {basePts[0][0], basePts[0][1] - zLift},
+                {basePts[1][0], basePts[1][1] - zLift},
+                {basePts[2][0], basePts[2][1] - zLift},
+                {basePts[3][0], basePts[3][1] - zLift}
+        };
+
+        // 1. Lower cyan-blue reference trapezoid frame
+        StarfallCelesTheme.drawQuad(
+                gg,
+                basePts[0][0], basePts[0][1],
+                basePts[1][0], basePts[1][1],
+                basePts[2][0], basePts[2][1],
+                basePts[3][0], basePts[3][1],
+                COL_BASE_FILL
+        );
+        StarfallCelesTheme.drawPolyOutline(gg, basePts, 0.9F, COL_BASE_STROKE);
+
+        // 2. Four vertical dashed explosion pins connecting lower & upper trapezoids
+        int topStroke = locked ? COL_TOP_LOCKED_STROKE : COL_TOP_IDLE_STROKE;
+        int pinCol = StarfallCelesTheme.withAlpha(topStroke, locked ? 216 : 132);
+        float pinW = locked ? 1.1F : 0.9F;
+        for (int k = 0; k < 4; k++) {
+            StarfallCelesTheme.drawDashedLine(
+                    gg,
+                    basePts[k][0], basePts[k][1],
+                    topPts[k][0], topPts[k][1],
+                    2.0F, 2.0F, pinW, pinCol
+            );
         }
-        double deg = Math.toDegrees(Math.atan2(dx / Math.max(1.0, orbitRX), -dy / Math.max(1.0, orbitRY)));
-        if (deg < 0.0) deg += 360.0;
-        double sectorSize = 360.0 / sliceCount;
-        int idx = (int) Math.floor(((deg + sectorSize * 0.5) % 360.0) / sectorSize);
-        if (idx < 0 || idx >= sliceCount) return -1;
-        return idx;
+
+        // 3. Upper Z-lifted point-cloud trapezoid slab + 4 vertex cubes
+        StarfallCelesTheme.drawQuad(
+                gg,
+                topPts[0][0], topPts[0][1],
+                topPts[1][0], topPts[1][1],
+                topPts[2][0], topPts[2][1],
+                topPts[3][0], topPts[3][1],
+                locked ? COL_TOP_LOCKED_FILL : COL_TOP_IDLE_FILL
+        );
+        StarfallCelesTheme.drawPolyOutline(gg, topPts, locked ? 1.75F : 1.05F, topStroke);
+
+        float dotSize = locked ? VERTEX_DOT_LOCKED : VERTEX_DOT_IDLE;
+        int dotCol = locked ? COL_VERTEX_LOCKED : COL_VERTEX_IDLE;
+        for (int k = 0; k < 4; k++) {
+            StarfallCelesTheme.drawVertexDot(gg, topPts[k][0], topPts[k][1], dotSize, dotCol);
+        }
+
+        // 4. Crisp sector label centered on the lifted upper trapezoid
+        float rMid = (rIn + rOut) * 0.5F;
+        float lx = cx + ox + (float) Math.cos(am) * rMid;
+        float ly = cy + oy + (float) Math.sin(am) * rMid * Y_PERSPECTIVE_SCALE - zLift;
+        String label = (locked ? (spec.dirArrow() + " ") : "") + resolveLabel(spec);
+
+        gg.pose().pushPose();
+        float ts = locked ? 0.86F : 0.80F;
+        gg.pose().scale(ts, ts, 1.0F);
+        int slx = Math.round(lx / ts);
+        int sly = Math.round((ly - 3.5F) / ts);
+        if (locked) {
+            int tw = this.font.width(label);
+            int padX = 4;
+            gg.fill(slx - tw / 2 - padX, sly - 2, slx + tw / 2 + padX, sly + 9, 0xDC050E16);
+        }
+        gg.drawCenteredString(this.font, label, slx, sly, locked ? 0xFFFEF08A : 0xFFF1F5F9);
+        gg.pose().popPose();
+    }
+
+    private static void renderOpenSightlineReticle(GuiGraphics gg, float cx, float cy) {
+        float bx = 16.0F;
+        float by = 15.0F;
+        float arm = 5.0F;
+        // Top-left L
+        StarfallCelesTheme.drawLine(gg, cx - bx, cy - by, cx - bx + arm, cy - by, 1.2F, COL_RETICLE_BRACKET);
+        StarfallCelesTheme.drawLine(gg, cx - bx, cy - by, cx - bx, cy - by + arm, 1.2F, COL_RETICLE_BRACKET);
+        // Top-right L
+        StarfallCelesTheme.drawLine(gg, cx + bx - arm, cy - by, cx + bx, cy - by, 1.2F, COL_RETICLE_BRACKET);
+        StarfallCelesTheme.drawLine(gg, cx + bx, cy - by, cx + bx, cy - by + arm, 1.2F, COL_RETICLE_BRACKET);
+        // Bottom-left L
+        StarfallCelesTheme.drawLine(gg, cx - bx, cy + by - arm, cx - bx, cy + by, 1.2F, COL_RETICLE_BRACKET);
+        StarfallCelesTheme.drawLine(gg, cx - bx, cy + by, cx - bx + arm, cy + by, 1.2F, COL_RETICLE_BRACKET);
+        // Bottom-right L
+        StarfallCelesTheme.drawLine(gg, cx + bx, cy + by - arm, cx + bx, cy + by, 1.2F, COL_RETICLE_BRACKET);
+        StarfallCelesTheme.drawLine(gg, cx + bx - arm, cy + by, cx + bx, cy + by, 1.2F, COL_RETICLE_BRACKET);
+
+        // Center ±3.5px Chiral teal micro-crosshair
+        StarfallCelesTheme.drawLine(gg, cx - 3.5F, cy, cx + 3.5F, cy, 1.0F, COL_RETICLE_CROSS);
+        StarfallCelesTheme.drawLine(gg, cx, cy - 3.5F, cx, cy + 3.5F, 1.0F, COL_RETICLE_CROSS);
+    }
+
+    private static int computeHoveredSector(float dx, float dy, float rIn, float rOut, int sectorCount) {
+        if (sectorCount <= 0) return -1;
+        float normY = dy / Y_PERSPECTIVE_SCALE;
+        float radialDist = (float) Math.hypot(dx, normY);
+        // Keep ±22px center deadzone so tiny mouse jitter inside the open sightline reticle cancels cleanly
+        if (radialDist < 22.0F || radialDist > rOut + 64.0F) {
+            return -1;
+        }
+        double deg = Math.toDegrees(Math.atan2(normY, dx));
+        double rel = deg - START_ANGLE_DEG;
+        while (rel < 0.0) rel += 360.0;
+        double step = 360.0 / sectorCount;
+        int idx = (int) Math.floor(((rel + step * 0.5) % 360.0) / step);
+        return (idx >= 0 && idx < sectorCount) ? idx : -1;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        float cx = this.width * 0.5F;
+        float cy = this.height * 0.5F + 4.0F;
         if (button == 0) {
-            boolean compactViewport = (this.height < 300);
-            int cardHalfW = compactViewport ? 40 : 48;
-            int cardHalfH = compactViewport ? 14 : 18;
-            double orbitRX = compactViewport
-                    ? Math.min(138.0, Math.max(122.0, (this.width / 2.0) - cardHalfW - 10.0))
-                    : Math.min(156.0, Math.max(142.0, (this.width / 2.0) - cardHalfW - 16.0));
-            double orbitRY = compactViewport
-                    ? Math.min(82.0, Math.max(54.0, (this.height / 2.0) - cardHalfH - 22.0))
-                    : Math.min(116.0, Math.max(82.0, (this.height / 2.0) - cardHalfH - 30.0));
-            hoveredIndex = computeHoveredSector(mouseX - (this.width / 2.0), mouseY - (this.height / 2.0), orbitRX, orbitRY, cardHalfW, cardHalfH, activeSlices().length);
+            hoveredIndex = computeHoveredSector(
+                    (float) mouseX - cx,
+                    (float) mouseY - cy,
+                    innerRadius(),
+                    outerRadius(),
+                    activeSectors().length
+            );
             triggerAndClose();
             return true;
         }
@@ -254,44 +384,54 @@ public final class StarfallRadialScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    private void playClick(float pitch) {
+        if (this.minecraft != null && this.minecraft.getSoundManager() != null) {
+            this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
+        }
+    }
+
     private void triggerAndClose() {
         if (executed) return;
         executed = true;
         int idx = hoveredIndex;
         Minecraft mc = this.minecraft;
         this.onClose();
-        Slice[] slices = activeSlices();
-        if (idx < 0 || idx >= slices.length || mc == null || mc.player == null) return;
+        SectorSpec[] sectors = activeSectors();
+        if (idx < 0 || idx >= sectors.length || mc == null || mc.player == null) return;
 
-        Slice s = slices[idx];
-        if (s.action == SliceAction.OPEN_WALL_BUILDER) {
-            mc.setScreen(new StarfallWallPickerScreen());
-            return;
-        } else if (s.action == SliceAction.OPEN_AIRDROP_PICKER) {
-            mc.setScreen(new StarfallAirdropPickerScreen());
-            return;
-        } else if (s.action == SliceAction.OPEN_COMMAND_MENU) {
-            mc.setScreen(new StarfallBastionControlScreen());
-            return;
-        } else if (s.action == SliceAction.OPEN_TP_MAP) {
-            mc.setScreen(new StarfallTpMapScreen());
-            return;
-        } else if (s.action == SliceAction.OPEN_TACTICAL_PHONE) {
-            mc.setScreen(new StarfallTacticalPhoneScreen(mc.player.blockPosition(), "{}"));
-            return;
-        } else if (s.action == SliceAction.OPEN_ESC_SETTINGS) {
-            mc.setScreen(new StarfallEscSettingsScreen(null, "{}"));
-            return;
-        } else if (s.action == SliceAction.TOGGLE_HOLO_SPUR) {
-            StarfallHoloBuilderClient.toggleHoloSpurMode();
-            return;
-        }
-        if (s.command != null && !s.command.isEmpty()) {
-            String escaped = s.command.replace("\\", "\\\\").replace("\"", "\\\"");
-            BlockPos p = mc.player.blockPosition();
-            PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
-                    "radial", "execute", p, -1, "{\"command\":\"" + escaped + "\"}"
+        playClick(1.15F);
+        SectorSpec s = sectors[idx];
+        BlockPos p = mc.player.blockPosition();
+
+        switch (s.routeKind()) {
+            case OPEN_TACTICAL_PHONE_TELEMETRY -> mc.setScreen(new StarfallTacticalPhoneScreen(p, "{\"tab\":\"telemetry\"}"));
+            case OPEN_TACTICAL_PHONE_AIRDROP -> mc.setScreen(new StarfallAirdropPickerScreen());
+            case OPEN_SAND_TABLE_RADAR -> mc.setScreen(new StarfallSandTableScreen(p, "{\"tab\":\"radar\"}"));
+            case OPEN_SAND_TABLE_WIDEN -> mc.setScreen(new StarfallSandTableScreen(p, "{\"tab\":\"highway_widen\"}"));
+            case OPEN_TP_MAP -> mc.setScreen(new StarfallTpMapScreen());
+            case OPEN_ESC_SETTINGS -> mc.setScreen(new StarfallEscSettingsScreen(null, "{}"));
+            case OPEN_WALL_PICKER_30 -> mc.setScreen(new StarfallWallPickerScreen());
+            case TOGGLE_HOLO_SPUR -> StarfallHoloBuilderClient.toggleHoloSpurMode();
+            case PING_3D_CROSSHAIR -> emitCrosshairPing3D(mc);
+            case TERMINAL_PACKET -> PacketDistributor.sendToServer(new StarfallHoloNetwork.TerminalActionPayload(
+                    s.packetTerm(),
+                    s.packetAction(),
+                    p,
+                    -1,
+                    "{\"sector\":" + idx + ",\"dir\":\"" + s.dirCode() + "\",\"geometry\":\"V8-D\"}"
             ));
         }
+    }
+
+    private static void emitCrosshairPing3D(Minecraft mc) {
+        if (mc == null || mc.player == null) return;
+        HitResult hit = mc.player.pick(96.0D, 0.0F, false);
+        Vec3 target = (hit != null && hit.getType() != HitResult.Type.MISS)
+                ? hit.getLocation()
+                : mc.player.getEyePosition().add(mc.player.getViewVector(1.0F).scale(14.0D));
+        String kind = mc.player.isShiftKeyDown() ? "danger" : "objective";
+        PacketDistributor.sendToServer(new StarfallHoloNetwork.Ping3DPayload(
+                "", target.x, target.y, target.z, kind, 200
+        ));
     }
 }

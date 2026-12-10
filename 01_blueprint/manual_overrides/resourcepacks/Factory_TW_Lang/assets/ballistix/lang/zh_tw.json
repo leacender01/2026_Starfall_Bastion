@@ -179,7 +179,6 @@
   "block.ballistix.thermobaric": "溫壓炸彈",
   "block.ballistix.vls": "垂直發射筒",
   "chat.ballistix.laserdesignator.launch": "使用頻率 %s 發射所有飛彈至目標：",
-  "chat.ballistix.laserdesignator.launchsend": "-> %s",
   "chat.ballistix.laserdesignator.setfrequency": "設定頻率為：%s",
   "chat.ballistix.radargun.inserted": "成功插入坐標：%s",
   "chat.ballistix.radargun.text": "座標：%s",

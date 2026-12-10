@@ -50,15 +50,102 @@ function _sb_countActiveCitadelTurrets(_sb_p) {
   return _alive;
 }
 
-function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
+function _sb_prepareCitadelColumn(_sb_lvl, _sb_rx, _sb_ry, _sb_rz, _dx, _dz, _n, _mp) {
+  let _wx = _sb_rx + _dx;
+  let _wz = _sb_rz + _dz;
+  let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
+  _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_ry, _wz, _r >= 26, 0, _mp);
+  _mp.set(_wx, _sb_ry - 1, _wz);
+  let _fStC = _sb_lvl.getBlockState(_mp);
+  if (_fStC.isAir() || _sb_isReplaceable(String(_n.Reg.BLOCK.getKey(_fStC.getBlock()).toString()))) {
+    _sb_lvl.setBlock(_mp, _n.DEEPSLATE_BRICKS, 2);
+  }
+  _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_ry, _sb_ry + 44, _mp);
+}
+
+function _sb_stepBootCitadel(_sb_srv, _sb_lvl, _sb_p, _citState, _budgetMs) {
+  if (!_sb_lvl || !_sb_p || !_citState) return true;
+  if (_sb_p.getBoolean("sb_citadel_built") && _sb_p.getInt("sb_citadel_version") >= 3) return true;
+  let _rx = _sb_p.contains("sb_citadel_x") ? _sb_p.getInt("sb_citadel_x") : 960;
+  let _rz = _sb_p.contains("sb_citadel_z") ? _sb_p.getInt("sb_citadel_z") : 960;
+  let _budget = Math.max(8, Number(_budgetMs || 18));
+  let _t0 = Date.now();
+  if (!_citState.stage) {
+    _citState.stage = "load";
+    _citState.flAdded = false;
+    _citState.cMinX = Math.floor((_rx - 40) / 16);
+    _citState.cMaxX = Math.floor((_rx + 40) / 16);
+    _citState.cMinZ = Math.floor((_rz - 40) / 16);
+    _citState.cMaxZ = Math.floor((_rz + 40) / 16);
+    _citState.cx = _citState.cMinX;
+    _citState.cz = _citState.cMinZ;
+  }
+  if (_citState.stage === "load") {
+    if (!_citState.flAdded && _sb_srv) {
+      _sb_srv.runCommandSilent("forceload add " + (_rx - 40) + " " + (_rz - 40) + " " + (_rx + 40) + " " + (_rz + 40));
+      _citState.flAdded = true;
+      return false;
+    }
+    let _PosC = _sb_cls("net.minecraft.core.BlockPos");
+    while (_citState.cx <= _citState.cMaxX) {
+      while (_citState.cz <= _citState.cMaxZ) {
+        let _wpx = _citState.cx * 16 + 8;
+        let _wpz = _citState.cz * 16 + 8;
+        if (!_PosC || !_sb_lvl.isLoaded(new _PosC(_wpx, 64, _wpz))) {
+          try { _sb_lvl.getChunk(_citState.cx, _citState.cz); } catch (_eChC) {}
+        }
+        _citState.cz++;
+        if ((Date.now() - _t0) >= _budget) return false;
+      }
+      _citState.cx++;
+      _citState.cz = _citState.cMinZ;
+    }
+    _citState.ry = (_sb_p.getBoolean("sb_citadel_built") && _sb_p.getInt("sb_citadel_built_x") === _rx && _sb_p.getInt("sb_citadel_built_z") === _rz && _sb_p.contains("sb_citadel_built_y"))
+      ? _sb_p.getInt("sb_citadel_built_y")
+      : _sb_findSafeBuildY(_sb_lvl, _rx, _rz).y;
+    _citState.stage = "cols";
+    _citState.dx = -32;
+    _citState.dz = -32;
+    return false;
+  }
+  if (_citState.stage === "cols") {
+    let _n = _sb_nat();
+    let _mp = new _n.MBP();
+    let _doneCols = 0;
+    while (_citState.dx <= 32) {
+      while (_citState.dz <= 32) {
+        _sb_prepareCitadelColumn(_sb_lvl, _rx, _citState.ry, _rz, _citState.dx, _citState.dz, _n, _mp);
+        _citState.dz++;
+        _doneCols++;
+        if ((_doneCols & 3) === 0 && (Date.now() - _t0) >= _budget) return false;
+      }
+      _citState.dx++;
+      _citState.dz = -32;
+    }
+    _citState.stage = "finish";
+    return false;
+  }
+  try {
+    _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p, { skipColumnPrep: true, builtY: _citState.ry });
+  } finally {
+    if (_citState.flAdded && _sb_srv) {
+      _sb_srv.runCommandSilent("forceload remove " + (_rx - 40) + " " + (_rz - 40) + " " + (_rx + 40) + " " + (_rz + 40));
+      _citState.flAdded = false;
+    }
+  }
+  return true;
+}
+
+function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p, _opts) {
   if (!_sb_p && _sb_srv) _sb_p = _sb_srv.persistentData;
+  let _skipPrep = Boolean(_opts && _opts.skipColumnPrep);
   let _sb_rx = _sb_p.contains("sb_citadel_x") ? _sb_p.getInt("sb_citadel_x") : 960;
   let _sb_rz = _sb_p.contains("sb_citadel_z") ? _sb_p.getInt("sb_citadel_z") : 960;
-  if (_sb_srv) {
+  if (_sb_srv && !_skipPrep) {
     _sb_srv.runCommandSilent("forceload add " + (_sb_rx - 40) + " " + (_sb_rz - 40) + " " + (_sb_rx + 40) + " " + (_sb_rz + 40));
   }
   // Synchronously force-load all chunks covering the 65x65 Citadel footprint before sampling height & placing templates
-  if (_sb_lvl) {
+  if (_sb_lvl && !_skipPrep) {
     let _cMinX = Math.floor((_sb_rx - 40) / 16), _cMaxX = Math.floor((_sb_rx + 40) / 16);
     let _cMinZ = Math.floor((_sb_rz - 40) / 16), _cMaxZ = Math.floor((_sb_rz + 40) / 16);
     for (let _cx = _cMinX; _cx <= _cMaxX; _cx++) {
@@ -67,9 +154,11 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
       }
     }
   }
-  let _sb_ry = (_sb_p.getBoolean("sb_citadel_built") && _sb_p.getInt("sb_citadel_built_x") === _sb_rx && _sb_p.getInt("sb_citadel_built_z") === _sb_rz && _sb_p.contains("sb_citadel_built_y"))
-    ? _sb_p.getInt("sb_citadel_built_y")
-    : _sb_findSafeBuildY(_sb_lvl, _sb_rx, _sb_rz).y;
+  let _sb_ry = (_opts && _opts.builtY !== undefined && isFinite(Number(_opts.builtY)))
+    ? Math.round(Number(_opts.builtY))
+    : ((_sb_p.getBoolean("sb_citadel_built") && _sb_p.getInt("sb_citadel_built_x") === _sb_rx && _sb_p.getInt("sb_citadel_built_z") === _sb_rz && _sb_p.contains("sb_citadel_built_y"))
+      ? _sb_p.getInt("sb_citadel_built_y")
+      : _sb_findSafeBuildY(_sb_lvl, _sb_rx, _sb_rz).y);
 
   // Clear old guards and Citadel CBC turrets if rebuilding
   if (typeof _sb_despawnCbcTurretsBySource === "function") {
@@ -91,18 +180,11 @@ function _sb_ensureCitadel(_sb_srv, _sb_lvl, _sb_p) {
   let _mp = new _n.MBP();
 
   // 1. Clear surface foliage/debris & extend solid foundations down to Y=0 before stamping 65x65 Citadel complex
-  for (let _dx = -32; _dx <= 32; _dx++) {
-    for (let _dz = -32; _dz <= 32; _dz++) {
-      let _wx = _sb_rx + _dx;
-      let _wz = _sb_rz + _dz;
-      let _r = Math.max(Math.abs(_dx), Math.abs(_dz));
-      _sb_fillFoundationSkirt(_sb_lvl, _wx, _sb_ry, _wz, _r >= 26, 0);
-      _mp.set(_wx, _sb_ry - 1, _wz);
-      let _fStC = _sb_lvl.getBlockState(_mp);
-      if (_fStC.isAir() || _sb_isReplaceable(String(_n.Reg.BLOCK.getKey(_fStC.getBlock()).toString()))) {
-        _sb_lvl.setBlock(_mp, _n.DEEPSLATE_BRICKS, 2);
+  if (!_skipPrep) {
+    for (let _dx = -32; _dx <= 32; _dx++) {
+      for (let _dz = -32; _dz <= 32; _dz++) {
+        _sb_prepareCitadelColumn(_sb_lvl, _sb_rx, _sb_ry, _sb_rz, _dx, _dz, _n, _mp);
       }
-      _sb_clearColumnAir(_sb_lvl, _wx, _wz, _sb_ry, _sb_ry + 44, _mp);
     }
   }
   let _placedCitTpl = false;
