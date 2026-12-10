@@ -4540,8 +4540,10 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
   _sb_pl.give("2x superbwarfare:armor_plate");
   _sb_pl.give("1x superbwarfare:knife");
   _sb_pl.give("16x minecraft:cooked_beef");
-  if (_sb_pl.inventory.find("automobility:automobile") === -1) {
-    _sb_pl.give("1x automobility:automobile");
+  _sb_srv.runCommandSilent("clear " + _sb_pname + " automobility:automobile");
+  let _amNs = "automobility" + ":";
+  _sb_srv.runCommandSilent('give ' + _sb_pname + ' automobility:automobile[' + _amNs + 'automobile_data={frame:"' + _amNs + 'standard_white",wheel:"' + _amNs + 'standard",engine:"' + _amNs + 'iron"}] 1');
+  if (_sb_pl.inventory.find("automobility:crowbar") === -1) {
     _sb_pl.give("1x automobility:crowbar");
   }
   _sb_srv.runCommandSilent("clear " + _sb_pname + " celestech:holotablet");
