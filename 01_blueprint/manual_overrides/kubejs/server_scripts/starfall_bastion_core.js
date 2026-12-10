@@ -4540,6 +4540,10 @@ function _sb_giveStarterKit(_sb_srv, _sb_pl, _sb_isUpgradeKit) {
   _sb_pl.give("2x superbwarfare:armor_plate");
   _sb_pl.give("1x superbwarfare:knife");
   _sb_pl.give("16x minecraft:cooked_beef");
+  if (!_sb_isUpgradeKit) {
+    _sb_pl.give("1x automobility:automobile");
+    _sb_pl.give("1x automobility:crowbar");
+  }
   _sb_srv.runCommandSilent("clear " + _sb_pname + " celestech:holotablet");
 
   // Credit starter 180x 9mm straight into player's zero-slot virtual tactical ammo bank

@@ -4979,7 +4979,7 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
     let _ryRb = _offshore ? Math.max(_rbCol.seaLevel, _rbCol.waterTopY) + 2 : Math.max(_minFloorLimit, Math.min(145, _rbDeckY));
     let _tooCloseRb = false;
     for (let _rbi0 = 0; _rbi0 < _roundabouts.length; _rbi0++) {
-      if (Math.hypot(_rxRb - _roundabouts[_rbi0].x, _rzRb - _roundabouts[_rbi0].z) < 38.0) { _tooCloseRb = true; break; }
+      if (Math.hypot(_rxRb - _roundabouts[_rbi0].x, _rzRb - _roundabouts[_rbi0].z) < 115.0) { _tooCloseRb = true; break; }
     }
     if (_tooCloseRb) continue;
     _roundabouts.push({

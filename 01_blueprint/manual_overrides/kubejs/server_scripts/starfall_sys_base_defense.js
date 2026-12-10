@@ -3615,6 +3615,13 @@ function _sb_m5TrackDamagedBlock(_srv, _lvl, _p, _x, _y, _z, _blockId, _propsObj
   let _bx = Math.floor(Number(_x));
   let _by = Math.floor(Number(_y));
   let _bz = Math.floor(Number(_z));
+  // Ignore snow layers, ice, foliage, and transient blocks so snow on/above roads never flags road damage
+  if (!_bid || _bid === "minecraft:air" || _bid === "minecraft:cave_air" || _bid === "minecraft:void_air" ||
+      _bid === "minecraft:snow" || _bid === "minecraft:snow_block" || _bid === "minecraft:powder_snow" ||
+      _bid === "minecraft:ice" || _bid === "minecraft:water" || _bid.indexOf("grass") >= 0 ||
+      _bid.indexOf("fern") >= 0 || _bid.indexOf("leaves") >= 0 || _bid.indexOf("flower") >= 0) {
+    return false;
+  }
   try {
     if (_Store.isVaultOrRetainingProtected(_bx, _by, _bz)) return false;
   } catch (_eVp) {}

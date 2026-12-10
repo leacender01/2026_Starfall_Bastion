@@ -2174,7 +2174,7 @@ public class StarfallStructurizeBridge {
                     for (net.minecraft.core.Direction d : axisDirs) {
                         np.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ());
                         BlockState nSt = level.getBlockState(np);
-                        if (nSt.isAir() || (!nSt.hasBlockEntity() && nSt.isSolidRender(level, np))) {
+                        if (nSt.isAir()) {
                             BlockState mState = motorBlk.defaultBlockState();
                             if (mState.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)) {
                                 mState = mState.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING, d.getOpposite());
