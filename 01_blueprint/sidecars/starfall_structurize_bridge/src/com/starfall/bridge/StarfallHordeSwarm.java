@@ -368,7 +368,9 @@ public final class StarfallHordeSwarm {
     public static int tickSwarm(ServerLevel level, int cx, int cy, int cz, long tick) {
         if (level == null) return 0;
 
-        AABB box = new AABB(cx - 128.0, Math.max(-64.0, cy - 64.0), cz - 128.0, cx + 128.0, cy + 96.0, cz + 128.0);
+        // Must cover the night-wave ring outside the 148m Master Compound (outerR+24..+48): shared scan radius.
+        double swR = StarfallServerHotpaths.hostileScanRadius(level);
+        AABB box = new AABB(cx - swR, Math.max(-64.0, cy - 64.0), cz - swR, cx + swR, cy + 96.0, cz + swR);
         List<Mob> raiders = level.getEntitiesOfClass(Mob.class, box, StarfallHordeSwarm::isEligibleGroundRaider);
         if (raiders.isEmpty()) {
             lastActiveSquads = 0;
