@@ -1111,7 +1111,11 @@ function _sb_isInsideHqFootprint(_sb_p, _wx0, _wz0, _wx1, _wz1, _pad) {
 function _sb_isBaseOwnedArchStamp(_tplKey, _decoTag) {
   let _t = String(_tplKey || "");
   let _d = String(_decoTag || "");
-  return _t.indexOf("base/") === 0 || _t.indexOf("parts/hq_") === 0 || _d.indexOf("base_") === 0 || _d.indexOf("hq_") === 0;
+  if (_t.indexOf("base/") === 0 || _t.indexOf("parts/hq_") === 0 || _d.indexOf("base_") === 0 || _d.indexOf("hq_") === 0) return true;
+  // Road infrastructure (tunnel portals, roundabout bunkers) starts at the gate departure plazas and has its own
+  // HQ keep-out in the road planner; only genuinely wild structures are banned from the compound footprint.
+  if (_t.indexOf("parts/road_") === 0 || _d.indexOf("road_portal_") === 0 || _d.indexOf("rb_") === 0) return true;
+  return false;
 }
 
 function _sb_getInnerSlotSpecs(_sb_p, _tier) {

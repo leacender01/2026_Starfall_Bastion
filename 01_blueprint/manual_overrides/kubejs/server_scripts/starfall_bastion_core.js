@@ -8920,6 +8920,7 @@ function _sb_confirmPhase1(_sb_srv, _sb_lvl, _sb_p, _pl, _syncImmediateOpt) {
   } catch (_ePoiP1) {}
 
   if (_syncImmediateOpt === true) {
+    let _tP1 = Date.now();
     _sb_armBootPregenState("cleanup");
     _sb_bootPregenState.done = true;
 
@@ -8929,6 +8930,9 @@ function _sb_confirmPhase1(_sb_srv, _sb_lvl, _sb_p, _pl, _syncImmediateOpt) {
     } finally {
       _sb_srv.runCommandSilent("forceload remove " + (_rx - 40) + " " + (_rz - 40) + " " + (_rx + 40) + " " + (_rz + 40));
     }
+    let _msCit = Date.now() - _tP1;
+    let _tOps = Date.now();
+    let _nOps = 0;
     if (typeof _sb_buildWarfrontOutpostList === "function" && typeof _sb_materializeWarfrontOutpost === "function") {
       let _ops = _sb_buildWarfrontOutpostList(_sb_p);
       for (let _oi = 0; _oi < _ops.length; _oi++) {
@@ -8937,13 +8941,17 @@ function _sb_confirmPhase1(_sb_srv, _sb_lvl, _sb_p, _pl, _syncImmediateOpt) {
         if (_op.owner === "friendly" || Math.hypot(_op.x - _cx, _op.z - _cz) <= 265.0) {
           try {
             _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _op, false, { deferRoadResync: true });
+            _nOps++;
           } catch (_eMatOp) {}
         }
       }
     }
+    let _msOps = Date.now() - _tOps;
+    let _tRds = Date.now();
     if (typeof _sb_wfBuildAllRoads === "function") {
       try { _sb_wfBuildAllRoads(_sb_srv, _sb_lvl); } catch (_eRds) { console.warn("[StarfallBastion] _sb_wfBuildAllRoads error: " + _eRds); }
     }
+    console.info("[StarfallBastion] phase1_sync_ms citadel=" + _msCit + " outposts=" + _msOps + "(" + _nOps + ") roads=" + (Date.now() - _tRds) + " total=" + (Date.now() - _tP1));
     _sb_p.putBoolean("sb_boot_pregen_done", true);
     _sb_p.putBoolean("sb_pregen_lock_active", false);
     if (typeof _sb_cmdStart === "function") _sb_cmdStart(_sb_srv, _sb_p);

@@ -1106,8 +1106,11 @@ ServerEvents.commandRegistry(_ev => {
             }
           }
           _sb_tickOutpostGradualRepair(_srv, _lvl, _p, _op0, _oy, [], 512);
-          for (let _k = 1; _k <= 5; _k++) {
-            _lvl.getBlock(_op0.x + _k, _oy - 1, _op0.z).set("minecraft:air");
+          // Gradual repair only restores the beacon pedestal 3x3 foundation (never overwrites v2 .nbt architecture):
+          // break 5 of those foundation cells so cap=4 + cap=4 passes repair exactly 5 with 0 remaining.
+          let _pedCells = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]];
+          for (let _k = 0; _k < _pedCells.length; _k++) {
+            _lvl.getBlock(_op0.x + _pedCells[_k][0], _oy - 1, _op0.z + _pedCells[_k][1]).set("minecraft:air");
           }
           let _plsArr = _pl ? [_pl] : [];
           let _rA = _sb_tickOutpostGradualRepair(_srv, _lvl, _p, _op0, _oy, _plsArr, 4);
@@ -5474,7 +5477,10 @@ ServerEvents.commandRegistry(_ev => {
         try {
           let _Swarm39 = _sb_cls("com.starfall.bridge.StarfallHordeSwarm");
           let _AABB39 = _sb_cls("net.minecraft.world.phys.AABB");
-          let _scanBox = new _AABB39(_cx39 - 128, -64, _cz39 - 128, _cx39 + 128, _cy39 + 96, _cz39 + 128);
+          // Setup spawns squads at wallR+26..+38 (174+ for the 148m octagon): scan wide enough to include them
+          let _r39v = (typeof _sb_getWallRadius === "function") ? Number(_sb_getWallRadius(_p.getInt("sb_wall_lv"))) : 70;
+          let _sc39 = Math.max(128, _r39v + 80);
+          let _scanBox = new _AABB39(_cx39 - _sc39, -64, _cz39 - _sc39, _cx39 + _sc39, _cy39 + 96, _cz39 + _sc39);
           let _nearAll = _lvl.getEntitiesWithin(_scanBox);
           let _laneF = [];
           let _laneE = [];

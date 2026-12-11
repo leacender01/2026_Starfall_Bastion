@@ -484,7 +484,9 @@ class IsolatedServerManager:
             "level-seed": self.level_seed,
             "level-name": "world",
             "enable-command-block": "true",
-            "max-tick-time": "120000",
+            # Test-only synchronous helpers (e.g. _sb_confirmPhase1(..., true): citadel + all outposts + all roads in
+            # ONE tick) legitimately exceed vanilla's watchdog on slower cloud CPUs; production uses the sliced path.
+            "max-tick-time": "600000",
             "spawn-protection": "0",
             "broadcast-rcon-to-ops": "true",
             "broadcast-console-to-ops": "true",

@@ -1828,6 +1828,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             all_results.extend(t4_results)
     finally:
         if args.clean_tmp and path_exists(tmp_dir_arg):
+            # Keep post-mortem evidence (server log tail + crash reports) before wiping the shard dir,
+            # otherwise "Isolated server process is not running" harness failures are undiagnosable.
+            try:
+                keep_dir = ARTIFACTS_DIR / "shard_logs" / Path(str(tmp_dir_arg)).name
+                os.makedirs(win_long_path(keep_dir), exist_ok=True)
+                lg = Path(str(tmp_dir_arg)) / "logs" / "latest.log"
+                if path_exists(lg):
+                    shutil.copy2(win_long_path(lg), win_long_path(keep_dir / "latest.log"))
+                crd = Path(str(tmp_dir_arg)) / "crash-reports"
+                if path_exists(crd):
+                    for cf in sorted(os.listdir(win_long_path(crd)))[-3:]:
+                        shutil.copy2(win_long_path(crd / cf), win_long_path(keep_dir / cf))
+            except Exception as exc:  # evidence capture must never mask the real result
+                print(f"[WARN] shard log capture failed: {exc}")
             rmtree_long(tmp_dir_arg)
 
     all_results = [r for r in all_results if r.get("status") != "SKIPPED_FILTER"]
