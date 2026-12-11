@@ -234,6 +234,17 @@ function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
       _sb_lvl.getBlock(_pos.getX(), _pos.getY() + 1, _pos.getZ()).set("minecraft:air");
       let _st = _sb_lvl.getBlockState(_pos);
       _st.getBlock().setPlacedBy(_sb_lvl, _pos, _st, null, _IS.EMPTY);
+      // CelesTech 0.1.12 forms over several ticks (construction animation); system-built generators must be
+      // formed immediately -> use the mod's own instant builder when still unformed.
+      try {
+        let _beG = _sb_lvl.getBlockEntity(_pos);
+        if (_beG && typeof _beG.isFormado === "function" && !_beG.isFormado() && typeof _beG.construirEstructuraParaPruebas === "function") {
+          let _gRl = _RL.tryParse("celestech:machine_structure_" + Math.max(1, Math.min(5, Number(_lv || 1))));
+          let _gBlk = (_gRl && _Reg.BLOCK.containsKey(_gRl)) ? _Reg.BLOCK.get(_gRl) : _Blocks.POLISHED_DEEPSLATE;
+          _beG.construirEstructuraParaPruebas(_gBlk.defaultBlockState());
+          _beG.setChanged();
+        }
+      } catch (_eGenForm) {}
       return true;
     }
     let _stR = _sb_lvl.getBlockState(_pos);
@@ -273,6 +284,13 @@ function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
     _beR.comprobarEstructura();
     _beR.setChanged();
     let _formed = (typeof _beR.isFormado === "function") ? Boolean(_beR.isFormado()) : true;
+    if (!_formed && typeof _beR.construirEstructuraParaPruebas === "function" && _wallBlk && _wallBlk !== _Blocks.AIR) {
+      try {
+        _beR.construirEstructuraParaPruebas(_wallBlk.defaultBlockState());
+        _beR.setChanged();
+        _formed = Boolean(_beR.isFormado());
+      } catch (_eReactForm) {}
+    }
     if (!_formed) {
       try {
         let _srvMb = _sb_lvl.server;

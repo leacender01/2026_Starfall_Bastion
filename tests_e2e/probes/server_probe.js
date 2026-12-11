@@ -9093,7 +9093,15 @@ ServerEvents.commandRegistry(_ev => {
           let _be5 = _lvl.getBlockEntity(new _Pos(_p.getInt("sb_power_x"), _p.getInt("sb_power_y"), _p.getInt("sb_power_z")));
           let _f5 = Boolean(_be5 && typeof _be5.isFormado === "function" && _be5.isFormado());
           _celestechOk = (_f1 && _f4 && _f5);
-          if (!_celestechOk) _err += "celestech={lv1:" + _f1 + ",lv4:" + _f4 + ",lv5:" + _f5 + "} ";
+          if (!_celestechOk) {
+            let _ppD = new _Pos(_p.getInt("sb_power_x"), _p.getInt("sb_power_y"), _p.getInt("sb_power_z"));
+            let _beD = _lvl.getBlockEntity(_ppD);
+            _err += "celestech={lv1:" + _f1 + ",lv4:" + _f4 + ",lv5:" + _f5 + ",pos:" + _ppD.toShortString() +
+              ",blk:" + String(_lvl.getBlock(_ppD.getX(), _ppD.getY(), _ppD.getZ()).id) +
+              ",above:" + String(_lvl.getBlock(_ppD.getX(), _ppD.getY() + 1, _ppD.getZ()).id) +
+              ",be:" + (_beD ? String(_beD).split("@")[0] : "null") +
+              ",hasFormado:" + Boolean(_beD && typeof _beD.isFormado === "function") + "} ";
+          }
 
           // 3. MFFS hemisphere dome projector config & base-covering scale (from v2.0 Zone Anchor)
           if (typeof _sb_buildMffsGateShield === "function") {
