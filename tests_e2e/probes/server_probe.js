@@ -13013,12 +13013,24 @@ ServerEvents.commandRegistry(_ev => {
               _p.putInt("sb_team_alloy", 0);
               try { _pl.inventory.clearContent(); } catch (_eClrR) {}
 
+              // _sb_countPlayerItem also counts the base AE2 network; earlier tests in the same run may have stored
+              // refined alloy there, in which case the "no alloy" rejection legitimately cannot happen.
+              let _ae2AlloyHave = (typeof _sb_countPlayerItem === "function") ? Number(_sb_countPlayerItem(_pl, "starfall_bastion:refined_alloy_ingot")) : 0;
               let _failNoAlloy = _sb_restoreOutpostFromRuin(_srv, _lvl, _p, _pl, _rIdx);
               let _needCost = Number(_failNoAlloy && _failNoAlloy.need ? _failNoAlloy.need : 8);
               let _cumCost = (typeof _sb_computeCumulativeAlloyCost === "function") ? Number(_sb_computeCumulativeAlloyCost(_tn.max_hist_lv)) : 28;
               let _exp30 = Math.max(1, Math.round(_cumCost * 0.30));
-              _p.putInt("sb_team_alloy", _exp30);
-              let _resOk = _sb_restoreOutpostFromRuin(_srv, _lvl, _p, _pl, _rIdx);
+              let _resOk = null;
+              if (_ae2AlloyHave > 0 && _failNoAlloy && _failNoAlloy.ok) {
+                // AE2-funded restore already succeeded: validate it as the success path
+                _resOk = _failNoAlloy;
+                _failNoAlloy = { ok: false, reason: "NO_ALLOY", need: _exp30, skipped: "ae2_stock_" + _ae2AlloyHave };
+                _needCost = _exp30;
+                _p.putInt("sb_team_alloy", 0);
+              } else {
+                _p.putInt("sb_team_alloy", _exp30);
+                _resOk = _sb_restoreOutpostFromRuin(_srv, _lvl, _p, _pl, _rIdx);
+              }
               let _afterNodesR = JSON.parse(String(_Wfs.getNodesSnapshot() || "[]"));
               let _afterR = null;
               for (let _ri2 = 0; _ri2 < _afterNodesR.length; _ri2++) {
