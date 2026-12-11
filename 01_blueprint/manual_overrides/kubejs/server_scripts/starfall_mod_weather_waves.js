@@ -939,7 +939,9 @@ function _sb_countNearHostiles(_sb_lvl, _sb_cx, _sb_cy, _sb_cz, _sb_tick) {
   if (!_javaOk) {
     try {
       let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
-      let _sb_scanBox = new _sb_boxClass(_sb_cx - 144, _sb_cy - 24, _sb_cz - 144, _sb_cx + 144, _sb_cy + 96, _sb_cz + 144);
+      let _sb_sr = 144;
+      try { _sb_sr = _sb_getHostileScanR(_sb_lvl.server.persistentData); } catch (_eSr) {}
+      let _sb_scanBox = new _sb_boxClass(_sb_cx - _sb_sr, _sb_cy - 24, _sb_cz - _sb_sr, _sb_cx + _sb_sr, _sb_cy + 96, _sb_cz + _sb_sr);
       let _sb_list = _sb_lvl.getEntitiesWithin(_sb_scanBox);
       for (let _i = 0; _i < _sb_list.size(); _i++) {
         let _ent = _sb_list.get(_i);
@@ -1121,11 +1123,18 @@ function _sb_retreatDaytimeSurfaceMobs(_sb_srv, _sb_overworld, _sb_p) {
 }
 
 function _sb_getEffectiveOuterR(_sb_p) {
+  // No legacy 70m cap: the octagonal Master Compound has sb_base_outer_r = 148 and night waves must
+  // spawn on the ring outside it (outerR+24..+48), otherwise the core spawn gate cancels every mob.
   if (_sb_p && _sb_p.contains("sb_base_outer_r")) {
     let _r = Number(_sb_p.getInt("sb_base_outer_r"));
-    if (_r >= 24) return Math.min(70, Math.max(24, _r));
+    if (_r >= 24) return Math.max(24, _r);
   }
   return _sb_getWallRadius(_sb_p ? _sb_p.getInt("sb_wall_lv") : 1);
+}
+
+// Half-extent of hostile scans around the core (counts, caps, tri-wave tallies): must cover the wave ring.
+function _sb_getHostileScanR(_sb_p) {
+  return Math.max(144, _sb_getEffectiveOuterR(_sb_p) + 64);
 }
 
 let _sb_spawnPerimeterCache = { tick: -999, nodes: [], edges: [], pois: [] };
@@ -1302,7 +1311,8 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
         let _AABBov = _sb_cls("net.minecraft.world.phys.AABB");
         let _dCfgOv = (typeof _sb_getDiffConfig === "function") ? _sb_getDiffConfig(_sb_diff) : { mobHpMult: 1.0 };
         let _mHpOv = Number(_dCfgOv.mobHpMult || 1.0);
-        let _ovList = _sb_lvl.getEntitiesWithin(new _AABBov(_sb_cx - 144, _sb_cy - 24, _sb_cz - 144, _sb_cx + 144, _sb_cy + 64, _sb_cz + 144));
+        let _srOv = _sb_getHostileScanR(_sb_p);
+        let _ovList = _sb_lvl.getEntitiesWithin(new _AABBov(_sb_cx - _srOv, _sb_cy - 24, _sb_cz - _srOv, _sb_cx + _srOv, _sb_cy + 64, _sb_cz + _srOv));
         for (let _oi = 0; _oi < _ovList.size(); _oi++) {
           let _oe = _ovList.get(_oi);
           if (!_oe || !_oe.isAlive() || !_sb_isHostileEnemy(_oe)) continue;
@@ -1316,7 +1326,8 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   }
 
   let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
-  let _sb_scanBox = new _sb_boxClass(_sb_cx - 144, _sb_cy - 32, _sb_cz - 144, _sb_cx + 144, _sb_cy + 64, _sb_cz + 144);
+  let _srTri = _sb_getHostileScanR(_sb_p);
+  let _sb_scanBox = new _sb_boxClass(_sb_cx - _srTri, _sb_cy - 32, _sb_cz - _srTri, _sb_cx + _srTri, _sb_cy + 64, _sb_cz + _srTri);
   let _sb_existing = _sb_lvl.getEntitiesWithin(_sb_scanBox);
   let _sb_triCount = 0;
   for (let _sb_i = 0; _sb_i < _sb_existing.size(); _sb_i++) {

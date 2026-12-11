@@ -3878,7 +3878,7 @@ function _sb_m5HandleHoloSpur(_sp, _termTypeOrJson, _actionId, _payloadJson, _ou
   }
 
   // Validate Phase 0 prep lockdown radius restriction
-  let _p0Lim = (typeof _sb_getDistCfg === "function") ? _sb_getDistCfg("prepPhaseLockdownRadius", 120) : 120;
+  let _p0Lim = (typeof _sb_getPhase0LockRadius === "function") ? _sb_getPhase0LockRadius(_p) : 166;
   let _spurSnapR = (typeof _sb_getDistCfg === "function") ? _sb_getDistCfg("roadSpurSnapRadius", 6) : 6;
   let _spurSnapScan = Math.max(1, Math.ceil(_spurSnapR));
   let _phase = 0;

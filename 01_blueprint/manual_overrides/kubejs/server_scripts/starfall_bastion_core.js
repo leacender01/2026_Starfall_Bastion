@@ -47,6 +47,14 @@ function _sb_getDistCfg(_key, _fallback) {
   return Number(_fallback || 0);
 }
 
+// Phase 0 prep lockdown radius shared by player pull-back, build ban, spur planner and chat text:
+// never smaller than the Master Compound outer wall + 18m (148 + 18 = 166).
+function _sb_getPhase0LockRadius(_p) {
+  let _outer = 148;
+  try { if (_p && _p.contains("sb_base_outer_r")) _outer = Math.max(24, Number(_p.getInt("sb_base_outer_r") || 148)); } catch (_eP0R) {}
+  return Math.max(_sb_getDistCfg("prepPhaseLockdownRadius", 120), _outer + 18);
+}
+
 function _sb_isFramedTamperTool(_id) {
   let _s = String(_id || "");
   return (
@@ -6027,8 +6035,7 @@ function _sb_enforcePhase0PlayerBoundary(_sb_pl, _sb_evOrSrv) {
   let _hqX0 = _p.getInt("sb_core_x");
   let _hqY0 = _p.getInt("sb_core_y");
   let _hqZ0 = _p.getInt("sb_core_z");
-  let _hqOuterP0 = Math.max(24, Number(_p.getInt("sb_base_outer_r") || 148));
-  let _p0Lim = Math.max(_sb_getDistCfg("prepPhaseLockdownRadius", 168), _hqOuterP0 + 18);
+  let _p0Lim = _sb_getPhase0LockRadius(_p);
   let _p0Pull = _sb_getDistCfg("prepPhasePullbackRadius", Math.max(20, _p0Lim - 6));
   let _dxL = Number(_sb_pl.x) - _hqX0;
   let _dzL = Number(_sb_pl.z) - _hqZ0;
@@ -6076,8 +6083,7 @@ function _sb_checkPhase0BlockPlaceBan(_sb_ev) {
   if (_phase !== 0 && !_isPregenLockB) return true;
   let _cx = _p.getInt("sb_core_x");
   let _cz = _p.getInt("sb_core_z");
-  let _hqOuterP0B = Math.max(24, Number(_p.getInt("sb_base_outer_r") || 148));
-  let _p0LimB = Math.max(_sb_getDistCfg("prepPhaseLockdownRadius", 168), _hqOuterP0B + 18);
+  let _p0LimB = _sb_getPhase0LockRadius(_p);
   if (Math.hypot(Number(_sb_ev.block.x) - _cx, Number(_sb_ev.block.z) - _cz) > _p0LimB) {
     if (typeof _pl.tell === "function") {
       _pl.tell("§c戰役尚未啟動：請返回指揮官沙盤確認戰線佈局（Phase 0 備戰活動與建造半徑 " + _p0LimB + "m）");
@@ -8857,7 +8863,7 @@ function _sb_enterPhase0Setup(_sb_srv, _sb_lvl, _sb_p, _preferredModeOpt, _keepH
 
   _sb_applyPrepPause(_sb_srv, _sb_lvl, _sb_p, 1000);
   _sb_planPhase0Preview(_sb_srv, _sb_lvl, _sb_p, false);
-  _sb_srv.tell("§b§l[Phase 0 戰區戰術預覽就緒] §f主堡已部署（§e" + String(_sb_p.getString("sb_hq_mode") || "plains") + " 模式§f，安全半徑 §a" + _sb_getDistCfg("prepPhaseLockdownRadius", 120) + "m§f）。請右鍵指揮官沙盤切換規模／免費重骰（T1/T2/T3）並確認戰役啟動！");
+  _sb_srv.tell("§b§l[Phase 0 戰區戰術預覽就緒] §f主堡已部署（§e" + String(_sb_p.getString("sb_hq_mode") || "plains") + " 模式§f，安全半徑 §a" + _sb_getPhase0LockRadius(_sb_p) + "m§f）。請右鍵指揮官沙盤切換規模／免費重骰（T1/T2/T3）並確認戰役啟動！");
   return true;
 }
 

@@ -505,7 +505,8 @@ def run_tier2_suite(
             op4_u1 = run_probe(srv, "outpost_info 4")
             uncontested_delta = op4_u1["cap_fp"] - op4_u0["cap_fp"]
             _clear_op4_hostiles()
-            # Outer contested ring (14..16m from outpost core: inside 18m contested ring, safely outside [-8..+8] inner-room lock)
+            # Contested ring (14..16m from outpost core, inside the 18m capture zone): 6 hostiles slow capture to x0.4
+            # (00797a0: _enemySlowMult = max(0.25, 1/(1+0.25*max(hostiles, innerGuards))))
             for i in range(6):
                 run_probe(
                     srv,
@@ -519,7 +520,7 @@ def run_tier2_suite(
             op4_c1 = run_probe(srv, "outpost_info 4")
             contested_delta = op4_c1["cap_fp"] - op4_c0["cap_fp"]
             _clear_op4_hostiles()
-            # Verify v1.0.0 M4 inner-room capture lock (defender at r<=6m halts capture to 0)
+            # 00797a0 replaced the v1.0.0 M4 hard inner-room lock with a slowdown: 1 inner defender -> x0.8
             run_probe(
                 srv,
                 f"spawn_mob minecraft:husk {op4_0['x'] + 2} {op4_0['y'] + 1} {op4_0['z'] + 1} sb_cap_defender",
@@ -528,11 +529,23 @@ def run_tier2_suite(
             op4_l0 = run_probe(srv, "outpost_info 4")
             run_probe(srv, f"tick_outpost {TEST_PLAYER_P1} 2")
             op4_l1 = run_probe(srv, "outpost_info 4")
-            inner_lock_delta = op4_l1["cap_fp"] - op4_l0["cap_fp"]
+            inner_slow_delta = op4_l1["cap_fp"] - op4_l0["cap_fp"]
             srv.rcon_command("kill @e[tag=sb_cap_defender]")
             run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
-            ok = bool(op4_u0["built"]) and (0 < contested_delta < uncontested_delta) and (inner_lock_delta == 0)
-            return ok, f"built={op4_u0['built']}, eIn={op4_c0['eIn']}, uncontested_delta={uncontested_delta}, contested_delta={contested_delta}, inner_lock_delta={inner_lock_delta}"
+            contested_expect = round(uncontested_delta * 0.4)
+            inner_expect = round(uncontested_delta * 0.8)
+            ok = (
+                bool(op4_u0["built"])
+                and uncontested_delta > 0
+                and (0 < contested_delta < uncontested_delta)
+                and abs(contested_delta - contested_expect) <= 2
+                and (0 < inner_slow_delta < uncontested_delta)
+                and abs(inner_slow_delta - inner_expect) <= 2
+            )
+            return ok, (
+                f"built={op4_u0['built']}, eIn={op4_c0['eIn']}, uncontested_delta={uncontested_delta}, "
+                f"contested_delta={contested_delta}(~{contested_expect}), inner_slow_delta={inner_slow_delta}(~{inner_expect})"
+            )
 
         def t2_e3() -> tuple[bool, str]:
             run_probe(srv, "set_test_players 1")
@@ -625,7 +638,7 @@ def run_tier2_suite(
         _area_reset()
         for tid, desc, fn in [
             ("T2-E1", "Outpost capture advances inside 18m & decays outside 18m", t2_e1),
-            ("T2-E2", "Contested outpost slows capture under >=6 hostiles", t2_e2),
+            ("T2-E2", "Contested outpost capture slows with hostiles (x0.4 at 6, x0.8 with 1 inner defender)", t2_e2),
             ("T2-E3", "Outpost ownership & recapture state tracked", t2_e3),
             ("T2-E4", "Procedural warfront bridge spans water/cliff without floating", t2_e4),
             ("T2-E5", "NPC bridge traversal avoids permanent cliff stalls", t2_e5),

@@ -394,7 +394,7 @@ def run_v1_acceptance_suite(srv: Any) -> list[dict[str, Any]]:
 
     for tid, desc, fn in [
         ("WF5-A1", "warfront_3d.json schema v5, zero legacy NBT keys, 80x80 OCEAN_FLOOR_WG GZIP < 4096B & HoloNetwork payloads", wf5_schema_and_contour),
-        ("WF5-A2", "Phase 0 120m pull-back & build ban, coop 10s CAS lock/CD, dual scale (14-18/20-26) & T1-T3 free rerolls/hot-relocate", wf5_phase0_rerolls_relocate),
+        ("WF5-A2", "Phase 0 max(120m, outerR+18) pull-back & build ban, coop 10s CAS lock/CD, dual scale (14-18/20-26) & T1-T3 free rerolls/hot-relocate", wf5_phase0_rerolls_relocate),
         ("WF5-A3", "25-30% mining outposts + >=1 starter Lv1, 4 crate tiers, Flank POIs, ruin_lv0 restore, T1-T5 Citadel shield & Lv0->Lv3 clean widen", wf5_mining_ruins_pois),
         ("WF5-A4", "3D roads/bridges/tunnels (queryRoadDeckAt, >=6 headroom, light>=8, bedrock+3/sea+1, AC4 vault/retaining, piers, sea ladders, ice/lava)", wf5_3d_roads_clearance),
         ("WF5-A5", "Convoy 4-state FSM + 112m/128m hysteresis, empty towing across unloaded chunks (relic chest, OCCUPIED reject) & DAMAGED dawn survival + coop repair", wf5_convoys_towing_damaged),

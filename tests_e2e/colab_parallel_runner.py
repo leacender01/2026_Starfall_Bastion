@@ -456,6 +456,24 @@ def build_pack_delta_tarball(out_tar_gz: Path, *, include_vqa_assets: bool = Tru
                     files_added += 1
 
             sidecar_jar = SOURCE_SERVER_DIR / "mods" / "starfall_structurize_bridge-1.0.0.jar"
+            # tacz/ is a junction dir that is never shipped whole, but its manual_overrides files are COLD
+            # fingerprint inputs (update_classes.py) -> ship exactly those so Colab's cold fingerprint matches meta.
+            tacz_ov = PACK_DIR / "01_blueprint" / "manual_overrides" / "tacz"
+            if is_dir(tacz_ov):
+                for root, _dirs, fnames in os.walk(win_long_path(tacz_ov)):
+                    root_p = Path(root[4:] if root.startswith("\\\\?\\") else root)
+                    rel_root = root_p.relative_to(tacz_ov).as_posix()
+                    for fname in fnames:
+                        rel = fname if rel_root == "." else f"{rel_root}/{fname}"
+                        srv_f = SOURCE_SERVER_DIR / "tacz" / rel
+                        if is_file(srv_f):
+                            _add_file_to_tar(tf, srv_f, f"{pack_arc}/03_instance/server/tacz/{rel}")
+                            files_added += 1
+            # Client config read by T1-B5 (entity culling whitelist for NPCs)
+            ec_cfg = SOURCE_CLIENT_DIR / "config" / "entityculling.json"
+            if is_file(ec_cfg):
+                _add_file_to_tar(tf, ec_cfg, f"{pack_arc}/03_instance/client/config/entityculling.json")
+                files_added += 1
             if is_file(sidecar_jar):
                 _add_file_to_tar(
                     tf,
@@ -618,6 +636,11 @@ def unpack_archives() -> None:
     delta_tar = Path("/content/sf_delta.tar.gz")
     if delta_tar.is_file():
         log(f"Extracting delta bundle ({delta_tar.stat().st_size // 1024} KB)...")
+        # Mirror (not merge) script/data trees so stale COLD files from earlier deltas cannot skew fingerprints
+        srv_dir = WS / "packs" / "2026_Starfall_Bastion" / "03_instance" / "server"
+        for sub in ("kubejs", "datapacks", "defaultconfigs"):
+            if (srv_dir / sub).is_dir() and not (srv_dir / sub).is_symlink():
+                shutil.rmtree(srv_dir / sub, ignore_errors=True)
         with tarfile.open(delta_tar, "r:gz") as tf:
             tf.extractall(WS, filter="data")
     shots_tar = Path("/content/sf_shots.tar")

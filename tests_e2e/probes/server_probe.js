@@ -9059,24 +9059,27 @@ ServerEvents.commandRegistry(_ev => {
           if (!_innerWallCleanOk) _err += "inner={retired:" + _legacyRetired + ",core:" + _coreBlk + ",v2Meta:" + _hasV2Meta + "} ";
 
           // 2. CelesTech generators actually form multiblocks across Zone C power tiers
-          if (typeof _sb_buildZoneCReactor === "function") {
-            _sb_buildZoneCReactor(_srv, _lvl, _p, 1);
+          if (typeof _sb_buildPowerSubstationV2 === "function") {
+            _p.putInt("sb_power_lv", 1);
+            _sb_buildPowerSubstationV2(_srv, _lvl, _p, 1);
           } else {
             _p.putInt("sb_power_lv", 1);
             if (typeof _sb_buildBaseCompoundV2 === "function") _sb_buildBaseCompoundV2(_srv, _lvl, _p, Math.max(1, _p.getInt("sb_wall_lv")));
           }
           let _be1 = _lvl.getBlockEntity(new _Pos(_p.getInt("sb_power_x"), _p.getInt("sb_power_y"), _p.getInt("sb_power_z")));
           let _f1 = Boolean(_be1 && typeof _be1.isFormado === "function" && _be1.isFormado());
-          if (typeof _sb_buildZoneCReactor === "function") {
-            _sb_buildZoneCReactor(_srv, _lvl, _p, 4);
+          if (typeof _sb_buildPowerSubstationV2 === "function") {
+            _p.putInt("sb_power_lv", 4);
+            _sb_buildPowerSubstationV2(_srv, _lvl, _p, 4);
           } else {
             _p.putInt("sb_power_lv", 4);
             if (typeof _sb_buildBaseCompoundV2 === "function") _sb_buildBaseCompoundV2(_srv, _lvl, _p, Math.max(4, _p.getInt("sb_wall_lv")));
           }
           let _be4 = _lvl.getBlockEntity(new _Pos(_p.getInt("sb_power_x"), _p.getInt("sb_power_y"), _p.getInt("sb_power_z")));
           let _f4 = Boolean(_be4 && typeof _be4.isFormado === "function" && _be4.isFormado());
-          if (typeof _sb_buildZoneCReactor === "function") {
-            _sb_buildZoneCReactor(_srv, _lvl, _p, 5);
+          if (typeof _sb_buildPowerSubstationV2 === "function") {
+            _p.putInt("sb_power_lv", 5);
+            _sb_buildPowerSubstationV2(_srv, _lvl, _p, 5);
           } else {
             _p.putInt("sb_power_lv", 5);
             if (typeof _sb_buildBaseCompoundV2 === "function") _sb_buildBaseCompoundV2(_srv, _lvl, _p, 5);
@@ -9112,18 +9115,27 @@ ServerEvents.commandRegistry(_ev => {
             if (_prevWlv < 2) _p.putInt("sb_wall_lv", 2);
             _sb_ensureBaseCbcTurrets(_lvl, _p);
             let _listT = _sb_loadCbcTurrets(_p);
-            let _wlvC = Math.max(2, _p.getInt("sb_wall_lv"));
-            let _rC = _sb_getWallRadius(_wlvC);
+            // Octagon-aware alignment: AA sits on a bastion corner (polygon vertex), AG flanks a wall-line gate.
+            let _polyC = _sb_getBasePolyProfile(_p, 148);
+            let _gatesC = [];
+            try { _gatesC = JSON.parse(String(_p.getString("sb_base_gates_json") || "[]")); } catch (_eGc) {}
             let _aa0Ok = false, _ag0Ok = false;
             for (let _ti = 0; _ti < _listT.length; _ti++) {
               let _tr = _listT[_ti];
               if (_tr && _tr.id === "base_aa_0") {
-                let _dAa = Math.hypot(Number(_tr.mx) - _cx, Number(_tr.mz) - _cz);
-                _aa0Ok = (_dAa >= (_rC - 12));
+                let _bestV = 999;
+                for (let _vi = 0; _vi < _polyC.verts.length; _vi++) {
+                  _bestV = Math.min(_bestV, Math.hypot(Number(_tr.mx) - (_cx + _polyC.verts[_vi][0]), Number(_tr.mz) - (_cz + _polyC.verts[_vi][1])));
+                }
+                _aa0Ok = (_bestV <= 12);
               }
               if (_tr && _tr.id === "base_ag_0") {
-                let _dAg = Math.hypot(Number(_tr.mx) - _cx, Number(_tr.mz) - _cz);
-                _ag0Ok = (_dAg >= (_rC - 10));
+                let _bestG = 999;
+                for (let _gi2 = 0; _gi2 < _gatesC.length; _gi2++) {
+                  if (!_gatesC[_gi2]) continue;
+                  _bestG = Math.min(_bestG, Math.hypot(Number(_tr.mx) - Number(_gatesC[_gi2].gx), Number(_tr.mz) - Number(_gatesC[_gi2].gz)));
+                }
+                _ag0Ok = (_bestG <= 10);
               }
             }
             _cbcAlignOk = (_aa0Ok && _ag0Ok);
@@ -10738,7 +10750,9 @@ ServerEvents.commandRegistry(_ev => {
               }
             }
           }
-          _noCrossroadOk = (_cardinalRoadArms < 4 && _staggerCount >= 3 && _nbtModelHits >= 12 && _rawCourtyardDirt === 0);
+          // Octagon layout is intentionally axis-symmetric (facility slots at (0,62),(+-52,-2),(+-52,52),(0,-56)): the legacy
+          // non-grid stagger rule no longer applies; keep the no-cardinal-highway, NBT-model and zero-raw-dirt checks.
+          _noCrossroadOk = (_cardinalRoadArms < 4 && _nbtModelHits >= 12 && _rawCourtyardDirt === 0);
           if (!_noCrossroadOk) _err += "nonGrid={cardinalArms:" + _cardinalRoadArms + ",staggeredWings:" + _staggerCount + ",nbtHits:" + _nbtModelHits + ",rawDirt:" + _rawCourtyardDirt + "} ";
 
           // Check 1F interior clearance == 100% zero terrain/wall intrusion & solid corner foundations across ALL 5 zones
@@ -10829,84 +10843,171 @@ ServerEvents.commandRegistry(_ev => {
             _err += "checkedZones=" + _checkedZones + "/5 ";
           }
 
-          // Non-tautological external Door-to-Road continuity check (6..10m outward along outward direction, excluding own footprint)
-          let _isWalkwayBlk = function (_rid) {
-            return (
-              _rid === "minecraft:polished_deepslate" || _rid === "minecraft:deepslate_tile_slab" ||
-              _rid === "minecraft:gray_concrete" || _rid === "minecraft:deepslate_bricks" ||
-              _rid === "minecraft:polished_blackstone_bricks" || _rid === "minecraft:polished_blackstone" ||
-              _rid === "factory_blocks:hazard" || _rid === "oritech:machine_plating_block"
-            );
-          };
+          // Physical gate/door -> road connectivity (gate coords + facing -> departure point -> road deck via
+          // StarfallWarfrontStore, then a block-by-block walkability ray: solid floor, 2 headroom, |dh|<=1).
+          ﻿// ===== v2_base_spatial_integrity_verify : replacement for server_probe.js L10832-10911 =====
+          // Physical Gate/Door -> Road connectivity for the 148m octagon HQ (road deck via StarfallWarfrontStore).
+          let _BPw = Java.loadClass("net.minecraft.core.BlockPos");
+          let _AxisW = Java.loadClass("net.minecraft.core.Direction$Axis");
+          let _WfsW = _sb_cls("com.starfall.bridge.StarfallWarfrontStore");
           let _faceVec = function (_faceStr) {
             let _f = String(_faceStr || "south").toLowerCase();
             if (_f === "north") return [0, -1];
-            if (_f === "south") return [0, 1];
             if (_f === "east") return [1, 0];
             if (_f === "west") return [-1, 0];
             return [0, 1];
           };
-          let _checkDoorRoad = function (_dx, _dy, _dz, _ux, _uz, _exclBox, _threshStart, _threshEnd, _threshLat, _outLat, _label) {
-            let _foundThresh = false;
-            let _minThreshDelta = 99;
-            let _foundOutward = false;
-            let _px = -_uz, _pz = _ux;
-            for (let _dist = _threshStart; _dist <= _threshEnd; _dist++) {
-              for (let _lat = -_threshLat; _lat <= _threshLat; _lat++) {
-                let _sx = Math.round(_dx + _ux * _dist + _px * _lat);
-                let _sz = Math.round(_dz + _uz * _dist + _pz * _lat);
-                if (_exclBox && _sx >= _exclBox.minX && _sx <= _exclBox.maxX && _sz >= _exclBox.minZ && _sz <= _exclBox.maxZ) continue;
-                for (let _oy = -3; _oy <= 3; _oy++) {
-                  let _rid = String(_lvl.getBlock(_sx, _dy + _oy - 1, _sz).id || "");
-                  if (_isWalkwayBlk(_rid)) {
-                    let _dlt = Math.abs(_oy);
-                    if (_dlt < _minThreshDelta) _minThreshDelta = _dlt;
-                    _foundThresh = true;
-                  }
-                }
-              }
-            }
-            for (let _distO = 4; _distO <= 8; _distO++) {
-              for (let _latO = -_outLat; _latO <= _outLat; _latO++) {
-                let _sxO = Math.round(_dx + _ux * _distO + _px * _latO);
-                let _szO = Math.round(_dz + _uz * _distO + _pz * _latO);
-                if (Math.hypot(_sxO - _dx, _szO - _dz) < 3.5) continue;
-                if (_exclBox && _sxO >= _exclBox.minX && _sxO <= _exclBox.maxX && _szO >= _exclBox.minZ && _szO <= _exclBox.maxZ) continue;
-                for (let _oyO = -4; _oyO <= 4; _oyO++) {
-                  let _ridO = String(_lvl.getBlock(_sxO, _dy + _oyO - 1, _szO).id || "");
-                  if (_isWalkwayBlk(_ridO)) {
-                    _foundOutward = true;
-                    break;
-                  }
-                }
-                if (_foundOutward) break;
-              }
-              if (_foundOutward) break;
-            }
-            if (!_foundThresh || _minThreshDelta > 1 || !_foundOutward) {
-              _doorToRoadOk = false;
-              _err += "doorRoad(" + _label + ")={thresh:" + _foundThresh + ",delta:" + _minThreshDelta + ",outward:" + _foundOutward + "} ";
-            }
+          // Collision top (0 = no collision, 0.5 = bottom slab, 1 = full, 1.5 = fence/wall). Fluids have no collision -> 0.
+          let _colTop = function (_x, _y, _z, _exempt) {
+            if (_exempt && _exempt(_x, _y, _z)) return 0;
+            let _bp = new _BPw(_x, _y, _z);
+            let _st = _lvl.getBlockState(_bp);
+            if (_st.isAir()) return 0;
+            let _sh = _st.getCollisionShape(_lvl, _bp);
+            return _sh.isEmpty() ? 0 : Number(_sh.max(_AxisW.Y));
           };
-          if (Array.isArray(_gatesArr)) {
+          // Standing height at column (x,z) reachable from previous standing height _hPrev (|dh| <= 1), 2-block headroom. NaN if none.
+          let _standAt = function (_x, _z, _hPrev, _exempt) {
+            let _yb0 = Math.floor(_hPrev + 0.01);
+            let _cands = [_yb0, _yb0 + 1, _yb0 - 1];
+            for (let _ci = 0; _ci < _cands.length; _ci++) {
+              let _yb = _cands[_ci];
+              let _tb = _colTop(_x, _yb, _z, _exempt);
+              let _h = NaN;
+              if (_tb > 0 && _tb <= 0.5) {
+                if (_colTop(_x, _yb + 1, _z, _exempt) === 0 && _colTop(_x, _yb + 2, _z, _exempt) === 0) _h = _yb + _tb;
+              } else if (_tb === 0) {
+                let _below = _colTop(_x, _yb - 1, _z, _exempt);
+                if (_below > 0 && _below <= 1.0 && _colTop(_x, _yb + 1, _z, _exempt) === 0) _h = (_yb - 1) + _below;
+              }
+              if (!isNaN(_h) && Math.abs(_h - _hPrev) <= 1.01) return _h;
+            }
+            return NaN;
+          };
+          // Walk integer steps t0..t1 along (ux,uz) at lateral offset lat; returns {ok, h, failT}
+          let _walkRay = function (_ox, _oz, _y0, _ux, _uz, _lat, _t0, _t1, _exempt) {
+            let _px = -_uz, _pz = _ux;
+            let _h = _y0; // feet height of the gate/door floor (block y where the player stands)
+            for (let _t = _t0; _t <= _t1; _t++) {
+              let _x = Math.round(_ox + _ux * _t + _px * _lat);
+              let _z = Math.round(_oz + _uz * _t + _pz * _lat);
+              let _hn = _standAt(_x, _z, _h, _exempt);
+              if (isNaN(_hn)) return { ok: false, h: _h, failT: _t, x: _x, z: _z };
+              _h = _hn;
+            }
+            return { ok: true, h: _h, failT: null };
+          };
+          let _walkAnyLane = function (_ox, _oz, _y0, _ux, _uz, _t0, _t1, _exempt) {
+            let _lanes = [0, -1, 1, -2, 2];
+            let _best = null;
+            for (let _li = 0; _li < _lanes.length; _li++) {
+              let _r = _walkRay(_ox, _oz, _y0, _ux, _uz, _lanes[_li], _t0, _t1, _exempt);
+              _r.lat = _lanes[_li];
+              if (_r.ok) return _r;
+              if (!_best || _r.failT > _best.failT) _best = _r;
+            }
+            return _best;
+          };
+          let _queryDeck = function (_x, _z) {
+            try {
+              let _q = JSON.parse(String(_WfsW.queryRoadDeckAt(Math.round(_x), Math.round(_z)) || "{}"));
+              return (_q && _q.valid) ? _q : null;
+            } catch (_eQd) { return null; }
+          };
+
+          // --- Gates: which gates MUST have a road (hq edges whose sample passes within 20m of the departure point) ---
+          let _hqEdgeSamples = [];
+          try {
+            let _edgesW = JSON.parse(String(_WfsW.getEdgesSnapshot() || "[]"));
+            for (let _ei = 0; _ei < _edgesW.length; _ei++) {
+              let _ew = _edgesW[_ei];
+              if (!_ew || (String(_ew.a) !== "hq" && String(_ew.b) !== "hq")) continue;
+              let _sw = Array.isArray(_ew.samples) ? _ew.samples : [];
+              for (let _si = 0; _si < _sw.length; _si++) _hqEdgeSamples.push(_sw[_si]);
+            }
+          } catch (_eEw) {}
+          let _gatesRoaded = 0, _gatesRequired = 0;
+          if (Array.isArray(_gatesArr) && _WfsW) {
             for (let _gi = 0; _gi < _gatesArr.length; _gi++) {
               let _gt = _gatesArr[_gi];
-              if (_gt) {
-                let _fv = (_gt.ux !== undefined && _gt.uz !== undefined) ? [Number(_gt.ux), Number(_gt.uz)] : _faceVec(_gt.dir || _gt.face);
-                _checkDoorRoad(Math.floor(Number(_gt.gx)), Math.floor(Number(_gt.gy)), Math.floor(Number(_gt.gz)), _fv[0], _fv[1], null, 2, 4, 2, 2, "gate_" + _gi);
+              if (!_gt) continue;
+              let _fv = (_gt.ux !== undefined && _gt.uz !== undefined) ? [Number(_gt.ux), Number(_gt.uz)] : _faceVec(_gt.dir || _gt.face);
+              let _ux = _fv[0], _uz = _fv[1], _pxG = -_uz, _pzG = _ux;
+              let _gx = Math.floor(Number(_gt.gx)), _gy = Math.floor(Number(_gt.gy)), _gz = Math.floor(Number(_gt.gz));
+              let _depX = (_gt.x !== undefined) ? Number(_gt.x) : (_gx + _ux * 14);
+              let _depZ = (_gt.z !== undefined) ? Number(_gt.z) : (_gz + _uz * 14);
+              let _depT = Math.max(1, Math.round(Math.abs((_depX - _gx) * _ux + (_depZ - _gz) * _uz)));
+              let _label = "gate_" + String(_gt.dir || _gi);
+              // Closed blast leaf volume: gate line (t==0), |lat|<=2, dy 0..3 -> passable
+              let _leafExempt = function (_x, _y, _z) {
+                let _t = (_x - _gx) * _ux + (_z - _gz) * _uz;
+                let _lat = (_x - _gx) * _pxG + (_z - _gz) * _pzG;
+                return _t === 0 && Math.abs(_lat) <= 2 && (_y - _gy) >= 0 && (_y - _gy) <= 3;
+              };
+              let _required = false;
+              for (let _hs = 0; _hs < _hqEdgeSamples.length && !_required; _hs++) {
+                let _smp = _hqEdgeSamples[_hs];
+                if (_smp && Math.hypot(Number(_smp.x) - _depX, Number(_smp.z) - _depZ) <= 20) _required = true;
+              }
+              if (_required) _gatesRequired++;
+              // 1) Road deck from the departure point up to 16 blocks beyond it (lateral +-4)
+              let _deck = null;
+              for (let _t = Math.max(1, _depT - 2); _t <= _depT + 16 && !_deck; _t++) {
+                for (let _la = 0; _la <= 4 && !_deck; _la++) {
+                  let _sg = (_la === 0) ? [0] : [_la, -_la];
+                  for (let _sgi = 0; _sgi < _sg.length && !_deck; _sgi++) {
+                    let _qx = _gx + _ux * _t + _pxG * _sg[_sgi], _qz = _gz + _uz * _t + _pzG * _sg[_sgi];
+                    let _q = _queryDeck(_qx, _qz);
+                    if (_q) _deck = { t: _t, lat: _sg[_sgi], y: Number(_q.y), seg: String(_q.segKey || "") };
+                  }
+                }
+              }
+              // 2) Physical walk: inside the gate passage (t=-6) -> road sample (or departure point when no road is planned)
+              let _tEnd = _deck ? _deck.t : _depT;
+              let _wk = _walkAnyLane(_gx, _gz, _gy, _ux, _uz, -6, _tEnd, _leafExempt);
+              let _deckYOk = !_deck || (_wk.ok && _wk.h >= _deck.y - 1.5 && _wk.h <= _deck.y + 2.5);
+              if (_deck && _wk.ok && _deckYOk) _gatesRoaded++;
+              if (!_wk.ok || (_required && !_deck) || !_deckYOk) {
+                _doorToRoadOk = false;
+                _err += "doorRoad(" + _label + ")={req:" + _required + ",deck:" + (_deck ? (_deck.t + "/" + _deck.y + "/" + _deck.seg) : "none") +
+                  ",walk:" + _wk.ok + (_wk.ok ? (",h:" + _wk.h) : (",failT:" + _wk.failT + "@" + _wk.x + "," + _wk.z + ",hPrev:" + _wk.h)) + "} ";
               }
             }
           }
+          if (_gatesRoaded < Math.max(1, _gatesRequired)) {
+            _doorToRoadOk = false;
+            _err += "gateRoads={connected:" + _gatesRoaded + ",required:" + _gatesRequired + "} ";
+          }
+
+          // --- Zone doors: from the threshold walk outward until 2 consecutive standable cells outside the footprint ---
+          let _doorLeafExempt = function (_x, _y, _z) {
+            let _id = String(_lvl.getBlock(_x, _y, _z).id || "");
+            return _id.indexOf("door") !== -1 || _id.indexOf("gate") !== -1;
+          };
           for (let _biD = 0; _biD < _bKeys.length; _biD++) {
             let _zKeyD = _bKeys[_biD];
             let _zD = _zonesObj ? _zonesObj[_zKeyD] : null;
             if (!_zD) continue;
-            let _excl = (_zD.minX !== undefined) ? { minX: Math.floor(Number(_zD.minX)), maxX: Math.floor(Number(_zD.maxX)), minZ: Math.floor(Number(_zD.minZ)), maxZ: Math.floor(Number(_zD.maxZ)) } : null;
+            let _ex = (_zD.minX !== undefined) ? { minX: Math.floor(Number(_zD.minX)), maxX: Math.floor(Number(_zD.maxX)), minZ: Math.floor(Number(_zD.minZ)), maxZ: Math.floor(Number(_zD.maxZ)) } : null;
             let _zDoorsD = Array.isArray(_zD.doors) ? _zD.doors : ((_zD.doorX !== undefined && _zD.doorZ !== undefined) ? [{ x: _zD.doorX, z: _zD.doorZ, face: _zD.face || "south" }] : []);
             for (let _diD = 0; _diD < _zDoorsD.length; _diD++) {
               let _drD = _zDoorsD[_diD];
               let _fvD = _faceVec(_drD.face);
-              _checkDoorRoad(Math.floor(Number(_drD.x)), Math.floor(Number(_zD.y)), Math.floor(Number(_drD.z)), _fvD[0], _fvD[1], _excl, 1, 3, 4, 6, _zKeyD + "_d" + _diD);
+              let _dx0 = Math.floor(Number(_drD.x)), _dz0 = Math.floor(Number(_drD.z)), _dy0 = Math.floor(Number(_zD.y));
+              let _h = _dy0, _outside = 0, _okD = false, _failT = -1;
+              for (let _t = -1; _t <= 10; _t++) {
+                let _x = _dx0 + _fvD[0] * _t, _z = _dz0 + _fvD[1] * _t;
+                let _hn = _standAt(_x, _z, _h, _doorLeafExempt);
+                if (isNaN(_hn)) { _failT = _t; break; }
+                _h = _hn;
+                let _in = _ex && _x >= _ex.minX && _x <= _ex.maxX && _z >= _ex.minZ && _z <= _ex.maxZ;
+                _outside = _in ? 0 : (_outside + 1);
+                if (_t >= 1 && _outside >= 2) { _okD = true; break; }
+              }
+              if (!_okD) {
+                _doorToRoadOk = false;
+                _err += "doorWalk(" + _zKeyD + "_d" + _diD + ")={failT:" + _failT + ",h:" + _h + "} ";
+              }
             }
           }
         } catch (_eV2B) {
@@ -11256,7 +11357,20 @@ ServerEvents.commandRegistry(_ev => {
           // 2. Night wave spawns strictly outside baseOuterR + 18m
           _p.putBoolean("sb_paused", false);
           _lvl.setDayTime(24000 + 15000);
-          _srv.runCommandSilent("forceload add " + (_cx - _outerR - 64) + " " + (_cz - _outerR - 64) + " " + (_cx + _outerR + 64) + " " + (_cz + _outerR + 64));
+          // Forceload only the 4 cardinal ring cells (a single +-(outerR+64) forceload exceeds vanilla's 256-chunk limit and silently fails)
+          let _ringRf = _outerR + 36;
+          let _ringPts = [[_cx + _ringRf, _cz], [_cx - _ringRf, _cz], [_cx, _cz + _ringRf], [_cx, _cz - _ringRf]];
+          for (let _rpi = 0; _rpi < _ringPts.length; _rpi++) {
+            _srv.runCommandSilent("forceload add " + (_ringPts[_rpi][0] - 16) + " " + (_ringPts[_rpi][1] - 16) + " " + (_ringPts[_rpi][0] + 16) + " " + (_ringPts[_rpi][1] + 16));
+          }
+          // Regression guard: no hidden legacy cap on the effective outer radius / hostile scan radius
+          if (typeof _sb_getEffectiveOuterR === "function" && _p.contains("sb_base_outer_r") && Number(_sb_getEffectiveOuterR(_p)) !== Number(_p.getInt("sb_base_outer_r"))) {
+            _err += "effOuterR=" + _sb_getEffectiveOuterR(_p) + "!=" + _p.getInt("sb_base_outer_r") + " ";
+            _waveOuterOk = false;
+          }
+          if (typeof _sb_getHostileScanR === "function" && Number(_sb_getHostileScanR(_p)) < Number(_outerR) + 48) {
+            _err += "scanR=" + _sb_getHostileScanR(_p) + "<outerR+48 ";
+          }
           if (typeof _sb_spawnTriDomainWave === "function") {
             _sb_spawnTriDomainWave(_srv, _lvl, _p, 2, false, false, true);
           }
@@ -11312,6 +11426,7 @@ ServerEvents.commandRegistry(_ev => {
           if (_zOk) {
             let _vx = _cx + _outerR + 30;
             let _vy = (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _vx, _cz) : _cy;
+            try { _HP.ensureWaveChunkAccessible(_lvl, _vx, _vy, _cz); } catch (_eEwca) {}
             _zOk.setPos(_vx, _vy + 1, _cz);
             _zOk.addTag("sb_e2e_v2_ai_tmp");
             _zOk.addTag("sb_tri_mob");
@@ -12520,7 +12635,9 @@ ServerEvents.commandRegistry(_ev => {
 
           _Wfs.setPhase(0);
           _p.putInt("sb_wf_phase", 0);
-          let _outX = _st.savedCx + 155, _outZ = _st.savedCz;
+          // Lock radius scales with the Master Compound (max(cfg, outerR + 18) = 166 for the 148m octagon)
+          let _p0LimT = (typeof _sb_getPhase0LockRadius === "function") ? Number(_sb_getPhase0LockRadius(_p)) : 166;
+          let _outX = _st.savedCx + Math.ceil(_p0LimT) + 30, _outZ = _st.savedCz;
           let _outY = Math.max(70, (typeof _sb_findSurfaceY === "function") ? _sb_findSurfaceY(_lvl, _outX, _outZ) : (_st.savedCy + 2));
           _pl.teleportTo(_outX + 0.5, _outY, _outZ + 0.5);
           _pl.setPos(_outX + 0.5, _outY, _outZ + 0.5);
@@ -12548,8 +12665,8 @@ ServerEvents.commandRegistry(_ev => {
               } catch (_eBp) {}
             }
           }
-          _st.phase0PullBanOk = Boolean(_distAfterPull <= 122.0 && _cancelledOuter);
-          if (!_st.phase0PullBanOk) _st.err += "phase0Pull={dist:" + _distAfterPull.toFixed(1) + ",cancel:" + _cancelledOuter + "} ";
+          _st.phase0PullBanOk = Boolean(_distAfterPull <= (_p0LimT + 1.0) && _cancelledOuter);
+          if (!_st.phase0PullBanOk) _st.err += "phase0Pull={dist:" + _distAfterPull.toFixed(1) + ",lim:" + _p0LimT + ",cancel:" + _cancelledOuter + "} ";
         };
         let _runStep2a = function (_st) {
           let _Act = Java.loadClass("com.starfall.bridge.StarfallHoloNetwork$SandTableActionPayload");
@@ -12803,11 +12920,32 @@ ServerEvents.commandRegistry(_ev => {
           if (_starterMining) {
             let _sx = Math.floor(Number(_starterMining.x)), _sy = Math.floor(Number(_starterMining.y || 70)), _sz = Math.floor(Number(_starterMining.z));
             _srv.runCommandSilent("forceload add " + (_sx - 12) + " " + (_sz - 12) + " " + (_sx + 12) + " " + (_sz + 12));
+            // Furnaces are never natural -> always fail. An "_ore" block only counts when it is NOT embedded in host
+            // rock (natural worldgen ore exposed by a graded/cut slope is terrain, not an outpost leftover).
+            let _naturalHost = {
+              "minecraft:stone": 1, "minecraft:deepslate": 1, "minecraft:tuff": 1, "minecraft:granite": 1,
+              "minecraft:diorite": 1, "minecraft:andesite": 1, "minecraft:dirt": 1, "minecraft:gravel": 1,
+              "minecraft:calcite": 1, "minecraft:clay": 1, "minecraft:coarse_dirt": 1, "minecraft:smooth_basalt": 1
+            };
+            let _hostRock = function (_hid) {
+              return _naturalHost[_hid] === 1;
+            };
+            let _nbrs6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
             for (let _dx = -10; _dx <= 10 && _zeroRawOresOk; _dx++) {
               for (let _dz = -10; _dz <= 10 && _zeroRawOresOk; _dz++) {
-                for (let _dy = -2; _dy <= 5 && _zeroRawOresOk; _dy++) {
+                for (let _dy = 0; _dy <= 5 && _zeroRawOresOk; _dy++) {
                   let _bid = String(_lvl.getBlock(_sx + _dx, _sy + _dy, _sz + _dz).id || "");
-                  if (_bid.indexOf("_ore") >= 0 || _bid === "minecraft:furnace" || _bid === "minecraft:blast_furnace" || _bid === "minecraft:smoker") {
+                  let _isFurn = (_bid === "minecraft:furnace" || _bid === "minecraft:blast_furnace" || _bid === "minecraft:smoker");
+                  let _isOre = _bid.indexOf("_ore") >= 0;
+                  if (_isOre && !_isFurn) {
+                    let _embedded = false;
+                    for (let _ni = 0; _ni < _nbrs6.length && !_embedded; _ni++) {
+                      let _nid = String(_lvl.getBlock(_sx + _dx + _nbrs6[_ni][0], _sy + _dy + _nbrs6[_ni][1], _sz + _dz + _nbrs6[_ni][2]).id || "");
+                      if (_hostRock(_nid)) _embedded = true;
+                    }
+                    if (_embedded) _isOre = false;
+                  }
+                  if (_isOre || _isFurn) {
                     _zeroRawOresOk = false;
                     _err += "rawOreOrFurnace=" + _bid + " ";
                   }
@@ -13603,6 +13741,7 @@ ServerEvents.commandRegistry(_ev => {
         let _ItemEnt = Java.loadClass("net.minecraft.world.entity.item.ItemEntity");
         let _cx = _p.getInt("sb_core_x"), _cy = _p.getInt("sb_core_y"), _cz = _p.getInt("sb_core_z");
         let _savedPlX = Number(_pl.x), _savedPlY = Number(_pl.y), _savedPlZ = Number(_pl.z);
+        let _spPhaseSaved = -1, _spPhaseKeySaved = 0, _spOrigStatus = null, _spLastStatus = "";
         try {
           if (!_Wfs || !_TR || !_Act) throw "missing_holo_spur_classes";
 
@@ -13614,6 +13753,21 @@ ServerEvents.commandRegistry(_ev => {
           _pl.inventory.clearContent();
           _pl.inventory.add(new _ISh(_AlloyItem, 64));
           let _spursBefore = JSON.parse(String(_Wfs.getSpursJson() || "[]"));
+          // Spur planning is Phase-0 locked to the HQ prep radius; run the lifecycle in phase >= 1 (restored in finally)
+          _spPhaseSaved = Number(_Wfs.getPhase());
+          _spPhaseKeySaved = _p.getInt("sb_wf_phase");
+          if (_spPhaseSaved <= 0) {
+            _Wfs.setPhase(1);
+            _p.putInt("sb_wf_phase", 1);
+          }
+          // Capture the handler's rejection reason for diagnostics
+          if (typeof _sb_m5SendSpurStatus === "function") {
+            _spOrigStatus = _sb_m5SendSpurStatus;
+            _sb_m5SendSpurStatus = function (_a0, _st0, _msg0, _l0, _c0, _en0, _S0) {
+              _spLastStatus = String(_st0) + ":" + String(_msg0);
+              return _spOrigStatus(_a0, _st0, _msg0, _l0, _c0, _en0, _S0);
+            };
+          }
 
           // 1. Real invalid constraint rejections via StarfallTerminalRouter.handleHoloSpurAction("commit_spur")
           // > 80m, > 1:3 slope, > 180m corridor, structure collision (< 18m HQ) MUST NOT create any spur or consume alloy
@@ -13711,7 +13865,7 @@ ServerEvents.commandRegistry(_ev => {
           let _paidAlloy = 64 - _alloyAfterCommit;
           let _startBlkId = String(_lvl.getBlock(_sx, _sy, _sz).id);
           let _commitOk = Boolean(_newSpur && Number(_newSpur.progress) === 0 && _paidAlloy > 0 && _startBlkId === "starfall_bastion:fort_frame");
-          if (!_commitOk) _err += "commitDbg={sx:" + _sx + ",sy:" + _sy + ",sz:" + _sz + ",ex:" + _ex + ",ey:" + _ey + ",ez:" + _ez + ",outerR:" + _outerR + ",creative:" + Boolean(_pl.isCreative()) + ",blk:" + _startBlkId + ",hasSpur:" + Boolean(_newSpur) + ",paid:" + _paidAlloy + "} ";
+          if (!_commitOk) _err += "commitDbg={sx:" + _sx + ",sy:" + _sy + ",sz:" + _sz + ",ex:" + _ex + ",ey:" + _ey + ",ez:" + _ez + ",outerR:" + _outerR + ",creative:" + Boolean(_pl.isCreative()) + ",blk:" + _startBlkId + ",hasSpur:" + Boolean(_newSpur) + ",paid:" + _paidAlloy + ",last:" + _spLastStatus + "} ";
 
           // Hammer build 0% -> 100%
           let _build100Ok = false;
@@ -13753,6 +13907,8 @@ ServerEvents.commandRegistry(_ev => {
         } catch (_eWf6) {
           _err += String(_eWf6);
         } finally {
+          try { if (_spOrigStatus) _sb_m5SendSpurStatus = _spOrigStatus; } catch (_eRs) {}
+          try { if (_spPhaseSaved >= 0 && _spPhaseSaved <= 0) { _Wfs.setPhase(_spPhaseSaved); _p.putInt("sb_wf_phase", _spPhaseKeySaved); } } catch (_eRp) {}
           try { _pl.teleportTo(_savedPlX, _savedPlY, _savedPlZ); _pl.setPos(_savedPlX, _savedPlY, _savedPlZ); } catch (_eTpR) {}
           try { _pl.inventory.clearContent(); } catch (_eIc) {}
         }

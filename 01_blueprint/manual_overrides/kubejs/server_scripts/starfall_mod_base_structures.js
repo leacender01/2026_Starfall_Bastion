@@ -695,6 +695,9 @@ function _sb_buildPowerSubstationV2(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
   if (_lv <= 3) {
     _sb_lvl.getBlock(_px, _py + 1, _pz).set("minecraft:air");
     _sb_activateCelesTechMultiblock(_sb_lvl, _px, _py, _pz, _lv, false);
+  } else {
+    // Lv4 dwarf reactor (3x4x3) / Lv5 penrose engine (5x6x5): build the machine_structure shell + validate
+    _sb_activateCelesTechMultiblock(_sb_lvl, _px, _py, _pz, _lv, true);
   }
 
   let _conPos = _sb_findManifestSocketWorldPos(_man, _cx, _cy, _cz, "power_grid_emergency_console", -60, 0, -10);
@@ -2577,7 +2580,9 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   let _hqMode = _sb_p.contains("sb_hq_mode") ? String(_sb_p.getString("sb_hq_mode") || "plains").toLowerCase() : "plains";
   let _r = _sb_getWallRadius(_tier); // 148m canonical octagonal Master Compound
 
-  _sb_srv.runCommandSilent("forceload add " + (_cx - 156) + " " + (_cz - 128) + " " + (_cx + 156) + " " + (_cz + 136));
+  // Split into two halves: one 312x264 forceload (~340 chunks) exceeds vanilla's 256-chunk limit and silently fails.
+  _sb_srv.runCommandSilent("forceload add " + (_cx - 156) + " " + (_cz - 128) + " " + (_cx + 156) + " " + (_cz + 3));
+  _sb_srv.runCommandSilent("forceload add " + (_cx - 156) + " " + (_cz + 4) + " " + (_cx + 156) + " " + (_cz + 136));
   _sb_ensureBaseLayoutJson(_sb_p, _cx, _cy, _cz);
   let _msPrep = Date.now() - _tV2Start;
 
@@ -2694,6 +2699,8 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     let _pCoreId = (_pwrLv >= 5) ? "celestech:penrose_engine" : ((_pwrLv === 4) ? "celestech:dwarf_reactor" : "celestech:thermoelectric_generator");
     _sb_safeSetBlock(_sb_lvl, _pCoreX, _pCoreY - 1, _pCoreZ, (_pwrLv >= 4) ? ("celestech:machine_structure_" + _pwrLv) : "minecraft:magma_block", "minecraft:polished_deepslate");
     try { _sb_lvl.getBlock(_pCoreX, _pCoreY, _pCoreZ).set(_pCoreId, { facing: "south" }); } catch (_ePc) { _sb_safeSetBlock(_sb_lvl, _pCoreX, _pCoreY, _pCoreZ, _pCoreId, "minecraft:iron_block"); }
+    // Form the CelesTech multiblock (was dropped when the compound moved to v2 NBT slots in 73dccc0)
+    _sb_activateCelesTechMultiblock(_sb_lvl, _pCoreX, _pCoreY, _pCoreZ, _pwrLv, _pwrLv >= 4);
     _sb_p.putInt("sb_power_built_lv", _pwrLv);
   } else {
     _sb_safeSetBlock(_sb_lvl, _pCoreX, _pCoreY, _pCoreZ, "oritech:energite_block", "minecraft:redstone_block");
@@ -2998,6 +3005,9 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   _sb_sealBasePerimeter(_sb_lvl, _sb_p);
   _sb_p.putInt("sb_wall_seal_ver", 1);
   _sb_sweepStrayBuildDrops(_sb_lvl, _cx, _cy, _cz, _sweepRad, true);
+  // Release the build-time forceload (the compound must not stay permanently chunk-loaded)
+  _sb_srv.runCommandSilent("forceload remove " + (_cx - 156) + " " + (_cz - 128) + " " + (_cx + 156) + " " + (_cz + 3));
+  _sb_srv.runCommandSilent("forceload remove " + (_cx - 156) + " " + (_cz + 4) + " " + (_cx + 156) + " " + (_cz + 136));
   console.info("[StarfallBastion] hq_master_ms tier=" + _tier + " mode=" + _hqMode + " prep=" + _msPrep + " dis=" + _msDis + " grade=" + _msGrade + " zones=" + _msZones + " perim=" + _msPerim + " walk=" + _msWalk + " vault=" + _msVault + " int=" + _msInt + " roads=" + _msRoads + " post=" + _msPost + " total=" + (Date.now() - _tV2Start));
   return true;
 }

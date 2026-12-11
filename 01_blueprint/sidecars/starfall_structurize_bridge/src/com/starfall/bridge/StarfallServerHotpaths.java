@@ -495,10 +495,25 @@ public final class StarfallServerHotpaths {
         trackActiveWaveChunk(level, ChunkPos.asLong(ent.blockPosition()));
     }
 
+    /**
+     * Hostile scan half-extent around the core: the octagonal Master Compound has outerR=148 and night
+     * waves spawn on the outerR+24..+48 ring, so a fixed +-144 box never saw them. max(144, outerR+64).
+     */
+    public static int hostileScanRadius(ServerLevel level) {
+        int outer = 0;
+        try {
+            CompoundTag p = (level != null && level.getServer() != null) ? StarfallWallPresets.getKubeJsPersistentData(level.getServer()) : null;
+            if (p != null && p.contains("sb_base_outer_r")) outer = p.getInt("sb_base_outer_r");
+        } catch (Throwable ignored) {
+        }
+        return Math.max(144, outer + 64);
+    }
+
     private static void refreshActiveWaveChunksNear(ServerLevel level, int cx, int cz) {
         if (level == null || !level.getServer().isSameThread() || waveSpawnDepth > 0) return;
         Set<Long> set = ACTIVE_WAVE_CHUNKS.get(level);
         if (set == null || set.isEmpty()) return;
+        int keepR = hostileScanRadius(level) + 32;
         List<Long> snap;
         synchronized (set) {
             snap = new ArrayList<>(set);
@@ -509,7 +524,7 @@ public final class StarfallServerHotpaths {
             int chZ = ChunkPos.getZ(ck);
             int midX = (chX << 4) + 8;
             int midZ = (chZ << 4) + 8;
-            if (Math.abs(midX - cx) > 176 || Math.abs(midZ - cz) > 176) {
+            if (Math.abs(midX - cx) > keepR || Math.abs(midZ - cz) > keepR) {
                 set.remove(ck);
                 continue;
             }
@@ -553,7 +568,8 @@ public final class StarfallServerHotpaths {
     public static int countNearHostiles(ServerLevel level, int cx, int cy, int cz) {
         if (level == null) return 0;
         refreshActiveWaveChunksNear(level, cx, cz);
-        AABB box = new AABB(cx - 144.0, cy - 24.0, cz - 144.0, cx + 144.0, cy + 96.0, cz + 144.0);
+        double sr = hostileScanRadius(level);
+        AABB box = new AABB(cx - sr, cy - 24.0, cz - sr, cx + sr, cy + 96.0, cz + sr);
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, StarfallServerHotpaths::isHostileEnemy);
         reconcileActiveWaveChunks(level, ents);
         int cnt = 0;
@@ -584,7 +600,8 @@ public final class StarfallServerHotpaths {
     ) {
         if (level == null) return 0;
         refreshActiveWaveChunksNear(level, cx, cz);
-        AABB box = new AABB(cx - 144.0, cy - 24.0, cz - 144.0, cx + 144.0, cy + 96.0, cz + 144.0);
+        double srCap = hostileScanRadius(level);
+        AABB box = new AABB(cx - srCap, cy - 24.0, cz - srCap, cx + srCap, cy + 96.0, cz + srCap);
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, StarfallServerHotpaths::isHostileEnemy);
         List<ServerPlayer> players = new ArrayList<>();
         for (ServerPlayer sp : level.players()) {
@@ -1042,7 +1059,8 @@ public final class StarfallServerHotpaths {
     public static int retreatDaytimeSurfaceMobs(ServerLevel level, int cx, int cy, int cz) {
         if (level == null) return 0;
         refreshActiveWaveChunksNear(level, cx, cz);
-        AABB box = new AABB(cx - 144.0, cy - 12.0, cz - 144.0, cx + 144.0, cy + 96.0, cz + 144.0);
+        double srRet = hostileScanRadius(level);
+        AABB box = new AABB(cx - srRet, cy - 12.0, cz - srRet, cx + srRet, cy + 96.0, cz + srRet);
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, StarfallServerHotpaths::isHostileEnemy);
         int retreated = 0;
         for (int i = 0; i < ents.size(); i++) {

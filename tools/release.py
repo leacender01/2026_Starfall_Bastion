@@ -4,6 +4,9 @@ r"""One-command release for 2026_Starfall_Bastion.
   python tools/release.py --tag v0.74.0                # gates -> E2E (or verified cache hit) -> tag -> push -> watch CI -> verify assets
   python tools/release.py --tag v0.74.0 --force-e2e    # bypass build_fingerprint cache and force fresh E2E runs
   python tools/release.py --tag v0.74.0 --colab-verified  # ingest already-verified E2E/VQA/hot-update reports without spawning local JVMs
+  python tools/release.py --tag v0.74.0 --colab-verified --waive-visual  # owner-approved: skip Prism GUI cases + 1080p VQA only
+      (players playtest the visuals instead; FAIL_REGRESSION/FAIL_HARNESS must still be 0 and hot-update must pass;
+       the waiver is written into the annotated tag message and verified_build_fingerprint.json)
 
 Steps (stops at the first failure, never touches D:\server):
   1. preconditions: on `main`, clean working tree, charter version == tag, tag not yet used
@@ -108,19 +111,28 @@ def verify_release_reports(
     expected_fp: str,
     expected_source_sha256: str,
     require_stamps: bool = True,
+    waive_visual: bool = False,
 ) -> tuple[bool, str]:
-    """Strictly verify all 3 release reports: SHA-256 + build_fingerprint + 0 failures + 100% GUI_CLIENT_ONLY_CASES PASS."""
-    for pth in (E2E_REPORT_PATH, VQA_REPORT_PATH, HOT_REPORT_PATH):
+    """Strictly verify all 3 release reports: SHA-256 + build_fingerprint + 0 failures + 100% GUI_CLIENT_ONLY_CASES PASS.
+
+    waive_visual=True (owner-approved --waive-visual) skips ONLY the Prism GUI cases and the VQA report;
+    every headless case must still pass with zero FAIL_REGRESSION / FAIL_HARNESS.
+    """
+    required_paths = (E2E_REPORT_PATH, HOT_REPORT_PATH) if waive_visual else (E2E_REPORT_PATH, VQA_REPORT_PATH, HOT_REPORT_PATH)
+    for pth in required_paths:
         if not os.path.isfile(win_long_path(pth)):
             return False, f"missing {pth.name}"
     try:
         rep = _read_json(E2E_REPORT_PATH)
-        vqa = _read_json(VQA_REPORT_PATH)
+        vqa = {} if waive_visual else _read_json(VQA_REPORT_PATH)
         hot = _read_json(HOT_REPORT_PATH)
     except Exception as exc:
         return False, f"unreadable report JSON: {exc}"
 
-    for name, obj in (("e2e_report.json", rep), ("visual_qa_report.json", vqa), ("hot_update_report.json", hot)):
+    stamped_objs = [("e2e_report.json", rep), ("hot_update_report.json", hot)]
+    if not waive_visual:
+        stamped_objs.insert(1, ("visual_qa_report.json", vqa))
+    for name, obj in stamped_objs:
         stamped_fp = str(obj.get("build_fingerprint") or "")
         stamped_sha = str(obj.get("source_tree_sha256") or "")
         if require_stamps and not stamped_fp:
@@ -136,8 +148,9 @@ def verify_release_reports(
     for fail_key in ("FAIL_REGRESSION", "FAIL_HARNESS", "FAIL_BASELINE_V0220"):
         if int(counts.get(fail_key, 0) or 0) != 0:
             return False, f"{fail_key}={counts.get(fail_key)}"
-    if int(counts.get("PASS", 0) or 0) < MIN_EXPECTED_FULL_CASES:
-        return False, f"PASS={counts.get('PASS', 0)} < {MIN_EXPECTED_FULL_CASES}"
+    min_pass = MIN_EXPECTED_FULL_CASES - (len(REQUIRED_GUI_CASES) if waive_visual else 0)
+    if int(counts.get("PASS", 0) or 0) < min_pass:
+        return False, f"PASS={counts.get('PASS', 0)} < {min_pass}"
 
     results_list = rep.get("results") or []
     passed_ids = {
@@ -146,18 +159,19 @@ def verify_release_reports(
         if isinstance(r, dict) and str(r.get("status")) == "PASS"
     }
     missing_gui = sorted(REQUIRED_GUI_CASES - passed_ids)
-    if missing_gui:
+    if missing_gui and not waive_visual:
         return False, f"missing/unpassed GUI/VQA cases in e2e_report.json: {missing_gui}"
 
     if not (rep.get("d_server_integrity") or {}).get("ok", True):
         return False, "d_server_integrity not ok"
-    if not vqa.get("ok"):
-        return False, "visual_qa_report ok!=True"
-    if int(vqa.get("total_expected_shots") or 0) != EXPECTED_VQA_SHOTS or int(vqa.get("captured_shots") or 0) < EXPECTED_VQA_SHOTS:
-        return False, (
-            f"visual_qa_report shot count mismatch "
-            f"({vqa.get('captured_shots')}/{vqa.get('total_expected_shots')} != {EXPECTED_VQA_SHOTS})"
-        )
+    if not waive_visual:
+        if not vqa.get("ok"):
+            return False, "visual_qa_report ok!=True"
+        if int(vqa.get("total_expected_shots") or 0) != EXPECTED_VQA_SHOTS or int(vqa.get("captured_shots") or 0) < EXPECTED_VQA_SHOTS:
+            return False, (
+                f"visual_qa_report shot count mismatch "
+                f"({vqa.get('captured_shots')}/{vqa.get('total_expected_shots')} != {EXPECTED_VQA_SHOTS})"
+            )
     if not hot.get("ok"):
         return False, "hot_update_report ok!=True"
     return True, "ok"
@@ -194,10 +208,12 @@ def has_valid_cached_e2e(build_fp: str, source_sha256: str) -> tuple[bool, str]:
     )
 
 
-def stamp_verified_build_fingerprint(tag: str, fp_info: dict[str, object]) -> None:
+def stamp_verified_build_fingerprint(tag: str, fp_info: dict[str, object], *, waive_visual: bool = False) -> None:
     build_fp = str(fp_info["build_fingerprint"])
     source_sha = str(fp_info.get("source_tree_sha256") or "")
     for pth in (E2E_REPORT_PATH, VQA_REPORT_PATH, HOT_REPORT_PATH):
+        if waive_visual and pth == VQA_REPORT_PATH:
+            continue
         if os.path.isfile(win_long_path(pth)):
             obj = _read_json(pth)
             if obj.get("build_fingerprint") != build_fp or obj.get("source_tree_sha256") != source_sha:
@@ -205,7 +221,7 @@ def stamp_verified_build_fingerprint(tag: str, fp_info: dict[str, object]) -> No
                 obj["source_tree_sha256"] = source_sha
                 _write_json(pth, obj)
     rep = _read_json(E2E_REPORT_PATH)
-    vqa = _read_json(VQA_REPORT_PATH)
+    vqa = {} if waive_visual else _read_json(VQA_REPORT_PATH)
     hot = _read_json(HOT_REPORT_PATH)
     payload = {
         "build_fingerprint": build_fp,
@@ -214,7 +230,8 @@ def stamp_verified_build_fingerprint(tag: str, fp_info: dict[str, object]) -> No
         "tag": tag,
         "verified_at": datetime.now(timezone.utc).isoformat(),
         "e2e_counts": ((rep.get("summary") or {}).get("counts") or {}),
-        "vqa_shots": f"{vqa.get('captured_shots')}/{vqa.get('total_expected_shots')}",
+        "vqa_shots": "waived_by_owner" if waive_visual else f"{vqa.get('captured_shots')}/{vqa.get('total_expected_shots')}",
+        "visual_waived": bool(waive_visual),
         "hot_checks": len(hot.get("checks", [])),
     }
     _write_json(VERIFIED_FP_PATH, payload)
@@ -280,14 +297,14 @@ def fast_domain_gate(*, colab_verified: bool = False, skip_cached_fp: str = "") 
     print("[OK] fast domain gate (all 6 modules)")
 
 
-def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
+def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "", waive_visual: bool = False) -> None:
     # The verdict must come from a report written by THIS run unless --colab-verified or a verified build_fingerprint cache hit applies.
     started = time.time()
     proc = None
     skip_run = bool(colab_verified or skip_cached_fp)
     if not skip_run:
         proc = run([PY, str(E2E_DIR / "run_e2e.py"), "--mode", "full-parallel"], check=False)
-    for pth in (E2E_REPORT_PATH, VQA_REPORT_PATH):
+    for pth in ((E2E_REPORT_PATH,) if waive_visual else (E2E_REPORT_PATH, VQA_REPORT_PATH)):
         if not os.path.isfile(win_long_path(pth)) or (not skip_run and pth.stat().st_mtime < started):
             rc = proc.returncode if proc is not None else -1
             raise SystemExit(
@@ -296,7 +313,7 @@ def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
             )
     rep = _read_json(E2E_REPORT_PATH)
     counts = rep["summary"]["counts"]
-    vqa = _read_json(VQA_REPORT_PATH)
+    vqa = {} if waive_visual else _read_json(VQA_REPORT_PATH)
     problems = []
     if counts.get("FAIL_REGRESSION", 0):
         problems.append(f"FAIL_REGRESSION={counts['FAIL_REGRESSION']}")
@@ -310,11 +327,14 @@ def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
         if isinstance(r, dict) and str(r.get("status")) == "PASS"
     }
     missing_gui = sorted(REQUIRED_GUI_CASES - passed_ids)
-    if missing_gui:
+    if missing_gui and not waive_visual:
         problems.append(f"missing_gui_cases={missing_gui}")
-    if int(counts.get("PASS", 0) or 0) < MIN_EXPECTED_FULL_CASES:
-        problems.append(f"PASS={counts.get('PASS', 0)}<{MIN_EXPECTED_FULL_CASES}")
-    if not vqa.get("ok"):
+    min_pass = MIN_EXPECTED_FULL_CASES - (len(REQUIRED_GUI_CASES) if waive_visual else 0)
+    if int(counts.get("PASS", 0) or 0) < min_pass:
+        problems.append(f"PASS={counts.get('PASS', 0)}<{min_pass}")
+    if waive_visual:
+        pass
+    elif not vqa.get("ok"):
         problems.append("visual QA not ok")
     elif int(vqa.get("total_expected_shots") or 0) != EXPECTED_VQA_SHOTS or int(vqa.get("captured_shots") or 0) < EXPECTED_VQA_SHOTS:
         problems.append(
@@ -331,7 +351,7 @@ def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
                     f"  [{st}] {item.get('test_id')}: {item.get('description')} -> {str(item.get('detail') or '')[:360]}",
                     flush=True,
                 )
-        if not vqa.get("ok"):
+        if (not waive_visual) and not vqa.get("ok"):
             for shot in vqa.get("results", []):
                 if not shot.get("ok", True):
                     issues = ((shot.get("vlm_audit") or {}).get("issues") or []) if isinstance(shot.get("vlm_audit"), dict) else []
@@ -344,7 +364,8 @@ def full_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "") -> None:
         print("  python tests_e2e/run_e2e.py --mode full --only-failed", flush=True)
         raise SystemExit(f"[FAIL] Full E2E: {problems} counts={counts}")
     src_note = "colab-verified" if colab_verified else (f"cached {skip_cached_fp[:12]}" if skip_cached_fp else "fresh")
-    print(f"[OK] Full E2E ({src_note}): {counts} VQA {vqa.get('captured_shots')}/{vqa.get('total_expected_shots')}")
+    vqa_note = "VQA+GUI waived by owner" if waive_visual else f"VQA {vqa.get('captured_shots')}/{vqa.get('total_expected_shots')}"
+    print(f"[OK] Full E2E ({src_note}): {counts} {vqa_note}")
 
 
 def hot_update_e2e(*, colab_verified: bool = False, skip_cached_fp: str = "", already_ran_in_parallel: bool = False) -> None:
@@ -435,11 +456,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="run preconditions + static gates only; no E2E, no push")
     ap.add_argument("--colab-verified", action="store_true", help="ingest already-verified E2E/VQA/hot-update reports without spawning local JVMs")
     ap.add_argument("--force-e2e", action="store_true", help="bypass verified_build_fingerprint.json cache and force fresh E2E runs")
+    ap.add_argument("--waive-visual", action="store_true",
+                    help="owner-approved: skip ONLY Prism GUI cases + 1080p VQA (requires --colab-verified); headless E2E and hot-update must still be 100%% green")
     args = ap.parse_args(argv)
     if not args.tag.startswith("v"):
         raise SystemExit("[FAIL] tag must look like v1.0.0")
     if args.colab_verified and args.force_e2e:
         raise SystemExit("[FAIL] --colab-verified and --force-e2e cannot be used together")
+    if args.waive_visual and not args.colab_verified:
+        raise SystemExit("[FAIL] --waive-visual requires --colab-verified (headless reports from Colab parallel_e2e)")
+    waive = bool(args.waive_visual)
 
     preconditions(args.tag, dry_run=args.dry_run)
     static_gates(colab_verified=args.colab_verified)
@@ -453,6 +479,7 @@ def main(argv: list[str] | None = None) -> int:
             expected_fp=build_fp,
             expected_source_sha256=source_sha,
             require_stamps=True,
+            waive_visual=waive,
         )
         if not ok_cv:
             raise SystemExit(
@@ -461,7 +488,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         print(
             f"[OK] --colab-verified verified SHA-256={source_sha[:12]}, build_fp={build_fp[:12]}, "
-            f"and all {len(REQUIRED_GUI_CASES)} GUI/VQA cases PASS"
+            + ("headless cases PASS (GUI/VQA waived by owner)" if waive else f"and all {len(REQUIRED_GUI_CASES)} GUI/VQA cases PASS")
         )
     elif not args.force_e2e:
         ok_cache, reason_cache = has_valid_cached_e2e(build_fp, source_sha)
@@ -477,15 +504,21 @@ def main(argv: list[str] | None = None) -> int:
         mode_note = "using verified E2E cache" if skip_cached_fp else ("Colab-verified" if args.colab_verified else "would run Full E2E")
         print(f"[DRY-RUN] {mode_note}, archive VQA, tag {args.tag}, push and verify the GitHub release")
         return 0
-    full_e2e(colab_verified=args.colab_verified, skip_cached_fp=skip_cached_fp)
+    full_e2e(colab_verified=args.colab_verified, skip_cached_fp=skip_cached_fp, waive_visual=waive)
     hot_update_e2e(
         colab_verified=args.colab_verified,
         skip_cached_fp=skip_cached_fp,
         already_ran_in_parallel=not bool(args.colab_verified or skip_cached_fp),
     )
-    stamp_verified_build_fingerprint(args.tag, fp_info)
-    archive_vqa(args.tag)
-    publish(args.tag, args.message or f"release {args.tag}")
+    stamp_verified_build_fingerprint(args.tag, fp_info, waive_visual=waive)
+    if waive:
+        print("[WARN] VQA archive skipped: visual QA waived by owner (players playtest the visuals)")
+    else:
+        archive_vqa(args.tag)
+    msg = args.message or f"release {args.tag}"
+    if waive:
+        msg += "\n\n[visual QA + Prism GUI cases waived by owner; headless E2E + hot-update verified on Colab]"
+    publish(args.tag, msg)
     wait_release(args.tag)
     report_update_class(args.tag)
     gen = TOOLS_DIR / "gen_handoff.py"

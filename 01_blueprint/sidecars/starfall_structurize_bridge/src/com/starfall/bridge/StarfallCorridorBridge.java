@@ -908,7 +908,8 @@ public final class StarfallCorridorBridge {
 
         CompoundTag pdata = StarfallWallPresets.getKubeJsPersistentData(level.getServer());
         if (StarfallWallPresets.isInsideBaseOrOutpost(pdata, pos.getX(), pos.getZ())
-                || StarfallWallPresets.isInsideSubterraneanRadarPoi(pdata, pos.getX(), pos.getZ())) {
+                || StarfallWallPresets.isInsideSubterraneanRadarPoi(pdata, pos.getX(), pos.getZ())
+                || isInsideEnemyCitadel(pdata, pos.getX(), pos.getZ())) {
             return;
         }
 
@@ -926,6 +927,18 @@ public final class StarfallCorridorBridge {
             event.setCanceled(true);
             notifyRateLimited(player, "§c[地質薄殼禁令] 當地地表深逾 8 格（Y<" + (surfY - LOCAL_DIG_MAX_DEPTH) + "），禁止地下隧道掘進！");
         }
+    }
+
+    /**
+     * Enemy citadel v2 spire roofs sit ~45 blocks above the beacon, so findSurfaceY() reports the roof and the
+     * geology dig-depth rule cancelled breaking the citadel beacon (no victory). The citadel interior is a
+     * combat structure, not terrain: exempt its footprint (matches the citadel forceload box, +-46).
+     */
+    static boolean isInsideEnemyCitadel(CompoundTag pdata, int x, int z) {
+        if (pdata == null || !pdata.contains("sb_citadel_x") || !pdata.contains("sb_citadel_z")) return false;
+        int cx = pdata.getInt("sb_citadel_x");
+        int cz = pdata.getInt("sb_citadel_z");
+        return Math.abs(x - cx) <= 46 && Math.abs(z - cz) <= 46;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
