@@ -113,6 +113,36 @@ public final class StarfallWarfrontStore {
     private record RoundaboutArea(int x, int y, int z, int radius, String id) {
     }
 
+    /** Ordered road centre-line of one topology edge (samples a -> b), used by StarfallRoadNav. */
+    public record RoadPolyline(String key, String a, String b, boolean severed, int halfWidth, int[] xs, int[] ys, int[] zs) {
+        public int size() {
+            return xs.length;
+        }
+    }
+
+    /** Area with no road deck data where NPCs may move freely (HQ compound, outposts, citadel, roundabouts). */
+    public record RoadExemptZone(String id, int x, int z, int x0, int z0, int x1, int z1) {
+        public boolean contains(double px, double pz) {
+            return px >= x0 && px <= x1 && pz >= z0 && pz <= z1;
+        }
+    }
+
+    private static volatile List<RoadPolyline> ROAD_POLYLINES = Collections.emptyList();
+    private static volatile List<RoadExemptZone> ROAD_EXEMPT_ZONES = Collections.emptyList();
+    private static volatile int ROAD_GRAPH_VERSION = 0;
+
+    public static List<RoadPolyline> getRoadPolylines() {
+        return ROAD_POLYLINES;
+    }
+
+    public static List<RoadExemptZone> getRoadExemptZones() {
+        return ROAD_EXEMPT_ZONES;
+    }
+
+    public static int getRoadGraphVersion() {
+        return ROAD_GRAPH_VERSION;
+    }
+
     private record VaultBox(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         boolean contains(int x, int y, int z) {
             return x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ;
@@ -462,7 +492,14 @@ public final class StarfallWarfrontStore {
         VAULT_BOXES.clear();
 
         JsonObject root = rootCache;
-        if (root == null) return;
+        if (root == null) {
+            ROAD_POLYLINES = Collections.emptyList();
+            ROAD_EXEMPT_ZONES = Collections.emptyList();
+            ROAD_GRAPH_VERSION++;
+            return;
+        }
+        List<RoadPolyline> polylines = new ArrayList<>();
+        List<RoadExemptZone> zones = new ArrayList<>();
 
         if (root.has("edges") && root.get("edges").isJsonArray()) {
             for (JsonElement el : root.getAsJsonArray("edges")) {
@@ -477,6 +514,33 @@ public final class StarfallWarfrontStore {
                 if (!edge.has("samples") || !edge.get("samples").isJsonArray()) continue;
                 JsonArray samplesArr = edge.getAsJsonArray("samples");
                 int n = samplesArr.size();
+                {
+                    int[] pxs = new int[n];
+                    int[] pys = new int[n];
+                    int[] pzs = new int[n];
+                    int m = 0;
+                    for (int idx = 0; idx < n; idx++) {
+                        JsonElement sel = samplesArr.get(idx);
+                        if (sel == null || !sel.isJsonObject()) continue;
+                        JsonObject s = sel.getAsJsonObject();
+                        pxs[m] = (int) Math.round(getDouble(s, "x", 0.0));
+                        pys[m] = (int) Math.round(getDouble(s, "y", 64.0));
+                        pzs[m] = (int) Math.round(getDouble(s, "z", 0.0));
+                        m++;
+                    }
+                    if (m >= 2) {
+                        String ea = getStr(edge, "a", "");
+                        String eb = getStr(edge, "b", "");
+                        if ((ea.isEmpty() || eb.isEmpty()) && key.contains("__")) {
+                            int cut = key.indexOf("__");
+                            ea = key.substring(0, cut);
+                            eb = key.substring(cut + 2);
+                        }
+                        boolean sev = edge.has("severed") && edge.get("severed").getAsBoolean();
+                        polylines.add(new RoadPolyline(key, ea, eb, sev, edgeHalfW,
+                                java.util.Arrays.copyOf(pxs, m), java.util.Arrays.copyOf(pys, m), java.util.Arrays.copyOf(pzs, m)));
+                    }
+                }
                 for (int idx = 0; idx < n; idx++) {
                     JsonElement sel = samplesArr.get(idx);
                     if (sel == null || !sel.isJsonObject()) continue;
@@ -544,6 +608,38 @@ public final class StarfallWarfrontStore {
                 ROUNDABOUT_AREAS.add(new RoundaboutArea(rx, ry, rz, rad, id));
             }
         }
+
+        // Road-free exempt zones: HQ Master Compound footprint, outposts, citadel
+        if (root.has("hq") && root.get("hq").isJsonObject()) {
+            JsonObject hq = root.getAsJsonObject("hq");
+            if (hq.has("x") && hq.has("z")) {
+                int hx = getInt(hq, "x", 0);
+                int hz = getInt(hq, "z", 0);
+                zones.add(new RoadExemptZone("hq", hx, hz, hx - 160, hz - 132, hx + 160, hz + 140));
+            }
+        }
+        if (root.has("nodes") && root.get("nodes").isJsonArray()) {
+            for (JsonElement el : root.getAsJsonArray("nodes")) {
+                if (el == null || !el.isJsonObject()) continue;
+                JsonObject nd = el.getAsJsonObject();
+                if (!nd.has("x") || !nd.has("z")) continue;
+                int nx = getInt(nd, "x", 0);
+                int nz = getInt(nd, "z", 0);
+                String nid = nd.has("idx") ? ("op_" + getInt(nd, "idx", 0)) : getStr(nd, "id", "op");
+                zones.add(new RoadExemptZone(nid, nx, nz, nx - 36, nz - 36, nx + 36, nz + 36));
+            }
+        }
+        if (root.has("citadel") && root.get("citadel").isJsonObject()) {
+            JsonObject ct = root.getAsJsonObject("citadel");
+            if (ct.has("x") && ct.has("z")) {
+                int tx = getInt(ct, "x", 0);
+                int tz = getInt(ct, "z", 0);
+                zones.add(new RoadExemptZone("citadel", tx, tz, tx - 56, tz - 56, tx + 56, tz + 56));
+            }
+        }
+        ROAD_POLYLINES = Collections.unmodifiableList(polylines);
+        ROAD_EXEMPT_ZONES = Collections.unmodifiableList(zones);
+        ROAD_GRAPH_VERSION++;
 
         if (root.has("vault_boxes") && root.get("vault_boxes").isJsonArray()) {
             for (JsonElement el : root.getAsJsonArray("vault_boxes")) {

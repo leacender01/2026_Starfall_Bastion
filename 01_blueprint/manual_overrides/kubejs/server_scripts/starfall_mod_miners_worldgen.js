@@ -423,7 +423,12 @@ function _sb_spawnFlankPoisPureNoise(_sb_srv, _sb_lvl, _sb_p, _topo) {
   };
 
   let _isClearOfStructures = function (_px, _pz, _placed) {
-    if (Math.hypot(_px - Number(_hq.x || 0), _pz - Number(_hq.z || 0)) < 76) return false;
+    // Keep the whole POI (up to ~24m half-size) plus a 24m apron outside the HQ Master Compound footprint
+    if (typeof _sb_isInsideHqFootprintAt === "function") {
+      if (_sb_isInsideHqFootprintAt(Number(_hq.x || 0), Number(_hq.z || 0), _px - 24, _pz - 24, _px + 24, _pz + 24, 24)) return false;
+    } else if (Math.hypot(_px - Number(_hq.x || 0), _pz - Number(_hq.z || 0)) < 210) {
+      return false;
+    }
     if (Math.hypot(_px - Number(_cit.x || 0), _pz - Number(_cit.z || 0)) < 76) return false;
     for (let _ni = 0; _ni < _nodes.length; _ni++) {
       let _nd = _nodes[_ni];
@@ -524,8 +529,80 @@ function _sb_spawnFlankPoisPureNoise(_sb_srv, _sb_lvl, _sb_p, _topo) {
   return _pois;
 }
 
+function _sb_getFlankPoiBox(_poi) {
+  let _px = Math.round(Number(_poi.x || 0));
+  let _py = Math.max(63, Math.round(Number(_poi.y || 64)));
+  let _pz = Math.round(Number(_poi.z || 0));
+  let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST && _poi.tpl) ? _SB_ARCH_MANIFEST[_poi.tpl] : null;
+  let _sx = (_man && Array.isArray(_man.size)) ? Number(_man.size[0]) : 20;
+  let _sy = (_man && Array.isArray(_man.size)) ? Number(_man.size[1]) : 12;
+  let _sz = (_man && Array.isArray(_man.size)) ? Number(_man.size[2]) : 20;
+  let _hx = Math.floor(_sx / 2);
+  let _hz = Math.floor(_sz / 2);
+  let _yOff = (_man && _man.surface_y_offset) ? Number(_man.surface_y_offset) : 1;
+  let _x0 = _px - _hx;
+  let _y0 = _py - _yOff;
+  let _z0 = _pz - _hz;
+  return { px: _px, py: _py, pz: _pz, hx: _hx, hz: _hz, yOff: _yOff, x0: _x0, y0: _y0, z0: _z0, x1: _x0 + _sx - 1, y1: _y0 + Math.max(_sy, 14) + 2, z1: _z0 + _sz - 1 };
+}
+
+function _sb_isFlankPoiInsideHq(_sb_p, _poi) {
+  if (!_poi || typeof _sb_isInsideHqFootprint !== "function") return false;
+  let _b = _sb_getFlankPoiBox(_poi);
+  return _sb_isInsideHqFootprint(_sb_p, _b.x0, _b.z0, _b.x1, _b.z1, 12);
+}
+
+// Remove a flank POI that was materialized inside the HQ Master Compound (legacy 76m keep-out bug):
+// clear its blocks above the compound deck, discard its guards/chest, drop its deco box, then
+// re-stamp every base template it overlapped and re-seal the wall ring.
+function _sb_purgeFlankPoiInsideBase(_sb_srv, _sb_lvl, _sb_p, _poi) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p || !_poi) return false;
+  let _b = _sb_getFlankPoiBox(_poi);
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _yFrom = Math.max(_b.y0, _cy);
+  let _yTo = Math.max(_b.y1, _cy + 16);
+  try {
+    let _BrP = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_BrP && typeof _BrP.clearVolumeSuppressDrops === "function") {
+      _BrP.clearVolumeSuppressDrops(_sb_lvl, _b.x0, _yFrom, _b.z0, _b.x1, _yTo, _b.z1, false, _cy - 1);
+    } else {
+      _sb_clearVolumeAir(_sb_lvl, _b.x0, _b.x1, _b.z0, _b.z1, _yFrom, _yTo);
+    }
+  } catch (_eClrPoi) {
+    console.warn("[StarfallBastion] flank POI purge clear error: " + _eClrPoi);
+  }
+  try { _sb_safeSetBlock(_sb_lvl, _b.px + 2, _b.py, _b.pz - 1, "minecraft:air", "minecraft:air"); } catch (_eChP) {}
+  try {
+    let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
+    let _ents = _sb_lvl.getEntitiesWithin(new _AABB(_b.x0 - 32, _b.y0 - 16, _b.z0 - 32, _b.x1 + 32, _yTo + 16, _b.z1 + 32));
+    let _tag = "sb_poi_" + String(_poi.id);
+    for (let _ei = 0; _ei < _ents.size(); _ei++) {
+      let _ent = _ents.get(_ei);
+      if (_ent && _ent.tags && _ent.tags.contains(_tag)) _ent.discard();
+    }
+  } catch (_eEntP) {}
+  try {
+    let _rawD = _sb_p.contains("sb_arch_deco_boxes_json") ? String(_sb_p.getString("sb_arch_deco_boxes_json") || "{}") : "{}";
+    let _objD = JSON.parse(_rawD);
+    if (_objD && typeof _objD === "object" && _objD["flank_poi_" + _poi.id]) {
+      delete _objD["flank_poi_" + _poi.id];
+      _sb_p.putString("sb_arch_deco_boxes_json", JSON.stringify(_objD));
+      if (typeof _sb_parseArchDecoBoxes === "function") _sb_parseArchDecoBoxes(_sb_p);
+    }
+  } catch (_eDecoP) {}
+  let _restamped = 0;
+  if (typeof _sb_restampBaseTemplatesInBox === "function") {
+    _restamped = _sb_restampBaseTemplatesInBox(_sb_srv, _sb_lvl, _sb_p, _b.x0 - 2, _b.z0 - 2, _b.x1 + 2, _b.z1 + 2);
+  }
+  _sb_p.putBoolean("sb_flank_poi_purged_" + _poi.id, true);
+  console.info("[StarfallBastion] purged flank POI " + _poi.id + " inside HQ footprint box=" + JSON.stringify([_b.x0, _yFrom, _b.z0, _b.x1, _yTo, _b.z1]) + " restamped=" + _restamped);
+  _sb_srv.tell("§a[基地整備] §f已移除誤生成於主基地範圍內的野外建築「§e" + String(_poi.name || _poi.id) + "§f」，並已修復受影響的基地設施與外牆。");
+  return true;
+}
+
 function _sb_materializeFlankPoiAt(_sb_srv, _sb_lvl, _sb_p, _poi) {
   if (!_sb_srv || !_sb_lvl || !_poi || _poi.built) return false;
+  if (_sb_isFlankPoiInsideHq(_sb_p, _poi)) return false;
   let _px = Math.round(Number(_poi.x || 0));
   let _py = Math.max(63, Math.round(Number(_poi.y || 64)));
   let _pz = Math.round(Number(_poi.z || 0));
@@ -1008,6 +1085,25 @@ function _sb_materializePOI(_sb_srv, _sb_lvl, _sb_p, _sb_f, _sb_cx, _sb_cz) {
 
 function _sb_tickWorldFeatures(_sb_srv, _sb_overworld, _sb_p) {
   if (!_sb_srv || !_sb_overworld || !_sb_p) return;
+  // One-time wall-ring seal for compounds built before the perimeter seal existed
+  if (_sb_p.getInt("sb_wall_seal_ver") < 1 && _sb_p.contains("sb_base_polygon_json") && typeof _sb_sealBasePerimeter === "function") {
+    let _cxS = _sb_p.getInt("sb_core_x");
+    let _czS = _sb_p.getInt("sb_core_z");
+    let _plsS = _sb_srv.players;
+    let _nearBase = false;
+    for (let _ps = 0; _plsS && _ps < _plsS.size(); _ps++) {
+      let _plS = _plsS.get(_ps);
+      if (_plS && Math.pow(Number(_plS.x) - _cxS, 2) + Math.pow(Number(_plS.z) - _czS, 2) <= 176 * 176) { _nearBase = true; break; }
+    }
+    if (_nearBase) {
+      try {
+        let _sealed = _sb_sealBasePerimeter(_sb_overworld, _sb_p);
+        if (_sealed >= 0) _sb_p.putInt("sb_wall_seal_ver", 1);
+      } catch (_eSealMig) {
+        console.warn("[StarfallBastion] perimeter seal migration error: " + _eSealMig);
+      }
+    }
+  }
   let _Store = null;
   try { _Store = _sb_cls("com.starfall.bridge.StarfallWarfrontStore"); } catch (_eSt) {}
   if (_Store && Number(_Store.getPhase()) < 1) return;
@@ -1037,6 +1133,19 @@ function _sb_tickWorldFeatures(_sb_srv, _sb_overworld, _sb_p) {
                 _nearP = true;
                 break;
               }
+            }
+            if (_sb_isFlankPoiInsideHq(_sb_p, _poi)) {
+              let _wasBuilt = Boolean(_poi.built || _sb_p.getBoolean("sb_flank_poi_built_" + _poi.id));
+              if (!_wasBuilt) {
+                _poi._sbDrop = true;
+                _topoDirty = true;
+              } else if (_nearP) {
+                _sb_purgeFlankPoiInsideBase(_sb_srv, _sb_overworld, _sb_p, _poi);
+                _poi._sbDrop = true;
+                _topoDirty = true;
+                _sb_changed = true;
+              }
+              continue;
             }
             if (!_poi.built && !_sb_p.getBoolean("sb_flank_poi_built_" + _poi.id) && _nearP) {
               if (_sb_materializeFlankPoiAt(_sb_srv, _sb_overworld, _sb_p, _poi)) {
@@ -1075,6 +1184,7 @@ function _sb_tickWorldFeatures(_sb_srv, _sb_overworld, _sb_p) {
             }
           }
           if (_topoDirty) {
+            _topo.pois = _topo.pois.filter(function (_q) { return _q && !_q._sbDrop; });
             _Store.setTopologyJsonAndFlush(_sb_overworld, JSON.stringify(_topo));
           }
         }

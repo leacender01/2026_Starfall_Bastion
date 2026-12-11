@@ -3,6 +3,13 @@
 > 每個版本一段，最新在最上面。`tools/export_github_release.py` 會把最上面 5 段的第一行摘要寫進 `manifest.json` 的 `changelog`（遊戲內更新通知顯示用）。
 > v0.69 以前的逐版細節見 [docs/archive/](docs/archive/)。
 
+## v2.0.1（未發布）— 野外建築禁入主基地・八角外牆無縫封口・補給車隊完整車體・守軍沿道路行走與 NPC 路徑除錯指令
+- **野外建築不再生成於新基地範圍內**：側翼 POI 選址改用主基地完整佔地（`cx±154 / cz-126..+134`＋外擴緩衝）取代舊 76m 半徑；`_sb_placeArchTemplate` 統一拒絕任何非基地模板落入主基地；既有存檔中已生成於基地內的 POI（如墜毀運輸機）會在玩家靠近時自動移除，並重新蓋回受影響的基地建築、城門與外牆。
+- **新基地外牆完整封口**：新增 `_sb_sealBasePerimeter` 沿八角牆中線補齊模組接縫（直牆↔稜堡↔斜牆↔城門側頰）缺口，城門兩側 ±4 格加裝側軌；建造、單向升級城牆／城門、全面維修後都會自動封口；舊存檔首次靠近基地時自動補一次；城牆升級不再誤刪城門樓。
+- **補給車隊完整模型**：護送車隊改為「隱形駕駛＋14 件方塊顯示實體組成的軍用卡車車體（含車頭、帆布貨廂、車輪、車燈）＋浮空名牌」，車體隨行進方向轉向，消失時一併清除。
+- **NPC 守軍沿道路行走**：新增 `StarfallRoadNav` 道路約束（哨站駐防軍、戰線部隊、友方守軍、建築巡邏）：偏離道路的導航路徑改走道路圖 Dijkstra 路線，離路單位自動走回／拉回最近路點；基地、哨站、主堡範圍為豁免區。
+- **新增除錯指令**：`/bastion debug npcpath [半徑|once|off|guard on|guard off]` 以粒子顯示道路中線、豁免區、導航路徑、規劃路線與離路連線，並列出每名守軍狀態與原因；`/bastion debug wallseal` 手動重新封口外牆。
+
 ## v1.0.0 — 星殞堡壘正式版架構：移除 Structurize/BuildingGadgets/Tempad・三資源經濟・180m 戰線走廊・礦區支路與系統動態機構底座
 - **模組精簡與 100% 原生建造轉換**：正式移除 `structurize`、`buildinggadgets2`、`tempad`、`blockui`、`domum_ornamentum` 與定翼噴射機；改以原生 NeoForge GUI、重型工兵貨箱（`foxhole_crate`／`fort_frame`／`mg_emplacement`／`field_artillery`）與工兵工具（`sapper_shovel`／`sapper_axe`／`repair_hammer`）取代。
 - **三資源經濟與露天礦區支路**：統整為「戰術信用幣／實體精煉合金／科技核心」三資源經濟（移除無線共池與多餘礦種），並建置主基地→前哨→露天礦脈的確定性礦區支路節點（`mine_<id>`）與持久道路／橋樑／斷裂狀態。

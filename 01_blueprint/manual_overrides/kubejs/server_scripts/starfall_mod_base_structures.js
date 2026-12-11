@@ -23,6 +23,14 @@ function _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _wx, _wy, _wz, 
   if (!_man || !Array.isArray(_man.tiles) || _man.tiles.length === 0) return false;
   let _r = String(_rot || "none");
   let _sz = Array.isArray(_man.size) ? _man.size : [16, 12, 16];
+  if (!_sb_isBaseOwnedArchStamp(_tplKey, _decoTag)) {
+    let _k0 = _sb_archRotateVec(0, 0, _r);
+    let _k1 = _sb_archRotateVec(_sz[0] - 1, _sz[2] - 1, _r);
+    if (_sb_isInsideHqFootprint(_sb_p, _wx + Math.min(_k0[0], _k1[0]), _wz + Math.min(_k0[1], _k1[1]), _wx + Math.max(_k0[0], _k1[0]), _wz + Math.max(_k0[1], _k1[1]), 4)) {
+      console.warn("[StarfallBastion] hq_keepout refused wild structure " + _tplKey + " (" + _decoTag + ") at " + _wx + "," + _wz);
+      return false;
+    }
+  }
   if (_clearSky) {
     let _c0 = _sb_archRotateVec(0, 0, _r);
     let _c1 = _sb_archRotateVec(_sz[0] - 1, _sz[2] - 1, _r);
@@ -1069,6 +1077,238 @@ function _sb_getWallBlockForTier(_wlv) {
   return "minecraft:polished_deepslate";
 }
 
+// ---------------------------------------------------------------------------
+// HQ Master Compound footprint keep-out: wild/field structures (flank POIs, outposts,
+// tunnel portals, roundabout bunkers, citadel, sea platforms) may never land inside it.
+// Box = Java grading area (cx-154..cx+154, cz-126..cz+134), same as setHqProtectionBounds.
+// ---------------------------------------------------------------------------
+var _SB_HQ_FOOTPRINT_REL = { x0: -154, x1: 154, z0: -126, z1: 134 };
+
+function _sb_isInsideHqFootprintAt(_cx, _cz, _wx0, _wz0, _wx1, _wz1, _pad) {
+  let _pd = Number(_pad || 0);
+  let _ax0 = Math.min(Number(_wx0), Number(_wx1));
+  let _ax1 = Math.max(Number(_wx0), Number(_wx1));
+  let _az0 = Math.min(Number(_wz0), Number(_wz1));
+  let _az1 = Math.max(Number(_wz0), Number(_wz1));
+  let _cxN = Number(_cx);
+  let _czN = Number(_cz);
+  return !(
+    _ax1 < _cxN + _SB_HQ_FOOTPRINT_REL.x0 - _pd ||
+    _ax0 > _cxN + _SB_HQ_FOOTPRINT_REL.x1 + _pd ||
+    _az1 < _czN + _SB_HQ_FOOTPRINT_REL.z0 - _pd ||
+    _az0 > _czN + _SB_HQ_FOOTPRINT_REL.z1 + _pd
+  );
+}
+
+function _sb_isInsideHqFootprint(_sb_p, _wx0, _wz0, _wx1, _wz1, _pad) {
+  if (!_sb_p || !_sb_p.contains("sb_core_x") || !_sb_p.contains("sb_core_z")) return false;
+  return _sb_isInsideHqFootprintAt(_sb_p.getInt("sb_core_x"), _sb_p.getInt("sb_core_z"), _wx0, _wz0, _wx1, _wz1, _pad);
+}
+
+function _sb_isBaseOwnedArchStamp(_tplKey, _decoTag) {
+  let _t = String(_tplKey || "");
+  let _d = String(_decoTag || "");
+  return _t.indexOf("base/") === 0 || _t.indexOf("parts/hq_") === 0 || _d.indexOf("base_") === 0 || _d.indexOf("hq_") === 0;
+}
+
+function _sb_getInnerSlotSpecs(_sb_p, _tier) {
+  let _coreLv = Math.max(1, Number(_sb_p.getInt("sb_core_lv") || 1));
+  let _pwrLv = Math.max(0, Number(_sb_p.getInt("sb_power_lv") || 0));
+  let _armLv = (_tier === 0) ? 0 : Math.max(1, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "armory"))));
+  let _medLv = Math.max(0, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "medbay"))));
+  let _hngLv = Math.max(0, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "hangar"))));
+  let _ae2Lv = Math.max(0, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "b1_storage"))));
+  let _brkLv = Math.max(0, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "turret_net"))));
+  let _cmdLv = Math.max(0, Math.min(5, Math.max(_tier, _coreLv - 1)));
+  let _reaLv = Math.max(0, Math.min(5, (_pwrLv > 0) ? _pwrLv : _tier));
+  return [
+    ["command_hub", _cmdLv],
+    ["arms_logistics", _armLv],
+    ["reactor_plant", _reaLv],
+    ["ae2_logistics_center", _ae2Lv],
+    ["airpad_radar", _hngLv],
+    ["field_hospital", _medLv],
+    ["barracks_quarters", _brkLv]
+  ];
+}
+
+function _sb_getGateStructT(_sb_p, _dir) {
+  let _tier = Math.max(0, Math.min(5, Number(_sb_p.getInt("sb_wall_lv") || 0)));
+  return (_sb_getDirGateLv(_sb_p, _dir) >= 3 || _tier >= 3) ? 2 : 1;
+}
+
+function _sb_rebuildGatePortalForDir(_sb_srv, _sb_lvl, _sb_p, _dir) {
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _wlv = Math.max(1, _sb_p.getInt("sb_wall_lv"));
+  let _r = _sb_getWallRadius(_wlv);
+  let _specs = (typeof _sb_getGateSpecs === "function") ? _sb_getGateSpecs(_cx, _cy, _cz, _wlv, _sb_p) : [];
+  for (let _si = 0; _si < _specs.length; _si++) {
+    let _sp = _specs[_si];
+    if (_sp.dir !== _dir) continue;
+    let _hpKey = "sb_gate_hp_" + _dir;
+    let _isBr = Boolean(_sb_p.contains(_hpKey) && _sb_p.getInt(_hpKey) <= 0);
+    let _gy = (_sp.gy !== undefined) ? _sp.gy : _cy;
+    _sb_buildCardinalGatePortal(_sb_srv, _sb_lvl, _sb_p, _cx, _gy, _cz, _r, _sp, _sb_getDirGateLv(_sb_p, _dir), _isBr, false);
+    if (typeof _sb_gateOpenMap === "object" && _sb_gateOpenMap) delete _sb_gateOpenMap[_r + "_" + _dir];
+  }
+}
+
+// Walk the octagon wall centre-line (4-connected) and close every open column
+// (joint seams between curtain/bastion/diagonal/gate modules, carved holes) up to
+// the lower of the two neighbouring wall tops. Gate passages (|off| <= 4) are skipped
+// because the blast-gate portal owns them. Returns filled block count, or -1 when a
+// ring chunk is not loaded (caller may retry later).
+function _sb_sealBasePerimeter(_sb_lvl, _sb_p) {
+  if (!_sb_lvl || !_sb_p || !_sb_p.contains("sb_core_x")) return 0;
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _verts = _sb_getBasePolyProfile(_sb_p, 148).verts;
+  let _ring = [];
+  let _seen = {};
+  let _push = function (_x, _z) {
+    let _k = _x + "," + _z;
+    if (_seen[_k]) return;
+    _seen[_k] = true;
+    _ring.push([_x, _z]);
+  };
+  for (let _vi = 0; _vi < _verts.length; _vi++) {
+    let _a = _verts[_vi];
+    let _b = _verts[(_vi + 1) % _verts.length];
+    let _x = _a[0];
+    let _z = _a[1];
+    _push(_x, _z);
+    let _guard = 0;
+    while ((_x !== _b[0] || _z !== _b[1]) && _guard++ < 1000) {
+      let _ex = _b[0] - _x;
+      let _ez = _b[1] - _z;
+      if (Math.abs(_ex) >= Math.abs(_ez) && _ex !== 0) _x += (_ex > 0 ? 1 : -1);
+      else _z += (_ez > 0 ? 1 : -1);
+      _push(_x, _z);
+    }
+  }
+  let _isGateCol = function (_dx, _dz) {
+    if ((_dz === -104 || _dz === 112) && Math.abs(_dx) <= 4) return true;
+    if (Math.abs(_dx) === 132 && Math.abs(_dz + 2) <= 4) return true;
+    return false;
+  };
+  for (let _ci = 0; _ci < _ring.length; _ci += 8) {
+    try {
+      if (!_sb_lvl.hasChunk((_cx + _ring[_ci][0]) >> 4, (_cz + _ring[_ci][1]) >> 4)) return -1;
+    } catch (_eHc) {}
+  }
+  let _pass = function (_x, _y, _z) {
+    let _id = String(_sb_lvl.getBlock(_x, _y, _z).id || "minecraft:air");
+    return _sb_isAirId(_id) || _sb_isReplaceable(_id);
+  };
+  let _n = _ring.length;
+  let _gap = [];
+  for (let _i = 0; _i < _n; _i++) {
+    let _dx = _ring[_i][0];
+    let _dz = _ring[_i][1];
+    if (_isGateCol(_dx, _dz)) { _gap.push(false); continue; }
+    let _wx = _cx + _dx;
+    let _wz = _cz + _dz;
+    let _p0 = _pass(_wx, _cy, _wz);
+    let _p1 = _pass(_wx, _cy + 1, _wz);
+    let _p2 = _pass(_wx, _cy + 2, _wz);
+    _gap.push((_p0 && _p1) || (_p1 && _p2));
+  }
+  let _topCache = {};
+  let _topOf = function (_i) {
+    if (_topCache[_i] !== undefined) return _topCache[_i];
+    let _wx = _cx + _ring[_i][0];
+    let _wz = _cz + _ring[_i][1];
+    let _top = 0;
+    for (let _y = _cy + 24; _y >= _cy; _y--) {
+      if (!_pass(_wx, _y, _wz)) { _top = _y - _cy + 1; break; }
+    }
+    _topCache[_i] = _top;
+    return _top;
+  };
+  let _filled = 0;
+  for (let _i = 0; _i < _n; _i++) {
+    if (!_gap[_i]) continue;
+    let _hL = -1;
+    let _hR = -1;
+    for (let _s = 1; _s <= 12; _s++) {
+      let _j = (_i - _s + _n) % _n;
+      if (!_gap[_j] && !_isGateCol(_ring[_j][0], _ring[_j][1])) { _hL = _topOf(_j); break; }
+    }
+    for (let _s2 = 1; _s2 <= 12; _s2++) {
+      let _j2 = (_i + _s2) % _n;
+      if (!_gap[_j2] && !_isGateCol(_ring[_j2][0], _ring[_j2][1])) { _hR = _topOf(_j2); break; }
+    }
+    let _dir = _sb_classifyPerimeterDir(_ring[_i][0], _ring[_i][1]);
+    let _wlvD = _sb_getDirWallLv(_sb_p, _dir);
+    let _h = (_wlvD >= 3) ? 10 : 5;
+    if (_hL > 0 && _hR > 0) _h = Math.min(_hL, _hR);
+    else if (_hL > 0) _h = _hL;
+    else if (_hR > 0) _h = _hR;
+    _h = Math.max(4, Math.min(12, _h));
+    let _blk = _sb_getWallBlockForTier(Math.max(1, _wlvD));
+    let _wx = _cx + _ring[_i][0];
+    let _wz = _cz + _ring[_i][1];
+    for (let _y = _cy; _y < _cy + _h; _y++) {
+      if (_pass(_wx, _y, _wz)) {
+        _sb_safeSetBlock(_sb_lvl, _wx, _y, _wz, _blk, "minecraft:polished_deepslate");
+        _filled++;
+      }
+    }
+  }
+  if (_filled > 0) console.info("[StarfallBastion] perimeter_seal filled=" + _filled + " ring=" + _n);
+  return _filled;
+}
+
+// Re-stamp every current base template whose footprint intersects the given world box
+// (used after purging a wild structure that intruded into the compound).
+function _sb_restampBaseTemplatesInBox(_sb_srv, _sb_lvl, _sb_p, _bx0, _bz0, _bx1, _bz1) {
+  if (!_sb_srv || !_sb_lvl || !_sb_p) return 0;
+  let _cx = _sb_p.getInt("sb_core_x");
+  let _cy = _sb_p.getInt("sb_core_y");
+  let _cz = _sb_p.getInt("sb_core_z");
+  let _tier = Math.max(0, Math.min(5, Number(_sb_p.getInt("sb_wall_lv") || 0)));
+  let _stamps = [["base/master_ground_deck", "base_ground_deck", ""]];
+  let _inner = _sb_getInnerSlotSpecs(_sb_p, _tier);
+  for (let _ii = 0; _ii < _inner.length; _ii++) {
+    _stamps.push(["base/" + _inner[_ii][0] + "_t" + _inner[_ii][1], "base_" + _inner[_ii][0], ""]);
+  }
+  let _outerIds = ["S0", "S1", "S2", "S3", "S4", "S5", "S6", "S7"];
+  for (let _oi = 0; _oi < _outerIds.length; _oi++) {
+    let _oKey = _sb_resolveOuterSlotTplKey(_sb_p, _outerIds[_oi], _tier);
+    if (_oKey) _stamps.push([_oKey, "base_outer_" + _outerIds[_oi], ""]);
+  }
+  for (let _di = 0; _di < _SB_PERIM_DIRS.length; _di++) {
+    let _d = _SB_PERIM_DIRS[_di];
+    let _wT = (Math.max(1, _sb_getDirWallLv(_sb_p, _d)) >= 3) ? 2 : 1;
+    _stamps.push(["base/wall_" + _d + "_t" + _wT, "base_wall_" + _d, ""]);
+    _stamps.push(["base/gate_" + _d + "_t" + _sb_getGateStructT(_sb_p, _d), "base_gate_" + _d, _d]);
+  }
+  let _n = 0;
+  let _gateDirs = {};
+  for (let _si = 0; _si < _stamps.length; _si++) {
+    let _key = _stamps[_si][0];
+    let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_key] : null;
+    if (!_man || !Array.isArray(_man.size)) continue;
+    let _off = Array.isArray(_man.stamp_offset_hq_rel) ? _man.stamp_offset_hq_rel : [0, 0, 0];
+    let _wx0 = _cx + Number(_off[0] || 0);
+    let _wz0 = _cz + Number(_off[2] || 0);
+    let _wx1 = _wx0 + Number(_man.size[0]) - 1;
+    let _wz1 = _wz0 + Number(_man.size[2]) - 1;
+    if (_wx1 < _bx0 || _wx0 > _bx1 || _wz1 < _bz0 || _wz0 > _bz1) continue;
+    _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, _key, _cx, _cy, _cz, _stamps[_si][1]);
+    if (_stamps[_si][2]) _gateDirs[_stamps[_si][2]] = true;
+    _n++;
+  }
+  for (let _gd in _gateDirs) {
+    _sb_rebuildGatePortalForDir(_sb_srv, _sb_lvl, _sb_p, _gd);
+  }
+  _sb_sealBasePerimeter(_sb_lvl, _sb_p);
+  return _n;
+}
+
 function _sb_rebuildPerimeterSector(_sb_srv, _sb_lvl, _sb_p, _targetDir) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return 0;
   let _d = String(_targetDir || "north").toLowerCase();
@@ -1090,6 +1330,11 @@ function _sb_rebuildPerimeterSector(_sb_srv, _sb_lvl, _sb_p, _targetDir) {
     } catch (_eClrW) {}
   }
   _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _cx, _cy, _cz, "base_wall_" + _d);
+  // The wall world box contains the gatehouse box, so the clear above wipes the gate:
+  // always restore the gatehouse + blast-gate portal and re-seal the ring joints.
+  _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, "base/gate_" + _d + "_t" + _sb_getGateStructT(_sb_p, _d), _cx, _cy, _cz, "base_gate_" + _d);
+  _sb_rebuildGatePortalForDir(_sb_srv, _sb_lvl, _sb_p, _d);
+  _sb_sealBasePerimeter(_sb_lvl, _sb_p);
   return 1;
 }
 
@@ -1166,6 +1411,7 @@ function _sb_upgradeDirectionalGate(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _dir) {
     _sb_buildCardinalGatePortal(_sb_srv, _sb_lvl, _sb_p, _cx, _gy, _cz, _r, _sp, _nextG, _isBr, false);
     delete _sb_gateOpenMap[_r + "_" + _d];
   }
+  _sb_sealBasePerimeter(_sb_lvl, _sb_p);
   if (typeof _sb_syncGateHologram === "function") _sb_syncGateHologram(_sb_srv, _sb_lvl, _sb_p, _d);
   let _who = (_sb_pl && _sb_pl.scoreboardName) ? String(_sb_pl.scoreboardName) : "系統";
   _sb_srv.runCommandSilent("playsound minecraft:block.anvil.use master @a " + _cx + " " + _cy + " " + _cz + " 1.0 1.2");
@@ -1489,8 +1735,6 @@ function _sb_repairAllBaseDefenses(_sb_srv, _sb_lvl, _sb_p) {
   for (let _wi = 0; _wi < _gDirsRep.length; _wi++) {
     let _dName = _gDirsRep[_wi];
     _sb_rebuildPerimeterSector(_sb_srv, _sb_lvl, _sb_p, _dName);
-    let _gLvD = _sb_getDirGateLv(_sb_p, _dName);
-    _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, "base/gate_" + _dName + "_t" + (_gLvD >= 3 ? 2 : 1), _sb_cx, _sb_cy, _sb_cz, "base_gate_" + _dName);
     _sb_repaired++;
   }
   try {
@@ -2365,25 +2609,9 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
 
   // 3. Stamp All 7 Permanent Inner-Ring Core Facilities (T0..T5) + Curated Indoor NPC Patrols
   let _tZones = Date.now();
-  let _coreLv = Math.max(1, Number(_sb_p.getInt("sb_core_lv") || 1));
   let _pwrLv = Math.max(0, Number(_sb_p.getInt("sb_power_lv") || 0));
-  let _armLv = (_tier === 0) ? 0 : Math.max(1, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "armory"))));
   let _medLv = Math.max(0, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "medbay"))));
-  let _hngLv = Math.max(0, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "hangar"))));
-  let _ae2Lv = Math.max(0, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "b1_storage"))));
-  let _brkLv = Math.max(0, Math.min(5, Math.max(_tier, _sb_getBaseSlotLv(_sb_p, "turret_net"))));
-  let _cmdLv = Math.max(0, Math.min(5, Math.max(_tier, _coreLv - 1)));
-  let _reaLv = Math.max(0, Math.min(5, (_pwrLv > 0) ? _pwrLv : _tier));
-
-  let _innerSpecs = [
-    ["command_hub", _cmdLv],
-    ["arms_logistics", _armLv],
-    ["reactor_plant", _reaLv],
-    ["ae2_logistics_center", _ae2Lv],
-    ["airpad_radar", _hngLv],
-    ["field_hospital", _medLv],
-    ["barracks_quarters", _brkLv]
-  ];
+  let _innerSpecs = _sb_getInnerSlotSpecs(_sb_p, _tier);
   let _innerMans = {};
   for (let _ii = 0; _ii < _innerSpecs.length; _ii++) {
     let _sId = _innerSpecs[_ii][0];
@@ -2567,25 +2795,6 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, "base/wall_" + _dn + "_t" + _wStructT, _cx, _cy, _cz, "base_wall_" + _dn);
     _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, "base/gate_" + _dn + "_t" + _gStructT, _cx, _cy, _cz, "base_gate_" + _dn);
   }
-  // Seal any 1..3 block air seam on the left/right jambs where gatehouse meets curtain wall
-  for (let _gj = 0; _gj < _gateSpecs.length; _gj++) {
-    let _gsJ = _gateSpecs[_gj];
-    for (let _side = -1; _side <= 1; _side += 2) {
-      for (let _off = 11; _off <= 14; _off++) {
-        for (let _th = -2; _th <= 2; _th++) {
-          let _jx = (_gsJ.axis === "x") ? (_gsJ.gx + _side * _off) : (_gsJ.gx + _th);
-          let _jz = (_gsJ.axis === "x") ? (_gsJ.gz + _th) : (_gsJ.gz + _side * _off);
-          for (let _jy = _cy; _jy <= _cy + 8; _jy++) {
-            try {
-              if (_sb_lvl.getBlock(_jx, _jy, _jz).id === "minecraft:air") {
-                _sb_safeSetBlock(_sb_lvl, _jx, _jy, _jz, "minecraft:deepslate_bricks", "minecraft:polished_deepslate");
-              }
-            } catch (_eJmb) {}
-          }
-        }
-      }
-    }
-  }
   for (let _gi = 0; _gi < _gateSpecs.length; _gi++) {
     let _gs = _gateSpecs[_gi];
     let _hpKey = "sb_gate_hp_" + _gs.dir;
@@ -2593,6 +2802,8 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     let _gsDirLv = _sb_getDirGateLv(_sb_p, _gs.dir);
     _sb_buildCardinalGatePortal(_sb_srv, _sb_lvl, _sb_p, _cx, _gs.gy, _cz, _r, _gs, _gsDirLv, _isBr, false);
   }
+  // Close every module joint seam on the wall ring (replaces the old gate-jamb-only seal)
+  _sb_sealBasePerimeter(_sb_lvl, _sb_p);
   let _msPerim = Date.now() - _tPerim;
 
   // 6. AE2 Logistics Center HQ Convoy Cargo Unload Dock socket
@@ -2783,6 +2994,9 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     }
   }
   let _msPost = Date.now() - _tPost;
+  // Final ring seal after road resync / post-build hooks may have carved the wall line
+  _sb_sealBasePerimeter(_sb_lvl, _sb_p);
+  _sb_p.putInt("sb_wall_seal_ver", 1);
   _sb_sweepStrayBuildDrops(_sb_lvl, _cx, _cy, _cz, _sweepRad, true);
   console.info("[StarfallBastion] hq_master_ms tier=" + _tier + " mode=" + _hqMode + " prep=" + _msPrep + " dis=" + _msDis + " grade=" + _msGrade + " zones=" + _msZones + " perim=" + _msPerim + " walk=" + _msWalk + " vault=" + _msVault + " int=" + _msInt + " roads=" + _msRoads + " post=" + _msPost + " total=" + (Date.now() - _tV2Start));
   return true;

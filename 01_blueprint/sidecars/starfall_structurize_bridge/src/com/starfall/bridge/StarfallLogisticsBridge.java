@@ -1444,6 +1444,11 @@ public final class StarfallLogisticsBridge {
             }
         }
 
+        try {
+            tickConvoyTruckBodies(srv, tick);
+        } catch (Throwable ignored) {
+        }
+
         if (emptyPaused || paused || afkPaused) return;
 
         ServerLevel ow = srv.overworld();
@@ -1840,6 +1845,7 @@ public final class StarfallLogisticsBridge {
             }
         }
         if (existing != null) {
+            ensureConvoyTruckBody(level, existing, convoyId);
             drivePhysicalConvoyUnit(level, convoyId, targetX, y, targetZ, speed);
             return existing;
         }
@@ -1879,9 +1885,168 @@ public final class StarfallLogisticsBridge {
             } catch (Throwable ignored) {
             }
         }
+        if (created instanceof LivingEntity le) {
+            // The humanoid is only the invisible driver/hitbox; the visible model is the truck body.
+            le.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, -1, 0, false, false, false));
+        }
+        created.setInvisible(true);
+        created.setCustomNameVisible(false);
         level.addFreshEntity(created);
+        ensureConvoyTruckBody(level, created, convoyId);
         drivePhysicalConvoyUnit(level, convoyId, targetX, spawnPos.getY(), targetZ, speed);
         return created;
+    }
+
+    // ---------------------------------------------------------------------
+    // Convoy truck body: block_display/text_display passengers riding the driver.
+    // Local frame: +Z forward, origin = driver feet. Each part {block, cx, y0, cz, sx, sy, sz}.
+    // ---------------------------------------------------------------------
+    public static final String CONVOY_BODY_TAG = "sb_convoy_body";
+    private static final Object[][] CONVOY_TRUCK_PARTS = new Object[][]{
+            {"minecraft:black_concrete", 0.0, 0.45, 0.0, 2.2, 0.40, 5.4},          // chassis
+            {"minecraft:green_terracotta", 0.0, 0.85, 1.9, 2.2, 1.45, 1.6},        // cab
+            {"minecraft:light_blue_stained_glass", 0.0, 1.55, 2.71, 1.9, 0.6, 0.06}, // windshield
+            {"minecraft:gray_concrete", 0.0, 0.55, 2.75, 2.2, 0.35, 0.12},          // bumper
+            {"minecraft:sea_lantern", 0.75, 1.0, 2.73, 0.35, 0.25, 0.06},           // headlight R
+            {"minecraft:sea_lantern", -0.75, 1.0, 2.73, 0.35, 0.25, 0.06},          // headlight L
+            {"minecraft:green_wool", 0.0, 0.85, -1.0, 2.3, 1.85, 3.4},             // canvas cargo box
+            {"minecraft:redstone_lamp", 0.0, 0.9, -2.73, 1.6, 0.2, 0.06},           // tail lights
+            {"minecraft:coal_block", 1.15, 0.0, 1.95, 0.35, 0.9, 0.9},              // wheels
+            {"minecraft:coal_block", -1.15, 0.0, 1.95, 0.35, 0.9, 0.9},
+            {"minecraft:coal_block", 1.15, 0.0, -0.9, 0.35, 0.9, 0.9},
+            {"minecraft:coal_block", -1.15, 0.0, -0.9, 0.35, 0.9, 0.9},
+            {"minecraft:coal_block", 1.15, 0.0, -2.0, 0.35, 0.9, 0.9},
+            {"minecraft:coal_block", -1.15, 0.0, -2.0, 0.35, 0.9, 0.9}
+    };
+    private static final java.util.Set<Entity> CONVOY_DRIVERS = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
+    public static int convoyTruckPartCount() {
+        return CONVOY_TRUCK_PARTS.length + 1; // + floating name label
+    }
+
+    private static ListTag floatList(double... v) {
+        ListTag l = new ListTag();
+        for (double d : v) l.add(FloatTag.valueOf((float) d));
+        return l;
+    }
+
+    private static CompoundTag displayTransform(double tx, double ty, double tz, double sx, double sy, double sz) {
+        CompoundTag t = new CompoundTag();
+        t.put("left_rotation", floatList(0, 0, 0, 1));
+        t.put("right_rotation", floatList(0, 0, 0, 1));
+        t.put("translation", floatList(tx, ty, tz));
+        t.put("scale", floatList(sx, sy, sz));
+        return t;
+    }
+
+    private static int countConvoyBodyParts(Entity driver) {
+        int n = 0;
+        for (Entity pas : driver.getPassengers()) {
+            if (pas != null && pas.getTags().contains(CONVOY_BODY_TAG)) n++;
+        }
+        return n;
+    }
+
+    public static int ensureConvoyTruckBody(ServerLevel level, Entity driver, String convoyId) {
+        if (level == null || driver == null || !driver.isAlive()) return 0;
+        CONVOY_DRIVERS.add(driver);
+        if (driver instanceof LivingEntity le && !le.hasEffect(MobEffects.INVISIBILITY)) {
+            le.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, -1, 0, false, false, false));
+        }
+        driver.setInvisible(true);
+        int have = countConvoyBodyParts(driver);
+        if (have >= convoyTruckPartCount()) return have;
+        // Partial body (e.g. a part got killed by /kill or cleanup): rebuild cleanly.
+        for (Entity pas : new ArrayList<>(driver.getPassengers())) {
+            if (pas != null && pas.getTags().contains(CONVOY_BODY_TAG)) {
+                pas.stopRiding();
+                pas.discard();
+            }
+        }
+        String idTag = "sb_convoy_id_" + convoyId;
+        float yaw = (driver instanceof LivingEntity le2) ? le2.yBodyRot : driver.getYRot();
+        int made = 0;
+        double rideH = -1.8;
+        for (int i = 0; i <= CONVOY_TRUCK_PARTS.length; i++) {
+            CompoundTag tag = new CompoundTag();
+            boolean label = (i == CONVOY_TRUCK_PARTS.length);
+            if (label) {
+                tag.putString("id", "minecraft:text_display");
+                tag.putString("text", Component.Serializer.toJson(Component.literal("§b[武裝補給車隊 #" + convoyId + "]"), level.registryAccess()));
+                tag.putString("billboard", "center");
+                tag.putInt("background", 0x40000000);
+                tag.put("transformation", displayTransform(0, 3.3 + rideH, 0, 1, 1, 1));
+            } else {
+                Object[] p = CONVOY_TRUCK_PARTS[i];
+                double cx = (Double) p[1], y0 = (Double) p[2], cz = (Double) p[3];
+                double sx = (Double) p[4], sy = (Double) p[5], sz = (Double) p[6];
+                tag.putString("id", "minecraft:block_display");
+                CompoundTag bs = new CompoundTag();
+                bs.putString("Name", (String) p[0]);
+                tag.put("block_state", bs);
+                tag.put("transformation", displayTransform(cx - sx / 2.0, y0 + rideH, cz - sz / 2.0, sx, sy, sz));
+            }
+            tag.putFloat("view_range", 2.0f);
+            ListTag tags = new ListTag();
+            tags.add(StringTag.valueOf(CONVOY_BODY_TAG));
+            tags.add(StringTag.valueOf(idTag));
+            tag.put("Tags", tags);
+            Entity disp = EntityType.create(tag, level).orElse(null);
+            if (disp == null) continue;
+            if (i == 0) {
+                // Calibrate: shift every part down by the driver's passenger attachment height.
+                double att = driver.getPassengerRidingPosition(disp).y - driver.getY();
+                if (Double.isFinite(att) && att > 0.2 && att < 4.0) {
+                    rideH = -att;
+                    Object[] p = CONVOY_TRUCK_PARTS[0];
+                    disp = null;
+                    tag.put("transformation", displayTransform((Double) p[1] - (Double) p[4] / 2.0, (Double) p[2] + rideH, (Double) p[3] - (Double) p[6] / 2.0, (Double) p[4], (Double) p[5], (Double) p[6]));
+                    disp = EntityType.create(tag, level).orElse(null);
+                    if (disp == null) continue;
+                }
+            }
+            disp.moveTo(driver.getX(), driver.getY(), driver.getZ(), yaw, 0.0f);
+            level.addFreshEntity(disp);
+            if (disp.startRiding(driver, true)) {
+                made++;
+            } else {
+                disp.discard();
+            }
+        }
+        return made;
+    }
+
+    /** Per-tick: turn the truck body with the driver and clean up orphaned body parts. */
+    private static void tickConvoyTruckBodies(MinecraftServer srv, int tick) {
+        java.util.Iterator<Entity> it = CONVOY_DRIVERS.iterator();
+        while (it.hasNext()) {
+            Entity d = it.next();
+            if (d == null || d.isRemoved() || !d.isAlive()) {
+                if (d != null) {
+                    for (Entity pas : new ArrayList<>(d.getPassengers())) {
+                        if (pas != null && pas.getTags().contains(CONVOY_BODY_TAG)) pas.discard();
+                    }
+                }
+                it.remove();
+                continue;
+            }
+            float yaw = (d instanceof LivingEntity le) ? le.yBodyRot : d.getYRot();
+            for (Entity pas : d.getPassengers()) {
+                if (pas != null && pas.getTags().contains(CONVOY_BODY_TAG) && Math.abs(pas.getYRot() - yaw) > 0.5f) {
+                    pas.setYRot(yaw);
+                    pas.yRotO = yaw;
+                }
+            }
+        }
+        if ((tick % 40) == 17) {
+            for (ServerLevel lv : srv.getAllLevels()) {
+                List<Entity> orphans = new ArrayList<>();
+                for (Entity e : lv.getAllEntities()) {
+                    if (e != null && e.getTags().contains(CONVOY_BODY_TAG) && e.getVehicle() == null) orphans.add(e);
+                }
+                for (Entity e : orphans) e.discard();
+            }
+        }
     }
 
     public static boolean drivePhysicalConvoyUnit(
@@ -1942,7 +2107,7 @@ public final class StarfallLogisticsBridge {
         String idTag = (convoyId != null && !convoyId.isEmpty()) ? ("sb_convoy_id_" + convoyId) : null;
         List<Entity> toRemove = new ArrayList<>();
         for (Entity e : level.getAllEntities()) {
-            if (e != null && e.getTags().contains("sb_convoy_unit")) {
+            if (e != null && (e.getTags().contains("sb_convoy_unit") || e.getTags().contains(CONVOY_BODY_TAG))) {
                 if (idTag == null || e.getTags().contains(idTag)) {
                     toRemove.add(e);
                 }

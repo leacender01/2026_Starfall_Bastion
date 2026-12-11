@@ -83,7 +83,8 @@ var _E2E_DOMAIN_CHECKS = {
     "v070_3_verify",
     "r2_mob_cap_curve_verify",
     "v078_1_verify",
-    "v2_tactical_skins_anim_verify"
+    "v2_tactical_skins_anim_verify",
+    "v2_0_1_wall_poi_convoy_roadnav_verify"
   ]
 };
 // ==== E2E_DOMAIN_CHECKS END ====
@@ -10586,6 +10587,74 @@ ServerEvents.commandRegistry(_ev => {
           _srv.runCommandSilent("tp " + String(_pl.scoreboardName) + " " + _cam.x + " " + _cam.y + " " + _cam.z + " " + _cam.yaw + " " + _cam.pitch);
         }
         _e2e_reply(_ctx, { ok: true, outerR: _outerR });
+        return 1;
+      }
+
+      if (_action === "v2_0_1_wall_poi_convoy_roadnav_verify") {
+        // Regression: (1) wild structures refused inside HQ footprint, (2) octagon wall ring has no seams,
+        // (3) convoy spawns a full truck body, (4)+(5) road-nav guard + /bastion debug npcpath registered.
+        let _pl = _e2e_findPlayer(_srv, _lvl, _a1 || "leacender");
+        let _err = [];
+        let _cx = _p.getInt("sb_core_x");
+        let _cy = _p.getInt("sb_core_y");
+        let _cz = _p.getInt("sb_core_z");
+        try {
+          if (_p.getInt("sb_wall_lv") < 1 || !_p.contains("sb_base_polygon_json")) {
+            _sb_buildBaseCompoundV2(_srv, _lvl, _p, Math.max(1, _p.getInt("sb_wall_lv")));
+          }
+          // (1) keep-out
+          if (!_sb_isInsideHqFootprint(_p, _cx - 64, _cz + 88, _cx - 44, _cz + 108, 12)) _err.push("footprint_miss");
+          if (_sb_isInsideHqFootprint(_p, _cx + 400, _cz + 400, _cx + 420, _cz + 420, 12)) _err.push("footprint_false_pos");
+          let _placedWild = _sb_placeArchTemplate(_srv, _lvl, _p, "archetypes/crashed_dropship_poi", _cx - 64, _cy - 1, _cz + 88, "none", "flank_poi_e2e", false);
+          if (_placedWild !== false) _err.push("wild_stamp_not_refused");
+          if (!_sb_isFlankPoiInsideHq(_p, { id: "e2e", tpl: "archetypes/crashed_dropship_poi", x: _cx - 54, y: _cy, z: _cz + 98 })) _err.push("poi_inside_not_detected");
+          if (_sb_isFlankPoiInsideHq(_p, { id: "e2e2", tpl: "archetypes/crashed_dropship_poi", x: _cx + 420, y: _cy, z: _cz + 420 })) _err.push("poi_outside_flagged");
+          // (2) wall ring: a second seal pass must find nothing, and the known joint/jamb columns are solid
+          let _again = _sb_sealBasePerimeter(_lvl, _p);
+          if (_again !== 0) _err.push("reseal_filled=" + _again);
+          let _solid = function (_x, _y, _z) {
+            let _id = String(_lvl.getBlock(_x, _y, _z).id || "minecraft:air");
+            return !(_sb_isAirId(_id) || _sb_isReplaceable(_id));
+          };
+          let _probeCols = [[78, -104], [-78, -104], [93, -97], [-93, -97], [125, -65], [-125, -65], [132, -50], [-132, -50], [132, 51], [78, 112], [-12, -104], [13, -104], [4, -104], [-4, -104], [132, 2], [132, -6]];
+          for (let _pc = 0; _pc < _probeCols.length; _pc++) {
+            let _wx = _cx + _probeCols[_pc][0];
+            let _wz = _cz + _probeCols[_pc][1];
+            if (!_solid(_wx, _cy, _wz) && !_solid(_wx, _cy + 1, _wz)) _err.push("gap@" + _probeCols[_pc][0] + "," + _probeCols[_pc][1]);
+          }
+          // (3) convoy truck body
+          let _LB = Java.loadClass("com.starfall.bridge.StarfallLogisticsBridge");
+          let _bx = Math.floor(Number(_pl.x)) + 6;
+          let _bz = Math.floor(Number(_pl.z)) + 6;
+          let _drv = _LB.spawnOrSyncPhysicalConvoyUnit(_lvl, "e2e_truck", _bx + 0.5, Number(_pl.y), _bz + 0.5, _bx + 20.5, _bz + 0.5, 1.0);
+          if (!_drv) {
+            _err.push("convoy_spawn_null");
+          } else {
+            let _parts = Number(_drv.getPassengers().size());
+            let _want = Number(_LB.convoyTruckPartCount());
+            if (_parts < _want) _err.push("truck_parts=" + _parts + "/" + _want);
+            if (!_drv.isInvisible()) _err.push("driver_visible");
+            _LB.despawnPhysicalConvoyUnits(_lvl, "e2e_truck");
+            let _left = 0;
+            let _itB = _lvl.getAllEntities().iterator();
+            while (_itB.hasNext()) {
+              let _eb = _itB.next();
+              if (_eb && _eb.isAlive() && _eb.getTags().contains("sb_convoy_id_e2e_truck")) _left++;
+            }
+            if (_left > 0) _err.push("convoy_leftovers=" + _left);
+          }
+          // (4)(5) road nav guard + debug command
+          let _RN = Java.loadClass("com.starfall.bridge.StarfallRoadNav");
+          if (typeof _RN.isRoadBound !== "function" || typeof _RN.debugCommand !== "function") _err.push("roadnav_api_missing");
+          let _root = _srv.commands.getDispatcher().getRoot().getChild("bastion");
+          let _dbg = _root ? _root.getChild("debug") : null;
+          if (!_dbg || _dbg.getChild("npcpath") == null || _dbg.getChild("wallseal") == null) _err.push("debug_cmd_missing");
+          if (String(_RN.debugCommand(_pl, "once", 32)) !== "once") _err.push("debug_once_failed");
+          if (!_RN.isGuardEnabled(_srv)) _err.push("guard_disabled_by_default");
+        } catch (_eV201) {
+          _err.push("exception:" + String(_eV201).substring(0, 160));
+        }
+        _e2e_reply(_ctx, { ok: _err.length === 0, errors: _err });
         return 1;
       }
 

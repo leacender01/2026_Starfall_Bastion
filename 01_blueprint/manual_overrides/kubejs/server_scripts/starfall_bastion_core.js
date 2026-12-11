@@ -6809,8 +6809,9 @@ function _sb_buildCardinalGatePortal(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _r,
   let _pal = _palettes[_gTier] || _palettes[1];
   let _headerTrim = (_gTier >= 4) ? "superbwarfare:tungsten_block" : ((_gTier === 3) ? "oritech:nickel_plating_block" : "superbwarfare:steel_block");
 
-  // A. Armored side track jambs (off = +-3, dy = 0..6) sealing flush against the outer gatehouse frame
-  let _jambOffs = [-3, 3];
+  // A. Armored side track jambs (off = +-3 and +-4, dy = 0..6) sealing flush against the 9-wide gatehouse
+  //    passage (towers start at +-5), so no 1-wide bypass remains beside the 5-wide blast leaf.
+  let _jambOffs = [-4, -3, 3, 4];
   for (let _ji = 0; _ji < _jambOffs.length; _ji++) {
     let _jOff = _jambOffs[_ji];
     let _jx = _gx + (_axis === "x" ? _jOff : 0);
@@ -10850,6 +10851,32 @@ ServerEvents.tick(_sb_ev => {
   }
 });
 
+function _sb_cmdDebugNpcPath(_pl, _mode, _radius) {
+  if (!_pl) return 0;
+  try {
+    let _Nav = _sb_cls("com.starfall.bridge.StarfallRoadNav");
+    if (!_Nav) {
+      _pl.tell("§c[NPC路徑除錯] 側載模組 StarfallRoadNav 未載入（需冷更新側載 jar）。");
+      return 0;
+    }
+    _Nav.debugCommand(_pl, String(_mode || "on"), Number(_radius || 64));
+  } catch (_eDbgNav) {
+    _pl.tell("§c[NPC路徑除錯] 執行失敗：" + _eDbgNav);
+  }
+  return 1;
+}
+
+function _sb_cmdDebugWallSeal(_w, _p, _pl) {
+  if (typeof _sb_sealBasePerimeter !== "function") return 0;
+  let _n = _sb_sealBasePerimeter(_w, _p);
+  let _msg = (_n < 0)
+    ? "§e[外牆封縫] §f基地外牆區塊尚未載入，請靠近基地後重試。"
+    : ("§a[外牆封縫] §f已掃描八角外牆一圈，填補 §e" + _n + "§f 格缺口。");
+  if (_pl) _pl.tell(_msg);
+  else console.info("[StarfallBastion] " + _msg);
+  return 1;
+}
+
 ServerEvents.commandRegistry(_sb_ev => {
   try {
     let _sb_Cmd = _sb_ev.commands;
@@ -10904,6 +10931,30 @@ ServerEvents.commandRegistry(_sb_ev => {
             .then(_sb_Cmd.literal("list").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchitect(_s, _w, _p, _pl, "list"))))
             .then(_sb_Cmd.literal("citadel_rebuild").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchitect(_s, _w, _p, _pl, "citadel_rebuild"))))
             .then(_sb_Cmd.literal("outpost_rebuild").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdArchitect(_s, _w, _p, _pl, "outpost_rebuild"))))
+        )
+        .then(
+          _sb_Cmd.literal("debug")
+            .requires(_sb_src => _sb_src.hasPermission(2))
+            .then(_sb_Cmd.literal("wallseal").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugWallSeal(_w, _p, _pl))))
+            .then(
+              _sb_Cmd.literal("npcpath")
+                .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugNpcPath(_pl, "on", 64)))
+                .then(_sb_Cmd.literal("off").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugNpcPath(_pl, "off", 64))))
+                .then(_sb_Cmd.literal("once").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugNpcPath(_pl, "once", 64))))
+                .then(
+                  _sb_Cmd.literal("guard")
+                    .then(_sb_Cmd.literal("on").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugNpcPath(_pl, "guard_on", 64))))
+                    .then(_sb_Cmd.literal("off").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugNpcPath(_pl, "guard_off", 64))))
+                )
+                .then(
+                  _sb_Cmd.argument("radius", _sb_IntArg.integer(8, 160))
+                    .executes(_sb_ctx => {
+                      let _pl = null;
+                      try { _pl = _sb_ctx.source.player; } catch (_e) {}
+                      return _sb_cmdDebugNpcPath(_pl, "on", Number(_sb_IntArg.getInteger(_sb_ctx, "radius")));
+                    })
+                )
+            )
         )
         .then(_sb_Cmd.literal("guide").executes(_sb_exec((_s, _w, _p, _pl) => _sb_sendGuide(_pl, _p))))
         .then(_sb_Cmd.literal("wall").executes(_sb_exec((_s, _w, _p, _pl) => _sb_sendWallTutorial(_pl))))
