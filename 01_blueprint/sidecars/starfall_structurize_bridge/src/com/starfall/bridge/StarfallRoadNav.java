@@ -54,7 +54,7 @@ public final class StarfallRoadNav {
 
     public static final String GUARD_OFF_KEY = "sb_road_guard_off";
     private static final String[] ROAD_BOUND_TAGS = {
-            "sb_cap_defender", "sb_base_guard", "sb_lane_friendly", "sb_lane_enemy", "sb_manifest_patrol", "sb_convoy_unit", "sb_road_bound"
+            "sb_cap_defender", "sb_base_guard", "sb_lane_friendly", "sb_lane_enemy", "sb_manifest_patrol", "sb_road_bound"
     };
     private static final String[] ROAD_FREE_TAGS = {"sb_hired_guard", "sb_road_free"};
     private static final double SCAN_RADIUS = 160.0;
@@ -264,6 +264,7 @@ public final class StarfallRoadNav {
     public static boolean isRoadBound(Entity e) {
         if (!(e instanceof Mob m) || !m.isAlive() || m.isPassenger()) return false;
         Set<String> tags = m.getTags();
+        if (tags.contains("sb_convoy_unit")) return false;
         for (String t : ROAD_FREE_TAGS) if (tags.contains(t)) return false;
         for (String t : ROAD_BOUND_TAGS) if (tags.contains(t)) return true;
         return false;
