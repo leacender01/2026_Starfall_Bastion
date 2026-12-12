@@ -1418,7 +1418,41 @@ function _sb_spawnTriDomainWave(_sb_srv, _sb_lvl, _sb_p, _sb_dayNum, _sb_isBlood
   }
 
   let _sb_clusters = [];
-  for (let _ci = 0; _ci < 3; _ci++) {
+  try {
+    let _perim = _sb_getSpawnPerimeterZones(_sb_p, Number(_sb_lvl.server ? _sb_lvl.server.tickCount : 0));
+    if (_perim && Array.isArray(_perim.edges)) {
+      let _dirOk = function (_sx, _sz) {
+        if (!_sb_dirs || _sb_dirs.length === 0) return true;
+        let _dx = _sx - _sb_cx, _dz = _sz - _sb_cz;
+        for (let _di = 0; _di < _sb_dirs.length; _di++) {
+          let _d = _sb_dirs[_di];
+          if (_d === "north" && _dz < -Math.abs(_dx) * 0.5) return true;
+          if (_d === "south" && _dz > Math.abs(_dx) * 0.5) return true;
+          if (_d === "west" && _dx < -Math.abs(_dz) * 0.5) return true;
+          if (_d === "east" && _dx > Math.abs(_dz) * 0.5) return true;
+        }
+        return false;
+      };
+      for (let _ei = 0; _ei < _perim.edges.length && _sb_clusters.length < 3; _ei++) {
+        let _ed = _perim.edges[_ei];
+        if (!_ed || _ed.severed || !Array.isArray(_ed.samples)) continue;
+        for (let _si = 0; _si < _ed.samples.length; _si += 6) {
+          let _sm = _ed.samples[_si];
+          if (!_sm) continue;
+          let _sx = Math.round(Number(_sm.x)), _sz = Math.round(Number(_sm.z));
+          let _dist = Math.hypot(_sx - _sb_cx, _sz - _sb_cz);
+          if (_dist >= (_sb_ringMin + 2) && _dist <= (_sb_ringMax + 10) && _dirOk(_sx, _sz)) {
+            let _sy = _sb_findSurfaceY(_sb_lvl, _sx, _sz);
+            if (_sy >= 50 && _sy >= (_sb_cy - 18)) {
+              _sb_clusters.push({ x: _sx, y: _sy, z: _sz });
+              break;
+            }
+          }
+        }
+      }
+    }
+  } catch (_eRdCl) {}
+  for (let _ci = _sb_clusters.length; _ci < 3; _ci++) {
     let _cPt = _sb_pickDirectionalCoord(_sb_cx, _sb_cz, _sb_ringMin + 5, _sb_ringMax - 5, _sb_dirs);
     let _cClamp = _sb_clampCoordToRing(_sb_cx, _sb_cz, _cPt.x, _cPt.z, _sb_ringMin, _sb_ringMax);
     let _cY = _sb_findSurfaceY(_sb_lvl, _cClamp.x, _cClamp.z);

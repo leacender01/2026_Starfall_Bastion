@@ -402,9 +402,99 @@ public final class StarfallHordeSwarm {
         int releasedCombat = 0;
         BlockPos coreTarget = new BlockPos(cx, cy, cz);
 
+        // Unified Enemy AI: acquire nearest player or friendly defender within 24m for all ground raiders
+        for (int ri = 0; ri < raiders.size(); ri++) {
+            Mob rm = raiders.get(ri);
+            LivingEntity curTgt = rm.getTarget();
+            if (curTgt == null || !curTgt.isAlive()) {
+                LivingEntity bestTgt = null;
+                double bestD2 = 24.0 * 24.0;
+                for (int pi = 0; pi < activePlayers.size(); pi++) {
+                    ServerPlayer sp = activePlayers.get(pi);
+                    if (sp.isCreative()) continue;
+                    double d2 = rm.distanceToSqr(sp);
+                    if (d2 < bestD2) { bestD2 = d2; bestTgt = sp; }
+                }
+                AABB fBox = rm.getBoundingBox().inflate(22.0, 8.0, 22.0);
+                List<LivingEntity> allies = level.getEntitiesOfClass(LivingEntity.class, fBox,
+                        e -> e != null && e.isAlive() && StarfallServerHotpaths.isFriendlyDefender(e));
+                for (int ai = 0; ai < allies.size(); ai++) {
+                    LivingEntity al = allies.get(ai);
+                    double d2 = rm.distanceToSqr(al);
+                    if (d2 < bestD2) { bestD2 = d2; bestTgt = al; }
+                }
+                if (bestTgt != null) {
+                    rm.setTarget(bestTgt);
+                }
+            }
+        }
+
+        // Base Wall & All-4-Gate Siege HP Tracking (every 40 ticks = 2s)
+        if ((tick % 40L) == 0L && level.getServer() != null) {
+            net.minecraft.nbt.CompoundTag spData = StarfallWallPresets.getKubeJsPersistentData(level.getServer());
+            if (spData != null) {
+                String[] dirs = new String[]{"north", "south", "west", "east"};
+                int[][] gateCoords = new int[][]{
+                        {cx, cz - 104},
+                        {cx, cz + 112},
+                        {cx - 132, cz - 2},
+                        {cx + 132, cz - 2}
+                };
+                int[] gateAtk = new int[4];
+                int[] wallAtk = new int[4];
+                for (int ri = 0; ri < raiders.size(); ri++) {
+                    Mob rm = raiders.get(ri);
+                    double rx = rm.getX();
+                    double rz = rm.getZ();
+                    int bestG = 0;
+                    double bestGd = Double.MAX_VALUE;
+                    for (int gi = 0; gi < 4; gi++) {
+                        double gd = Math.hypot(rx - gateCoords[gi][0], rz - gateCoords[gi][1]);
+                        if (gd < bestGd) { bestGd = gd; bestG = gi; }
+                    }
+                    if (bestGd <= 10.5) {
+                        gateAtk[bestG]++;
+                    } else {
+                        double coreDist = Math.hypot(rx - (cx + 0.5), rz - (cz + 0.5));
+                        if (coreDist >= 98.0 && coreDist <= 156.0) {
+                            double dx = rx - cx;
+                            double dz = rz - cz;
+                            int wDir = (Math.abs(dz) >= Math.abs(dx)) ? (dz < 0 ? 0 : 1) : (dx < 0 ? 2 : 3);
+                            wallAtk[wDir]++;
+                        }
+                    }
+                }
+                for (int di = 0; di < 4; di++) {
+                    if (gateAtk[di] > 0) {
+                        String gKey = "sb_gate_hp_" + dirs[di];
+                        int cur = spData.contains(gKey) ? spData.getInt(gKey) : 120;
+                        if (cur > 0) {
+                            int dmg = Math.min(cur, Math.max(2, gateAtk[di] * 2));
+                            spData.putInt(gKey, Math.max(0, cur - dmg));
+                        }
+                    }
+                    if (wallAtk[di] > 0) {
+                        String wKey = "sb_wall_hp_" + dirs[di];
+                        int curW = spData.contains(wKey) ? spData.getInt(wKey) : 1000;
+                        if (curW > 0) {
+                            int dmgW = Math.min(curW, Math.max(2, wallAtk[di] * 2));
+                            spData.putInt(wKey, Math.max(0, curW - dmgW));
+                        }
+                    }
+                }
+            }
+        }
+
+        int[][] cardinalGates = new int[][]{
+                {cx, cy, cz - 104},
+                {cx, cy, cz + 112},
+                {cx - 132, cy, cz - 2},
+                {cx + 132, cy, cz - 2}
+        };
+
         for (Map.Entry<String, List<Mob>> entry : grouped.entrySet()) {
             List<Mob> members = entry.getValue();
-            if (members.size() < 2) continue;
+            if (members.isEmpty()) continue;
 
             activeSquadCount++;
             SquadState state = SQUADS.computeIfAbsent(entry.getKey(), k -> new SquadState());
@@ -449,21 +539,44 @@ public final class StarfallHordeSwarm {
             if (state.waypoints.isEmpty() || Math.abs(tick - state.lastPathTick) >= 20L) {
                 state.lastPathTick = tick;
                 state.waypoints.clear();
-                BlockPos segTarget = computeIntermediateTarget(level, leader.blockPosition(), coreTarget, 36.0);
-                try {
-                    Path path = leader.getNavigation().createPath(segTarget, 1);
-                    if (path != null && path.getNodeCount() > 0) {
-                        int count = path.getNodeCount();
-                        for (int ni = 0; ni < count; ni++) {
-                            state.waypoints.add(path.getNode(ni).asBlockPos());
-                        }
-                        leader.getNavigation().moveTo(path, 1.15);
-                    } else {
-                        populateFallbackSubWaypoints(level, leader.blockPosition(), segTarget, state.waypoints);
-                        leader.getNavigation().moveTo(segTarget.getX() + 0.5, segTarget.getY(), segTarget.getZ() + 0.5, 1.15);
+                BlockPos lPos = leader.blockPosition();
+                double distToCore = Math.hypot(leader.getX() - (cx + 0.5), leader.getZ() - (cz + 0.5));
+                BlockPos routeGoal = coreTarget;
+                if (distToCore > 108.0) {
+                    int[] bestG = cardinalGates[0];
+                    double bestGd = Double.MAX_VALUE;
+                    for (int[] g : cardinalGates) {
+                        double gd = Math.hypot(leader.getX() - g[0], leader.getZ() - g[2]);
+                        if (gd < bestGd) { bestGd = gd; bestG = g; }
                     }
-                } catch (Throwable ignored) {
-                    populateFallbackSubWaypoints(level, leader.blockPosition(), segTarget, state.waypoints);
+                    if (bestGd > 10.0) {
+                        routeGoal = new BlockPos(bestG[0], bestG[1], bestG[2]);
+                    }
+                }
+                List<BlockPos> roadWps = StarfallRoadNav.planRoadWaypoints(leader.getX(), leader.getZ(), routeGoal.getX() + 0.5, routeGoal.getZ() + 0.5);
+                if (!roadWps.isEmpty()) {
+                    state.waypoints.addAll(roadWps);
+                    BlockPos stepWp = pickForwardWaypoint(leader, state.waypoints);
+                    if (stepWp != null) {
+                        leader.getNavigation().moveTo(stepWp.getX() + 0.5, stepWp.getY(), stepWp.getZ() + 0.5, 1.15);
+                    }
+                } else {
+                    BlockPos segTarget = computeIntermediateTarget(level, lPos, routeGoal, 36.0);
+                    try {
+                        Path path = leader.getNavigation().createPath(segTarget, 1);
+                        if (path != null && path.getNodeCount() > 0) {
+                            int count = path.getNodeCount();
+                            for (int ni = 0; ni < count; ni++) {
+                                state.waypoints.add(path.getNode(ni).asBlockPos());
+                            }
+                            leader.getNavigation().moveTo(path, 1.15);
+                        } else {
+                            populateFallbackSubWaypoints(level, lPos, segTarget, state.waypoints);
+                            leader.getNavigation().moveTo(segTarget.getX() + 0.5, segTarget.getY(), segTarget.getZ() + 0.5, 1.15);
+                        }
+                    } catch (Throwable ignored) {
+                        populateFallbackSubWaypoints(level, lPos, segTarget, state.waypoints);
+                    }
                 }
             }
             steerAroundBarbedWire(level, leader, cx + 0.5, cy, cz + 0.5, 1.15);

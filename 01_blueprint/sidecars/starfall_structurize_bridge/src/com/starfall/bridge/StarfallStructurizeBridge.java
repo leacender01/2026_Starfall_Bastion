@@ -178,6 +178,8 @@ public class StarfallStructurizeBridge {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onLivingDeath);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onNpcEntityInteract);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onNpcEntityInteractSpecific);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarfallStructurizeBridge::onDoorRightClickBlock);
+        NeoForge.EVENT_BUS.addListener(StarfallStructurizeBridge::onDoorSyncServerTick);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onCreeperShardRightClick);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onExplosionDetonate);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, StarfallStructurizeBridge::onBallistixBlast);
@@ -797,6 +799,11 @@ public class StarfallStructurizeBridge {
             handleTurretDirectClick(sp, event.getTarget(), event.getHand());
             return;
         }
+        if (StarfallServerHotpaths.isHostileEnemy(event.getTarget())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.PASS);
+            return;
+        }
         if (event.getTarget() != null && event.getTarget().getTags().contains("sb_core_terminal")) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.CONSUME);
@@ -831,6 +838,11 @@ public class StarfallStructurizeBridge {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.CONSUME);
             handleTurretDirectClick(sp, event.getTarget(), event.getHand());
+            return;
+        }
+        if (StarfallServerHotpaths.isHostileEnemy(event.getTarget())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.PASS);
             return;
         }
         if (event.getTarget() != null && event.getTarget().getTags().contains("sb_core_terminal")) {
@@ -2087,6 +2099,63 @@ public class StarfallStructurizeBridge {
      * activates Create kinetic decorations (water_wheel -> creative_motor, plus axis-aligned
      * creative_motor attachment for unpowered flywheel/cogwheel/fan/bearing clusters).
      */
+    private static final java.util.List<java.util.AbstractMap.SimpleEntry<ServerLevel, BlockPos>> PENDING_DOOR_SYNCS =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    private static void onDoorRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.isCanceled()) return;
+        if (event.getLevel() == null || event.getLevel().isClientSide()) return;
+        if (!(event.getLevel() instanceof ServerLevel sl)) return;
+        BlockPos pos = event.getPos();
+        BlockState st = sl.getBlockState(pos);
+        if (st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)
+                && st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN)) {
+            PENDING_DOOR_SYNCS.add(new java.util.AbstractMap.SimpleEntry<>(sl, pos.immutable()));
+        }
+    }
+
+    private static void onDoorSyncServerTick(ServerTickEvent.Post event) {
+        if (PENDING_DOOR_SYNCS.isEmpty()) return;
+        java.util.List<java.util.AbstractMap.SimpleEntry<ServerLevel, BlockPos>> batch =
+                new java.util.ArrayList<>(PENDING_DOOR_SYNCS);
+        PENDING_DOOR_SYNCS.clear();
+        for (java.util.AbstractMap.SimpleEntry<ServerLevel, BlockPos> entry : batch) {
+            ServerLevel sl = entry.getKey();
+            BlockPos pos = entry.getValue();
+            if (sl == null || pos == null || !sl.isLoaded(pos)) continue;
+            syncDoorPairAt(sl, pos, false);
+        }
+    }
+
+    private static boolean syncDoorPairAt(ServerLevel level, BlockPos pos, boolean preferLower) {
+        BlockState st = level.getBlockState(pos);
+        if (!st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)) {
+            return false;
+        }
+        var halfProp = net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF;
+        var half = st.getValue(halfProp);
+        BlockPos otherPos = (half == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER)
+                ? pos.above() : pos.below();
+        if (!level.isLoaded(otherPos)) return false;
+        BlockState other = level.getBlockState(otherPos);
+        if (other.getBlock() != st.getBlock() || !other.hasProperty(halfProp)) return false;
+        if (other.getValue(halfProp) == half) return false;
+        BlockState master = preferLower
+                ? ((half == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER) ? st : other)
+                : st;
+        BlockPos slavePos = (master == st) ? otherPos : pos;
+        BlockState slaveCur = (master == st) ? other : st;
+        var slaveHalf = (master.getValue(halfProp) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER)
+                ? net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER
+                : net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER;
+        BlockState synced = master.setValue(halfProp, slaveHalf);
+        if (!synced.equals(slaveCur)) {
+            level.setBlock(slavePos, synced, 18);
+            return true;
+        }
+        return false;
+    }
+
     public static int activateKineticDeco(ServerLevel level, int x0, int y0, int z0, int x1, int y1, int z1) {
         if (level == null) return 0;
         net.minecraft.world.level.block.Block waterWheelBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:water_wheel"));
@@ -2114,6 +2183,11 @@ public class StarfallStructurizeBridge {
                     } else if (st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
                             && Boolean.TRUE.equals(st.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED))) {
                         level.setBlock(mp, st.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false), 50);
+                    }
+                    if (st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)
+                            && st.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)
+                                == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER) {
+                        syncDoorPairAt(level, mp, true);
                     }
                 }
             }

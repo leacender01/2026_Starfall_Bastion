@@ -668,7 +668,9 @@ public final class StarfallCombatBridge {
                 brain.grenadeWarnTicksLeft = 0;
                 brain.laserLockTicksLeft = 0;
                 setNpcCrouch(npc, false);
-                runPatrolBehavior(level, sp, npc, brain, waypoints, sallyPorts, gateCenters, tickNow);
+                if (!isEnemy || (!npc.getTags().contains("sb_land_raider") && !npc.getTags().contains("sb_tri_mob"))) {
+                    runPatrolBehavior(level, sp, npc, brain, waypoints, sallyPorts, gateCenters, tickNow);
+                }
             }
 
             syncNpcVisual(level, npc, brain, tickNow);
@@ -1257,8 +1259,50 @@ public final class StarfallCombatBridge {
         }
     }
 
+    private static void clearEnemyEasyNpcProtection(PathfinderMob mob) {
+        if (mob == null) return;
+        mob.setInvulnerable(false);
+        try {
+            java.lang.reflect.Method mData = mob.getClass().getMethod("getEasyNPCEntityData");
+            Object data = mData.invoke(mob);
+            if (data != null) {
+                try {
+                    java.lang.reflect.Method mAttr = data.getClass().getMethod("getEntityAttributes");
+                    Object attrs = mAttr.invoke(data);
+                    if (attrs != null) {
+                        java.lang.reflect.Method mCombat = attrs.getClass().getMethod("getCombatAttributes");
+                        Object combat = mCombat.invoke(attrs);
+                        if (combat != null) {
+                            for (java.lang.reflect.Method cm : combat.getClass().getMethods()) {
+                                if (cm.getParameterCount() == 1 && cm.getParameterTypes()[0] == boolean.class) {
+                                    String mn = cm.getName();
+                                    if ("setInvulnerable".equals(mn)) cm.invoke(combat, false);
+                                    else if ("setAttackableByPlayers".equals(mn) || "setAttackableByMonsters".equals(mn)) cm.invoke(combat, true);
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                try {
+                    java.lang.reflect.Method mAct = data.getClass().getMethod("getActionEventSet");
+                    Object actSet = mAct.invoke(data);
+                    if (actSet != null) {
+                        for (java.lang.reflect.Method am : actSet.getClass().getMethods()) {
+                            if ("clear".equals(am.getName()) && am.getParameterCount() == 0) {
+                                am.invoke(actSet);
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public static void ensureTacticalLoadout(PathfinderMob mob) {
         if (mob == null) return;
+        if (StarfallServerHotpaths.hasAnyTag(mob, StarfallServerHotpaths.ENEMY_FACTION_TAGS)) {
+            clearEnemyEasyNpcProtection(mob);
+        }
         TacticalRole role = resolveRole(mob);
         mob.addTag("sb_role_" + role.id);
         ItemStack held = mob.getMainHandItem();

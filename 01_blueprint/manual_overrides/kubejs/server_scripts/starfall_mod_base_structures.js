@@ -1426,6 +1426,53 @@ function _sb_sealBasePerimeter(_sb_lvl, _sb_p) {
       }
     }
   }
+  // Pass 2: Seal 1-2 block structural seams offset from the centerline (e.g. curtain/bastion joints at z=107)
+  let _hasWallCol = function (_x, _z) {
+    if (_isGateCol(_x - _cx, _z - _cz)) return false;
+    return !_pass(_x, _cy + 1, _z) && !_pass(_x, _cy + 2, _z) && !_pass(_x, _cy + 3, _z);
+  };
+  let _colTopH = function (_x, _z) {
+    for (let _y = _cy + 16; _y >= _cy; _y--) {
+      if (!_pass(_x, _y, _z)) return _y - _cy + 1;
+    }
+    return 0;
+  };
+  for (let _i = 0; _i < _n; _i++) {
+    let _dx = _ring[_i][0];
+    let _dz = _ring[_i][1];
+    if (_isGateCol(_dx, _dz)) continue;
+    let _prev = _ring[(_i - 1 + _n) % _n];
+    let _next = _ring[(_i + 1) % _n];
+    let _tx = _next[0] - _prev[0];
+    let _tz = _next[1] - _prev[1];
+    let _tlen = Math.hypot(_tx, _tz);
+    if (_tlen < 0.1) continue;
+    let _nx = -_tz / _tlen;
+    let _nz = _tx / _tlen;
+    let _dir = _sb_classifyPerimeterDir(_dx, _dz);
+    let _wlvD = _sb_getDirWallLv(_sb_p, _dir);
+    let _blk = _sb_getWallBlockForTier(Math.max(1, _wlvD));
+    for (let _noff = -7; _noff <= 3; _noff++) {
+      if (_noff === 0) continue;
+      let _sx = _cx + Math.round(_dx + _nx * _noff);
+      let _sz = _cz + Math.round(_dz + _nz * _noff);
+      if (_isGateCol(_sx - _cx, _sz - _cz)) continue;
+      if (!_pass(_sx, _cy + 1, _sz) || !_pass(_sx, _cy + 2, _sz)) continue;
+      let _ux = Math.round(_tx / _tlen);
+      let _uz = Math.round(_tz / _tlen);
+      let _sandwichedX = (_hasWallCol(_sx - 1, _sz) || _hasWallCol(_sx - 2, _sz)) && (_hasWallCol(_sx + 1, _sz) || _hasWallCol(_sx + 2, _sz));
+      let _sandwichedZ = (_hasWallCol(_sx, _sz - 1) || _hasWallCol(_sx, _sz - 2)) && (_hasWallCol(_sx, _sz + 1) || _hasWallCol(_sx, _sz + 2));
+      let _sandwichedT = (_ux !== 0 || _uz !== 0) && _hasWallCol(_sx - _ux, _sz - _uz) && _hasWallCol(_sx + _ux, _sz + _uz);
+      if (!_sandwichedX && !_sandwichedZ && !_sandwichedT) continue;
+      let _hCap = Math.max(4, Math.min(12, Math.max(_colTopH(_sx - 1, _sz), _colTopH(_sx + 1, _sz), _colTopH(_sx, _sz - 1), _colTopH(_sx, _sz + 1))));
+      for (let _y = _cy; _y < _cy + _hCap; _y++) {
+        if (_pass(_sx, _y, _sz)) {
+          _sb_safeSetBlock(_sb_lvl, _sx, _y, _sz, _blk, "minecraft:polished_deepslate");
+          _filled++;
+        }
+      }
+    }
+  }
   if (_filled > 0) console.info("[StarfallBastion] perimeter_seal filled=" + _filled + " ring=" + _n);
   return _filled;
 }

@@ -625,6 +625,10 @@ function _sb_ensureDefaults(_sb_p) {
   if (!_sb_p.contains("sb_gate_hp_south")) _sb_p.putInt("sb_gate_hp_south", _defGateMaxHp);
   if (!_sb_p.contains("sb_gate_hp_east")) _sb_p.putInt("sb_gate_hp_east", _defGateMaxHp);
   if (!_sb_p.contains("sb_gate_hp_west")) _sb_p.putInt("sb_gate_hp_west", _defGateMaxHp);
+  if (!_sb_p.contains("sb_wall_hp_north")) _sb_p.putInt("sb_wall_hp_north", 1000);
+  if (!_sb_p.contains("sb_wall_hp_south")) _sb_p.putInt("sb_wall_hp_south", 1000);
+  if (!_sb_p.contains("sb_wall_hp_east")) _sb_p.putInt("sb_wall_hp_east", 1000);
+  if (!_sb_p.contains("sb_wall_hp_west")) _sb_p.putInt("sb_wall_hp_west", 1000);
   if (!_sb_p.contains("sb_party_wipe_ticks")) _sb_p.putInt("sb_party_wipe_ticks", 0);
   if (!_sb_p.contains("sb_party_wipe_settled")) _sb_p.putBoolean("sb_party_wipe_settled", false);
   if (!_sb_p.contains("sb_campaign_reset_req_tick")) _sb_p.putInt("sb_campaign_reset_req_tick", 0);

@@ -2,7 +2,7 @@
 	#These whitelist blocks can be interacted with when the interact key is pressed
 	InteractKeyWhitelistBlocks = ["minecraft:chest", "minecraft:trapped_chest", "minecraft:barrel", "minecraft:iron_door", "minecraft:oak_door", "minecraft:stone_button", "minecraft:polished_blackstone_button", "minecraft:lever", "starfall_bastion:refined_alloy_crate", "starfall_bastion:ammo_supply_crate", "starfall_bastion:medical_supply_crate", "starfall_bastion:foxhole_crate", "starfall_bastion:mg_emplacement", "starfall_bastion:field_artillery", "lightmanscurrency:terminal", "lightmanscurrency:cash_register"]
 	#These whitelist entities can be interacted with when the interact key is pressed
-	InteractKeyWhitelistEntities = ["easy_npc:humanoid", "tacz_turrets:turret", "tacz_turrets:sentry_turret", "minecraft:player"]
+	InteractKeyWhitelistEntities = ["tacz_turrets:turret", "tacz_turrets:sentry_turret", "minecraft:player"]
 	#These blacklist blocks can be interacted with when the interact key is pressed
 	InteractKeyBlacklistBlocks = []
 	#These blacklist entities can be interacted with when the interact key is pressed

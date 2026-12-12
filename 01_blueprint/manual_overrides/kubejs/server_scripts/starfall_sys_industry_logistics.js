@@ -3809,9 +3809,37 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
         let _dStart = Math.hypot(Number(_s0.x) - _fromPos.x, Number(_s0.z) - _fromPos.z);
         let _dEnd = Math.hypot(Number(_sN.x) - _fromPos.x, Number(_sN.z) - _fromPos.z);
         let _rev = (_dEnd < _dStart);
+        let _pickGateForPt = function (_rx, _rz) {
+          let _gates = [
+            { x: _fallbackHq.x, y: _fallbackHq.y + 1.0, z: _fallbackHq.z - 104 },
+            { x: _fallbackHq.x, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 112 },
+            { x: _fallbackHq.x - 132, y: _fallbackHq.y + 1.0, z: _fallbackHq.z - 2 },
+            { x: _fallbackHq.x + 132, y: _fallbackHq.y + 1.0, z: _fallbackHq.z - 2 }
+          ];
+          let _bestG = _gates[0], _bestGd = 1e9;
+          for (let _gi = 0; _gi < _gates.length; _gi++) {
+            let _gd = Math.hypot(_rx - _gates[_gi].x, _rz - _gates[_gi].z);
+            if (_gd < _bestGd) { _bestGd = _gd; _bestG = _gates[_gi]; }
+          }
+          return _bestG;
+        };
+        let _firstSm = _ed.samples[_rev ? (_ed.samples.length - 1) : 0];
+        let _lastSm = _ed.samples[_rev ? 0 : (_ed.samples.length - 1)];
+        if ((String(_pe.from) === "hq" || String(_pe.from).indexOf("base_") === 0) && _firstSm) {
+          let _gIn = _pickGateForPt(Number(_firstSm.x), Number(_firstSm.z));
+          if (Math.hypot(Number(_firstSm.x) - _gIn.x, Number(_firstSm.z) - _gIn.z) > 10.0) {
+            _pts.push(_gIn);
+          }
+        }
         for (let _si = 0; _si < _ed.samples.length; _si++) {
           let _sm = _ed.samples[_rev ? (_ed.samples.length - 1 - _si) : _si];
           if (_sm) _pts.push({ x: Number(_sm.x), y: Number(_sm.y || 64) + 1.0, z: Number(_sm.z) });
+        }
+        if ((String(_pe.to) === "hq" || String(_pe.to).indexOf("base_") === 0) && _lastSm) {
+          let _gOut = _pickGateForPt(Number(_lastSm.x), Number(_lastSm.z));
+          if (Math.hypot(Number(_lastSm.x) - _gOut.x, Number(_lastSm.z) - _gOut.z) > 10.0) {
+            _pts.push(_gOut);
+          }
         }
       } else {
         let _pa = _resolveTokenPos(_pe.from);
@@ -4920,7 +4948,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
     let _minPlDist = _minPlayerDistTo(_rt.x, _rt.z);
 
     // Check if materialized physical unit died in combat while near players
-    if (_rt.materialized && _minPlDist <= 112.0 && (_now - Number(_rt.spawnTick || 0)) >= 40) {
+    if (_rt.materialized && _minPlDist <= 160.0 && (_now - Number(_rt.spawnTick || 0)) >= 40) {
       let _posChk = new _Pos(_cx, _cy, _cz);
       let _loadedChk = false;
       try { _loadedChk = _lvl.isLoaded(_posChk); } catch (_eLc) {}
@@ -5015,16 +5043,16 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       }
     }
 
-    // Hybrid <=112m Materialization & >128m Hysteresis Devirtualization
+    // Always-visible road convoy materialization whenever its road chunk is loaded
     if (_mode === "background_direct") {
       if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
         try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcBg) {}
         _rt.materialized = false;
       }
     } else {
-      if (!_rt.materialized && _minPlDist <= 112.0) {
-        let _chunkLoaded = false;
-        try { _chunkLoaded = _lvl.isLoaded(new _Pos(_cx, _cy, _cz)); } catch (_eClM) {}
+      let _chunkLoaded = false;
+      try { _chunkLoaded = _lvl.isLoaded(new _Pos(_cx, _cy, _cz)); } catch (_eClM) {}
+      if (!_rt.materialized) {
         if (_chunkLoaded && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
           try {
             let _entSp = _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.18);
@@ -5034,15 +5062,8 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
             }
           } catch (_eScvM) {}
         }
-      } else if (_rt.materialized && _minPlDist > 128.0) {
-        if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
-          try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcHy) {}
-        }
-        _rt.materialized = false;
-      } else if (_rt.materialized && _rt.fsmState !== "HALTED_SOS") {
-        let _chunkLoaded2 = false;
-        try { _chunkLoaded2 = _lvl.isLoaded(new _Pos(_cx, _cy, _cz)); } catch (_eCl2) {}
-        if (_chunkLoaded2 && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
+      } else if (_rt.fsmState !== "HALTED_SOS") {
+        if (_chunkLoaded && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
           try {
             _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.18);
           } catch (_eScv2) {}

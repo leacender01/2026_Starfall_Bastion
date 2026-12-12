@@ -54,9 +54,9 @@ public final class StarfallRoadNav {
 
     public static final String GUARD_OFF_KEY = "sb_road_guard_off";
     private static final String[] ROAD_BOUND_TAGS = {
-            "sb_cap_defender", "sb_base_guard", "sb_lane_friendly", "sb_lane_enemy", "sb_manifest_patrol", "sb_road_bound"
+            "sb_cap_defender", "sb_base_guard", "sb_lane_friendly", "sb_lane_enemy", "sb_manifest_patrol", "sb_convoy_unit", "sb_road_bound"
     };
-    private static final String[] ROAD_FREE_TAGS = {"sb_hired_guard", "sb_convoy_unit", "sb_road_free"};
+    private static final String[] ROAD_FREE_TAGS = {"sb_hired_guard", "sb_road_free"};
     private static final double SCAN_RADIUS = 160.0;
     private static final int ROUTE_STEP = 3;          // samples between route waypoints
     private static final int LOOKAHEAD_WP = 2;        // waypoints ahead per moveTo (~6 blocks)
@@ -291,6 +291,10 @@ public final class StarfallRoadNav {
             if ((tick % 10) == 0 && !DEBUG_VIEWERS.isEmpty()) tickDebugDraw(srv, level, tick);
         } catch (Throwable ignored) {
         }
+        try {
+            if ((tick % 10) == 0) tickNightAttackGuidance(srv, level, tick);
+        } catch (Throwable ignored) {
+        }
         if ((tick % 400) == 0) {
             STATES.entrySet().removeIf(en -> level.getEntity(en.getKey()) == null);
         }
@@ -501,6 +505,123 @@ public final class StarfallRoadNav {
                         + "§a綠=道路中線 §d紫=豁免區邊界 §b青=目前導航路徑 §e黃=規劃道路路線 §c紅=偏離道路→最近路點 §f。"
                         + "§7/bastion debug npcpath off 關閉｜once 單次報告｜guard off/on 停用/啟用道路約束"));
                 return "on";
+            }
+        }
+    }
+
+    /** Public road-graph waypoint planner for night waves & unified enemy AI. */
+    public static List<BlockPos> planRoadWaypoints(double x0, double z0, double x1, double z1) {
+        Graph g = graph();
+        if (g.lines.isEmpty()) return Collections.emptyList();
+        List<int[]> raw = planRoute(g, x0, z0, x1, z1);
+        if (raw.isEmpty()) return Collections.emptyList();
+        List<BlockPos> out = new ArrayList<>(raw.size());
+        for (int[] w : raw) {
+            out.add(new BlockPos(w[0], w[1], w[2]));
+        }
+        return out;
+    }
+
+    private static final ParticleOptions DUST_GUIDE_BEAM = new DustParticleOptions(new Vector3f(1.0f, 0.35f, 0.1f), 1.6f);
+    private static final ParticleOptions DUST_GUIDE_PATH = new DustParticleOptions(new Vector3f(1.0f, 0.85f, 0.25f), 1.2f);
+
+    private static void tickNightAttackGuidance(MinecraftServer srv, ServerLevel level, int tick) {
+        CompoundTag sp = StarfallWallPresets.getKubeJsPersistentData(srv);
+        if (sp == null || !sp.contains("sb_core_x") || !sp.contains("sb_core_z")) return;
+        if (!sp.getBoolean("sb_started") || sp.getBoolean("sb_paused")) return;
+        int cx = sp.getInt("sb_core_x");
+        int cy = sp.getInt("sb_core_y");
+        int cz = sp.getInt("sb_core_z");
+        boolean nightActive = level.isNight() || sp.getBoolean("sb_bloodmoon_force");
+        if (!nightActive) return;
+
+        // Collect players inside base or on base-adjacent roads (<= 220m)
+        List<ServerPlayer> nearPlayers = new ArrayList<>();
+        for (ServerPlayer pl : level.players()) {
+            if (pl == null || pl.isSpectator() || pl.level() != level) continue;
+            if (Math.hypot(pl.getX() - cx, pl.getZ() - cz) <= 220.0) {
+                nearPlayers.add(pl);
+            }
+        }
+        if (nearPlayers.isEmpty()) return;
+
+        int[][] gates = new int[][]{
+                {cx, cy, cz - 104}, // north
+                {cx, cy, cz + 112}, // south
+                {cx - 132, cy, cz - 2}, // west
+                {cx + 132, cy, cz - 2}  // east
+        };
+        int[] gateCounts = new int[4];
+        AABB scanBox = new AABB(cx - 210, cy - 32, cz - 210, cx + 210, cy + 64, cz + 210);
+        List<Mob> raiders = level.getEntitiesOfClass(Mob.class, scanBox,
+                m -> m != null && m.isAlive() && (m.getTags().contains("sb_land_raider")
+                        || m.getTags().contains("sb_tri_mob") || m.getTags().contains("sb_bm_sapper")));
+        for (Mob r : raiders) {
+            int bestG = 0;
+            double bestD = Double.MAX_VALUE;
+            for (int gi = 0; gi < 4; gi++) {
+                double d = Math.hypot(r.getX() - gates[gi][0], r.getZ() - gates[gi][2]);
+                if (d < bestD) { bestD = d; bestG = gi; }
+            }
+            gateCounts[bestG]++;
+        }
+
+        List<int[]> activeGates = new ArrayList<>();
+        for (int gi = 0; gi < 4; gi++) {
+            if (gateCounts[gi] > 0) activeGates.add(gates[gi]);
+        }
+        if (activeGates.isEmpty()) {
+            String dirStr = sp.getString("sb_attack_dir").toLowerCase();
+            if (dirStr.contains("north")) activeGates.add(gates[0]);
+            if (dirStr.contains("south")) activeGates.add(gates[1]);
+            if (dirStr.contains("west")) activeGates.add(gates[2]);
+            if (dirStr.contains("east")) activeGates.add(gates[3]);
+        }
+        if (activeGates.isEmpty()) return;
+
+        Graph g = graph();
+        double animPhase = ((tick / 10) % 6) / 6.0;
+        for (ServerPlayer pl : nearPlayers) {
+            // Pick closest active attack gate to guide this player
+            int[] targetGate = activeGates.get(0);
+            double bestPlD = Double.MAX_VALUE;
+            for (int[] ag : activeGates) {
+                double d = Math.hypot(pl.getX() - ag[0], pl.getZ() - ag[2]);
+                if (d < bestPlD) { bestPlD = d; targetGate = ag; }
+            }
+            // Skyward light pillar at the attacked gate(s)
+            for (int[] ag : activeGates) {
+                for (int h = 2; h <= 22; h += 4) {
+                    dot(level, pl, ParticleTypes.END_ROD, ag[0] + 0.5, ag[1] + h, ag[2] + 0.5);
+                    dot(level, pl, DUST_GUIDE_BEAM, ag[0] + 0.5, ag[1] + h + 1.5, ag[2] + 0.5);
+                }
+            }
+            // Directional light trail along road or direct vector toward targetGate
+            List<int[]> route = g.lines.isEmpty() ? Collections.emptyList()
+                    : planRoute(g, pl.getX(), pl.getZ(), targetGate[0] + 0.5, targetGate[2] + 0.5);
+            if (!route.isEmpty()) {
+                int maxPts = Math.min(route.size(), 18);
+                for (int ri = 0; ri < maxPts; ri++) {
+                    int[] wp = route.get(ri);
+                    double distP = Math.hypot(wp[0] + 0.5 - pl.getX(), wp[2] + 0.5 - pl.getZ());
+                    if (distP > 96.0) continue;
+                    boolean pulse = ((ri % 6) == (int) Math.floor(animPhase * 6.0));
+                    dot(level, pl, pulse ? ParticleTypes.END_ROD : DUST_GUIDE_PATH,
+                            wp[0] + 0.5, wp[1] + (pulse ? 1.4 : 0.7), wp[2] + 0.5);
+                }
+            } else {
+                double dx = targetGate[0] + 0.5 - pl.getX();
+                double dz = targetGate[2] + 0.5 - pl.getZ();
+                double dist = Math.hypot(dx, dz);
+                if (dist > 4.0) {
+                    double ux = dx / dist;
+                    double uz = dz / dist;
+                    for (int step = 4; step <= Math.min(44, (int) dist); step += 4) {
+                        boolean pulse = (((step / 4) % 6) == (int) Math.floor(animPhase * 6.0));
+                        dot(level, pl, pulse ? ParticleTypes.END_ROD : DUST_GUIDE_PATH,
+                                pl.getX() + ux * step, pl.getY() + (pulse ? 1.5 : 0.9), pl.getZ() + uz * step);
+                    }
+                }
             }
         }
     }

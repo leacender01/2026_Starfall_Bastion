@@ -960,33 +960,29 @@ public final class StarfallWarfrontStore {
                     best = Math.min(best, Math.hypot(x - getDouble(hq, "x", 0), z - getDouble(hq, "z", 0)));
                 }
             }
+            net.minecraft.server.MinecraftServer srv = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+            net.minecraft.nbt.CompoundTag pdata = srv != null ? StarfallWallPresets.getKubeJsPersistentData(srv) : null;
+            Set<String> friendlyKeys = new HashSet<>();
+            friendlyKeys.add("hq");
             if (root.has("nodes") && root.get("nodes").isJsonArray()) {
                 for (JsonElement el : root.getAsJsonArray("nodes")) {
                     if (el == null || !el.isJsonObject()) continue;
                     JsonObject nd = el.getAsJsonObject();
                     String owner = getStr(nd, "owner", "");
-                    if ("friendly".equalsIgnoreCase(owner) || "player".equalsIgnoreCase(owner)) {
+                    int idx = getInt(nd, "idx", -1);
+                    boolean isFriendly = "friendly".equalsIgnoreCase(owner) || "player".equalsIgnoreCase(owner);
+                    boolean isActivelyContested = !isFriendly && (getInt(nd, "cap_fp", 0) > 0
+                            || (pdata != null && idx >= 0 && pdata.getInt("sb_wf_cap_fp_" + idx) > 0));
+                    if (isFriendly || isActivelyContested) {
                         best = Math.min(best, Math.hypot(x - getDouble(nd, "x", 0), z - getDouble(nd, "z", 0)));
+                        if (idx >= 0) friendlyKeys.add("op_" + idx);
+                        String code = getStr(nd, "code", "");
+                        if (!code.isEmpty()) friendlyKeys.add(code);
                     }
                 }
             }
-            // Also include road corridor edge samples connecting friendly territory
+            // Also include road corridor edge samples connecting friendly or actively contested territory
             if (root.has("edges") && root.get("edges").isJsonArray()) {
-                Set<String> friendlyKeys = new HashSet<>();
-                friendlyKeys.add("hq");
-                if (root.has("nodes") && root.get("nodes").isJsonArray()) {
-                    for (JsonElement el : root.getAsJsonArray("nodes")) {
-                        if (el == null || !el.isJsonObject()) continue;
-                        JsonObject nd = el.getAsJsonObject();
-                        String owner = getStr(nd, "owner", "");
-                        if ("friendly".equalsIgnoreCase(owner) || "player".equalsIgnoreCase(owner)) {
-                            int idx = getInt(nd, "idx", -1);
-                            if (idx >= 0) friendlyKeys.add("op_" + idx);
-                            String code = getStr(nd, "code", "");
-                            if (!code.isEmpty()) friendlyKeys.add(code);
-                        }
-                    }
-                }
                 for (JsonElement el : root.getAsJsonArray("edges")) {
                     if (el == null || !el.isJsonObject()) continue;
                     JsonObject edge = el.getAsJsonObject();
