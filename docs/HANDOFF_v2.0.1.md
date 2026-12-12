@@ -1,6 +1,6 @@
 # 交接：v2.0.1 星殞包玩家回報修正（2026-12-12，給雲端／下一位 Agent）
 
-> 本檔為本次修正的**唯一交接來源**（桌機 `F:\MC_Modpack_Factory\HANDOFF_STATE.md` 有同內容摘要，但雲端看不到）。
+> 本檔為本次修正的**唯一交接來源**（桌機 `C:\MC_Modpack_Factory\HANDOFF_STATE.md` 有同內容摘要，但雲端看不到）。
 > 分支：`fix/v2.0.1-playtest`（基於 `main` @ `0170ab4`）。**尚未合併 main、未打標籤、未發版；正式服 `D:\server` 未更新。**
 
 ## 1. 使用者原始需求（全部已實作）

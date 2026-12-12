@@ -68,10 +68,10 @@ CLOUD_BRIEF_MD = r"""# Starfall Bastion — 雲端 UI / 文案 / 教學優化交
 把雲端 AI 改好的 5 個 `.json` 存回 `cloud_ui_handoff/`（或直接丟進遊戲本機目錄），執行下列指令即可自動驗收佔位符、色碼、尺寸安全邊界並寫回藍圖重建：
 
 ```powershell
-Set-Location "F:\MC_Modpack_Factory\packs\2026_Starfall_Bastion"
-& "F:\MC_Modpack_Factory\.venv\Scripts\python.exe" tools/export_cloud_ui_bundle.py --import cloud_ui_handoff
-& "F:\MC_Modpack_Factory\.venv\Scripts\python.exe" tools/build_pack.py
-& "F:\MC_Modpack_Factory\.venv\Scripts\python.exe" tools/ci_check.py
+Set-Location "C:\MC_Modpack_Factory\packs\2026_Starfall_Bastion"
+& "C:\MC_Modpack_Factory\.venv\Scripts\python.exe" tools/export_cloud_ui_bundle.py --import cloud_ui_handoff
+& "C:\MC_Modpack_Factory\.venv\Scripts\python.exe" tools/build_pack.py
+& "C:\MC_Modpack_Factory\.venv\Scripts\python.exe" tools/ci_check.py
 ```
 
 在遊戲客戶端內按 **`F3 + T`** 即可即時重載畫面主題、按鈕文案與教學卡片；伺服端執行 **`/reload`** 即可更新伺服端文案與教學指令。

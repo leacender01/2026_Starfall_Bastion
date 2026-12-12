@@ -1,4 +1,4 @@
-r"""Regenerate the auto-maintained status block of F:\MC_Modpack_Factory\HANDOFF_STATE.md.
+r"""Regenerate the auto-maintained status block of C:\MC_Modpack_Factory\HANDOFF_STATE.md.
 
 Everything between the AUTO-STATUS markers is rewritten from live, read-only sources so the handoff can
 never drift from reality again (versions, PIDs and test results are not hand-written anymore):

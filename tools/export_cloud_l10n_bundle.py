@@ -1425,7 +1425,7 @@ def _build_cloud_brief_md(audit_stats: dict[str, Any], b_stats: dict[str, Any], 
         "## 三、匯回本機與單行驗收指令\n\n"
         "將雲端編輯完成的資料夾（或 `.zip`）存回 `cloud_l10n_handoff/` 後，於本機執行：\n\n"
         "```powershell\n"
-        'Set-Location "F:\\MC_Modpack_Factory\\packs\\2026_Starfall_Bastion"; & "F:\\MC_Modpack_Factory\\.venv\\Scripts\\python.exe" tools/export_cloud_l10n_bundle.py --import cloud_l10n_handoff; & "F:\\MC_Modpack_Factory\\.venv\\Scripts\\python.exe" tools/sync_tw_lang.py --verify-placeholders; & "F:\\MC_Modpack_Factory\\.venv\\Scripts\\python.exe" tools/ci_check.py\n'
+        'Set-Location "C:\\MC_Modpack_Factory\\packs\\2026_Starfall_Bastion"; & "C:\\MC_Modpack_Factory\\.venv\\Scripts\\python.exe" tools/export_cloud_l10n_bundle.py --import cloud_l10n_handoff; & "C:\\MC_Modpack_Factory\\.venv\\Scripts\\python.exe" tools/sync_tw_lang.py --verify-placeholders; & "C:\\MC_Modpack_Factory\\.venv\\Scripts\\python.exe" tools/ci_check.py\n'
         "```\n"
     )
 
