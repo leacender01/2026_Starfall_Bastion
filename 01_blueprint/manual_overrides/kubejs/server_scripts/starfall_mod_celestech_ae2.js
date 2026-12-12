@@ -488,20 +488,23 @@ function _sb_upgradeCelesTechDroneHangar(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _hy = _dh.y;
   let _hz = _dh.z;
 
-  // Build 5x5 CelesTech Drone Hangar landing pad atop Zone E roof
-  for (let _dx = -2; _dx <= 2; _dx++) {
-    for (let _dz = -2; _dz <= 2; _dz++) {
-      let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
-      _sb_safeSetBlock(_sb_lvl, _hx + _dx, _hy - 1, _hz + _dz, _isCorner ? "minecraft:sea_lantern" : ((Math.abs(_dx) <= 1 && Math.abs(_dz) <= 1) ? "celestech:stellar_casing_2" : "oritech:machine_plating_block"), "minecraft:polished_deepslate");
-      for (let _dy = 0; _dy <= 2; _dy++) {
-        _sb_lvl.getBlock(_hx + _dx, _hy + _dy, _hz + _dz).set("minecraft:air");
+  _sb_p.putInt("sb_ct_drone_lv", _nextLv);
+  if (Number(_sb_p.getInt("sb_base_outer_r") || 0) >= 120 && typeof _sb_hotSwapOuterPadSlot === "function") {
+    _sb_hotSwapOuterPadSlot(_sb_srv, _sb_lvl, _sb_p, "S3", (_nextLv >= 3) ? 5 : 3);
+  } else {
+    // Legacy non-V2 fallback: Build 5x5 CelesTech Drone Hangar landing pad
+    for (let _dx = -2; _dx <= 2; _dx++) {
+      for (let _dz = -2; _dz <= 2; _dz++) {
+        let _isCorner = (Math.abs(_dx) === 2 && Math.abs(_dz) === 2);
+        _sb_safeSetBlock(_sb_lvl, _hx + _dx, _hy - 1, _hz + _dz, _isCorner ? "minecraft:sea_lantern" : ((Math.abs(_dx) <= 1 && Math.abs(_dz) <= 1) ? "celestech:stellar_casing_2" : "oritech:machine_plating_block"), "minecraft:polished_deepslate");
+        for (let _dy = 0; _dy <= 2; _dy++) {
+          _sb_lvl.getBlock(_hx + _dx, _hy + _dy, _hz + _dz).set("minecraft:air");
+        }
       }
     }
+    _sb_safeSetBlock(_sb_lvl, _hx, _hy, _hz, "celestech:drone_hangar", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _hx + 1, _hy, _hz, "celestech:star_radar", "minecraft:lightning_rod");
   }
-  _sb_safeSetBlock(_sb_lvl, _hx, _hy, _hz, "celestech:drone_hangar", "minecraft:iron_block");
-  _sb_safeSetBlock(_sb_lvl, _hx + 1, _hy, _hz, "celestech:star_radar", "minecraft:lightning_rod");
-
-  _sb_p.putInt("sb_ct_drone_lv", _nextLv);
   let _cnt = _sb_spawnFriendlyCombatDrones(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _nextLv * 2);
   _sb_srv.runCommandSilent("playsound minecraft:block.beacon.activate master @a " + _hx + " " + _hy + " " + _hz + " 1.0 1.15");
   _sb_srv.tell("§6§l[CelesTech 無人機機庫 Lv" + _nextLv + " 上線] §f已於醫療通訊翼樓天台 (" + _hx + ", " + _hy + ", " + _hz + ") 架設「§e無人機機庫§f」＋出動 §a" + _cnt + " 架戰鬥無人機§f 自動巡航基地制空圈！");
@@ -521,9 +524,11 @@ function _sb_unlockCelesTechWeatherShield(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
   let _wlvNow = _sb_p.getInt("sb_wall_lv");
-  let _wsA = (typeof _sb_getZoneAnchor === "function")
-    ? _sb_getZoneAnchor(_sb_p, "ct_weather_shield", 0, (_wlvNow >= 2 ? 9 : 5), -4)
-    : { x: _cx, y: _cy + (_wlvNow >= 2 ? 9 : 5), z: _cz - 4 };
+  let _wsA = (Number(_sb_p.getInt("sb_base_outer_r") || 0) >= 120)
+    ? { x: _cx + 24, y: _cy, z: _cz - 60 }
+    : ((typeof _sb_getZoneAnchor === "function")
+      ? _sb_getZoneAnchor(_sb_p, "ct_weather_shield", 0, (_wlvNow >= 2 ? 9 : 5), -4)
+      : { x: _cx, y: _cy + (_wlvNow >= 2 ? 9 : 5), z: _cz - 4 });
   for (let _cyAir = 0; _cyAir <= 3; _cyAir++) {
     _sb_lvl.getBlock(_wsA.x, _wsA.y + _cyAir, _wsA.z).set("minecraft:air");
   }
@@ -557,16 +562,20 @@ function _sb_buildCelesTechStellarCannon(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
   let _sy = _sc.y;
   let _sz = _sc.z;
 
-  for (let _dx = -1; _dx <= 1; _dx++) {
-    for (let _dz = -1; _dz <= 1; _dz++) {
-      _sb_safeSetBlock(_sb_lvl, _sx + _dx, _sy - 1, _sz + _dz, "celestech:stellar_casing_3", "minecraft:obsidian");
-      for (let _dy = 0; _dy <= 3; _dy++) {
-        _sb_lvl.getBlock(_sx + _dx, _sy + _dy, _sz + _dz).set("minecraft:air");
+  _sb_p.putBoolean("sb_ct_cannon_built", true);
+  if (Number(_sb_p.getInt("sb_base_outer_r") || 0) >= 120 && typeof _sb_hotSwapOuterPadSlot === "function") {
+    _sb_hotSwapOuterPadSlot(_sb_srv, _sb_lvl, _sb_p, "S4", 5);
+  } else {
+    for (let _dx = -1; _dx <= 1; _dx++) {
+      for (let _dz = -1; _dz <= 1; _dz++) {
+        _sb_safeSetBlock(_sb_lvl, _sx + _dx, _sy - 1, _sz + _dz, "celestech:stellar_casing_3", "minecraft:obsidian");
+        for (let _dy = 0; _dy <= 3; _dy++) {
+          _sb_lvl.getBlock(_sx + _dx, _sy + _dy, _sz + _dz).set("minecraft:air");
+        }
       }
     }
+    _sb_safeSetBlock(_sb_lvl, _sx, _sy, _sz, "celestech:stellar_cannon", "minecraft:crying_obsidian");
   }
-  _sb_safeSetBlock(_sb_lvl, _sx, _sy, _sz, "celestech:stellar_cannon", "minecraft:crying_obsidian");
-  _sb_p.putBoolean("sb_ct_cannon_built", true);
   _sb_p.putInt("sb_ct_cannon_cd_tick", 0);
   _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _sx + " " + _sy + " " + _sz + " 1.0 0.85");
   _sb_srv.tell("§6§l[CelesTech 恆星軌道砲落成！] §f已於軍械兵營翼樓天台 (" + _sx + ", " + _sy + ", " + _sz + ") 建成 §e恆星軌道砲§f！隨時可於戰術手機 3.0 按下「§6恆星砲軌道打擊§f」遠距摧毀敵方主堡護盾雷射塔！");
@@ -1092,37 +1101,44 @@ function _sb_buildCelesTechRocketShipyard(_sb_srv, _sb_lvl, _sb_p, _sb_pl) {
     : { x: _sb_p.getInt("sb_core_x") - 32, y: _cy, z: _sb_p.getInt("sb_core_z") + 18 };
   let _px = _syA.x;
   let _pz = _syA.z;
-  let _py = (typeof _sb_sampleZonePadY === "function")
-    ? _sb_sampleZonePadY(_sb_lvl, _px, _pz, _syA.y, 0)
-    : _syA.y;
-
-  // 9x9 SW Orbital Launch Pad & Gantry at Zone shipyard anchor
-  if (typeof _sb_gradeZonePadAndSkirt === "function") {
-    _sb_gradeZonePadAndSkirt(_sb_lvl, _px - 4, _px + 4, _pz - 4, _pz + 4, _py, 10);
-  }
-  for (let _dx = -4; _dx <= 4; _dx++) {
-    for (let _dz = -4; _dz <= 4; _dz++) {
-      let _wx = _px + _dx;
-      let _wz = _pz + _dz;
-      if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_sb_lvl, _wx, _py, _wz, false);
-      let _isEdge = (Math.abs(_dx) === 4 || Math.abs(_dz) === 4);
-      let _isCorner = (Math.abs(_dx) === 4 && Math.abs(_dz) === 4);
-      _sb_safeSetBlock(_sb_lvl, _wx, _py - 1, _wz, _isCorner ? "minecraft:sea_lantern" : (_isEdge ? "oritech:carbon_plating_block" : "oritech:machine_plating_block"), "minecraft:polished_deepslate");
-      for (let _dy = 0; _dy <= 6; _dy++) {
-        _sb_lvl.getBlock(_wx, _py + _dy, _wz).set("minecraft:air");
-      }
-      if (_isCorner) {
-        for (let _pyC = 0; _pyC <= 4; _pyC++) {
-          _sb_safeSetBlock(_sb_lvl, _wx, _py + _pyC, _wz, "oritech:metal_beam_block", "minecraft:polished_basalt");
+  let _py = _syA.y;
+  _sb_p.putBoolean("sb_ct_shipyard_built", true);
+  if (Number(_sb_p.getInt("sb_base_outer_r") || 0) >= 120 && typeof _sb_hotSwapOuterPadSlot === "function") {
+    _sb_hotSwapOuterPadSlot(_sb_srv, _sb_lvl, _sb_p, "S1", 5);
+    let _apZ = _sb_p.getInt("sb_core_z") - 58;
+    _sb_safeSetBlock(_sb_lvl, _px - 1, _cy, _apZ, "celestech:cargo_bay_module", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _px + 1, _cy, _apZ, "celestech:surveillance_radar", "minecraft:iron_block");
+  } else {
+    _py = (typeof _sb_sampleZonePadY === "function")
+      ? _sb_sampleZonePadY(_sb_lvl, _px, _pz, _syA.y, 0)
+      : _syA.y;
+    // 9x9 SW Orbital Launch Pad & Gantry at Zone shipyard anchor (legacy non-V2 fallback)
+    if (typeof _sb_gradeZonePadAndSkirt === "function") {
+      _sb_gradeZonePadAndSkirt(_sb_lvl, _px - 4, _px + 4, _pz - 4, _pz + 4, _py, 10);
+    }
+    for (let _dx = -4; _dx <= 4; _dx++) {
+      for (let _dz = -4; _dz <= 4; _dz++) {
+        let _wx = _px + _dx;
+        let _wz = _pz + _dz;
+        if (typeof _sb_fillFoundationSkirt === "function") _sb_fillFoundationSkirt(_sb_lvl, _wx, _py, _wz, false);
+        let _isEdge = (Math.abs(_dx) === 4 || Math.abs(_dz) === 4);
+        let _isCorner = (Math.abs(_dx) === 4 && Math.abs(_dz) === 4);
+        _sb_safeSetBlock(_sb_lvl, _wx, _py - 1, _wz, _isCorner ? "minecraft:sea_lantern" : (_isEdge ? "oritech:carbon_plating_block" : "oritech:machine_plating_block"), "minecraft:polished_deepslate");
+        for (let _dy = 0; _dy <= 6; _dy++) {
+          _sb_lvl.getBlock(_wx, _py + _dy, _wz).set("minecraft:air");
         }
-        _sb_safeSetBlock(_sb_lvl, _wx, _py + 5, _wz, "minecraft:sea_lantern", "minecraft:glowstone");
+        if (_isCorner) {
+          for (let _pyC = 0; _pyC <= 4; _pyC++) {
+            _sb_safeSetBlock(_sb_lvl, _wx, _py + _pyC, _wz, "oritech:metal_beam_block", "minecraft:polished_basalt");
+          }
+          _sb_safeSetBlock(_sb_lvl, _wx, _py + 5, _wz, "minecraft:sea_lantern", "minecraft:glowstone");
+        }
       }
     }
+    _sb_safeSetBlock(_sb_lvl, _px, _py, _pz, "celestech:rocket_shipyard", "oritech:machine_core_4");
+    _sb_safeSetBlock(_sb_lvl, _px - 1, _py, _pz, "celestech:cargo_bay_module", "minecraft:iron_block");
+    _sb_safeSetBlock(_sb_lvl, _px + 1, _py, _pz, "celestech:surveillance_radar", "minecraft:iron_block");
   }
-  _sb_safeSetBlock(_sb_lvl, _px, _py, _pz, "celestech:rocket_shipyard", "oritech:machine_core_4");
-  _sb_safeSetBlock(_sb_lvl, _px - 1, _py, _pz, "celestech:cargo_bay_module", "minecraft:iron_block");
-  _sb_safeSetBlock(_sb_lvl, _px + 1, _py, _pz, "celestech:surveillance_radar", "minecraft:iron_block");
-  _sb_p.putBoolean("sb_ct_shipyard_built", true);
   _sb_srv.runCommandSilent("playsound minecraft:ui.toast.challenge_complete master @a " + _px + " " + _py + " " + _pz + " 1.0 1.15");
   _sb_srv.tell("§b§l[CelesTech 太空船塢落成！] §f已於基地西南外城平台 (" + _px + ", " + _py + ", " + _pz + ") 架設 9×9 軌道發射場！使用 §e/bastion orbital_export§f 或戰術手機 [MVP 戰報] 頁即可將盈餘礦石射向軌道換取軍費與火箭組件！");
   if (typeof _sb_pushTelemetryAll === "function") _sb_pushTelemetryAll(_sb_srv, _sb_lvl, _sb_p);

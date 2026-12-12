@@ -3085,10 +3085,11 @@ function _sb_buildBaseVault(_sb_srv, _sb_lvl, _sb_p, _sb_cx, _sb_cy, _sb_cz) {
     : { x: _sb_cx - 13, y: _sb_cy, z: _sb_cz + 1 };
   let _vx = _va.x;
   let _vz = _va.z;
-  let _vy = (typeof _sb_sampleZonePadY === "function")
+  let _isV2Vault = (Number(_sb_p.getInt("sb_base_outer_r") || 0) >= 120);
+  let _vy = (!_isV2Vault && typeof _sb_sampleZonePadY === "function")
     ? _sb_sampleZonePadY(_sb_lvl, _vx, _vz, _va.y, 0)
     : _va.y;
-  if (typeof _sb_gradeZonePadAndSkirt === "function") {
+  if (!_isV2Vault && typeof _sb_gradeZonePadAndSkirt === "function") {
     _sb_gradeZonePadAndSkirt(_sb_lvl, _vx - 2, _vx + 2, _vz - 2, _vz + 2, _vy, 6);
   } else {
     _sb_clearVolumeAir(_sb_lvl, _vx - 2, _vx + 2, _vz - 2, _vz + 2, _vy, _vy + 5);
@@ -4790,12 +4791,15 @@ function _sb_spawnOfficerNPC(_sb_srv, _sb_overworld, _sb_vx, _sb_vy, _sb_vz, _sb
   _sb_openActSet.add(new _sb_ActionDataEntry(_sb_ActionDataType.OPEN_DEFAULT_DIALOG));
   _sb_aes.setActionEvent(_sb_ActionEventType.ON_INTERACTION, _sb_openActSet);
 
+  let _snOff = (typeof _sb_snapNpcWalkablePos === "function")
+    ? _sb_snapNpcWalkablePos(_sb_overworld, _sb_vx + 0.5, _sb_vy, _sb_vz + 0.5)
+    : { x: _sb_vx + 0.5, y: _sb_vy, z: _sb_vz + 0.5 };
   if (_sb_existing) {
     try {
-      let _dx = Number(_sb_existing.x) - (_sb_vx + 0.5);
-      let _dz = Number(_sb_existing.z) - (_sb_vz + 0.5);
-      if ((_dx * _dx + _dz * _dz) > 1.0 || Math.abs(Number(_sb_existing.y) - _sb_vy) > 1.0) {
-        _sb_existing.teleportTo(_sb_vx + 0.5, _sb_vy, _sb_vz + 0.5);
+      let _dx = Number(_sb_existing.x) - _snOff.x;
+      let _dz = Number(_sb_existing.z) - _snOff.z;
+      if ((_dx * _dx + _dz * _dz) > 1.0 || Math.abs(Number(_sb_existing.y) - _snOff.y) > 1.0) {
+        _sb_existing.teleportTo(_snOff.x, _snOff.y, _snOff.z);
       }
       _sb_existing.setYRot(_sb_yaw);
       if (typeof _sb_existing.setYHeadRot === "function") _sb_existing.setYHeadRot(_sb_yaw);
@@ -4810,7 +4814,7 @@ function _sb_spawnOfficerNPC(_sb_srv, _sb_overworld, _sb_vx, _sb_vy, _sb_vz, _sb
 
   let _sb_npc = _sb_overworld.createEntity("easy_npc:humanoid");
   if (!_sb_npc) return false;
-  _sb_npc.setPosition(_sb_vx + 0.5, _sb_vy, _sb_vz + 0.5);
+  _sb_npc.setPosition(_snOff.x, _snOff.y, _snOff.z);
   try {
     _sb_npc.setYRot(_sb_yaw);
     if (typeof _sb_npc.setYHeadRot === "function") _sb_npc.setYHeadRot(_sb_yaw);
@@ -7577,8 +7581,13 @@ function _sb_ensureBaseGuards(_sb_srv, _sb_overworld, _sb_p) {
         if (_outOfBounds) {
           let _rp = _sb_posts[_sb_alive % _sb_posts.length];
           let _ryHint = (_rp.length > 2) ? _rp[2] : ((typeof _sb_queryBaseTerraceY === "function") ? _sb_queryBaseTerraceY(_sb_p, _rp[0], _rp[1], _sb_cy) : _sb_cy);
-          let _ry = Math.max(_ryHint - 2, _sb_findSurfaceY(_sb_overworld, _rp[0], _rp[1]));
-          _ent.teleportTo(_rp[0] + 0.5, _ry, _rp[1] + 0.5);
+          if (Number(_sb_p.getInt("sb_base_outer_r") || 0) >= 120 && typeof _sb_snapNpcWalkablePos === "function") {
+            let _snG0 = _sb_snapNpcWalkablePos(_sb_overworld, _rp[0] + 0.5, _ryHint, _rp[1] + 0.5);
+            _ent.teleportTo(_snG0.x, _snG0.y, _snG0.z);
+          } else {
+            let _ry = Math.max(_ryHint - 2, _sb_findSurfaceY(_sb_overworld, _rp[0], _rp[1]));
+            _ent.teleportTo(_rp[0] + 0.5, _ry, _rp[1] + 0.5);
+          }
         }
       }
     }
@@ -7587,13 +7596,22 @@ function _sb_ensureBaseGuards(_sb_srv, _sb_overworld, _sb_p) {
   let _sb_spawned = 0;
   let _sb_attrCls = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
   let _sb_maxHpGolem = (_sb_wlv >= 5) ? 350.0 : 260.0;
+  let _isV2Guards = (Number(_sb_p.getInt("sb_base_outer_r") || 0) >= 120);
 
   for (let _k = _sb_alive; _k < _sb_roster.length; _k++) {
     let _post = _sb_posts[_k % _sb_posts.length];
     let _gx = _post[0];
     let _gz = _post[1];
     let _gyHint = (_post.length > 2) ? _post[2] : ((typeof _sb_queryBaseTerraceY === "function") ? _sb_queryBaseTerraceY(_sb_p, _gx, _gz, _sb_cy) : _sb_cy);
-    let _gy = Math.max(_gyHint - 1, _sb_findSurfaceY(_sb_overworld, _gx, _gz));
+    let _gy = _gyHint;
+    if (_isV2Guards && typeof _sb_snapNpcWalkablePos === "function") {
+      let _snGs = _sb_snapNpcWalkablePos(_sb_overworld, _gx + 0.5, _gyHint, _gz + 0.5);
+      _gx = Math.floor(_snGs.x);
+      _gy = _snGs.y;
+      _gz = Math.floor(_snGs.z);
+    } else {
+      _gy = Math.max(_gyHint - 1, _sb_findSurfaceY(_sb_overworld, _gx, _gz));
+    }
     let _specR = _sb_roster[_k];
     let _etype = _specR.type;
     let _guard = _sb_overworld.createEntity(_etype);
@@ -8150,13 +8168,24 @@ function _sb_executeUpgrade(_sb_srv, _sb_overworld, _sb_p, _sb_pl, _sb_kind) {
       return false;
     }
     _sb_p.putBoolean("sb_vehicle_unlocked", true);
-    if (typeof _sb_buildHelipadV2 === "function") {
-      let _hpY = (typeof _sb_sampleZonePadY === "function") ? _sb_sampleZonePadY(_sb_overworld, _hpA.x, _hpA.z, _hpA.y, 0) : _hpA.y;
-      _sb_buildHelipadV2(_sb_overworld, _hpA.x, _hpY, _hpA.z, _sb_p);
+    let _isV2Hangar = (Number(_sb_p.getInt("sb_base_outer_r") || 0) >= 120 || _sb_p.getBoolean("sb_master_npcs_active"));
+    if (_isV2Hangar) {
+      if (typeof _sb_syncBaseSlotsJson === "function") _sb_syncBaseSlotsJson(_sb_p);
+      if (Number(_sb_p.getInt("sb_wall_lv") || 0) < 2 && typeof _sb_hotSwapMasterBaseSlot === "function") {
+        _sb_hotSwapMasterBaseSlot(_sb_srv, _sb_overworld, _sb_p, "airpad_radar", 2);
+      }
+      _sb_safeSetBlock(_sb_overworld, _zdV.x - 2, _zdV.y, _zdV.z + 1, "automobility:auto_mechanic_table", "minecraft:crafting_table");
+      _sb_safeSetBlock(_sb_overworld, _zdV.x - 2, _zdV.y, _zdV.z + 2, "superbwarfare:charging_station", "minecraft:iron_block");
+      _sb_safeSetBlock(_sb_overworld, _zdV.x - 2, _zdV.y, _zdV.z + 3, "fcp:rearm_station", "superbwarfare:ammo_box");
+    } else {
+      if (typeof _sb_buildHelipadV2 === "function") {
+        let _hpY = (typeof _sb_sampleZonePadY === "function") ? _sb_sampleZonePadY(_sb_overworld, _hpA.x, _hpA.z, _hpA.y, 0) : _hpA.y;
+        _sb_buildHelipadV2(_sb_overworld, _hpA.x, _hpY, _hpA.z, _sb_p);
+      }
+      _sb_safeSetBlock(_sb_overworld, _zdV.x - 5, _zdV.y, _zdV.z + 2, "automobility:auto_mechanic_table", "minecraft:crafting_table");
+      _sb_safeSetBlock(_sb_overworld, _zdV.x - 5, _zdV.y, _zdV.z + 3, "superbwarfare:charging_station", "minecraft:iron_block");
+      _sb_safeSetBlock(_sb_overworld, _zdV.x - 5, _zdV.y, _zdV.z + 4, "fcp:rearm_station", "superbwarfare:ammo_box");
     }
-    _sb_safeSetBlock(_sb_overworld, _zdV.x - 5, _zdV.y, _zdV.z + 2, "automobility:auto_mechanic_table", "minecraft:crafting_table");
-    _sb_safeSetBlock(_sb_overworld, _zdV.x - 5, _zdV.y, _zdV.z + 3, "superbwarfare:charging_station", "minecraft:iron_block");
-    _sb_safeSetBlock(_sb_overworld, _zdV.x - 5, _zdV.y, _zdV.z + 4, "fcp:rearm_station", "superbwarfare:ammo_box");
     _sb_ensureVehicleDealer(_sb_srv, _sb_overworld, _sb_p, true);
     _sb_srv.runCommandSilent("playsound minecraft:entity.villager.celebrate master @a " + _vaA.x + " " + _vaA.y + " " + _vaA.z + " 1.0 1.0");
     _sb_srv.tell("§6§l[載具整備區解鎖] §f" + _sb_pname + " 啟用 13×13 停機坪 (" + _hpA.x + ", " + _hpA.z + ")＆「[軍武載具官]」(" + _vaA.x + ", " + _vaA.z + ")！機庫西側設有自動造車台、SBW 充電站與載具整補站！");

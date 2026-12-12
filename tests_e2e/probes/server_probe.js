@@ -5181,6 +5181,7 @@ ServerEvents.commandRegistry(_ev => {
             if (_zm) {
               _zm.setPosition(_zx + 0.5, _zy, _zz + 0.5);
               _zm.setInvulnerable(true);
+              if (typeof _zm.setPersistenceRequired === "function") _zm.setPersistenceRequired();
               _zm.addTag("sb_land_raider");
               _zm.addTag("sb_tri_mob");
               _zm.addTag("sb_squad_e2e_test");
@@ -5205,6 +5206,7 @@ ServerEvents.commandRegistry(_ev => {
             } catch (_ePad38) {}
             _zClose.setPosition(_zxC + 0.5, _zyC, _zzC + 0.5);
             _zClose.setInvulnerable(true);
+            if (typeof _zClose.setPersistenceRequired === "function") _zClose.setPersistenceRequired();
             _zClose.addTag("sb_land_raider");
             _zClose.addTag("sb_tri_mob");
             _zClose.addTag("sb_squad_e2e_test");
@@ -5378,13 +5380,22 @@ ServerEvents.commandRegistry(_ev => {
             [_lx39, _cz39s - 24],
             [_lx39, _cz39s + 32]
           ];
+          let _HP39s = null;
+          try { _HP39s = _sb_cls("com.starfall.bridge.StarfallServerHotpaths"); } catch (_eHp39s) {}
           for (let _fi39 = 0; _fi39 < _flCoords39.length; _fi39++) {
             let _fx39 = Math.floor(_flCoords39[_fi39][0]);
             let _fz39 = Math.floor(_flCoords39[_fi39][1]);
             try { _srv.runCommandSilent("forceload add " + (_fx39 - 16) + " " + (_fz39 - 16) + " " + (_fx39 + 16) + " " + (_fz39 + 16)); } catch (_eFl39) {}
             for (let _dcx39 = -1; _dcx39 <= 1; _dcx39++) {
               for (let _dcz39 = -1; _dcz39 <= 1; _dcz39++) {
-                try { _lvl.getChunk((_fx39 >> 4) + _dcx39, (_fz39 >> 4) + _dcz39); } catch (_eGc39) {}
+                let _ccx39 = (_fx39 >> 4) + _dcx39;
+                let _ccz39 = (_fz39 >> 4) + _dcz39;
+                try { _lvl.getChunk(_ccx39, _ccz39); } catch (_eGc39) {}
+                try {
+                  if (_HP39s && typeof _HP39s.ensureWaveChunkAccessible === "function") {
+                    _HP39s.ensureWaveChunkAccessible(_lvl, (_ccx39 << 4) + 8, _cy39s, (_ccz39 << 4) + 8);
+                  }
+                } catch (_ePr39) {}
               }
             }
           }
@@ -5411,6 +5422,9 @@ ServerEvents.commandRegistry(_ev => {
               let _zm = _lvl.createEntity("minecraft:zombie");
               if (_zm) {
                 _zm.setPosition(_bx + 0.5, _by, _bz + 0.5);
+                // Real night-wave raiders call setPersistenceRequired() in _sb_spawnTriMob; without it,
+                // vanilla Monster.checkDespawn() immediately discards zombies >128m from TestP1 at wallR=148m.
+                if (typeof _zm.setPersistenceRequired === "function") _zm.setPersistenceRequired();
                 _zm.addTag("sb_land_raider");
                 _zm.addTag("sb_tri_mob");
                 _zm.addTag("sb_squad_v39_" + _sq);
@@ -5428,6 +5442,7 @@ ServerEvents.commandRegistry(_ev => {
             let _fe = _lvl.createEntity("easy_npc:humanoid");
             if (_fe) {
               _fe.setPosition(_fx + 0.5, _fy, _fz + 0.5);
+              if (typeof _fe.setPersistenceRequired === "function") _fe.setPersistenceRequired();
               _fe.addTag("sb_e2e_v39_lane_f");
               _fe.addTag("sb_e2e_v39_mob");
               _fe.addTag("sb_allies");
@@ -5442,6 +5457,7 @@ ServerEvents.commandRegistry(_ev => {
             let _ee = _lvl.createEntity("minecraft:zombie");
             if (_ee) {
               _ee.setPosition(_ex + 0.5, _ey, _ez + 0.5);
+              if (typeof _ee.setPersistenceRequired === "function") _ee.setPersistenceRequired();
               _ee.addTag("sb_contract_target");
               _ee.addTag("sb_e2e_v39_lane_e");
               _ee.addTag("sb_e2e_v39_mob");
@@ -5505,7 +5521,9 @@ ServerEvents.commandRegistry(_ev => {
           for (let _di = 0; _di < _toDiscard.length; _di++) {
             try { _toDiscard[_di].discard(); } catch (_eDis39) {}
           }
-          try { _srv.runCommandSilent("forceload remove " + (_cx39 - 112) + " " + (_cz39 - 48) + " " + (_cx39 + 112) + " " + (_cz39 + 56)); } catch (_eFlRm39) {}
+          let _rmOff39 = Math.max(24, _r39v) + 26;
+          try { _srv.runCommandSilent("forceload remove " + (_cx39 + _rmOff39 - 16) + " " + (_cz39 - 48) + " " + (_cx39 + _rmOff39 + 28) + " " + (_cz39 + 56)); } catch (_eFlRm39a) {}
+          try { _srv.runCommandSilent("forceload remove " + (_cx39 - _rmOff39 - 34) + " " + (_cz39 - 48) + " " + (_cx39 - _rmOff39 + 16) + " " + (_cz39 + 56)); } catch (_eFlRm39b) {}
         } catch (_eStr39) {
           _stressOk = false;
           _stressErr = String(_eStr39);
