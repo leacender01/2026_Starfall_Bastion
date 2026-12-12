@@ -3925,9 +3925,10 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
   let _yaw = _ret
     ? (Math.atan2(_pB.x - _pA.x, _pA.z - _pB.z) * 180.0 / Math.PI)
     : (Math.atan2(_pA.x - _pB.x, _pB.z - _pA.z) * 180.0 / Math.PI);
-  let _lookIdx = _ret
-    ? Math.max(0, _seg - 3)
-    : Math.min(_pts.length - 1, _seg + 3);
+  let _lookIdx = _ret ? _seg : Math.min(_pts.length - 1, _seg + 1);
+  if (Math.hypot(_pts[_lookIdx].x - _x, _pts[_lookIdx].z - _z) < 5.0) {
+    _lookIdx = _ret ? Math.max(0, _lookIdx - 1) : Math.min(_pts.length - 1, _lookIdx + 1);
+  }
   return { x: _x, y: _y, z: _z, yaw: _yaw, tx: _pts[_lookIdx].x, tz: _pts[_lookIdx].z, yard: _yard.center };
 }
 
@@ -5108,7 +5109,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       if (!_rt.materialized) {
         if (_chunkLoaded && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
           try {
-            let _entSp = _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.18);
+            let _entSp = _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.60);
             if (_entSp) {
               _rt.materialized = true;
               _rt.spawnTick = _now;
@@ -5118,7 +5119,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       } else if (_rt.fsmState !== "HALTED_SOS") {
         if (_chunkLoaded && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
           try {
-            _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.18);
+            _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.60);
           } catch (_eScv2) {}
         }
       }
@@ -5189,7 +5190,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
     if (_rt.fsmState === "TRANSIT_REROUTE") {
       _rt.halted = false;
       _rt.sosUntil = 0;
-      let _stepProg = (_mode === "background_direct") ? 10 : 8;
+      let _stepProg = 10;
       let _physEnt = _alivePhysicalById[String(_op.idx)] || null;
       let _physLagging = false;
       if (_rt.materialized && _physEnt && _physEnt.isAlive()) {

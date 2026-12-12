@@ -5959,10 +5959,12 @@ BlockEvents.rightClicked(_sb_ev => {
         if (!_sb_cancelRc && _rcPl && !_rcPl.isCreative()) {
           let _rcBid = String(_sb_ev.block.id || "");
           let _rcItemId = _sb_ev.item ? String(_sb_ev.item.id || "") : "";
+          let _isVehicleDeployItem = (_rcItemId.indexOf("automobility:") === 0 || _rcItemId.indexOf("superbwarfare:") === 0);
           let _nearCbc = (typeof _sb_isCoordNearCbcTurret === "function") ? _sb_isCoordNearCbcTurret(_sb_p, _bxP, _byP, _bzP, 3) : null;
           let _isFramedCamoProtected = (
+            !_isVehicleDeployItem &&
             _rcBid.indexOf("framedblocks:") === 0 &&
-            (_sb_isBaseInvincibleBlock(_sb_ev.level, _sb_p, _bxP, _byP, _bzP) || _sb_isInsideFriendlyOutpostBounds(_sb_p, _bxP, _bzP))
+            (_sb_isBaseInvincibleBlock(_sb_ev.level, _sb_p, _bxP, _bzP) || _sb_isInsideFriendlyOutpostBounds(_sb_p, _bxP, _bzP))
           );
           if (_sb_isFramedTamperTool(_rcItemId) || _isFramedCamoProtected) {
             _rcPl.tell("§c[系統保護] 基地與友軍前哨的結構偽裝與工程工具已鎖定，禁止生存模式改動！");
@@ -5973,7 +5975,7 @@ BlockEvents.rightClicked(_sb_ev => {
             }
             _sb_cancelRc = true;
             _sb_handledRc = true;
-          } else if (_sb_isInArchDecoBox(_sb_p, _bxP, _byP, _bzP) && !_sb_isFunctionalProtectedBlock(_rcBid)) {
+          } else if (!_isVehicleDeployItem && _sb_isInArchDecoBox(_sb_p, _bxP, _byP, _bzP) && !_sb_isFunctionalProtectedBlock(_rcBid)) {
             if (typeof _rcPl.displayClientMessage === "function") {
               _rcPl.displayClientMessage(Component.literal("§e[建築裝飾] 此為系統動力裝飾方塊，已鎖定防拆解（音量調整：/bastion sound）"), true);
             }
@@ -6004,7 +6006,7 @@ BlockEvents.rightClicked(_sb_ev => {
         let _sb_pl = _sb_ev.player;
         if (_sb_pl && !_sb_pl.isCreative() && !_sb_pl.isSpectator()) {
           let _sb_itemId = String(_sb_ev.item ? _sb_ev.item.id : "");
-          if (_sb_itemId !== "starfall_bastion:tactical_phone" && _sb_itemId !== "minecraft:echo_shard" && _sb_itemId !== "starfall_bastion:repair_hammer") {
+          if (_sb_itemId !== "starfall_bastion:tactical_phone" && _sb_itemId !== "minecraft:echo_shard" && _sb_itemId !== "starfall_bastion:repair_hammer" && _sb_itemId.indexOf("automobility:") !== 0 && _sb_itemId.indexOf("superbwarfare:") !== 0) {
             _sb_cancelRc = true;
             let _sb_nowTick = Number(_sb_srv.tickCount);
             let _sb_lastWarn = _sb_pl.persistentData.getInt("sb_last_lock_warn");

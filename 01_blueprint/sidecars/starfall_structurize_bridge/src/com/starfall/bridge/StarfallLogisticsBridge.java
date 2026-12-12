@@ -40,6 +40,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -1845,6 +1847,13 @@ public final class StarfallLogisticsBridge {
             }
         }
         if (existing != null) {
+            existing.removeTag("sb_tactical_ai");
+            if (existing instanceof LivingEntity le) {
+                AttributeInstance spdAttr = le.getAttribute(Attributes.MOVEMENT_SPEED);
+                if (spdAttr != null && spdAttr.getBaseValue() < 0.39) {
+                    spdAttr.setBaseValue(0.40);
+                }
+            }
             ensureConvoyTruckBody(level, existing, convoyId);
             drivePhysicalConvoyUnit(level, convoyId, targetX, y, targetZ, speed);
             return existing;
@@ -1865,20 +1874,16 @@ public final class StarfallLogisticsBridge {
         created.addTag("sb_convoy_unit");
         created.addTag(idTag);
         created.addTag("sb_friendly_npc");
-        created.addTag("sb_tactical_ai");
-        created.addTag("sb_role_rifleman");
         created.setCustomName(Component.literal("§b[武裝補給車隊 #" + convoyId + "]"));
         created.setCustomNameVisible(true);
         if (created instanceof Mob m) {
             m.setPersistenceRequired();
         }
-        if (created instanceof PathfinderMob pm) {
-            try {
-                StarfallCombatBridge.ensureTacticalLoadout(pm);
-            } catch (Throwable ignored) {
-            }
-        }
         if (created instanceof LivingEntity le) {
+            AttributeInstance spdAttr = le.getAttribute(Attributes.MOVEMENT_SPEED);
+            if (spdAttr != null) {
+                spdAttr.setBaseValue(0.40);
+            }
             // The humanoid is only the invisible driver/hitbox; the visible model is the truck body.
             le.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, -1, 0, false, false, false));
         }
@@ -2101,7 +2106,8 @@ public final class StarfallLogisticsBridge {
                 int bx = (int) Math.floor(segX);
                 int bz = (int) Math.floor(segZ);
                 double segY = resolveGroundOrRoadY(level, bx, bz, wy);
-                m.getNavigation().moveTo(segX, segY, segZ, Math.max(0.95, Math.min(1.45, speed)));
+                m.getLookControl().setLookAt(segX, segY + 1.0, segZ, 30.0f, 30.0f);
+                m.getNavigation().moveTo(segX, segY, segZ, Math.max(1.05, Math.min(1.85, speed)));
                 if (m.horizontalCollision && m.onGround()) {
                     m.getJumpControl().jump();
                 }
