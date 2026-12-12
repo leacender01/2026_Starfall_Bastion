@@ -1596,7 +1596,7 @@ function _sb_stepOutpostMaterializeSliced(_sb_srv, _sb_lvl, _sb_p, _sb_op, _prep
       _prep.cz = _prep.cMinZ;
     }
     let _mOpts = { skipChunkLoad: true, deferRoadResync: !(_opts && _opts.deferRoadResync === false) };
-    _prep.mc = _sb_beginOutpostMaterialize(_sb_srv, _sb_lvl, _sb_p, _sb_op, false, _mOpts);
+    _prep.mc = _sb_beginOutpostMaterialize(_sb_srv, _sb_lvl, _sb_p, _sb_op, Boolean(_opts && _opts.forceRebuild), _mOpts);
     if (!_prep.mc) {
       if (_prep.flAdded && _sb_srv) {
         try { _sb_srv.runCommandSilent("forceload remove " + _prep.flBox.x0 + " " + _prep.flBox.z0 + " " + _prep.flBox.x1 + " " + _prep.flBox.z1); } catch (_eRmS) {}
@@ -2485,6 +2485,52 @@ function _sb_spawnOutpostCounterattack(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, 
   return _spawned;
 }
 
+var _SB_WF_CAPTURE_MAT_QUEUE = [];
+
+function _sb_enqueueCaptureMaterialize(_sb_op, _sb_oy) {
+  if (!_sb_op) return;
+  for (let _qi = 0; _qi < _SB_WF_CAPTURE_MAT_QUEUE.length; _qi++) {
+    if (_SB_WF_CAPTURE_MAT_QUEUE[_qi] && _SB_WF_CAPTURE_MAT_QUEUE[_qi].op && _SB_WF_CAPTURE_MAT_QUEUE[_qi].op.idx === _sb_op.idx) {
+      return;
+    }
+  }
+  _SB_WF_CAPTURE_MAT_QUEUE.push({ op: _sb_op, oy: _sb_oy, prep: {} });
+}
+
+function _sb_wfTickCaptureMaterializeQueue(_srv, _lvl) {
+  if (!_srv || !_lvl || _SB_WF_CAPTURE_MAT_QUEUE.length === 0) return false;
+  let _p = _srv.persistentData;
+  if (!_p) return false;
+  let _item = _SB_WF_CAPTURE_MAT_QUEUE[0];
+  if (!_item || !_item.op) {
+    _SB_WF_CAPTURE_MAT_QUEUE.shift();
+    return false;
+  }
+  let _done = _sb_stepOutpostMaterializeSliced(_srv, _lvl, _p, _item.op, _item.prep, 18, { forceRebuild: true, deferRoadResync: false });
+  if (_done) {
+    let _capRad = _sb_getOutpostFootprintRadius(_p, _item.op, null);
+    if (typeof _sb_resyncRoadsForEndpoint === "function") {
+      try { _sb_resyncRoadsForEndpoint(_lvl, _p, "op_" + _item.op.idx, _capRad, 2, _item.oy, _srv); } catch (_eRrC) {}
+    }
+    try { _sb_onWarfrontOutpostMaterialized(_srv, _lvl, _p, _item.op, _item.oy, "captured_friendly"); } catch (_eOmC) {}
+    let _gTypes = ["easy_npc:humanoid", "easy_npc:humanoid", "easy_npc:humanoid"];
+    let _gNames = ["§a[據點突擊步兵]", "§a[據點戰地醫護]", "§a[據點精準射手]"];
+    let _gRoles = ["sb_role_rifleman", "sb_role_medic", "sb_role_marksman"];
+    for (let _gi = 0; _gi < 3; _gi++) {
+      try {
+        let _ug = _sb_spawnLaneUnit(_srv, _lvl, _gTypes[_gi], _item.op.x + (_gi - 1) * 2, _item.oy, _item.op.z + 3, true, _gNames[_gi], _item.op.lane, _p, null);
+        if (_ug) {
+          _ug.addTag("sb_tactical_ai");
+          _ug.addTag(_gRoles[_gi]);
+          try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").ensureTacticalLoadout(_ug); } catch (_eTlC) {}
+        }
+      } catch (_eSgC) {}
+    }
+    _SB_WF_CAPTURE_MAT_QUEUE.shift();
+  }
+  return true;
+}
+
 function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb_testPl) {
   _sb_op.owner = "friendly";
   _sb_op.mainLv = 0;
@@ -2534,25 +2580,8 @@ function _sb_completeOutpostCapture(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, _sb
     }
   } catch (_eClrDef) {}
 
-  // Materialize Lv0 scarred friendly ruins upon capture (sub-facilities remain locked until upgraded to Lv1+)
-  _sb_materializeWarfrontOutpost(_sb_srv, _sb_lvl, _sb_p, _sb_op, true);
-  let _capRad = _sb_getOutpostFootprintRadius(_sb_p, _sb_op, null);
-  if (typeof _sb_resyncRoadsForEndpoint === "function") {
-    _sb_resyncRoadsForEndpoint(_sb_lvl, _sb_p, "op_" + _sb_op.idx, _capRad, 2, _sb_oy, _sb_srv);
-  }
-  _sb_onWarfrontOutpostMaterialized(_sb_srv, _sb_lvl, _sb_p, _sb_op, _sb_oy, "captured_friendly");
-
-  let _gTypes = ["easy_npc:humanoid", "easy_npc:humanoid", "easy_npc:humanoid"];
-  let _gNames = ["§a[據點突擊步兵]", "§a[據點戰地醫護]", "§a[據點精準射手]"];
-  let _gRoles = ["sb_role_rifleman", "sb_role_medic", "sb_role_marksman"];
-  for (let _gi = 0; _gi < 3; _gi++) {
-    let _ug = _sb_spawnLaneUnit(_sb_srv, _sb_lvl, _gTypes[_gi], _sb_op.x + (_gi - 1) * 2, _sb_oy, _sb_op.z + 3, true, _gNames[_gi], _sb_op.lane, _sb_p, null);
-    if (_ug) {
-      _ug.addTag("sb_tactical_ai");
-      _ug.addTag(_gRoles[_gi]);
-      try { _sb_cls("com.starfall.bridge.StarfallCombatBridge").ensureTacticalLoadout(_ug); } catch (_eTlC) {}
-    }
-  }
+  // Queue Lv0 scarred friendly ruins materialization across ticks (prevents capture freeze)
+  _sb_enqueueCaptureMaterialize(_sb_op, _sb_oy);
   _sb_p.putInt("sb_wf_ecap_fp_" + _sb_op.idx, 0);
 
   let _ironCnt = Math.max(2, _sb_op.tier * 2);
@@ -5172,7 +5201,7 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
           if (_is1mFinal && (_cumD[_s] - _cumD[_k]) >= _runS) {
             let _dxk = _rxArr[_s] - _rxArr[_k], _dzk = _rzArr[_s] - _rzArr[_k];
             let _ch2 = _dxk * _dxk + _dzk * _dzk;
-            _maxStepK = (_ch2 === 0) ? 0 : ((_ch2 >= 5.76) ? Math.max(1, Math.floor(0.50 * Math.sqrt(_ch2) + 1e-6)) : 1);
+            _maxStepK = (_ch2 === 0) ? 0 : ((Math.abs(_s - _k) <= 1) ? 1 : ((_ch2 >= 5.76) ? Math.min(Math.abs(_s - _k), Math.max(1, Math.floor(0.35 * Math.sqrt(_ch2) + 1e-6))) : 1));
           } else if (_is1mFinal && _rxArr[_s] === _rxArr[_k] && _rzArr[_s] === _rzArr[_k]) {
             _maxStepK = 0;
           }
@@ -5202,7 +5231,7 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
           if (_is1mFinal && (_cumD[_k] - _cumD[_s]) >= _runS) {
             let _dxk = _rxArr[_k] - _rxArr[_s], _dzk = _rzArr[_k] - _rzArr[_s];
             let _ch2 = _dxk * _dxk + _dzk * _dzk;
-            _maxStepK = (_ch2 === 0) ? 0 : ((_ch2 >= 5.76) ? Math.max(1, Math.floor(0.50 * Math.sqrt(_ch2) + 1e-6)) : 1);
+            _maxStepK = (_ch2 === 0) ? 0 : ((Math.abs(_s - _k) <= 1) ? 1 : ((_ch2 >= 5.76) ? Math.min(Math.abs(_s - _k), Math.max(1, Math.floor(0.35 * Math.sqrt(_ch2) + 1e-6))) : 1));
           } else if (_is1mFinal && _rxArr[_k] === _rxArr[_s] && _rzArr[_k] === _rzArr[_s]) {
             _maxStepK = 0;
           }
@@ -6596,7 +6625,8 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
     if (_dx === 0 && _dz === 0) return 0;
     let _rd = Math.hypot(_dx, _dz);
     let _st = Math.abs(_b - _a);
-    if ((_st >= 3 && _rd > 1.0) || _rd >= 2.0) return Math.floor(0.50 * _rd + 1e-6);
+    if (_st <= 1) return 1;
+    if (_st >= 3 && _rd > 1.0) return Math.min(_st, Math.max(1, Math.floor(0.35 * _rd + 1e-6)));
     return 1;
   };
   let _runMonotoneArr = function (_dF, _rxF, _rzF, _mdF, _anchMask, _SF, _minFl) {
@@ -10065,6 +10095,9 @@ function _sb_wfTrimAndRampAllEndpoints(_srv, _lvl, _p, _clearAllIfChanged) {
 
 function _sb_wfTickChunkPasses(_srv, _lvl, _opts) {
   if (!_lvl) return false;
+  if (!(_opts && _opts.loadWindow)) {
+    try { _sb_wfTickCaptureMaterializeQueue(_srv, _lvl); } catch (_eCapQ) {}
+  }
   let _st = _sb_wfStore();
   if (!_st) return false;
   if (Number(_st.getPhase() || 0) < 1) return false;
@@ -11840,9 +11873,9 @@ function _sb_wfTrimAndRampTopoEndpoint(_topo, _sb_p, _nodeKey, _epX, _epZ, _trim
     let _wetFloor0 = Boolean(_sm0.over_water) ? (Math.ceil(Number(_sm0.water_top || 63)) + 2) : -9999;
     let _isWet0 = (_wetFloor0 > _yGateTarget);
     let _yStart = _isWet0 ? Math.max(_yGateTarget, _wetFloor0) : _yGateTarget;
-    let _dyFar = Math.abs(Math.round(Number(_smArr[_idx(Math.min(_nS - 2, 24))].y)) - _yStart);
-    let _R = Math.min(_nS - 2, Math.max(24, _dyFar * 3 + 6));
-    if (_R > 42) _R = Math.min(_nS - 2, 42);
+    let _dyFar = Math.abs(Math.round(Number(_smArr[_idx(Math.min(_nS - 2, 36))].y)) - _yStart);
+    let _R = Math.min(_nS - 2, Math.max(24, _dyFar * 3 + 8));
+    if (_R > 96) _R = Math.min(_nS - 2, 96);
     if (_R < 4) return false;
 
     let _needRamp = (_curY0 !== _yStart) || (Math.round(Number(_smArr[_idx(1)].y)) !== _yStart);
@@ -11906,6 +11939,14 @@ function _sb_wfTrimAndRampTopoEndpoint(_topo, _sb_p, _nodeKey, _epX, _epZ, _trim
       }
       if (!_chg) break;
     }
+    for (let _k = _flushIdx + 1; _k < _R; _k++) {
+      let _prevY = _yArr[_k - 1];
+      let _curY = _yArr[_k];
+      if (_curY > _prevY + 1) _curY = _prevY + 1;
+      if (_curY < _prevY - 1) _curY = _prevY - 1;
+      if (_curY < _minY[_k]) _curY = _minY[_k];
+      _yArr[_k] = _curY;
+    }
     let _anySet = false;
     for (let _k = 0; _k < _R; _k++) {
       let _si = _idx(_k);
@@ -11929,6 +11970,7 @@ function _sb_wfTrimAndRampTopoEndpoint(_topo, _sb_p, _nodeKey, _epX, _epZ, _trim
       let _dxT = Number(_sxT) - _epX;
       let _dzT = Number(_szT) - _epZ;
       if (_isBaseNode && _trimR >= 120) {
+        if ((Math.abs(_dxT) <= 10 && _dzT >= -118 && _dzT <= 126) || (Math.abs(_dzT + 2) <= 10 && _dxT >= -146 && _dxT <= 146)) return true;
         if (_dxT < -132 || _dxT > 132 || _dzT < -104 || _dzT > 112) return false;
         if (-_dxT - _dzT > 190 || _dxT - _dzT > 190 || -_dxT + _dzT > 198 || _dxT + _dzT > 198) return false;
         return true;

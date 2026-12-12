@@ -80,6 +80,9 @@ public final class StarfallRoadNav {
         int snapCount;
         int rerouteCount;
         int graphVersion = -1;
+        double lastCheckX;
+        double lastCheckZ;
+        int stallTicks;
     }
 
     private static final Map<UUID, RoadState> STATES = new ConcurrentHashMap<>();
@@ -450,22 +453,57 @@ public final class StarfallRoadNav {
     private static void advanceRoute(Mob m, RoadState st, int tick) {
         double x = m.getX();
         double z = m.getZ();
+        double y = m.getY();
         while (st.routeIdx < st.route.size() - 1) {
             int[] w = st.route.get(st.routeIdx);
-            if (Math.hypot(w[0] + 0.5 - x, w[2] + 0.5 - z) <= 2.5) st.routeIdx++;
+            double dh = Math.hypot(w[0] + 0.5 - x, w[2] + 0.5 - z);
+            double dy = Math.abs(w[1] - y);
+            if (dh <= 3.0 && dy <= 3.5) st.routeIdx++;
             else break;
         }
         int[] last = st.route.get(st.route.size() - 1);
-        if (st.routeIdx >= st.route.size() - 1 && Math.hypot(last[0] + 0.5 - x, last[2] + 0.5 - z) <= 2.0) {
+        if (st.routeIdx >= st.route.size() - 1 && Math.hypot(last[0] + 0.5 - x, last[2] + 0.5 - z) <= 2.5) {
             st.route = Collections.emptyList();
             m.getNavigation().stop();
             st.ourPath = null;
+            st.stallTicks = 0;
             setReason(st, "route_done_hold", tick);
             return;
         }
-        if (m.getNavigation().isDone() || m.getNavigation().getPath() != st.ourPath) {
+        double moved = Math.hypot(x - st.lastCheckX, z - st.lastCheckZ);
+        if (moved < 0.35) {
+            st.stallTicks += 5;
+        } else {
+            st.stallTicks = 0;
+            st.lastCheckX = x;
+            st.lastCheckZ = z;
+        }
+        if (m.getNavigation().isDone() || m.getNavigation().getPath() != st.ourPath || st.stallTicks >= 20) {
+            if (st.stallTicks >= 20 && st.routeIdx < st.route.size() - 1) {
+                int[] cur = st.route.get(st.routeIdx);
+                if (Math.hypot(cur[0] + 0.5 - x, cur[2] + 0.5 - z) <= 4.5) {
+                    st.routeIdx++;
+                }
+            }
             issueRouteMove(m, st);
-            setReason(st, "road_follow(" + st.routeIdx + "/" + st.route.size() + ")", tick);
+            int targetIdx = Math.min(st.route.size() - 1, st.routeIdx + LOOKAHEAD_WP);
+            int[] tw = st.route.get(targetIdx);
+            if (st.stallTicks >= 20) {
+                m.getMoveControl().setWantedPosition(tw[0] + 0.5, tw[1], tw[2] + 0.5, 1.05);
+                if (st.stallTicks >= 35) {
+                    double dx = tw[0] + 0.5 - x;
+                    double dz = tw[2] + 0.5 - z;
+                    double len = Math.hypot(dx, dz);
+                    if (len > 0.1) {
+                        double spd = 0.18;
+                        m.setDeltaMovement(dx / len * spd, m.onGround() && tw[1] > y + 0.35 ? 0.42 : m.getDeltaMovement().y, dz / len * spd);
+                    }
+                    st.stallTicks = 15;
+                }
+                setReason(st, "road_unstuck(" + st.routeIdx + "/" + st.route.size() + ")", tick);
+            } else {
+                setReason(st, "road_follow(" + st.routeIdx + "/" + st.route.size() + ")", tick);
+            }
         }
     }
 

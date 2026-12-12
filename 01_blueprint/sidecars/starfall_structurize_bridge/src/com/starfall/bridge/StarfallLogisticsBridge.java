@@ -1853,15 +1853,8 @@ public final class StarfallLogisticsBridge {
         if (!level.isLoaded(spawnPos)) {
             return null;
         }
-        StarfallWarfrontStore.RoadDeckHit spawnRoadHit = StarfallWarfrontStore.queryRoadDeckSample(spawnPos.getX(), spawnPos.getZ());
-        if (spawnRoadHit.valid() && (spawnRoadHit.isTunnel() || spawnRoadHit.isBridge())) {
-            spawnPos = new BlockPos(spawnPos.getX(), spawnRoadHit.y(), spawnPos.getZ());
-        } else {
-            int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawnPos.getX(), spawnPos.getZ());
-            if (sy > level.getMinBuildHeight() && sy < level.getMaxBuildHeight()) {
-                spawnPos = new BlockPos(spawnPos.getX(), sy, spawnPos.getZ());
-            }
-        }
+        int resolvedY = resolveGroundOrRoadY(level, spawnPos.getX(), spawnPos.getZ(), y);
+        spawnPos = new BlockPos(spawnPos.getX(), resolvedY, spawnPos.getZ());
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("easy_npc:humanoid"));
         if (type == null || type == EntityType.PIG) {
             type = EntityType.IRON_GOLEM;
@@ -2049,6 +2042,33 @@ public final class StarfallLogisticsBridge {
         }
     }
 
+    private static int resolveGroundOrRoadY(ServerLevel level, int bx, int bz, double hintY) {
+        StarfallWarfrontStore.RoadDeckHit roadHit = StarfallWarfrontStore.queryRoadDeckSample(bx, bz);
+        if (roadHit.valid()) {
+            return roadHit.y();
+        }
+        int baseY = (int) Math.round(hintY);
+        int minY = level.getMinBuildHeight() + 1;
+        int maxY = level.getMaxBuildHeight() - 3;
+        int[] offsets = {0, -1, 1, -2, 2, -3, 3};
+        for (int off : offsets) {
+            int cy = baseY + off;
+            if (cy < minY || cy > maxY) continue;
+            BlockPos pos = new BlockPos(bx, cy, bz);
+            if (!level.isLoaded(pos)) continue;
+            if (level.getBlockState(pos.below()).blocksMotion()
+                    && !level.getBlockState(pos).blocksMotion()
+                    && !level.getBlockState(pos.above()).blocksMotion()) {
+                return cy;
+            }
+        }
+        int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+        if (sy > level.getMinBuildHeight() && sy < level.getMaxBuildHeight() && sy <= hintY + 4.0) {
+            return sy;
+        }
+        return baseY;
+    }
+
     public static boolean drivePhysicalConvoyUnit(
             ServerLevel level,
             String convoyId,
@@ -2080,14 +2100,7 @@ public final class StarfallLogisticsBridge {
                 }
                 int bx = (int) Math.floor(segX);
                 int bz = (int) Math.floor(segZ);
-                StarfallWarfrontStore.RoadDeckHit segRoadHit = StarfallWarfrontStore.queryRoadDeckSample(bx, bz);
-                double segY;
-                if (segRoadHit.valid() && (segRoadHit.isTunnel() || segRoadHit.isBridge())) {
-                    segY = segRoadHit.y();
-                } else {
-                    int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
-                    segY = (sy > level.getMinBuildHeight() && sy < level.getMaxBuildHeight()) ? sy : wy;
-                }
+                double segY = resolveGroundOrRoadY(level, bx, bz, wy);
                 m.getNavigation().moveTo(segX, segY, segZ, Math.max(0.95, Math.min(1.45, speed)));
                 if (m.horizontalCollision && m.onGround()) {
                     m.getJumpControl().jump();

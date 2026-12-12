@@ -3776,6 +3776,41 @@ function _sb_m5FindConvoyDijkstraPath(_p, _topo, _dmgByEdge, _targetTok, _allowD
 
 function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq, _fallbackOp) {
   let _pts = [];
+  let _resolveContainerYard = function () {
+    let _bt = (_p && typeof _p.getInt === "function") ? Math.max(1, Number(_p.getInt("sb_wall_lv") || 1)) : 1;
+    let _syBuilt = (_p && typeof _p.getBoolean === "function") ? Boolean(_p.getBoolean("sb_ct_shipyard_built")) : false;
+    let _hy = _fallbackHq.y + 1.0;
+    if (_bt >= 5) {
+      return {
+        center: { x: _fallbackHq.x - 108, y: _hy, z: _fallbackHq.z - 2 },
+        entry: { x: _fallbackHq.x - 96, y: _hy, z: _fallbackHq.z - 2 }
+      };
+    }
+    if (_bt <= 2 && !_syBuilt) {
+      return {
+        center: { x: _fallbackHq.x - 24, y: _hy, z: _fallbackHq.z - 72 },
+        entry: { x: _fallbackHq.x - 24, y: _hy, z: _fallbackHq.z - 60 }
+      };
+    }
+    try {
+      if (_p && typeof _p.getString === "function") {
+        let _zj = String(_p.getString("sb_base_zones_json") || "");
+        if (_zj) {
+          let _zo = JSON.parse(_zj);
+          let _dk = _zo && _zo.hq_cargo_unload_dock;
+          if (_dk && _dk.x !== undefined && _dk.z !== undefined) {
+            let _dx = Number(_dk.x), _dy = Number(_dk.y || _hy), _dz = Number(_dk.z);
+            return { center: { x: _dx, y: _dy, z: _dz }, entry: { x: _dx, y: _dy, z: _dz } };
+          }
+        }
+      }
+    } catch (_eCy) {}
+    return {
+      center: { x: _fallbackHq.x + 60, y: _hy, z: _fallbackHq.z - 20 },
+      entry: { x: _fallbackHq.x + 60, y: _hy, z: _fallbackHq.z - 20 }
+    };
+  };
+  let _yard = _resolveContainerYard();
   let _edgeMap = {};
   if (_topo && Array.isArray(_topo.edges)) {
     for (let _ei = 0; _ei < _topo.edges.length; _ei++) {
@@ -3826,6 +3861,12 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
         let _firstSm = _ed.samples[_rev ? (_ed.samples.length - 1) : 0];
         let _lastSm = _ed.samples[_rev ? 0 : (_ed.samples.length - 1)];
         if ((String(_pe.from) === "hq" || String(_pe.from).indexOf("base_") === 0) && _firstSm) {
+          if (_pi === 0) {
+            _pts.push(_yard.center);
+            if (Math.hypot(_yard.entry.x - _yard.center.x, _yard.entry.z - _yard.center.z) > 2.0) {
+              _pts.push(_yard.entry);
+            }
+          }
           let _gIn = _pickGateForPt(Number(_firstSm.x), Number(_firstSm.z));
           if (Math.hypot(Number(_firstSm.x) - _gIn.x, Number(_firstSm.z) - _gIn.z) > 10.0) {
             _pts.push(_gIn);
@@ -3840,6 +3881,12 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
           if (Math.hypot(Number(_lastSm.x) - _gOut.x, Number(_lastSm.z) - _gOut.z) > 10.0) {
             _pts.push(_gOut);
           }
+          if (_pi === _pathRes.edges.length - 1) {
+            if (Math.hypot(_yard.entry.x - _yard.center.x, _yard.entry.z - _yard.center.z) > 2.0) {
+              _pts.push(_yard.entry);
+            }
+            _pts.push(_yard.center);
+          }
         }
       } else {
         let _pa = _resolveTokenPos(_pe.from);
@@ -3851,7 +3898,7 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
   }
   if (_pts.length < 2) {
     _pts = [
-      { x: _fallbackHq.x, y: _fallbackHq.y + 1.0, z: _fallbackHq.z },
+      _yard.center,
       { x: _fallbackOp.x, y: _fallbackOp.y + 1.0, z: _fallbackOp.z }
     ];
   }
