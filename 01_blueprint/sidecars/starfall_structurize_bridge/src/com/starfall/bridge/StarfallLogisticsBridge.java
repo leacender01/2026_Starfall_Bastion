@@ -1849,8 +1849,7 @@ public final class StarfallLogisticsBridge {
         if (existing != null) {
             existing.removeTag("sb_tactical_ai");
             if (existing instanceof Mob m) {
-                m.goalSelector.removeAllGoals(g -> true);
-                m.targetSelector.removeAllGoals(g -> true);
+                clearConvoyMobGoals(m);
             }
             if (existing instanceof LivingEntity le) {
                 AttributeInstance spdAttr = le.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -1882,8 +1881,7 @@ public final class StarfallLogisticsBridge {
         created.setCustomNameVisible(true);
         if (created instanceof Mob m) {
             m.setPersistenceRequired();
-            m.goalSelector.removeAllGoals(g -> true);
-            m.targetSelector.removeAllGoals(g -> true);
+            clearConvoyMobGoals(m);
         }
         if (created instanceof LivingEntity le) {
             AttributeInstance spdAttr = le.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -1924,6 +1922,45 @@ public final class StarfallLogisticsBridge {
     };
     private static final java.util.Set<Entity> CONVOY_DRIVERS = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
     private static final java.util.Map<java.util.UUID, double[]> CONVOY_STUCK_STATE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.lang.reflect.Field CONVOY_GOAL_SELECTOR_FIELD;
+    private static final java.lang.reflect.Field CONVOY_TARGET_SELECTOR_FIELD;
+    static {
+        java.lang.reflect.Field gf = null;
+        java.lang.reflect.Field tf = null;
+        try {
+            java.lang.reflect.Field[] gsFields = java.util.Arrays.stream(Mob.class.getDeclaredFields())
+                    .filter(f -> f.getType() == net.minecraft.world.entity.ai.goal.GoalSelector.class)
+                    .toArray(java.lang.reflect.Field[]::new);
+            for (java.lang.reflect.Field f : gsFields) {
+                f.setAccessible(true);
+                String n = f.getName();
+                if ("goalSelector".equals(n)) gf = f;
+                else if ("targetSelector".equals(n)) tf = f;
+            }
+            if (gf == null && gsFields.length >= 1) gf = gsFields[0];
+            if (tf == null && gsFields.length >= 2) tf = gsFields[1];
+        } catch (Throwable ignored) {}
+        CONVOY_GOAL_SELECTOR_FIELD = gf;
+        CONVOY_TARGET_SELECTOR_FIELD = tf;
+    }
+
+    private static void clearConvoyMobGoals(Mob m) {
+        if (m == null) return;
+        try {
+            if (CONVOY_GOAL_SELECTOR_FIELD != null) {
+                Object gs = CONVOY_GOAL_SELECTOR_FIELD.get(m);
+                if (gs instanceof net.minecraft.world.entity.ai.goal.GoalSelector g) {
+                    g.removeAllGoals(goal -> true);
+                }
+            }
+            if (CONVOY_TARGET_SELECTOR_FIELD != null) {
+                Object ts = CONVOY_TARGET_SELECTOR_FIELD.get(m);
+                if (ts instanceof net.minecraft.world.entity.ai.goal.GoalSelector g) {
+                    g.removeAllGoals(goal -> true);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
 
     public static int convoyTruckPartCount() {
         return CONVOY_TRUCK_PARTS.length + 1; // + floating name label
