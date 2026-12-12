@@ -26,11 +26,11 @@
 ## 3. 驗證狀態（本機無頭 `run_e2e.py --mode tier1 --no-real-client --cases …`）
 
 - PASS：T1-B7、T1-F1、T1-F2、T1-F7、T1-G1~G5（需依序跑）、T1-K1~K4、T1-K7、WF5-A2、WF5-A6、T2-E2、T2-F1、T2-G4、`wf5_mining_ruins_pois_verify` 單測。
-- **未解決／未驗證（下一步）**：
-  1. **CelesTech（T1-K6 / `v078_1_verify`）**：`pos=(cx-60,cy,cz-28) blk=celestech:penrose_engine BE=GeneradorBE isFormado=false`，無錯誤。下一步用 `formaDeEstructura().validar(level,pos,dir,true)` 取 `Multibloque$Resultado` 失敗原因；懷疑 v2 `base/reactor_plant_t*` NBT 佔用多方塊體積（CelesTech 0.601.4 無 `volumenModelo()`），需先依 `formaDeEstructura().caja(dir)` 清空。
-  2. **T1-B8 `zeroWallClipOk=false`**：`sb_ambient_crew` 生成在基地內部建築牆內（例 (-48,72,54)，核心 (15,72,25)），與外牆封縫無關；查 v2 NBT 槽位 `npc_anchors` 是否落牆內／生成避牆。
-  3. **T1-B5 `v39_pf` activeSquads=0**：已改 `StarfallHordeSwarm.tickSwarm` 掃描半徑，**尚未重跑驗證**（重跑 `--cases T1-B5`）。
-  4. 全套回歸（`run_e2e.py --mode full-parallel` 無 GUI 部分）與 `tests_e2e/scenario_hot_update.py`（H0：先 `tools/build_pack.py` 刷新 build meta）。
+- **雲端已修畢根因（待本機桌機無頭實測收尾）**：
+  1. **CelesTech（T1-K6 / `v078_1_verify`）— 已修復**：反組譯 `celestech-0.1.12` `ControladorBE`／`Multibloque` 定位三處根因：(a) 基地蓋完執行 `forceload remove` 後，`Multibloque.cargada()` 同步檢查 `level.shouldTickBlocksAt(chunkOrigin)` 為 `false` 直接回傳 `SIN_CARGAR`，現改透過 `StarfallServerHotpaths.ensureWaveChunkAccessible` 同步提升區塊至 `ENTITY_TICKING`；(b) `reactor_plant_t4/t5` 在 `dy=0` 有 35 格裝飾地板佔據反應爐與 `volumenModelo()` 幽靈碰撞箱，且升級熱替換前需先呼叫舊 `ControladorBE.deshacer()` 釋放 `RegistroMultibloques`；(c) `construirEstructuraParaPruebas` 僅擺方塊不設 `formado=true`，且 Lv1~3 `thermoelectric_generator` 不可用 `machine_structure_*` 覆蓋 `(0,1,0)` 的 `celestech:machine_part`。
+  2. **T1-B8 `zeroWallClipOk=false` — 已修復**：`T1-B5` 執行 `upgrade vehicle` 時誤呼叫舊版 `_sb_sampleZonePadY`＋`_sb_buildHelipadV2` 蓋在 49m 高的 `base/airpad_radar_t5` 正上方，把高度墊到 `cy+4` 並向下填滿 `deepslate` 地基裙邊，將 `(-48,72,54)` 的 `crew_mech` 活埋進實心石塊；同步停用 V2 八角基地對 `S1/S3/S4` 與 `vault` 的舊版程序化挖洞墊高（改走 `_sb_hotSwapOuterPadSlot` 與 `S2` 南側空坪），錯開 `npc_gunsmith`/`npc_armorer` 與講台／鍛造台重疊座標，並在 `_sb_spawnManifestPatrolNpcs`、`_sb_tickManifestPatrolNpcs`、`_sb_spawnOfficerNPC`、`_sb_ensureBaseGuards` 全面加上 `_sb_snapNpcWalkablePos` 防窒息吸附。
+  3. **T1-B5 `v39_pf` `activeSquads=0` — 已修復**：除了 `54f3b59` 已擴充 `StarfallHordeSwarm.tickSwarm` 掃描半徑至 `212m`，`v039_spawn`（及 `v038_spawn`）在 `wallR=148m` 下將測試殭屍生成於距 `TestP1` `174~186m`（`>128m`）卻漏呼叫 `setPersistenceRequired()`（正式夜襲 `_sb_spawnTriMob` 有設），導致 `wait_server_ticks(srv, 4)` 期間被原版 `Monster.checkDespawn()` 瞬間清除；現已補齊 `setPersistenceRequired()`、`ensureWaveChunkAccessible` 與對應 `forceload remove` 範圍。
+  4. **待本機桌機執行**：跑單測 `--cases T1-K6,T1-B8,T1-B5` → 全套無頭回歸（`run_e2e.py --mode full-parallel --no-real-client`）→ `tests_e2e/scenario_hot_update.py` → 合併 `main` 並執行 `release.py --tag v2.0.1 --colab-verified --waive-visual`。
 
 ## 4. 發版流程（需桌機；雲端只能做靜態檢查）
 

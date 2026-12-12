@@ -9013,7 +9013,7 @@ function _sb_wfRunChunkPass(_srv, _lvl, _cx, _cz, _passNum, _ctx) {
             if (_ed.samples[_ksH] && Math.round(Number(_ed.samples[_ksH].y)) > _dy) { _nearHi10 = true; break; }
           }
         }
-        let _airCeil = (_isTun && !_isPort) ? (_isSlopedTun10 ? (_dy + 6) : (_dy + 5)) : (Math.max(_dy, Math.round(Number(_sm.y))) + (_nearHi10 ? 7 : 6));
+        let _airCeil = (_isTun && !_isPort) ? (_dy + 6) : (Math.max(_dy, Math.round(Number(_sm.y))) + (_nearHi10 ? 7 : 6));
         let _airMax = (_upperY < 900) ? Math.min(_airCeil, _upperY - 3) : _airCeil;
 
         let _effHw = (_lv === 0 && (_s % 24 >= 20) && !(Boolean(_sm.bridge) && Boolean(_sm.over_water))) ? 3.2 : (_hw + 0.78);
@@ -9116,7 +9116,7 @@ function _sb_wfRunChunkPass(_srv, _lvl, _cx, _cz, _passNum, _ctx) {
 
         if (_isTun || _isPort) {
           // 2-thick tunnel arch roof at dy+6..dy+7 (raised to dy+7..dy+8 on sloped/stepDn tunnels so dy+6 stays clear!)
-          let _ryStart = (_isSlopedTun10 || _isPort) ? (_dy + 7) : (_dy + 6);
+          let _ryStart = (_isTun || _isPort) ? (_dy + 7) : (_dy + 6);
           let _qyCeil = _qyColFetched ? _qyColRaw : _qyBlock(_wx, _wz);
           for (let _ry = _ryStart; _ry <= _ryStart + 1; _ry++) {
             let _blockedByDeck = _ctx.isNearAnyRoadDeck(_wx, _ry, _wz, 0.7);
@@ -9146,13 +9146,10 @@ function _sb_wfRunChunkPass(_srv, _lvl, _cx, _cz, _passNum, _ctx) {
         if (_ctx.isInOtherEnvelope(_wx, _dy, _wz, _ed.key)) return;
         let _qyOut = _qyColFetched ? _qyColRaw : _qyBlock(_wx, _wz);
         if (_isTun || _isPort) {
-          let _outerTunTop = _dy + 7;
-          for (let _ksO = Math.max(0, _s - 4); _ksO <= Math.min(_it.len - 1, _s + 4); _ksO++) {
-            if (_ed.samples[_ksO] && Math.round(Number(_ed.samples[_ksO].y)) !== _dy) { _outerTunTop = _dy + 8; break; }
-          }
+          let _outerTunTop = _dy + 8;
           for (let _wy = _dy - 1; _wy <= _outerTunTop; _wy++) {
             if ((_qyOut > -100000 && _wy >= _qyOut && _wy <= _qyOut + 6) || _ctx.isInOutpostGateApron(_wx, _wz, _wy) || _ctx.isInOtherEnvelope(_wx, _wy, _wz, _ed.key) || _ctx.isInAnyTunnelInterior(_wx, _wy, _wz) || _ctx.isNearAnyRoadDeck(_wx, _wy, _wz, 1.15) || _ctx.isNearOtherRoadDeck(_wx, _wy, _wz, _ed.key, 1.05) || _ctx.isOtherRoadBed(_wx, _wy, _wz, _ed.key, 0.78) || _ctx.isInAnyRoadClearance(_wx, _wy, _wz, _ed.key, _s) || _ctx.isInOtherRoadClearance(_wx, _wy, _wz, _ed.key)) continue;
-            _sb_wfSetBlockState50(_lvl, _wx, _wy, _wz, (_wy === _dy || _wy === _dy + 6) ? "minecraft:polished_deepslate" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
+            _sb_wfSetBlockState50(_lvl, _wx, _wy, _wz, (_wy === _dy || _wy === _dy + 7) ? "minecraft:polished_deepslate" : "minecraft:deepslate_bricks", "minecraft:deepslate_bricks");
           }
         } else if (_isRet && _dist <= 6.25) {
           let _retTop = Math.max(_dy + 2, _waterTop + 2);

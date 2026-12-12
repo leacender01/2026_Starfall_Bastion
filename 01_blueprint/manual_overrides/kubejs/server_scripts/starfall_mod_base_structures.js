@@ -200,6 +200,58 @@ function _sb_getZoneAnchor(_sb_p, _zoneKey, _fbDx, _fbDy, _fbDz) {
   };
 }
 
+function _sb_promoteMultiblockChunks(_sb_lvl, _bx, _by, _bz, _rad) {
+  if (!_sb_lvl) return;
+  let _HP = null;
+  try { _HP = _sb_cls("com.starfall.bridge.StarfallServerHotpaths"); } catch (_eHpCls) {}
+  let _cMinX = (_bx - _rad) >> 4;
+  let _cMaxX = (_bx + _rad) >> 4;
+  let _cMinZ = (_bz - _rad) >> 4;
+  let _cMaxZ = (_bz + _rad) >> 4;
+  for (let _cx = _cMinX; _cx <= _cMaxX; _cx++) {
+    for (let _cz = _cMinZ; _cz <= _cMaxZ; _cz++) {
+      try {
+        if (typeof _sb_lvl.getChunk === "function") _sb_lvl.getChunk(_cx, _cz);
+        if (_HP && typeof _HP.ensureWaveChunkAccessible === "function") {
+          _HP.ensureWaveChunkAccessible(_sb_lvl, (_cx << 4) + 8, _by, (_cz << 4) + 8);
+        } else if (typeof _sb_lvl.setChunkForced === "function") {
+          _sb_lvl.setChunkForced(_cx, _cz, true);
+        }
+      } catch (_eChunk) {}
+    }
+  }
+  try {
+    let _PosCk = _sb_cls("net.minecraft.core.BlockPos");
+    let _pCk = new _PosCk((_bx >> 4) << 4, _by, (_bz >> 4) << 4);
+    if (typeof _sb_lvl.shouldTickBlocksAt === "function" && !_sb_lvl.shouldTickBlocksAt(_pCk)) {
+      let _cs = _sb_lvl.getChunkSource();
+      if (_cs && typeof _cs.tick === "function") {
+        _cs.tick(() => true, false);
+      }
+    }
+  } catch (_eTickPump) {}
+}
+
+function _sb_clearCelesTechModelVolume(_sb_lvl, _be, _bx, _by, _bz, _keepAbove) {
+  if (!_sb_lvl || !_be || typeof _be.volumenModelo !== "function") return;
+  try {
+    let _BlocksV = _sb_cls("net.minecraft.world.level.block.Blocks");
+    let _volList = _be.volumenModelo();
+    if (!_volList) return;
+    for (let _vi = 0; _vi < _volList.size(); _vi++) {
+      let _vp = _volList.get(_vi);
+      if (!_vp) continue;
+      if (_vp.getX() === _bx && _vp.getY() === _by && _vp.getZ() === _bz) continue;
+      if (_keepAbove && _vp.getX() === _bx && _vp.getY() === (_by + 1) && _vp.getZ() === _bz) continue;
+      let _vst = _sb_lvl.getBlockState(_vp);
+      if (_vst && !_vst.isAir()) {
+        if (_vst.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _vp);
+        _sb_lvl.setBlock(_vp, _BlocksV.AIR.defaultBlockState(), 50);
+      }
+    }
+  } catch (_eVolClr) {}
+}
+
 function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
   if (!_sb_lvl) return false;
   try {
@@ -213,43 +265,60 @@ function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
     let _by = Math.floor(_y);
     let _bz = Math.floor(_z);
     let _pos = new _Pos(_bx, _by, _bz);
-    let _rad = _isReactor ? 4 : 1;
-    let _cMinX = (_bx - _rad) >> 4;
-    let _cMaxX = (_bx + _rad) >> 4;
-    let _cMinZ = (_bz - _rad) >> 4;
-    let _cMaxZ = (_bz + _rad) >> 4;
-    for (let _cx = _cMinX; _cx <= _cMaxX; _cx++) {
-      for (let _cz = _cMinZ; _cz <= _cMaxZ; _cz++) {
-        try {
-          if (typeof _sb_lvl.setChunkForced === "function") {
-            _sb_lvl.setChunkForced(_cx, _cz, true);
-          }
-          if (typeof _sb_lvl.getChunk === "function") {
-            _sb_lvl.getChunk(_cx, _cz);
-          }
-        } catch (_eChunk) {}
-      }
-    }
+    // Multibloque.cargada() requires level.shouldTickBlocksAt(chunkOrigin) === true synchronously.
+    _sb_promoteMultiblockChunks(_sb_lvl, _bx, _by, _bz, _isReactor ? 16 : 8);
+
     if (!_isReactor) {
-      _sb_lvl.getBlock(_pos.getX(), _pos.getY() + 1, _pos.getZ()).set("minecraft:air");
+      let _upPos = new _Pos(_bx, _by + 1, _bz);
+      let _upSt0 = _sb_lvl.getBlockState(_upPos);
+      if (_upSt0 && !_upSt0.isAir()) {
+        if (_upSt0.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _upPos);
+        _sb_lvl.setBlock(_upPos, _Blocks.AIR.defaultBlockState(), 50);
+      }
+      let _beG0 = _sb_lvl.getBlockEntity(_pos);
+      if (_beG0) {
+        try { if (typeof _beG0.deshacer === "function") _beG0.deshacer(); } catch (_eDesG0) {}
+        _sb_clearCelesTechModelVolume(_sb_lvl, _beG0, _bx, _by, _bz, true);
+      }
       let _st = _sb_lvl.getBlockState(_pos);
       _st.getBlock().setPlacedBy(_sb_lvl, _pos, _st, null, _IS.EMPTY);
-      // CelesTech 0.1.12 forms over several ticks (construction animation); system-built generators must be
-      // formed immediately -> use the mod's own instant builder when still unformed.
-      try {
-        let _beG = _sb_lvl.getBlockEntity(_pos);
-        if (_beG && typeof _beG.isFormado === "function" && !_beG.isFormado() && typeof _beG.construirEstructuraParaPruebas === "function") {
-          let _gRl = _RL.tryParse("celestech:machine_structure_" + Math.max(1, Math.min(5, Number(_lv || 1))));
-          let _gBlk = (_gRl && _Reg.BLOCK.containsKey(_gRl)) ? _Reg.BLOCK.get(_gRl) : _Blocks.POLISHED_DEEPSLATE;
-          _beG.construirEstructuraParaPruebas(_gBlk.defaultBlockState());
-          _beG.setChanged();
+      let _beG = _sb_lvl.getBlockEntity(_pos);
+      if (_beG && typeof _beG.isFormado === "function" && !_beG.isFormado()) {
+        // Ensure (0,1,0) keeps celestech:machine_part (never overwrite with machine_structure_*)
+        let _mpRl = _RL.tryParse("celestech:machine_part");
+        if (_mpRl && _Reg.BLOCK.containsKey(_mpRl)) {
+          _sb_lvl.setBlock(_upPos, _Reg.BLOCK.get(_mpRl).defaultBlockState(), 3);
         }
-      } catch (_eGenForm) {}
-      return true;
+        _sb_clearCelesTechModelVolume(_sb_lvl, _beG, _bx, _by, _bz, true);
+        _beG.comprobarEstructura();
+        _beG.setChanged();
+      }
+      return Boolean(_beG && typeof _beG.isFormado === "function" ? _beG.isFormado() : true);
     }
+
     let _stR = _sb_lvl.getBlockState(_pos);
     let _beR = _sb_lvl.getBlockEntity(_pos);
     if (!_beR) return false;
+    try { if (typeof _beR.deshacer === "function") _beR.deshacer(); } catch (_eDesR0) {}
+
+    // Pre-clear reactor_plant decorative floor/trim blocks across the entire reactor + GeckoLib hitbox footprint
+    let _boxR = 2;
+    let _boxH = (Number(_lv || 4) >= 5) ? 5 : 3;
+    for (let _dyC = 0; _dyC <= _boxH; _dyC++) {
+      for (let _dxC = -_boxR; _dxC <= _boxR; _dxC++) {
+        for (let _dzC = -_boxR; _dzC <= _boxR; _dzC++) {
+          if (_dxC === 0 && _dyC === 0 && _dzC === 0) continue;
+          let _cp = new _Pos(_bx + _dxC, _by + _dyC, _bz + _dzC);
+          let _cst = _sb_lvl.getBlockState(_cp);
+          if (_cst && !_cst.isAir()) {
+            if (_cst.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _cp);
+            _sb_lvl.setBlock(_cp, _Blocks.AIR.defaultBlockState(), 50);
+          }
+        }
+      }
+    }
+    _sb_clearCelesTechModelVolume(_sb_lvl, _beR, _bx, _by, _bz, false);
+
     let _facingR = (_BSP && _stR.hasProperty(_BSP.HORIZONTAL_FACING))
       ? _stR.getValue(_BSP.HORIZONTAL_FACING)
       : _beR.frente();
@@ -264,29 +333,16 @@ function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
     if (_mbR && _wallBlk && _wallBlk !== _Blocks.AIR) {
       _mbR.construir(_sb_lvl, _pos, _facingR, _wallBlk.defaultBlockState());
     }
-    try {
-      if (typeof _beR.volumenModelo === "function") {
-        let _volList = _beR.volumenModelo();
-        if (_volList) {
-          for (let _vi = 0; _vi < _volList.size(); _vi++) {
-            let _vp = _volList.get(_vi);
-            if (!_vp) continue;
-            if (_vp.getX() === _bx && _vp.getY() === _by && _vp.getZ() === _bz) continue;
-            let _vst = _sb_lvl.getBlockState(_vp);
-            if (_vst && !_vst.isAir()) {
-              if (_vst.hasBlockEntity() && typeof _sb_clearBlockEntityAt === "function") _sb_clearBlockEntityAt(_sb_lvl, _vp);
-              _sb_lvl.setBlock(_vp, _Blocks.AIR.defaultBlockState(), 50);
-            }
-          }
-        }
-      }
-    } catch (_eVolClr) {}
+    _sb_clearCelesTechModelVolume(_sb_lvl, _beR, _bx, _by, _bz, false);
+    _beR = _sb_lvl.getBlockEntity(_pos) || _beR;
     _beR.comprobarEstructura();
     _beR.setChanged();
     let _formed = (typeof _beR.isFormado === "function") ? Boolean(_beR.isFormado()) : true;
     if (!_formed && typeof _beR.construirEstructuraParaPruebas === "function" && _wallBlk && _wallBlk !== _Blocks.AIR) {
       try {
         _beR.construirEstructuraParaPruebas(_wallBlk.defaultBlockState());
+        _sb_clearCelesTechModelVolume(_sb_lvl, _beR, _bx, _by, _bz, false);
+        _beR.comprobarEstructura();
         _beR.setChanged();
         _formed = Boolean(_beR.isFormado());
       } catch (_eReactForm) {}
@@ -297,9 +353,11 @@ function _sb_activateCelesTechMultiblock(_sb_lvl, _x, _y, _z, _lv, _isReactor) {
         if (_srvMb && typeof _srvMb.scheduleInTicks === "function") {
           _srvMb.scheduleInTicks(2, () => {
             try {
+              _sb_promoteMultiblockChunks(_sb_lvl, _bx, _by, _bz, 16);
               let _beLater = _sb_lvl.getBlockEntity(_pos);
               if (!_beLater) return;
               if (typeof _beLater.isFormado === "function" && _beLater.isFormado()) return;
+              _sb_clearCelesTechModelVolume(_sb_lvl, _beLater, _bx, _by, _bz, false);
               _beLater.comprobarEstructura();
               _beLater.setChanged();
             } catch (_eDeferredMb) {}
@@ -367,6 +425,54 @@ function _sb_discardManifestPatrolNpcsByGroup(_sb_lvl, _cx, _cy, _cz, _rad, _gro
   return _removed;
 }
 
+function _sb_snapNpcWalkablePos(_sb_lvl, _wx, _wy, _wz) {
+  let _fx0 = Number(_wx);
+  let _fy0 = Number(_wy);
+  let _fz0 = Number(_wz);
+  let _bx0 = Math.floor(_fx0);
+  let _by0 = Math.floor(_fy0);
+  let _bz0 = Math.floor(_fz0);
+  if (!_sb_lvl) return { x: _bx0 + 0.5, y: _by0, z: _bz0 + 0.5 };
+  try {
+    let _BPw = _sb_cls("net.minecraft.core.BlockPos");
+    let _isAirId = function (_id) {
+      return _id === "minecraft:air" || _id === "minecraft:cave_air" || _id === "minecraft:void_air";
+    };
+    let _isClearAndSupported = function (_tx, _ty, _tz) {
+      let _pFoot = new _BPw(_tx, Math.floor(_ty + 0.1), _tz);
+      let _pHead = new _BPw(_tx, Math.floor(_ty + 1.5), _tz);
+      let _bsFoot = _sb_lvl.getBlockState(_pFoot);
+      let _bsHead = _sb_lvl.getBlockState(_pHead);
+      if ((_bsFoot && _bsFoot.isSuffocating(_sb_lvl, _pFoot)) || (_bsHead && _bsHead.isSuffocating(_sb_lvl, _pHead))) {
+        return false;
+      }
+      for (let _sDy = 0; _sDy >= -2; _sDy--) {
+        let _flId = String(_sb_lvl.getBlock(_tx, _ty + _sDy, _tz).id || "minecraft:air");
+        if (!_isAirId(_flId)) return true;
+      }
+      return false;
+    };
+    if (_isClearAndSupported(_bx0, _by0, _bz0)) {
+      return { x: _bx0 + 0.5, y: _by0, z: _bz0 + 0.5 };
+    }
+    let _dys = [0, 1, -1, 2];
+    for (let _r = 0; _r <= 4; _r++) {
+      for (let _di = 0; _di < _dys.length; _di++) {
+        let _ty = _by0 + _dys[_di];
+        for (let _dx = -_r; _dx <= _r; _dx++) {
+          for (let _dz = -_r; _dz <= _r; _dz++) {
+            if (Math.max(Math.abs(_dx), Math.abs(_dz)) !== _r) continue;
+            if (_isClearAndSupported(_bx0 + _dx, _ty, _bz0 + _dz)) {
+              return { x: _bx0 + _dx + 0.5, y: _ty, z: _bz0 + _dz + 0.5 };
+            }
+          }
+        }
+      }
+    }
+  } catch (_eSnapNpc) {}
+  return { x: _bx0 + 0.5, y: _by0, z: _bz0 + 0.5 };
+}
+
 function _sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _tplKey, _originX, _deckBlkY, _originZ, _mode, _groupId, _opOpt) {
   if (!_sb_lvl || !_tplKey) return 0;
   let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_tplKey] : null;
@@ -395,19 +501,29 @@ function _sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _tplKey, _originX,
     if (!_na) continue;
     let _rp = Array.isArray(_na[_relField]) ? _na[_relField] : (Array.isArray(_na.pos) ? _na.pos : null);
     if (!_rp || _rp.length < 3) continue;
-    let _wx = Number(_originX) + Number(_rp[0]) + 0.5;
-    let _wy = Number(_deckBlkY) + Number(_rp[1]);
-    let _wz = Number(_originZ) + Number(_rp[2]) + 0.5;
+    let _rawWx = Number(_originX) + Number(_rp[0]) + 0.5;
+    let _rawWy = Number(_deckBlkY) + Number(_rp[1]);
+    let _rawWz = Number(_originZ) + Number(_rp[2]) + 0.5;
+    let _snSpawn = _sb_snapNpcWalkablePos(_sb_lvl, _rawWx, _rawWy, _rawWz);
+    let _wx = _snSpawn.x;
+    let _wy = _snSpawn.y;
+    let _wz = _snSpawn.z;
 
     let _worldPath = [];
     if (Array.isArray(_na.patrol_path) && _na.patrol_path.length > 0) {
       for (let _pi = 0; _pi < _na.patrol_path.length; _pi++) {
         let _wp = _na.patrol_path[_pi];
         if (Array.isArray(_wp) && _wp.length >= 3) {
+          let _snWp = _sb_snapNpcWalkablePos(
+            _sb_lvl,
+            Number(_originX) + Number(_wp[0]) + 0.5,
+            Number(_deckBlkY) + Number(_wp[1]),
+            Number(_originZ) + Number(_wp[2]) + 0.5
+          );
           _worldPath.push([
-            Math.round((Number(_originX) + Number(_wp[0]) + 0.5) * 100) / 100,
-            Math.round((Number(_deckBlkY) + Number(_wp[1])) * 100) / 100,
-            Math.round((Number(_originZ) + Number(_wp[2]) + 0.5) * 100) / 100
+            Math.round(_snWp.x * 100) / 100,
+            Math.round(_snWp.y * 100) / 100,
+            Math.round(_snWp.z * 100) / 100
           ]);
         }
       }
@@ -566,9 +682,24 @@ function _sb_tickManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_tick) {
         let _dz = Number(_wp[2]) - Number(_e.z);
         let _d2 = _dx * _dx + _dz * _dz;
 
+        // Self-heal if any block change ever trapped this patrol NPC inside a suffocating block
+        try {
+          let _BPt = _sb_cls("net.minecraft.core.BlockPos");
+          let _pfT = new _BPt(Math.floor(Number(_e.x)), Math.floor(Number(_e.y) + 0.1), Math.floor(Number(_e.z)));
+          let _phT = new _BPt(Math.floor(Number(_e.x)), Math.floor(Number(_e.y) + 1.5), Math.floor(Number(_e.z)));
+          let _bsfT = _sb_lvl.getBlockState(_pfT);
+          let _bshT = _sb_lvl.getBlockState(_phT);
+          if ((_bsfT && _bsfT.isSuffocating(_sb_lvl, _pfT)) || (_bshT && _bshT.isSuffocating(_sb_lvl, _phT))) {
+            let _snT = _sb_snapNpcWalkablePos(_sb_lvl, Number(_e.x), Number(_e.y), Number(_e.z));
+            _e.teleportTo(_snT.x, _snT.y, _snT.z);
+            continue;
+          }
+        } catch (_eUnstick) {}
+
         // Guard against falling far off-route indoors
         if (Math.abs(_dy) > 6.0 || _d2 > 36 * 36) {
-          try { _e.teleportTo(Number(_wp[0]), Number(_wp[1]), Number(_wp[2])); } catch (_eTpR) {}
+          let _snWpR = _sb_snapNpcWalkablePos(_sb_lvl, Number(_wp[0]), Number(_wp[1]), Number(_wp[2]));
+          try { _e.teleportTo(_snWpR.x, _snWpR.y, _snWpR.z); } catch (_eTpR) {}
           continue;
         }
 
@@ -663,6 +794,10 @@ function _sb_resolveOuterSlotTplKey(_sb_p, _slotId, _baseTier) {
     _effStage = (Number(_sb_p.getInt("sb_mffs_lv") || 1) >= 3 || _baseTier >= 5) ? "5" : "3";
   } else if (_slotId === "S1" && _sb_p && _sb_p.getBoolean("sb_ct_shipyard_built")) {
     _effStage = "5";
+  } else if (_slotId === "S3" && _sb_p && Number(_sb_p.getInt("sb_ct_drone_lv") || 0) >= 1) {
+    _effStage = (Number(_sb_p.getInt("sb_ct_drone_lv") || 1) >= 3 || _baseTier >= 5) ? "5" : "3";
+  } else if (_slotId === "S4" && _sb_p && _sb_p.getBoolean("sb_ct_cannon_built")) {
+    _effStage = "5";
   }
   return _os.by_tier[_effStage] || _os.by_tier["1"] || null;
 }
@@ -697,10 +832,18 @@ function _sb_buildPowerSubstationV2(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
 
-  let _man = _sb_hotSwapMasterBaseSlot(_sb_srv, _sb_lvl, _sb_p, "reactor_plant", _lv);
   let _px = _cx - 60;
   let _py = _cy;
   let _pz = _cz - 28;
+  try {
+    _sb_promoteMultiblockChunks(_sb_lvl, _px, _py, _pz, 16);
+    let _PosOld = _sb_cls("net.minecraft.core.BlockPos");
+    let _oldBe = _sb_lvl.getBlockEntity(new _PosOld(_px, _py, _pz));
+    if (_oldBe && typeof _oldBe.deshacer === "function") {
+      _oldBe.deshacer();
+    }
+  } catch (_eOldDes) {}
+  let _man = _sb_hotSwapMasterBaseSlot(_sb_srv, _sb_lvl, _sb_p, "reactor_plant", _lv);
   let _coreBlk = (_lv >= 5)
     ? "celestech:penrose_engine"
     : ((_lv === 4) ? "celestech:dwarf_reactor" : "celestech:thermoelectric_generator");
@@ -2901,8 +3044,8 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     bay_teleport: { x: _cx + 60, y: _yC, z: _cz - 8, minX: _cx + 32, maxX: _cx + 88, minZ: _cz - 50, maxZ: _cz - 6 },
     npc_core_terminal: { x: _cx - 4, y: _yA, z: _cz + 4, face: "east" },
     npc_quartermaster: { x: _cx + 4, y: _yA, z: _cz - 4, face: "west" },
-    npc_gunsmith: { x: _bx + 2, y: _yB, z: _bz + 2, face: "south" },
-    npc_armorer: { x: _bx - 2, y: _yB, z: _bz + 2, face: "east" },
+    npc_gunsmith: { x: _bx + 3, y: _yB, z: _bz + 2, face: "south" },
+    npc_armorer: { x: _bx - 3, y: _yB, z: _bz + 2, face: "east" },
     npc_heavy_arms: { x: _bx - 3, y: _yB, z: _bz - 1, face: "east" },
     npc_engineer: { x: _hx + 1, y: _yD, z: _hz - 3, face: "west" },
     npc_vehicle_dealer: { x: _hx - 3, y: _yD, z: _hz + 2, face: "east" },
