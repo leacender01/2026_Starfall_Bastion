@@ -191,7 +191,9 @@ public final class StarfallServerHotpaths {
             "sb_support_mech",
             "sb_contract_convoy",
             "sb_officer_npc",
-            "sb_ambient_crew"
+            "sb_ambient_crew",
+            "sb_convoy_unit",
+            "sb_friendly_npc"
     );
 
     private static final Set<String> PILE_EXCLUDED_TAGS = Set.of(
