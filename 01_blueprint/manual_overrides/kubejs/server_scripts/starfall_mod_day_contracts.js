@@ -126,7 +126,7 @@ function _sb_cmdContract(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub, _sb_kind) {
         let _amx = _ax + ((_ai % 3) - 1) * 3;
         let _amz = _az + Math.floor(_ai / 3) * 3;
         let _amy = _sb_findNaturalSurfaceY(_sb_lvl, _amx, _amz, -999);
-        let _amob = _sb_lvl.createEntity("easy_npc:humanoid");
+        let _amob = _sb_lvl.createEntity((_ai % 3 === 0) ? "minecraft:vindicator" : "minecraft:pillager");
         if (_amob) {
           _amob.setPosition(_amx + 0.5, _amy + 1.0, _amz + 0.5);
           _amob.addTag("sb_contract_target");
@@ -169,7 +169,7 @@ function _sb_cmdContract(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _sb_sub, _sb_kind) {
         let _mx = _nx + ((_i % 3) - 1) * 3;
         let _mz = _nz + Math.floor(_i / 3) * 3;
         let _my = _sb_findNaturalSurfaceY(_sb_lvl, _mx, _mz, -999);
-        let _mob = _sb_lvl.createEntity("easy_npc:humanoid");
+        let _mob = _sb_lvl.createEntity((_i % 3 === 0) ? "minecraft:vindicator" : "minecraft:pillager");
         if (_mob) {
           _mob.setPosition(_mx + 0.5, _my + 1.0, _mz + 0.5);
           _mob.addTag("sb_contract_target");

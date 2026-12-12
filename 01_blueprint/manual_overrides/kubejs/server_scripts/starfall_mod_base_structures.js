@@ -668,10 +668,21 @@ function _sb_tickManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_tick) {
 
         if (_sb_tick < _waitUntil) {
           if (_st.lookYaw !== undefined && _st.lookYaw !== null) {
-            let _mcLook = (360.0 - (Number(_st.lookYaw) % 360.0)) % 360.0;
+            let _mcLook = ((360.0 - (Number(_st.lookYaw) % 360.0)) % 360.0 + 360.0) % 360.0;
             try {
-              _e.setYRot(_mcLook);
-              _e.setYHeadRot(_mcLook);
+              let _radLk = _mcLook * Math.PI / 180.0;
+              let _lx = Number(_e.x) - Math.sin(_radLk) * 8.0;
+              let _lz = Number(_e.z) + Math.cos(_radLk) * 8.0;
+              if (typeof _e.getLookControl === "function" && _e.getLookControl()) {
+                _e.getLookControl().setLookAt(_lx, Number(_e.y) + 1.5, _lz);
+              }
+              if (!_st.lookApplied) {
+                _e.setYRot(_mcLook);
+                _e.setYHeadRot(_mcLook);
+                if (typeof _e.setYBodyRot === "function") _e.setYBodyRot(_mcLook);
+                _st.lookApplied = true;
+                _e.persistentData.putString("sb_patrol_json", JSON.stringify(_st));
+              }
             } catch (_eLk) {}
           }
           continue;
@@ -731,14 +742,16 @@ function _sb_tickManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_tick) {
           _st.dir = _dir;
           _st.waitUntil = _sb_tick + _stopWait;
           _st.lookYaw = _lookY;
+          _st.lookApplied = false;
           _e.persistentData.putString("sb_patrol_json", JSON.stringify(_st));
           try {
             if (typeof _e.getNavigation === "function" && _e.getNavigation()) _e.getNavigation().stop();
           } catch (_eNavS) {}
         } else {
           try {
-            if (typeof _e.getNavigation === "function" && _e.getNavigation()) {
-              _e.getNavigation().moveTo(Number(_wp[0]), Number(_wp[1]), Number(_wp[2]), 0.85);
+            let _navM = (typeof _e.getNavigation === "function") ? _e.getNavigation() : null;
+            if (_navM && (!_navM.isInProgress() || (_sb_tick % 40) === 3)) {
+              _navM.moveTo(Number(_wp[0]), Number(_wp[1]), Number(_wp[2]), 0.85);
             }
           } catch (_eNavM) {}
         }

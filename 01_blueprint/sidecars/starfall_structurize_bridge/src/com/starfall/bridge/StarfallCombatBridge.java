@@ -668,7 +668,7 @@ public final class StarfallCombatBridge {
                 brain.grenadeWarnTicksLeft = 0;
                 brain.laserLockTicksLeft = 0;
                 setNpcCrouch(npc, false);
-                if (!isEnemy || (!npc.getTags().contains("sb_land_raider") && !npc.getTags().contains("sb_tri_mob"))) {
+                if (!npc.getTags().contains("sb_manifest_patrol") && (!isEnemy || (!npc.getTags().contains("sb_land_raider") && !npc.getTags().contains("sb_tri_mob")))) {
                     runPatrolBehavior(level, sp, npc, brain, waypoints, sallyPorts, gateCenters, tickNow);
                 }
             }

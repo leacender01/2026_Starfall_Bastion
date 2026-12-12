@@ -1,6 +1,6 @@
 {
   "pack_name": "2026_Starfall_Bastion",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "github_repo": "leacender01/2026_Starfall_Bastion",
   "charter_locked": true,
   "mc_version": "1.21.1",
@@ -155,7 +155,12 @@
       "system_only": true,
       "player_craft_obtain_interact_blocked": true,
       "aesthetic": "modern_military_steel_carbon_obsidian",
-      "roles": ["friendly_aa", "friendly_anti_ground", "enemy_aa", "enemy_anti_ground"]
+      "roles": [
+        "friendly_aa",
+        "friendly_anti_ground",
+        "enemy_aa",
+        "enemy_anti_ground"
+      ]
     }
   }
 }

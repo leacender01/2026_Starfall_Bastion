@@ -794,7 +794,7 @@ function _sb_spawnAntiArmorTrooper(_sb_lvl, _sb_x, _sb_y, _sb_z, _sb_cx, _sb_cy,
   if (!_sb_lvl) return null;
   try {
     let _m = null;
-    try { _m = _sb_lvl.createEntity("easy_npc:humanoid"); } catch (_eCrAa) {}
+    try { _m = _sb_lvl.createEntity("minecraft:pillager"); } catch (_eCrAa) {}
     if (!_m) _m = _sb_lvl.createEntity("minecraft:zombie");
     if (!_m) return null;
     if (!_sb_safeSetEntityPos(_m, _sb_x + 0.5, _sb_y, _sb_z + 0.5)) return null;
@@ -3774,12 +3774,25 @@ function _sb_m5FindConvoyDijkstraPath(_p, _topo, _dmgByEdge, _targetTok, _allowD
   };
 }
 
-function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq, _fallbackOp) {
+function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq, _fallbackOp, _isReturnLeg) {
   let _pts = [];
   let _resolveContainerYard = function () {
     let _bt = (_p && typeof _p.getInt === "function") ? Math.max(1, Number(_p.getInt("sb_wall_lv") || 1)) : 1;
     let _syBuilt = (_p && typeof _p.getBoolean === "function") ? Boolean(_p.getBoolean("sb_ct_shipyard_built")) : false;
     let _hy = _fallbackHq.y + 1.0;
+    try {
+      if (_p && typeof _p.getString === "function") {
+        let _zj = String(_p.getString("sb_base_zones_json") || "");
+        if (_zj) {
+          let _zo = JSON.parse(_zj);
+          let _dk = _zo && (_zo.container_yard || _zo.hq_cargo_unload_dock);
+          if (_dk && _dk.x !== undefined && _dk.z !== undefined) {
+            let _dx = Number(_dk.x), _dy = Number(_dk.y || _hy), _dz = Number(_dk.z);
+            return { center: { x: _dx, y: _dy, z: _dz }, entry: { x: _dx, y: _dy, z: _dz } };
+          }
+        }
+      }
+    } catch (_eCy) {}
     if (_bt >= 5) {
       return {
         center: { x: _fallbackHq.x - 108, y: _hy, z: _fallbackHq.z - 2 },
@@ -3792,19 +3805,6 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
         entry: { x: _fallbackHq.x - 24, y: _hy, z: _fallbackHq.z - 60 }
       };
     }
-    try {
-      if (_p && typeof _p.getString === "function") {
-        let _zj = String(_p.getString("sb_base_zones_json") || "");
-        if (_zj) {
-          let _zo = JSON.parse(_zj);
-          let _dk = _zo && _zo.hq_cargo_unload_dock;
-          if (_dk && _dk.x !== undefined && _dk.z !== undefined) {
-            let _dx = Number(_dk.x), _dy = Number(_dk.y || _hy), _dz = Number(_dk.z);
-            return { center: { x: _dx, y: _dy, z: _dz }, entry: { x: _dx, y: _dy, z: _dz } };
-          }
-        }
-      }
-    } catch (_eCy) {}
     return {
       center: { x: _fallbackHq.x + 60, y: _hy, z: _fallbackHq.z - 20 },
       entry: { x: _fallbackHq.x + 60, y: _hy, z: _fallbackHq.z - 20 }
@@ -3921,9 +3921,14 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
   let _x = _pA.x + (_pB.x - _pA.x) * _t;
   let _y = _pA.y + (_pB.y - _pA.y) * _t;
   let _z = _pA.z + (_pB.z - _pA.z) * _t;
-  let _yaw = Math.atan2(_pA.x - _pB.x, _pB.z - _pA.z) * 180.0 / Math.PI;
-  let _lookIdx = Math.min(_pts.length - 1, _seg + 3);
-  return { x: _x, y: _y, z: _z, yaw: _yaw, tx: _pts[_lookIdx].x, tz: _pts[_lookIdx].z };
+  let _ret = Boolean(_isReturnLeg);
+  let _yaw = _ret
+    ? (Math.atan2(_pB.x - _pA.x, _pA.z - _pB.z) * 180.0 / Math.PI)
+    : (Math.atan2(_pA.x - _pB.x, _pB.z - _pA.z) * 180.0 / Math.PI);
+  let _lookIdx = _ret
+    ? Math.max(0, _seg - 3)
+    : Math.min(_pts.length - 1, _seg + 3);
+  return { x: _x, y: _y, z: _z, yaw: _yaw, tx: _pts[_lookIdx].x, tz: _pts[_lookIdx].z, yard: _yard.center };
 }
 
 function _sb_m5SetBlockWithProps(_lvl, _x, _y, _z, _blockId, _propsObj) {
@@ -4984,7 +4989,8 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       _p, _topo, _activePath,
       Number(_rt.prog || 0) / 100.0,
       { x: _hqX, y: _hqY, z: _hqZ },
-      { x: _ox, y: _oy, z: _oz }
+      { x: _ox, y: _oy, z: _oz },
+      Boolean(_rt.returnLeg)
     );
     _rt.x = _sample.x;
     _rt.y = _sample.y;
@@ -5179,18 +5185,26 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       }
     }
 
-    // Advance virtual transit only in TRANSIT_REROUTE (outbound HQ -> Outpost, return leg Outpost -> HQ with physical mining crates)
+    // Advance virtual transit only in TRANSIT_REROUTE (outbound Container Yard -> Outpost, return leg Outpost -> Container Yard)
     if (_rt.fsmState === "TRANSIT_REROUTE") {
       _rt.halted = false;
       _rt.sosUntil = 0;
       let _stepProg = (_mode === "background_direct") ? 10 : 8;
+      let _physEnt = _alivePhysicalById[String(_op.idx)] || null;
+      let _physLagging = false;
+      if (_rt.materialized && _physEnt && _physEnt.isAlive()) {
+        let _dSample = Math.hypot(Number(_physEnt.x) - _sample.x, Number(_physEnt.z) - _sample.z);
+        if (_dSample > 18.0) _physLagging = true;
+      }
       if (_rt.returnLeg) {
-        _rt.prog = Number(_rt.prog || 100) - _stepProg;
-        if (_rt.prog <= 0) {
-          if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
-            try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcRet) {}
-            _rt.materialized = false;
-          }
+        if (!_physLagging) {
+          _rt.prog = Math.max(0, Number(_rt.prog || 100) - _stepProg);
+        }
+        let _yardPt = _sample.yard || { x: _hqX, z: _hqZ };
+        let _arrivedYard = (!_rt.materialized || !_physEnt || !_physEnt.isAlive())
+          ? (_rt.prog <= 0)
+          : (_rt.prog <= 0 && Math.hypot(Number(_physEnt.x) - _yardPt.x, Number(_physEnt.z) - _yardPt.z) <= 26.0);
+        if (_arrivedYard) {
           let _haulCnt = Math.max(0, Number(_rt.loadedCrates || 0));
           let _haulTier = Math.max(1, Math.min(4, Number(_rt.loadedTier || 1)));
           _rt.prog = 0;
@@ -5214,12 +5228,17 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
               ingots: _ingPerCrate * _haulCnt,
               extras: _extrasH
             });
-            _srv.tell("§a[武裝護衛車隊返抵卸貨] §f自礦點哨站「§e" + (_op.code || _op.idx) + "§f」沿戰備公路押運貨箱 ×" + _haulCnt + " 抵達主基地卸貨區 -> 匯入 B1 中樞倉儲 §e+" + _gotIng + " 精煉合金錠§f！");
+            _srv.tell("§a[武裝護衛車隊返抵調度區] §f自礦點哨站「§e" + (_op.code || _op.idx) + "§f」沿戰備公路押運貨箱 ×" + _haulCnt + " 返抵貨櫃調度區 -> 匯入中樞倉儲 §e+" + _gotIng + " 精煉合金錠§f！");
           }
         }
       } else {
-        _rt.prog = Number(_rt.prog || 0) + _stepProg;
-        if (_rt.prog >= 100) {
+        if (!_physLagging) {
+          _rt.prog = Math.min(100, Number(_rt.prog || 0) + _stepProg);
+        }
+        let _arrivedOp = (!_rt.materialized || !_physEnt || !_physEnt.isAlive())
+          ? (_rt.prog >= 100)
+          : (_rt.prog >= 100 && Math.hypot(Number(_physEnt.x) - _ox, Number(_physEnt.z) - _oz) <= 26.0);
+        if (_arrivedOp) {
           let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
           if (_curUp < 95) {
             _sb_m3RefillOutpostUpkeep(_srv, _p, _op, Math.min(100, _curUp + 35), "AI 後勤車隊運補");
@@ -5227,15 +5246,12 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
           let _opSpM = String(_p.getString("sb_wf_spec_" + _op.idx) || "");
           let _stkKeyM = "sb_op_crate_stock_" + _op.idx;
           let _availCrates = (_op.is_mining || _opSpM === "mining") ? Math.max(0, _p.getInt(_stkKeyM)) : 0;
-          if (_availCrates > 0) {
-            let _takeC = Math.min(2, _availCrates);
+          let _takeC = _availCrates > 0 ? Math.min(2, _availCrates) : 0;
+          if (_takeC > 0) {
             _p.putInt(_stkKeyM, _availCrates - _takeC);
             let _cTierM = Math.max(1, _p.getInt("sb_op_crate_tier_" + _op.idx) || Number(_op.mainLv || 1));
-            _rt.returnLeg = true;
             _rt.loadedCrates = _takeC;
             _rt.loadedTier = _cTierM;
-            _rt.prog = 92;
-            // Remove up to _takeC physical crate items from the outpost loading pad if loaded so stock matches world entities
             try {
               if (_lvl.isLoaded(new _Pos(_ox, _oy, _oz))) {
                 let _ItemEntM = _sb_v070_2_cls("net.minecraft.world.entity.item.ItemEntity");
@@ -5252,14 +5268,11 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
               }
             } catch (_eRmPad) {}
           } else {
-            if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
-              try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDc3) {}
-              _rt.materialized = false;
-            }
-            _rt.prog = 0;
-            _rt.returnLeg = false;
-            _rt.repairSupplies = 32;
+            _rt.loadedCrates = 0;
+            _rt.loadedTier = 0;
           }
+          _rt.returnLeg = true;
+          _rt.prog = 96;
         }
       }
     }
@@ -5273,6 +5286,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       y: Math.round(_rt.y),
       z: Math.round(_rt.z),
       prog: Number(_rt.prog || 0),
+      returnLeg: Boolean(_rt.returnLeg),
       halted: Boolean(_rt.halted),
       materialized: Boolean(_rt.materialized)
     });

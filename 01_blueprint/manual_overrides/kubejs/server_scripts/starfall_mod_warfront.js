@@ -863,7 +863,7 @@ function _sb_findClampedOutpostY(_sb_lvl, _sb_p, _sb_op, _sb_allOps) {
     _vals.sort((a, b) => a - b);
     _medY = _vals[Math.floor(_vals.length / 2)];
   }
-  let _oy = Math.max(63, Math.min(160, Math.round(_medY)));
+  let _oy = Math.max(64, Math.min(160, Math.round(_medY)));
 
   // Soft gradient clamp relative to neighbor elevation so winding hillside roads stay <= 1:2 slope
   let _links = Array.isArray(_sb_op.links) ? _sb_op.links : [];
@@ -873,13 +873,13 @@ function _sb_findClampedOutpostY(_sb_lvl, _sb_p, _sb_op, _sb_allOps) {
     let _nbIdx = parseInt(_tok.substring(3), 10);
     if (_sb_p.contains("sb_wf_y_" + _nbIdx)) {
       let _nbY = _sb_p.getInt("sb_wf_y_" + _nbIdx);
-      _oy = Math.max(63, Math.min(160, Math.max(_nbY - 26, Math.min(_nbY + 26, _oy))));
+      _oy = Math.max(64, Math.min(160, Math.max(_nbY - 26, Math.min(_nbY + 26, _oy))));
     }
   }
   if (Math.hypot(_ox - _cx, _oz - _cz) < 160.0) {
-    _oy = Math.max(63, Math.min(160, Math.max(_cy - 20, Math.min(_cy + 20, _oy))));
+    _oy = Math.max(64, Math.min(160, Math.max(_cy - 20, Math.min(_cy + 20, _oy))));
   }
-  return Math.max(63, Math.min(160, _oy));
+  return Math.max(64, Math.min(160, _oy));
 }
 
 function _sb_clearBlockEntityInventory(_sb_lvl, _pos) {
@@ -1416,7 +1416,7 @@ function _sb_finishOutpostMaterialize(_mc) {
     let _eRolesOp = ["sb_role_rifleman", "sb_role_heavy", "sb_role_marksman", "sb_role_breacher", "sb_role_at"];
     let _garOffs = [[-4, -4], [4, -4], [-5, 5], [5, 5], [0, 7]];
     for (let _egi = _existCnt; _egi < _wantGarrison; _egi++) {
-      let _eg = _sb_lvl.createEntity("easy_npc:humanoid");
+      let _eg = _sb_lvl.createEntity((_egi % 3 === 0) ? "minecraft:vindicator" : "minecraft:pillager");
       if (_eg) {
         let _goff = _garOffs[_egi % _garOffs.length];
         let _spEg = _sb_findPassableSpawnPos(_sb_lvl, _ox + _goff[0], _oy, _oz + _goff[1], 6, false);
@@ -4903,6 +4903,10 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
       _deck[_s] = Math.max(_minFloorLimit, _want);
     }
     _deck[_S] = _yB;
+    if (_S >= 3) {
+      _deck[1] = _yA;
+      _deck[_S - 1] = _yB;
+    }
     _rp.deck = _deck;
     _rp.cols = _cols;
     _rp.horizPerVert = _horizPerVert;
@@ -11459,15 +11463,15 @@ function _sb_tickWarfrontLane(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_tod, _sb_te
         if (_dayNum <= 2) _eWant = Math.min(2, _eWant);
         let _ePool = (_ao.op.tier >= 3 || _sf.pastHalf || _dayNum >= 12)
           ? [
-              { t: "easy_npc:humanoid", role: "sb_role_rifleman", dx: -3, dz: -3, name: "§c[敵營突擊]" },
-              { t: "easy_npc:humanoid", role: "sb_role_heavy", dx: -4, dz: -2, name: "§c[敵營壓制]" },
-              { t: "easy_npc:humanoid", role: "sb_role_at", dx: -2, dz: -4, name: "§c[敵營反甲]" },
-              { t: "easy_npc:humanoid", role: "sb_role_breacher", dx: -3, dz: -1, name: "§c[敵營破門]" }
+              { t: "minecraft:pillager", role: "sb_role_rifleman", dx: -3, dz: -3, name: "§c[敵營突擊]" },
+              { t: "minecraft:pillager", role: "sb_role_heavy", dx: -4, dz: -2, name: "§c[敵營壓制]" },
+              { t: "minecraft:pillager", role: "sb_role_at", dx: -2, dz: -4, name: "§c[敵營反甲]" },
+              { t: "minecraft:vindicator", role: "sb_role_breacher", dx: -3, dz: -1, name: "§c[敵營破門]" }
             ]
           : [
-              { t: "easy_npc:humanoid", role: "sb_role_rifleman", dx: -3, dz: -3, name: "§c[敵營步兵]" },
+              { t: "minecraft:pillager", role: "sb_role_rifleman", dx: -3, dz: -3, name: "§c[敵營步兵]" },
               { t: "minecraft:skeleton", role: "", dx: -4, dz: -2, name: "§c[敵營弓手]" },
-              { t: "easy_npc:humanoid", role: "sb_role_marksman", dx: -2, dz: -4, name: "§c[敵營觀測]" }
+              { t: "minecraft:pillager", role: "sb_role_marksman", dx: -2, dz: -4, name: "§c[敵營觀測]" }
             ];
         for (let _wi = 0; _wi < _eWant && _laneE.length < _enemyLaneCap; _wi++) {
           let _ep = _ePool[_wi % _ePool.length];
@@ -12441,7 +12445,7 @@ function _sb_ensureFlankPois(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _rx, _rz) {
     for (let _gi = 0; _gi < _guards; _gi++) {
       let _gx = _px + ((_gi % 3) - 1) * 4;
       let _gz = _pz + Math.floor(_gi / 3) * 4;
-      let _g = _sb_lvl.createEntity("easy_npc:humanoid");
+      let _g = _sb_lvl.createEntity((_gi % 2 === 0) ? "minecraft:vindicator" : "minecraft:pillager");
       if (_g) {
         _g.setPosition(_gx + 0.5, _py + 1.0, _gz + 0.5);
         _g.addTag("sb_lane_enemy");
