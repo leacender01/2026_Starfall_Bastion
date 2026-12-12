@@ -1848,6 +1848,10 @@ public final class StarfallLogisticsBridge {
         }
         if (existing != null) {
             existing.removeTag("sb_tactical_ai");
+            if (existing instanceof Mob m) {
+                m.goalSelector.removeAllGoals(g -> true);
+                m.targetSelector.removeAllGoals(g -> true);
+            }
             if (existing instanceof LivingEntity le) {
                 AttributeInstance spdAttr = le.getAttribute(Attributes.MOVEMENT_SPEED);
                 if (spdAttr != null && spdAttr.getBaseValue() < 0.39) {
@@ -1878,6 +1882,8 @@ public final class StarfallLogisticsBridge {
         created.setCustomNameVisible(true);
         if (created instanceof Mob m) {
             m.setPersistenceRequired();
+            m.goalSelector.removeAllGoals(g -> true);
+            m.targetSelector.removeAllGoals(g -> true);
         }
         if (created instanceof LivingEntity le) {
             AttributeInstance spdAttr = le.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -1917,6 +1923,7 @@ public final class StarfallLogisticsBridge {
             {"minecraft:coal_block", -1.15, 0.0, -2.0, 0.35, 0.9, 0.9}
     };
     private static final java.util.Set<Entity> CONVOY_DRIVERS = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    private static final java.util.Map<java.util.UUID, double[]> CONVOY_STUCK_STATE = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static int convoyTruckPartCount() {
         return CONVOY_TRUCK_PARTS.length + 1; // + floating name label
@@ -2107,12 +2114,36 @@ public final class StarfallLogisticsBridge {
                 int bz = (int) Math.floor(segZ);
                 double segY = resolveGroundOrRoadY(level, bx, bz, wy);
                 m.getLookControl().setLookAt(segX, segY + 1.0, segZ, 30.0f, 30.0f);
+                double[] st = CONVOY_STUCK_STATE.computeIfAbsent(m.getUUID(), k -> new double[]{m.getX(), m.getZ(), 0.0});
+                double moved = Math.hypot(m.getX() - st[0], m.getZ() - st[1]);
+                st[0] = m.getX();
+                st[1] = m.getZ();
+                boolean stalled = horiz > 2.5 && moved < 0.45;
+                if (stalled) {
+                    st[2] += 1.0;
+                } else {
+                    st[2] = 0.0;
+                }
                 BlockPos curTarget = m.getNavigation().getTargetPos();
-                boolean needNewPath = !m.getNavigation().isInProgress()
+                boolean pathDone = m.getNavigation().getPath() != null && m.getNavigation().getPath().isDone();
+                boolean needNewPath = stalled
+                        || !m.getNavigation().isInProgress()
+                        || pathDone
                         || curTarget == null
                         || Math.hypot(curTarget.getX() + 0.5 - segX, curTarget.getZ() + 0.5 - segZ) > 4.0;
                 if (needNewPath) {
+                    if (stalled) {
+                        m.getNavigation().stop();
+                    }
                     m.getNavigation().moveTo(segX, segY, segZ, Math.max(1.05, Math.min(1.85, speed)));
+                }
+                if (st[2] >= 2.0 && horiz > 2.5) {
+                    double inv = 1.0 / horiz;
+                    double ux = dx * inv;
+                    double uz = dz * inv;
+                    double vy = m.onGround() ? 0.15 : m.getDeltaMovement().y;
+                    m.setDeltaMovement(ux * 0.45, vy, uz * 0.45);
+                    m.hurtMarked = true;
                 }
                 if (m.horizontalCollision && m.onGround()) {
                     m.getJumpControl().jump();
@@ -2139,9 +2170,33 @@ public final class StarfallLogisticsBridge {
             }
         }
         for (Entity e : toRemove) {
+            CONVOY_DRIVERS.remove(e);
+            CONVOY_STUCK_STATE.remove(e.getUUID());
             e.ejectPassengers();
             e.discard();
         }
         return toRemove.size();
+    }
+
+    public static boolean isAnyConvoyNear(
+            ServerLevel level,
+            double gx,
+            int gy,
+            double gz,
+            double radius,
+            double yTol
+    ) {
+        if (level == null || CONVOY_DRIVERS.isEmpty()) return false;
+        double rSq = radius * radius;
+        for (Entity e : CONVOY_DRIVERS) {
+            if (e == null || !e.isAlive() || e.isRemoved() || e.level() != level) continue;
+            if (Math.abs(e.getY() - gy) > yTol) continue;
+            double dx = e.getX() - gx;
+            double dz = e.getZ() - gz;
+            if ((dx * dx + dz * dz) <= rSq) {
+                return true;
+            }
+        }
+        return false;
     }
 }

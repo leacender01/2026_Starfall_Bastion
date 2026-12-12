@@ -1143,9 +1143,10 @@ public final class StarfallServerHotpaths {
         List<LivingEntity> ents = level.getEntitiesOfClass(LivingEntity.class, box, Entity::isAlive);
         for (int i = 0; i < ents.size(); i++) {
             LivingEntity e = ents.get(i);
-            if (e.isRemoved() || isHostileEnemy(e)) continue;
+            if (e.isRemoved()) continue;
             Set<String> tags = e.getTags();
             boolean isConvoy = tags != null && tags.contains("sb_convoy_unit");
+            if (!isConvoy && isHostileEnemy(e)) continue;
             if (tags == null || (!isConvoy && !tags.contains("sb_patrol_deploy") && !tags.contains("sb_lane_friendly")
                     && !tags.contains("sb_contract_convoy") && !tags.contains("sb_sally_deploy"))) {
                 continue;

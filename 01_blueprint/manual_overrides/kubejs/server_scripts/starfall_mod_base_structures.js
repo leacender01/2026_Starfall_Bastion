@@ -1852,8 +1852,17 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
   let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
   let _HP = null;
   try { _HP = _sb_cls("com.starfall.bridge.StarfallServerHotpaths"); } catch (_eHpGate) {}
+  let _LB = null;
+  try { _LB = _sb_cls("com.starfall.bridge.StarfallLogisticsBridge"); } catch (_eLbGate) {}
 
   let _hasFriendlyNearGate = function (_gxCenter, _gyCenter, _gzCenter, _yTol, _threshSq, _boxPad) {
+    if (_LB) {
+      try {
+        if (Boolean(_LB.isAnyConvoyNear(_sb_overworld, _gxCenter, _gyCenter, _gzCenter, 12.5, Math.max(_yTol + 1.5, 7.0)))) {
+          return true;
+        }
+      } catch (_eLbNear) {}
+    }
     if (_HP) {
       try {
         return Boolean(_HP.hasFriendlyNearGate(_sb_overworld, _gxCenter, _gyCenter, _gzCenter, _yTol, _threshSq, _boxPad));
