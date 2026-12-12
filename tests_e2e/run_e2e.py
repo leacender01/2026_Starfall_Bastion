@@ -1121,16 +1121,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         ensure_clean_world_snapshot(tmp_dir=tmp_dir_arg, server_port=args.port, rcon_port=args.rcon_port)
 
         sh_t1_dom_path = ARTIFACTS_DIR / "_shard_t1_domains_headless.json"
-        sh_t1_core_path = ARTIFACTS_DIR / "_shard_t1_core_headless.json"
+        sh_t1_base_path = ARTIFACTS_DIR / "_shard_t1_base_headless.json"
+        sh_t1_wf_path = ARTIFACTS_DIR / "_shard_t1_warfront_headless.json"
+        sh_t1_ops_path = ARTIFACTS_DIR / "_shard_t1_ops_m23_headless.json"
+        sh_t1_rest_path = ARTIFACTS_DIR / "_shard_t1_rest_headless.json"
         sh_t234_path = ARTIFACTS_DIR / "_shard_t234_headless.json"
-        shard_report_paths = (sh_t1_dom_path, sh_t1_core_path, sh_t234_path)
+        shard_report_paths = (
+            sh_t1_dom_path,
+            sh_t1_base_path,
+            sh_t1_wf_path,
+            sh_t1_ops_path,
+            sh_t1_rest_path,
+            sh_t234_path,
+        )
         for sp in shard_report_paths:
             if is_file(sp):
                 os.remove(win_long_path(sp))
 
         t1_domain_cases = "T1-K5,T1-K6,T1-K7"
+        t1_base_cases = "T1-A1,T1-A2,T1-A3,T1-A4,T1-A5,T1-A6,T1-B1,T1-B2,T1-B3,T1-B4,T1-B5,T1-B6,T1-B7,T1-B8"
+        t1_wf_cases = "T1-C1,T1-C2,T1-C5,T1-C6,T1-D1,T1-D2,T1-D3,T1-E1,T1-E2,T1-E3,T1-E4,T1-E5,T1-E6,T1-E7,T1-F1,T1-F2,T1-F3,T1-F4,T1-F5,T1-F6,T1-F7"
+        t1_ops_m23_cases = "T1-K1,T1-K2,T1-K3,T1-K4,M2-A1,M2-A2,M2-A3,M2-A4,M2-A5,M3-A1,M3-A2,M3-A3,M3-A4,M3-A5"
         m25_cases = ",".join(f"M{m}-A{i}" for m in (2, 3, 4, 5) for i in range(1, 6))
         wf5_cases = ",".join(f"WF5-A{i}" for i in range(1, 7))
+        t1_rest_exclude = f"{t1_domain_cases},{wf5_cases},{t1_base_cases},{t1_wf_cases},{t1_ops_m23_cases}"
         self_py = str(Path(__file__).resolve())
         hot_py = str(TESTS_ROOT / "scenario_hot_update.py")
         shard_jobs: list[tuple[str, list[str]]] = [
@@ -1186,7 +1200,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ],
             ),
             (
-                "headless_t1_core",
+                "headless_t1_base",
                 [
                     sys.executable,
                     self_py,
@@ -1194,8 +1208,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "tier1",
                     "--no-real-client",
                     "--exclude-gui-cases",
-                    "--exclude-cases",
-                    f"{t1_domain_cases},{wf5_cases}",
+                    "--cases",
+                    t1_base_cases,
                     "--port",
                     "25637",
                     "--rcon-port",
@@ -1204,7 +1218,79 @@ def main(argv: Sequence[str] | None = None) -> int:
                     str(TESTS_ROOT / "_tmp_w2"),
                     "--clean-tmp",
                     "--report-path",
-                    str(sh_t1_core_path),
+                    str(sh_t1_base_path),
+                    "--baseline-policy",
+                    args.baseline_policy,
+                ],
+            ),
+            (
+                "headless_t1_warfront",
+                [
+                    sys.executable,
+                    self_py,
+                    "--mode",
+                    "tier1",
+                    "--no-real-client",
+                    "--exclude-gui-cases",
+                    "--cases",
+                    t1_wf_cases,
+                    "--port",
+                    "25657",
+                    "--rcon-port",
+                    "25667",
+                    "--tmp-dir",
+                    str(TESTS_ROOT / "_tmp_w3"),
+                    "--clean-tmp",
+                    "--report-path",
+                    str(sh_t1_wf_path),
+                    "--baseline-policy",
+                    args.baseline_policy,
+                ],
+            ),
+            (
+                "headless_t1_ops_m23",
+                [
+                    sys.executable,
+                    self_py,
+                    "--mode",
+                    "tier1",
+                    "--no-real-client",
+                    "--exclude-gui-cases",
+                    "--cases",
+                    t1_ops_m23_cases,
+                    "--port",
+                    "25677",
+                    "--rcon-port",
+                    "25687",
+                    "--tmp-dir",
+                    str(TESTS_ROOT / "_tmp_w4"),
+                    "--clean-tmp",
+                    "--report-path",
+                    str(sh_t1_ops_path),
+                    "--baseline-policy",
+                    args.baseline_policy,
+                ],
+            ),
+            (
+                "headless_t1_rest",
+                [
+                    sys.executable,
+                    self_py,
+                    "--mode",
+                    "tier1",
+                    "--no-real-client",
+                    "--exclude-gui-cases",
+                    "--exclude-cases",
+                    t1_rest_exclude,
+                    "--port",
+                    "25697",
+                    "--rcon-port",
+                    "25707",
+                    "--tmp-dir",
+                    str(TESTS_ROOT / "_tmp_w5"),
+                    "--clean-tmp",
+                    "--report-path",
+                    str(sh_t1_rest_path),
                     "--baseline-policy",
                     args.baseline_policy,
                 ],
@@ -1212,8 +1298,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         ]
 
         print(
-            "[FULL-PARALLEL] Wave 1: launching 4 jobs across 3 workers "
-            "(hot_update, headless_t1_domains, headless_t234_wf5, headless_t1_core)...",
+            "[FULL-PARALLEL] Wave 1: launching 7 jobs across 6 workers "
+            "(hot_update, headless_t1_domains, headless_t234_wf5, headless_t1_base, headless_t1_warfront, headless_t1_ops_m23, headless_t1_rest)...",
             flush=True,
         )
         child_env = os.environ.copy()
@@ -1234,7 +1320,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             tail = "\n".join((proc.stdout + "\n" + proc.stderr).strip().splitlines()[-8:])
             return jname, proc.returncode, round(time.monotonic() - jt0, 2), tail
 
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=6) as pool:
             futs = [pool.submit(_run_shard_job, item) for item in shard_jobs]
             for fut in as_completed(futs):
                 jname, jrc, jelapsed, jtail = fut.result()
