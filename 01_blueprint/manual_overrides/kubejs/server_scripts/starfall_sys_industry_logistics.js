@@ -5190,7 +5190,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
     if (_rt.fsmState === "TRANSIT_REROUTE") {
       _rt.halted = false;
       _rt.sosUntil = 0;
-      let _stepProg = 10;
+      let _stepProg = (_mode === "background_direct") ? 10 : 4;
       let _physEnt = _alivePhysicalById[String(_op.idx)] || null;
       let _physLagging = false;
       if (_rt.materialized && _physEnt && _physEnt.isAlive()) {
@@ -5204,7 +5204,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
         let _yardPt = _sample.yard || { x: _hqX, z: _hqZ };
         let _arrivedYard = (!_rt.materialized || !_physEnt || !_physEnt.isAlive())
           ? (_rt.prog <= 0)
-          : (_rt.prog <= 0 && Math.hypot(Number(_physEnt.x) - _yardPt.x, Number(_physEnt.z) - _yardPt.z) <= 26.0);
+          : (_rt.prog <= 4 && (Math.hypot(Number(_physEnt.x) - _yardPt.x, Number(_physEnt.z) - _yardPt.z) <= 28.0 || Math.hypot(Number(_physEnt.x) - _sample.x, Number(_physEnt.z) - _sample.z) <= 12.0));
         if (_arrivedYard) {
           let _haulCnt = Math.max(0, Number(_rt.loadedCrates || 0));
           let _haulTier = Math.max(1, Math.min(4, Number(_rt.loadedTier || 1)));
@@ -5238,7 +5238,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
         }
         let _arrivedOp = (!_rt.materialized || !_physEnt || !_physEnt.isAlive())
           ? (_rt.prog >= 100)
-          : (_rt.prog >= 100 && Math.hypot(Number(_physEnt.x) - _ox, Number(_physEnt.z) - _oz) <= 26.0);
+          : (_rt.prog >= 96 && (Math.hypot(Number(_physEnt.x) - _ox, Number(_physEnt.z) - _oz) <= 36.0 || Math.hypot(Number(_physEnt.x) - _sample.x, Number(_physEnt.z) - _sample.z) <= 14.0));
         if (_arrivedOp) {
           let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
           if (_curUp < 95) {

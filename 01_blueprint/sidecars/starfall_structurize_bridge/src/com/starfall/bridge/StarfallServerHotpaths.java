@@ -1143,14 +1143,16 @@ public final class StarfallServerHotpaths {
             LivingEntity e = ents.get(i);
             if (e.isRemoved() || isHostileEnemy(e)) continue;
             Set<String> tags = e.getTags();
-            if (tags == null || (!tags.contains("sb_patrol_deploy") && !tags.contains("sb_lane_friendly")
+            boolean isConvoy = tags != null && tags.contains("sb_convoy_unit");
+            if (tags == null || (!isConvoy && !tags.contains("sb_patrol_deploy") && !tags.contains("sb_lane_friendly")
                     && !tags.contains("sb_contract_convoy") && !tags.contains("sb_sally_deploy"))) {
                 continue;
             }
-            if (Math.abs(e.getY() - cy) > yTol) continue;
+            if (Math.abs(e.getY() - cy) > (isConvoy ? (yTol + 1.5) : yTol)) continue;
+            double effThreshSq = isConvoy ? Math.max(threshSq, 11.5 * 11.5) : threshSq;
             double dx = e.getX() - gxCenter;
             double dz = e.getZ() - gzCenter;
-            if ((dx * dx + dz * dz) <= threshSq) {
+            if ((dx * dx + dz * dz) <= effThreshSq) {
                 return true;
             }
         }

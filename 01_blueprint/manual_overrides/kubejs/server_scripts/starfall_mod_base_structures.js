@@ -1881,11 +1881,13 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
         let _e = _ents.get(_ei);
         if (!_e || !_e.isAlive() || _e.isRemoved()) continue;
         if (_sb_isHostileEnemy(_e)) continue;
-        if (!_e.tags || !(_e.tags.contains("sb_base_guard") || _e.tags.contains("sb_hired_guard") || _e.tags.contains("sb_support_mech"))) continue;
-        if (Math.abs(Number(_e.y) - _gyCenter) > _yTol) continue;
+        let _isConvoy = Boolean(_e.tags && _e.tags.contains("sb_convoy_unit"));
+        if (!_e.tags || (!_isConvoy && !_e.tags.contains("sb_base_guard") && !_e.tags.contains("sb_hired_guard") && !_e.tags.contains("sb_support_mech"))) continue;
+        if (Math.abs(Number(_e.y) - _gyCenter) > (_isConvoy ? (_yTol + 1.5) : _yTol)) continue;
+        let _effTSq = _isConvoy ? Math.max(_threshSq, 11.5 * 11.5) : _threshSq;
         let _edx = Number(_e.x) - _gxCenter;
         let _edz = Number(_e.z) - _gzCenter;
-        if ((_edx * _edx + _edz * _edz) <= _threshSq) return true;
+        if ((_edx * _edx + _edz * _edz) <= _effTSq) return true;
       }
     } catch (_eGateEnt) {}
     return false;

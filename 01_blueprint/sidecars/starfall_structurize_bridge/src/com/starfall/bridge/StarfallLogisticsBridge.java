@@ -2107,7 +2107,13 @@ public final class StarfallLogisticsBridge {
                 int bz = (int) Math.floor(segZ);
                 double segY = resolveGroundOrRoadY(level, bx, bz, wy);
                 m.getLookControl().setLookAt(segX, segY + 1.0, segZ, 30.0f, 30.0f);
-                m.getNavigation().moveTo(segX, segY, segZ, Math.max(1.05, Math.min(1.85, speed)));
+                BlockPos curTarget = m.getNavigation().getTargetPos();
+                boolean needNewPath = !m.getNavigation().isInProgress()
+                        || curTarget == null
+                        || Math.hypot(curTarget.getX() + 0.5 - segX, curTarget.getZ() + 0.5 - segZ) > 4.0;
+                if (needNewPath) {
+                    m.getNavigation().moveTo(segX, segY, segZ, Math.max(1.05, Math.min(1.85, speed)));
+                }
                 if (m.horizontalCollision && m.onGround()) {
                     m.getJumpControl().jump();
                 }
