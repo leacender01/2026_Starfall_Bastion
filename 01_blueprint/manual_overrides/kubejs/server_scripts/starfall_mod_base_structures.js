@@ -1906,9 +1906,11 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
 
     let _wasOpen = Boolean(_sb_gateOpenMap[_key]);
     let _threshSq = _wasOpen ? (6.4 * 6.4) : (5.2 * 5.2);
-    let _shouldOpen = _hasFriendlyNearGate(_gx + 0.5, _gy, _gz + 0.5, 4.5, _threshSq, 12);
+    let _shouldOpen = _hasFriendlyNearGate(_gx + 0.5, _gy, _gz + 0.5, 5.5, _threshSq, 14);
+    let _centerBlkId = String(_sb_overworld.getBlock(_gx, _gy + 1, _gz).id || "");
+    let _physOpen = (_centerBlkId === "minecraft:air");
 
-    if (_shouldOpen !== _wasOpen) {
+    if (_shouldOpen !== _wasOpen || (_shouldOpen && !_physOpen) || (!_shouldOpen && _physOpen)) {
       let _dGlvAuto = _sb_getDirGateLv(_sb_p, _d.dir);
       _sb_buildCardinalGatePortal(_sb_srv, _sb_overworld, _sb_p, _sb_cx, _gy, _sb_cz, _r, _d, _dGlvAuto, false, _shouldOpen);
       let _sndOpen = _shouldOpen ? "minecraft:block.piston.extend" : "minecraft:block.piston.contract";
