@@ -11551,11 +11551,13 @@ ServerEvents.commandRegistry(_ev => {
           _p.putLong("sb_e2e_disp_prev_tod", Number(_lvl.dayTime()));
           _p.putBoolean("sb_e2e_disp_prev_started", Boolean(_p.getBoolean("sb_started")));
           _p.putBoolean("sb_e2e_disp_prev_afk", Boolean(_p.getBoolean("sb_afk_paused")));
+          _p.putInt("sb_e2e_disp_prev_phase", Number(_p.getInt("sb_wf_phase") || 0));
           _p.putString("sb_e2e_disp_prev_wp", String(_p.getString("sb_patrol_waypoints_json") || ""));
           _p.putBoolean("sb_started", true);
           _p.putBoolean("sb_paused", false);
           _p.putBoolean("sb_empty_paused", false);
           _p.putBoolean("sb_afk_paused", false);
+          if (Number(_p.getInt("sb_wf_phase") || 0) < 1) _p.putInt("sb_wf_phase", 1);
           try { _lvl.setDayTime(14000); } catch (_eNt) {}
           let _sx = _cx + _outerR + 42;
           let _sz = _cz;
@@ -11601,7 +11603,10 @@ ServerEvents.commandRegistry(_ev => {
               _mob.spawn();
               try {
                 let _rSp = _mob.getAttribute(_AttrsD.MOVEMENT_SPEED);
-                if (_rSp && Number(_rSp.baseValue) < 0.30) _rSp.setBaseValue(0.30);
+                if (_rSp) {
+                  try { _rSp.removeModifiers(); } catch (_eRmSpR) {}
+                  if (Number(_rSp.baseValue) < 0.34) _rSp.setBaseValue(0.34);
+                }
               } catch (_eSpR) {}
               try { if (_MobEffD && _MobEffsD) _mob.addEffect(new _MobEffD(_MobEffsD.FIRE_RESISTANCE, 400, 0, true, false)); } catch (_eFrD) {}
               if (_dec && typeof _mob.setTarget === "function") {
@@ -11647,7 +11652,10 @@ ServerEvents.commandRegistry(_ev => {
             _f1.spawn();
             try {
               let _spInst = _f1.getAttribute(_AttrsD.MOVEMENT_SPEED);
-              if (_spInst && Number(_spInst.baseValue) < 0.34) _spInst.setBaseValue(0.34);
+              if (_spInst) {
+                try { _spInst.removeModifiers(); } catch (_eRmSpF) {}
+                if (Number(_spInst.baseValue) < 0.34) _spInst.setBaseValue(0.34);
+              }
             } catch (_eSpd) {}
             if (typeof _f1.getNavigation === "function") {
               try { _f1.getNavigation().moveTo(_fx + 22.5, _fy, _fz + 0.5, 1.25); } catch (_eNvf) {}
@@ -11685,6 +11693,7 @@ ServerEvents.commandRegistry(_ev => {
         }
         if (_p.contains("sb_e2e_disp_prev_started")) _p.putBoolean("sb_started", Boolean(_p.getBoolean("sb_e2e_disp_prev_started")));
         if (_p.contains("sb_e2e_disp_prev_afk")) _p.putBoolean("sb_afk_paused", Boolean(_p.getBoolean("sb_e2e_disp_prev_afk")));
+        if (_p.contains("sb_e2e_disp_prev_phase")) _p.putInt("sb_wf_phase", Number(_p.getInt("sb_e2e_disp_prev_phase") || 0));
         if (_p.contains("sb_e2e_disp_prev_wp")) _p.putString("sb_patrol_waypoints_json", String(_p.getString("sb_e2e_disp_prev_wp") || ""));
         _e2e_reply(_ctx, { ok: true, pos1: _pos1, enemyPos1: _pos1, friendlyPos1: _fPos1 });
         return 1;
@@ -12710,6 +12719,10 @@ ServerEvents.commandRegistry(_ev => {
 
           _Wfs.setPhase(0);
           _p.putInt("sb_wf_phase", 0);
+          try {
+            let _GTH0 = Java.loadClass("net.minecraft.world.level.GameType");
+            if (_pl && (_pl.isCreative() || _pl.isSpectator())) _pl.setGameMode(_GTH0.SURVIVAL);
+          } catch (_eGmP0) {}
           // Lock radius scales with the Master Compound (max(cfg, outerR + 18) = 166 for the 148m octagon)
           let _p0LimT = (typeof _sb_getPhase0LockRadius === "function") ? Number(_sb_getPhase0LockRadius(_p)) : 166;
           let _outX = _st.savedCx + Math.ceil(_p0LimT) + 30, _outZ = _st.savedCz;
@@ -13033,6 +13046,15 @@ ServerEvents.commandRegistry(_ev => {
 
           // Flank POIs 40-110m from edges & clear of buildings + Lv3 road envelope
           let _pois = Array.isArray(_radar.pois) ? _radar.pois : [];
+          let _preExistingHqDropIds = {};
+          try {
+            let _preBox = new _AABB(_p.getInt("sb_core_x") - 32, 0, _p.getInt("sb_core_z") - 32, _p.getInt("sb_core_x") + 32, 256, _p.getInt("sb_core_z") + 32);
+            let _preList = _lvl.getEntitiesOfClass(_ItemEnt, _preBox);
+            for (let _piH = 0; _piH < _preList.size(); _piH++) {
+              let _peH = _preList.get(_piH);
+              if (_peH && _peH.uuid) _preExistingHqDropIds[String(_peH.uuid)] = true;
+            }
+          } catch (_ePreHq) {}
           let _edges = JSON.parse(String(_Wfs.getEdgesSnapshot() || "[]"));
           let _poiMinOk = _pois.length >= 2;
           let _poiOverlap = false;
@@ -13243,6 +13265,15 @@ ServerEvents.commandRegistry(_ev => {
             } catch (_eHqSwept) {}
           };
 
+          let _preExistingHqDropIds = {};
+          try {
+            let _preBox = new _AABB(_p.getInt("sb_core_x") - 32, 0, _p.getInt("sb_core_z") - 32, _p.getInt("sb_core_x") + 32, 256, _p.getInt("sb_core_z") + 32);
+            let _preList = _lvl.getEntitiesOfClass(_ItemEnt, _preBox);
+            for (let _piH = 0; _piH < _preList.size(); _piH++) {
+              let _peH = _preList.get(_piH);
+              if (_peH && _peH.uuid) _preExistingHqDropIds[String(_peH.uuid)] = true;
+            }
+          } catch (_ePreHq) {}
           let _edges = JSON.parse(String(_Wfs.getEdgesSnapshot() || "[]"));
           // Despawn physical convoy units and sweep pre-existing convoy crates / stray ration cans BEFORE road build
           _sweepConvoyAndFoodAtHq();
@@ -13470,6 +13501,7 @@ ServerEvents.commandRegistry(_ev => {
           let _hqDrops = _lvl.getEntitiesOfClass(_ItemEnt, _dropBox);
           for (let _hdi = 0; _hdi < _hqDrops.size(); _hdi++) {
             let _hde = _hqDrops.get(_hdi);
+            if (_hde && _hde.uuid && _preExistingHqDropIds[String(_hde.uuid)]) continue;
             let _hdId = String(_hde && _hde.item ? _hde.item.id : "");
             if (_isIgnoredConvoyOrFoodDrop(_hdId)) {
               try { _hde.discard(); } catch (_eDiscHd) {}
@@ -14046,6 +14078,15 @@ ServerEvents.commandRegistry(_ev => {
         let _appDx = -14, _appDz = -14;
         let _hasRealTun = false;
         if (_Wfs) {
+          let _preExistingHqDropIds = {};
+          try {
+            let _preBox = new _AABB(_p.getInt("sb_core_x") - 32, 0, _p.getInt("sb_core_z") - 32, _p.getInt("sb_core_x") + 32, 256, _p.getInt("sb_core_z") + 32);
+            let _preList = _lvl.getEntitiesOfClass(_ItemEnt, _preBox);
+            for (let _piH = 0; _piH < _preList.size(); _piH++) {
+              let _peH = _preList.get(_piH);
+              if (_peH && _peH.uuid) _preExistingHqDropIds[String(_peH.uuid)] = true;
+            }
+          } catch (_ePreHq) {}
           let _edges = JSON.parse(String(_Wfs.getEdgesSnapshot() || "[]"));
           for (let _ei = 0; _ei < _edges.length && !_hasRealTun; _ei++) {
             let _pts = Array.isArray(_edges[_ei].pts) ? _edges[_ei].pts : [];

@@ -472,14 +472,24 @@ def run_tier1_suite(
             results.append(execute_test_case(tid, feature_ids=["F3", "F7", "F11"], tier="T1", area="B", description=desc, fn=fn))
 
         # ---- Area C: Gates, Walls & Auto-Doors (F3, F8, F11) ----
+        def _ensure_max_walls_and_gates() -> dict[str, Any]:
+            st = run_probe(srv, "state")
+            if st["sb_wall_lv"] < 5 or st["sb_gate_lv"] < 4:
+                run_probe(srv, f"add_coins {TEST_PLAYER_P1} 50000")
+                for kind in ("core_hp", "wall_gate", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "gate_upgrade", "wall_gate", "core_hp", "wall_gate", "gate_upgrade"):
+                    run_probe(srv, f"upgrade {TEST_PLAYER_P1} {kind}")
+                st = run_probe(srv, "state")
+            return st
+
         def t1_c1() -> tuple[bool, str]:
-            st0 = run_probe(srv, "state")
+            st0 = _ensure_max_walls_and_gates()
             srv.rcon_command("bastion gate_test north 50")
             st1 = run_probe(srv, "state")
             ok = st1["sb_gate_hp_north"] == st0["sb_gate_hp_north"] - 50
             return ok, f"north_hp={st0['sb_gate_hp_north']}->{st1['sb_gate_hp_north']}"
 
         def t1_c2() -> tuple[bool, str]:
+            _ensure_max_walls_and_gates()
             run_probe(srv, f"upgrade {TEST_PLAYER_P1} repair_gates")
             st = run_probe(srv, "state")
             ok = st["sb_gate_lv"] == 4 and st["sb_gate_hp_north"] == 1400
@@ -796,6 +806,16 @@ def run_tier1_suite(
             srv.rcon_command("bastion weather clear")
             run_probe(srv, "set_daytime 3000")
             st = run_probe(srv, "state")
+            if st["sb_wall_lv"] < 1:
+                run_probe(srv, f"add_coins {TEST_PLAYER_P1} 10000")
+                run_probe(srv, f"upgrade {TEST_PLAYER_P1} wall_gate")
+                st = run_probe(srv, "state")
+            base_g = run_probe(srv, "count_entities sb_base_guard")
+            hired_g = run_probe(srv, "count_entities sb_hired_guard")
+            if (int(base_g.get("count", 0)) + int(hired_g.get("count", 0))) == 0:
+                run_probe(srv, f"add_coins {TEST_PLAYER_P1} 2000")
+                run_probe(srv, f"upgrade {TEST_PLAYER_P1} hire_shieldman")
+                wait_server_ticks(srv, 6, timeout_sec=15.0)
             cx, cy, cz = st["sb_core_x"], st["sb_core_y"], st["sb_core_z"]
             run_probe(srv, "move_guard_away")
             run_probe(srv, f"tp {TEST_PLAYER_P1} {cx} {cy + 1} {cz}")
@@ -851,11 +871,23 @@ def run_tier1_suite(
             cancel_chunky_pregen(srv)
             perim = run_probe(srv, "v2_ai_spawn_perimeter_verify", log_wait_sec=60.0)
             d0 = run_probe(srv, "v2_ai_displacement_step start", log_wait_sec=30.0)
-            wait_server_ticks(srv, 100, timeout_sec=35.0)
-            d1 = run_probe(srv, "v2_ai_displacement_step finish", log_wait_sec=30.0)
+            fpos0 = d0.get("friendlyPos0") or {}
+            # Keep P1 in survival near friendly test unit so StarfallCombatBridge (160m player bubble, skips spectator)
+            # and ServerCore entity activation tick the friendly unit even when a real Prism client is online.
+            moved_p1 = False
+            try:
+                if fpos0:
+                    fp = next(iter(fpos0.values()))
+                    run_probe(srv, f"set_gamemode {TEST_PLAYER_P1} survival")
+                    srv.rcon_command(f"tp {TEST_PLAYER_P1} {int(round(float(fp['x'])))} {int(round(float(fp['y']))) + 1} {int(round(float(fp['z'])))}")
+                    moved_p1 = True
+                wait_server_ticks(srv, 100, timeout_sec=35.0)
+                d1 = run_probe(srv, "v2_ai_displacement_step finish", log_wait_sec=30.0)
+            finally:
+                if moved_p1:
+                    run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
             epos0 = d0.get("enemyPos0") or d0.get("pos0") or {}
             epos1 = d1.get("enemyPos1") or d1.get("pos1") or {}
-            fpos0 = d0.get("friendlyPos0") or {}
             fpos1 = d1.get("friendlyPos1") or {}
             edisps = [
                 round(math.hypot(float(epos1[uid]["x"]) - float(epos0[uid]["x"]), float(epos1[uid]["z"]) - float(epos0[uid]["z"])), 2)

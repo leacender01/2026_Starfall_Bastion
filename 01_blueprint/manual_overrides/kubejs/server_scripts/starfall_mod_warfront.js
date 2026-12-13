@@ -4348,6 +4348,7 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
       let _tx = Math.round(_nomX + Math.cos(_ang) * _rad);
       let _tz = Math.round(_nomZ + Math.sin(_ang) * _rad);
       if (Math.hypot(_tx - _cx, _tz - _cz) < 215 || Math.hypot(_tx - _rx, _tz - _rz) < 160) continue;
+      if (typeof _sb_isInsideHqFootprintAt === "function" && _sb_isInsideHqFootprintAt(_cx, _cz, _tx - 26, _tz - 26, _tx + 26, _tz + 26, 6)) continue;
       let _minSep = 1e9;
       for (let _ni = 0; _ni < _nodes.length; _ni++) {
         let _d = Math.hypot(_tx - _nodes[_ni].x, _tz - _nodes[_ni].z);
@@ -4371,6 +4372,21 @@ function _sb_wfPlanPreviewTopology(_srv, _lvl, _hqObj, _citObj, _scale, _seed, _
     }
     if (!_bestTer && _nodes.length > 0 && _bestSep >= 0) {
       _bestX = _bestSepX; _bestZ = _bestSepZ;
+    }
+    if (typeof _sb_isInsideHqFootprintAt === "function" && _sb_isInsideHqFootprintAt(_cx, _cz, _bestX - 26, _bestZ - 26, _bestX + 26, _bestZ + 26, 6)) {
+      let _pdx = _bestX - _cx;
+      let _pdz = _bestZ - _cz;
+      let _pLen = Math.hypot(_pdx, _pdz);
+      if (_pLen < 1) { _pdx = 1; _pdz = 0; _pLen = 1; }
+      let _ux = _pdx / _pLen, _uz = _pdz / _pLen;
+      for (let _push = 16; _push <= 240; _push += 16) {
+        let _px = Math.round(_bestX + _ux * _push);
+        let _pz = Math.round(_bestZ + _uz * _push);
+        if (!_sb_isInsideHqFootprintAt(_cx, _cz, _px - 26, _pz - 26, _px + 26, _pz + 26, 6)) {
+          _bestX = _px; _bestZ = _pz;
+          break;
+        }
+      }
     }
     _bestTer = _evalOutpostTerrain(_bestX, _bestZ, 12, false);
     _nodes.push({

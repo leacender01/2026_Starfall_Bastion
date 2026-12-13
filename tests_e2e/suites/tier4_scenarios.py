@@ -298,10 +298,14 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
         p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
         srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
         rv0 = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
-        for _b_step in range(12):
+        for _b_step in range(18):
             if bool(rv0.get("isBleeding", False)):
                 break
-            time.sleep(0.2)
+            time.sleep(0.3)
+            # Vanilla ServerPlayer grants 60-tick (3s) spawnInvulnerableTime right after reconnect;
+            # re-apply damage if player is still at full health so post-reconnect grace never eats the hit.
+            if float(rv0.get("health", 20.0)) >= 20.0:
+                srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
             rv0 = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
         run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive")
         rv1 = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
