@@ -270,7 +270,11 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
         assert bool(st_empty["sb_empty_paused"]), f"Empty-server auto-pause failed: empty_paused={st_empty['sb_empty_paused']}"
         assert rejoined, "Real Prism client failed to reconnect in S2"
         srv.rcon_command(f"op {TEST_PLAYER_P1}")
-        wait_server_ticks(srv, 65)
+        for _r_step in range(30):
+            _st_r = run_probe(srv, "state")
+            if not bool(_st_r.get("sb_empty_paused", False)):
+                break
+            time.sleep(0.25)
 
         # 2. Prep-pause active on connected player without legacy 112m leash
         run_probe(srv, "set_daytime 4000")
@@ -293,11 +297,19 @@ def run_s2_on_shared(srv: IsolatedServerManager, client: PrismClientRunner) -> d
         run_probe(srv, f"add_coins {TEST_PLAYER_P1} 200")
         p0 = run_probe(srv, f"player {TEST_PLAYER_P1}")
         srv.rcon_command(f"damage {TEST_PLAYER_P1} 100 minecraft:generic")
-        wait_server_ticks(srv, 6)
         rv0 = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
+        for _b_step in range(12):
+            if bool(rv0.get("isBleeding", False)):
+                break
+            time.sleep(0.2)
+            rv0 = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
         run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~selfrevive")
-        wait_server_ticks(srv, 6)
         rv1 = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
+        for _b2_step in range(12):
+            if not bool(rv1.get("isBleeding", True)):
+                break
+            time.sleep(0.2)
+            rv1 = run_probe(srv, f"player_revive_state {TEST_PLAYER_P1}")
         p1 = run_probe(srv, f"player {TEST_PLAYER_P1}")
         bleed_ok = (
             bool(rv0["isBleeding"])

@@ -10711,18 +10711,16 @@ ServerEvents.commandRegistry(_ev => {
             let _parts = Number(_drv.getPassengers().size());
             let _want = Number(_LB.convoyTruckPartCount());
             if (_parts < _want) _err.push("truck_parts=" + _parts + "/" + _want);
-            let _drvHidden = _drv.isInvisible();
-            if (!_drvHidden) {
-              let _pasIt = _drv.getPassengers().iterator();
-              while (_pasIt.hasNext()) {
-                let _pas = _pasIt.next();
-                if (_pas && _pas.getTags().contains("sb_convoy_driver") && _pas.isInvisible()) {
-                  _drvHidden = true;
-                  break;
-                }
+            let _hasNpcDriver = false;
+            let _pasIt = _drv.getPassengers().iterator();
+            while (_pasIt.hasNext()) {
+              let _pas = _pasIt.next();
+              if (_pas && _pas.getTags().contains("sb_convoy_driver") && !_pas.isInvisible()) {
+                _hasNpcDriver = true;
+                break;
               }
             }
-            if (!_drvHidden) _err.push("driver_visible");
+            if (!_hasNpcDriver) _err.push("driver_npc_missing_or_invisible");
             _LB.despawnPhysicalConvoyUnits(_lvl, "e2e_truck");
             let _left = 0;
             let _itB = _lvl.getAllEntities().iterator();

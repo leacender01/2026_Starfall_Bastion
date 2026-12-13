@@ -55,6 +55,7 @@ public final class StarfallCreateMechanismController {
 
     public static final String MECHANISM_TAG = "sb_sys_mechanism";
     public static final String KIND_B1_GANTRY_CRANE = "B1_GANTRY_CRANE";
+    public static final String KIND_CONTAINER_GANTRY = "CONTAINER_GANTRY";
     public static final String KIND_B2_BLAST_DOOR = "B2_BLAST_DOOR";
     public static final String KIND_B2_ELEVATOR = "B2_ELEVATOR";
     public static final String KIND_B3_RADAR_ARRAY = "B3_RADAR_ARRAY";
@@ -79,6 +80,11 @@ public final class StarfallCreateMechanismController {
         volatile long nextAnimTick = -1L;
         volatile int currentPos = Integer.MIN_VALUE;
         volatile int craneDir = 1;
+        volatile boolean containerCaptured = false;
+        volatile int containerAxis = 0;
+        volatile int containerMinPos = 0;
+        volatile int containerMaxPos = 0;
+        final Map<BlockPos, BlockState> containerTemplate = new HashMap<>();
 
         MechanismRegion(String dimId, String id, String kind,
                         int x1, int y1, int z1, int x2, int y2, int z2) {
@@ -343,6 +349,10 @@ public final class StarfallCreateMechanismController {
                 region.currentPos = region.minY;
                 region.targetY = region.minY;
                 initElevatorShaft(sl, region);
+            } else if (KIND_CONTAINER_GANTRY.equals(region.kind)) {
+                region.active = true;
+                region.craneDir = 1;
+                region.nextAnimTick = sl.getGameTime() + 10L;
             } else if (KIND_B1_GANTRY_CRANE.equals(region.kind)) {
                 region.currentPos = region.minX;
                 region.craneDir = 1;
@@ -1023,6 +1033,106 @@ public final class StarfallCreateMechanismController {
         }
     }
 
+    private static void stepContainerGantryAnim(ServerLevel level, MechanismRegion r, long now) {
+        if (level == null || r == null) return;
+        if (!r.containerCaptured) {
+            BlockPos carriagePos = null;
+            BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+            for (int x = r.minX; x <= r.maxX && carriagePos == null; x++) {
+                for (int y = r.minY; y <= r.maxY && carriagePos == null; y++) {
+                    for (int z = r.minZ; z <= r.maxZ; z++) {
+                        mp.set(x, y, z);
+                        if (!level.isLoaded(mp)) { r.nextAnimTick = now + 20L; return; }
+                        ResourceLocation bk = BuiltInRegistries.BLOCK.getKey(level.getBlockState(mp).getBlock());
+                        if (bk != null && "create".equals(bk.getNamespace()) && "gantry_carriage".equals(bk.getPath())) {
+                            carriagePos = mp.immutable();
+                            break;
+                        }
+                    }
+                }
+            }
+            if (carriagePos == null) {
+                r.nextAnimTick = now + 40L;
+                return;
+            }
+            int axis = ((r.maxX - r.minX) >= (r.maxZ - r.minZ)) ? 0 : 2;
+            r.containerAxis = axis;
+            r.currentPos = (axis == 0) ? carriagePos.getX() : carriagePos.getZ();
+            r.containerMinPos = (axis == 0) ? (r.minX + 2) : (r.minZ + 2);
+            r.containerMaxPos = (axis == 0) ? (r.maxX - 2) : (r.maxZ - 2);
+            if (r.containerMaxPos <= r.containerMinPos) {
+                r.nextAnimTick = -1L;
+                return;
+            }
+            r.containerTemplate.clear();
+            int cMinCross = (axis == 0) ? r.minZ : r.minX;
+            int cMaxCross = (axis == 0) ? r.maxZ : r.maxX;
+            for (int along = -1; along <= 1; along++) {
+                int wAlong = r.currentPos + along;
+                for (int y = r.minY; y <= r.maxY - 1; y++) {
+                    for (int cross = cMinCross; cross <= cMaxCross; cross++) {
+                        int wx = (axis == 0) ? wAlong : cross;
+                        int wz = (axis == 0) ? cross : wAlong;
+                        mp.set(wx, y, wz);
+                        BlockState st = level.getBlockState(mp);
+                        if (st.isAir()) continue;
+                        ResourceLocation bk = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+                        String path = bk != null ? bk.getPath() : "";
+                        if ("gantry_shaft".equals(path) || "andesite_scaffolding".equals(path)) continue;
+                        r.containerTemplate.put(new BlockPos(along, y, cross), st);
+                    }
+                }
+            }
+            if (r.containerTemplate.isEmpty()) {
+                r.nextAnimTick = now + 40L;
+                return;
+            }
+            r.containerCaptured = true;
+            r.nextAnimTick = now + 6L;
+            return;
+        }
+        int nextPos = r.currentPos + r.craneDir;
+        if (nextPos > r.containerMaxPos) {
+            r.craneDir = -1;
+            nextPos = r.currentPos - 1;
+        } else if (nextPos < r.containerMinPos) {
+            r.craneDir = 1;
+            nextPos = r.currentPos + 1;
+        }
+        if (nextPos == r.currentPos) {
+            r.nextAnimTick = now + 10L;
+            return;
+        }
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        // Check all target chunks loaded
+        for (BlockPos rel : r.containerTemplate.keySet()) {
+            int wx = (r.containerAxis == 0) ? (nextPos + rel.getX()) : rel.getZ();
+            int wz = (r.containerAxis == 0) ? rel.getZ() : (nextPos + rel.getX());
+            mp.set(wx, rel.getY(), wz);
+            if (!level.isLoaded(mp)) { r.nextAnimTick = now + 20L; return; }
+        }
+        BlockState air = Blocks.AIR.defaultBlockState();
+        for (BlockPos rel : r.containerTemplate.keySet()) {
+            int wx = (r.containerAxis == 0) ? (r.currentPos + rel.getX()) : rel.getZ();
+            int wz = (r.containerAxis == 0) ? rel.getZ() : (r.currentPos + rel.getX());
+            mp.set(wx, rel.getY(), wz);
+            if (level.isLoaded(mp)) {
+                level.setBlock(mp, air, Block.UPDATE_CLIENTS);
+            }
+        }
+        for (Map.Entry<BlockPos, BlockState> e : r.containerTemplate.entrySet()) {
+            BlockPos rel = e.getKey();
+            int wx = (r.containerAxis == 0) ? (nextPos + rel.getX()) : rel.getZ();
+            int wz = (r.containerAxis == 0) ? rel.getZ() : (nextPos + rel.getX());
+            mp.set(wx, rel.getY(), wz);
+            if (level.isLoaded(mp)) {
+                level.setBlock(mp, e.getValue(), Block.UPDATE_CLIENTS);
+            }
+        }
+        r.currentPos = nextPos;
+        r.nextAnimTick = now + 6L;
+    }
+
     private static void stepGantryCraneAnim(ServerLevel level, MechanismRegion r, long now) {
         if (level == null || r == null || r.maxX <= r.minX) return;
         int nextX = r.currentPos + r.craneDir;
@@ -1118,6 +1228,8 @@ public final class StarfallCreateMechanismController {
                         stepElevatorAnim(level, r, now);
                     } else if (KIND_B1_GANTRY_CRANE.equals(r.kind) && r.active && r.nextAnimTick >= 0L && now >= r.nextAnimTick) {
                         stepGantryCraneAnim(level, r, now);
+                    } else if (KIND_CONTAINER_GANTRY.equals(r.kind) && r.active && r.nextAnimTick >= 0L && now >= r.nextAnimTick) {
+                        stepContainerGantryAnim(level, r, now);
                     }
                 }
             }

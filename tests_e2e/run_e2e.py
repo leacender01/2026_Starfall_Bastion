@@ -1045,12 +1045,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     exclude_cases: set[str] | None = None
     if args.cases:
         include_cases = {c.strip().upper() for c in str(args.cases).split(",") if c.strip()}
+    CASE_DEPS: dict[str, tuple[str, ...]] = {
+        "T1-C2": ("T1-C1",),
+        "T1-C6": ("T1-C5",),
+        "T2-H5": ("S5",),
+    }
     if args.only_failed and prev_report_results:
         failed_ids = {
             str(r["test_id"]).strip().upper()
             for r in prev_report_results
             if str(r.get("status", "")) != "PASS"
         }
+        for _fid in list(failed_ids):
+            failed_ids.update(CASE_DEPS.get(_fid, ()))
         include_cases = failed_ids if include_cases is None else (include_cases | failed_ids)
     if args.remaining and prev_report_results:
         exclude_cases = {

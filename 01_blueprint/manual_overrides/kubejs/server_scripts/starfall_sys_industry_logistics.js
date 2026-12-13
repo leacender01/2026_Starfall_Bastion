@@ -5051,13 +5051,18 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
         _srv.tell("§b[工程車隊搶修啟動] §f前哨「§e" + (_op.code || _op.idx) + "§f」車隊偵測斷路 §e" + _rt.blockedEdgeKey + "§f，已耗材就地搶通！");
       }
     } else {
-      // No intact path (and either not engineer or no repairable path / out of supplies) -> HALTED_SOS
+      // Distinguish isolated island outpost (adjacent outpost still enemy-held) vs all roads damaged
+      let _anyTopologyPath = _repairPath || _sb_m5FindConvoyDijkstraPath(_p, _topo, _dmgInfo.byEdge, _opToken, true);
       _rt.fsmState = "HALTED_SOS";
       _rt.halted = true;
       _haltedCount++;
       if (Number(_rt.sosUntil || 0) <= _now) {
         _rt.sosUntil = _now + 2400;
-        _srv.tell("§c§l[車隊受阻求援 HALTED_SOS] §f通往前哨「§e" + (_op.code || _op.idx) + "§f」所有公路皆已中斷受損，車隊已煞停部署護盾（等待搶修或工程車隊）！");
+        if (!_anyTopologyPath) {
+          _srv.tell("§e[後勤待命] §f前哨「§e" + (_op.code || _op.idx) + "§f」尚未與基地公路網連通（需先奪還相鄰前哨），車隊暫於基地待命！");
+        } else {
+          _srv.tell("§c§l[車隊受阻求援 HALTED_SOS] §f通往前哨「§e" + (_op.code || _op.idx) + "§f」所有公路皆已中斷受損，車隊已煞停部署護盾（等待搶修或工程車隊）！");
+        }
       }
     }
 

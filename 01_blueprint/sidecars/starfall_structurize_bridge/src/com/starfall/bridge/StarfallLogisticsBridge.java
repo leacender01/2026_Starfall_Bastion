@@ -2095,13 +2095,15 @@ public final class StarfallLogisticsBridge {
                     drv.addTag("sb_friendly_npc");
                     drv.setInvulnerable(true);
                     drv.setSilent(true);
-                    drv.setInvisible(true);
+                    drv.setInvisible(false);
+                    drv.setCustomName(Component.literal("§a[車隊駕駛員]"));
+                    drv.setCustomNameVisible(false);
+                    if (drv instanceof net.minecraft.world.entity.npc.Villager vil) {
+                        vil.setVillagerData(vil.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.ARMORER));
+                    }
                     if (drv instanceof Mob dm) {
                         dm.setNoAi(true);
                         dm.setPersistenceRequired();
-                    }
-                    if (drv instanceof LivingEntity dle) {
-                        dle.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, -1, 0, false, false, false));
                     }
                     level.addFreshEntity(drv);
                     if (!drv.startRiding(vehicle, true)) {
@@ -2135,6 +2137,28 @@ public final class StarfallLogisticsBridge {
                 continue;
             }
             if (d.level() instanceof ServerLevel sl && sl.isLoaded(d.blockPosition())) {
+                // Ensure Seat 0 is always occupied by sb_convoy_driver so players board Seat 1+ (HMG/passenger)
+                if (d instanceof VehicleEntity) {
+                    List<Entity> curPas = d.getPassengers();
+                    boolean driverFirst = !curPas.isEmpty() && curPas.get(0) != null && curPas.get(0).getTags().contains("sb_convoy_driver");
+                    if (!driverFirst) {
+                        List<Player> displacedPlayers = new ArrayList<>();
+                        for (Entity pas : new ArrayList<>(curPas)) {
+                            if (pas instanceof Player pl) {
+                                pl.stopRiding();
+                                displacedPlayers.add(pl);
+                            }
+                        }
+                        String cidTmp = "0";
+                        for (String tg : d.getTags()) {
+                            if (tg.startsWith("sb_convoy_id_")) { cidTmp = tg.substring("sb_convoy_id_".length()); break; }
+                        }
+                        ensureConvoyTruckBody(sl, d, cidTmp);
+                        for (Player pl : displacedPlayers) {
+                            pl.startRiding(d, true);
+                        }
+                    }
+                }
                 double[] tgt = CONVOY_TARGET_STATE.get(d.getUUID());
                 String prevState = CONVOY_DIAG_STATE.getOrDefault(d.getUUID(), "INIT");
                 String nextState = prevState;
@@ -2153,11 +2177,22 @@ public final class StarfallLogisticsBridge {
                     } else {
                         double ux = dx / horiz;
                         double uz = dz / horiz;
-                        // Check 4.2m ahead at chest height for closed gates or solid walls
-                        BlockPos aheadPos = BlockPos.containing(d.getX() + ux * 4.2, d.getY() + 1.0, d.getZ() + uz * 4.2);
+                        // Check 2.8m ahead along center ray (y+1.2 & y+2.0) to avoid snagging on gate pillars
+                        BlockPos aheadPos = BlockPos.containing(d.getX() + ux * 2.8, d.getY() + 1.2, d.getZ() + uz * 2.8);
                         boolean blockedAhead = sl.isLoaded(aheadPos)
                                 && sl.getBlockState(aheadPos).blocksMotion()
                                 && sl.getBlockState(aheadPos.above()).blocksMotion();
+                        if (blockedAhead) {
+                            double[] stuck = CONVOY_STUCK_STATE.computeIfAbsent(d.getUUID(), k -> new double[]{0.0});
+                            stuck[0] += 1.0;
+                            if (stuck[0] >= 80.0) {
+                                // Bypass prolonged gate/pillar snag
+                                blockedAhead = false;
+                                stuck[0] = 0.0;
+                            }
+                        } else {
+                            CONVOY_STUCK_STATE.remove(d.getUUID());
+                        }
                         if (blockedAhead) {
                             nextState = "WAITING_GATE";
                             d.setDeltaMovement(0.0, d.getDeltaMovement().y, 0.0);
@@ -2168,7 +2203,7 @@ public final class StarfallLogisticsBridge {
                             float diff = targetYaw - curYaw;
                             while (diff > 180.0f) diff -= 360.0f;
                             while (diff < -180.0f) diff += 360.0f;
-                            float maxTurn = 12.0f;
+                            float maxTurn = 22.0f;
                             float newYaw = curYaw + Math.max(-maxTurn, Math.min(maxTurn, diff));
                             double stepDist = Math.max(0.18, Math.min(0.42, tgt[3] * 0.20));
                             double nx = d.getX() + ux * stepDist;

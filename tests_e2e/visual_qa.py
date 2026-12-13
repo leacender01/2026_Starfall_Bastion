@@ -275,6 +275,13 @@ def load_cached_visual_qa_report(screenshots_dir: Path | None = None) -> dict[st
         cur_fp = compute_vqa_visual_fingerprint()
         if str(rep.get("visual_fingerprint") or "") != cur_fp:
             return None
+        try:
+            from utils import compute_build_fingerprint_info
+            rep_bfp = str(rep.get("build_fingerprint") or "")
+            if rep_bfp and rep_bfp != str(compute_build_fingerprint_info().get("build_fingerprint") or ""):
+                return None
+        except Exception:
+            pass
         manifest_path = ss_dir / CAPTURE_MANIFEST_FILENAME
         if is_file(manifest_path) and read_verified_capture_fingerprint(ss_dir) != cur_fp:
             return None

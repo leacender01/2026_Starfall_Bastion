@@ -1984,6 +1984,12 @@ function _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wa
     _placeMechBtn(_zd.x - 3, _zd.y + 1, _zd.z - 2, "south");
     _Ctrl.registerButtonTrigger(_lvl, "b1_garage_gantry", _Ctrl.KIND_B1_GANTRY_CRANE, _zd.x - 3, _zd.y + 1, _zd.z - 2);
 
+    // Container Yard S1 (turns:0, X gantry shaft 7..15, Z 8..11) & S6 (turns:3, Z gantry shaft 7..15, X 8..11)
+    if (_Ctrl.KIND_CONTAINER_GANTRY) {
+      _Ctrl.registerMechanismBox(_lvl, "s1_container_gantry", _Ctrl.KIND_CONTAINER_GANTRY, _cx - 35 + 7, _cy + 4, _cz - 83 + 8, _cx - 35 + 15, _cy + 10, _cz - 83 + 11);
+      _Ctrl.registerMechanismBox(_lvl, "s6_container_gantry", _Ctrl.KIND_CONTAINER_GANTRY, _cx - 119 + 8, _cy + 4, _cz - 13 + 7, _cx - 119 + 11, _cy + 10, _cz - 13 + 15);
+    }
+
     // B.2: Vertical Command Elevator anchored cleanly beside Zone A east wall
     let _el = (_anchors && _anchors.b2_elevator) ? _anchors.b2_elevator : { x: _cx + 12, y: _cy, z: _cz - 2 };
     _Ctrl.registerMechanismBox(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _el.x - 1, _el.y - 6, _el.z - 1, _el.x + 1, _el.y + 8, _el.z + 1);

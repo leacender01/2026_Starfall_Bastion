@@ -846,7 +846,7 @@ function _sb_clearSlotVolumeForTemplate(_sb_lvl, _cx, _cy, _cz, _box, _man) {
   if (!_sb_lvl || !Array.isArray(_box) || _box.length < 4) return;
   let _groundY = (_man && isFinite(Number(_man.ground_y))) ? Math.max(0, Math.floor(Number(_man.ground_y))) : 0;
   let _minY = _cy - Math.max(16, _groundY + 2);
-  let _subfloorY = (_groundY > 0) ? (_cy - _groundY - 2) : (_cy - 1);
+  let _subfloorY = _cy - 1;
   try {
     let _BrClr = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
     if (_BrClr && typeof _BrClr.clearVolumeSuppressDrops === "function") {
@@ -1929,7 +1929,109 @@ function _sb_cmdDirectionalPerimeter(_sb_srv, _sb_lvl, _sb_p, _sb_pl, _kind, _op
   return true;
 }
 
+var _sb_autoBuildingDoorsOpen = {};
+
+function _sb_tickAutoBuildingDoors(_sb_srv, _sb_overworld) {
+  if (!_sb_srv || !_sb_overworld) return;
+  let _nowTick = Number(_sb_srv.tickCount || 0);
+  if ((_nowTick % 4) !== 0) return;
+  let _players = _sb_srv.players;
+  let _DoorBlock = null;
+  try { _DoorBlock = _sb_cls("net.minecraft.world.level.block.DoorBlock"); } catch (_eDb) {}
+  let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+
+  let _resolveDoorBottom = function (_bx, _by, _bz) {
+    let _bid = String(_sb_overworld.getBlock(_bx, _by, _bz).id || "");
+    if (_bid === "oritech:tech_door_hinge") {
+      if (String(_sb_overworld.getBlock(_bx, _by - 1, _bz).id || "") === "oritech:tech_door") {
+        return { x: _bx, y: _by - 1, z: _bz, id: "oritech:tech_door" };
+      }
+      return null;
+    }
+    if (_bid === "oritech:tech_door") {
+      return { x: _bx, y: _by, z: _bz, id: _bid };
+    }
+    if (typeof _sb_isHandMetalDoorId === "function" && _sb_isHandMetalDoorId(_bid)) {
+      if (_DoorBlock && _Pos) {
+        try {
+          let _st = _sb_overworld.getBlockState(new _Pos(_bx, _by, _bz));
+          if (_st && _st.hasProperty(_DoorBlock.HALF)) {
+            let _half = String(_st.getValue(_DoorBlock.HALF)).toUpperCase();
+            if (_half === "UPPER") {
+              let _lowId = String(_sb_overworld.getBlock(_bx, _by - 1, _bz).id || "");
+              if (_lowId === _bid) return { x: _bx, y: _by - 1, z: _bz, id: _bid };
+              return null;
+            }
+          }
+        } catch (_eH) {}
+      }
+      return { x: _bx, y: _by, z: _bz, id: _bid };
+    }
+    return null;
+  };
+
+  let _nearAnyPlayer = function (_bx, _by, _bz, _rSq) {
+    if (!_players) return false;
+    for (let _pi = 0; _pi < _players.size(); _pi++) {
+      let _pl = _players.get(_pi);
+      if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+      let _dx = Number(_pl.x) - (_bx + 0.5);
+      let _dy = Number(_pl.y) - _by;
+      let _dz = Number(_pl.z) - (_bz + 0.5);
+      if ((_dx * _dx + _dz * _dz) <= _rSq && Math.abs(_dy) <= 2.6) return true;
+    }
+    return false;
+  };
+
+  if (_players && typeof _sb_setTechDoorPanelOpen === "function") {
+    for (let _pi = 0; _pi < _players.size(); _pi++) {
+      let _pl = _players.get(_pi);
+      if (!_pl || _pl.isSpectator() || String(_pl.level.dimension) !== "minecraft:overworld") continue;
+      let _px = Math.floor(Number(_pl.x));
+      let _py = Math.floor(Number(_pl.y));
+      let _pz = Math.floor(Number(_pl.z));
+      for (let _dx = -3; _dx <= 3; _dx++) {
+        for (let _dz = -3; _dz <= 3; _dz++) {
+          if ((_dx * _dx + _dz * _dz) > 11) continue;
+          for (let _dy = -1; _dy <= 2; _dy++) {
+            let _dInfo = _resolveDoorBottom(_px + _dx, _py + _dy, _pz + _dz);
+            if (!_dInfo) continue;
+            let _dk = _dInfo.x + "," + _dInfo.y + "," + _dInfo.z;
+            if (!_sb_autoBuildingDoorsOpen[_dk]) {
+              let _opened = _sb_setTechDoorPanelOpen(_sb_overworld, _dInfo.x, _dInfo.y, _dInfo.z, true);
+              if (_opened) {
+                _sb_srv.runCommandSilent("playsound minecraft:block.iron_door.open block @a " + _dInfo.x + " " + _dInfo.y + " " + _dInfo.z + " 0.45 1.1");
+              }
+            }
+            _sb_autoBuildingDoorsOpen[_dk] = { x: _dInfo.x, y: _dInfo.y, z: _dInfo.z, closeAt: _nowTick + 24 };
+          }
+        }
+      }
+    }
+  }
+
+  let _dKeys = Object.keys(_sb_autoBuildingDoorsOpen);
+  for (let _ki = 0; _ki < _dKeys.length; _ki++) {
+    let _k = _dKeys[_ki];
+    let _rec = _sb_autoBuildingDoorsOpen[_k];
+    if (!_rec) { delete _sb_autoBuildingDoorsOpen[_k]; continue; }
+    if (_nowTick < _rec.closeAt) continue;
+    if (_nearAnyPlayer(_rec.x, _rec.y, _rec.z, 12.25)) {
+      _rec.closeAt = _nowTick + 20;
+      continue;
+    }
+    if (typeof _sb_setTechDoorPanelOpen === "function") {
+      let _closed = _sb_setTechDoorPanelOpen(_sb_overworld, _rec.x, _rec.y, _rec.z, false);
+      if (_closed) {
+        _sb_srv.runCommandSilent("playsound minecraft:block.iron_door.close block @a " + _rec.x + " " + _rec.y + " " + _rec.z + " 0.45 0.95");
+      }
+    }
+    delete _sb_autoBuildingDoorsOpen[_k];
+  }
+}
+
 function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
+  try { _sb_tickAutoBuildingDoors(_sb_srv, _sb_overworld); } catch (_eAutoDoors) {}
   let _sb_wlv = _sb_p.getInt("sb_wall_lv");
   let _sb_glv = Math.max(1, _sb_p.getInt("sb_gate_lv"));
   if (_sb_wlv <= 0 || !_sb_overworld) return;
