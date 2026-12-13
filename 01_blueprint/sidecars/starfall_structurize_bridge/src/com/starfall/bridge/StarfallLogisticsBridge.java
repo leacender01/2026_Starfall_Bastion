@@ -1856,6 +1856,14 @@ public final class StarfallLogisticsBridge {
                 if (spdAttr != null && spdAttr.getBaseValue() < 0.39) {
                     spdAttr.setBaseValue(0.40);
                 }
+                AttributeInstance followAttr = le.getAttribute(Attributes.FOLLOW_RANGE);
+                if (followAttr != null && followAttr.getBaseValue() < 64.0) {
+                    followAttr.setBaseValue(64.0);
+                }
+                AttributeInstance stepAttr = le.getAttribute(Attributes.STEP_HEIGHT);
+                if (stepAttr != null && stepAttr.getBaseValue() < 1.1) {
+                    stepAttr.setBaseValue(1.1);
+                }
             }
             ensureConvoyTruckBody(level, existing, convoyId);
             drivePhysicalConvoyUnit(level, convoyId, targetX, y, targetZ, speed);
@@ -1887,6 +1895,14 @@ public final class StarfallLogisticsBridge {
             AttributeInstance spdAttr = le.getAttribute(Attributes.MOVEMENT_SPEED);
             if (spdAttr != null) {
                 spdAttr.setBaseValue(0.40);
+            }
+            AttributeInstance followAttr = le.getAttribute(Attributes.FOLLOW_RANGE);
+            if (followAttr != null) {
+                followAttr.setBaseValue(64.0);
+            }
+            AttributeInstance stepAttr = le.getAttribute(Attributes.STEP_HEIGHT);
+            if (stepAttr != null) {
+                stepAttr.setBaseValue(1.1);
             }
             // The humanoid is only the invisible driver/hitbox; the visible model is the truck body.
             le.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, -1, 0, false, false, false));
@@ -1922,6 +1938,7 @@ public final class StarfallLogisticsBridge {
     };
     private static final java.util.Set<Entity> CONVOY_DRIVERS = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
     private static final java.util.Map<java.util.UUID, double[]> CONVOY_STUCK_STATE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<java.util.UUID, double[]> CONVOY_TARGET_STATE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.lang.reflect.Field CONVOY_GOAL_SELECTOR_FIELD;
     private static final java.lang.reflect.Field CONVOY_TARGET_SELECTOR_FIELD;
     static {
@@ -2072,6 +2089,33 @@ public final class StarfallLogisticsBridge {
                 it.remove();
                 continue;
             }
+            if (d instanceof Mob m && d.level() instanceof ServerLevel sl) {
+                double[] tgt = CONVOY_TARGET_STATE.get(m.getUUID());
+                if (tgt != null) {
+                    double dx = tgt[0] - m.getX();
+                    double dz = tgt[2] - m.getZ();
+                    double horiz = Math.hypot(dx, dz);
+                    if (horiz > 2.5) {
+                        double step = Math.min(horiz, 12.0);
+                        double segX = m.getX() + (dx / horiz) * step;
+                        double segZ = m.getZ() + (dz / horiz) * step;
+                        double segY = resolveGroundOrRoadY(sl, (int) Math.floor(segX), (int) Math.floor(segZ), tgt[1]);
+                        double spd = Math.max(1.05, Math.min(1.85, tgt[3]));
+                        double[] st = CONVOY_STUCK_STATE.get(m.getUUID());
+                        boolean stalled = (st != null && st[2] >= 1.0);
+                        if ((tick % 5) == 0) {
+                            boolean pathDone = m.getNavigation().getPath() != null && m.getNavigation().getPath().isDone();
+                            if (!m.getNavigation().isInProgress() || pathDone) {
+                                m.getNavigation().moveTo(segX, segY, segZ, spd);
+                            }
+                        }
+                        if (stalled || !m.getNavigation().isInProgress()) {
+                            m.getLookControl().setLookAt(segX, segY + 1.0, segZ, 30.0f, 30.0f);
+                            m.getMoveControl().setWantedPosition(segX, segY, segZ, spd);
+                        }
+                    }
+                }
+            }
             float yaw = (d instanceof LivingEntity le) ? le.yBodyRot : d.getYRot();
             for (Entity pas : d.getPassengers()) {
                 if (pas != null && pas.getTags().contains(CONVOY_BODY_TAG) && Math.abs(pas.getYRot() - yaw) > 0.5f) {
@@ -2137,13 +2181,14 @@ public final class StarfallLogisticsBridge {
                 continue;
             }
             if (e instanceof Mob m) {
+                CONVOY_TARGET_STATE.put(m.getUUID(), new double[]{wx, wy, wz, speed});
                 double dx = wx - m.getX();
                 double dz = wz - m.getZ();
                 double horiz = Math.hypot(dx, dz);
                 double segX = wx;
                 double segZ = wz;
-                if (horiz > 32.0) {
-                    double scale = 32.0 / horiz;
+                if (horiz > 12.0) {
+                    double scale = 12.0 / horiz;
                     segX = m.getX() + dx * scale;
                     segZ = m.getZ() + dz * scale;
                 }
@@ -2209,6 +2254,7 @@ public final class StarfallLogisticsBridge {
         for (Entity e : toRemove) {
             CONVOY_DRIVERS.remove(e);
             CONVOY_STUCK_STATE.remove(e.getUUID());
+            CONVOY_TARGET_STATE.remove(e.getUUID());
             e.ejectPassengers();
             e.discard();
         }
