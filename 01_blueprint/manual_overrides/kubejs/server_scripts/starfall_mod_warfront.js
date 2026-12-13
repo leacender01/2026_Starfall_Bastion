@@ -1,6 +1,28 @@
 // Starfall Bastion Module: Warfront Outposts, Capture Mechanics, Military Bridges & Lane Units
 // Loaded alphabetically after starfall_bastion_core.js.
 
+var _SB_WARFRONT_DIAG = false;
+function _sb_wfDiagEnabled(_sb_srv) {
+  if (_SB_WARFRONT_DIAG || globalThis._SB_WARFRONT_DIAG === true) return true;
+  try {
+    if (_sb_srv && _sb_srv.persistentData && _sb_srv.persistentData.getBoolean("sb_diag_warfront")) return true;
+  } catch (_eWd) {}
+  return false;
+}
+globalThis._sb_setWarfrontDiag = function (_sb_srv, _enabled) {
+  let _on = Boolean(_enabled);
+  _SB_WARFRONT_DIAG = _on;
+  globalThis._SB_WARFRONT_DIAG = _on;
+  try {
+    if (_sb_srv && _sb_srv.persistentData) _sb_srv.persistentData.putBoolean("sb_diag_warfront", _on);
+  } catch (_eWdSet) {}
+  return _on;
+};
+function _sb_wfDiagLog(_sb_srv, _msg) {
+  if (!_sb_wfDiagEnabled(_sb_srv)) return;
+  try { console.info("[WarfrontDiag] " + String(_msg || "")); } catch (_eWdl) {}
+}
+
 function _sb_getWarfrontConfig(_sb_diff) {
   let _d = String(_sb_diff || "standard").toLowerCase();
   let _tbl = {
@@ -1228,18 +1250,15 @@ function _sb_prepareOutpostColumn(_mc, _dx, _dz, _n, _mp) {
   _sb_clearColumnAir(_sb_lvl, _wx, _wz, _oy, _oy + 44, _mp);
 }
 
-function _sb_finishOutpostMaterialize(_mc) {
+function _sb_finishOutpostPrep(_mc) {
   let _sb_srv = _mc.srv, _sb_lvl = _mc.lvl, _sb_p = _mc.p, _sb_op = _mc.op;
-  let _forceRebuild = _mc.forceRebuild, _opts = _mc.opts;
+  let _forceRebuild = _mc.forceRebuild;
   let _ox = _mc.ox, _oz = _mc.oz, _oy = _mc.oy;
   let _opKey = _mc.opKey, _opMan = _mc.opMan, _opRadius = _mc.opRadius;
-  let _isF = _mc.isF, _tier = _mc.tier, _isSeaOutpost = _mc.isSeaOutpost;
-  let _newFootR = _mc.newFootR, _clearR = _mc.clearR, _opGateBearings = _mc.opGateBearings;
+  let _isF = _mc.isF, _isSeaOutpost = _mc.isSeaOutpost;
   let _n = _sb_nat();
   let _mp = new _n.MBP();
-  try {
 
-  // Stamp multi-tile v2 StarCraft-style faction outpost centered accurately via center_rel
   if (_forceRebuild && typeof _sb_relocateNpcsBeforeBuild === "function") {
     try {
       _sb_relocateNpcsBeforeBuild(_sb_lvl, _ox - _opRadius - 2, _oy - 4, _oz - _opRadius - 2, _ox + _opRadius + 2, _oy + 28, _oz + _opRadius + 2, { x: _ox + 0.5, y: _oy + 1.5, z: _oz + 0.5 });
@@ -1247,6 +1266,8 @@ function _sb_finishOutpostMaterialize(_mc) {
   }
   let _opHalfX = (_opMan && Array.isArray(_opMan.center_rel)) ? Math.floor(Number(_opMan.center_rel[0])) : ((_opMan && Array.isArray(_opMan.size)) ? Math.floor(Number(_opMan.size[0]) / 2) : 14);
   let _opHalfZ = (_opMan && Array.isArray(_opMan.center_rel)) ? Math.floor(Number(_opMan.center_rel[2])) : ((_opMan && Array.isArray(_opMan.size)) ? Math.floor(Number(_opMan.size[2]) / 2) : 14);
+  _mc.opHalfX = _opHalfX;
+  _mc.opHalfZ = _opHalfZ;
   if (_forceRebuild && (_opHalfX > _opRadius || _opHalfZ > _opRadius)) {
     let _clrBeX = Math.max(_opHalfX, _opRadius);
     let _clrBeZ = Math.max(_opHalfZ, _opRadius);
@@ -1282,16 +1303,50 @@ function _sb_finishOutpostMaterialize(_mc) {
       }
     }
   }
-  if (typeof _sb_placeArchTemplate === "function") {
-    let _placedTpl = _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _opKey, _ox - _opHalfX, _oy - 1, _oz - _opHalfZ, "none", "outpost_" + _sb_op.idx, false);
-    if (!_placedTpl) {
-      let _fbKey = _isF ? "outposts/friendly_universal_t1" : "outposts/enemy_universal_t1";
-      let _fbMan = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_fbKey] : null;
-      let _fbHx = (_fbMan && Array.isArray(_fbMan.center_rel)) ? Math.floor(Number(_fbMan.center_rel[0])) : 24;
-      let _fbHz = (_fbMan && Array.isArray(_fbMan.center_rel)) ? Math.floor(Number(_fbMan.center_rel[2])) : 24;
-      _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _fbKey, _ox - _fbHx, _oy - 1, _oz - _fbHz, "none", "outpost_" + _sb_op.idx, false);
-    }
+  let _useKey = _opKey;
+  let _useMan = _opMan;
+  if (!_useMan || !Array.isArray(_useMan.tiles) || _useMan.tiles.length === 0) {
+    _useKey = _isF ? "outposts/friendly_universal_t1" : "outposts/enemy_universal_t1";
+    _useMan = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_useKey] : null;
   }
+  let _useHx = (_useMan && Array.isArray(_useMan.center_rel)) ? Math.floor(Number(_useMan.center_rel[0])) : _opHalfX;
+  let _useHz = (_useMan && Array.isArray(_useMan.center_rel)) ? Math.floor(Number(_useMan.center_rel[2])) : _opHalfZ;
+  _mc.stampKey = _useKey;
+  _mc.stampMan = _useMan;
+  _mc.stampHx = _useHx;
+  _mc.stampHz = _useHz;
+  _mc.stampTiles = (_useMan && Array.isArray(_useMan.tiles)) ? _useMan.tiles.length : 0;
+}
+
+function _sb_finishOutpostStampTile(_mc, _tileIdx, _runDeco) {
+  let _sb_srv = _mc.srv, _sb_lvl = _mc.lvl, _sb_p = _mc.p, _sb_op = _mc.op;
+  let _ox = _mc.ox, _oz = _mc.oz, _oy = _mc.oy;
+  let _useKey = _mc.stampKey;
+  let _useHx = _mc.stampHx, _useHz = _mc.stampHz;
+  let _totalTiles = _mc.stampTiles || 0;
+  if (_totalTiles <= 0 || _tileIdx < 0 || _tileIdx >= _totalTiles) return false;
+  if (typeof _sb_placeArchTemplateTile === "function") {
+    _sb_placeArchTemplateTile(_sb_srv, _sb_lvl, _sb_p, _useKey, _ox - _useHx, _oy - 1, _oz - _useHz, "none", _tileIdx);
+    if (_runDeco && typeof _sb_finishArchTemplateDeco === "function") {
+      _sb_finishArchTemplateDeco(_sb_lvl, _sb_p, _useKey, _ox - _useHx, _oy - 1, _oz - _useHz, "none", "outpost_" + _sb_op.idx);
+    }
+    return true;
+  } else if (_tileIdx === 0 && typeof _sb_placeArchTemplate === "function") {
+    _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _useKey, _ox - _useHx, _oy - 1, _oz - _useHz, "none", "outpost_" + _sb_op.idx, false);
+    return true;
+  }
+  return false;
+}
+
+function _sb_finishOutpostApronAndDepots(_mc) {
+  let _sb_srv = _mc.srv, _sb_lvl = _mc.lvl, _sb_p = _mc.p, _sb_op = _mc.op;
+  let _ox = _mc.ox, _oz = _mc.oz, _oy = _mc.oy;
+  let _opRadius = _mc.opRadius, _isF = _mc.isF, _tier = _mc.tier, _isSeaOutpost = _mc.isSeaOutpost;
+  let _newFootR = _mc.newFootR, _clearR = _mc.clearR, _opGateBearings = _mc.opGateBearings;
+  let _opHalfX = _mc.opHalfX, _opHalfZ = _mc.opHalfZ;
+  let _n = _sb_nat();
+  let _mp = new _n.MBP();
+
   try {
     _sb_applyOutpostCreepGradient(_sb_lvl, _sb_p, _sb_op, _oy, _opRadius, !_isF);
   } catch (_eCreepGrad) {}
@@ -1342,14 +1397,12 @@ function _sb_finishOutpostMaterialize(_mc) {
   _sb_setBlockSuppressDrops(_sb_lvl, _ox, _oy + 1, _oz, _isF ? "minecraft:emerald_block" : "minecraft:redstone_block", "minecraft:iron_block");
   _sb_placePoiChest(_sb_srv, _sb_lvl, _ox + 4, _oy, _oz - 4, "south", _isF ? "starfall_bastion:chests/poi_t2_armory" : "starfall_bastion:chests/poi_t2_airlift");
 
-  // Clean gate threshold flares aligned to edge bearings (dry land only)
   if (!_isSeaOutpost) {
     _sb_buildCircularOutpostGateFlares(_sb_lvl, _sb_p, _sb_op, _oy, _opRadius);
   }
   _sb_p.putInt("sb_wf_built_r_" + _sb_op.idx, _newFootR);
   _sb_purgeOutpostItemDrops(_sb_lvl, _ox, _oy, _oz, _clearR + 4);
 
-  // Restore unlocked bay pads on re-materialization
   if (_isF && _tier >= 1) {
     let _ammoLv = Math.max(0, Math.min(3, _sb_p.getInt("sb_wf_ammo_lv_" + _sb_op.idx)));
     if (_ammoLv >= 1 && typeof _sb_buildOutpostAmmoDepot === "function") {
@@ -1364,6 +1417,13 @@ function _sb_finishOutpostMaterialize(_mc) {
       _sb_buildOutpostResupplyDepot(_sb_lvl, _ox, _oy, _oz, _resLv);
     }
   }
+}
+
+function _sb_finishOutpostGarrisonAndMeta(_mc) {
+  let _sb_srv = _mc.srv, _sb_lvl = _mc.lvl, _sb_p = _mc.p, _sb_op = _mc.op;
+  let _ox = _mc.ox, _oz = _mc.oz, _oy = _mc.oy;
+  let _opKey = _mc.opKey, _opRadius = _mc.opRadius;
+  let _isF = _mc.isF, _tier = _mc.tier;
 
   if (_isF && _tier >= 1) {
     let _tlvF = _sb_getTroopLevel(_sb_p);
@@ -1401,7 +1461,6 @@ function _sb_finishOutpostMaterialize(_mc) {
         _spawnedManifestEnemy = Number(_sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _opKey, _ox, _oy - 1, _oz, "enemy_outpost", "op_" + _sb_op.idx, _sb_op) || 0);
       } catch (_eEpNpc) {}
     }
-    // Ensure standing tactical enemy garrison inside & around enemy outposts so outposts actively defend against attackers
     let _AABBop = _sb_cls("net.minecraft.world.phys.AABB");
     let _CompOp = _sb_cls("net.minecraft.network.chat.Component");
     let _AttrOp = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
@@ -1466,6 +1525,14 @@ function _sb_finishOutpostMaterialize(_mc) {
       }
     } catch (_eOpLay) {}
   }
+}
+
+function _sb_finishOutpostHooksAndRoads(_mc) {
+  let _sb_srv = _mc.srv, _sb_lvl = _mc.lvl, _sb_p = _mc.p, _sb_op = _mc.op;
+  let _forceRebuild = _mc.forceRebuild, _opts = _mc.opts;
+  let _ox = _mc.ox, _oz = _mc.oz, _oy = _mc.oy;
+  let _opRadius = _mc.opRadius, _tier = _mc.tier, _clearR = _mc.clearR;
+
   _sb_onWarfrontOutpostMaterialized(_sb_srv, _sb_lvl, _sb_p, _sb_op, _oy, _forceRebuild ? "rebuild" : "materialize");
   if (typeof _SB_HOOKS === "object" && _SB_HOOKS && Array.isArray(_SB_HOOKS.postOutpostBuild)) {
     for (let _hOp = 0; _hOp < _SB_HOOKS.postOutpostBuild.length; _hOp++) {
@@ -1526,7 +1593,20 @@ function _sb_finishOutpostMaterialize(_mc) {
       _sb_purgeOutpostItemDrops(_sb_lvl, _ox, _oy, _oz, Math.max(44, _clearR + 8));
     }
   }
-  return _oy;
+}
+
+function _sb_finishOutpostMaterialize(_mc) {
+  let _sb_srv = _mc.srv;
+  try {
+    _sb_finishOutpostPrep(_mc);
+    let _totalTiles = _mc.stampTiles || 0;
+    for (let _ti = 0; _ti < _totalTiles; _ti++) {
+      _sb_finishOutpostStampTile(_mc, _ti, _ti === (_totalTiles - 1));
+    }
+    _sb_finishOutpostApronAndDepots(_mc);
+    _sb_finishOutpostGarrisonAndMeta(_mc);
+    _sb_finishOutpostHooksAndRoads(_mc);
+    return _mc.oy;
   } finally {
     if (_mc.tempFlBoxOp && _sb_srv) {
       try {
@@ -1565,6 +1645,7 @@ function _sb_stepOutpostMaterializeSliced(_sb_srv, _sb_lvl, _sb_p, _sb_op, _prep
     _prep.opIdx = _sb_op.idx;
     _prep.stage = "load";
     _prep.flBox = { x0: _ox - _flPad0, z0: _oz - _flPad0, x1: _ox + _flPad0, z1: _oz + _flPad0 };
+    _prep.flPad = _flPad0;
     _prep.flAdded = false;
     _prep.cMinX = (_ox - _flPad0) >> 4;
     _prep.cMaxX = (_ox + _flPad0) >> 4;
@@ -1573,27 +1654,34 @@ function _sb_stepOutpostMaterializeSliced(_sb_srv, _sb_lvl, _sb_p, _sb_op, _prep
     _prep.cx = _prep.cMinX;
     _prep.cz = _prep.cMinZ;
     _prep.mc = null;
+    _prep.tileIdx = 0;
   }
   if (_prep.stage === "load") {
-    if (!_prep.flAdded && _sb_srv) {
-      try {
-        _sb_srv.runCommandSilent("forceload add " + _prep.flBox.x0 + " " + _prep.flBox.z0 + " " + _prep.flBox.x1 + " " + _prep.flBox.z1);
-      } catch (_eFlS) {}
-      _prep.flAdded = true;
-      return false;
-    }
-    let _PosS = _sb_cls("net.minecraft.core.BlockPos");
-    while (_prep.cx <= _prep.cMaxX) {
-      while (_prep.cz <= _prep.cMaxZ) {
-        let _wpx = _prep.cx * 16 + 8, _wpz = _prep.cz * 16 + 8;
-        if (!_PosS || !_sb_lvl.isLoaded(new _PosS(_wpx, 64, _wpz))) {
-          try { if (typeof _sb_lvl.getChunk === "function") _sb_lvl.getChunk(_prep.cx, _prep.cz); } catch (_eChS) {}
-        }
-        _prep.cz++;
-        if ((Date.now() - _t0) >= _budget) return false;
+    let _alreadyLoaded = _sb_isOutpostFootprintLoaded(_sb_lvl, _ox, _oz, _prep.flPad || 40);
+    if (!_alreadyLoaded) {
+      if (!_prep.flAdded && _sb_srv) {
+        try {
+          _sb_srv.runCommandSilent("forceload add " + _prep.flBox.x0 + " " + _prep.flBox.z0 + " " + _prep.flBox.x1 + " " + _prep.flBox.z1);
+        } catch (_eFlS) {}
+        _prep.flAdded = true;
+        _sb_wfDiagLog(_sb_srv, "op=" + _sb_op.idx + " stage=load added_forceload=true box=" + _prep.flBox.x0 + "," + _prep.flBox.z0 + ".." + _prep.flBox.x1 + "," + _prep.flBox.z1);
+        return false;
       }
-      _prep.cx++;
-      _prep.cz = _prep.cMinZ;
+      let _PosS = _sb_cls("net.minecraft.core.BlockPos");
+      while (_prep.cx <= _prep.cMaxX) {
+        while (_prep.cz <= _prep.cMaxZ) {
+          let _wpx = _prep.cx * 16 + 8, _wpz = _prep.cz * 16 + 8;
+          if (!_PosS || !_sb_lvl.isLoaded(new _PosS(_wpx, 64, _wpz))) {
+            try { if (typeof _sb_lvl.getChunk === "function") _sb_lvl.getChunk(_prep.cx, _prep.cz); } catch (_eChS) {}
+          }
+          _prep.cz++;
+          if ((Date.now() - _t0) >= _budget) return false;
+        }
+        _prep.cx++;
+        _prep.cz = _prep.cMinZ;
+      }
+    } else {
+      _sb_wfDiagLog(_sb_srv, "op=" + _sb_op.idx + " stage=load footprint_already_loaded skip_forceload");
     }
     let _mOpts = { skipChunkLoad: true, deferRoadResync: !(_opts && _opts.deferRoadResync === false) };
     _prep.mc = _sb_beginOutpostMaterialize(_sb_srv, _sb_lvl, _sb_p, _sb_op, Boolean(_opts && _opts.forceRebuild), _mOpts);
@@ -1624,11 +1712,43 @@ function _sb_stepOutpostMaterializeSliced(_sb_srv, _sb_lvl, _sb_p, _sb_op, _prep
       _prep.dx++;
       _prep.dz = -_rm;
     }
-    _prep.stage = "finish";
+    _prep.stage = "finish_prep";
+    _sb_wfDiagLog(_sb_srv, "op=" + _sb_op.idx + " stage=cols_done ms=" + (Date.now() - _t0));
+    return false;
+  }
+  if (_prep.stage === "finish_prep") {
+    _sb_finishOutpostPrep(_prep.mc);
+    _prep.tileIdx = 0;
+    _prep.stage = (_prep.mc.stampTiles > 0) ? "finish_tile" : "finish_apron";
+    _sb_wfDiagLog(_sb_srv, "op=" + _sb_op.idx + " stage=finish_prep tiles=" + (_prep.mc.stampTiles || 0) + " ms=" + (Date.now() - _t0));
+    return false;
+  }
+  if (_prep.stage === "finish_tile") {
+    let _totalTiles = _prep.mc.stampTiles || 0;
+    let _ti = _prep.tileIdx || 0;
+    _sb_finishOutpostStampTile(_prep.mc, _ti, _ti >= (_totalTiles - 1));
+    _prep.tileIdx = _ti + 1;
+    if (_prep.tileIdx >= _totalTiles) {
+      _prep.stage = "finish_apron";
+    }
+    _sb_wfDiagLog(_sb_srv, "op=" + _sb_op.idx + " stage=finish_tile idx=" + _ti + "/" + _totalTiles + " ms=" + (Date.now() - _t0));
+    return false;
+  }
+  if (_prep.stage === "finish_apron") {
+    _sb_finishOutpostApronAndDepots(_prep.mc);
+    _prep.stage = "finish_garrison";
+    _sb_wfDiagLog(_sb_srv, "op=" + _sb_op.idx + " stage=finish_apron ms=" + (Date.now() - _t0));
+    return false;
+  }
+  if (_prep.stage === "finish_garrison") {
+    _sb_finishOutpostGarrisonAndMeta(_prep.mc);
+    _prep.stage = "finish_hooks";
+    _sb_wfDiagLog(_sb_srv, "op=" + _sb_op.idx + " stage=finish_garrison ms=" + (Date.now() - _t0));
     return false;
   }
   try {
-    _sb_finishOutpostMaterialize(_prep.mc);
+    _sb_finishOutpostHooksAndRoads(_prep.mc);
+    _sb_wfDiagLog(_sb_srv, "op=" + _sb_op.idx + " stage=finish_hooks ms=" + (Date.now() - _t0));
   } finally {
     if (_prep.flAdded && _sb_srv) {
       try { _sb_srv.runCommandSilent("forceload remove " + _prep.flBox.x0 + " " + _prep.flBox.z0 + " " + _prep.flBox.x1 + " " + _prep.flBox.z1); } catch (_eRmS2) {}
@@ -1636,6 +1756,7 @@ function _sb_stepOutpostMaterializeSliced(_sb_srv, _sb_lvl, _sb_p, _sb_op, _prep
     _prep.stage = null;
     _prep.mc = null;
     _prep.flAdded = false;
+    _prep.tileIdx = 0;
   }
   return true;
 }
@@ -2506,7 +2627,7 @@ function _sb_wfTickCaptureMaterializeQueue(_srv, _lvl) {
     _SB_WF_CAPTURE_MAT_QUEUE.shift();
     return false;
   }
-  let _done = _sb_stepOutpostMaterializeSliced(_srv, _lvl, _p, _item.op, _item.prep, 18, { forceRebuild: true, deferRoadResync: false });
+  let _done = _sb_stepOutpostMaterializeSliced(_srv, _lvl, _p, _item.op, _item.prep, 18, { forceRebuild: true, deferRoadResync: true });
   if (_done) {
     let _capRad = _sb_getOutpostFootprintRadius(_p, _item.op, null);
     if (typeof _sb_resyncRoadsForEndpoint === "function") {

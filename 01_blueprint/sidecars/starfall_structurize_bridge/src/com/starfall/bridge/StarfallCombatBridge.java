@@ -1392,7 +1392,7 @@ public final class StarfallCombatBridge {
         String eid = key.toString();
         if (!"easy_npc:humanoid".equals(eid) && !"easy_npc:humanoid_slim".equals(eid)) return false;
         Set<String> tags = mob.getTags();
-        if (tags.contains("sb_convoy_unit")) return false;
+        if (tags.contains("sb_convoy_unit") || tags.contains("sb_convoy_driver")) return false;
         return tags.contains(TAG_TACTICAL_AI)
                 || tags.contains("sb_lane_friendly")
                 || tags.contains("sb_lane_enemy")

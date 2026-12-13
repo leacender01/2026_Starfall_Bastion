@@ -2160,6 +2160,7 @@ public class StarfallStructurizeBridge {
         if (level == null) return 0;
         net.minecraft.world.level.block.Block waterWheelBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:water_wheel"));
         net.minecraft.world.level.block.Block motorBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:creative_motor"));
+        net.minecraft.world.level.block.Block redstoneLinkBlk = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:redstone_link"));
         BlockState air = Blocks.AIR.defaultBlockState();
 
         int minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
@@ -2178,7 +2179,7 @@ public class StarfallStructurizeBridge {
                 for (int y = minY; y <= maxY; y++) {
                     mp.set(x, y, z);
                     BlockState st = level.getBlockState(mp);
-                    if (st.getBlock() == Blocks.WATER) {
+                    if (st.getBlock() == Blocks.WATER || (redstoneLinkBlk != Blocks.AIR && st.getBlock() == redstoneLinkBlk)) {
                         level.setBlock(mp, air, 50);
                     } else if (st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
                             && Boolean.TRUE.equals(st.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED))) {

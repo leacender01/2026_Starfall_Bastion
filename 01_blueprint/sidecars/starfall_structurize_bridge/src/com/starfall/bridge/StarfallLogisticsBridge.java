@@ -1827,6 +1827,86 @@ public final class StarfallLogisticsBridge {
     // Physical Escort Convoy Unit Management (armed_escort mode)
     // ---------------------------------------------------------------------
 
+    private static volatile boolean CONVOY_DIAG_ENABLED = false;
+    private static final java.util.Map<java.util.UUID, String> CONVOY_DIAG_STATE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static boolean isConvoyDiagEnabled() {
+        return CONVOY_DIAG_ENABLED;
+    }
+
+    public static String convoyDebugCommand(ServerPlayer pl, String mode) {
+        String m = (mode == null) ? "once" : mode.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("on".equals(m)) {
+            CONVOY_DIAG_ENABLED = true;
+            String msg = "§a[ConvoyDiag] §f車隊即時遙測日誌已 §a開啟§f（每 2 秒及狀態切換時寫入 latest.log）。";
+            if (pl != null) pl.sendSystemMessage(Component.literal(msg));
+            LOGGER.info("[ConvoyDiag] Telemetry ENABLED by {}", pl != null ? pl.getName().getString() : "console");
+        } else if ("off".equals(m)) {
+            CONVOY_DIAG_ENABLED = false;
+            String msg = "§e[ConvoyDiag] §f車隊即時遙測日誌已 §c關閉§f。";
+            if (pl != null) pl.sendSystemMessage(Component.literal(msg));
+            LOGGER.info("[ConvoyDiag] Telemetry DISABLED by {}", pl != null ? pl.getName().getString() : "console");
+            return msg;
+        }
+        StringBuilder sb = new StringBuilder();
+        int count = 0;
+        for (Entity d : CONVOY_DRIVERS) {
+            if (d == null || !d.isAlive() || d.isRemoved()) continue;
+            count++;
+            String cid = "?";
+            for (String tg : d.getTags()) {
+                if (tg.startsWith("sb_convoy_id_")) {
+                    cid = tg.substring("sb_convoy_id_".length());
+                    break;
+                }
+            }
+            double[] tgt = CONVOY_TARGET_STATE.get(d.getUUID());
+            String st = CONVOY_DIAG_STATE.getOrDefault(d.getUUID(), "INIT");
+            String typeId = BuiltInRegistries.ENTITY_TYPE.getKey(d.getType()).toString();
+            String tgtStr = (tgt != null)
+                    ? String.format(java.util.Locale.ROOT, "(%.1f, %.1f, %.1f) spd=%.2f", tgt[0], tgt[1], tgt[2], tgt[3])
+                    : "none";
+            double dist = (tgt != null) ? Math.hypot(tgt[0] - d.getX(), tgt[2] - d.getZ()) : -1.0;
+            String line = String.format(
+                    java.util.Locale.ROOT,
+                    "[ConvoyDiag] #%s [%s] pos=(%.1f, %.1f, %.1f) yaw=%.1f tgt=%s dist=%.1f state=%s pas=%d",
+                    cid, typeId, d.getX(), d.getY(), d.getZ(), d.getYRot(), tgtStr, dist, st, d.getPassengers().size()
+            );
+            LOGGER.info(line);
+            if (pl != null) {
+                pl.sendSystemMessage(Component.literal("§b" + line));
+            }
+            if (sb.length() > 0) sb.append("\n");
+            sb.append(line);
+        }
+        if (count == 0) {
+            String empty = "[ConvoyDiag] 目前沒有活躍的實體車隊（CONVOY_DRIVERS=0）。";
+            LOGGER.info(empty);
+            if (pl != null) pl.sendSystemMessage(Component.literal("§e" + empty));
+            return empty;
+        }
+        return sb.toString();
+    }
+
+    public static boolean pausePhysicalConvoyUnit(ServerLevel level, String convoyId) {
+        if (level == null || level.isClientSide() || convoyId == null || convoyId.isEmpty()) return false;
+        String idTag = "sb_convoy_id_" + convoyId;
+        boolean pausedAny = false;
+        for (Entity e : level.getAllEntities()) {
+            if (e == null || !e.isAlive() || !e.getTags().contains("sb_convoy_unit") || !e.getTags().contains(idTag)) {
+                continue;
+            }
+            double[] tgt = CONVOY_TARGET_STATE.get(e.getUUID());
+            if (tgt != null) {
+                tgt[3] = 0.0;
+            }
+            e.setDeltaMovement(0.0, e.getDeltaMovement().y, 0.0);
+            CONVOY_DIAG_STATE.put(e.getUUID(), "HALTED_SOS");
+            pausedAny = true;
+        }
+        return pausedAny;
+    }
+
     public static Entity spawnOrSyncPhysicalConvoyUnit(
             ServerLevel level,
             String convoyId,
@@ -1842,6 +1922,9 @@ public final class StarfallLogisticsBridge {
         Entity existing = null;
         for (Entity e : level.getAllEntities()) {
             if (e != null && e.isAlive() && e.getTags().contains("sb_convoy_unit") && e.getTags().contains(idTag)) {
+                if (e instanceof VehicleEntity ve && ve.isWreck()) {
+                    continue;
+                }
                 existing = e;
                 break;
             }
@@ -1850,20 +1933,6 @@ public final class StarfallLogisticsBridge {
             existing.removeTag("sb_tactical_ai");
             if (existing instanceof Mob m) {
                 clearConvoyMobGoals(m);
-            }
-            if (existing instanceof LivingEntity le) {
-                AttributeInstance spdAttr = le.getAttribute(Attributes.MOVEMENT_SPEED);
-                if (spdAttr != null && spdAttr.getBaseValue() < 0.39) {
-                    spdAttr.setBaseValue(0.40);
-                }
-                AttributeInstance followAttr = le.getAttribute(Attributes.FOLLOW_RANGE);
-                if (followAttr != null && followAttr.getBaseValue() < 64.0) {
-                    followAttr.setBaseValue(64.0);
-                }
-                AttributeInstance stepAttr = le.getAttribute(Attributes.STEP_HEIGHT);
-                if (stepAttr != null && stepAttr.getBaseValue() < 1.1) {
-                    stepAttr.setBaseValue(1.1);
-                }
             }
             ensureConvoyTruckBody(level, existing, convoyId);
             drivePhysicalConvoyUnit(level, convoyId, targetX, y, targetZ, speed);
@@ -1875,7 +1944,10 @@ public final class StarfallLogisticsBridge {
         }
         int resolvedY = resolveGroundOrRoadY(level, spawnPos.getX(), spawnPos.getZ(), y);
         spawnPos = new BlockPos(spawnPos.getX(), resolvedY, spawnPos.getZ());
-        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("easy_npc:humanoid"));
+        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("superbwarfare:sodayo_pick_up_hmg"));
+        if (type == null || type == EntityType.PIG) {
+            type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("superbwarfare:truck"));
+        }
         if (type == null || type == EntityType.PIG) {
             type = EntityType.IRON_GOLEM;
         }
@@ -1891,27 +1963,14 @@ public final class StarfallLogisticsBridge {
             m.setPersistenceRequired();
             clearConvoyMobGoals(m);
         }
-        if (created instanceof LivingEntity le) {
-            AttributeInstance spdAttr = le.getAttribute(Attributes.MOVEMENT_SPEED);
-            if (spdAttr != null) {
-                spdAttr.setBaseValue(0.40);
-            }
-            AttributeInstance followAttr = le.getAttribute(Attributes.FOLLOW_RANGE);
-            if (followAttr != null) {
-                followAttr.setBaseValue(64.0);
-            }
-            AttributeInstance stepAttr = le.getAttribute(Attributes.STEP_HEIGHT);
-            if (stepAttr != null) {
-                stepAttr.setBaseValue(1.1);
-            }
-            // The humanoid is only the invisible driver/hitbox; the visible model is the truck body.
-            le.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, -1, 0, false, false, false));
-        }
-        created.setInvisible(true);
-        created.setCustomNameVisible(false);
         level.addFreshEntity(created);
         ensureConvoyTruckBody(level, created, convoyId);
         drivePhysicalConvoyUnit(level, convoyId, targetX, spawnPos.getY(), targetZ, speed);
+        if (CONVOY_DIAG_ENABLED) {
+            LOGGER.info("[ConvoyDiag] Spawned convoy #{} type={} at ({}, {}, {}) -> target=({}, {})",
+                    convoyId, BuiltInRegistries.ENTITY_TYPE.getKey(created.getType()),
+                    spawnPos.getX() + 0.5, spawnPos.getY(), spawnPos.getZ() + 0.5, targetX, targetZ);
+        }
         return created;
     }
 
@@ -1980,7 +2039,7 @@ public final class StarfallLogisticsBridge {
     }
 
     public static int convoyTruckPartCount() {
-        return CONVOY_TRUCK_PARTS.length + 1; // + floating name label
+        return 1; // 1 invisible sb_convoy_driver seated on real SuperbWarfare pickup truck
     }
 
     private static ListTag floatList(double... v) {
@@ -2006,121 +2065,145 @@ public final class StarfallLogisticsBridge {
         return n;
     }
 
-    public static int ensureConvoyTruckBody(ServerLevel level, Entity driver, String convoyId) {
-        if (level == null || driver == null || !driver.isAlive()) return 0;
-        CONVOY_DRIVERS.add(driver);
-        if (driver instanceof LivingEntity le && !le.hasEffect(MobEffects.INVISIBILITY)) {
-            le.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, -1, 0, false, false, false));
-        }
-        driver.setInvisible(true);
-        int have = countConvoyBodyParts(driver);
-        if (have >= convoyTruckPartCount()) return have;
-        // Partial body (e.g. a part got killed by /kill or cleanup): rebuild cleanly.
-        for (Entity pas : new ArrayList<>(driver.getPassengers())) {
+    public static int ensureConvoyTruckBody(ServerLevel level, Entity vehicle, String convoyId) {
+        if (level == null || vehicle == null || !vehicle.isAlive()) return 0;
+        CONVOY_DRIVERS.add(vehicle);
+        // Clean up any legacy block_display/text_display shell parts.
+        for (Entity pas : new ArrayList<>(vehicle.getPassengers())) {
             if (pas != null && pas.getTags().contains(CONVOY_BODY_TAG)) {
                 pas.stopRiding();
                 pas.discard();
             }
         }
-        String idTag = "sb_convoy_id_" + convoyId;
-        float yaw = (driver instanceof LivingEntity le2) ? le2.yBodyRot : driver.getYRot();
-        int made = 0;
-        double rideH = -1.8;
-        for (int i = 0; i <= CONVOY_TRUCK_PARTS.length; i++) {
-            CompoundTag tag = new CompoundTag();
-            boolean label = (i == CONVOY_TRUCK_PARTS.length);
-            if (label) {
-                tag.putString("id", "minecraft:text_display");
-                tag.putString("text", Component.Serializer.toJson(Component.literal("§b[武裝補給車隊 #" + convoyId + "]"), level.registryAccess()));
-                tag.putString("billboard", "center");
-                tag.putInt("background", 0x40000000);
-                tag.put("transformation", displayTransform(0, 3.3 + rideH, 0, 1, 1, 1));
-            } else {
-                Object[] p = CONVOY_TRUCK_PARTS[i];
-                double cx = (Double) p[1], y0 = (Double) p[2], cz = (Double) p[3];
-                double sx = (Double) p[4], sy = (Double) p[5], sz = (Double) p[6];
-                tag.putString("id", "minecraft:block_display");
-                CompoundTag bs = new CompoundTag();
-                bs.putString("Name", (String) p[0]);
-                tag.put("block_state", bs);
-                tag.put("transformation", displayTransform(cx - sx / 2.0, y0 + rideH, cz - sz / 2.0, sx, sy, sz));
-            }
-            tag.putFloat("view_range", 2.0f);
-            ListTag tags = new ListTag();
-            tags.add(StringTag.valueOf(CONVOY_BODY_TAG));
-            tags.add(StringTag.valueOf(idTag));
-            tag.put("Tags", tags);
-            Entity disp = EntityType.create(tag, level).orElse(null);
-            if (disp == null) continue;
-            if (i == 0) {
-                // Calibrate: shift every part down by the driver's passenger attachment height.
-                double att = driver.getPassengerRidingPosition(disp).y - driver.getY();
-                if (Double.isFinite(att) && att > 0.2 && att < 4.0) {
-                    rideH = -att;
-                    Object[] p = CONVOY_TRUCK_PARTS[0];
-                    disp = null;
-                    tag.put("transformation", displayTransform((Double) p[1] - (Double) p[4] / 2.0, (Double) p[2] + rideH, (Double) p[3] - (Double) p[6] / 2.0, (Double) p[4], (Double) p[5], (Double) p[6]));
-                    disp = EntityType.create(tag, level).orElse(null);
-                    if (disp == null) continue;
+        // Reserve Seat 0 (driver seat) with an invisible, silent, invulnerable AI driver so
+        // players who right-click the pickup automatically board passenger/HMG seats (Seat 1+).
+        if (vehicle instanceof VehicleEntity) {
+            boolean hasDriver = false;
+            for (Entity pas : vehicle.getPassengers()) {
+                if (pas != null && pas.isAlive() && pas.getTags().contains("sb_convoy_driver")) {
+                    hasDriver = true;
+                    break;
                 }
             }
-            disp.moveTo(driver.getX(), driver.getY(), driver.getZ(), yaw, 0.0f);
-            level.addFreshEntity(disp);
-            if (disp.startRiding(driver, true)) {
-                made++;
-            } else {
-                disp.discard();
+            if (!hasDriver) {
+                EntityType<?> drvType = EntityType.VILLAGER;
+                Entity drv = drvType.create(level, null, vehicle.blockPosition(), MobSpawnType.EVENT, false, false);
+                if (drv != null) {
+                    drv.moveTo(vehicle.getX(), vehicle.getY(), vehicle.getZ(), vehicle.getYRot(), 0.0f);
+                    drv.addTag("sb_convoy_driver");
+                    drv.addTag("sb_convoy_id_" + convoyId);
+                    drv.addTag("sb_friendly_npc");
+                    drv.setInvulnerable(true);
+                    drv.setSilent(true);
+                    drv.setInvisible(true);
+                    if (drv instanceof Mob dm) {
+                        dm.setNoAi(true);
+                        dm.setPersistenceRequired();
+                    }
+                    if (drv instanceof LivingEntity dle) {
+                        dle.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, -1, 0, false, false, false));
+                    }
+                    level.addFreshEntity(drv);
+                    if (!drv.startRiding(vehicle, true)) {
+                        drv.discard();
+                    }
+                }
             }
         }
-        return made;
+        return 1;
     }
 
-    /** Per-tick: turn the truck body with the driver and clean up orphaned body parts. */
+    /** Per-tick: deterministic waypoint kinematics for convoy vehicles + [ConvoyDiag] telemetry. */
     private static void tickConvoyTruckBodies(MinecraftServer srv, int tick) {
         java.util.Iterator<Entity> it = CONVOY_DRIVERS.iterator();
         while (it.hasNext()) {
             Entity d = it.next();
-            if (d == null || d.isRemoved() || !d.isAlive()) {
+            boolean wrecked = (d instanceof VehicleEntity ve && ve.isWreck());
+            if (d == null || d.isRemoved() || !d.isAlive() || wrecked) {
                 if (d != null) {
                     for (Entity pas : new ArrayList<>(d.getPassengers())) {
-                        if (pas != null && pas.getTags().contains(CONVOY_BODY_TAG)) pas.discard();
+                        if (pas != null && (pas.getTags().contains(CONVOY_BODY_TAG) || pas.getTags().contains("sb_convoy_driver"))) {
+                            pas.stopRiding();
+                            pas.discard();
+                        }
                     }
+                    CONVOY_TARGET_STATE.remove(d.getUUID());
+                    CONVOY_STUCK_STATE.remove(d.getUUID());
+                    CONVOY_DIAG_STATE.remove(d.getUUID());
                 }
                 it.remove();
                 continue;
             }
-            if (d instanceof Mob m && d.level() instanceof ServerLevel sl) {
-                double[] tgt = CONVOY_TARGET_STATE.get(m.getUUID());
-                if (tgt != null) {
-                    double dx = tgt[0] - m.getX();
-                    double dz = tgt[2] - m.getZ();
+            if (d.level() instanceof ServerLevel sl && sl.isLoaded(d.blockPosition())) {
+                double[] tgt = CONVOY_TARGET_STATE.get(d.getUUID());
+                String prevState = CONVOY_DIAG_STATE.getOrDefault(d.getUUID(), "INIT");
+                String nextState = prevState;
+                if (tgt == null) {
+                    nextState = "NO_TARGET";
+                } else if (tgt[3] <= 0.01) {
+                    nextState = "HALTED_SOS";
+                    d.setDeltaMovement(0.0, d.getDeltaMovement().y, 0.0);
+                } else {
+                    double dx = tgt[0] - d.getX();
+                    double dz = tgt[2] - d.getZ();
                     double horiz = Math.hypot(dx, dz);
-                    if (horiz > 2.5) {
-                        double step = Math.min(horiz, 12.0);
-                        double segX = m.getX() + (dx / horiz) * step;
-                        double segZ = m.getZ() + (dz / horiz) * step;
-                        double segY = resolveGroundOrRoadY(sl, (int) Math.floor(segX), (int) Math.floor(segZ), tgt[1]);
-                        double spd = Math.max(1.05, Math.min(1.85, tgt[3]));
-                        double[] st = CONVOY_STUCK_STATE.get(m.getUUID());
-                        boolean stalled = (st != null && st[2] >= 1.0);
-                        if ((tick % 5) == 0) {
-                            boolean pathDone = m.getNavigation().getPath() != null && m.getNavigation().getPath().isDone();
-                            if (!m.getNavigation().isInProgress() || pathDone) {
-                                m.getNavigation().moveTo(segX, segY, segZ, spd);
+                    if (horiz <= 2.0) {
+                        nextState = "AT_WAYPOINT";
+                        d.setDeltaMovement(0.0, d.getDeltaMovement().y, 0.0);
+                    } else {
+                        double ux = dx / horiz;
+                        double uz = dz / horiz;
+                        // Check 4.2m ahead at chest height for closed gates or solid walls
+                        BlockPos aheadPos = BlockPos.containing(d.getX() + ux * 4.2, d.getY() + 1.0, d.getZ() + uz * 4.2);
+                        boolean blockedAhead = sl.isLoaded(aheadPos)
+                                && sl.getBlockState(aheadPos).blocksMotion()
+                                && sl.getBlockState(aheadPos.above()).blocksMotion();
+                        if (blockedAhead) {
+                            nextState = "WAITING_GATE";
+                            d.setDeltaMovement(0.0, d.getDeltaMovement().y, 0.0);
+                        } else {
+                            nextState = "MOVING";
+                            float targetYaw = (float) (Math.atan2(-dx, dz) * 180.0 / Math.PI);
+                            float curYaw = d.getYRot();
+                            float diff = targetYaw - curYaw;
+                            while (diff > 180.0f) diff -= 360.0f;
+                            while (diff < -180.0f) diff += 360.0f;
+                            float maxTurn = 12.0f;
+                            float newYaw = curYaw + Math.max(-maxTurn, Math.min(maxTurn, diff));
+                            double stepDist = Math.max(0.18, Math.min(0.42, tgt[3] * 0.20));
+                            double nx = d.getX() + ux * stepDist;
+                            double nz = d.getZ() + uz * stepDist;
+                            int groundY = resolveGroundOrRoadY(sl, (int) Math.floor(nx), (int) Math.floor(nz), d.getY());
+                            double ny = d.getY();
+                            double dyGround = groundY - ny;
+                            if (Math.abs(dyGround) <= 2.5) {
+                                ny += Math.max(-0.35, Math.min(0.35, dyGround));
                             }
-                        }
-                        if (stalled || !m.getNavigation().isInProgress()) {
-                            m.getLookControl().setLookAt(segX, segY + 1.0, segZ, 30.0f, 30.0f);
-                            m.getMoveControl().setWantedPosition(segX, segY, segZ, spd);
+                            d.setYRot(newYaw);
+                            d.yRotO = newYaw;
+                            d.setDeltaMovement(ux * stepDist, 0.0, uz * stepDist);
+                            d.moveTo(nx, ny, nz, newYaw, 0.0f);
+                            d.hurtMarked = true;
                         }
                     }
                 }
-            }
-            float yaw = (d instanceof LivingEntity le) ? le.yBodyRot : d.getYRot();
-            for (Entity pas : d.getPassengers()) {
-                if (pas != null && pas.getTags().contains(CONVOY_BODY_TAG) && Math.abs(pas.getYRot() - yaw) > 0.5f) {
-                    pas.setYRot(yaw);
-                    pas.yRotO = yaw;
+                CONVOY_DIAG_STATE.put(d.getUUID(), nextState);
+                if (CONVOY_DIAG_ENABLED && (!nextState.equals(prevState) || (tick % 40) == 0)) {
+                    String cid = "?";
+                    for (String tg : d.getTags()) {
+                        if (tg.startsWith("sb_convoy_id_")) {
+                            cid = tg.substring("sb_convoy_id_".length());
+                            break;
+                        }
+                    }
+                    double dist = (tgt != null) ? Math.hypot(tgt[0] - d.getX(), tgt[2] - d.getZ()) : -1.0;
+                    LOGGER.info(String.format(
+                            java.util.Locale.ROOT,
+                            "[ConvoyDiag] #%s state=%s->%s pos=(%.1f,%.1f,%.1f) tgt=%s dist=%.1f yaw=%.1f pas=%d",
+                            cid, prevState, nextState, d.getX(), d.getY(), d.getZ(),
+                            tgt != null ? String.format(java.util.Locale.ROOT, "(%.1f,%.1f)", tgt[0], tgt[2]) : "none",
+                            dist, d.getYRot(), d.getPassengers().size()
+                    ));
                 }
             }
         }
@@ -2128,7 +2211,9 @@ public final class StarfallLogisticsBridge {
             for (ServerLevel lv : srv.getAllLevels()) {
                 List<Entity> orphans = new ArrayList<>();
                 for (Entity e : lv.getAllEntities()) {
-                    if (e != null && e.getTags().contains(CONVOY_BODY_TAG) && e.getVehicle() == null) orphans.add(e);
+                    if (e != null && (e.getTags().contains(CONVOY_BODY_TAG) || e.getTags().contains("sb_convoy_driver")) && e.getVehicle() == null) {
+                        orphans.add(e);
+                    }
                 }
                 for (Entity e : orphans) e.discard();
             }
@@ -2177,61 +2262,15 @@ public final class StarfallLogisticsBridge {
             if (e == null || !e.isAlive() || !e.getTags().contains("sb_convoy_unit") || !e.getTags().contains(idTag)) {
                 continue;
             }
+            if (e instanceof VehicleEntity ve && ve.isWreck()) {
+                continue;
+            }
             if (!level.isLoaded(e.blockPosition())) {
                 continue;
             }
-            if (e instanceof Mob m) {
-                CONVOY_TARGET_STATE.put(m.getUUID(), new double[]{wx, wy, wz, speed});
-                double dx = wx - m.getX();
-                double dz = wz - m.getZ();
-                double horiz = Math.hypot(dx, dz);
-                double segX = wx;
-                double segZ = wz;
-                if (horiz > 12.0) {
-                    double scale = 12.0 / horiz;
-                    segX = m.getX() + dx * scale;
-                    segZ = m.getZ() + dz * scale;
-                }
-                int bx = (int) Math.floor(segX);
-                int bz = (int) Math.floor(segZ);
-                double segY = resolveGroundOrRoadY(level, bx, bz, wy);
-                m.getLookControl().setLookAt(segX, segY + 1.0, segZ, 30.0f, 30.0f);
-                double[] st = CONVOY_STUCK_STATE.computeIfAbsent(m.getUUID(), k -> new double[]{m.getX(), m.getZ(), 0.0});
-                double moved = Math.hypot(m.getX() - st[0], m.getZ() - st[1]);
-                st[0] = m.getX();
-                st[1] = m.getZ();
-                boolean stalled = horiz > 2.5 && moved < 0.45;
-                if (stalled) {
-                    st[2] += 1.0;
-                } else {
-                    st[2] = 0.0;
-                }
-                BlockPos curTarget = m.getNavigation().getTargetPos();
-                boolean pathDone = m.getNavigation().getPath() != null && m.getNavigation().getPath().isDone();
-                boolean needNewPath = stalled
-                        || !m.getNavigation().isInProgress()
-                        || pathDone
-                        || curTarget == null
-                        || Math.hypot(curTarget.getX() + 0.5 - segX, curTarget.getZ() + 0.5 - segZ) > 4.0;
-                if (needNewPath) {
-                    if (stalled) {
-                        m.getNavigation().stop();
-                    }
-                    m.getNavigation().moveTo(segX, segY, segZ, Math.max(1.05, Math.min(1.85, speed)));
-                }
-                if (st[2] >= 2.0 && horiz > 2.5) {
-                    double inv = 1.0 / horiz;
-                    double ux = dx * inv;
-                    double uz = dz * inv;
-                    double vy = m.onGround() ? 0.15 : m.getDeltaMovement().y;
-                    m.setDeltaMovement(ux * 0.45, vy, uz * 0.45);
-                    m.hurtMarked = true;
-                }
-                if (m.horizontalCollision && m.onGround()) {
-                    m.getJumpControl().jump();
-                }
-                droveAny = true;
-            }
+            CONVOY_DRIVERS.add(e);
+            CONVOY_TARGET_STATE.put(e.getUUID(), new double[]{wx, wy, wz, speed});
+            droveAny = true;
         }
         return droveAny;
     }
@@ -2245,7 +2284,7 @@ public final class StarfallLogisticsBridge {
         String idTag = (convoyId != null && !convoyId.isEmpty()) ? ("sb_convoy_id_" + convoyId) : null;
         List<Entity> toRemove = new ArrayList<>();
         for (Entity e : level.getAllEntities()) {
-            if (e != null && (e.getTags().contains("sb_convoy_unit") || e.getTags().contains(CONVOY_BODY_TAG))) {
+            if (e != null && (e.getTags().contains("sb_convoy_unit") || e.getTags().contains(CONVOY_BODY_TAG) || e.getTags().contains("sb_convoy_driver"))) {
                 if (idTag == null || e.getTags().contains(idTag)) {
                     toRemove.add(e);
                 }
@@ -2255,6 +2294,7 @@ public final class StarfallLogisticsBridge {
             CONVOY_DRIVERS.remove(e);
             CONVOY_STUCK_STATE.remove(e.getUUID());
             CONVOY_TARGET_STATE.remove(e.getUUID());
+            CONVOY_DIAG_STATE.remove(e.getUUID());
             e.ejectPassengers();
             e.discard();
         }
@@ -2273,6 +2313,7 @@ public final class StarfallLogisticsBridge {
         double rSq = radius * radius;
         for (Entity e : CONVOY_DRIVERS) {
             if (e == null || !e.isAlive() || e.isRemoved() || e.level() != level) continue;
+            if (e instanceof VehicleEntity ve && ve.isWreck()) continue;
             if (Math.abs(e.getY() - gy) > yTol) continue;
             double dx = e.getX() - gx;
             double dz = e.getZ() - gz;

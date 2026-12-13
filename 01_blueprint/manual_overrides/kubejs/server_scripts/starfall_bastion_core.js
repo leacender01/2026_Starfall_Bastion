@@ -2897,6 +2897,10 @@ function _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _sb_dir, _sb_dmg, _sb_tick)
       }
     }
     delete _sb_gateOpenMap[_sb_getWallRadius(_wlv) + "_" + _sb_dir];
+    try {
+      let _CtrlBr = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
+      if (_CtrlBr) _CtrlBr.triggerBlastDoor(_sb_lvl, "b1_gate_" + _sb_dir, true);
+    } catch (_eBrM) {}
     _sb_playRadioAlert(_sb_srv, "core_hit");
     let _brkSnd = "minecraft:entity.iron_golem.death";
     _sb_srv.runCommandSilent("playsound " + _brkSnd + " hostile @a " + _spec.gx + " " + (_specY + 1) + " " + _spec.gz + " 3.2 0.85");
@@ -6892,6 +6896,17 @@ function _sb_buildCardinalGatePortal(_sb_srv, _sb_lvl, _sb_p, _cx, _cy, _cz, _r,
       _sb_safeSetBlock(_sb_lvl, _bx, _gy + 3, _bz, _b3Blk, _pal.fbSolid);
     }
   }
+  try {
+    let _CtrlGp = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
+    let _gMechId = "b1_" + String(_d.id || ("gate_" + _face));
+    if (_CtrlGp) {
+      if (_isBreached) {
+        _CtrlGp.triggerBlastDoor(_sb_lvl, _gMechId, true);
+      } else if (!_isOpen) {
+        _CtrlGp.captureFootprintSnapshot(_sb_lvl, _gMechId);
+      }
+    }
+  } catch (_eGpSnap) {}
   return true;
 }
 
@@ -7018,6 +7033,10 @@ function _sb_handleOritechDoorClick(_sb_ev) {
           let _gKeyG = _rG + "_" + _faceKeyG;
           let _nextOpenG = !Boolean(_sb_gateOpenMap[_gKeyG]);
           _sb_buildCardinalGatePortal(_sb_srvPre, _sb_lvl, _pG, _cxG, _gyG, _czG, _rG, _dG, _glvG, false, _nextOpenG);
+          try {
+            let _CtrlMg = _sb_cls("com.starfall.bridge.StarfallCreateMechanismController");
+            if (_CtrlMg) _CtrlMg.triggerBlastDoor(_sb_lvl, "b1_" + String(_dG.id || ("gate_" + _faceKeyG)), _nextOpenG);
+          } catch (_eMg) {}
           _sb_gateOpenMap[_gKeyG] = _nextOpenG;
           let _lockDurG = _pG.getBoolean("sb_wartime_lockdown") ? 60 : 80;
           _sb_gateManualUntil[_gKeyG] = _nextOpenG ? (Number(_sb_srvPre.tickCount) + _lockDurG) : 0;
@@ -10699,7 +10718,7 @@ ServerEvents.tick(_sb_ev => {
     if (!_sb_isNight && !_sb_isStorm) {
       try {
         let _sb_boxClsD = _sb_cls("net.minecraft.world.phys.AABB");
-        let _sb_chkD = _sb_overworld.getEntitiesWithin(new _sb_boxClsD(_sb_cx - 80, _sb_cy - 24, _sb_cz - 80, _sb_cx + 80, _sb_cy + 40, _sb_cz + 80));
+        let _sb_chkD = _sb_overworld.getEntitiesWithin(new _sb_boxClsD(_sb_cx - 164, _sb_cy - 24, _sb_cz - 164, _sb_cx + 164, _sb_cy + 40, _sb_cz + 164));
         for (let _di = 0; _di < _sb_chkD.size(); _di++) {
           let _de = _sb_chkD.get(_di);
           if (_de && _de.isAlive() && _de.tags && _de.tags.contains("sb_lane_enemy")) {
@@ -10714,11 +10733,12 @@ ServerEvents.tick(_sb_ev => {
       let _sb_boxClass = _sb_cls("net.minecraft.world.phys.AABB");
       let _sb_mobClass = _sb_cls("net.minecraft.world.entity.monster.Monster");
       let _sb_attrClass = _sb_cls("net.minecraft.world.entity.ai.attributes.Attributes");
-      let _sb_scanBox = new _sb_boxClass(_sb_cx - 112, _sb_cy - 24, _sb_cz - 112, _sb_cx + 112, _sb_cy + 48, _sb_cz + 112);
-      let _sb_ents = _sb_overworld.getEntitiesWithin(_sb_scanBox);
       let _sb_cfg = _sb_getDiffConfig(_sb_p.getString("sb_difficulty"));
       let _sb_wlv = _sb_p.getInt("sb_wall_lv");
       let _sb_wallR = _sb_getWallRadius(_sb_wlv);
+      let _sb_scanR = Math.max(164, _sb_wallR + 32);
+      let _sb_scanBox = new _sb_boxClass(_sb_cx - _sb_scanR, _sb_cy - 24, _sb_cz - _sb_scanR, _sb_cx + _sb_scanR, _sb_cy + 48, _sb_cz + _sb_scanR);
+      let _sb_ents = _sb_overworld.getEntitiesWithin(_sb_scanBox);
       let _sb_polyS = (typeof _sb_getBasePolyProfile === "function") ? _sb_getBasePolyProfile(_sb_p, _sb_wallR) : null;
       let _sb_gates = _sb_getGateSpecs(_sb_cx, _sb_cy, _sb_cz, Math.max(1, _sb_wlv), _sb_p);
       let _sb_sideMeta = {
@@ -10838,7 +10858,7 @@ ServerEvents.tick(_sb_ev => {
               } else {
                 _sb_ent.getNavigation().moveTo(_sb_gx + 0.5, _sb_gy, _sb_gz + 0.5, 1.25);
               }
-              if (_sb_bestD2 <= 10.5) {
+              if (_sb_bestD2 <= 30.25 && Math.abs(Number(_sb_ent.y) - _sb_gy) <= 5.0) {
                 let _ovPctBr = Math.max(0, Math.min(200, Number(_sb_p.getInt("sb_horde_overflow_pct") || 0)));
                 let _ovMultBr = 1.0 + Math.min(1.5, (_ovPctBr / 100.0) * 0.60);
                 let _gatePassCap = Math.round(36 * (1.0 + (_ovPctBr / 200.0)));
@@ -10904,6 +10924,39 @@ ServerEvents.tick(_sb_ev => {
     console.error("[StarfallBastion] Tick error: " + _sb_tickErr);
   }
 });
+
+function _sb_cmdDebugConvoy(_s, _w, _p, _pl, _mode) {
+  let _m = String(_mode || "once").toLowerCase();
+  try {
+    let _LB = _sb_cls("com.starfall.bridge.StarfallLogisticsBridge");
+    if (!_LB || typeof _LB.convoyDebugCommand !== "function") {
+      if (_pl) _pl.tell("§c[ConvoyDiag] 側載模組 StarfallLogisticsBridge 尚未更新（需冷更新 jar）。");
+      return 0;
+    }
+    _LB.convoyDebugCommand(_pl, _m);
+    if (_m !== "off") {
+      let _cx = _p.getInt("sb_core_x"), _cy = _p.getInt("sb_core_y"), _cz = _p.getInt("sb_core_z");
+      let _wlv = Math.max(1, _p.getInt("sb_wall_lv"));
+      let _r = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_wlv) : 36;
+      let _specs = (typeof _sb_getGateSpecs === "function") ? _sb_getGateSpecs(_cx, _cy, _cz, _wlv, _p) : [];
+      let _nowT = Number(_s.tickCount);
+      for (let _i = 0; _i < _specs.length; _i++) {
+        let _g = _specs[_i];
+        let _gy = (_g.gy !== undefined) ? _g.gy : _cy;
+        let _key = _r + "_" + _g.dir;
+        let _blkId = _w ? String(_w.getBlock(_g.gx, _gy + 1, _g.gz).id || "") : "?";
+        let _physOpen = (_blkId === "minecraft:air");
+        let _manual = (typeof _sb_gateManualUntil !== "undefined" && (_sb_gateManualUntil[_key] || 0) > _nowT);
+        let _gLine = "[ConvoyDiag] Gate " + _g.dir + " (" + _g.gx + "," + _gy + "," + _g.gz + ") physOpen=" + _physOpen + " blk=" + _blkId + " manualLock=" + _manual;
+        console.info(_gLine);
+        if (_pl) _pl.tell("§7" + _gLine);
+      }
+    }
+  } catch (_eDbgCv) {
+    if (_pl) _pl.tell("§c[ConvoyDiag] 執行失敗：" + _eDbgCv);
+  }
+  return 1;
+}
 
 function _sb_cmdDebugNpcPath(_pl, _mode, _radius) {
   if (!_pl) return 0;
@@ -10990,6 +11043,13 @@ ServerEvents.commandRegistry(_sb_ev => {
           _sb_Cmd.literal("debug")
             .requires(_sb_src => _sb_src.hasPermission(2))
             .then(_sb_Cmd.literal("wallseal").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugWallSeal(_w, _p, _pl))))
+            .then(
+              _sb_Cmd.literal("convoy")
+                .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugConvoy(_s, _w, _p, _pl, "once")))
+                .then(_sb_Cmd.literal("on").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugConvoy(_s, _w, _p, _pl, "on"))))
+                .then(_sb_Cmd.literal("off").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugConvoy(_s, _w, _p, _pl, "off"))))
+                .then(_sb_Cmd.literal("once").executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugConvoy(_s, _w, _p, _pl, "once"))))
+            )
             .then(
               _sb_Cmd.literal("npcpath")
                 .executes(_sb_exec((_s, _w, _p, _pl) => _sb_cmdDebugNpcPath(_pl, "on", 64)))

@@ -17,6 +17,88 @@ function _sb_setCreateProp(_sb_lvl, _x, _y, _z, _id, _props) {
   }
 }
 
+function _sb_placeArchTemplateTile(_sb_srv, _sb_lvl, _sb_p, _tplKey, _wx, _wy, _wz, _rot, _tileIdx) {
+  if (!_sb_srv || !_sb_lvl) return false;
+  let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_tplKey] : null;
+  if (!_man || !Array.isArray(_man.tiles) || _tileIdx < 0 || _tileIdx >= _man.tiles.length) return false;
+  let _r = String(_rot || "none");
+  let _sz = Array.isArray(_man.size) ? _man.size : [16, 12, 16];
+  if (_tileIdx === 0 && !_sb_isBaseOwnedArchStamp(_tplKey, null)) {
+    let _k0 = _sb_archRotateVec(0, 0, _r);
+    let _k1 = _sb_archRotateVec(_sz[0] - 1, _sz[2] - 1, _r);
+    if (_sb_isInsideHqFootprint(_sb_p, _wx + Math.min(_k0[0], _k1[0]), _wz + Math.min(_k0[1], _k1[1]), _wx + Math.max(_k0[0], _k1[0]), _wz + Math.max(_k0[1], _k1[1]), 4)) {
+      console.warn("[StarfallBastion] hq_keepout refused wild structure " + _tplKey + " at " + _wx + "," + _wz);
+      return false;
+    }
+  }
+  let _t = _man.tiles[_tileIdx];
+  if (!_t) return false;
+  let _off = Array.isArray(_t.offset) ? _t.offset : [0, 0, 0];
+  let _rotOff = _sb_archRotateVec(Number(_off[0] || 0), Number(_off[2] || 0), _r);
+  let _tx = Math.floor(_wx + _rotOff[0]);
+  let _ty = Math.floor(_wy + Number(_off[1] || 0));
+  let _tz = Math.floor(_wz + _rotOff[1]);
+  let _placedSync = false;
+  try {
+    let _sm = _sb_lvl.getStructureManager();
+    let _RL = _sb_cls("net.minecraft.resources.ResourceLocation");
+    let _Pos = _sb_cls("net.minecraft.core.BlockPos");
+    let _SPS = _sb_cls("net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings");
+    let _RotCls = _sb_cls("net.minecraft.world.level.block.Rotation");
+    let _rotEnum = (_r === "clockwise_90") ? _RotCls.CLOCKWISE_90
+      : (_r === "180" ? _RotCls.CLOCKWISE_180
+      : (_r === "counterclockwise_90" ? _RotCls.COUNTERCLOCKWISE_90 : _RotCls.NONE));
+    if (_sm && _RL && _Pos && _SPS && _rotEnum) {
+      let _opt = _sm.get(_RL.tryParse(String(_t.template)));
+      if (_opt && _opt.isPresent()) {
+        let _cfg = (new _SPS()).setRotation(_rotEnum).setIgnoreEntities(true);
+        try {
+          let _LS = _sb_cls("net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings");
+          if (_LS && typeof _cfg.setLiquidSettings === "function") {
+            _cfg.setLiquidSettings(_LS.IGNORE_WATERLOGGING);
+          }
+        } catch (_eLs) {}
+        let _pPos = new _Pos(_tx, _ty, _tz);
+        _opt.get().placeInWorld(_sb_lvl, _pPos, _pPos, _cfg, _sb_lvl.getRandom(), 50);
+        _placedSync = true;
+      }
+    }
+  } catch (_ePlaceSync) {
+    console.warn("[StarfallBastion] Synchronous structure tile place fallback (" + _t.template + "): " + _ePlaceSync);
+  }
+  if (!_placedSync) {
+    _sb_srv.runCommandSilent("place template " + _t.template + " " + _tx + " " + _ty + " " + _tz + " " + _r + " none 1.0 0");
+  }
+  return true;
+}
+
+function _sb_finishArchTemplateDeco(_sb_lvl, _sb_p, _tplKey, _wx, _wy, _wz, _rot, _decoTag) {
+  if (!_sb_lvl) return;
+  let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_tplKey] : null;
+  if (!_man) return;
+  let _r = String(_rot || "none");
+  let _sz = Array.isArray(_man.size) ? _man.size : [16, 12, 16];
+  if (_decoTag && _sb_p && typeof _sb_registerArchDecoBoxes === "function" && Array.isArray(_man.deco_boxes)) {
+    _sb_registerArchDecoBoxes(_sb_p, _decoTag, _man.deco_boxes, _wx, _wy, _wz, _r);
+  }
+  try {
+    let _c0K = _sb_archRotateVec(0, 0, _r);
+    let _c1K = _sb_archRotateVec(_sz[0] - 1, _sz[2] - 1, _r);
+    let _BridgeK = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_BridgeK && typeof _BridgeK.activateKineticDeco === "function") {
+      _BridgeK.activateKineticDeco(
+        _sb_lvl,
+        _wx + Math.min(_c0K[0], _c1K[0]),
+        _wy,
+        _wz + Math.min(_c0K[1], _c1K[1]),
+        _wx + Math.max(_c0K[0], _c1K[0]),
+        _wy + Number(_sz[1] || 12),
+        _wz + Math.max(_c0K[1], _c1K[1])
+      );
+    }
+  } catch (_eKinAct) {}
+}
+
 function _sb_placeArchTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _wx, _wy, _wz, _rot, _decoTag, _clearSky) {
   if (!_sb_srv || !_sb_lvl) return false;
   let _man = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_tplKey] : null;
@@ -760,6 +842,19 @@ function _sb_tickManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_tick) {
   } catch (_ePatTick) {}
 }
 
+function _sb_clearSlotVolumeForTemplate(_sb_lvl, _cx, _cy, _cz, _box, _man) {
+  if (!_sb_lvl || !Array.isArray(_box) || _box.length < 4) return;
+  let _groundY = (_man && isFinite(Number(_man.ground_y))) ? Math.max(0, Math.floor(Number(_man.ground_y))) : 0;
+  let _minY = _cy - Math.max(16, _groundY + 2);
+  let _subfloorY = (_groundY > 0) ? (_cy - _groundY - 2) : (_cy - 1);
+  try {
+    let _BrClr = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
+    if (_BrClr && typeof _BrClr.clearVolumeSuppressDrops === "function") {
+      _BrClr.clearVolumeSuppressDrops(_sb_lvl, _cx + _box[0], _minY, _cz + _box[1], _cx + _box[2], _cy + 54, _cz + _box[3], true, _subfloorY);
+    }
+  } catch (_eClrSlot) {}
+}
+
 function _sb_hotSwapMasterBaseSlot(_sb_srv, _sb_lvl, _sb_p, _slotId, _tier) {
   if (!_sb_srv || !_sb_lvl || !_sb_p) return null;
   let _slotMan = (typeof _SB_SLOT_MANIFEST === "object" && _SB_SLOT_MANIFEST && _SB_SLOT_MANIFEST.inner_slots)
@@ -785,12 +880,7 @@ function _sb_hotSwapMasterBaseSlot(_sb_srv, _sb_lvl, _sb_p, _slotId, _tier) {
       );
     } catch (_eRelSlot) {}
   }
-  try {
-    let _BrClr = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
-    if (_BrClr && typeof _BrClr.clearVolumeSuppressDrops === "function") {
-      _BrClr.clearVolumeSuppressDrops(_sb_lvl, _cx + _box[0], _cy - 16, _cz + _box[1], _cx + _box[2], _cy + 54, _cz + _box[3], true, _cy - 1);
-    }
-  } catch (_eClrSlot) {}
+  _sb_clearSlotVolumeForTemplate(_sb_lvl, _cx, _cy, _cz, _box, _man);
 
   _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _cx, _cy, _cz, "base_" + _slotId);
   _sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _tplKey, _cx, _cy - 1, _cz, "hq_slot", "hq_inner_" + _slotId);
@@ -826,12 +916,8 @@ function _sb_hotSwapOuterPadSlot(_sb_srv, _sb_lvl, _sb_p, _slotId, _baseTier) {
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
   let _box = Array.isArray(_os.max_world_box_xz) ? _os.max_world_box_xz : [_os.center[0] - 11, _os.center[1] - 11, _os.center[0] + 11, _os.center[1] + 11];
-  try {
-    let _BrClrO = _sb_cls("com.starfall.bridge.StarfallStructurizeBridge");
-    if (_BrClrO && typeof _BrClrO.clearVolumeSuppressDrops === "function") {
-      _BrClrO.clearVolumeSuppressDrops(_sb_lvl, _cx + _box[0], _cy - 14, _cz + _box[1], _cx + _box[2], _cy + 38, _cz + _box[3], true, _cy - 1);
-    }
-  } catch (_eClrO) {}
+  let _oManPre = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_tplKey] : null;
+  _sb_clearSlotVolumeForTemplate(_sb_lvl, _cx, _cy, _cz, _box, _oManPre);
   let _man = _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, _tplKey, _cx, _cy, _cz, "base_outer_" + _slotId);
   _sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _tplKey, _cx, _cy - 1, _cz, "hq_slot", "hq_outer_" + _slotId);
   return _man;
@@ -875,8 +961,8 @@ function _sb_buildPowerSubstationV2(_sb_srv, _sb_lvl, _sb_p, _sb_plv) {
   }
 
   let _conPos = _sb_findManifestSocketWorldPos(_man, _cx, _cy, _cz, "power_grid_emergency_console", -60, 0, -10);
-  _sb_safeSetBlock(_sb_lvl, _conPos.x, _conPos.y, _conPos.z, "celestech:security_console", "minecraft:lectern");
-  _sb_safeSetBlock(_sb_lvl, _conPos.x, _conPos.y + 1, _conPos.z, "oritech:tech_button", "minecraft:stone_button");
+  if (!_sb_setCreateProp(_sb_lvl, _conPos.x, _conPos.y, _conPos.z, "celestech:security_console", { facing: "south" })) _sb_safeSetBlock(_sb_lvl, _conPos.x, _conPos.y, _conPos.z, "celestech:security_console", "minecraft:lectern");
+  if (!_sb_setCreateProp(_sb_lvl, _conPos.x, _conPos.y + 1, _conPos.z, "oritech:tech_button", { face: "floor", facing: "south" })) _sb_safeSetBlock(_sb_lvl, _conPos.x, _conPos.y + 1, _conPos.z, "oritech:tech_button", "minecraft:stone_button");
   _sb_p.putInt("sb_power_console_x", _conPos.x);
   _sb_p.putInt("sb_power_console_y", _conPos.y);
   _sb_p.putInt("sb_power_console_z", _conPos.z);
@@ -1450,41 +1536,46 @@ function _sb_sealBasePerimeter(_sb_lvl, _sb_p) {
     }
     return 0;
   };
-  for (let _i = 0; _i < _n; _i++) {
-    let _dx = _ring[_i][0];
-    let _dz = _ring[_i][1];
-    if (_isGateCol(_dx, _dz)) continue;
-    let _prev = _ring[(_i - 1 + _n) % _n];
-    let _next = _ring[(_i + 1) % _n];
-    let _tx = _next[0] - _prev[0];
-    let _tz = _next[1] - _prev[1];
-    let _tlen = Math.hypot(_tx, _tz);
-    if (_tlen < 0.1) continue;
-    let _nx = -_tz / _tlen;
-    let _nz = _tx / _tlen;
-    let _dir = _sb_classifyPerimeterDir(_dx, _dz);
-    let _wlvD = _sb_getDirWallLv(_sb_p, _dir);
-    let _blk = _sb_getWallBlockForTier(Math.max(1, _wlvD));
-    for (let _noff = -7; _noff <= 3; _noff++) {
-      if (_noff === 0) continue;
-      let _sx = _cx + Math.round(_dx + _nx * _noff);
-      let _sz = _cz + Math.round(_dz + _nz * _noff);
-      if (_isGateCol(_sx - _cx, _sz - _cz)) continue;
-      if (!_pass(_sx, _cy + 1, _sz) || !_pass(_sx, _cy + 2, _sz)) continue;
-      let _ux = Math.round(_tx / _tlen);
-      let _uz = Math.round(_tz / _tlen);
-      let _sandwichedX = (_hasWallCol(_sx - 1, _sz) || _hasWallCol(_sx - 2, _sz)) && (_hasWallCol(_sx + 1, _sz) || _hasWallCol(_sx + 2, _sz));
-      let _sandwichedZ = (_hasWallCol(_sx, _sz - 1) || _hasWallCol(_sx, _sz - 2)) && (_hasWallCol(_sx, _sz + 1) || _hasWallCol(_sx, _sz + 2));
-      let _sandwichedT = (_ux !== 0 || _uz !== 0) && _hasWallCol(_sx - _ux, _sz - _uz) && _hasWallCol(_sx + _ux, _sz + _uz);
-      if (!_sandwichedX && !_sandwichedZ && !_sandwichedT) continue;
-      let _hCap = Math.max(4, Math.min(12, Math.max(_colTopH(_sx - 1, _sz), _colTopH(_sx + 1, _sz), _colTopH(_sx, _sz - 1), _colTopH(_sx, _sz + 1))));
-      for (let _y = _cy; _y < _cy + _hCap; _y++) {
-        if (_pass(_sx, _y, _sz)) {
-          _sb_safeSetBlock(_sb_lvl, _sx, _y, _sz, _blk, "minecraft:polished_deepslate");
-          _filled++;
+  for (let _p2 = 0; _p2 < 4; _p2++) {
+    let _p2Filled = 0;
+    for (let _i = 0; _i < _n; _i++) {
+      let _dx = _ring[_i][0];
+      let _dz = _ring[_i][1];
+      if (_isGateCol(_dx, _dz)) continue;
+      let _prev = _ring[(_i - 1 + _n) % _n];
+      let _next = _ring[(_i + 1) % _n];
+      let _tx = _next[0] - _prev[0];
+      let _tz = _next[1] - _prev[1];
+      let _tlen = Math.hypot(_tx, _tz);
+      if (_tlen < 0.1) continue;
+      let _nx = -_tz / _tlen;
+      let _nz = _tx / _tlen;
+      let _dir = _sb_classifyPerimeterDir(_dx, _dz);
+      let _wlvD = _sb_getDirWallLv(_sb_p, _dir);
+      let _blk = _sb_getWallBlockForTier(Math.max(1, _wlvD));
+      for (let _noff = -7; _noff <= 3; _noff++) {
+        if (_noff === 0) continue;
+        let _sx = _cx + Math.round(_dx + _nx * _noff);
+        let _sz = _cz + Math.round(_dz + _nz * _noff);
+        if (_isGateCol(_sx - _cx, _sz - _cz)) continue;
+        if (!_pass(_sx, _cy + 1, _sz) || !_pass(_sx, _cy + 2, _sz)) continue;
+        let _ux = Math.round(_tx / _tlen);
+        let _uz = Math.round(_tz / _tlen);
+        let _sandwichedX = (_hasWallCol(_sx - 1, _sz) || _hasWallCol(_sx - 2, _sz)) && (_hasWallCol(_sx + 1, _sz) || _hasWallCol(_sx + 2, _sz));
+        let _sandwichedZ = (_hasWallCol(_sx, _sz - 1) || _hasWallCol(_sx, _sz - 2)) && (_hasWallCol(_sx, _sz + 1) || _hasWallCol(_sx, _sz + 2));
+        let _sandwichedT = (_ux !== 0 || _uz !== 0) && _hasWallCol(_sx - _ux, _sz - _uz) && _hasWallCol(_sx + _ux, _sz + _uz);
+        if (!_sandwichedX && !_sandwichedZ && !_sandwichedT) continue;
+        let _hCap = Math.max(4, Math.min(12, Math.max(_colTopH(_sx - 1, _sz), _colTopH(_sx + 1, _sz), _colTopH(_sx, _sz - 1), _colTopH(_sx, _sz + 1))));
+        for (let _y = _cy; _y < _cy + _hCap; _y++) {
+          if (_pass(_sx, _y, _sz)) {
+            _sb_safeSetBlock(_sb_lvl, _sx, _y, _sz, _blk, "minecraft:polished_deepslate");
+            _filled++;
+            _p2Filled++;
+          }
         }
       }
     }
+    if (_p2Filled === 0) break;
   }
   if (_filled > 0) console.info("[StarfallBastion] perimeter_seal filled=" + _filled + " ring=" + _n);
   return _filled;
@@ -1858,7 +1949,7 @@ function _sb_tickAutoMilitaryGates(_sb_srv, _sb_overworld, _sb_p) {
   let _hasFriendlyNearGate = function (_gxCenter, _gyCenter, _gzCenter, _yTol, _threshSq, _boxPad) {
     if (_LB) {
       try {
-        if (Boolean(_LB.isAnyConvoyNear(_sb_overworld, _gxCenter, _gyCenter, _gzCenter, 12.5, Math.max(_yTol + 1.5, 7.0)))) {
+        if (Boolean(_LB.isAnyConvoyNear(_sb_overworld, _gxCenter, _gyCenter, _gzCenter, 15.0, Math.max(_yTol + 1.5, 7.0)))) {
           return true;
         }
       } catch (_eLbNear) {}
@@ -2860,6 +2951,12 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     let _sId = _innerSpecs[_ii][0];
     let _sLv = _innerSpecs[_ii][1];
     let _tKey = "base/" + _sId + "_t" + _sLv;
+    if (_tier >= 1) {
+      let _sManDef = (typeof _SB_SLOT_MANIFEST === "object" && _SB_SLOT_MANIFEST && _SB_SLOT_MANIFEST.inner_slots) ? _SB_SLOT_MANIFEST.inner_slots[_sId] : null;
+      let _tManPre = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_tKey] : null;
+      let _sBox = (_sManDef && Array.isArray(_sManDef.max_world_box_xz)) ? _sManDef.max_world_box_xz : (_tManPre && _tManPre.world_box_xz ? _tManPre.world_box_xz : null);
+      if (_sBox) _sb_clearSlotVolumeForTemplate(_sb_lvl, _cx, _cy, _cz, _sBox, _tManPre);
+    }
     _innerMans[_sId] = _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, _tKey, _cx, _cy, _cz, "base_" + _sId);
     _sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _tKey, _cx, _cy - 1, _cz, "hq_slot", "hq_inner_" + _sId);
   }
@@ -2872,6 +2969,12 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     let _oid = _outerIds[_oi];
     let _oKey = _sb_resolveOuterSlotTplKey(_sb_p, _oid, _tier);
     if (_oKey) {
+      if (_tier >= 1) {
+        let _osDef = (typeof _SB_SLOT_MANIFEST === "object" && _SB_SLOT_MANIFEST && _SB_SLOT_MANIFEST.outer_slots) ? _SB_SLOT_MANIFEST.outer_slots[_oid] : null;
+        let _oManPre = (typeof _SB_ARCH_MANIFEST === "object" && _SB_ARCH_MANIFEST) ? _SB_ARCH_MANIFEST[_oKey] : null;
+        let _oBox = (_osDef && Array.isArray(_osDef.max_world_box_xz)) ? _osDef.max_world_box_xz : (_oManPre && _oManPre.world_box_xz ? _oManPre.world_box_xz : null);
+        if (_oBox) _sb_clearSlotVolumeForTemplate(_sb_lvl, _cx, _cy, _cz, _oBox, _oManPre);
+      }
       let _oMan = _sb_stampMasterRelTemplate(_sb_srv, _sb_lvl, _sb_p, _oKey, _cx, _cy, _cz, "base_outer_" + _oid);
       _sb_spawnManifestPatrolNpcs(_sb_srv, _sb_lvl, _sb_p, _oKey, _cx, _cy - 1, _cz, "hq_slot", "hq_outer_" + _oid);
       if (_oMan && _oMan.pad_id === "missile_silo" && Array.isArray(_oMan.center_hq_rel)) {
@@ -2887,7 +2990,7 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   // Central Command Beacon Plaza Monument & Starter Utility Stations (Open Sky Beam at (cx, cy, cz))
   _sb_buildCoreMonument(_sb_lvl, _cx, _cy, _cz);
   _sb_upgradeCoreMonument(_sb_lvl, _cx, _cy, _cz, _tier);
-  _sb_safeSetBlock(_sb_lvl, _cx, _cy, _cz - 3, "starfall_bastion:sand_table", "minecraft:lectern");
+  if (!_sb_setCreateProp(_sb_lvl, _cx, _cy, _cz - 3, "starfall_bastion:sand_table", { facing: "south" })) _sb_safeSetBlock(_sb_lvl, _cx, _cy, _cz - 3, "starfall_bastion:sand_table", "minecraft:lectern");
   _sb_safeSetBlock(_sb_lvl, _cx - 5, _cy, _cz - 5, "minecraft:crafting_table", "minecraft:crafting_table");
   try {
     _sb_lvl.getBlock(_cx - 4, _cy, _cz - 5).set("minecraft:furnace", { facing: "south" });
@@ -2898,7 +3001,7 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
   _sb_registerBaseFurnaceCoord(_sb_p, _cx - 4, _cy, _cz - 5);
   _sb_registerBaseFurnaceCoord(_sb_p, _cx - 3, _cy, _cz - 5);
   _sb_safeSetBlock(_sb_lvl, _cx + 5, _cy, _cz + 5, "minecraft:lectern", "minecraft:lectern");
-  _sb_safeSetBlock(_sb_lvl, _cx + 3, _cy, _cz - 5, "celestech:security_console", "minecraft:lectern");
+  if (!_sb_setCreateProp(_sb_lvl, _cx + 3, _cy, _cz - 5, "celestech:security_console", { facing: "south" })) _sb_safeSetBlock(_sb_lvl, _cx + 3, _cy, _cz - 5, "celestech:security_console", "minecraft:lectern");
 
   // Service Apron Stations aligned cleanly outside each inner facility doorway (ZERO interior overwrite!)
   let _yA = _cy, _yB = _cy, _yC = _cy, _yD = _cy, _yE = _cy, _yV = _cy, _yHp = _cy;
@@ -2944,8 +3047,8 @@ function _sb_buildBaseCompoundV2(_sb_srv, _sb_lvl, _sb_p, _targetTier) {
     _sb_safeSetBlock(_sb_lvl, _pCoreX, _pCoreY, _pCoreZ, "oritech:energite_block", "minecraft:redstone_block");
   }
   let _pConPos = _sb_findManifestSocketWorldPos(_innerMans.reactor_plant, _cx, _cy, _cz, "power_grid_emergency_console", -60, 0, -10);
-  _sb_safeSetBlock(_sb_lvl, _pConPos.x, _pConPos.y, _pConPos.z, "celestech:security_console", "minecraft:lectern");
-  _sb_safeSetBlock(_sb_lvl, _pConPos.x, _pConPos.y + 1, _pConPos.z, "oritech:tech_button", "minecraft:stone_button");
+  if (!_sb_setCreateProp(_sb_lvl, _pConPos.x, _pConPos.y, _pConPos.z, "celestech:security_console", { facing: "south" })) _sb_safeSetBlock(_sb_lvl, _pConPos.x, _pConPos.y, _pConPos.z, "celestech:security_console", "minecraft:lectern");
+  if (!_sb_setCreateProp(_sb_lvl, _pConPos.x, _pConPos.y + 1, _pConPos.z, "oritech:tech_button", { face: "floor", facing: "south" })) _sb_safeSetBlock(_sb_lvl, _pConPos.x, _pConPos.y + 1, _pConPos.z, "oritech:tech_button", "minecraft:stone_button");
   _sb_p.putInt("sb_power_console_x", _pConPos.x);
   _sb_p.putInt("sb_power_console_y", _pConPos.y);
   _sb_p.putInt("sb_power_console_z", _pConPos.z);

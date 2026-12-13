@@ -665,10 +665,14 @@ def run_tier1_suite(
         def t1_e1() -> tuple[bool, str]:
             cancel_chunky_pregen(srv)
             st_e1 = run_probe(srv, "state")
+            op0_pre = run_probe(srv, "outpost_info 0")
+            op4_pre = run_probe(srv, "outpost_info 4")
             if (
                 int(st_e1.get("sb_wf_phase") or 0) == 0
                 or bool(st_e1.get("sb_paused"))
                 or not bool(st_e1.get("sb_started"))
+                or not bool(op0_pre.get("built"))
+                or not bool(op4_pre.get("built"))
             ):
                 wait_overload_breather(srv, min_ticks=610, timeout_sec=90.0)
                 run_probe(srv, f"ensure_phase1_baseline {TEST_PLAYER_P1}", log_wait_sec=120.0)
@@ -704,23 +708,34 @@ def run_tier1_suite(
 
         def t1_e5() -> tuple[bool, str]:
             # Check lane unit displacement over 50 server ticks across bridge/lane
-            lp0 = run_probe(srv, "lane_progress")
-            if lp0["count"] == 0:
-                wait_server_ticks(srv, 35)
+            # Keep P1 & chunks active near outpost 0 so ServerCore entity activation does not freeze lane NPCs
+            op0 = run_probe(srv, "outpost_info 0")
+            ox, oy, oz = int(op0["x"]), int(op0["y"]), int(op0["z"])
+            srv.rcon_command(f"forceload add {ox - 64} {oz - 64} {ox + 64} {oz + 64}")
+            try:
+                run_probe(srv, f"tp {TEST_PLAYER_P1} {ox} {oy + 1} {oz}")
+                wait_server_ticks(srv, 4)
                 lp0 = run_probe(srv, "lane_progress")
-            wait_server_ticks(srv, 50)
-            lp1 = run_probe(srv, "lane_progress")
-            br = run_probe(srv, "check_bridge_along_lane center")
-            e0_map = lp0.get("entities", {})
-            e1_map = lp1.get("entities", {})
-            disps = [
-                math.hypot(float(e1_map[uid]["x"]) - float(e0_map[uid]["x"]), float(e1_map[uid]["z"]) - float(e0_map[uid]["z"]))
-                for uid in e0_map
-                if uid in e1_map
-            ]
-            max_disp = round(max(disps), 2) if disps else 0.0
-            ok = br["bridgeBlocks"] >= 10 and len(disps) >= 1 and max_disp >= 1.5
-            return ok, f"bridgeBlocks={br['bridgeBlocks']}, matched={len(disps)}, max_disp={max_disp}"
+                if lp0["count"] == 0:
+                    run_probe(srv, f"tick_warfront_lane {TEST_PLAYER_P1} force")
+                    wait_server_ticks(srv, 15)
+                    lp0 = run_probe(srv, "lane_progress")
+                wait_server_ticks(srv, 50)
+                lp1 = run_probe(srv, "lane_progress")
+                br = run_probe(srv, "check_bridge_along_lane center")
+                e0_map = lp0.get("entities", {})
+                e1_map = lp1.get("entities", {})
+                disps = [
+                    math.hypot(float(e1_map[uid]["x"]) - float(e0_map[uid]["x"]), float(e1_map[uid]["z"]) - float(e0_map[uid]["z"]))
+                    for uid in e0_map
+                    if uid in e1_map
+                ]
+                max_disp = round(max(disps), 2) if disps else 0.0
+                ok = br["bridgeBlocks"] >= 10 and len(disps) >= 1 and max_disp >= 1.5
+                return ok, f"bridgeBlocks={br['bridgeBlocks']}, matched={len(disps)}, max_disp={max_disp}"
+            finally:
+                srv.rcon_command(f"forceload remove {ox - 64} {oz - 64} {ox + 64} {oz + 64}")
+                run_probe(srv, f"tp_rel {TEST_PLAYER_P1} 0 1 0 180 0")
 
         def t1_e6() -> tuple[bool, str]:
             cancel_chunky_pregen(srv)

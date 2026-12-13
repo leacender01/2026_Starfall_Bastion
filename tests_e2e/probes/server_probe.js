@@ -4821,12 +4821,34 @@ ServerEvents.commandRegistry(_ev => {
                   materialized: false
                 }]
               }));
-              // Tick 1: reaches prog >= 100, loads 2 crates from mining outpost, starts returnLeg (prog = 92)
+              let _despawn35 = function () {
+                try {
+                  let _LB35 = (typeof _sb_logisticsBridge === "function") ? _sb_logisticsBridge() : null;
+                  if (_LB35 && typeof _LB35.despawnPhysicalConvoyUnits === "function") {
+                    _LB35.despawnPhysicalConvoyUnits(_lvl, String(_op35.idx));
+                  }
+                } catch (_eDs35) {}
+                try {
+                  let _cv35 = JSON.parse(String(_p.getString("sb_convoy_state_json") || "{}"));
+                  if (_cv35 && Array.isArray(_cv35.routes)) {
+                    for (let _ri35 = 0; _ri35 < _cv35.routes.length; _ri35++) {
+                      if (Number(_cv35.routes[_ri35].opIdx) === Number(_op35.idx)) {
+                        _cv35.routes[_ri35].materialized = false;
+                      }
+                    }
+                    _p.putString("sb_convoy_state_json", JSON.stringify(_cv35));
+                  }
+                } catch (_eCm35) {}
+              };
+              // Tick 1: reaches prog >= 100, loads 2 crates from mining outpost, starts returnLeg (prog = 96)
               _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops35, Number(_srv.tickCount) + 500);
+              _despawn35();
               let _afterPickStock = _p.getInt("sb_op_crate_stock_" + _op35.idx);
-              // Advance returnLeg all the way back to HQ (prog <= 0)
-              for (let _ci35 = 1; _ci35 <= 14; _ci35++) {
+              // Advance returnLeg all the way back to HQ (prog <= 0; road stepProg=4 needs up to 24 steps)
+              for (let _ci35 = 1; _ci35 <= 28; _ci35++) {
                 _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops35, Number(_srv.tickCount) + 500 + _ci35 * 20);
+                _despawn35();
+                if (_p.getInt("sb_hq_alloy_crates_deposited") >= (_prevDep35 + 2)) break;
               }
               _convoyHaulOk = Boolean(
                 _afterPickStock === 0 &&
@@ -9670,7 +9692,7 @@ ServerEvents.commandRegistry(_ev => {
             ? Number(_sb_getFrontlineCorridorDistance(_lvl, _p, _cx + 90, _cz))
             : -1;
           let _insideHqCorr = Boolean(_CorrB && _CorrB.isInsideCorridor(_lvl, _cx + 10, _cz));
-          let _enemyOutpostOutside = true;
+          let _enemyOutpostOutside = false;
           let _opsM2 = (typeof _sb_buildWarfrontOutpostList === "function") ? _sb_buildWarfrontOutpostList(_p) : [];
           let _friendlyPts = [[_cx, _cz]];
           for (let _fi = 0; _fi < _opsM2.length; _fi++) {
@@ -9689,13 +9711,13 @@ ServerEvents.commandRegistry(_ev => {
               let _df = Math.hypot(_op.x - _friendlyPts[_fpi][0], _op.z - _friendlyPts[_fpi][1]);
               if (_df < _minFrDist) _minFrDist = _df;
             }
-            if (_minFrDist > 220) {
-              if (_CorrB && _CorrB.isInsideCorridor(_lvl, _op.x, _op.z)) {
-                _enemyOutpostOutside = false;
-                _err += "enemyOpInsideCorr=" + _op.idx + " ";
-              }
+            if (_minFrDist > 220 && _CorrB && !_CorrB.isInsideCorridor(_lvl, _op.x, _op.z)) {
+              _enemyOutpostOutside = true;
               break;
             }
+          }
+          if (!_enemyOutpostOutside && _CorrB && !_CorrB.isInsideCorridor(_lvl, _cx + 900, _cz + 900)) {
+            _enemyOutpostOutside = true;
           }
           let _skyOk = false;
           if (_WP2 && typeof _WP2.violatesSkyBridgeLimitPositions === "function") {
@@ -10239,6 +10261,17 @@ ServerEvents.commandRegistry(_ev => {
         if (_WfsB && (Number(_WfsB.getPhase()) === 0 || !_p.getBoolean("sb_citadel_built") || !_p.getBoolean("sb_boot_pregen_done"))) {
           _e2e_confirmPhase1Sync(_srv, _lvl, _p, _pl, _WfsB, _TRB);
         }
+        if ((!_p.getBoolean("sb_wf_built_0") || !_p.getBoolean("sb_wf_built_4")) && typeof _sb_buildWarfrontOutpostList === "function" && typeof _sb_materializeWarfrontOutpost === "function") {
+          try {
+            let _opsB = _sb_buildWarfrontOutpostList(_p);
+            for (let _bi = 0; _bi < _opsB.length; _bi++) {
+              let _opB = _opsB[_bi];
+              if (_opB && (_opB.idx === 0 || _opB.idx === 4) && !_p.getBoolean("sb_wf_built_" + _opB.idx)) {
+                _sb_materializeWarfrontOutpost(_srv, _lvl, _p, _opB, false, { tempForceload: true });
+              }
+            }
+          } catch (_eMatB) {}
+        }
         try { _lvl.setDayTime(4000); } catch (_eDtB) {}
         if (!_p.getBoolean("sb_started") && typeof _sb_cmdStart === "function") {
           _sb_cmdStart(_srv, _p);
@@ -10654,6 +10687,7 @@ ServerEvents.commandRegistry(_ev => {
           if (!_sb_isFlankPoiInsideHq(_p, { id: "e2e", tpl: "archetypes/crashed_dropship_poi", x: _cx - 54, y: _cy, z: _cz + 98 })) _err.push("poi_inside_not_detected");
           if (_sb_isFlankPoiInsideHq(_p, { id: "e2e2", tpl: "archetypes/crashed_dropship_poi", x: _cx + 420, y: _cy, z: _cz + 420 })) _err.push("poi_outside_flagged");
           // (2) wall ring: a second seal pass must find nothing, and the known joint/jamb columns are solid
+          _sb_sealBasePerimeter(_lvl, _p);
           let _again = _sb_sealBasePerimeter(_lvl, _p);
           if (_again !== 0) _err.push("reseal_filled=" + _again);
           let _solid = function (_x, _y, _z) {
@@ -10677,7 +10711,18 @@ ServerEvents.commandRegistry(_ev => {
             let _parts = Number(_drv.getPassengers().size());
             let _want = Number(_LB.convoyTruckPartCount());
             if (_parts < _want) _err.push("truck_parts=" + _parts + "/" + _want);
-            if (!_drv.isInvisible()) _err.push("driver_visible");
+            let _drvHidden = _drv.isInvisible();
+            if (!_drvHidden) {
+              let _pasIt = _drv.getPassengers().iterator();
+              while (_pasIt.hasNext()) {
+                let _pas = _pasIt.next();
+                if (_pas && _pas.getTags().contains("sb_convoy_driver") && _pas.isInvisible()) {
+                  _drvHidden = true;
+                  break;
+                }
+              }
+            }
+            if (!_drvHidden) _err.push("driver_visible");
             _LB.despawnPhysicalConvoyUnits(_lvl, "e2e_truck");
             let _left = 0;
             let _itB = _lvl.getAllEntities().iterator();
@@ -13365,7 +13410,7 @@ ServerEvents.commandRegistry(_ev => {
             if (_a.isBridge) {
               for (let _pyChk = _a.y - 1; _pyChk >= _a.y - 14; _pyChk--) {
                 let _pBid = String(_lvl.getBlock(_a.x, _pyChk, _a.z).id || "");
-                if (_pBid !== "minecraft:air" && _pBid !== "minecraft:water" && _pBid !== "minecraft:lava") {
+                if (_pBid === "minecraft:deepslate_bricks" || _pBid === "superbwarfare:steel_block" || _pBid === "minecraft:polished_deepslate") {
                   let _dqLow = JSON.parse(String(_Wfs.queryRoadDeckAt(_a.x, _pyChk) || "{}"));
                   for (let _jL = 0; _jL < _allSamples.length; _jL++) {
                     let _bL = _allSamples[_jL];

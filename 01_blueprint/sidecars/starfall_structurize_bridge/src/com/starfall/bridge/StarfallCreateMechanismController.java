@@ -74,6 +74,11 @@ public final class StarfallCreateMechanismController {
         volatile int targetY = 0;
         volatile long lastTriggerTick = -1000L;
         volatile long autoRecloseAtTick = -1L;
+        volatile int animStep = 0;
+        volatile int animTotalSteps = 0;
+        volatile long nextAnimTick = -1L;
+        volatile int currentPos = Integer.MIN_VALUE;
+        volatile int craneDir = 1;
 
         MechanismRegion(String dimId, String id, String kind,
                         int x1, int y1, int z1, int x2, int y2, int z2) {
@@ -158,6 +163,8 @@ public final class StarfallCreateMechanismController {
                     rt.putBoolean("Active", r.active);
                     rt.putBoolean("PendingRestore", r.pendingRestore);
                     rt.putInt("TargetY", r.targetY);
+                    rt.putInt("CurrentPos", r.currentPos);
+                    rt.putInt("CraneDir", r.craneDir);
                     ListTag snap = new ListTag();
                     synchronized (r.footprintSnapshot) {
                         for (Map.Entry<BlockPos, BlockState> e : r.footprintSnapshot.entrySet()) {
@@ -227,6 +234,8 @@ public final class StarfallCreateMechanismController {
                 r.active = rt.getBoolean("Active");
                 r.pendingRestore = rt.getBoolean("PendingRestore");
                 r.targetY = rt.getInt("TargetY");
+                if (rt.contains("CurrentPos")) r.currentPos = rt.getInt("CurrentPos");
+                if (rt.contains("CraneDir")) r.craneDir = rt.getInt("CraneDir") == -1 ? -1 : 1;
                 ListTag snap = rt.getList("Snapshot", Tag.TAG_COMPOUND);
                 synchronized (r.footprintSnapshot) {
                     for (int j = 0; j < snap.size(); j++) {
@@ -330,7 +339,17 @@ public final class StarfallCreateMechanismController {
         MechanismRegion region = new MechanismRegion(dk, id, kind, minX, minY, minZ, maxX, maxY, maxZ);
         REGIONS_BY_DIM.computeIfAbsent(dk, k -> new ConcurrentHashMap<>()).put(id, region);
         if (level instanceof ServerLevel sl) {
-            captureFootprintSnapshot(sl, id);
+            if (KIND_B2_ELEVATOR.equals(region.kind)) {
+                region.currentPos = region.minY;
+                region.targetY = region.minY;
+                initElevatorShaft(sl, region);
+            } else if (KIND_B1_GANTRY_CRANE.equals(region.kind)) {
+                region.currentPos = region.minX;
+                region.craneDir = 1;
+                placeGantryBridgeAt(sl, region, region.currentPos);
+            } else {
+                captureFootprintSnapshot(sl, id);
+            }
             markDirty(sl);
         }
     }
@@ -695,6 +714,27 @@ public final class StarfallCreateMechanismController {
         markDirty(level);
     }
 
+    private static String extractCardinalGateDir(String mechId) {
+        if (mechId != null && mechId.startsWith("b1_gate_")) {
+            return mechId.substring("b1_gate_".length());
+        }
+        return null;
+    }
+
+    private static boolean isGateBreached(ServerLevel level, String mechId) {
+        String dir = extractCardinalGateDir(mechId);
+        if (dir == null || level == null || level.getServer() == null) return false;
+        CompoundTag sp = StarfallWallPresets.getKubeJsPersistentData(level.getServer());
+        return sp != null && sp.contains("sb_gate_hp_" + dir) && sp.getInt("sb_gate_hp_" + dir) <= 0;
+    }
+
+    private static boolean isGateManuallyLocked(ServerLevel level, String mechId) {
+        String dir = extractCardinalGateDir(mechId);
+        if (dir == null || level == null || level.getServer() == null) return false;
+        CompoundTag sp = StarfallWallPresets.getKubeJsPersistentData(level.getServer());
+        return sp != null && sp.getBoolean("sb_gate_locked_" + dir);
+    }
+
     private static boolean hasPlayerPassenger(Entity entity) {
         if (entity == null) return false;
         try {
@@ -736,6 +776,11 @@ public final class StarfallCreateMechanismController {
         MechanismRegion r = map.get(id);
         if (r == null) return false;
 
+        if (KIND_B2_BLAST_DOOR.equals(expectedKind) && !active && isGateBreached(level, r.id)) {
+            r.active = true;
+            r.autoRecloseAtTick = -1L;
+            return false;
+        }
         long now = level.getGameTime();
         r.active = active;
         r.targetY = targetY;
@@ -747,14 +792,258 @@ public final class StarfallCreateMechanismController {
             } else {
                 r.autoRecloseAtTick = -1L;
             }
-            if (active) {
-                openRegionInternal(level, r);
+            synchronized (r.footprintSnapshot) {
+                if (r.footprintSnapshot.isEmpty()) {
+                    captureFootprintSnapshot(level, r.id);
+                }
+            }
+            if (KIND_B2_BLAST_DOOR.equals(expectedKind)) {
+                r.animTotalSteps = Math.max(1, r.maxY - r.minY + 1);
             } else {
-                restoreSnapshotInternal(level, r);
+                r.animTotalSteps = Math.max(1, ((r.maxX - r.minX + 1) + 1) / 2);
+            }
+            r.animStep = 0;
+            r.nextAnimTick = now;
+            stepDoorOrHatchAnim(level, r, now);
+        } else if (KIND_B2_ELEVATOR.equals(expectedKind)) {
+            if (r.currentPos == Integer.MIN_VALUE || r.currentPos < r.minY || r.currentPos > r.maxY) {
+                r.currentPos = r.minY;
+                initElevatorShaft(level, r);
+            }
+            if (targetY >= r.minY && targetY <= r.maxY) {
+                r.targetY = targetY;
+            } else {
+                r.targetY = (r.currentPos <= (r.minY + r.maxY) / 2) ? r.maxY : r.minY;
+            }
+            r.active = (r.currentPos != r.targetY);
+            r.nextAnimTick = now;
+        } else if (KIND_B1_GANTRY_CRANE.equals(expectedKind)) {
+            if (r.currentPos == Integer.MIN_VALUE || r.currentPos < r.minX || r.currentPos > r.maxX) {
+                r.currentPos = r.minX;
+                r.craneDir = 1;
+                placeGantryBridgeAt(level, r, r.currentPos);
+            }
+            r.nextAnimTick = now;
+        } else if (KIND_B3_RADAR_ARRAY.equals(expectedKind)) {
+            if (active) {
+                try {
+                    StarfallStructurizeBridge.activateKineticDeco(
+                            level, r.minX - 1, r.minY - 1, r.minZ - 1, r.maxX + 1, r.maxY + 1, r.maxZ + 1);
+                } catch (Throwable ignored) {
+                }
             }
         }
         markDirty(level);
         return true;
+    }
+
+
+    private static void stepDoorOrHatchAnim(ServerLevel level, MechanismRegion r, long now) {
+        if (level == null || r == null) return;
+        int step = r.animStep;
+        if (step >= r.animTotalSteps) {
+            r.nextAnimTick = -1L;
+            return;
+        }
+        if (step == 0) {
+            BlockPos center = new BlockPos((r.minX + r.maxX) / 2, (r.minY + r.maxY) / 2, (r.minZ + r.maxZ) / 2);
+            level.playSound(null, center,
+                    r.active ? SoundEvents.PISTON_EXTEND : SoundEvents.PISTON_CONTRACT,
+                    SoundSource.BLOCKS, 0.55f, r.active ? 1.05f : 0.85f);
+        }
+        if (KIND_B2_BLAST_DOOR.equals(r.kind)) {
+            int targetY = r.active ? (r.minY + step) : (r.maxY - step);
+            if (targetY >= r.minY && targetY <= r.maxY) {
+                if (r.active) {
+                    BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+                    for (int x = r.minX; x <= r.maxX; x++) {
+                        for (int z = r.minZ; z <= r.maxZ; z++) {
+                            cursor.set(x, targetY, z);
+                            if (level.isLoaded(cursor) && !level.getBlockState(cursor).isAir()) {
+                                level.setBlock(cursor, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                            }
+                        }
+                    }
+                } else {
+                    synchronized (r.footprintSnapshot) {
+                        for (Map.Entry<BlockPos, BlockState> entry : r.footprintSnapshot.entrySet()) {
+                            BlockPos pos = entry.getKey();
+                            if (pos.getY() != targetY || !level.isLoaded(pos)) continue;
+                            BlockState expected = entry.getValue();
+                            if (!level.getBlockState(pos).equals(expected)) {
+                                level.setBlock(pos, expected, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (KIND_B4_SILO_HATCH.equals(r.kind)) {
+            int midX = (r.minX + r.maxX) / 2;
+            int offset = r.active ? step : Math.max(0, (r.animTotalSteps - 1) - step);
+            int xLeft = midX - offset;
+            int xRight = midX + offset;
+            if (r.active) {
+                BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+                for (int x : (xLeft == xRight ? new int[]{xLeft} : new int[]{xLeft, xRight})) {
+                    if (x < r.minX || x > r.maxX) continue;
+                    for (int y = r.minY; y <= r.maxY; y++) {
+                        for (int z = r.minZ; z <= r.maxZ; z++) {
+                            cursor.set(x, y, z);
+                            if (level.isLoaded(cursor) && !level.getBlockState(cursor).isAir()) {
+                                level.setBlock(cursor, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                            }
+                        }
+                    }
+                }
+            } else {
+                synchronized (r.footprintSnapshot) {
+                    for (Map.Entry<BlockPos, BlockState> entry : r.footprintSnapshot.entrySet()) {
+                        BlockPos pos = entry.getKey();
+                        if ((pos.getX() != xLeft && pos.getX() != xRight) || !level.isLoaded(pos)) continue;
+                        BlockState expected = entry.getValue();
+                        if (!level.getBlockState(pos).equals(expected)) {
+                            level.setBlock(pos, expected, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                        }
+                    }
+                }
+            }
+        }
+        r.animStep = step + 1;
+        r.nextAnimTick = (r.animStep < r.animTotalSteps) ? (now + 2L) : -1L;
+    }
+
+    private static void initElevatorShaft(ServerLevel level, MechanismRegion r) {
+        if (level == null || r == null) return;
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        for (int x = r.minX; x <= r.maxX; x++) {
+            for (int y = r.minY; y <= r.maxY + 2; y++) {
+                for (int z = r.minZ; z <= r.maxZ; z++) {
+                    mp.set(x, y, z);
+                    if (!level.isLoaded(mp)) continue;
+                    if (y == r.currentPos) {
+                        boolean edge = (x == r.minX || x == r.maxX || z == r.minZ || z == r.maxZ);
+                        BlockState st = edge ? Blocks.IRON_BLOCK.defaultBlockState() : Blocks.POLISHED_DEEPSLATE.defaultBlockState();
+                        level.setBlock(mp, st, Block.UPDATE_ALL);
+                    } else if (!level.getBlockState(mp).isAir()) {
+                        level.setBlock(mp, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void setElevatorPlatformAt(ServerLevel level, MechanismRegion r, int y, boolean place) {
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        for (int x = r.minX; x <= r.maxX; x++) {
+            for (int z = r.minZ; z <= r.maxZ; z++) {
+                mp.set(x, y, z);
+                if (!level.isLoaded(mp)) continue;
+                if (place) {
+                    boolean edge = (x == r.minX || x == r.maxX || z == r.minZ || z == r.maxZ);
+                    BlockState st = edge ? Blocks.IRON_BLOCK.defaultBlockState() : Blocks.POLISHED_DEEPSLATE.defaultBlockState();
+                    level.setBlock(mp, st, Block.UPDATE_ALL);
+                } else if (!level.getBlockState(mp).isAir()) {
+                    level.setBlock(mp, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                }
+            }
+        }
+    }
+
+    private static void stepElevatorAnim(ServerLevel level, MechanismRegion r, long now) {
+        if (level == null || r == null) return;
+        if (r.currentPos == r.targetY) {
+            r.active = false;
+            r.nextAnimTick = -1L;
+            markDirty(level);
+            return;
+        }
+        int step = (r.targetY > r.currentPos) ? 1 : -1;
+        int nextY = r.currentPos + step;
+        AABB riderBox = new AABB(r.minX - 0.35, r.currentPos - 0.4, r.minZ - 0.35,
+                r.maxX + 1.35, r.currentPos + 2.8, r.maxZ + 1.35);
+        List<Entity> riders = level.getEntities((Entity) null, riderBox, e -> !e.isSpectator());
+
+        if (step > 0) {
+            setElevatorPlatformAt(level, r, nextY, true);
+            for (Entity e : riders) {
+                double ty = Math.max(e.getY() + 1.0, nextY + 1.02);
+                e.teleportTo(e.getX(), ty, e.getZ());
+                e.resetFallDistance();
+            }
+            setElevatorPlatformAt(level, r, r.currentPos, false);
+        } else {
+            setElevatorPlatformAt(level, r, r.currentPos, false);
+            setElevatorPlatformAt(level, r, nextY, true);
+            for (Entity e : riders) {
+                double ty = nextY + 1.02;
+                e.teleportTo(e.getX(), ty, e.getZ());
+                e.resetFallDistance();
+            }
+        }
+        r.currentPos = nextY;
+        BlockPos sndPos = new BlockPos((r.minX + r.maxX) / 2, nextY, (r.minZ + r.maxZ) / 2);
+        level.playSound(null, sndPos, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 0.35f, step > 0 ? 1.0f : 0.8f);
+        if (r.currentPos == r.targetY) {
+            r.active = false;
+            r.nextAnimTick = -1L;
+            markDirty(level);
+        } else {
+            r.nextAnimTick = now + 3L;
+        }
+    }
+
+    private static void placeGantryBridgeAt(ServerLevel level, MechanismRegion r, int gx) {
+        if (level == null || r == null) return;
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        int midZ = (r.minZ + r.maxZ) / 2;
+        for (int z = r.minZ; z <= r.maxZ; z++) {
+            mp.set(gx, r.maxY, z);
+            if (level.isLoaded(mp)) {
+                level.setBlock(mp, Blocks.YELLOW_CONCRETE.defaultBlockState(), Block.UPDATE_ALL);
+            }
+            if (r.maxY - 1 >= r.minY && z == midZ) {
+                mp.set(gx, r.maxY - 1, z);
+                if (level.isLoaded(mp)) {
+                    level.setBlock(mp, Blocks.IRON_BARS.defaultBlockState(), Block.UPDATE_ALL);
+                }
+            }
+        }
+    }
+
+    private static void clearGantryBridgeAt(ServerLevel level, MechanismRegion r, int gx) {
+        if (level == null || r == null) return;
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        for (int y = r.minY; y <= r.maxY; y++) {
+            for (int z = r.minZ; z <= r.maxZ; z++) {
+                mp.set(gx, y, z);
+                if (level.isLoaded(mp) && !level.getBlockState(mp).isAir()) {
+                    level.setBlock(mp, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                }
+            }
+        }
+    }
+
+    private static void stepGantryCraneAnim(ServerLevel level, MechanismRegion r, long now) {
+        if (level == null || r == null || r.maxX <= r.minX) return;
+        int nextX = r.currentPos + r.craneDir;
+        if (nextX > r.maxX) {
+            r.craneDir = -1;
+            nextX = r.currentPos - 1;
+        } else if (nextX < r.minX) {
+            r.craneDir = 1;
+            nextX = r.currentPos + 1;
+        }
+        AABB riderBox = new AABB(r.currentPos - 0.2, r.maxY, r.minZ - 0.2,
+                r.currentPos + 1.2, r.maxY + 2.2, r.maxZ + 1.2);
+        List<Entity> riders = level.getEntities((Entity) null, riderBox, e -> !e.isSpectator());
+        double dx = nextX - r.currentPos;
+        placeGantryBridgeAt(level, r, nextX);
+        for (Entity e : riders) {
+            e.teleportTo(e.getX() + dx, e.getY(), e.getZ());
+        }
+        clearGantryBridgeAt(level, r, r.currentPos);
+        r.currentPos = nextX;
+        r.nextAnimTick = now + 4L;
     }
 
     private static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
@@ -816,13 +1105,19 @@ public final class StarfallCreateMechanismController {
             boolean lockdown = Boolean.TRUE.equals(LOCKDOWN_BY_DIM.get(dk));
             long now = level.getGameTime();
 
-            if (lockdown) {
-                Map<String, MechanismRegion> regions = REGIONS_BY_DIM.get(dk);
-                if (regions != null && !regions.isEmpty()) {
-                    for (MechanismRegion r : regions.values()) {
-                        if (KIND_B2_BLAST_DOOR.equals(r.kind) && r.active && r.autoRecloseAtTick > 0L && now >= r.autoRecloseAtTick) {
-                            setMechanismState(level, r.id, KIND_B2_BLAST_DOOR, false, 0);
-                        }
+            Map<String, MechanismRegion> regions = REGIONS_BY_DIM.get(dk);
+            if (regions != null && !regions.isEmpty()) {
+                for (MechanismRegion r : regions.values()) {
+                    if (lockdown && KIND_B2_BLAST_DOOR.equals(r.kind) && r.active && r.autoRecloseAtTick > 0L && now >= r.autoRecloseAtTick && !isGateBreached(level, r.id)) {
+                        setMechanismState(level, r.id, KIND_B2_BLAST_DOOR, false, 0);
+                    }
+                    if ((KIND_B2_BLAST_DOOR.equals(r.kind) || KIND_B4_SILO_HATCH.equals(r.kind))
+                            && r.nextAnimTick >= 0L && now >= r.nextAnimTick && r.animStep < r.animTotalSteps) {
+                        stepDoorOrHatchAnim(level, r, now);
+                    } else if (KIND_B2_ELEVATOR.equals(r.kind) && r.nextAnimTick >= 0L && now >= r.nextAnimTick) {
+                        stepElevatorAnim(level, r, now);
+                    } else if (KIND_B1_GANTRY_CRANE.equals(r.kind) && r.active && r.nextAnimTick >= 0L && now >= r.nextAnimTick) {
+                        stepGantryCraneAnim(level, r, now);
                     }
                 }
             }
@@ -834,26 +1129,35 @@ public final class StarfallCreateMechanismController {
 
             List<ServerPlayer> players = level.players();
             for (ProximityTrigger pt : new ArrayList<>(proxMap.values())) {
+                boolean breachedGate = KIND_B2_BLAST_DOOR.equals(pt.kind) && isGateBreached(level, pt.mechanismId);
+                boolean manualLocked = KIND_B2_BLAST_DOOR.equals(pt.kind) && isGateManuallyLocked(level, pt.mechanismId);
                 boolean occupied = false;
-                for (ServerPlayer sp : players) {
-                    if (sp.isSpectator()) continue;
-                    double dx = sp.getX() - pt.cx;
-                    double dy = sp.getY() - pt.cy;
-                    double dz = sp.getZ() - pt.cz;
-                    if (dx * dx + dy * dy + dz * dz <= pt.radiusSq) {
-                        occupied = true;
-                        break;
+                if (breachedGate) {
+                    occupied = true;
+                } else if (!manualLocked) {
+                    for (ServerPlayer sp : players) {
+                        if (sp.isSpectator()) continue;
+                        double dx = sp.getX() - pt.cx;
+                        double dy = sp.getY() - pt.cy;
+                        double dz = sp.getZ() - pt.cz;
+                        if (dx * dx + dy * dy + dz * dz <= pt.radiusSq) {
+                            occupied = true;
+                            break;
+                        }
+                    }
+                    if (!occupied && KIND_B2_BLAST_DOOR.equals(pt.kind)) {
+                        double rad = Math.sqrt(pt.radiusSq);
+                        AABB scan = new AABB(pt.cx - rad, pt.cy - 2.0, pt.cz - rad, pt.cx + rad, pt.cy + 3.0, pt.cz + rad);
+                        List<Entity> vehicles = level.getEntities((Entity) null, scan, e ->
+                                (!(e instanceof Player) && hasPlayerPassenger(e))
+                                || e.getTags().contains("sb_convoy_unit")
+                                || (!lockdown && e instanceof net.minecraft.world.entity.LivingEntity le && StarfallServerHotpaths.isFriendlyDefender(le)));
+                        if (!vehicles.isEmpty()) {
+                            occupied = true;
+                        }
                     }
                 }
-                if (!occupied && KIND_B2_BLAST_DOOR.equals(pt.kind)) {
-                    double rad = Math.sqrt(pt.radiusSq);
-                    AABB scan = new AABB(pt.cx - rad, pt.cy - 2.0, pt.cz - rad, pt.cx + rad, pt.cy + 3.0, pt.cz + rad);
-                    List<Entity> vehicles = level.getEntities((Entity) null, scan, e -> !(e instanceof Player) && hasPlayerPassenger(e));
-                    if (!vehicles.isEmpty()) {
-                        occupied = true;
-                    }
-                }
-                if (occupied != pt.lastOccupied && (now - pt.lastSwitchTick) >= pt.cooldownTicks) {
+                if (occupied != pt.lastOccupied && (breachedGate || (now - pt.lastSwitchTick) >= pt.cooldownTicks)) {
                     pt.lastOccupied = occupied;
                     pt.lastSwitchTick = now;
                     setMechanismState(level, pt.mechanismId, pt.kind, occupied, 0);
@@ -874,6 +1178,11 @@ public final class StarfallCreateMechanismController {
         int cMaxZ = cp.getMaxBlockZ();
         for (MechanismRegion r : map.values()) {
             if (r.maxX < cMinX || r.minX > cMaxX || r.maxZ < cMinZ || r.minZ > cMaxZ) continue;
+            if (KIND_B2_BLAST_DOOR.equals(r.kind) && isGateBreached(sl, r.id)) {
+                r.pendingRestore = false;
+                r.active = true;
+                continue;
+            }
             if (r.pendingRestore || (!r.active && (KIND_B2_BLAST_DOOR.equals(r.kind) || KIND_B4_SILO_HATCH.equals(r.kind) || KIND_B1_GANTRY_CRANE.equals(r.kind)))) {
                 restoreSnapshotInternal(sl, r);
             }

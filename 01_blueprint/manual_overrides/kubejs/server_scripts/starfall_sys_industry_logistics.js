@@ -3845,12 +3845,24 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
         let _dEnd = Math.hypot(Number(_sN.x) - _fromPos.x, Number(_sN.z) - _fromPos.z);
         let _rev = (_dEnd < _dStart);
         let _pickGateForPt = function (_rx, _rz) {
-          let _gates = [
-            { x: _fallbackHq.x, y: _fallbackHq.y + 1.0, z: _fallbackHq.z - 104 },
-            { x: _fallbackHq.x, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 112 },
-            { x: _fallbackHq.x - 132, y: _fallbackHq.y + 1.0, z: _fallbackHq.z - 2 },
-            { x: _fallbackHq.x + 132, y: _fallbackHq.y + 1.0, z: _fallbackHq.z - 2 }
-          ];
+          let _wlvG = _p ? Math.max(1, _p.getInt("sb_wall_lv")) : 1;
+          let _realGates = (typeof _sb_getGateSpecs === "function")
+            ? _sb_getGateSpecs(_fallbackHq.x, _fallbackHq.y, _fallbackHq.z, _wlvG, _p)
+            : [];
+          let _gates = [];
+          if (Array.isArray(_realGates) && _realGates.length > 0) {
+            for (let _rgi = 0; _rgi < _realGates.length; _rgi++) {
+              let _rg = _realGates[_rgi];
+              _gates.push({ x: Number(_rg.gx) + 0.5, y: Number((_rg.gy !== undefined) ? _rg.gy : _fallbackHq.y) + 1.0, z: Number(_rg.gz) + 0.5 });
+            }
+          } else {
+            _gates = [
+              { x: _fallbackHq.x + 0.5, y: _fallbackHq.y + 1.0, z: _fallbackHq.z - 36.0 },
+              { x: _fallbackHq.x + 0.5, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 36.0 },
+              { x: _fallbackHq.x - 36.0, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 0.5 },
+              { x: _fallbackHq.x + 36.0, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 0.5 }
+            ];
+          }
           let _bestG = _gates[0], _bestGd = 1e9;
           for (let _gi = 0; _gi < _gates.length; _gi++) {
             let _gd = Math.hypot(_rx - _gates[_gi].x, _rz - _gates[_gi].z);
@@ -4858,6 +4870,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
   let _alivePhysicalById = {};
   let _indexConvoyEnt = function (_ent) {
     if (!_ent || !_ent.isAlive() || !_ent.tags || !_ent.tags.contains("sb_convoy_unit")) return;
+    try { if (typeof _ent.isWreck === "function" && _ent.isWreck()) return; } catch (_eWrkIdx) {}
     let _itT = _ent.tags.iterator();
     while (_itT.hasNext()) {
       let _tg = String(_itT.next());
@@ -5097,7 +5110,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
       }
     }
 
-    // Always-visible road convoy materialization whenever its road chunk is loaded
+    // Player-proximity hysteresis (<=112m materialize, >128m devirtualize) + chunk-loaded guard
     if (_mode === "background_direct") {
       if (_rt.materialized && _Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
         try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcBg) {}
@@ -5106,8 +5119,22 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
     } else {
       let _chunkLoaded = false;
       try { _chunkLoaded = _lvl.isLoaded(new _Pos(_cx, _cy, _cz)); } catch (_eClM) {}
+      let _nearestPlD2 = 1e18;
+      try {
+        if (_srv && _srv.players) {
+          for (let _piC = 0; _piC < _srv.players.size(); _piC++) {
+            let _plC = _srv.players.get(_piC);
+            if (!_plC || _plC.isSpectator()) continue;
+            if (String(_plC.level.dimension) !== "minecraft:overworld") continue;
+            let _pdx = Number(_plC.x) - Number(_rt.x || _hqX);
+            let _pdz = Number(_plC.z) - Number(_rt.z || _hqZ);
+            let _pd2 = _pdx * _pdx + _pdz * _pdz;
+            if (_pd2 < _nearestPlD2) _nearestPlD2 = _pd2;
+          }
+        }
+      } catch (_ePlD2) {}
       if (!_rt.materialized) {
-        if (_chunkLoaded && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
+        if (_chunkLoaded && _nearestPlD2 <= (112.0 * 112.0) && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
           try {
             let _entSp = _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.60);
             if (_entSp) {
@@ -5116,11 +5143,20 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
             }
           } catch (_eScvM) {}
         }
+      } else if (!_chunkLoaded || _nearestPlD2 > (128.0 * 128.0)) {
+        if (_Br && typeof _Br.despawnPhysicalConvoyUnits === "function") {
+          try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcFar) {}
+        }
+        _rt.materialized = false;
       } else if (_rt.fsmState !== "HALTED_SOS") {
-        if (_chunkLoaded && _Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
+        if (_Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
           try {
             _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.60);
           } catch (_eScv2) {}
+        }
+      } else {
+        if (_Br && typeof _Br.pausePhysicalConvoyUnit === "function") {
+          try { _Br.pausePhysicalConvoyUnit(_lvl, String(_op.idx)); } catch (_ePauC) {}
         }
       }
     }
@@ -5179,9 +5215,14 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
         }
         if (_nearHostiles.length > 0) {
           for (let _si = 0; _si < _nearHostiles.length; _si++) {
-            try { _nearHostiles[_si].hurt(_lvl.damageSources().generic(), 12.0); } catch (_eMg) {}
+            let _tgtH = _nearHostiles[_si];
+            try { _tgtH.hurt(_lvl.damageSources().generic(), 12.0); } catch (_eMg) {}
+            if (_si === 0) {
+              _srv.runCommandSilent("particle minecraft:flame " + _cx + " " + (_cy + 2.2) + " " + _cz + " 0.25 0.15 0.25 0.05 6 normal");
+              _srv.runCommandSilent("particle minecraft:crit " + Number(_tgtH.x).toFixed(1) + " " + (Number(_tgtH.y) + 1.0).toFixed(1) + " " + Number(_tgtH.z).toFixed(1) + " 0.2 0.2 0.2 0.1 8 normal");
+            }
           }
-          _srv.runCommandSilent("playsound minecraft:entity.iron_golem.attack master @a " + _cx + " " + _cy + " " + _cz + " 0.7 1.1");
+          _srv.runCommandSilent("playsound minecraft:entity.generic.explode master @a " + _cx + " " + (_cy + 2) + " " + _cz + " 0.35 1.8");
         }
       }
     }

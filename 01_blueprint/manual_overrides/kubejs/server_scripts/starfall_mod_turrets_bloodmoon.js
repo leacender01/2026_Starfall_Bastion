@@ -446,36 +446,49 @@ function _sb_tickBloodMoonSappers(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum,
   let _cx = _sb_p.getInt("sb_core_x");
   let _cz = _sb_p.getInt("sb_core_z");
   let _wallR = _sb_getTurretBaseOuterR(_sb_p);
-  let _gx = _cx + _wallR;
-  let _gz = _cz;
-  if (_sb_p.contains("sb_base_gates_json")) {
+  let _gateTargets = [];
+  if (typeof _sb_getGateSpecs === "function") {
     try {
-      let _gArr = JSON.parse(String(_sb_p.getString("sb_base_gates_json") || "[]"));
-      if (Array.isArray(_gArr) && _gArr.length > 0 && _gArr[0]) {
-        let _g0x = _gArr[0].gx !== undefined ? _gArr[0].gx : _gArr[0].x;
-        let _g0z = _gArr[0].gz !== undefined ? _gArr[0].gz : _gArr[0].z;
-        if (_g0x !== undefined && _g0z !== undefined) {
-          _gx = Number(_g0x);
-          _gz = Number(_g0z);
-        }
-      }
-    } catch (_eGateBm) {}
+      let _wlvBm = Math.max(1, Number(_sb_p.getInt("sb_wall_lv") || 1));
+      let _cyBm = _sb_p.getInt("sb_core_y");
+      let _gsBm = _sb_getGateSpecs(_cx, _cyBm, _cz, _wlvBm, _sb_p);
+      if (Array.isArray(_gsBm)) _gateTargets = _gsBm;
+    } catch (_eGsBm) {}
+  }
+  if (_gateTargets.length === 0) {
+    _gateTargets = [
+      { dir: "north", zh: "北副門", gx: _cx, gz: _cz - 104 },
+      { dir: "east",  zh: "東門",   gx: _cx + 132, gz: _cz - 2 },
+      { dir: "south", zh: "南主門", gx: _cx, gz: _cz + 112 },
+      { dir: "west",  zh: "西門",   gx: _cx - 132, gz: _cz - 2 }
+    ];
   }
 
   let _alive = 0;
-  let _atGate = 0;
+  let _atGateByDir = {};
   let _ents = _sb_lvl.getAllEntities();
   let _it = _ents.iterator();
   while (_it.hasNext()) {
     let _e = _it.next();
     if (_e && _e.isAlive() && _e.tags && _e.tags.contains("sb_bm_sapper")) {
       _alive++;
-      let _d = Math.hypot(_gx - Number(_e.x), _gz - Number(_e.z));
-      if (_d <= 10.0) {
-        _atGate++;
+      let _bestG = _gateTargets[0];
+      let _bestD = 1e9;
+      for (let _gi = 0; _gi < _gateTargets.length; _gi++) {
+        let _g = _gateTargets[_gi];
+        let _gx = Number(_g.gx !== undefined ? _g.gx : _g.x);
+        let _gz = Number(_g.gz !== undefined ? _g.gz : _g.z);
+        let _d = Math.hypot(_gx - Number(_e.x), _gz - Number(_e.z));
+        if (_d < _bestD) { _bestD = _d; _bestG = _g; }
+      }
+      let _tgx = Number(_bestG.gx !== undefined ? _bestG.gx : _bestG.x);
+      let _tgz = Number(_bestG.gz !== undefined ? _bestG.gz : _bestG.z);
+      let _tdir = String(_bestG.dir || _bestG.face || "east");
+      if (_bestD <= 10.5) {
+        _atGateByDir[_tdir] = (_atGateByDir[_tdir] || 0) + 1;
       } else {
         try {
-          if (_e.navigation) _e.navigation.moveTo(_gx, Number(_e.y), _gz, 1.15);
+          if (_e.navigation) _e.navigation.moveTo(_tgx + 0.5, Number(_e.y), _tgz + 0.5, 1.15);
         } catch (_eNavS) {}
       }
     }
@@ -487,12 +500,23 @@ function _sb_tickBloodMoonSappers(_sb_srv, _sb_lvl, _sb_p, _sb_tick, _sb_dayNum,
     return;
   }
 
-  if (_atGate > 0 && (_sb_tick % 120 === 0)) {
-    let _curHp = _sb_p.getInt("sb_gate_hp_east");
-    if (_curHp > 0) {
-      let _dmg = Math.min(_curHp, 15 * _atGate);
-      _sb_p.putInt("sb_gate_hp_east", Math.max(0, _curHp - _dmg));
-      _sb_emitAlert(_sb_srv, _sb_p, "crit", "§c[工兵破門警告] §f東側城門遭 §4" + _atGate + " 名血月攻城工兵§f結構破壞（城門 HP -" + _dmg + "）！");
+  if (_sb_tick % 120 === 0) {
+    for (let _gi = 0; _gi < _gateTargets.length; _gi++) {
+      let _g = _gateTargets[_gi];
+      let _dir = String(_g.dir || _g.face || "east");
+      let _cnt = _atGateByDir[_dir] || 0;
+      if (_cnt <= 0) continue;
+      let _hpKey = "sb_gate_hp_" + _dir;
+      let _curHp = _sb_p.getInt(_hpKey);
+      if (_curHp > 0) {
+        let _dmg = Math.min(_curHp, 15 * _cnt);
+        if (typeof _sb_damageBaseGate === "function") {
+          _sb_damageBaseGate(_sb_srv, _sb_lvl, _sb_p, _dir, _dmg, _sb_tick);
+        } else {
+          _sb_p.putInt(_hpKey, Math.max(0, _curHp - _dmg));
+        }
+        _sb_emitAlert(_sb_srv, _sb_p, "crit", "§c[工兵破門警告] §f" + String(_g.zh || _dir) + "遭 §4" + _cnt + " 名血月攻城工兵§f結構破壞（城門 HP -" + _dmg + "）！");
+      }
     }
   }
 

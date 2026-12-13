@@ -440,6 +440,26 @@ public final class StarfallHordeSwarm {
                         {cx - 132, cz - 2},
                         {cx + 132, cz - 2}
                 };
+                if (spData.contains("sb_base_gates_json")) {
+                    try {
+                        String rawG = spData.getString("sb_base_gates_json");
+                        if (rawG != null && rawG.startsWith("[")) {
+                            com.google.gson.JsonArray arr = com.google.gson.JsonParser.parseString(rawG).getAsJsonArray();
+                            for (int gi = 0; gi < arr.size(); gi++) {
+                                com.google.gson.JsonObject go = arr.get(gi).getAsJsonObject();
+                                String gd = go.has("dir") ? go.get("dir").getAsString() : "";
+                                int gxVal = go.has("gx") ? go.get("gx").getAsInt() : (go.has("x") ? go.get("x").getAsInt() : cx);
+                                int gzVal = go.has("gz") ? go.get("gz").getAsInt() : (go.has("z") ? go.get("z").getAsInt() : cz);
+                                for (int di = 0; di < 4; di++) {
+                                    if (dirs[di].equals(gd)) {
+                                        gateCoords[di][0] = gxVal;
+                                        gateCoords[di][1] = gzVal;
+                                    }
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
                 int[] gateAtk = new int[4];
                 int[] wallAtk = new int[4];
                 for (int ri = 0; ri < raiders.size(); ri++) {
@@ -470,7 +490,13 @@ public final class StarfallHordeSwarm {
                         int cur = spData.contains(gKey) ? spData.getInt(gKey) : 120;
                         if (cur > 0) {
                             int dmg = Math.min(cur, Math.max(2, gateAtk[di] * 2));
-                            spData.putInt(gKey, Math.max(0, cur - dmg));
+                            int nextHp = Math.max(0, cur - dmg);
+                            spData.putInt(gKey, nextHp);
+                            if (nextHp == 0) {
+                                try {
+                                    StarfallCreateMechanismController.triggerBlastDoor(level, "b1_gate_" + dirs[di], true);
+                                } catch (Throwable ignored) {}
+                            }
                         }
                     }
                     if (wallAtk[di] > 0) {

@@ -1957,22 +1957,40 @@ function _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wa
         ];
     for (let _i = 0; _i < _gateSpecs.length; _i++) {
       let _g = _gateSpecs[_i];
-      let _dx = (_g.axis === "x") ? 2 : 1;
-      let _dz = (_g.axis === "x") ? 1 : 2;
+      let _dx = (_g.axis === "x") ? 2 : 0;
+      let _dz = (_g.axis === "x") ? 0 : 2;
       let _gy = (_g.gy !== undefined) ? Math.floor(Number(_g.gy)) : _cy;
       let _mid = "b1_" + String(_g.id || ("gate_" + _i));
-      _Ctrl.registerMechanismBox(_lvl, _mid, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx - _dx, _gy, _g.gz - _dz, _g.gx + _dx, _gy + 4, _g.gz + _dz);
-      _Ctrl.registerProximitySensor(_lvl, _mid, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx, _gy + 1, _g.gz, 6.0, 20);
+      _Ctrl.registerMechanismBox(_lvl, _mid, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx - _dx, _gy, _g.gz - _dz, _g.gx + _dx, _gy + 3, _g.gz + _dz);
+      _Ctrl.registerProximitySensor(_lvl, _mid, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx + 0.5, _gy + 1.0, _g.gz + 0.5, 6.0, 20);
     }
-    let _zd = (_anchors && _anchors.zone_d_hangar) ? _anchors.zone_d_hangar : { x: _cx + 17, y: _cy, z: _cz + 15 };
-    _Ctrl.registerMechanismBox(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _zd.x - 3, _zd.y, _zd.z + 6, _zd.x + 3, _zd.y + 3, _zd.z + 6);
-    _Ctrl.registerButtonTrigger(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _zd.x - 4, _zd.y + 1, _zd.z + 5);
-    _Ctrl.registerMechanismBox(_lvl, "b1_garage_gantry", _Ctrl.KIND_B1_GANTRY_CRANE, _zd.x - 4, _zd.y + 3, _zd.z - 3, _zd.x + 4, _zd.y + 4, _zd.z + 3);
+    let _placeMechBtn = function (_bx, _by, _bz, _facing) {
+      try {
+        _lvl.getBlock(_bx, _by, _bz).set("minecraft:polished_blackstone_button", { face: "floor", facing: String(_facing || "south") });
+      } catch (_eBtn) {
+        try { _lvl.getBlock(_bx, _by, _bz).set("minecraft:polished_blackstone_button"); } catch (_eBtn2) {}
+      }
+    };
+    let _zd = (_anchors && _anchors.zone_d_hangar) ? _anchors.zone_d_hangar : { x: _cx - 58, y: _cy, z: _cz + 22, doorX: _cx - 55, doorY: _cy, doorZ: _cz + 22 };
+    let _hdx = (_zd.doorX !== undefined) ? Math.floor(Number(_zd.doorX)) : (_zd.x + 3);
+    let _hdy = (_zd.doorY !== undefined) ? Math.floor(Number(_zd.doorY)) : _zd.y;
+    let _hdz = (_zd.doorZ !== undefined) ? Math.floor(Number(_zd.doorZ)) : _zd.z;
+    _Ctrl.registerMechanismBox(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _hdx, _hdy, _hdz - 2, _hdx, _hdy + 3, _hdz + 2);
+    _Ctrl.registerProximitySensor(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _hdx, _hdy + 1, _hdz, 6.0, 20);
+    _placeMechBtn(_hdx - 1, _hdy + 1, _hdz - 3, "east");
+    _Ctrl.registerButtonTrigger(_lvl, "b1_garage_hangar", _Ctrl.KIND_B2_BLAST_DOOR, _hdx - 1, _hdy + 1, _hdz - 3);
+
+    _Ctrl.registerMechanismBox(_lvl, "b1_garage_gantry", _Ctrl.KIND_B1_GANTRY_CRANE, _zd.x - 4, _zd.y + 4, _zd.z - 3, _zd.x + 4, _zd.y + 5, _zd.z + 3);
+    _placeMechBtn(_zd.x - 3, _zd.y + 1, _zd.z - 2, "south");
+    _Ctrl.registerButtonTrigger(_lvl, "b1_garage_gantry", _Ctrl.KIND_B1_GANTRY_CRANE, _zd.x - 3, _zd.y + 1, _zd.z - 2);
 
     // B.2: Vertical Command Elevator anchored cleanly beside Zone A east wall
-    let _el = (_anchors && _anchors.b2_elevator) ? _anchors.b2_elevator : { x: _cx + 10, y: _cy, z: _cz - 2 };
+    let _el = (_anchors && _anchors.b2_elevator) ? _anchors.b2_elevator : { x: _cx + 12, y: _cy, z: _cz - 2 };
     _Ctrl.registerMechanismBox(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _el.x - 1, _el.y - 6, _el.z - 1, _el.x + 1, _el.y + 8, _el.z + 1);
+    _placeMechBtn(_el.x - 2, _el.y + 1, _el.z, "east");
     _Ctrl.registerButtonTrigger(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _el.x - 2, _el.y + 1, _el.z);
+    _placeMechBtn(_el.x - 2, _el.y - 5, _el.z, "east");
+    _Ctrl.registerButtonTrigger(_lvl, "b2_hq_elevator", _Ctrl.KIND_B2_ELEVATOR, _el.x - 2, _el.y - 5, _el.z);
 
     // B.3: Lv5 ICBM Silo Hatches from sb_base_zones_json
     let _silos = (_anchors && _anchors.silos && _anchors.silos.length > 0) ? _anchors.silos : [{ x: _cx + 46, y: _cy, z: _cz + 18 }, { x: _cx - 46, y: _cy, z: _cz - 18 }];
@@ -2669,6 +2687,12 @@ function _sb_handleChiralEchoTerminal(_srv, _lvl, _p, _player, _termType, _actio
     if (_actionId === "toggle_gate_lockdown") {
       let _locked = Boolean(_req.locked !== undefined ? _req.locked : !_p.getBoolean("sb_gate_locked_" + _sec));
       _p.putBoolean("sb_gate_locked_" + _sec, _locked);
+      if (_locked) {
+        try {
+          let _CtrlLk = _sb_v621_cls("createCtrl", "com.starfall.bridge.StarfallCreateMechanismController");
+          if (_CtrlLk && _lvl) _CtrlLk.triggerBlastDoor(_lvl, "b1_gate_" + _sec, false);
+        } catch (_eLk) {}
+      }
       _sb_m5_actionMsg(_player, "§b[門栓鎖定層] §f" + _sec.toUpperCase() + " 側防爆門已設為：" + (_locked ? "§c戰備封鎖" : "§a友軍感應通行"));
       _sb_m5_refreshOpenScreen(_srv, _player, "cardinal_defense", _bx, _by, _bz, _opIdx);
       return true;
