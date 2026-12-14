@@ -242,6 +242,12 @@ public final class StarfallCreateMechanismController {
                 r.targetY = rt.getInt("TargetY");
                 if (rt.contains("CurrentPos")) r.currentPos = rt.getInt("CurrentPos");
                 if (rt.contains("CraneDir")) r.craneDir = rt.getInt("CraneDir") == -1 ? -1 : 1;
+                if (KIND_CONTAINER_GANTRY.equals(r.kind)) {
+                    r.active = true;
+                    r.nextAnimTick = 0L;
+                } else if (KIND_B1_GANTRY_CRANE.equals(r.kind) && r.active) {
+                    r.nextAnimTick = 0L;
+                }
                 ListTag snap = rt.getList("Snapshot", Tag.TAG_COMPOUND);
                 synchronized (r.footprintSnapshot) {
                     for (int j = 0; j < snap.size(); j++) {
@@ -1069,7 +1075,7 @@ public final class StarfallCreateMechanismController {
             int cMaxCross = (axis == 0) ? r.maxZ : r.maxX;
             for (int along = -1; along <= 1; along++) {
                 int wAlong = r.currentPos + along;
-                for (int y = r.minY; y <= r.maxY - 1; y++) {
+                for (int y = r.minY; y <= r.maxY; y++) {
                     for (int cross = cMinCross; cross <= cMaxCross; cross++) {
                         int wx = (axis == 0) ? wAlong : cross;
                         int wz = (axis == 0) ? cross : wAlong;

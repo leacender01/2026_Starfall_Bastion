@@ -1271,15 +1271,22 @@ function _sb_spawnStarfallAirdrop(_sb_srv, _sb_lvl, _sb_p, _sb_force) {
   let _cy = _sb_p.getInt("sb_core_y");
   let _cz = _sb_p.getInt("sb_core_z");
   let _dayNow = Math.floor(Number(_sb_lvl.dayTime()) / 24000) + 1;
-  let _ax = _cx + 52;
-  let _az = _cz + 8;
+  let _wallR = (typeof _sb_getWallRadius === "function")
+    ? Math.max(148, Number(_sb_getWallRadius(Math.max(1, _sb_p.getInt("sb_wall_lv"))) || 148))
+    : 148;
+  let _minDist = _wallR + 36;
+  let _ax = _cx + _minDist + 16;
+  let _az = _cz + 12;
   let _ay = _cy + 2;
 
-  for (let _tryIdx = 0; _tryIdx < 8; _tryIdx++) {
-    let _ang = ((_dayNow * 1.7 + _tryIdx * 0.78) % (Math.PI * 2));
-    let _dist = 48 + ((_tryIdx * 7 + _dayNow * 5) % 24);
+  for (let _tryIdx = 0; _tryIdx < 16; _tryIdx++) {
+    let _ang = ((_dayNow * 1.7 + _tryIdx * 0.39) % (Math.PI * 2));
+    let _dist = _minDist + ((_tryIdx * 11 + _dayNow * 7) % 64);
     let _tx = Math.round(_cx + Math.cos(_ang) * _dist);
     let _tz = Math.round(_cz + Math.sin(_ang) * _dist);
+    if (typeof _sb_isInsideHqFootprint === "function" && _sb_isInsideHqFootprint(_sb_p, _tx - 4, _tz - 4, _tx + 4, _tz + 4, 20)) {
+      continue;
+    }
     let _ty = (typeof _sb_findSurfaceY === "function")
       ? Math.floor(Number(_sb_findSurfaceY(_sb_lvl, _tx, _tz)))
       : _cy;

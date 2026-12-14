@@ -1962,7 +1962,7 @@ function _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wa
       let _gy = (_g.gy !== undefined) ? Math.floor(Number(_g.gy)) : _cy;
       let _mid = "b1_" + String(_g.id || ("gate_" + _i));
       _Ctrl.registerMechanismBox(_lvl, _mid, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx - _dx, _gy, _g.gz - _dz, _g.gx + _dx, _gy + 3, _g.gz + _dz);
-      _Ctrl.registerProximitySensor(_lvl, _mid, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx + 0.5, _gy + 1.0, _g.gz + 0.5, 6.0, 20);
+      _Ctrl.registerProximitySensor(_lvl, _mid, _Ctrl.KIND_B2_BLAST_DOOR, _g.gx + 0.5, _gy + 1.0, _g.gz + 0.5, 15.0, 20);
     }
     let _placeMechBtn = function (_bx, _by, _bz, _facing) {
       try {
@@ -1985,9 +1985,10 @@ function _sb_m5_registerCreateMechanisms(_srv, _lvl, _cx, _cy, _cz, _wallLv, _wa
     _Ctrl.registerButtonTrigger(_lvl, "b1_garage_gantry", _Ctrl.KIND_B1_GANTRY_CRANE, _zd.x - 3, _zd.y + 1, _zd.z - 2);
 
     // Container Yard S1 (turns:0, X gantry shaft 7..15, Z 8..11) & S6 (turns:3, Z gantry shaft 7..15, X 8..11)
+    // Hanging container spans local y=4..5 (world cy+2..cy+4), magnet/rope/carriage y=6..8, scaffolding y=9, shaft y=10
     if (_Ctrl.KIND_CONTAINER_GANTRY) {
-      _Ctrl.registerMechanismBox(_lvl, "s1_container_gantry", _Ctrl.KIND_CONTAINER_GANTRY, _cx - 35 + 7, _cy + 4, _cz - 83 + 8, _cx - 35 + 15, _cy + 10, _cz - 83 + 11);
-      _Ctrl.registerMechanismBox(_lvl, "s6_container_gantry", _Ctrl.KIND_CONTAINER_GANTRY, _cx - 119 + 8, _cy + 4, _cz - 13 + 7, _cx - 119 + 11, _cy + 10, _cz - 13 + 15);
+      _Ctrl.registerMechanismBox(_lvl, "s1_container_gantry", _Ctrl.KIND_CONTAINER_GANTRY, _cx - 35 + 7, _cy + 2, _cz - 83 + 8, _cx - 35 + 15, _cy + 10, _cz - 83 + 11);
+      _Ctrl.registerMechanismBox(_lvl, "s6_container_gantry", _Ctrl.KIND_CONTAINER_GANTRY, _cx - 119 + 8, _cy + 2, _cz - 13 + 7, _cx - 119 + 11, _cy + 10, _cz - 13 + 15);
     }
 
     // B.2: Vertical Command Elevator anchored cleanly beside Zone A east wall
@@ -3470,6 +3471,22 @@ function _sb_m5_initHooksAndBindings() {
         if (!_srv || !_lvl || !_p) return;
         if (_p.getBoolean("sb_empty_paused") || _p.getBoolean("sb_afk_paused")) return;
         if ((Number(_srv.tickCount) % 40) !== 0) return;
+
+        // One-time sync for existing worlds: ensure container gantries, gate sensors & Create kinetic deco are active
+        if (_p.getBoolean("sb_boot_pregen_done") && _p.getInt("sb_wall_lv") >= 1 && !_p.getBoolean("sb_kinetic_deco_sync_v2")) {
+          _p.putBoolean("sb_kinetic_deco_sync_v2", true);
+          try {
+            let _cxK = _p.getInt("sb_core_x"), _cyK = _p.getInt("sb_core_y"), _czK = _p.getInt("sb_core_z");
+            let _wlvK = Math.max(1, _p.getInt("sb_wall_lv"));
+            let _wRK = (typeof _sb_getWallRadius === "function") ? _sb_getWallRadius(_wlvK) : 148;
+            let _ancK = _sb_m5_resolveHqManifestAnchors(_p, _cxK, _cyK, _czK, _wlvK);
+            _sb_m5_registerCreateMechanisms(_srv, _lvl, _cxK, _cyK, _czK, _wlvK, _wRK, _ancK, _p);
+            let _BrKin = _sb_v621_cls("structBridgeKin", "com.starfall.bridge.StarfallStructurizeBridge");
+            if (_BrKin && typeof _BrKin.activateKineticDeco === "function") {
+              _BrKin.activateKineticDeco(_lvl, _cxK - 148, _cyK - 2, _czK - 120, _cxK + 148, _cyK + 32, _czK + 128);
+            }
+          } catch (_eKinSync) {}
+        }
 
         let _HN = _sb_v621_cls("hn", "com.starfall.bridge.StarfallHoloNetwork");
         if (!_HN) return;

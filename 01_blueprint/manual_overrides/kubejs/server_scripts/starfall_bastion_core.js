@@ -3426,6 +3426,13 @@ EntityEvents.spawned(_sb_ev => {
     if (!_sb_ent || !_sb_lvl || _sb_lvl.isClientSide()) return;
     if (String(_sb_lvl.dimension) !== "minecraft:overworld") return;
     let _sb_spEid = String(_sb_ent.type || "");
+    let _sb_hasSysTag = Boolean(_sb_ent.tags && (
+      _sb_ent.tags.contains("sb_event_mob") || _sb_ent.tags.contains("sb_forced_tri_wave") ||
+      _sb_ent.tags.contains("sb_convoy_driver") || _sb_ent.tags.contains("sb_convoy_unit") ||
+      _sb_ent.tags.contains("sb_friendly_npc") || _sb_ent.tags.contains("sb_base_guard") ||
+      _sb_ent.tags.contains("sb_hired_guard") || _sb_ent.tags.contains("sb_ambient_crew") ||
+      _sb_ent.tags.contains("sb_support_mech")
+    ));
     if (_sb_spEid === "minecraft:experience_orb") {
       _sb_shouldCancel = true;
     } else if (_sb_spEid === "minecraft:villager" || _sb_spEid === "minecraft:wandering_trader"
@@ -3434,9 +3441,21 @@ EntityEvents.spawned(_sb_ev => {
         || _sb_spEid === "minecraft:ravager" || _sb_spEid === "minecraft:creeper"
         || _sb_spEid === "minecraft:enderman" || _sb_spEid === "minecraft:slime"
         || _sb_spEid === "minecraft:phantom") {
-      if (!(_sb_ent.tags && (_sb_ent.tags.contains("sb_event_mob") || _sb_ent.tags.contains("sb_forced_tri_wave")))) {
+      if (!_sb_hasSysTag) {
         _sb_shouldCancel = true;
       }
+    } else if (!_sb_hasSysTag && _sb_spEid !== "minecraft:player" && _sb_spEid !== "minecraft:iron_golem"
+        && _sb_spEid.indexOf("easy_npc:") !== 0 && _sb_spEid.indexOf("superbwarfare:") !== 0
+        && _sb_spEid.indexOf("tacz") !== 0 && _sb_spEid.indexOf("starfall") !== 0
+        && _sb_spEid.indexOf("create:") !== 0 && _sb_spEid.indexOf("mffs:") !== 0
+        && _sb_spEid.indexOf("ballistix:") !== 0) {
+      try {
+        let _spCat = String(_sb_ent.getType().getCategory().getName() || "").toLowerCase();
+        if (_spCat === "creature" || _spCat === "ambient" || _spCat === "water_creature"
+            || _spCat === "water_ambient" || _spCat === "underground_water_creature" || _spCat === "axolotls") {
+          _sb_shouldCancel = true;
+        }
+      } catch (_eSpCat) {}
     }
     if (!_sb_shouldCancel) {
       if (_sb_isFriendlyDefender(_sb_ent)) {

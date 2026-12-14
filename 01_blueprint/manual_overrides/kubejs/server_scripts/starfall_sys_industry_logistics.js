@@ -3853,14 +3853,23 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
           if (Array.isArray(_realGates) && _realGates.length > 0) {
             for (let _rgi = 0; _rgi < _realGates.length; _rgi++) {
               let _rg = _realGates[_rgi];
-              _gates.push({ x: Number(_rg.gx) + 0.5, y: Number((_rg.gy !== undefined) ? _rg.gy : _fallbackHq.y) + 1.0, z: Number(_rg.gz) + 0.5 });
+              let _gxR = Number(_rg.gx) + 0.5;
+              let _gzR = Number(_rg.gz) + 0.5;
+              let _uxR = (_rg.ux !== undefined) ? Number(_rg.ux) : ((_rg.dir === "east") ? 1 : ((_rg.dir === "west") ? -1 : 0));
+              let _uzR = (_rg.uz !== undefined) ? Number(_rg.uz) : ((_rg.dir === "south") ? 1 : ((_rg.dir === "north") ? -1 : 0));
+              if (_uxR === 0 && _uzR === 0) {
+                let _gdx = _gxR - _fallbackHq.x, _gdz = _gzR - _fallbackHq.z;
+                if (Math.abs(_gdx) >= Math.abs(_gdz)) _uxR = _gdx >= 0 ? 1 : -1;
+                else _uzR = _gdz >= 0 ? 1 : -1;
+              }
+              _gates.push({ x: _gxR, y: Number((_rg.gy !== undefined) ? _rg.gy : _fallbackHq.y) + 1.0, z: _gzR, ux: _uxR, uz: _uzR });
             }
           } else {
             _gates = [
-              { x: _fallbackHq.x + 0.5, y: _fallbackHq.y + 1.0, z: _fallbackHq.z - 36.0 },
-              { x: _fallbackHq.x + 0.5, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 36.0 },
-              { x: _fallbackHq.x - 36.0, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 0.5 },
-              { x: _fallbackHq.x + 36.0, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 0.5 }
+              { x: _fallbackHq.x + 0.5, y: _fallbackHq.y + 1.0, z: _fallbackHq.z - 36.0, ux: 0, uz: -1 },
+              { x: _fallbackHq.x + 0.5, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 36.0, ux: 0, uz: 1 },
+              { x: _fallbackHq.x - 36.0, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 0.5, ux: -1, uz: 0 },
+              { x: _fallbackHq.x + 36.0, y: _fallbackHq.y + 1.0, z: _fallbackHq.z + 0.5, ux: 1, uz: 0 }
             ];
           }
           let _bestG = _gates[0], _bestGd = 1e9;
@@ -3872,6 +3881,8 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
         };
         let _firstSm = _ed.samples[_rev ? (_ed.samples.length - 1) : 0];
         let _lastSm = _ed.samples[_rev ? 0 : (_ed.samples.length - 1)];
+        let _gInUsed = null;
+        let _gOutUsed = null;
         if ((String(_pe.from) === "hq" || String(_pe.from).indexOf("base_") === 0) && _firstSm) {
           if (_pi === 0) {
             _pts.push(_yard.center);
@@ -3879,25 +3890,49 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
               _pts.push(_yard.entry);
             }
           }
-          let _gIn = _pickGateForPt(Number(_firstSm.x), Number(_firstSm.z));
-          if (Math.hypot(Number(_firstSm.x) - _gIn.x, Number(_firstSm.z) - _gIn.z) > 10.0) {
-            _pts.push(_gIn);
-          }
+          _gInUsed = _pickGateForPt(Number(_firstSm.x), Number(_firstSm.z));
+          // Straight axis-aligned approach/exit waypoints so outbound AND return never cut gate pillars
+          _pts.push({ x: _gInUsed.x - _gInUsed.ux * 12.0, y: _gInUsed.y, z: _gInUsed.z - _gInUsed.uz * 12.0 });
+          _pts.push({ x: _gInUsed.x, y: _gInUsed.y, z: _gInUsed.z });
+          _pts.push({ x: _gInUsed.x + _gInUsed.ux * 12.0, y: _gInUsed.y, z: _gInUsed.z + _gInUsed.uz * 12.0 });
+        }
+        if ((String(_pe.to) === "hq" || String(_pe.to).indexOf("base_") === 0) && _lastSm) {
+          _gOutUsed = _pickGateForPt(Number(_lastSm.x), Number(_lastSm.z));
         }
         for (let _si = 0; _si < _ed.samples.length; _si++) {
           let _sm = _ed.samples[_rev ? (_ed.samples.length - 1 - _si) : _si];
-          if (_sm) _pts.push({ x: Number(_sm.x), y: Number(_sm.y || 64) + 1.0, z: Number(_sm.z) });
-        }
-        if ((String(_pe.to) === "hq" || String(_pe.to).indexOf("base_") === 0) && _lastSm) {
-          let _gOut = _pickGateForPt(Number(_lastSm.x), Number(_lastSm.z));
-          if (Math.hypot(Number(_lastSm.x) - _gOut.x, Number(_lastSm.z) - _gOut.z) > 10.0) {
-            _pts.push(_gOut);
+          if (!_sm) continue;
+          let _smx = Number(_sm.x), _smz = Number(_sm.z);
+          if (_gInUsed) {
+            let _projIn = (_smx - _gInUsed.x) * _gInUsed.ux + (_smz - _gInUsed.z) * _gInUsed.uz;
+            if (_projIn < 12.0 && Math.hypot(_smx - _gInUsed.x, _smz - _gInUsed.z) < 20.0) continue;
           }
+          if (_gOutUsed) {
+            let _projOut = (_smx - _gOutUsed.x) * _gOutUsed.ux + (_smz - _gOutUsed.z) * _gOutUsed.uz;
+            if (_projOut < 12.0 && Math.hypot(_smx - _gOutUsed.x, _smz - _gOutUsed.z) < 20.0) continue;
+          }
+          _pts.push({ x: _smx, y: Number(_sm.y || 64) + 1.0, z: _smz });
+        }
+        if (_gOutUsed) {
+          _pts.push({ x: _gOutUsed.x + _gOutUsed.ux * 12.0, y: _gOutUsed.y, z: _gOutUsed.z + _gOutUsed.uz * 12.0 });
+          _pts.push({ x: _gOutUsed.x, y: _gOutUsed.y, z: _gOutUsed.z });
+          _pts.push({ x: _gOutUsed.x - _gOutUsed.ux * 12.0, y: _gOutUsed.y, z: _gOutUsed.z - _gOutUsed.uz * 12.0 });
           if (_pi === _pathRes.edges.length - 1) {
             if (Math.hypot(_yard.entry.x - _yard.center.x, _yard.entry.z - _yard.center.z) > 2.0) {
               _pts.push(_yard.entry);
             }
             _pts.push(_yard.center);
+          }
+        }
+        // Extend final outpost leg closer to the outpost perimeter (12m dock point) so truck parks near the outpost
+        if (_pi === _pathRes.edges.length - 1 && String(_pe.to).indexOf("op_") === 0 && _pts.length > 0) {
+          let _opTgt = _resolveTokenPos(_pe.to);
+          let _lastP = _pts[_pts.length - 1];
+          let _dToOp = Math.hypot(_lastP.x - _opTgt.x, _lastP.z - _opTgt.z);
+          if (_dToOp > 14.0) {
+            let _ax = (_lastP.x - _opTgt.x) / _dToOp;
+            let _az = (_lastP.z - _opTgt.z) / _dToOp;
+            _pts.push({ x: _opTgt.x + _ax * 12.0, y: Number(_opTgt.y || _lastP.y) + 1.0, z: _opTgt.z + _az * 12.0 });
           }
         }
       } else {
@@ -5153,7 +5188,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
           try { _Br.despawnPhysicalConvoyUnits(_lvl, String(_op.idx)); } catch (_eDcFar) {}
         }
         _rt.materialized = false;
-      } else if (_rt.fsmState !== "HALTED_SOS") {
+      } else if (_rt.fsmState !== "HALTED_SOS" && Number(_rt.outpostDwellUntil || 0) <= _now) {
         if (_Br && typeof _Br.spawnOrSyncPhysicalConvoyUnit === "function") {
           try {
             _Br.spawnOrSyncPhysicalConvoyUnit(_lvl, String(_op.idx), _rt.x + 0.5, _rt.y, _rt.z + 0.5, _sample.tx + 0.5, _sample.tz + 0.5, 1.60);
@@ -5278,13 +5313,20 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
             _srv.tell("§a[武裝護衛車隊返抵調度區] §f自礦點哨站「§e" + (_op.code || _op.idx) + "§f」沿戰備公路押運貨箱 ×" + _haulCnt + " 返抵貨櫃調度區 -> 匯入中樞倉儲 §e+" + _gotIng + " 精煉合金錠§f！");
           }
         }
+      } else if (Number(_rt.outpostDwellUntil || 0) > 0) {
+        // Dwelling at outpost while loading/unloading supplies
+        if (_now >= Number(_rt.outpostDwellUntil || 0) || !_rt.materialized) {
+          _rt.outpostDwellUntil = 0;
+          _rt.returnLeg = true;
+          _rt.prog = 96;
+        }
       } else {
         if (!_physLagging) {
           _rt.prog = Math.min(100, Number(_rt.prog || 0) + _stepProg);
         }
         let _arrivedOp = (!_rt.materialized || !_physEnt || !_physEnt.isAlive())
           ? (_rt.prog >= 100)
-          : (_rt.prog >= 96 && (Math.hypot(Number(_physEnt.x) - _ox, Number(_physEnt.z) - _oz) <= 36.0 || Math.hypot(Number(_physEnt.x) - _sample.x, Number(_physEnt.z) - _sample.z) <= 14.0));
+          : (_rt.prog >= 96 && (Math.hypot(Number(_physEnt.x) - _ox, Number(_physEnt.z) - _oz) <= 20.0 || Math.hypot(Number(_physEnt.x) - _sample.x, Number(_physEnt.z) - _sample.z) <= 8.0));
         if (_arrivedOp) {
           let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
           if (_curUp < 95) {
@@ -5318,8 +5360,18 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
             _rt.loadedCrates = 0;
             _rt.loadedTier = 0;
           }
-          _rt.returnLeg = true;
-          _rt.prog = 96;
+          if (_rt.materialized && _mode !== "background_direct") {
+            // Pause 10 seconds (200 ticks) at the outpost for visible loading/unloading
+            _rt.outpostDwellUntil = _now + 200;
+            _rt.prog = 100;
+            if (_Br && typeof _Br.pausePhysicalConvoyUnit === "function") {
+              try { _Br.pausePhysicalConvoyUnit(_lvl, String(_op.idx)); } catch (_ePauDw) {}
+            }
+          } else {
+            _rt.outpostDwellUntil = 0;
+            _rt.returnLeg = true;
+            _rt.prog = 96;
+          }
         }
       }
     }

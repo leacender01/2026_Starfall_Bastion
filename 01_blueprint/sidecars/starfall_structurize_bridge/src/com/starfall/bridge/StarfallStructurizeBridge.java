@@ -2196,8 +2196,16 @@ public class StarfallStructurizeBridge {
 
         if (motorBlk == Blocks.AIR) return 0;
 
-        // Pass 2: Replace dry create:water_wheel with axis-aligned create:creative_motor,
-        // and attach axis-aligned create:creative_motor to unpowered flywheel/fan/bearing/cogwheel clusters.
+        java.util.Set<String> kineticPaths = java.util.Set.of(
+                "shaft", "cogwheel", "large_cogwheel", "gearbox", "vertical_gearbox",
+                "gearshift", "clutch", "encased_chain_drive", "adjustable_chain_gearshift",
+                "flywheel", "encased_fan", "mechanical_bearing", "windmill_bearing",
+                "clockwork_bearing", "sticky_mechanical_piston", "mechanical_piston",
+                "gantry_shaft", "rope_pulley", "belt"
+        );
+
+        // Pass 2: Replace dry create:water_wheel with axis-aligned create:creative_motor facing a real kinetic block,
+        // and attach axis-aligned create:creative_motor to unpowered kinetic clusters.
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
                 if (!level.isLoaded(mp.set(x, minY, z))) continue;
@@ -2206,13 +2214,20 @@ public class StarfallStructurizeBridge {
                     BlockState st = level.getBlockState(mp);
                     if (st.getBlock() == waterWheelBlk && waterWheelBlk != Blocks.AIR) {
                         net.minecraft.core.Direction bestDir = net.minecraft.core.Direction.UP;
+                        boolean foundKinetic = false;
                         for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
                             np.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ());
                             ResourceLocation nid = BuiltInRegistries.BLOCK.getKey(level.getBlockState(np).getBlock());
-                            if (nid != null && "create".equals(nid.getNamespace())) {
+                            if (nid != null && "create".equals(nid.getNamespace()) && kineticPaths.contains(nid.getPath())) {
                                 bestDir = d;
+                                foundKinetic = true;
                                 break;
                             }
+                        }
+                        if (!foundKinetic && st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS)) {
+                            net.minecraft.core.Direction.Axis ax = st.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS);
+                            bestDir = (ax == net.minecraft.core.Direction.Axis.X) ? net.minecraft.core.Direction.EAST
+                                    : (ax == net.minecraft.core.Direction.Axis.Z ? net.minecraft.core.Direction.SOUTH : net.minecraft.core.Direction.UP);
                         }
                         BlockState mState = motorBlk.defaultBlockState();
                         if (mState.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)) {
@@ -2227,7 +2242,10 @@ public class StarfallStructurizeBridge {
                     ResourceLocation id = BuiltInRegistries.BLOCK.getKey(st.getBlock());
                     if (id == null || !"create".equals(id.getNamespace())) continue;
                     String path = id.getPath();
-                    if (!path.equals("flywheel") && !path.equals("encased_fan") && !path.equals("cogwheel") && !path.equals("large_cogwheel") && !path.equals("mechanical_bearing")) {
+                    if (!path.equals("flywheel") && !path.equals("encased_fan") && !path.equals("cogwheel")
+                            && !path.equals("large_cogwheel") && !path.equals("mechanical_bearing")
+                            && !path.equals("shaft") && !path.equals("gearbox") && !path.equals("gearshift")
+                            && !path.equals("encased_chain_drive") && !path.equals("gantry_shaft")) {
                         continue;
                     }
                     long cellKey = (((long) (x >> 3)) << 40) ^ (((long) (y >> 3)) << 20) ^ ((long) (z >> 3) & 0xFFFFFL);

@@ -2093,6 +2093,7 @@ public final class StarfallLogisticsBridge {
                     drv.addTag("sb_convoy_driver");
                     drv.addTag("sb_convoy_id_" + convoyId);
                     drv.addTag("sb_friendly_npc");
+                    drv.addTag("sb_event_mob");
                     drv.setInvulnerable(true);
                     drv.setSilent(true);
                     drv.setInvisible(false);
@@ -2183,15 +2184,31 @@ public final class StarfallLogisticsBridge {
                                 && sl.getBlockState(aheadPos).blocksMotion()
                                 && sl.getBlockState(aheadPos.above()).blocksMotion();
                         if (blockedAhead) {
-                            double[] stuck = CONVOY_STUCK_STATE.computeIfAbsent(d.getUUID(), k -> new double[]{0.0});
-                            stuck[0] += 1.0;
-                            if (stuck[0] >= 80.0) {
-                                // Bypass prolonged gate/pillar snag
+                            double[] stuck = CONVOY_STUCK_STATE.computeIfAbsent(d.getUUID(), k -> new double[]{0.0, 0.0});
+                            if (stuck.length < 2) {
+                                stuck = new double[]{stuck[0], 0.0};
+                                CONVOY_STUCK_STATE.put(d.getUUID(), stuck);
+                            }
+                            if (stuck[1] > 0.0) {
+                                // Active bypass window to clear gate pillar/threshold cleanly
+                                stuck[1] -= 1.0;
                                 blockedAhead = false;
-                                stuck[0] = 0.0;
+                            } else {
+                                stuck[0] += 1.0;
+                                if (stuck[0] >= 40.0) {
+                                    // Enter 25-tick bypass window after 2s snag
+                                    blockedAhead = false;
+                                    stuck[0] = 0.0;
+                                    stuck[1] = 25.0;
+                                }
                             }
                         } else {
-                            CONVOY_STUCK_STATE.remove(d.getUUID());
+                            double[] stuck = CONVOY_STUCK_STATE.get(d.getUUID());
+                            if (stuck != null && stuck.length >= 2 && stuck[1] > 0.0) {
+                                stuck[1] -= 1.0;
+                            } else {
+                                CONVOY_STUCK_STATE.remove(d.getUUID());
+                            }
                         }
                         if (blockedAhead) {
                             nextState = "WAITING_GATE";
