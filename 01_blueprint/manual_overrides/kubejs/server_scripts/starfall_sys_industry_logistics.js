@@ -3924,17 +3924,17 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
             _pts.push(_yard.center);
           }
         }
-        // Keep final outpost leg strictly OUTSIDE the outpost wall (dock apron = max(20, opRadius + 4)) so truck never rams outpost walls
+        // Keep final outpost leg strictly OUTSIDE the outpost wall (dock apron = max(24, opRadius + 6)) with straight pull-up so truck never rams walls
         if (_pi === _pathRes.edges.length - 1 && String(_pe.to).indexOf("op_") === 0 && _pts.length > 0) {
           let _opTgt = _resolveTokenPos(_pe.to);
-          let _opDockR = 21.0;
+          let _opDockR = 24.0;
           try {
             let _opIdxDock = parseInt(String(_pe.to).substring(3), 10);
             if (_topo && Array.isArray(_topo.nodes) && typeof _sb_getOutpostFootprintRadius === "function") {
               for (let _ndi = 0; _ndi < _topo.nodes.length; _ndi++) {
                 if (Number(_topo.nodes[_ndi].idx) === _opIdxDock) {
-                  let _rOp = Number(_sb_getOutpostFootprintRadius(_p, _topo.nodes[_ndi], null) || 16);
-                  _opDockR = Math.max(20.0, _rOp + 4.0);
+                  let _rOp = Number(_sb_getOutpostFootprintRadius(_p, _topo.nodes[_ndi], null) || 18);
+                  _opDockR = Math.max(24.0, _rOp + 6.0);
                   break;
                 }
               }
@@ -3948,6 +3948,9 @@ function _sb_m5SampleConvoyRoutePosition(_p, _topo, _pathRes, _frac, _fallbackHq
           if (_dToOp > (_opDockR + 4.0)) {
             let _ax = (_lastP.x - _opTgt.x) / _dToOp;
             let _az = (_lastP.z - _opTgt.z) / _dToOp;
+            if (_dToOp > (_opDockR + 12.0)) {
+              _pts.push({ x: _opTgt.x + _ax * (_opDockR + 8.0), y: Number(_opTgt.y || _lastP.y) + 1.0, z: _opTgt.z + _az * (_opDockR + 8.0) });
+            }
             _pts.push({ x: _opTgt.x + _ax * _opDockR, y: Number(_opTgt.y || _lastP.y) + 1.0, z: _opTgt.z + _az * _opDockR });
           }
         }
@@ -5360,7 +5363,7 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
         let _dockPt = _sample.dock || { x: _ox, z: _oz };
         let _arrivedOp = (!_rt.materialized || !_physEnt || !_physEnt.isAlive())
           ? (_rt.prog >= 100)
-          : (_rt.prog >= 85 && (Math.hypot(Number(_physEnt.x) - _dockPt.x, Number(_physEnt.z) - _dockPt.z) <= 6.5 || Math.hypot(Number(_physEnt.x) - _ox, Number(_physEnt.z) - _oz) <= 24.0));
+          : (_rt.prog >= 82 && (Math.hypot(Number(_physEnt.x) - _dockPt.x, Number(_physEnt.z) - _dockPt.z) <= 7.0 || Math.hypot(Number(_physEnt.x) - _ox, Number(_physEnt.z) - _oz) <= 28.0));
         if (_arrivedOp) {
           let _curUp = _p.contains("sb_wf_upkeep_" + _op.idx) ? _p.getInt("sb_wf_upkeep_" + _op.idx) : 100;
           if (_curUp < 95) {
@@ -5377,15 +5380,30 @@ function _sb_m3TickDualModeConvoys(_srv, _lvl, _p, _ops, _now) {
             _rt.loadedTier = _cTierM;
             try {
               if (_lvl.isLoaded(new _Pos(_ox, _oy, _oz))) {
-                let _ItemEntM = _sb_v070_2_cls("net.minecraft.world.entity.item.ItemEntity");
-                let _padItems = _lvl.getEntitiesOfClass(_ItemEntM, new _AABB(_ox - 12, _oy - 4, _oz - 12, _ox + 12, _oy + 8, _oz + 12));
                 let _remTake = _takeC;
-                for (let _piM = 0; _piM < _padItems.size() && _remTake > 0; _piM++) {
-                  let _ieM = _padItems.get(_piM);
-                  let _stM = _ieM ? _ieM.getItem() : null;
-                  if (_stM && !_stM.isEmpty() && String(_stM.id).indexOf("_crate") !== -1) {
-                    _ieM.discard();
-                    _remTake--;
+                // Remove placed physical crate blocks on the outpost loading pad first
+                for (let _bxM = _ox + 1; _bxM <= _ox + 5 && _remTake > 0; _bxM++) {
+                  for (let _bzM = _oz + 1; _bzM <= _oz + 5 && _remTake > 0; _bzM++) {
+                    for (let _byM = _oy + 2; _byM >= _oy - 1 && _remTake > 0; _byM--) {
+                      let _bObjM = _lvl.getBlock(_bxM, _byM, _bzM);
+                      let _bIdM = String(_bObjM.id || "");
+                      if (_bIdM.indexOf("starfall_bastion:") === 0 && _bIdM.indexOf("_crate") !== -1) {
+                        _bObjM.set("minecraft:air");
+                        _remTake--;
+                      }
+                    }
+                  }
+                }
+                if (_remTake > 0) {
+                  let _ItemEntM = _sb_v070_2_cls("net.minecraft.world.entity.item.ItemEntity");
+                  let _padItems = _lvl.getEntitiesOfClass(_ItemEntM, new _AABB(_ox - 12, _oy - 4, _oz - 12, _ox + 12, _oy + 8, _oz + 12));
+                  for (let _piM = 0; _piM < _padItems.size() && _remTake > 0; _piM++) {
+                    let _ieM = _padItems.get(_piM);
+                    let _stM = _ieM ? _ieM.getItem() : null;
+                    if (_stM && !_stM.isEmpty() && String(_stM.id).indexOf("_crate") !== -1) {
+                      _ieM.discard();
+                      _remTake--;
+                    }
                   }
                 }
               }

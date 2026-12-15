@@ -1301,21 +1301,76 @@ public final class StarfallLogisticsBridge {
         event.setCancellationResult(InteractionResult.CONSUME);
     }
 
+    private static final java.util.Map<java.util.UUID, Long> LAST_CRATE_LOAD_TICK = new java.util.concurrent.ConcurrentHashMap<>();
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer sp)) return;
+        Entity target = event.getTarget();
+        if (target == null) return;
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
+        String eid = key == null ? "" : key.toString();
+        boolean isVeh = StarfallServerHotpaths.isSupportedVehicleId(eid) || eid.startsWith("automobility:");
+        if (!isVeh) return;
+
+        long nowTick = sp.level().getGameTime();
+        Long lastLoad = LAST_CRATE_LOAD_TICK.get(sp.getUUID());
+        if (lastLoad != null && (nowTick - lastLoad) <= 6L) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+            return;
+        }
+        if (isCarryingCrate(sp)) {
+            if (event.getHand() == InteractionHand.MAIN_HAND) {
+                String crateId = getCarriedCrateId(sp);
+                if (isCargoTruckEntity(target)) {
+                    if (loadCrateIntoVehicle(sp, target, crateId)) {
+                        LAST_CRATE_LOAD_TICK.put(sp.getUUID(), nowTick);
+                    }
+                } else if (isAircraftEntity(target)) {
+                    sp.displayClientMessage(Component.literal("§c[憲章第 7 條禁空運] §f嚴禁將重型戰略貨箱裝載至直升機／飛行器！"), true);
+                } else {
+                    sp.displayClientMessage(Component.literal("§e[載具類型不符] §f請使用後勤卡車或裝甲運輸車裝載戰略貨箱。"), true);
+                }
+            }
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.CONSUME);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer sp)) return;
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
         Entity target = event.getTarget();
         if (target == null) return;
+
+        ResourceLocation keyPre = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
+        String eidPre = keyPre == null ? "" : keyPre.toString();
+        boolean isVehPre = StarfallServerHotpaths.isSupportedVehicleId(eidPre) || eidPre.startsWith("automobility:");
+        long nowTickPre = sp.level().getGameTime();
+        if (isVehPre) {
+            Long lastLoad = LAST_CRATE_LOAD_TICK.get(sp.getUUID());
+            if (lastLoad != null && (nowTickPre - lastLoad) <= 6L) {
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.CONSUME);
+                return;
+            }
+            if (isCarryingCrate(sp) && event.getHand() != InteractionHand.MAIN_HAND) {
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.CONSUME);
+                return;
+            }
+        }
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
 
         // 1. Carrying crate + right-clicking a vehicle -> load into cargo bed (or reject if aircraft)
         if (isCarryingCrate(sp)) {
             String crateId = getCarriedCrateId(sp);
-            ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
-            String eid = key == null ? "" : key.toString();
-            if (StarfallServerHotpaths.isSupportedVehicleId(eid) || eid.startsWith("automobility:")) {
+            if (isVehPre) {
                 if (isCargoTruckEntity(target)) {
-                    loadCrateIntoVehicle(sp, target, crateId);
+                    if (loadCrateIntoVehicle(sp, target, crateId)) {
+                        LAST_CRATE_LOAD_TICK.put(sp.getUUID(), nowTickPre);
+                    }
                 } else if (isAircraftEntity(target)) {
                     sp.displayClientMessage(Component.literal("§c[憲章第 7 條禁空運] §f嚴禁將重型戰略貨箱裝載至直升機／飛行器！"), true);
                 } else {

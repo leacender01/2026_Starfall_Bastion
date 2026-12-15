@@ -629,41 +629,36 @@ function _sb_materializeFlankPoiAt(_sb_srv, _sb_lvl, _sb_p, _poi) {
 function _sb_spawnMiningOutpostCrate(_sb_overworld, _sb_p, _op, _ox, _oy, _oz, _spec) {
   if (!_sb_overworld || !_spec) return false;
   let _placed = false;
-  let _sx = _ox + 3;
-  let _sy = _oy + 1;
-  let _sz = _oz + 3;
+  let _baseX = _ox + 3;
+  let _baseZ = _oz + 3;
   try {
-    let _Bridge = _sb_cls("com.starfall.bridge.StarfallLogisticsBridge");
-    if (_Bridge) {
-      let _AABB = _sb_cls("net.minecraft.world.phys.AABB");
-      let _ItemEnt = _sb_cls("net.minecraft.world.entity.item.ItemEntity");
-      let _nearby = _sb_overworld.getEntitiesOfClass(_ItemEnt, new _AABB(_sx - 4, _sy - 2, _sz - 4, _sx + 4, _sy + 4, _sz + 4));
-      if (_nearby.size() < 6) {
-        _Bridge.spawnProtectedCrateItem(_sb_overworld, _sx + 0.5, _sy + 0.25, _sz + 0.5, _spec.crateId);
-        let _after = _sb_overworld.getEntitiesOfClass(_ItemEnt, new _AABB(_sx - 2, _sy - 1, _sz - 2, _sx + 2, _sy + 3, _sz + 2));
-        let _DC = _sb_cls("net.minecraft.core.component.DataComponents");
-        let _CD = _sb_cls("net.minecraft.world.item.component.CustomData");
-        let _CTag = _sb_cls("net.minecraft.nbt.CompoundTag");
-        for (let _ii = 0; _ii < _after.size(); _ii++) {
-          let _ie = _after.get(_ii);
-          let _st = _ie ? _ie.getItem() : null;
-          if (_st && !_st.isEmpty() && String(_st.id) === _spec.crateId) {
-            let _cd = _st.getOrDefault(_DC.CUSTOM_DATA, _CD.EMPTY);
-            let _tag = _cd ? _cd.copyTag() : new _CTag();
-            if (!_tag.contains("sb_crate_tier")) {
-              _tag.putInt("sb_crate_tier", _spec.tier);
-              _tag.putString("sb_crate_kind", _spec.crateKind);
-              _tag.putInt("sb_alloy_ingots", _spec.alloyIngots);
-              if (_spec.extraItem) {
-                _tag.putString("sb_extra_item", _spec.extraItem);
-                _tag.putInt("sb_extra_cnt", Math.max(1, Number(_spec.extraCnt || 1)));
-              }
-              _st.set(_DC.CUSTOM_DATA, _CD.of(_tag));
-              _ie.setItem(_st);
-            }
+    // Place physical crate BLOCK on the outpost loading pad (right-click to carry; never drop loose ItemEntity)
+    let _slots = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]];
+    let _existingCrates = 0;
+    for (let _ci = 0; _ci < _slots.length; _ci++) {
+      let _cx = _baseX + _slots[_ci][0];
+      let _cz = _baseZ + _slots[_ci][1];
+      for (let _dy = -1; _dy <= 2; _dy++) {
+        let _bid = String(_sb_overworld.getBlock(_cx, _oy + _dy, _cz).id || "");
+        if (_bid.indexOf("starfall_bastion:") === 0 && _bid.indexOf("_crate") !== -1) {
+          _existingCrates++;
+        }
+      }
+    }
+    if (_existingCrates < 6) {
+      for (let _si = 0; _si < _slots.length && !_placed; _si++) {
+        let _tx = _baseX + _slots[_si][0];
+        let _tz = _baseZ + _slots[_si][1];
+        for (let _dy = 0; _dy <= 2; _dy++) {
+          let _ty = _oy + _dy;
+          let _curId = String(_sb_overworld.getBlock(_tx, _ty, _tz).id || "");
+          let _belowId = String(_sb_overworld.getBlock(_tx, _ty - 1, _tz).id || "");
+          if ((_curId === "minecraft:air" || _curId === "minecraft:cave_air") && _belowId !== "minecraft:air" && _belowId !== "minecraft:cave_air" && _belowId.indexOf("water") === -1) {
+            _sb_overworld.getBlock(_tx, _ty, _tz).set(_spec.crateId);
+            _placed = true;
+            break;
           }
         }
-        _placed = true;
       }
     }
   } catch (_eCrate) {}
