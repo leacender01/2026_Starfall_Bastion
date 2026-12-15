@@ -1998,6 +1998,7 @@ public final class StarfallLogisticsBridge {
     private static final java.util.Set<Entity> CONVOY_DRIVERS = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
     private static final java.util.Map<java.util.UUID, double[]> CONVOY_STUCK_STATE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<java.util.UUID, double[]> CONVOY_TARGET_STATE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<java.util.UUID, java.util.ArrayDeque<double[]>> CONVOY_PATH_QUEUE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.lang.reflect.Field CONVOY_GOAL_SELECTOR_FIELD;
     private static final java.lang.reflect.Field CONVOY_TARGET_SELECTOR_FIELD;
     static {
@@ -2086,7 +2087,10 @@ public final class StarfallLogisticsBridge {
                 }
             }
             if (!hasDriver) {
-                EntityType<?> drvType = EntityType.VILLAGER;
+                EntityType<?> drvType = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("easy_npc:humanoid"));
+                if (drvType == null || drvType == EntityType.PIG) {
+                    drvType = EntityType.VILLAGER;
+                }
                 Entity drv = drvType.create(level, null, vehicle.blockPosition(), MobSpawnType.EVENT, false, false);
                 if (drv != null) {
                     drv.moveTo(vehicle.getX(), vehicle.getY(), vehicle.getZ(), vehicle.getYRot(), 0.0f);
@@ -2094,14 +2098,12 @@ public final class StarfallLogisticsBridge {
                     drv.addTag("sb_convoy_id_" + convoyId);
                     drv.addTag("sb_friendly_npc");
                     drv.addTag("sb_event_mob");
+                    drv.addTag("sb_role_sapper");
                     drv.setInvulnerable(true);
                     drv.setSilent(true);
                     drv.setInvisible(false);
                     drv.setCustomName(Component.literal("§a[車隊駕駛員]"));
                     drv.setCustomNameVisible(false);
-                    if (drv instanceof net.minecraft.world.entity.npc.Villager vil) {
-                        vil.setVillagerData(vil.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.ARMORER));
-                    }
                     if (drv instanceof Mob dm) {
                         dm.setNoAi(true);
                         dm.setPersistenceRequired();
@@ -2133,6 +2135,7 @@ public final class StarfallLogisticsBridge {
                     CONVOY_TARGET_STATE.remove(d.getUUID());
                     CONVOY_STUCK_STATE.remove(d.getUUID());
                     CONVOY_DIAG_STATE.remove(d.getUUID());
+                    CONVOY_PATH_QUEUE.remove(d.getUUID());
                 }
                 it.remove();
                 continue;
@@ -2172,6 +2175,18 @@ public final class StarfallLogisticsBridge {
                     double dx = tgt[0] - d.getX();
                     double dz = tgt[2] - d.getZ();
                     double horiz = Math.hypot(dx, dz);
+                    // Seamlessly advance through queued waypoints on the same tick (zero corner/gate pause!)
+                    java.util.ArrayDeque<double[]> q = CONVOY_PATH_QUEUE.get(d.getUUID());
+                    while (horiz <= 3.0 && q != null && !q.isEmpty()) {
+                        double[] nxt = q.pollFirst();
+                        if (nxt != null && nxt.length >= 2) {
+                            tgt[0] = nxt[0];
+                            tgt[2] = nxt[1];
+                            dx = tgt[0] - d.getX();
+                            dz = tgt[2] - d.getZ();
+                            horiz = Math.hypot(dx, dz);
+                        }
+                    }
                     if (horiz <= 2.0) {
                         nextState = "AT_WAYPOINT";
                         d.setDeltaMovement(0.0, d.getDeltaMovement().y, 0.0);
@@ -2351,6 +2366,58 @@ public final class StarfallLogisticsBridge {
             e.discard();
         }
         return toRemove.size();
+    }
+
+    public static boolean setConvoyWaypoints(
+            ServerLevel level,
+            String convoyId,
+            String csvXZ,
+            double speed
+    ) {
+        if (level == null || level.isClientSide() || convoyId == null || convoyId.isEmpty() || csvXZ == null || csvXZ.isEmpty()) {
+            return false;
+        }
+        String[] parts = csvXZ.split(",");
+        if (parts.length < 2) return false;
+        double[] flatXZ = new double[(parts.length / 2) * 2];
+        int validLen = 0;
+        for (int i = 0; i + 1 < parts.length; i += 2) {
+            try {
+                flatXZ[validLen++] = Double.parseDouble(parts[i].trim());
+                flatXZ[validLen++] = Double.parseDouble(parts[i + 1].trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (validLen < 2) return false;
+        String idTag = "sb_convoy_id_" + convoyId;
+        boolean updated = false;
+        for (Entity e : level.getAllEntities()) {
+            if (e == null || !e.isAlive() || !e.getTags().contains("sb_convoy_unit") || !e.getTags().contains(idTag)) {
+                continue;
+            }
+            if (e instanceof VehicleEntity ve && ve.isWreck()) continue;
+            java.util.ArrayDeque<double[]> q = new java.util.ArrayDeque<>();
+            for (int i = 0; i + 1 < validLen; i += 2) {
+                q.addLast(new double[]{flatXZ[i], flatXZ[i + 1]});
+            }
+            // Skip waypoints already right under/behind the vehicle to keep smooth forward flow
+            while (q.size() > 1) {
+                double[] head = q.peekFirst();
+                if (head != null && Math.hypot(head[0] - e.getX(), head[1] - e.getZ()) <= 3.0) {
+                    q.pollFirst();
+                } else {
+                    break;
+                }
+            }
+            double[] first = q.pollFirst();
+            if (first != null) {
+                CONVOY_DRIVERS.add(e);
+                CONVOY_TARGET_STATE.put(e.getUUID(), new double[]{first[0], e.getY(), first[1], Math.max(0.0, speed)});
+                CONVOY_PATH_QUEUE.put(e.getUUID(), q);
+                updated = true;
+            }
+        }
+        return updated;
     }
 
     public static boolean isAnyConvoyNear(
