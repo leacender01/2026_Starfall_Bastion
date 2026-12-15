@@ -719,6 +719,7 @@ def run_tier1_suite(
         def t1_e5() -> tuple[bool, str]:
             # Check lane unit displacement over 50 server ticks across bridge/lane
             # Keep P1 & chunks active near outpost 0 so ServerCore entity activation does not freeze lane NPCs
+            run_probe(srv, f"cmd_as {TEST_PLAYER_P1} bastion~start")
             op0 = run_probe(srv, "outpost_info 0")
             ox, oy, oz = int(op0["x"]), int(op0["y"]), int(op0["z"])
             srv.rcon_command(f"forceload add {ox - 64} {oz - 64} {ox + 64} {oz + 64}")
