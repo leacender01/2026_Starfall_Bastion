@@ -726,7 +726,11 @@ def run_tier1_suite(
                 run_probe(srv, f"tp {TEST_PLAYER_P1} {ox} {oy + 1} {oz}")
                 wait_server_ticks(srv, 4)
                 lp0 = run_probe(srv, "lane_progress")
-                if lp0["count"] == 0:
+                near_local = [
+                    uid for uid, info in lp0.get("entities", {}).items()
+                    if math.hypot(float(info["x"]) - ox, float(info["z"]) - oz) <= 96.0
+                ]
+                if not near_local:
                     run_probe(srv, f"tick_warfront_lane {TEST_PLAYER_P1} force")
                     wait_server_ticks(srv, 15)
                     lp0 = run_probe(srv, "lane_progress")
